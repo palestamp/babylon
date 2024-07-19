@@ -20,6 +20,7 @@ class PriceList:
 class BookInfo:
     isbn: t.Optional[str] = None
     title: t.Optional[str] = None
+    description: t.Optional[str] = None
     author: t.Optional[str] = None
     publisher: t.Optional[str] = None
     publish_year: t.Optional[int] = None

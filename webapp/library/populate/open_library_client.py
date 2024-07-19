@@ -1,6 +1,7 @@
 import re
 
 import requests
+from bs4 import BeautifulSoup
 
 from .models import BookInfo, to_language_code
 
@@ -34,9 +35,14 @@ class OpenLibraryClient:
         author_info = self.get_entity_by_key(author_key)
         language = next((el["key"] for el in book_info.get("languages", [])), None)
 
+        description = work_info.get("description", None)
+        if description:
+            description = BeautifulSoup(description, "html.parser").text.strip()
+
         return BookInfo(
             isbn=isbn,
             title=book_info["title"],
+            description=description,
             author=author_info["name"],
             publisher=next(iter(book_info["publishers"]), None),
             publish_year=get_year(book_info["publish_date"]),

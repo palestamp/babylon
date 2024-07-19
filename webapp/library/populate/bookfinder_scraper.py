@@ -56,6 +56,7 @@ class BookFinderScraper:
         return None
 
     def _parse_book_info(self, isbn, html) -> BookInfo:
+        print(html)
 
         soup = BeautifulSoup(html, "html.parser")
 
@@ -66,6 +67,12 @@ class BookFinderScraper:
         goodreads_link = book_info.find("span", class_="book-rating-provider").a.get(
             "href"
         )
+
+        description = soup.find("div", id="bookSummary")
+        if description:
+            description = description.text.strip()
+            print("-" * 30)
+            print(description)
 
         divs = book_info.find_all("div")
 
@@ -83,6 +90,7 @@ class BookFinderScraper:
         return BookInfo(
             isbn=isbn,
             title=" ".join(title.split()),
+            description=description,
             author=" ".join(author.split()),
             goodreads_id=urlparse(goodreads_link).path.split("/")[-1],
             publisher=out.get("published", None),
@@ -136,7 +144,7 @@ def only_tags(contents):
 if __name__ == "__main__":
     bf_client = BookFinderScraper()
 
-    with open("populate/bookfinder_prices.html") as source:
+    with open("populate/bookfinder.html") as source:
         html = source.read()
 
-        print(bf_client._parse_book_pricing(html))
+        print(bf_client._parse_book_info("asd", html))

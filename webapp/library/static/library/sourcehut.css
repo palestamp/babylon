@@ -4046,7 +4046,7 @@ input[type=button].btn-block {
 }
 
 .nav-tabs .nav-link {
-    border: 1px solid transparent;
+    border: 3px solid transparent;
     border-top-left-radius: .25rem;
     border-top-right-radius: .25rem
 }
@@ -8046,7 +8046,7 @@ a.text-dark:focus {
 .nav-tabs .nav-link {
     padding: 0 1rem;
     border-radius: 0;
-    border: none;
+    /* border: none; */
     color: #65686a;
     cursor: pointer
 }
@@ -10017,7 +10017,7 @@ img {
 
     .blob-nav .nav-tabs .nav-link.active,
     .blob-nav .nav-tabs .nav-link:hover {
-        border-bottom: 3px #212529 solid;
+        border: 3px #212529 solid;
         background: #212529;
         color: #fff
     }

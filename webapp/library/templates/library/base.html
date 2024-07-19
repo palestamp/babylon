@@ -10,8 +10,8 @@
 
 
     {% comment %} <link rel="stylesheet" href="{% static 'library/vanilla.css' %}"> {% endcomment %}
-    {% comment %} <link rel="stylesheet" href="{% static 'library/normform.css' %}"> {% endcomment %}
     <link rel="stylesheet" href="{% static 'library/sourcehut.css' %}">
+    <link rel="stylesheet" href="{% static 'library/custom.css' %}">
 
   </head>
   <body>
@@ -22,24 +22,28 @@
         </ul>
     </nav>
     <div class="header-tabbed">
-      <div class="container"> 
+      <div class="container-fluid"> 
         <h2>
           library
         </h2>
     
         <ul class="nav nav-tabs">
-          <li class="nav-item">    
-            <a class="nav-link" href="{% url 'book_list' %}">books</a>
-          </li>
+
+          {% with view_name="book_list" %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}"
+                 href="{% url view_name %}">books</a>
+            </li>
+          {% endwith %}
           
-          <li class="nav-item">    
-            <a class="nav-link" href="{% url 'book_new' %}">add</a>
-          </li>
+          {% with view_name="book_new" %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}"
+                 href="{% url view_name %}">add</a>
+            </li>
+          {% endwith %}
           
-          <li class="nav-item">    
-            <a class="nav-link" href="{% url 'book_new_from_isbn' %}">add from isbn</a>
-          </li>
-          
+           
           <li class="flex-grow-1 d-none d-sm-block"></li>
           <li class="nav-item d-none d-sm-block"></li>
         </ul>
@@ -49,9 +53,18 @@
     <nav class="navigation">
         {% block subnav %}{% endblock %} 
     </nav>
-    <div class="container">
-        {% block main %}{% endblock %}
+  
+    <div class="container-fluid">
+        <div class="row">
+          <div class="col-lg-8">
+            {% block main %}{% endblock %}
+          </div>
+          <div class="col-lg-4">
+            {% block rightsidebar %}{% endblock %}
+          </div> 
+        </div>
     </div>
+
     <footer></footer>
   </body>
 </html>

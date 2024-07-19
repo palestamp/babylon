@@ -10,10 +10,11 @@
             <div class="event">
                 <h4>
                   <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a> by {{ book.author }} 
+                  {% comment %} <p>{{ book.isbn }}</p> {% endcomment %}
                 </h4>
-                <p>{{ book.isbn }}</p>
                 
-                <div class="tags">
+                
+                {% comment %} <div class="tags">
                 
                   <a href="/projects?search=%23libc" class="tag">#a</a>
                 
@@ -21,7 +22,7 @@
                 
                   <a href="/projects?search=%23library" class="tag">#library</a>
                 
-                </div>
+                </div> {% endcomment %}
                 
               </div>
         {% endfor %}

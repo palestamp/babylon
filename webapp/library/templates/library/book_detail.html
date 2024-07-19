@@ -1,12 +1,23 @@
+{% load library_extras %}
 {% extends "./base.html" %}
 
 {% block subnav %}
 
-<ol>
-    <li><a href="{% url 'book_update_price' book.id %}">Update price</a></li>
-    {% comment %} <li><a href="{% url 'book_new' %}">Add book</a></li>
-    <li><a href="{% url 'book_new_from_isbn' %}">Add book from ISBN</a></li> {% endcomment %}
-</ol>
+<div class="header-extension">
+    <div class="blob container-fluid">
+        <span>
+            <div class="blob-nav ml-3">
+                <ul class="nav nav-tabs">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'book_update_price' book.id %}">update price</a>
+                    </li>
+                </ul>
+            </div>
+        </span>
+
+        <div class="clearfix"></div>
+    </div>
+</div>
 
 {% endblock %}
 
@@ -16,19 +27,61 @@
         <div>{{ error }}</div>
     {% endif %}
 
-    <div>
-        <p><strong>{{ book.title }}</strong> by {{ book.author }}</p>
-        <p><small>ISBN: {{ book.isbn|default_if_none:"--" }}</small></p>
-        <p>
-            Publisher: {{ book.publisher|default_if_none:"--" }}
+    <div class="row">
+        <div class="col-md-3">
+            <img
+                class="bf-content-header-img"
+                src="https://pictures.abebooks.com/isbn/{{ book.isbn }}-nl-300.jpg"
+                alt="{{ book.title }}"
+                onerror="imgerror(this);">
+        </div>
 
-            publish_year: {{ book.publish_year|default_if_none:"--" }}</p>
-        <p>first_publish_year: {{ book.first_publish_year|default_if_none:"--" }}</p>
-        <p>language_code: {{ book.language_code|default_if_none:"--" }}</p>
-        <p>number_of_pages: {{ book.number_of_pages|default_if_none:"--" }}</p>
-        <p>goodreads_id: {{ book.goodreads_id|default_if_none:"--" }}</p>
-        <p>cover_id: {{ book.cover_id|default_if_none:"--" }}</p>
+        <div class="col-md-4">
+            <h3 class="bf-content-header-book-title">
+                {% if book.goodreads_id %}
+                    <a target="_blank" href="https://www.goodreads.com/book/show/{{book.goodreads_id}}">{{book.title}}</a> 
+                {% else %}
+                    {{book.title}}
+                {% endif %}
+            </h3>
+            
+            <div class="bf-content-header-book-author">
+                <p> by <strong>{{book.author}}</strong></p>
+            </div>
+        
+                
+            <div>
+                <strong>ISBN:</strong> {{ book.isbn|default_if_none:"--" }}<br>
+                <strong>Publisher:</strong> {{ book.publisher|default_if_none:"--" }}<br>
+                <strong>Year of edition:</strong> {{ book.publish_year|default_if_none:"--" }}<br>
+                <strong>First published:</strong> {{ book.first_publish_year|default_if_none:"--" }}<br>
+                <strong>Language:</strong> {{ book.language_code|default_if_none:"--" }}<br>
+                <strong>Number of pages:</strong> {{ book.number_of_pages|default_if_none:"--" }}<br>
+            </div>
+        </div>
 
+        <div class="col-md-5">
+            <h4>About the book</h4>
+            <p class="cl-text-sm"><small>{{ book.description }}</small></p>
+        </div>
     </div>
 
+
 {% endblock %}
+
+
+{% block rightsidebar %}
+    <div>
+    {% for price_summary in price_summaries %}
+        <div>
+        <strong>{{ price_summary.timestamp|date:"SHORT_DATE_FORMAT"   }}:</strong> {{ price_summary.avg_price }}<br>
+        </div>
+    {% endfor %}
+    </div> 
+{% endblock %}
+
+
+
+
+
+ 
