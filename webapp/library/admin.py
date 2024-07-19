@@ -1,8 +1,8 @@
 from django.contrib import admin
 
-from .models import Book, PriceRange
+from .models import Book, Price
 
 # Register your models here.
 
 admin.site.register(Book)
-admin.site.register(PriceRange)
+admin.site.register(Price)

@@ -1,0 +1,14 @@
+nav.navigation {
+    border-bottom: 1px solid black;
+
+    ol {
+        list-style-type: none;
+        padding-left: 0;
+
+        li {
+            display: inline-block;
+            /* border-left: 1px solid black; */
+            padding: 0 10px;
+        }
+    }
+}

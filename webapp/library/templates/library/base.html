@@ -1,0 +1,59 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <title>Library</title>
+
+
+    {% comment %} <link rel="stylesheet" href="{% static 'library/vanilla.css' %}"> {% endcomment %}
+    {% comment %} <link rel="stylesheet" href="{% static 'library/normform.css' %}"> {% endcomment %}
+    <link rel="stylesheet" href="{% static 'library/sourcehut.css' %}">
+
+  </head>
+  <body>
+    <header></header>
+    <nav class="container navbar navbar-light navbar-expand-sm">
+        <span class="navbar-text">
+     
+        </ul>
+    </nav>
+    <div class="header-tabbed">
+      <div class="container"> 
+        <h2>
+          library
+        </h2>
+    
+        <ul class="nav nav-tabs">
+          <li class="nav-item">    
+            <a class="nav-link" href="{% url 'book_list' %}">books</a>
+          </li>
+          
+          <li class="nav-item">    
+            <a class="nav-link" href="{% url 'book_new' %}">add</a>
+          </li>
+          
+          <li class="nav-item">    
+            <a class="nav-link" href="{% url 'book_new_from_isbn' %}">add from isbn</a>
+          </li>
+          
+          <li class="flex-grow-1 d-none d-sm-block"></li>
+          <li class="nav-item d-none d-sm-block"></li>
+        </ul>
+      </div>
+    </div>
+
+    <nav class="navigation">
+        {% block subnav %}{% endblock %} 
+    </nav>
+    <div class="container">
+        {% block main %}{% endblock %}
+    </div>
+    <footer></footer>
+  </body>
+</html>
+
+

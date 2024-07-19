@@ -1,0 +1,34 @@
+{% extends "./base.html" %}
+
+{% block main %}
+
+    {% if books_list %}
+    <div class="event-list">
+       
+        {% for book in books_list %}
+
+            <div class="event">
+                <h4>
+                  <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a> by {{ book.author }} 
+                </h4>
+                <p>{{ book.isbn }}</p>
+                
+                <div class="tags">
+                
+                  <a href="/projects?search=%23libc" class="tag">#a</a>
+                
+                  <a href="/projects?search=%23c" class="tag">#b</a>
+                
+                  <a href="/projects?search=%23library" class="tag">#library</a>
+                
+                </div>
+                
+              </div>
+        {% endfor %}
+
+    </div>
+    {% else %}
+    <p>No books.</p>
+    {% endif %}
+
+{% endblock %}

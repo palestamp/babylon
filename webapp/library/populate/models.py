@@ -1,0 +1,40 @@
+from dataclasses import dataclass
+import typing as t
+from datetime import datetime
+
+
+@dataclass
+class PricePoint:
+    distributor: str
+    book_price: int
+    shipping_cost: int
+
+
+@dataclass
+class PriceList:
+    timestamp: datetime
+    prices: t.List[PricePoint]
+
+
+@dataclass
+class BookInfo:
+    isbn: t.Optional[str] = None
+    title: t.Optional[str] = None
+    author: t.Optional[str] = None
+    publisher: t.Optional[str] = None
+    publish_year: t.Optional[int] = None
+    first_publish_year: t.Optional[int] = None
+    language_code: t.Optional[str] = None
+    number_of_pages: t.Optional[int] = None
+    goodreads_id: t.Optional[str] = None
+    cover_id: t.Optional[str] = None
+
+
+def to_language_code(s) -> str:
+    if "en" in s.lower():
+        return "en"
+
+    if "ru" in s.lower():
+        return "ru"
+
+    return s
