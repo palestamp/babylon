@@ -15,7 +15,7 @@
             <details>
                 <summary>other fields</summary>
                 {% for field in form %}
-                    {% if field.name in form.section_other_fields %}
+                    {% if field.name in form.section_optional_fields %}
                         <div class="form-group">
                             {{ field.errors }}
                             {{ field.label_tag }} {{ field }}
@@ -37,6 +37,17 @@
                     {% endif %}
                 {% endfor %}
             </details>
+        </div>
+        
+        <div class="form-group">
+            {% for field in form %}
+                {% if field.name in form.section_form_options %}
+                    <div class="form-check">
+                        {{ field.errors }}
+                        {{ field }} {{ field.label }} 
+                    </div>
+                {% endif %}
+            {% endfor %} 
         </div>
         
         <input type="submit" class="btn btn-primary pull-right" value="submit">

@@ -8577,6 +8577,7 @@ a:hover {
 a.nav-link,
 a.navbar-brand,
 a.btn {
+    box-shadow: none !important;
     text-decoration: none
 }
 
@@ -8629,7 +8630,7 @@ textarea.form-control:focus {
 
 input[type=checkbox] {
     position: relative;
-    top: 2px
+    top: 1px;
 }
 
 select:not([multiple]).form-control {

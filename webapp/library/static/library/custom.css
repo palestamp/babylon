@@ -16,9 +16,18 @@
     background-color: rgb(10, 141, 110);
     color: rgb(253, 253, 253);
     padding: 1px 2px;
-
 }
 
 .cl-sup-needs-price-update::after {
     content: "P";
+}
+
+.cl-sup-needs-purchase-info {
+    background-color: rgb(232, 183, 254);
+    color: rgb(20, 5, 5);
+    padding: 1px 2px;
+}
+
+.cl-sup-needs-purchase-info::after {
+    content: "O";
 }

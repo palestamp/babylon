@@ -10,8 +10,8 @@ from django.forms.models import model_to_dict
 
 
 from .models import Book, Price, PriceUpdate
-from .forms import BookForm
-from .populate import BookInfoProvider, BookInfo
+from .forms import NewBookForm, BookForm
+from .populate import BookInfoProvider
 
 
 def book_list(request):
@@ -117,31 +117,33 @@ def book_edit(request, book_id):
 
 def book_new(request):
     if request.method == "GET":
-        return render(request, "library/book_new.html", {"form": BookForm()})
+        return render(request, "library/book_new.html", {"form": NewBookForm()})
 
-    book_form = BookForm(request.POST)
+    book_form = NewBookForm(request.POST)
     if not book_form.is_valid():
         return render(request, "library/book_new.html", {"form": book_form})
 
-    cleaned_data_keys = set(k for k, v in book_form.cleaned_data.items() if v)
-    cleaned_data_keys.discard("isbn")
-    if cleaned_data_keys:
-        book = Book(**book_form.cleaned_data)
-        book.save()
-        return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
-
-    book_info = BookInfoProvider().get_book_info(book_form.cleaned_data["isbn"])
-    if not book_info:
-        return render(
-            request,
-            "library/book_new_from_isbn.html",
-            {"scraper_error": "failed to scrape book info"},
+    clean_data = book_form.cleaned_data
+    if book_form.can_collect_missing_attributes():
+        book_enrichment_info = BookInfoProvider().get_book_info(
+            book_form.cleaned_data["isbn"]
         )
 
-    book = Book(**book_info.as_dict())
+        if not book_enrichment_info:
+            return render(
+                request,
+                "library/book_new.html",
+                {"scraper_error": "failed to scrape book info"},
+            )
+
+        non_empty_form_data = {k: v for k, v in book_form.cleaned_data.items() if v}
+        clean_data.update(book_enrichment_info.as_dict() | non_empty_form_data)
+
+    book = Book.from_kwargs(**clean_data)
     book.save()
 
-    update_price(book)
+    if book_form.can_trigger_price_update():
+        update_price(book)
 
     return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
 

@@ -20,12 +20,18 @@ class BookFinderScraper:
         self.proxy = None
 
     def get_book_info(self, isbn) -> t.Optional[BookInfo]:
+        if not isbn:
+            return None
+
         html = self._do_request(self.URL_PATTERN, isbn)
         if not html:
             return None
         return self._parse_book_info(isbn, html)
 
     def get_price_list(self, isbn) -> t.Optional[PriceList]:
+        if not isbn:
+            return None
+
         html = self._do_request(self.PRICING_URL, isbn)
         if not html:
             print("get_price_list no response")

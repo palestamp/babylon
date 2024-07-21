@@ -17,8 +17,7 @@
             <img
                 class="bf-content-header-img mb-4"
                 src="{{ book.image }}"
-                alt="{{ book.title }}"
-                onerror="imgerror(this);">
+                alt="{{ book.title }}">
                 
                 <div class="border-top border-light p-3">
                     <div class="container mb-3">
@@ -60,8 +59,7 @@
                     <small>
                         Bought
                             {% if book.purchase_date %}on <strong>{{ book.purchase_date|date }}</strong>{% endif %}
-                            {% if book.purchase_price %} for <strong>{{ book.purchase_price|money }}€</strong>{% endif %}
-                    </small>
+                            {% if book.purchase_price %} for <strong>{{ book.purchase_price|money }}€</strong>{% endif %}</small>
                 </div> 
             {% endif %}
         </div>

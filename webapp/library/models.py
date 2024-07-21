@@ -25,6 +25,12 @@ class Book(models.Model):
     def __str__(self):
         return f"{self.title} by {self.author}"
 
+    @classmethod
+    def from_kwargs(cls, **kwargs):
+        valid_fields = {f.name for f in cls._meta.fields}
+        out = {k: v for k, v in kwargs.items() if k in valid_fields}
+        return cls(**out)
+
     @property
     def image(self):
         if self.image_link:
@@ -58,6 +64,9 @@ class Book(models.Model):
 
         latest_possible = latest_known_update.timestamp + MAX_PRICE_UPDATE_INTERVAL
         return latest_possible <= datetime.now(timezone.utc)
+
+    def needs_purchase_info(self):
+        return not (self.purchase_date and self.purchase_price)
 
 
 class PriceUpdate(models.Model):
