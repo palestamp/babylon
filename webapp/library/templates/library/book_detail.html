@@ -1,23 +1,8 @@
-{% load library_extras %}
 {% extends "./base.html" %}
 
+{% load library_extras %}
+
 {% block subnav %}
-
-<div class="header-extension">
-    <div class="blob container-fluid">
-        <span>
-            <div class="blob-nav ml-3">
-                <ul class="nav nav-tabs">
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'book_update_price' book.id %}">update price</a>
-                    </li>
-                </ul>
-            </div>
-        </span>
-
-        <div class="clearfix"></div>
-    </div>
-</div>
 
 {% endblock %}
 
@@ -30,10 +15,18 @@
     <div class="row">
         <div class="col-md-3">
             <img
-                class="bf-content-header-img"
+                class="bf-content-header-img mb-4"
                 src="https://pictures.abebooks.com/isbn/{{ book.isbn }}-nl-300.jpg"
                 alt="{{ book.title }}"
                 onerror="imgerror(this);">
+                
+                <div class="border-top border-dark p-3">
+                    <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'book_update_price' book.id %}">update price</a>
+                    <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'book_edit' book.id %}">edit</a>
+                    <a class="btn btn-danger btn-block" role="button" href="{% url 'book_delete' book.id %}">delete</a>
+
+                </div>
+
         </div>
 
         <div class="col-md-4">
@@ -62,7 +55,9 @@
 
         <div class="col-md-5">
             <h4>About the book</h4>
-            <p class="cl-text-sm"><small>{{ book.description }}</small></p>
+            {% if book.description %}
+                <p class="cl-text-sm"><small>{{ book.description }}</small></p>
+            {% endif %}
         </div>
     </div>
 
@@ -72,12 +67,55 @@
 
 {% block rightsidebar %}
     <div>
-    {% for price_summary in price_summaries %}
-        <div>
-        <strong>{{ price_summary.timestamp|date:"SHORT_DATE_FORMAT"   }}:</strong> {{ price_summary.avg_price }}<br>
-        </div>
-    {% endfor %}
+        <h4>Price updates</h4>
+        <div id="chart-price-updates" style="width: 100%;"></div>
+
+        <div class="event-list">
+            {% for price_summary in price_summaries %}
+                <div class="event">
+                <small><strong>{{ price_summary.timestamp|date }}</strong> avg: {{ price_summary.avg_price|money }}€  min: {{ price_summary.min_price|money }}€</small>
+                </div>
+            {% endfor %}
+        </div> 
     </div> 
+
+    
+    {{ vega_chart_data|json_script:"price-chart-data" }}
+    <script type="text/javascript">
+        const values = JSON.parse(document.getElementById('price-chart-data').textContent);
+
+        const fake = [
+            {"date": "2022-01-01", "price": 13.737857142857143},
+            {"date": "2023-02-01", "price": 14.737857142857143},
+        ]
+
+        const final = fake.concat(values);
+        console.log(final);
+        var yourVlSpec = {
+          $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
+          description: '',
+          "width": "container",
+            "height": 200,
+          data: {
+            values: final,
+          },
+          mark: {
+            type: "line",
+            "point": true,
+            interpolate: "monotone",
+            "tooltip": true,
+        },
+
+          encoding: {
+            "x": {"field": "date", "type": "temporal"},
+            "y": {
+                "field": "price",
+                "type": "quantitative", 
+            }
+          }
+        };
+        vegaEmbed('#chart-price-updates', yourVlSpec, {renderer: "svg", actions: false});
+      </script>
 {% endblock %}
 
 

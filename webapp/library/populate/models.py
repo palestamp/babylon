@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import dataclasses
 import typing as t
 from datetime import datetime
 
@@ -29,6 +30,16 @@ class BookInfo:
     number_of_pages: t.Optional[int] = None
     goodreads_id: t.Optional[str] = None
     cover_id: t.Optional[str] = None
+
+    def merge_fields_if_none(self, other: t.Self):
+        s = dataclasses.asdict(self)
+        o = dataclasses.asdict(other)
+
+        for k, v in s.items():
+            if not v:
+                s[k] = o.get(k, None)
+
+        return BookInfo(**s)
 
 
 def to_language_code(s) -> str:

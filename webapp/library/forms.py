@@ -1,18 +1,19 @@
 from django import forms
 
-from .models import Book
-
 
 class BookForm(forms.Form):
     isbn = forms.CharField(
         label="isbn",
-        max_length=13,
+        max_length=100,
         widget=forms.TextInput(
             attrs={
                 "class": "form-control form-control-sm",
             }
         ),
     )
+
+    def clean_isbn(self):
+        return self.cleaned_data.get("isbn", "").replace("-", "").strip()
 
     title = forms.CharField(
         max_length=500,

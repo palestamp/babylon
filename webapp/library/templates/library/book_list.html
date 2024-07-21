@@ -1,5 +1,7 @@
 {% extends "./base.html" %}
 
+{% load library_extras %}
+
 {% block main %}
 
     {% if books_list %}
@@ -10,8 +12,8 @@
             <div class="event">
                 <h4>
                   <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a> by {{ book.author }} 
-                  {% comment %} <p>{{ book.isbn }}</p> {% endcomment %}
                 </h4>
+                {% comment %} <p class="cl-text-sm"><small>{{ book.description }}</small></p> {% endcomment %}
                 
                 
                 {% comment %} <div class="tags">
@@ -32,4 +34,12 @@
     <p>No books.</p>
     {% endif %}
 
+{% endblock %}
+
+{% block rightsidebar %}
+<div class="event">
+    <small><strong>#books: </strong>{{library_statistics.books_stats.books_count}}</small><br>
+    <small><strong>#pages: </strong>{{library_statistics.books_stats.pages_count}}</small><br>
+    <small><strong>total lib cost: </strong>{{library_statistics.costs.min_total_lib_price|money}}€</small><br>
+  </div>
 {% endblock %}

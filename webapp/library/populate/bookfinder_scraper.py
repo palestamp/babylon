@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup, NavigableString
 
-from .proxies import ProxyRotator, get_proxies_list
+from .proxies import ProxyRotator
 from .models import PriceList, PricePoint, BookInfo, to_language_code
 
 
@@ -16,7 +16,8 @@ class BookFinderScraper:
     PRICING_URL = "http://www.bookfinder.com/isbnresults/{isbn}/?ac=qr&author=&binding=*&currency=EUR&destination=nl&isbn={isbn}&keywords=&lang=en&max_year=&maxprice=&min_year=&minprice=&mode=basic&publisher=&st=sr&title="
 
     def __init__(self):
-        self.proxy_rotator = ProxyRotator(get_proxies_list())
+        self.proxy_rotator = ProxyRotator()
+        self.proxy = None
 
     def get_book_info(self, isbn) -> t.Optional[BookInfo]:
         html = self._do_request(self.URL_PATTERN, isbn)
@@ -33,23 +34,20 @@ class BookFinderScraper:
 
     def _do_request(self, url, isbn):
         attempts = 10
-        proxies = None
         while attempts > 0:
             attempts -= 1
+            print(url.format(isbn=isbn))
             res = requests.get(
                 url=url.format(isbn=isbn),
-                proxies=proxies,
+                # proxies=self.proxy,
             )
 
             if res.status_code >= 400:
-                print("attempts left:", attempts)
-                print(res.text)
                 self.proxy_rotator.invalidate()
-                proxies = {
-                    "http": "http://{proxy}".format(
-                        proxy=self.proxy_rotator.get_working()
-                    )
-                }
+                self.proxy = {"http": self.proxy_rotator.get_working()}
+                continue
+
+            print(res.text)
 
             return res.text
 
@@ -61,7 +59,7 @@ class BookFinderScraper:
         soup = BeautifulSoup(html, "html.parser")
 
         book_info = soup.find(id="book-info")
-        title = book_info.find(class_="bf-content-header-book-title").a.text
+        title = book_info.find(class_="bf-content-header-book-title").text
 
         author = book_info.find(class_="bf-content-header-book-author").p.strong.a.text
         goodreads_link = book_info.find("span", class_="book-rating-provider").a.get(
@@ -86,14 +84,19 @@ class BookFinderScraper:
                     key = "".join(child.text.strip(":").lower().split())
                     value = " ".join(div.contents[idx + 1].split())
                     out[key] = value
-
+        publisher, publish_year = parse_publisher_and_year_published(
+            out.get("publisher", None)
+        )
+        print(out)
+        print(publisher, publish_year)
         return BookInfo(
             isbn=isbn,
             title=" ".join(title.split()),
             description=description,
             author=" ".join(author.split()),
             goodreads_id=urlparse(goodreads_link).path.split("/")[-1],
-            publisher=out.get("published", None),
+            publisher=publisher,
+            publish_year=publish_year,
             language_code=(
                 to_language_code(l) if (l := out.get("published")) is not None else None
             ),
@@ -139,6 +142,19 @@ class BookFinderScraper:
 
 def only_tags(contents):
     return [el for el in contents if not isinstance(el, NavigableString)]
+
+
+def parse_publisher_and_year_published(s):
+    if not s:
+        return None, None
+
+    parts = [el.strip() for el in s.split(",")]
+    if len(parts) == 2:
+        try:
+            return parts[0], int(parts[1])
+        except ValueError:
+            return parts[0], None
+    return parts[0], None
 
 
 if __name__ == "__main__":

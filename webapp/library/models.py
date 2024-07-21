@@ -18,9 +18,13 @@ class Book(models.Model):
         return f"{self.title} by {self.author}"
 
 
-class Price(models.Model):
+class PriceUpdate(models.Model):
     book = models.ForeignKey(Book, on_delete=models.CASCADE)
+    timestamp = models.DateTimeField()
+
+
+class Price(models.Model):
+    price_update = models.ForeignKey(PriceUpdate, on_delete=models.CASCADE)
     distributor = models.CharField(max_length=200)
     book_price = models.PositiveIntegerField()
     shipping_cost = models.PositiveIntegerField()
-    timestamp = models.DateTimeField()

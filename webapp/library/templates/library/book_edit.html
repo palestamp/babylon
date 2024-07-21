@@ -1,0 +1,21 @@
+{% extends "./base.html" %}
+
+{% block main %}
+
+    <div class="col-md-6 offset-md-3">
+        <form action="{% url 'book_edit' book.id  %}" method="post">
+        {% csrf_token %}
+ 
+        <div class="form-group">
+            {% for field in form %}
+                <div class="form-group">
+                    {{ field.errors }}
+                    {{ field.label_tag }} {{ field }}
+                </div>
+            {% endfor %}
+        </div>
+        <input type="submit" class="btn btn-primary pull-right" value="submit">
+        </form>
+    </div>
+
+{% endblock %}

@@ -4053,7 +4053,7 @@ input[type=button].btn-block {
 
 .nav-tabs .nav-link:hover,
 .nav-tabs .nav-link:focus {
-    border-color: #e9ecef #e9ecef #dee2e6
+    border-color: #ddd
 }
 
 .nav-tabs .nav-link.disabled {
@@ -4066,7 +4066,7 @@ input[type=button].btn-block {
 .nav-tabs .nav-item.show .nav-link {
     color: #495057;
     background-color: #fff;
-    border-color: #dee2e6 #dee2e6 #fff
+    border-color: #ddd #ddd #ddd
 }
 
 .nav-tabs .dropdown-menu {
@@ -8727,7 +8727,7 @@ section {
 
 .btn-default {
     background: #dee2e6;
-    border: #343a40 1px solid;
+    /* border: #343a40 1px solid; */
     color: #000
 }
 
@@ -8745,7 +8745,7 @@ a.btn-default:hover {
 
 .btn-primary {
     background: #0062cc;
-    border: #001933 1px solid;
+    /* border: #001933 1px solid; */
     color: #fff
 }
 
@@ -8799,7 +8799,7 @@ a.btn-info:hover {
 
 .btn-danger {
     background: #d32535;
-    border: #3b0a0f 1px solid;
+    /* border: #3b0a0f 1px solid; */
     color: #fff
 }
 
@@ -8980,6 +8980,10 @@ code {
 
     code {
         color: #fff
+    }
+
+    .border-dark {
+        border-color: #495057 !important
     }
 
     .text-success {
@@ -10017,7 +10021,7 @@ img {
 
     .blob-nav .nav-tabs .nav-link.active,
     .blob-nav .nav-tabs .nav-link:hover {
-        border: 3px #212529 solid;
+        border: 3px #ddd solid;
         background: #212529;
         color: #fff
     }

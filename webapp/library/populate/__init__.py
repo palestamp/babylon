@@ -21,17 +21,8 @@ class BookInfoProvider:
         if ol is None:
             return self.bookfinder.get_book_info(isbn)
 
-        if (
-            ol.goodreads_id is not None
-            and ol.language_code is not None
-            and ol.description is not None
-        ):
-            return ol
-
         bf = self.bookfinder.get_book_info(isbn)
-        ol.goodreads_id = bf.goodreads_id
-        ol.language_code = bf.language_code
-        return ol
+        return ol.merge_fields_if_none(bf)
 
     def get_book_price_list(self, isbn) -> t.Optional[PriceList]:
         return self.bookfinder.get_price_list(isbn)
