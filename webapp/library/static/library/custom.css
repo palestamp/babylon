@@ -1,3 +1,24 @@
 .cl-text-sm {
     line-height: 1.15;
 }
+
+.cl-sup-needs-info {
+    background-color: rgb(207, 219, 83);
+    color: rgb(72, 9, 87);
+    padding: 1px 2px;
+}
+
+.cl-sup-needs-info::after {
+    content: "I";
+}
+
+.cl-sup-needs-price-update {
+    background-color: rgb(10, 141, 110);
+    color: rgb(253, 253, 253);
+    padding: 1px 2px;
+
+}
+
+.cl-sup-needs-price-update::after {
+    content: "P";
+}

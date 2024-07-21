@@ -15,7 +15,7 @@
             <details>
                 <summary>other fields</summary>
                 {% for field in form %}
-                    {% if field.name != 'isbn' %}
+                    {% if field.name in form.section_other_fields %}
                         <div class="form-group">
                             {{ field.errors }}
                             {{ field.label_tag }} {{ field }}
@@ -24,6 +24,21 @@
                 {% endfor %}
             </details>
         </div>
+
+        <div class="form-group">
+            <details>
+                <summary>purchase fields</summary>
+                {% for field in form %}
+                    {% if field.name in form.section_purchase_fields %}
+                        <div class="form-group">
+                            {{ field.errors }}
+                            {{ field.label_tag }} {{ field }}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </details>
+        </div>
+        
         <input type="submit" class="btn btn-primary pull-right" value="submit">
         </form>
     </div>

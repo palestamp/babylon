@@ -1,4 +1,9 @@
+from datetime import timedelta, datetime, timezone
+
 from django.db import models
+
+
+MAX_PRICE_UPDATE_INTERVAL = timedelta(days=60)
 
 
 class Book(models.Model):
@@ -12,10 +17,47 @@ class Book(models.Model):
     language_code = models.CharField(max_length=2, null=True, blank=True)
     number_of_pages = models.PositiveIntegerField(null=True, blank=True)
     goodreads_id = models.CharField(max_length=32, null=True, blank=True)
-    cover_id = models.CharField(max_length=64, null=True, blank=True)
+    image_link = models.CharField(max_length=1000, null=True, blank=True)
+
+    purchase_date = models.DateField(null=True)
+    purchase_price = models.PositiveIntegerField(null=True)
 
     def __str__(self):
         return f"{self.title} by {self.author}"
+
+    @property
+    def image(self):
+        if self.image_link:
+            return self.image_link
+        return f"https://pictures.abebooks.com/isbn/{ self.isbn }-nl-300.jpg"
+
+    def incomplete_fields(self):
+        necessary_fields = [
+            "title",
+            "description",
+            "author",
+            "publisher",
+            "publish_year",
+            "first_publish_year",
+            "language_code",
+            "number_of_pages",
+            "goodreads_id",
+        ]
+
+        complete_fields = set(k for k, v in self.__dict__.items() if v)
+        incomplete_fields = list(set(necessary_fields).difference(complete_fields))
+        return incomplete_fields
+
+    def latest_price_update(self):
+        return self.priceupdate_set.order_by("-timestamp").first()
+
+    def needs_price_update(self):
+        latest_known_update = self.latest_price_update()
+        if not latest_known_update:
+            return True
+
+        latest_possible = latest_known_update.timestamp + MAX_PRICE_UPDATE_INTERVAL
+        return latest_possible <= datetime.now(timezone.utc)
 
 
 class PriceUpdate(models.Model):

@@ -16,17 +16,21 @@
         <div class="col-md-3">
             <img
                 class="bf-content-header-img mb-4"
-                src="https://pictures.abebooks.com/isbn/{{ book.isbn }}-nl-300.jpg"
+                src="{{ book.image }}"
                 alt="{{ book.title }}"
                 onerror="imgerror(this);">
                 
-                <div class="border-top border-dark p-3">
-                    <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'book_update_price' book.id %}">update price</a>
+                <div class="border-top border-light p-3">
+                    <div class="container mb-3">
+                        <div class="row">
+                            <a class="btn btn-default col-md-10" role="button" href="{% url 'book_update_price' book.id %}">update price</a>
+                            <a class="btn btn-warning col-md-2" role="button" href="{% url 'book_update_price' book.id %}">m</a>
+                        </div>
+                    </div>
                     <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'book_edit' book.id %}">edit</a>
                     <a class="btn btn-danger btn-block" role="button" href="{% url 'book_delete' book.id %}">delete</a>
 
                 </div>
-
         </div>
 
         <div class="col-md-4">
@@ -37,13 +41,12 @@
                     {{book.title}}
                 {% endif %}
             </h3>
-            
+
             <div class="bf-content-header-book-author">
                 <p> by <strong>{{book.author}}</strong></p>
             </div>
-        
-                
-            <div>
+
+            <div class="mb-2">
                 <strong>ISBN:</strong> {{ book.isbn|default_if_none:"--" }}<br>
                 <strong>Publisher:</strong> {{ book.publisher|default_if_none:"--" }}<br>
                 <strong>Year of edition:</strong> {{ book.publish_year|default_if_none:"--" }}<br>
@@ -51,6 +54,16 @@
                 <strong>Language:</strong> {{ book.language_code|default_if_none:"--" }}<br>
                 <strong>Number of pages:</strong> {{ book.number_of_pages|default_if_none:"--" }}<br>
             </div>
+            
+            {% if book.purchase_date or book.purchase_price %}
+                <div class="border-top border-light pt-3">
+                    <small>
+                        Bought
+                            {% if book.purchase_date %}on <strong>{{ book.purchase_date|date }}</strong>{% endif %}
+                            {% if book.purchase_price %} for <strong>{{ book.purchase_price|money }}€</strong>{% endif %}
+                    </small>
+                </div> 
+            {% endif %}
         </div>
 
         <div class="col-md-5">

@@ -15,7 +15,7 @@ from .populate import BookInfoProvider, BookInfo
 
 
 def book_list(request):
-    books_list = Book.objects.order_by("-title")
+    books_list = Book.objects.prefetch_related("priceupdate_set").order_by("-title")
 
     library_statistics = {
         "books_stats": Book.objects.aggregate(
@@ -30,8 +30,6 @@ def book_list(request):
         ),
     }
 
-    library_statistics.update()
-    print(type(library_statistics))
     return render(
         request,
         "library/book_list.html",
@@ -128,7 +126,7 @@ def book_new(request):
     cleaned_data_keys = set(k for k, v in book_form.cleaned_data.items() if v)
     cleaned_data_keys.discard("isbn")
     if cleaned_data_keys:
-        book = convert_book_form_to_model(book_form)
+        book = Book(**book_form.cleaned_data)
         book.save()
         return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
 
@@ -140,7 +138,7 @@ def book_new(request):
             {"scraper_error": "failed to scrape book info"},
         )
 
-    book = convert_book_to_model(book_info)
+    book = Book(**book_info.as_dict())
     book.save()
 
     update_price(book)
@@ -187,34 +185,3 @@ def update_price(book: Book):
             price.save()
 
     return True
-
-
-def convert_book_to_model(b: BookInfo) -> Book:
-    return Book(
-        isbn=b.isbn,
-        title=b.title,
-        description=b.description,
-        author=b.author,
-        publisher=b.publisher,
-        publish_year=b.publish_year,
-        first_publish_year=b.first_publish_year,
-        language_code=b.language_code,
-        number_of_pages=b.number_of_pages,
-        goodreads_id=b.goodreads_id,
-        cover_id=b.cover_id,
-    )
-
-
-def convert_book_form_to_model(b: BookForm) -> Book:
-    return Book(
-        isbn=b.cleaned_data["isbn"],
-        title=b.cleaned_data["title"],
-        description=b.cleaned_data["description"],
-        author=b.cleaned_data["author"],
-        publisher=b.cleaned_data["publisher"],
-        publish_year=b.cleaned_data["publish_year"],
-        first_publish_year=b.cleaned_data["first_publish_year"],
-        language_code=b.cleaned_data["language_code"],
-        number_of_pages=b.cleaned_data["number_of_pages"],
-        goodreads_id=b.cleaned_data["goodreads_id"],
-    )

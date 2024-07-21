@@ -1,4 +1,7 @@
 Django
 requests
 bs4
+
 bpython
+mypy
+django-stubs[compatible-mypy]

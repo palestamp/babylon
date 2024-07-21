@@ -12,19 +12,24 @@
             <div class="event">
                 <h4>
                   <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a> by {{ book.author }} 
+                  {% if book.incomplete_fields %}
+                    <sup alt="missing fields" class="cl-sup-needs-info"></sup>
+                  {% endif %}
+                  {% if book.needs_price_update %}
+                    <sup alt="missing fields" class="cl-sup-needs-price-update"></sup>
+                  {% endif %} 
                 </h4>
                 {% comment %} <p class="cl-text-sm"><small>{{ book.description }}</small></p> {% endcomment %}
                 
                 
-                {% comment %} <div class="tags">
+                <div class="tags">
                 
-                  <a href="/projects?search=%23libc" class="tag">#a</a>
                 
-                  <a href="/projects?search=%23c" class="tag">#b</a>
+                  {% comment %} <a href="/projects?search=%23c" class="tag">#b</a>
                 
-                  <a href="/projects?search=%23library" class="tag">#library</a>
+                  <a href="/projects?search=%23library" class="tag">#library</a> {% endcomment %}
                 
-                </div> {% endcomment %}
+                </div> 
                 
               </div>
         {% endfor %}

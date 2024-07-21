@@ -81,6 +81,17 @@ class OpenLibraryClient:
             print(description)
             description = BeautifulSoup(description, "html.parser").text.strip()
 
+        goodreads_id = next(
+            (
+                v
+                for k, v in book_info.get("identifiers", {}).items()
+                if k == "goodreads"
+            ),
+            None,
+        )
+        if isinstance(goodreads_id, list):
+            goodreads_id = next(iter(goodreads_id), None)
+
         return BookInfo(
             isbn=isbn,
             title=book_info["title"],
@@ -91,15 +102,7 @@ class OpenLibraryClient:
             language_code=to_language_code(language) if language else None,
             number_of_pages=book_info.get("number_of_pages", None),
             first_publish_year=get_year(work_info.get("first_publish_date", None)),
-            cover_id=next(iter(book_info.get("covers", [])), None),
-            goodreads_id=next(
-                (
-                    v
-                    for k, v in book_info.get("identifiers", {}).items()
-                    if k == "goodreads"
-                ),
-                None,
-            ),
+            goodreads_id=goodreads_id,
         )
 
 

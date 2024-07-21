@@ -154,7 +154,7 @@ small {
 sub,
 sup {
     position: relative;
-    font-size: 75%;
+    font-size: 50%;
     line-height: 0;
     vertical-align: baseline
 }
@@ -164,7 +164,7 @@ sub {
 }
 
 sup {
-    top: -.5em
+    top: -.9em
 }
 
 a {
@@ -4831,7 +4831,7 @@ button.bg-dark:focus {
 }
 
 .border-light {
-    border-color: #f8f9fa !important
+    border-color: #e9ecef !important
 }
 
 .border-dark {
@@ -8603,6 +8603,9 @@ label {
 input[type=text],
 input[type=email],
 input[type=password],
+input[type=number],
+input[type=url],
+input[type=date],
 input[type=tel],
 textarea.form-control {
     border-radius: 0;
