@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, time
 
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect
@@ -51,41 +51,79 @@ class BookDeleteView(View):
         return HttpResponseRedirect(reverse("book_list"))
 
 
+class BookEvent:
+    @property
+    def type_name(self):
+        return self.__class__.__name__
+
+    @property
+    def ts(self):
+        return self.timestamp
+
+    @property
+    def p(self):
+        return self.min_price
+
+
 @dataclass
-class BookPriceSummary:
+class BookPriceUpdateEvent(BookEvent):
     timestamp: datetime
     min_price: int
     avg_price: int
-    price_stddev: int
+
+
+@dataclass
+class BookPurchaseEvent(BookEvent):
+    purchase_date: date
+    purchase_price: int
+
+    @property
+    def ts(self):
+        return self.purchase_date
+
+    @property
+    def p(self):
+        return self.purchase_price
 
 
 def book_detail(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
+    book_events = []
 
-    price_summaries = [
-        BookPriceSummary(**s)
+    price_updates = [
+        BookPriceUpdateEvent(**s)
         for s in Price.objects.select_related("price_update")
         .filter(price_update__book__id=book_id)
         .values(timestamp=F("price_update__timestamp"))
         .annotate(
             min_price=Min(F("book_price") + F("shipping_cost")),
             avg_price=Avg(F("book_price") + F("shipping_cost")),
-            price_stddev=StdDev(F("book_price") + F("shipping_cost")),
         )
     ]
+
+    book_events.extend(price_updates)
+    if book.has_purchase_info():
+        book_events.append(
+            BookPurchaseEvent(
+                purchase_date=datetime.combine(
+                    book.purchase_date, time.min, timezone.utc
+                ),
+                purchase_price=book.purchase_price,
+            )
+        )
 
     return render(
         request,
         "library/book_detail.html",
         {
             "book": book,
-            "price_summaries": price_summaries,
+            "book_events": book_events,
             "vega_chart_data": [
                 {
-                    "date": p.timestamp.strftime("%Y-%m-%d"),
-                    "price": float(p.avg_price) / 100.0,
+                    "date": e.ts.strftime("%Y-%m-%d"),
+                    "price": float(e.p) / 100.0,
                 }
-                for p in price_summaries
+                for e in book_events
             ],
         },
     )

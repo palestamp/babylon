@@ -1,0 +1,29 @@
+{% load library_extras %}
+
+<div class="event">
+    {% if book_event.type_name == "BookPurchaseEvent" %}
+        <div class="row">
+            <div class="col-md-4">
+                <small><strong>Purchased</strong></small>
+            </div>
+            <div class="col-md-3 text-end">
+                <small>{{ book_event.ts|date }} </small>
+            </div>
+            <div class="col-md-5 text-end">
+                <small>{{ book_event.purchase_price|money }}€</small>
+            </div>
+        </div>
+    {% elif book_event.type_name == "BookPriceUpdateEvent" %}
+        <div class="row">
+            <div class="col-md-4 ">
+                <small><strong>Price update</strong></small>
+            </div>
+            <div class="col-md-3 text-end">
+                <small>{{ book_event.ts|date }} </small>
+            </div>
+            <div class="col-md-5 text-end">
+                <small>{{ book_event.min_price|money }}€</small>
+            </div>
+        </div>
+    {% endif %}
+</div>

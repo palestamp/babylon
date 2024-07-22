@@ -65,8 +65,8 @@ class Book(models.Model):
         latest_possible = latest_known_update.timestamp + MAX_PRICE_UPDATE_INTERVAL
         return latest_possible <= datetime.now(timezone.utc)
 
-    def needs_purchase_info(self):
-        return not (self.purchase_date and self.purchase_price)
+    def has_purchase_info(self):
+        return self.purchase_date and self.purchase_price
 
 
 class PriceUpdate(models.Model):

@@ -18,9 +18,9 @@
                   {% if book.needs_price_update %}
                     <sup alt="missing fields" class="cl-sup-needs-price-update"></sup>
                   {% endif %} 
-                  {% if book.needs_purchase_info %}
+                  {% if not book.has_purchase_info %}
                     <sup alt="missing fields" class="cl-sup-needs-purchase-info"></sup>
-                  {% endif %} 
+                  {% endif %}
                 </h4>
                 {% comment %} <p class="cl-text-sm"><small>{{ book.description }}</small></p> {% endcomment %}
                 
