@@ -67,7 +67,14 @@
         <div class="col-md-5">
             <h4>About the book</h4>
             {% if book.description %}
-                <p class="cl-text-sm"><small>{{ book.description }}</small></p>
+                <div class="cl-text-sm">
+                    
+                    
+                        {{ book.description|render_markdown }}
+                
+                
+                
+                </div>
             {% endif %}
         </div>
     </div>
