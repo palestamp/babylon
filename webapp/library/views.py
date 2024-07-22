@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.db import transaction
 from django.db.models import Avg, StdDev, F, Count, Sum, Min, Max
 from django.forms.models import model_to_dict
-
+from django.views import View
 
 from .models import Book, Price, PriceUpdate
 from .forms import NewBookForm, BookForm
@@ -40,18 +40,23 @@ def book_list(request):
     )
 
 
+class BookDeleteView(View):
+    def get(self, request, book_id, *args, **kwargs):
+        book = get_object_or_404(Book, pk=book_id)
+        return render(request, "library/book_delete_confirmation.html", {"book": book})
+
+    def post(self, request, book_id, *args, **kwargs):
+        book = get_object_or_404(Book, pk=book_id)
+        book.delete()
+        return HttpResponseRedirect(reverse("book_list"))
+
+
 @dataclass
 class BookPriceSummary:
     timestamp: datetime
     min_price: int
     avg_price: int
     price_stddev: int
-
-
-def book_delete(request, book_id):
-    book = get_object_or_404(Book, pk=book_id)
-    book.delete()
-    return HttpResponseRedirect(reverse("book_list"))
 
 
 def book_detail(request, book_id):
