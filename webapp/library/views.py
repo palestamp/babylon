@@ -21,11 +21,12 @@ def book_list(request):
         "books_stats": Book.objects.aggregate(
             books_count=Count("*"),
             pages_count=Sum("number_of_pages"),
+            total_lib_cost=Sum("purchase_price"),
         ),
         "costs": (
             PriceUpdate.objects.values("book")
             .annotate(latest=Max("timestamp"))
-            .annotate(min_price=Min(F("price__book_price") + F("price__shipping_cost")))
+            .annotate(min_price=Min(F("price__book_price")))
             .aggregate(min_total_lib_price=Sum("min_price"))
         ),
     }
