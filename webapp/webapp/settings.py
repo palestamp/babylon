@@ -31,6 +31,7 @@ ALLOWED_HOSTS: list[str] = []
 # Application definition
 
 INSTALLED_APPS = [
+    "infboard.apps.InfboardConfig",
     "library.apps.LibraryConfig",
     "django.contrib.admin",
     "django.contrib.auth",
