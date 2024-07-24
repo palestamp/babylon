@@ -9,7 +9,7 @@ MAX_PRICE_UPDATE_INTERVAL = timedelta(days=60)
 
 
 class Book(models.Model):
-    isbn = models.CharField(max_length=20, null=True)
+    isbn = models.CharField(max_length=20, null=True, blank=True)
     title = models.CharField(max_length=500, null=True, blank=True)
     description = models.TextField(null=True)
     author = models.CharField(max_length=200, null=True, blank=True)
