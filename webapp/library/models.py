@@ -1,3 +1,5 @@
+from __future__ import annotations
+import typing as t
 from datetime import timedelta, datetime, timezone
 
 from django.db import models
@@ -26,18 +28,18 @@ class Book(models.Model):
         return f"{self.title} by {self.author}"
 
     @classmethod
-    def from_kwargs(cls, **kwargs):
+    def from_kwargs(cls, **kwargs) -> t.Self:
         valid_fields = {f.name for f in cls._meta.fields}
         out = {k: v for k, v in kwargs.items() if k in valid_fields}
         return cls(**out)
 
     @property
-    def image(self):
+    def image(self) -> str:
         if self.image_link:
             return self.image_link
         return f"https://pictures.abebooks.com/isbn/{ self.isbn }-nl-300.jpg"
 
-    def incomplete_fields(self):
+    def incomplete_fields(self) -> list[str]:
         necessary_fields = [
             "title",
             "description",
@@ -54,10 +56,10 @@ class Book(models.Model):
         incomplete_fields = list(set(necessary_fields).difference(complete_fields))
         return incomplete_fields
 
-    def latest_price_update(self):
+    def latest_price_update(self) -> PriceUpdate | None:
         return self.priceupdate_set.order_by("-timestamp").first()
 
-    def needs_price_update(self):
+    def needs_price_update(self) -> bool:
         latest_known_update = self.latest_price_update()
         if not latest_known_update:
             return True
@@ -65,7 +67,7 @@ class Book(models.Model):
         latest_possible = latest_known_update.timestamp + MAX_PRICE_UPDATE_INTERVAL
         return latest_possible <= datetime.now(timezone.utc)
 
-    def has_purchase_info(self):
+    def has_purchase_info(self) -> bool:
         return self.purchase_date and self.purchase_price
 
 

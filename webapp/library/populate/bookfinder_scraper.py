@@ -1,23 +1,37 @@
+# mypy: disable-error-code="union-attr,call-arg"
+
 import re
 import typing as t
 from datetime import datetime, timezone
 from urllib.parse import urlparse
-
+import logging
 
 import requests
+from requests.adapters import HTTPAdapter, Retry
 from bs4 import BeautifulSoup, NavigableString
 
 from .proxies import ProxyRotator
 from .models import PriceList, PricePoint, BookInfo, to_language_code
 
+logger = logging.getLogger(__name__)
+
 
 class BookFinderScraper:
-    URL_PATTERN = "http://www.bookfinder.com/isbn/{isbn}/?st=sr&ac=qr&mode=basic&author=&title=&isbn={isbn}&lang=any&destination=nl&currency=EUR&binding=*&keywords=&publisher=&min_year=&max_year=&minprice=&maxprice="
-    PRICING_URL = "http://www.bookfinder.com/isbnresults/{isbn}/?ac=qr&author=&binding=*&currency=EUR&destination=nl&isbn={isbn}&keywords=&lang=en&max_year=&maxprice=&min_year=&minprice=&mode=basic&publisher=&st=sr&title="
+    URL_PATTERN = "https://www.bookfinder.com/isbn/{isbn}/?st=sr&ac=qr&mode=basic&author=&title=&isbn={isbn}&lang=any&destination=nl&currency=EUR&binding=*&keywords=&publisher=&min_year=&max_year=&minprice=&maxprice="
+    PRICING_URL = "https://www.bookfinder.com/isbnresults/{isbn}/?ac=qr&author=&binding=*&currency=EUR&destination=nl&isbn={isbn}&keywords=&lang=en&max_year=&maxprice=&min_year=&minprice=&mode=basic&publisher=&st=sr&title="
 
     def __init__(self):
         self.proxy_rotator = ProxyRotator()
         self.proxy = None
+        self.session = requests.Session()
+        self.session.mount(
+            "https://",
+            HTTPAdapter(
+                max_retries=Retry(
+                    total=5, backoff_factor=1, status_forcelist=[502, 503, 504]
+                )
+            ),
+        )
 
     def get_book_info(self, isbn) -> t.Optional[BookInfo]:
         if not isbn:
@@ -32,51 +46,52 @@ class BookFinderScraper:
         if not isbn:
             return None
 
-        html = self._do_request(self.PRICING_URL, isbn)
+        html = self._do_pricing_request(self.PRICING_URL, isbn)
         if not html:
-            print("get_price_list no response")
             return None
         return self._parse_book_pricing(html)
 
-    def _do_request(self, url, isbn):
-        attempts = 10
+    def _do_pricing_request(self, url, isbn):
+        attempts = 5
+
         while attempts > 0:
-            attempts -= 1
-            print(url.format(isbn=isbn))
-            res = requests.get(
-                url=url.format(isbn=isbn),
-                # proxies=self.proxy,
+            logger.info(
+                "running pricing request for isbn=%s, attempts left: %s", isbn, attempts
             )
+            attempts -= 1
 
-            if res.status_code >= 400:
-                self.proxy_rotator.invalidate()
-                self.proxy = {"http": self.proxy_rotator.get_working()}
-                continue
+            text = self._do_request(url, isbn)
+            if "we found no matching results at this time" not in text:
+                break
 
-            print(res.text)
+        return text
 
-            return res.text
+    def _do_request(self, url, isbn):
+        res = self.session.get(
+            url=url.format(isbn=isbn),
+        )
 
-        return None
+        return res.text
+
+    def _parse_goodreads_id(self, book_info) -> str | None:
+        goodreads_link = book_info.find("span", class_="book-rating-provider").a.get(
+            "href"
+        )
+        if isinstance(goodreads_link, list):
+            goodreads_link = next(iter(goodreads_link), None)
+        return str(urlparse(goodreads_link).path.split("/")[-1])
 
     def _parse_book_info(self, isbn, html) -> BookInfo:
-        print(html)
-
         soup = BeautifulSoup(html, "html.parser")
 
         book_info = soup.find(id="book-info")
         title = book_info.find(class_="bf-content-header-book-title").text
 
         author = book_info.find(class_="bf-content-header-book-author").p.strong.a.text
-        goodreads_link = book_info.find("span", class_="book-rating-provider").a.get(
-            "href"
-        )
 
-        description = soup.find("div", id="bookSummary")
-        if description:
-            description = description.text.strip()
-            print("-" * 30)
-            print(description)
+        description_text = None
+        if description := soup.find("div", id="bookSummary"):
+            description_text = description.text.strip()
 
         divs = book_info.find_all("div")
 
@@ -93,14 +108,13 @@ class BookFinderScraper:
         publisher, publish_year = parse_publisher_and_year_published(
             out.get("publisher", None)
         )
-        print(out)
-        print(publisher, publish_year)
+
         return BookInfo(
             isbn=isbn,
             title=" ".join(title.split()),
-            description=description,
+            description=description_text,
             author=" ".join(author.split()),
-            goodreads_id=urlparse(goodreads_link).path.split("/")[-1],
+            goodreads_id=self._parse_goodreads_id(book_info),
             publisher=publisher,
             publish_year=publish_year,
             language_code=(
@@ -137,13 +151,13 @@ class BookFinderScraper:
                 elif key == "Shipping cost":
                     shipping_cost = value
 
-            out[distributor] = PricePoint(
-                distributor=distributor,
-                book_price=book_price,
-                shipping_cost=shipping_cost,
-            )
-            print(out[distributor])
-        return PriceList(datetime.now(timezone.utc), out.values())
+            if book_price and shipping_cost:
+                out[distributor] = PricePoint(
+                    distributor=distributor,
+                    book_price=book_price,
+                    shipping_cost=shipping_cost,
+                )
+        return PriceList(datetime.now(timezone.utc), list(out.values()))
 
 
 def only_tags(contents):
@@ -161,12 +175,3 @@ def parse_publisher_and_year_published(s):
         except ValueError:
             return parts[0], None
     return parts[0], None
-
-
-if __name__ == "__main__":
-    bf_client = BookFinderScraper()
-
-    with open("populate/bookfinder.html") as source:
-        html = source.read()
-
-        print(bf_client._parse_book_info("asd", html))

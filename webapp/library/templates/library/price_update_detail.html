@@ -1,0 +1,29 @@
+{% extends './base.html' %}
+
+{% load library_extras %}
+
+{% block main %}
+  <h4>
+    <small>
+      Price update for
+      <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a> by {{ book.author }} at <strong>{{ price_update.timestamp }}</strong>
+    </small>
+  </h4>
+  <div class="event-list">
+    {% for price in price_update.price_set.all %}
+      <div class="event">
+        <div class="row">
+          <div class="col-md-4">
+            <small><strong>{{ price.distributor }}</strong></small>
+          </div>
+          <div class="col-md-3 text-end">
+            <small>{{ price.book_price|money }}€</small>
+          </div>
+          <div class="col-md-5 text-end">
+            <small>{{ price.shipping_cost|money }}€</small>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}

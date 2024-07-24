@@ -1,142 +1,123 @@
-{% extends "./base.html" %}
+{% extends './base.html' %}
 
 {% load library_extras %}
 
-{% block subnav %}
-
+{% block title %}
+  {{ book.title }}
 {% endblock %}
 
 {% block main %}
+  {% if error %}
+    <div>{{ error }}</div>
+  {% endif %}
 
-    {% if error %}
-        <div>{{ error }}</div>
-    {% endif %}
+  <div class="row">
+    <div class="col-md-3">
+      <img class="bf-content-header-img mb-4" src="{{ book.image }}" alt="{{ book.title }}" />
 
-    <div class="row">
-        <div class="col-md-3">
-            <img
-                class="bf-content-header-img mb-4"
-                src="{{ book.image }}"
-                alt="{{ book.title }}">
-                
-                <div class="border-top border-light p-3">
-                    <div class="container mb-3">
-                        <div class="row">
-                            <a class="btn btn-default col-md-10" role="button" href="{% url 'book_update_price' book.id %}">update price</a>
-                            <a class="btn btn-dark col-md-2" role="button" href="{% url 'book_update_price' book.id %}">m</a>
-                        </div>
-                    </div>
-                    <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'book_edit' book.id %}">edit</a>
-                    <a class="btn btn-danger btn-block" role="button" href="{% url 'book_delete' book.id %}">delete</a>
-
-                </div>
+      <div class="border-top border-light p-3">
+        <div class="container mb-3">
+          <div class="row">
+            <a class="btn btn-default col-md-10" role="button" href="{% url 'book_update_price' book.id %}">update price</a>
+            <a class="btn btn-dark col-md-2" role="button" href="{% url 'book_update_price' book.id %}">m</a>
+          </div>
         </div>
-
-        <div class="col-md-4">
-            <h3 class="bf-content-header-book-title">
-                {% if book.goodreads_id %}
-                    <a target="_blank" href="https://www.goodreads.com/book/show/{{book.goodreads_id}}">{{book.title}}</a> 
-                {% else %}
-                    {{book.title}}
-                {% endif %}
-            </h3>
-
-            <div class="bf-content-header-book-author">
-                <p> by <strong>{{book.author}}</strong></p>
-            </div>
-
-            <div class="mb-2">
-                <strong>ISBN:</strong> {{ book.isbn|default_if_none:"--" }}<br>
-                <strong>Publisher:</strong> {{ book.publisher|default_if_none:"--" }}<br>
-                <strong>Year of edition:</strong> {{ book.publish_year|default_if_none:"--" }}<br>
-                <strong>First published:</strong> {{ book.first_publish_year|default_if_none:"--" }}<br>
-                <strong>Language:</strong> {{ book.language_code|default_if_none:"--" }}<br>
-                <strong>Number of pages:</strong> {{ book.number_of_pages|default_if_none:"--" }}<br>
-            </div>
-            
-            {% if book.purchase_date or book.purchase_price %}
-                <div class="border-top border-light pt-3">
-                    <small>
-                        Bought
-                            {% if book.purchase_date %}on <strong>{{ book.purchase_date|date }}</strong>{% endif %}
-                            {% if book.purchase_price %} for <strong>{{ book.purchase_price|money }}€</strong>{% endif %}</small>
-                </div> 
-            {% endif %}
-        </div>
-
-        <div class="col-md-5">
-            <h4>About the book</h4>
-            {% if book.description %}
-                <div class="cl-text-sm">
-                    
-                    
-                        {{ book.description|render_markdown }}
-                
-                
-                
-                </div>
-            {% endif %}
-        </div>
+        <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'book_edit' book.id %}">edit</a>
+        <a class="btn btn-danger btn-block" role="button" href="{% url 'book_delete' book.id %}">delete</a>
+      </div>
     </div>
 
+    <div class="col-md-4">
+      <h3 class="bf-content-header-book-title">
+        {% if book.goodreads_id %}
+          <a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a>
+        {% else %}
+          {{ book.title }}
+        {% endif %}
+      </h3>
 
+      <div class="bf-content-header-book-author">
+        <p>
+          by <strong>{{ book.author }}</strong>
+        </p>
+      </div>
+
+      <div class="mb-2">
+        <strong>ISBN:</strong> {{ book.isbn|default_if_none:'--' }}<br />
+        <strong>Publisher:</strong> {{ book.publisher|default_if_none:'--' }}<br />
+        <strong>Year of edition:</strong> {{ book.publish_year|default_if_none:'--' }}<br />
+        <strong>First published:</strong> {{ book.first_publish_year|default_if_none:'--' }}<br />
+        <strong>Language:</strong> {{ book.language_code|default_if_none:'--' }}<br />
+        <strong>Number of pages:</strong> {{ book.number_of_pages|default_if_none:'--' }}<br />
+      </div>
+
+      {% if book.purchase_date or book.purchase_price %}
+        <div class="border-top border-light pt-3">
+          <small>
+            Bought{% if book.purchase_date %}
+              on <strong>{{ book.purchase_date|date }}</strong>
+            {% endif %}
+            {% if book.purchase_price %}
+              for <strong>{{ book.purchase_price|money }}€</strong>
+            {% endif %}
+          </small>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="col-md-5">
+      <h4>About the book</h4>
+      {% if book.description %}
+        <div class="cl-text-sm">{{ book.description|render_markdown }}</div>
+      {% endif %}
+    </div>
+  </div>
 {% endblock %}
-
 
 {% block rightsidebar %}
-    <div>
-        <h4>Price updates</h4>
-        <div id="chart-price-updates" style="width: 100%;"></div>
+  <div>
+    <h4>Price updates</h4>
+    <div id="chart-price-updates" style="width: 100%;"></div>
 
-        <div class="event-list">
-            {% for book_event in book_events %}
-                {% include './partials/book_event.html' with book_event=book_event %}
-            {% endfor %}
-        </div> 
-    </div> 
+    <div class="event-list">
+      {% for book_event in book_events %}
+        {% include './partials/book_event.html' with book_event=book_event %}
+      {% endfor %}
+    </div>
+  </div>
 
+  {{ vega_chart_data|json_script:'price-chart-data' }}
+  <script type="text/javascript">
+    let values = JSON.parse(document.getElementById('price-chart-data').textContent)
     
-    {{ vega_chart_data|json_script:"price-chart-data" }}
-    <script type="text/javascript">
-        let values = JSON.parse(document.getElementById('price-chart-data').textContent);
-        
-
-        if (values.length < 2) {
-            const fake = [
-                {"date": "2022-01-01", "price": 0},
-            ]
-            values = fake.concat(values);
+    if (values.length < 2) {
+      const fake = [{ date: '2022-01-01', price: 0 }]
+      values = fake.concat(values)
+    }
+    
+    var yourVlSpec = {
+      $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
+      description: '',
+      width: 'container',
+      height: 200,
+      data: {
+        values: values
+      },
+      mark: {
+        type: 'line',
+        point: true,
+        interpolate: 'monotone',
+        tooltip: true
+      },
+    
+      encoding: {
+        x: { field: 'date', type: 'temporal' },
+        y: {
+          field: 'price',
+          type: 'quantitative'
         }
-
-        var yourVlSpec = {
-          $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
-          description: '',
-          width: "container",
-          height: 200,
-          data: {
-            values: values,
-          },
-          mark: {
-            type: "line",
-            point: true,
-            interpolate: "monotone",
-            tooltip: true,
-        },
-
-          encoding: {
-            x: {field: "date", type: "temporal"},
-            y: {
-                field: "price",
-                type: "quantitative", 
-            }
-          }
-        };
-        vegaEmbed('#chart-price-updates', yourVlSpec, {renderer: "svg", actions: false});
-      </script>
+      }
+    }
+    vegaEmbed('#chart-price-updates', yourVlSpec, { renderer: 'svg', actions: false })
+  </script>
 {% endblock %}
-
-
-
-
-
- 

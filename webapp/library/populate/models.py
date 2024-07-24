@@ -30,7 +30,7 @@ class BookInfo:
     number_of_pages: t.Optional[int] = None
     goodreads_id: t.Optional[str] = None
 
-    def merge_fields_if_none(self, other: t.Self):
+    def merge_fields_if_none(self, other: t.Self) -> t.Self:
         s = self.as_dict()
         o = other.as_dict()
 
@@ -38,13 +38,13 @@ class BookInfo:
             if not v:
                 s[k] = o.get(k, None)
 
-        return BookInfo(**s)
+        return self.__class__(**s)
 
     def as_dict(self):
         return dataclasses.asdict(self)
 
 
-def to_language_code(s) -> str:
+def to_language_code(s: str) -> str:
     if "en" in s.lower():
         return "en"
 

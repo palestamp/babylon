@@ -1,42 +1,78 @@
-{% extends "./base.html" %}
+{% extends './base.html' %}
 
 {% load library_extras %}
 
 {% block main %}
-
-    {% if books_list %}
+  {% if books_list %}
     <div class="event-list">
-       
-        {% for book in books_list %}
-
-            <div class="event">
-                <h4>
-                    <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a> by {{ book.author }} 
-                    {% if book.incomplete_fields %}
-                        <sup alt="missing fields" class="cl-sup-needs-info"></sup>
-                    {% endif %}
-                    {% if book.needs_price_update %}
-                        <sup alt="missing fields" class="cl-sup-needs-price-update"></sup>
-                    {% endif %} 
-                    {% if not book.has_purchase_info %}
-                        <sup alt="missing fields" class="cl-sup-needs-purchase-info"></sup>
-                    {% endif %}
-                </h4>
-              </div>
-        {% endfor %}
-
+      {% for book in books_list %}
+        <div class="event">
+          <div class="row">
+            <div class="col-md-1">
+              <img class="" src="{{ book.image }}" alt="{{ book.title }}" />
+            </div>
+            <div class="col-md-11">
+              <h4>
+                <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a> by {{ book.author }}
+                {% if book.incomplete_fields %}
+                  <sup alt="missing fields" class="cl-sup-needs-info"></sup>
+                {% endif %}
+                {% if book.needs_price_update %}
+                  <sup alt="missing fields" class="cl-sup-needs-price-update"></sup>
+                {% endif %}
+                {% if not book.has_purchase_info %}
+                  <sup alt="missing fields" class="cl-sup-needs-purchase-info"></sup>
+                {% endif %}
+              </h4>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
     </div>
-    {% else %}
+  {% else %}
     <p>No books.</p>
-    {% endif %}
-
+  {% endif %}
 {% endblock %}
 
 {% block rightsidebar %}
-<div class="event">
-    <small><strong>#books: </strong>{{library_statistics.books_stats.books_count}}</small><br>
-    <small><strong>#pages: </strong>{{library_statistics.books_stats.pages_count}}</small><br>
-    <small><strong>min lib price: </strong>{{library_statistics.costs.min_total_lib_price|money}}€</small><br>
-    <small><strong>total lib cost: </strong>{{library_statistics.books_stats.total_lib_cost|money}}€</small><br>
+  <div id="chart-library-cost" style="width: 100%;"></div>
+  <div class="event">
+    <small><strong>#books:</strong> {{ library_statistics.books_stats.books_count }}</small><br />
+    <small><strong>#pages:</strong> {{ library_statistics.books_stats.pages_count }}</small><br />
+    <small><strong>min lib price:</strong> {{ library_statistics.costs.min_total_lib_price|money }}€</small><br />
+    <small><strong>total lib cost:</strong> {{ library_statistics.books_stats.total_lib_cost|money }}€</small><br />
   </div>
+
+  {{ vega_chart_data|json_script:'library-cumulative-cost-chart-data' }}
+  <script type="text/javascript">
+    let values = JSON.parse(document.getElementById('library-cumulative-cost-chart-data').textContent)
+    
+    var yourVlSpec = {
+      $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
+      description: '',
+      width: 'container',
+      height: 200,
+      data: {
+        values: values
+      },
+      mark: {
+        type: 'line',
+        point: true,
+        interpolate: 'monotone',
+        tooltip: true
+      },
+      transform: [
+        {
+          sort: [{ field: 'date' }],
+          window: [{ op: 'sum', field: 'cost', as: 'rolling cost' }],
+          frame: [null, 0]
+        }
+      ],
+      encoding: {
+        x: { field: 'date', type: 'temporal' },
+        y: { field: 'rolling cost', type: 'quantitative' }
+      }
+    }
+    vegaEmbed('#chart-library-cost', yourVlSpec, { renderer: 'svg', actions: false })
+  </script>
 {% endblock %}

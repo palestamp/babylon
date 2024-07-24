@@ -3,74 +3,70 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>library</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+    <title>
+      {% block title %}
+        library
+      {% endblock %}
+    </title>
 
+    <link rel="stylesheet" href="{% static 'library/sourcehut.css' %}" />
+    <link rel="stylesheet" href="{% static 'library/custom.css' %}" />
 
-    {% comment %} <link rel="stylesheet" href="{% static 'library/vanilla.css' %}"> {% endcomment %}
-    <link rel="stylesheet" href="{% static 'library/sourcehut.css' %}">
-    <link rel="stylesheet" href="{% static 'library/custom.css' %}">
+    <link rel="shortcut icon" type="image/png" href="{% static 'library/favicon.ico' %}" />
 
     <script src="https://cdn.jsdelivr.net/npm/vega@5.29.0"></script>
     <script src="https://cdn.jsdelivr.net/npm/vega-lite@5.19.0"></script>
     <script src="https://cdn.jsdelivr.net/npm/vega-embed@6.25.0"></script>
-
   </head>
   <body>
     <header></header>
     <nav class="container navbar navbar-light navbar-expand-sm">
-        <span class="navbar-text">
-     
-        </ul>
+      <span class="navbar-text"></span>
     </nav>
     <div class="header-tabbed">
-      <div class="container-fluid"> 
-        <h2>
-          library
-        </h2>
-    
-        <ul class="nav nav-tabs">
+      <div class="container-fluid">
+        <h2>library</h2>
 
-          {% with view_name="book_list" %}
+        <ul class="nav nav-tabs">
+          {% with view_name='book_list' %}
             <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}"
-                 href="{% url view_name %}">books</a>
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">books</a>
             </li>
           {% endwith %}
-          
-          {% with view_name="book_new" %}
+
+          {% with view_name='book_new' %}
             <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}"
-                 href="{% url view_name %}">add</a>
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">add</a>
             </li>
           {% endwith %}
-          
-           
-          <li class="flex-grow-1 d-none d-sm-block"></li>
-          <li class="nav-item d-none d-sm-block"></li>
         </ul>
       </div>
     </div>
 
     <nav class="navigation">
-        {% block subnav %}{% endblock %} 
+      {% block subnav %}
+
+      {% endblock %}
     </nav>
-  
+
     <div class="container-fluid">
-        <div class="row">
-          <div class="col-lg-8">
-            {% block main %}{% endblock %}
-          </div>
-          <div class="col-lg-4">
-            {% block rightsidebar %}{% endblock %}
-          </div> 
+      <div class="row">
+        <div class="col-lg-8">
+          {% block main %}
+
+          {% endblock %}
         </div>
+        <div class="col-lg-4">
+          {% block rightsidebar %}
+
+          {% endblock %}
+        </div>
+      </div>
     </div>
 
     <footer></footer>
   </body>
 </html>
-
-
