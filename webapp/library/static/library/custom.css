@@ -50,3 +50,8 @@
     -webkit-line-clamp: 4;
     line-clamp: 4;
 }
+
+.listing-image-backdrop {
+    height: 100%;
+    background-color: #f2f2f2;
+}

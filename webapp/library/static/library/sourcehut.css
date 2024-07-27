@@ -9948,3 +9948,12 @@ dl dd {
 .text-end {
     text-align: right !important;
 }
+
+
+.fs-7 {
+    font-size: 0.90rem !important;
+}
+
+.fs-8 {
+    font-size: 0.80rem !important;
+}
