@@ -11,10 +11,10 @@ from django.db.models import Avg, F, Count, Sum, Min, Max
 from django.db.models.functions import TruncMonth
 from django.forms.models import model_to_dict
 from django.views import View
-from django.conf import settings
+
 
 from .models import Book, Price, PriceUpdate
-from .forms import NewBookForm, BookForm
+from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
 
 # logging.config.dictConfig(settings.LOGGING)
@@ -205,7 +205,7 @@ def book_new(request):
 
     clean_data = book_form.cleaned_data
     if book_form.can_collect_missing_attributes():
-        logger.debug("collecting missing book attributes from external providers")
+        logger.info("collecting missing book attributes from external providers")
         book_enrichment_info = BookInfoProvider().get_book_info(
             isbn=book_form.cleaned_data["isbn"],
             goodreads_id=book_form.cleaned_data.get("goodreads_id"),
@@ -224,9 +224,8 @@ def book_new(request):
     book = Book.from_kwargs(**clean_data)
     book.save()
 
-    logger.warn("triggering price update?")
     if book_form.can_trigger_price_update():
-        logger.debug("triggering price update")
+        logger.info("triggering price update")
         success = update_price(book)
         logger.debug("price update status: %s", success)
 
@@ -291,3 +290,37 @@ def price_update_detail(request, book_id, price_update_id):
             "price_update": price_update,
         },
     )
+
+
+class PriceUpdateCreate(View):
+    def get(self, request, book_id):
+        book = get_object_or_404(Book, pk=book_id)
+        return render(
+            request,
+            "library/price_update_new.html",
+            {"book": book, "form": NewPriceUpdateForm()},
+        )
+
+    def post(self, request, book_id):
+        book = get_object_or_404(Book, pk=book_id)
+
+        price_update_form = NewPriceUpdateForm(request.POST)
+        if not price_update_form.is_valid():
+            return render(request, "library/book_new.html", {"form": price_update_form})
+
+        with transaction.atomic():
+            pu = PriceUpdate(
+                book=book,
+                timestamp=datetime.now(timezone.utc),
+            )
+            pu.save()
+
+            price = Price(
+                price_update=pu,
+                distributor=price_update_form.cleaned_data["distributor"],
+                book_price=price_update_form.cleaned_data["book_price"],
+                shipping_cost=price_update_form.cleaned_data["shipping_cost"],
+            )
+            price.save()
+
+        return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
