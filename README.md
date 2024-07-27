@@ -2,7 +2,6 @@
 
 # Todo
 
-* AUX: extract image border color and color listing image backdrop accordingly
 * Page: Deleting PriceUpdates (HTMX?)
 * Model: add read dates
 * AUX: retry price updates and scraping on failure

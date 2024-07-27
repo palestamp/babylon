@@ -36,13 +36,18 @@ class Book(models.Model):
         super().save(*args, **kwargs)
 
     def _extract_border_color(self):
+        # TODO: this will lead to stale border color if link has changed
+        # but there is no out-of-the-box way to check if field has changed
+        if self.image_border_color:
+            return
+
         try:
             resp = requests.get(self.image, stream=True)
             image = Image.open(resp.raw)
             r, g, b = get_most_frequent_border_color(image)
             self.image_border_color = rgb_to_hex(r, g, b)
         except Exception as e:
-            logger.exception("failed to get band color")
+            logger.exception("failed to get band color", stack_info=True, stacklevel=2)
 
     def __str__(self):
         return f"{self.title} by {self.author}"
