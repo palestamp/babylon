@@ -55,10 +55,12 @@
     height: 100%;
     background-color: #dedddd;
     padding: 4px;
+    font-size: 0;
 }
 
 .img-align-helper {
     display: inline-block;
     height: 100%;
     vertical-align: middle;
+    font-size: 0;
 }
