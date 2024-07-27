@@ -53,5 +53,12 @@
 
 .listing-image-backdrop {
     height: 100%;
-    background-color: #f2f2f2;
+    background-color: #dedddd;
+    padding: 4px;
+}
+
+.img-align-helper {
+    display: inline-block;
+    height: 100%;
+    vertical-align: middle;
 }
