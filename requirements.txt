@@ -2,6 +2,7 @@ Django
 requests
 bs4
 markdown
+Pillow
 
 bpython
 mypy

@@ -64,3 +64,7 @@
     vertical-align: middle;
     font-size: 0;
 }
+
+.min-h-150 {
+    min-height: 150px;
+}

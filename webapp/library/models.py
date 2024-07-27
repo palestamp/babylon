@@ -1,9 +1,15 @@
 from __future__ import annotations
 import typing as t
+import logging
 from datetime import timedelta, datetime, timezone
+from PIL import Image
 
+import requests
 from django.db import models
 
+from .images import get_most_frequent_border_color, rgb_to_hex
+
+logger = logging.getLogger(__name__)
 
 MAX_PRICE_UPDATE_INTERVAL = timedelta(days=60)
 
@@ -20,9 +26,23 @@ class Book(models.Model):
     number_of_pages = models.PositiveIntegerField(null=True, blank=True)
     goodreads_id = models.CharField(max_length=32, null=True, blank=True)
     image_link = models.CharField(max_length=1000, null=True, blank=True)
+    image_border_color = models.CharField(max_length=6, null=True, blank=True)
 
     purchase_date = models.DateField(null=True)
     purchase_price = models.PositiveIntegerField(null=True)
+
+    def save(self, *args, **kwargs):
+        self._extract_border_color()
+        super().save(*args, **kwargs)
+
+    def _extract_border_color(self):
+        try:
+            resp = requests.get(self.image, stream=True)
+            image = Image.open(resp.raw)
+            r, g, b = get_most_frequent_border_color(image)
+            self.image_border_color = rgb_to_hex(r, g, b)
+        except Exception as e:
+            logger.exception("failed to get band color")
 
     def __str__(self):
         return f"{self.title} by {self.author}"

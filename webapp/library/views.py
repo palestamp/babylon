@@ -292,7 +292,7 @@ def price_update_detail(request, book_id, price_update_id):
     )
 
 
-class PriceUpdateCreate(View):
+class PriceUpdateView(View):
     def get(self, request, book_id):
         book = get_object_or_404(Book, pk=book_id)
         return render(
