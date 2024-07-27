@@ -1,58 +1,51 @@
-{% extends "./base.html" %}
+{% extends './base.html' %}
 
 {% block main %}
+  <div class="col-md-6 offset-md-3">
+    <form action="{% url 'book_new' %}" method="post">
+      {% csrf_token %}
 
-    <div class="col-md-6 offset-md-3">
-        <form action="{% url 'book_new' %}" method="post">
-        {% csrf_token %}
+      {% for field in form %}
+        {% if field.name in form.section_id_fields %}
+          <div class="form-group">{{ field.errors }}
+            {{ field.label_tag }} {{ field }}</div>
+        {% endif %}
+      {% endfor %}
 
-        <div class="form-group">
-            {{ form.isbn.errors }}
-            {{ form.isbn.label_tag }} {{ form.isbn }}
-        </div>
-        
-        <div class="form-group">
-            <details>
-                <summary>other fields</summary>
-                {% for field in form %}
-                    {% if field.name in form.section_optional_fields %}
-                        <div class="form-group">
-                            {{ field.errors }}
-                            {{ field.label_tag }} {{ field }}
-                        </div>
-                    {% endif %}
-                {% endfor %}
-            </details>
-        </div>
+      <div class="form-group">
+        <details>
+          <summary>other fields</summary>
+          {% for field in form %}
+            {% if field.name in form.section_optional_fields %}
+              <div class="form-group">{{ field.errors }}
+                {{ field.label_tag }} {{ field }}</div>
+            {% endif %}
+          {% endfor %}
+        </details>
+      </div>
 
-        <div class="form-group">
-            <details>
-                <summary>purchase fields</summary>
-                {% for field in form %}
-                    {% if field.name in form.section_purchase_fields %}
-                        <div class="form-group">
-                            {{ field.errors }}
-                            {{ field.label_tag }} {{ field }}
-                        </div>
-                    {% endif %}
-                {% endfor %}
-            </details>
-        </div>
-        
-        <div class="form-group">
-            {% for field in form %}
-                {% if field.name in form.section_form_options %}
-                    <div class="form-check">
-                        {{ field.errors }}
-                        {{ field }} {{ field.label }} 
-                    </div>
-                {% endif %}
-            {% endfor %} 
-        </div>
-        
-        <input type="submit" class="btn btn-primary pull-right" value="submit">
-        </form>
-    </div>
+      <div class="form-group">
+        <details>
+          <summary>purchase fields</summary>
+          {% for field in form %}
+            {% if field.name in form.section_purchase_fields %}
+              <div class="form-group">{{ field.errors }}
+                {{ field.label_tag }} {{ field }}</div>
+            {% endif %}
+          {% endfor %}
+        </details>
+      </div>
 
+      <div class="form-group">
+        {% for field in form %}
+          {% if field.name in form.section_form_options %}
+            <div class="form-check">{{ field.errors }}
+              {{ field }} {{ field.label }}</div>
+          {% endif %}
+        {% endfor %}
+      </div>
 
-    {% endblock %}
+      <input type="submit" class="btn btn-primary pull-right" value="submit" />
+    </form>
+  </div>
+{% endblock %}

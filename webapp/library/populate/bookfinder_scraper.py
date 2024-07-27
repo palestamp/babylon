@@ -74,9 +74,13 @@ class BookFinderScraper:
         return res.text
 
     def _parse_goodreads_id(self, book_info) -> str | None:
-        goodreads_link = book_info.find("span", class_="book-rating-provider").a.get(
-            "href"
-        )
+        try:
+            goodreads_link = book_info.find(
+                "span", class_="book-rating-provider"
+            ).a.get("href")
+        except AttributeError:
+            return None
+
         if isinstance(goodreads_link, list):
             goodreads_link = next(iter(goodreads_link), None)
         return str(urlparse(goodreads_link).path.split("/")[-1])
@@ -87,7 +91,10 @@ class BookFinderScraper:
         book_info = soup.find(id="book-info")
         title = book_info.find(class_="bf-content-header-book-title").text
 
-        author = book_info.find(class_="bf-content-header-book-author").p.strong.a.text
+        author_header = book_info.find(class_="bf-content-header-book-author")
+        author = (
+            " ".join(author_header.p.strong.a.text.split()) if author_header else None
+        )
 
         description_text = None
         if description := soup.find("div", id="bookSummary"):
@@ -113,7 +120,7 @@ class BookFinderScraper:
             isbn=isbn,
             title=" ".join(title.split()),
             description=description_text,
-            author=" ".join(author.split()),
+            author=author,
             goodreads_id=self._parse_goodreads_id(book_info),
             publisher=publisher,
             publish_year=publish_year,

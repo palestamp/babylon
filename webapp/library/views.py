@@ -28,6 +28,7 @@ def book_list(request):
         "books_stats": Book.objects.aggregate(
             books_count=Count("*"),
             pages_count=Sum("number_of_pages"),
+            years_to_finish=Sum("number_of_pages") / 6000,
             total_lib_cost=Sum("purchase_price"),
         ),
         "costs": (
@@ -37,7 +38,7 @@ def book_list(request):
             .aggregate(min_total_lib_price=Sum("min_price"))
         ),
     }
-
+    library_statistics["books_stats"]
     costs_per_month = (
         Book.objects.filter(purchase_date__isnull=False)
         .annotate(month=TruncMonth("purchase_date"))
@@ -146,6 +147,8 @@ def book_detail(request, book_id):
             )
         )
 
+    book_events.sort(key=lambda event: event.ts, reverse=True)
+
     return render(
         request,
         "library/book_detail.html",
@@ -204,7 +207,8 @@ def book_new(request):
     if book_form.can_collect_missing_attributes():
         logger.debug("collecting missing book attributes from external providers")
         book_enrichment_info = BookInfoProvider().get_book_info(
-            book_form.cleaned_data["isbn"]
+            isbn=book_form.cleaned_data["isbn"],
+            goodreads_id=book_form.cleaned_data.get("goodreads_id"),
         )
 
         if not book_enrichment_info:

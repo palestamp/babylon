@@ -10,6 +10,11 @@ class DateInput(forms.DateInput):
 
 
 class BookForm(forms.Form):
+    section_id_fields = {
+        "isbn",
+        "goodreads_id",
+    }
+
     section_optional_fields = {
         "title",
         "description",
@@ -19,7 +24,6 @@ class BookForm(forms.Form):
         "first_publish_year",
         "language_code",
         "number_of_pages",
-        "goodreads_id",
         "image_link",
     }
 
@@ -185,9 +189,8 @@ class NewBookForm(BookForm):
     )
 
     def can_collect_missing_attributes(self):
-        return (
-            self.cleaned_data["collect_missing_attributes"]
-            and self.cleaned_data["isbn"]
+        return self.cleaned_data["collect_missing_attributes"] and (
+            self.cleaned_data["isbn"] or self.cleaned_data["goodreads_id"]
         )
 
     def can_trigger_price_update(self):

@@ -6,18 +6,6 @@ import requests
 from bs4 import BeautifulSoup
 
 from .models import BookInfo, to_language_code
-from .proxies import ProxyRotator
-
-# logging.basicConfig(filename="app.log", level=logging.DEBUG)
-# logger = logging.getLogger(__name__)
-# http.client.HTTPConnection.debuglevel = 1
-
-
-# def print_to_log(*args):
-#     logger.debug(" ".join(args))
-
-
-# setattr(http.client, "print", print_to_log)
 
 
 class OpenLibraryClient:

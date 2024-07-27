@@ -8181,12 +8181,16 @@ a.text-dark:focus {
     margin-bottom: 1rem
 }
 
+
 .event {
     text-overflow: ellipsis;
     overflow: hidden;
     padding: .5rem;
-    margin: .5rem 0;
     background: #f8f9fa
+}
+
+.event-m {
+    margin: .5rem 0;
 }
 
 .event a {
@@ -8213,8 +8217,6 @@ a.text-dark:focus {
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow: hidden;
-    margin-bottom: 0;
-    padding: 0
 }
 
 .event blockquote {
@@ -8611,7 +8613,6 @@ input[type=tel],
 textarea.form-control {
     border-radius: 0;
     border-color: #888;
-    color: #343a40;
     padding: .25rem .375rem
 }
 
@@ -9056,7 +9057,6 @@ code {
     .form-control {
         background: #131618;
         color: #fff;
-        border-color: #495057
     }
 
     input[type=text]:active,
@@ -9832,22 +9832,6 @@ dt {
     color: #fff
 }
 
-.diff .lineno {
-    text-decoration: none
-}
-
-.diff .text-success {
-    color: #1e7e34 !important
-}
-
-.diff .text-danger {
-    color: #bd2130 !important
-}
-
-.diff pre {
-    background: 0 0
-}
-
 @media(prefers-color-scheme:dark) {
     .diff .text-success {
         color: #2bb34b !important
@@ -9862,115 +9846,6 @@ img {
     max-width: 100%
 }
 
-.prepare-patchset legend {
-    font-weight: 700
-}
-
-.prepare-patchset label {
-    margin-right: 1rem;
-    cursor: pointer
-}
-
-.prepare-patchset details {
-    display: inline;
-    color: #6c757d
-}
-
-.prepare-patchset details[open] {
-    display: block;
-    color: #000
-}
-
-.prepare-patchset details[open] summary {
-    color: #000
-}
-
-.prepare-patchset details ul {
-    list-style: none;
-    padding-left: 0
-}
-
-.prepare-patchset details li {
-    margin-top: 1rem
-}
-
-@media(prefers-color-scheme:dark) {
-    .prepare-patchset details {
-        color: #adb5bd
-    }
-
-    .prepare-patchset details[open] {
-        color: #f8f9fa
-    }
-
-    .prepare-patchset details[open] summary {
-        color: #f8f9fa
-    }
-}
-
-.prepare-patchset .event-list {
-    display: flex;
-    flex-direction: column
-}
-
-.prepare-patchset .event-list.reverse {
-    flex-direction: column-reverse
-}
-
-.prepare-patchset .event-list input[type=radio] {
-    display: none
-}
-
-.prepare-patchset .event-list>.commit-diff {
-    margin-top: 1rem;
-    order: -2
-}
-
-.prepare-patchset .event-list>.form-controls {
-    order: -1;
-    margin-top: 1rem;
-    align-self: flex-end
-}
-
-.prepare-patchset .event-list>.form-controls.last {
-    order: -3
-}
-
-.prepare-patchset .event-list>details {
-    order: 0
-}
-
-.prepare-patchset .event-list>.event {
-    order: 1;
-    display: block;
-    margin: .25rem 0
-}
-
-.prepare-patchset .event-list>.event:last-child {
-    margin: .25rem 0
-}
-
-.prepare-patchset .event-list>.event:first-child {
-    margin: 0
-}
-
-.prepare-patchset .event-list input[type=radio]:checked~.event {
-    background: #d4f5fa !important
-}
-
-.prepare-patchset .event-list input[type=radio]:checked+.event {
-    background: #beeff7 !important
-}
-
-@media(prefers-color-scheme:dark) {
-    .prepare-patchset .event-list input[type=radio]:checked~.event {
-        background: #131a3c !important
-    }
-
-    .prepare-patchset .event-list input[type=radio]:checked+.event {
-        background: #003038 !important
-    }
-}
 
 .markdown-nav {
     padding-left: 0;

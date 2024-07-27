@@ -29,6 +29,7 @@ class BookInfo:
     language_code: t.Optional[str] = None
     number_of_pages: t.Optional[int] = None
     goodreads_id: t.Optional[str] = None
+    image_link: t.Optional[str] = None
 
     def merge_fields_if_none(self, other: t.Self) -> t.Self:
         s = self.as_dict()

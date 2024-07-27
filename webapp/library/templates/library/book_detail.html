@@ -8,13 +8,12 @@
 
 {% block main %}
   {% if error %}
-    <div>{{ error }}</div>
+    <div class="alert alert-warning" role="alert">{{ error }}</div>
   {% endif %}
 
   <div class="row">
-    <div class="col-md-3">
+    <div class="col-md-3 text-centered">
       <img class="bf-content-header-img mb-4" src="{{ book.image }}" alt="{{ book.title }}" />
-
       <div class="border-top border-light p-3">
         <div class="container mb-3">
           <div class="row">
@@ -28,13 +27,13 @@
     </div>
 
     <div class="col-md-4">
-      <h3 class="bf-content-header-book-title">
+      <h4 class="bf-content-header-book-title">
         {% if book.goodreads_id %}
           <a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a>
         {% else %}
           {{ book.title }}
         {% endif %}
-      </h3>
+      </h4>
 
       <div class="bf-content-header-book-author">
         <p>
