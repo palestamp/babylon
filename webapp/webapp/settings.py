@@ -31,14 +31,14 @@ ALLOWED_HOSTS: list[str] = []
 # Application definition
 
 INSTALLED_APPS = [
-    "infboard.apps.InfboardConfig",
-    "library.apps.LibraryConfig",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "library.apps.LibraryConfig",
+    "infboard.apps.InfboardConfig",
 ]
 
 MIDDLEWARE = [

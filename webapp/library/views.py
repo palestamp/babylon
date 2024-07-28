@@ -190,6 +190,7 @@ def book_edit(request, book_id):
             },
         )
 
+    # TODO: I do not like this, maybe change to setattr?
     book.__dict__.update(book_form.cleaned_data)
     book.save()
     return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
@@ -292,7 +293,7 @@ def price_update_detail(request, book_id, price_update_id):
     )
 
 
-class PriceUpdateView(View):
+class PriceUpdateModifyView(View):
     def get(self, request, book_id):
         book = get_object_or_404(Book, pk=book_id)
         return render(
