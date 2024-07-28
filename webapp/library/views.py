@@ -28,7 +28,7 @@ def book_list(request):
         "books_stats": Book.objects.aggregate(
             books_count=Count("*"),
             pages_count=Sum("number_of_pages"),
-            years_to_finish=Sum("number_of_pages") / 6000,
+            years_to_finish=Sum("number_of_pages") / 6000.0,
             total_lib_cost=Sum("purchase_price"),
         ),
         "costs": (
