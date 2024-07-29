@@ -1,6 +1,11 @@
 {% extends './base.html' %}
 
+{% load static %}
 {% load library_extras %}
+
+{% block jsscripts %}
+  <script src="{% static 'library/js/c-library-cost-trend-vega-chart.js' %}" defer></script>
+{% endblock %}
 
 {% block main %}
   {% if books_list %}
@@ -49,36 +54,5 @@
     <small><strong>total lib cost:</strong> {{ library_statistics.books_stats.total_lib_cost|money }}€</small><br />
   </div>
 
-  {{ vega_chart_data|json_script:'library-cumulative-cost-chart-data' }}
-  <script type="text/javascript">
-    let values = JSON.parse(document.getElementById('library-cumulative-cost-chart-data').textContent)
-    
-    var yourVlSpec = {
-      $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
-      description: '',
-      width: 'container',
-      height: 200,
-      data: {
-        values: values
-      },
-      mark: {
-        type: 'line',
-        point: true,
-        interpolate: 'monotone',
-        tooltip: true
-      },
-      transform: [
-        {
-          sort: [{ field: 'date' }],
-          window: [{ op: 'sum', field: 'cost', as: 'rolling cost' }],
-          frame: [null, 0]
-        }
-      ],
-      encoding: {
-        x: { field: 'date', type: 'temporal' },
-        y: { field: 'rolling cost', type: 'quantitative' }
-      }
-    }
-    vegaEmbed('#chart-library-cost', yourVlSpec, { renderer: 'svg', actions: false })
-  </script>
+  {{ vega_chart_data|json_script:'c-library-cost-trend-vega-chart' }}
 {% endblock %}

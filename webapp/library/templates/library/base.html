@@ -17,9 +17,12 @@
 
     <link rel="shortcut icon" type="image/png" href="{% static 'library/images/favicon.ico' %}" />
 
-    <script src="{% static 'library/js/vega@5.js' %}"></script>
-    <script src="{% static 'library/js/vega-lite@5.js' %}"></script>
-    <script src="{% static 'library/js/vega-embed@6.js' %}"></script>
+    <script src="{% static 'library/js/vega@5.js' %}" defer></script>
+    <script src="{% static 'library/js/vega-lite@5.js' %}" defer></script>
+    <script src="{% static 'library/js/vega-embed@6.js' %}" defer></script>
+    {% block jsscripts %}
+
+    {% endblock %}
   </head>
   <body>
     <header></header>
