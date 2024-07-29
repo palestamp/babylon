@@ -1,5 +1,8 @@
-from PIL import Image
+from PIL.Image import Image
 import collections
+import typing as t
+
+colorT = tuple[int, int, int]
 
 
 def get_most_frequent_border_color(
@@ -18,23 +21,13 @@ def get_most_frequent_border_color(
         (band_width, height - band_width, width - band_width, height),
     ]
 
-    counter = collections.Counter()
+    counter = collections.Counter[colorT]()
     border_bands = [im.crop(box) for box in boxes]
     for band in border_bands:
-        colors = {v: k for k, v in band.getcolors(2_000_000)}
+        colors: dict[t.Any, int] = {v: k for k, v in band.getcolors(2_000_000) or []}
         counter.update(colors)
 
     most_common_border_color = counter.most_common(1)[0][0]
-    print(im.mode)
-    # for box in boxes:
-    #     mono_color_band_im = Image.new(
-    #         im.mode,
-    #         size=(box[2] - box[0], box[3] - box[1]),
-    #         color=most_common_border_color,
-    #     )
-
-    #     im.paste(mono_color_band_im, box)
-
     return most_common_border_color
 
 
