@@ -7,8 +7,7 @@ from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, Http404
 from django.urls import reverse
 from django.db import transaction
-from django.db.models import Avg, F, Count, Sum, Min, Max
-from django.db.models.functions import TruncMonth
+from django.db.models import Avg, F, Min
 from django.forms.models import model_to_dict
 from django.views import View
 
@@ -16,6 +15,7 @@ from django.views import View
 from .models import Book, Price, PriceUpdate
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
+from .services import LibraryStatistics, PriceUpdater
 
 logger = logging.getLogger(__name__)
 
@@ -23,41 +23,20 @@ logger = logging.getLogger(__name__)
 def book_list(request):
     books_list = Book.objects.prefetch_related("priceupdate_set").order_by("title")
 
-    library_statistics = {
-        "books_stats": Book.objects.aggregate(
-            books_count=Count("*"),
-            pages_count=Sum("number_of_pages"),
-            years_to_finish=Sum("number_of_pages") / 6000.0,
-            total_lib_cost=Sum("purchase_price"),
-        ),
-        "costs": (
-            PriceUpdate.objects.values("book")
-            .annotate(latest=Max("timestamp"))
-            .annotate(min_price=Min(F("price__book_price")))
-            .aggregate(min_total_lib_price=Sum("min_price"))
-        ),
-    }
-    library_statistics["books_stats"]
-    costs_per_month = (
-        Book.objects.filter(purchase_date__isnull=False)
-        .annotate(month=TruncMonth("purchase_date"))
-        .values("month")
-        .annotate(spent=Sum("purchase_price"))
-        .order_by("month")
-    )
-
+    stats = LibraryStatistics()
     return render(
         request,
         "library/book_list.html",
         {
             "books_list": books_list,
-            "library_statistics": library_statistics,
+            "counts": stats.counts(),
+            "prices": stats.prices(),
             "vega_chart_data": [
                 {
                     "date": mc["month"].strftime("%Y-%m"),
                     "cost": float(mc["spent"]) / 100.0,
                 }
-                for mc in costs_per_month
+                for mc in stats.costs_per_month()
             ],
         },
     )
@@ -235,7 +214,7 @@ def book_new(request):
 def book_update_price(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
 
-    success = update_price(book)
+    success = PriceUpdater().update_price(book)
     if not success:
         return render(
             request,
@@ -247,30 +226,6 @@ def book_update_price(request, book_id):
         )
 
     return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
-
-
-def update_price(book: Book):
-    pl = BookInfoProvider().get_book_price_list(book.isbn)
-    if not pl or not pl.prices:
-        return False
-
-    with transaction.atomic():
-        pu = PriceUpdate(
-            book=book,
-            timestamp=datetime.now(timezone.utc),
-        )
-        pu.save()
-
-        for p in pl.prices:
-            price = Price(
-                price_update=pu,
-                distributor=p.distributor,
-                book_price=p.book_price,
-                shipping_cost=p.shipping_cost,
-            )
-            price.save()
-
-    return True
 
 
 def price_update_detail(request, book_id, price_update_id):
