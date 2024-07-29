@@ -45,7 +45,9 @@ class BookInfo:
         return dataclasses.asdict(self)
 
 
-def to_language_code(s: str) -> str:
+def to_language_code(s: str | None) -> str | None:
+    if s is None:
+        return None
     if "en" in s.lower():
         return "en"
 

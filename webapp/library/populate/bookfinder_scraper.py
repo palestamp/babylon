@@ -124,9 +124,7 @@ class BookFinderScraper:
             goodreads_id=self._parse_goodreads_id(book_info),
             publisher=publisher,
             publish_year=publish_year,
-            language_code=(
-                to_language_code(l) if (l := out.get("published")) is not None else None
-            ),
+            language_code=(to_language_code(out.get("published"))),
         )
 
     def _parse_book_pricing(self, html) -> PriceList:
