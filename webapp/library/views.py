@@ -16,7 +16,7 @@ from django_htmx.http import HttpResponseClientRedirect
 from .models import Book, Price, PriceUpdate
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
-from .services import LibraryStatistics, PriceUpdater
+from .services import LibraryStatistics, PriceUpdater, BookEventsReader
 
 logger = logging.getLogger(__name__)
 
@@ -43,106 +43,31 @@ def book_list(request):
     )
 
 
-class BookDeleteView(View):
-    def get(self, request, book_id, *args, **kwargs):
+class BookView(View):
+    def get(self, request, book_id):
         book = get_object_or_404(Book, pk=book_id)
-        return render(request, "library/book_delete_confirmation.html", {"book": book})
+        book_events = BookEventsReader().get_events(book)
 
-    def post(self, request, book_id, *args, **kwargs):
+        return render(
+            request,
+            "library/book_detail.html",
+            {
+                "book": book,
+                "book_events": book_events,
+                "vega_chart_data": [
+                    {
+                        "date": e.ts.strftime("%Y-%m-%d"),
+                        "price": float(e.p) / 100.0,
+                    }
+                    for e in book_events
+                ],
+            },
+        )
+
+    def delete(self, request, book_id):
         book = get_object_or_404(Book, pk=book_id)
         book.delete()
-        return HttpResponseRedirect(reverse("book_list"))
-
-
-class BookEvent:
-
-    @property
-    def type_name(self):
-        return self.__class__.__name__
-
-    @property
-    def ts(self):
-        return self.timestamp
-
-    @property
-    def p(self):
-        return self.min_price
-
-
-@dataclass
-class BookPriceUpdateEvent(BookEvent):
-    book_id: int
-    price_update_identifier: int
-    timestamp: datetime
-    min_price: int
-    avg_price: int
-
-
-@dataclass
-class BookPurchaseEvent(BookEvent):
-    book_id: int
-    purchase_date: date
-    purchase_price: int
-
-    @property
-    def ts(self):
-        return self.purchase_date
-
-    @property
-    def p(self):
-        return self.purchase_price
-
-
-def book_detail(request, book_id):
-    book = get_object_or_404(Book, pk=book_id)
-    book_events = []
-
-    price_updates = [
-        BookPriceUpdateEvent(
-            book_id=book_id,
-            **s,
-        )
-        for s in Price.objects.select_related("price_update")
-        .filter(price_update__book__id=book_id)
-        .values(
-            price_update_identifier=F("price_update__id"),
-            timestamp=F("price_update__timestamp"),
-        )
-        .annotate(
-            min_price=Min(F("book_price") + F("shipping_cost")),
-            avg_price=Avg(F("book_price") + F("shipping_cost")),
-        )
-    ]
-
-    book_events.extend(price_updates)
-    if book.has_purchase_info():
-        book_events.append(
-            BookPurchaseEvent(
-                book_id=book_id,
-                purchase_date=datetime.combine(
-                    book.purchase_date, time.min, timezone.utc
-                ),
-                purchase_price=book.purchase_price,
-            )
-        )
-
-    book_events.sort(key=lambda event: event.ts, reverse=True)
-
-    return render(
-        request,
-        "library/book_detail.html",
-        {
-            "book": book,
-            "book_events": book_events,
-            "vega_chart_data": [
-                {
-                    "date": e.ts.strftime("%Y-%m-%d"),
-                    "price": float(e.p) / 100.0,
-                }
-                for e in book_events
-            ],
-        },
-    )
+        return HttpResponseClientRedirect(reverse("book_list"))
 
 
 def book_edit(request, book_id):
@@ -206,7 +131,7 @@ def book_new(request):
 
     if book_form.can_trigger_price_update():
         logger.info("triggering price update")
-        success = update_price(book)
+        success = PriceUpdater().update_price(book)
         logger.debug("price update status: %s", success)
 
     return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))

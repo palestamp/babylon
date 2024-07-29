@@ -20,18 +20,13 @@ urlpatterns = [
         name="price_update_new",
     ),
     path(
-        "books/<int:book_id>/delete",
-        views.BookDeleteView.as_view(),
-        name="book_delete",
-    ),
-    path(
         "books/<int:book_id>/edit",
         views.book_edit,
         name="book_edit",
     ),
     path(
-        "books/<int:book_id>/",
-        views.book_detail,
+        "books/<int:book_id>",
+        views.BookView.as_view(),
         name="book_detail",
     ),
     path(
