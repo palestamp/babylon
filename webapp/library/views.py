@@ -17,7 +17,6 @@ from .models import Book, Price, PriceUpdate
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
 
-# logging.config.dictConfig(settings.LOGGING)
 logger = logging.getLogger(__name__)
 
 

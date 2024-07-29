@@ -2,6 +2,8 @@
 
 # Todo
 
+## Library
+
 * Page: Deleting PriceUpdates (HTMX?)
 * Model: add read dates
 * AUX: retry price updates and scraping on failure
@@ -13,6 +15,8 @@
 * AUX: integrate https://docs.astral.sh/ruff/ linter
 * AUX: update to Django 5.1
 * AUX: update https://blog.pecar.me/sqlite-django-config after Django 5.1
+
+## Portfolio tracking
 
 # Useful commands
 
