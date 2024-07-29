@@ -1,9 +1,13 @@
 {% extends './base.html' %}
-
+{% load static %}
 {% load library_extras %}
 
 {% block title %}
   {{ book.title }}
+{% endblock %}
+
+{% block jsscripts %}
+  <script src="{% static 'library/js/c-library-price-trend-vega-chart.js' %}" defer></script>
 {% endblock %}
 
 {% block main %}
@@ -86,37 +90,4 @@
   </div>
 
   {{ vega_chart_data|json_script:'price-chart-data' }}
-  <script type="text/javascript">
-    let values = JSON.parse(document.getElementById('price-chart-data').textContent)
-    
-    if (values.length < 2) {
-      const fake = [{ date: '2022-01-01', price: 0 }]
-      values = fake.concat(values)
-    }
-    
-    var yourVlSpec = {
-      $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
-      description: '',
-      width: 'container',
-      height: 200,
-      data: {
-        values: values
-      },
-      mark: {
-        type: 'line',
-        point: true,
-        interpolate: 'monotone',
-        tooltip: true
-      },
-    
-      encoding: {
-        x: { field: 'date', type: 'temporal' },
-        y: {
-          field: 'price',
-          type: 'quantitative'
-        }
-      }
-    }
-    vegaEmbed('#chart-price-updates', yourVlSpec, { renderer: 'svg', actions: false })
-  </script>
 {% endblock %}

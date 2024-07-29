@@ -3,6 +3,7 @@ requests
 bs4
 markdown
 Pillow
+django-htmx
 
 bpython
 mypy

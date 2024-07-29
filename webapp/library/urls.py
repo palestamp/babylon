@@ -11,7 +11,7 @@ urlpatterns = [
     ),
     path(
         "books/<int:book_id>/price-updates/<int:price_update_id>",
-        views.price_update_detail,
+        views.PriceUpdateView.as_view(),
         name="price_update_detail",
     ),
     path(

@@ -1,5 +1,4 @@
 {% load static %}
-
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -20,6 +19,7 @@
     <script src="{% static 'library/js/vega@5.js' %}" defer></script>
     <script src="{% static 'library/js/vega-lite@5.js' %}" defer></script>
     <script src="{% static 'library/js/vega-embed@6.js' %}" defer></script>
+    <script src="{% static 'library/js/htmx.min.js' %}" defer></script>
     {% block jsscripts %}
 
     {% endblock %}
@@ -71,5 +71,10 @@
     </div>
 
     <footer></footer>
+    <script>
+      document.body.addEventListener('htmx:configRequest', (event) => {
+        event.detail.headers['X-CSRFToken'] = '{{ csrf_token }}'
+      })
+    </script>
   </body>
 </html>

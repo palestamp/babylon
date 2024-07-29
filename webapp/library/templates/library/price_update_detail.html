@@ -25,5 +25,7 @@
         </div>
       </div>
     {% endfor %}
+
+    <button class="btn btn-danger btn-block" role="button" hx-delete="{% url 'price_update_detail' book.id price_update.id %}">delete</button>
   </div>
 {% endblock %}

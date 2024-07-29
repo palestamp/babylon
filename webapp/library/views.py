@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import Avg, F, Min
 from django.forms.models import model_to_dict
 from django.views import View
+from django_htmx.http import HttpResponseClientRedirect
 
 
 from .models import Book, Price, PriceUpdate
@@ -228,23 +229,36 @@ def book_update_price(request, book_id):
     return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
 
 
-def price_update_detail(request, book_id, price_update_id):
-    price_update = get_object_or_404(
-        PriceUpdate.objects.prefetch_related("price_set"), pk=price_update_id
-    )
-    book = get_object_or_404(Book, pk=book_id)
+class PriceUpdateView(View):
+    def get(self, request, book_id, price_update_id):
+        price_update = get_object_or_404(
+            PriceUpdate.objects.prefetch_related("price_set"), pk=price_update_id
+        )
+        book = get_object_or_404(Book, pk=book_id)
 
-    if price_update.book.pk != book.pk:
-        Http404("Requested record does not exist.")
+        if price_update.book.pk != book.pk:
+            Http404("Requested record does not exist.")
 
-    return render(
-        request,
-        "library/price_update_detail.html",
-        {
-            "book": book,
-            "price_update": price_update,
-        },
-    )
+        return render(
+            request,
+            "library/price_update_detail.html",
+            {
+                "book": book,
+                "price_update": price_update,
+            },
+        )
+
+    def delete(self, request, book_id, price_update_id):
+        price_update = get_object_or_404(
+            PriceUpdate.objects.prefetch_related("price_set"), pk=price_update_id
+        )
+        book = get_object_or_404(Book, pk=book_id)
+
+        if price_update.book.pk != book.pk:
+            Http404("Requested record does not exist.")
+
+        price_update.delete()
+        return HttpResponseClientRedirect(reverse("book_detail", args=(book.id,)))
 
 
 class PriceUpdateModifyView(View):
