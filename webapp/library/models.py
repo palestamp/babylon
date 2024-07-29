@@ -2,16 +2,21 @@ from __future__ import annotations
 import typing as t
 import logging
 from datetime import timedelta, datetime, timezone
-from PIL import Image
+import io
 
+from PIL import Image
 import requests
 from django.db import models
+from django.urls import reverse
 
 from .images import get_most_frequent_border_color, rgb_to_hex
 
+
 logger = logging.getLogger(__name__)
 
+
 MAX_PRICE_UPDATE_INTERVAL = timedelta(days=60)
+THUMBNAIL_BOX = (200, 200)
 
 
 class Book(models.Model):
@@ -35,14 +40,23 @@ class Book(models.Model):
         self._extract_border_color()
         super().save(*args, **kwargs)
 
+        # we need to have a pk on Book model by now
+        self._save_thumbnail()
+
+    def _save_thumbnail(self):
+        try:
+            resp = requests.get(self.image_link_failover, stream=True)
+            img_data = ImageData(book=self, original_image_blob=resp.content)
+            img_data.save()
+            return img_data
+        except Exception as e:
+            logger.exception("failed to save thumbnail", stack_info=True, stacklevel=2)
+
     def _extract_border_color(self):
-        # TODO: this will lead to stale border color if link has changed
-        # but there is no out-of-the-box way to check if field has changed
-        if self.image_border_color:
-            return
+        # TODO: this re-processes image every time
 
         try:
-            resp = requests.get(self.image, stream=True)
+            resp = requests.get(self.image_link_failover, stream=True)
             image = Image.open(resp.raw)
             r, g, b = get_most_frequent_border_color(image)
             self.image_border_color = rgb_to_hex(r, g, b)
@@ -58,8 +72,23 @@ class Book(models.Model):
         out = {k: v for k, v in kwargs.items() if k in valid_fields}
         return cls(**out)
 
+    def has_related_book_image(self):
+        return hasattr(self, "book_image")
+
     @property
-    def image(self) -> str:
+    def thumbnail_url(self):
+        if self.has_related_book_image():
+            return reverse("book_thumbnail", args=(self.book_image.book_id,))
+        return self.image_link_failover
+
+    @property
+    def cover_url(self):
+        if self.has_related_book_image():
+            return reverse("book_cover", args=(self.book_image.book_id,))
+        return self.image_link_failover
+
+    @property
+    def image_link_failover(self) -> str:
         if self.image_link:
             return self.image_link
         return f"https://pictures.abebooks.com/isbn/{ self.isbn }-nl-300.jpg"
@@ -106,3 +135,28 @@ class Price(models.Model):
     distributor = models.CharField(max_length=200)
     book_price = models.PositiveIntegerField()
     shipping_cost = models.PositiveIntegerField()
+
+
+class ImageData(models.Model):
+    book = models.OneToOneField(
+        Book,
+        primary_key=True,
+        related_name="book_image",
+        on_delete=models.CASCADE,
+    )
+
+    original_image_blob = models.BinaryField()
+    thumbnail_image_blob = models.BinaryField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        self.generate_thumbnail()
+        super().save(*args, **kwargs)
+
+    def generate_thumbnail(self):
+        img = Image.open(io.BytesIO(self.original_image_blob))
+        img.thumbnail(THUMBNAIL_BOX)
+        img = img.convert("RGB")
+
+        thumb_io = io.BytesIO()
+        img.save(thumb_io, format="JPEG")
+        self.thumbnail_image_blob = thumb_io.getvalue()

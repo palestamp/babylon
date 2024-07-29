@@ -1,19 +1,18 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone, date, time
+from datetime import datetime, timezone
 import logging
 
 
 from django.shortcuts import render, get_object_or_404
-from django.http import HttpResponseRedirect, Http404
+from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.urls import reverse
 from django.db import transaction
-from django.db.models import Avg, F, Min
 from django.forms.models import model_to_dict
 from django.views import View
 from django_htmx.http import HttpResponseClientRedirect
 
 
-from .models import Book, Price, PriceUpdate
+from .models import Book, Price, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
 from .services import LibraryStatistics, PriceUpdater, BookEventsReader
@@ -218,3 +217,13 @@ class PriceUpdateModifyView(View):
             price.save()
 
         return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
+
+
+def serve_thumbnail(request, book_id):
+    image = ImageData.objects.get(book_id=book_id)
+    return HttpResponse(image.thumbnail_image_blob, content_type="image/jpeg")
+
+
+def serve_cover(request, book_id):
+    image = ImageData.objects.get(book_id=book_id)
+    return HttpResponse(image.original_image_blob, content_type="image/jpeg")

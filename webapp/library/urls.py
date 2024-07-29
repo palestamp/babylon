@@ -34,4 +34,14 @@ urlpatterns = [
         views.book_new,
         name="book_new",
     ),
+    path(
+        "books/<int:book_id>/thumbnail",
+        views.serve_thumbnail,
+        name="book_thumbnail",
+    ),
+    path(
+        "books/<int:book_id>/cover",
+        views.serve_cover,
+        name="book_cover",
+    ),
 ]
