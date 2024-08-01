@@ -45,8 +45,8 @@ class Book(models.Model):
 
     def _save_thumbnail(self):
         try:
-            resp = requests.get(self.image_link_failover, stream=True)
-            img_data = ImageData(book=self, original_image_blob=resp.content)
+            response = requests.get(self.image_link_failover, stream=True)
+            img_data = ImageData(book=self, original_image_blob=response.content)
             img_data.save()
             return img_data
         except Exception as e:
@@ -56,8 +56,8 @@ class Book(models.Model):
         # TODO: this re-processes image every time
 
         try:
-            resp = requests.get(self.image_link_failover, stream=True)
-            image = Image.open(resp.raw)
+            response = requests.get(self.image_link_failover, stream=True)
+            image = Image.open(response.raw)
             r, g, b = get_most_frequent_border_color(image)
             self.image_border_color = rgb_to_hex(r, g, b)
         except Exception as e:
@@ -122,7 +122,7 @@ class Book(models.Model):
         return latest_possible <= datetime.now(timezone.utc)
 
     def has_purchase_info(self) -> bool:
-        return self.purchase_date and self.purchase_price
+        return bool(self.purchase_date and self.purchase_price)
 
 
 class PriceUpdate(models.Model):

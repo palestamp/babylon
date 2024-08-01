@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from datetime import datetime, timezone
 import logging
 
@@ -96,7 +95,7 @@ def book_edit(request, book_id):
     # TODO: I do not like this, maybe change to setattr?
     book.__dict__.update(book_form.cleaned_data)
     book.save()
-    return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
+    return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
 
 
 def book_new(request):
@@ -133,7 +132,7 @@ def book_new(request):
         success = PriceUpdater().update_price(book)
         logger.debug("price update status: %s", success)
 
-    return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
+    return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
 
 
 def book_update_price(request, book_id):
@@ -150,7 +149,7 @@ def book_update_price(request, book_id):
             },
         )
 
-    return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
+    return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
 
 
 class PriceUpdateView(View):
@@ -182,7 +181,7 @@ class PriceUpdateView(View):
             Http404("Requested record does not exist.")
 
         price_update.delete()
-        return HttpResponseClientRedirect(reverse("book_detail", args=(book.id,)))
+        return HttpResponseClientRedirect(reverse("book_detail", args=(book.pk,)))
 
 
 class PriceUpdateModifyView(View):
@@ -216,7 +215,7 @@ class PriceUpdateModifyView(View):
             )
             price.save()
 
-        return HttpResponseRedirect(reverse("book_detail", args=(book.id,)))
+        return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
 
 
 def serve_thumbnail(request, book_id):
