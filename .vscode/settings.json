@@ -1,0 +1,17 @@
+{
+    "python.analysis.autoImportCompletions": false,
+    "python.analysis.typeCheckingMode": "standard",
+    "files.exclude": {
+        "**/.venv": true,
+        "**/__pycache__": true,
+        "**/.mypy_cache": true,
+    },
+    "files.watcherExclude": {
+        "**/__pycache__": true,
+        "**/.mypy_cache": true,
+        "**/.venv": true
+    },
+    "cSpell.words": [
+        "priceupdate"
+    ]
+}
