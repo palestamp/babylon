@@ -106,7 +106,9 @@ class Book(models.Model):
             "goodreads_id",
         ]
 
-        complete_fields = set(k for k, v in self.__dict__.items() if v)
+        complete_fields = set(
+            k.name for k in self._meta.fields if getattr(self, k.name)
+        )
         incomplete_fields = list(set(necessary_fields).difference(complete_fields))
         return incomplete_fields
 

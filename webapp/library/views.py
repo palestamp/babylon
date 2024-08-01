@@ -8,13 +8,14 @@ from django.urls import reverse
 from django.db import transaction
 from django.forms.models import model_to_dict
 from django.views import View
+from django.views.decorators.http import require_GET
 from django_htmx.http import HttpResponseClientRedirect
 
 
 from .models import Book, Price, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
-from .services import LibraryStatistics, PriceUpdater, BookEventsReader
+from .services import LibraryStatistics, PriceUpdater, BookEventsReader, BookGrouper
 
 logger = logging.getLogger(__name__)
 
@@ -218,11 +219,20 @@ class PriceUpdateModifyView(View):
         return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
 
 
+@require_GET
 def serve_thumbnail(request, book_id):
     image = ImageData.objects.get(book_id=book_id)
     return HttpResponse(image.thumbnail_image_blob, content_type="image/jpeg")
 
 
+@require_GET
 def serve_cover(request, book_id):
     image = ImageData.objects.get(book_id=book_id)
     return HttpResponse(image.original_image_blob, content_type="image/jpeg")
+
+
+@require_GET
+def groupings_detail(request):
+    grouping_key = request.GET.get("gk", None) or "title"
+    book_groups = BookGrouper().by(BookGrouper.T(grouping_key))
+    return render(request, "library/book_grouping.html", {"book_groups": book_groups})

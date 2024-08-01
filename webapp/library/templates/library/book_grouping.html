@@ -1,0 +1,18 @@
+{% extends './base.html' %}
+{% load static %}
+{% load library_extras %}
+
+{% block main %}
+  {% for key, books in book_groups %}
+    <div id="{{ key|slugify }}" class="mb-2 pt-3">
+      <div>
+        <h3><span class="ml-3"></span>{{ key }}</h3>
+      </div>
+      <div class="book-cards-grid">
+        {% for book in books %}
+          {% include 'library/partials/book_card.html' %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endfor %}
+{% endblock %}

@@ -44,4 +44,9 @@ urlpatterns = [
         views.serve_cover,
         name="book_cover",
     ),
+    path(
+        "groups",
+        views.groupings_detail,
+        name="groupings_detail",
+    ),
 ]

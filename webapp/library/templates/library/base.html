@@ -45,6 +45,12 @@
               <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">add</a>
             </li>
           {% endwith %}
+
+          {% with view_name='groupings_detail' %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">groups</a>
+            </li>
+          {% endwith %}
         </ul>
       </div>
     </div>
