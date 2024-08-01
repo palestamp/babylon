@@ -33,7 +33,7 @@
                 {% endif %}
               </h4>
               <p class="fs-7">by {{ book.author }}</p>
-              <small class="description">{{ book.description }}</small>
+              <small class="description">{{ book.description|render_markdown }}</small>
             </div>
           </div>
         </div>
