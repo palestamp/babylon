@@ -2,7 +2,7 @@
 
 <div class="event min-h-204"
 {% if page.has_next and forloop.last %}
-  hx-get="{% url 'book_list' %}?page={{ page.next_page_number }}&search={{ search_query }}"
+  hx-get="{% url 'book_list' %}?page={{ page.next_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}"
   hx-trigger="revealed"
   hx-swap="afterend"
 {% endif %}>
@@ -27,7 +27,7 @@
         {% endif %}
       </h4>
       <p class="fs-7">
-        by <a href="{% url 'groupings_detail' %}?gk=author#{{ book.author|slugify }}">{{ book.author }}</a>
+        by <a href="{% url 'book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
       </p>
       <small class="description">{{ book.description|render_markdown }}</small>
     </div>

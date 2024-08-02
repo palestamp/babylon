@@ -111,7 +111,10 @@ INTERNAL_IPS = [
 # https://docs.djangoproject.com/en/5.0/topics/i18n/
 
 LANGUAGE_CODE = "en-us"
-DATE_FORMAT = "%d %B %Y"
+DATE_FORMAT = "Y-m-d"
+# see https://stackoverflow.com/a/13034527
+USE_L10N = False
+
 
 TIME_ZONE = "Europe/Amsterdam"
 
