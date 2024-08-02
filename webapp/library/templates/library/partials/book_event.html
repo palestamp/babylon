@@ -6,10 +6,10 @@
       <div class="col-md-4">
         <small><strong>Purchased</strong></small>
       </div>
-      <div class="col-md-3 text-end">
+      <div class="col-md-4 text-end">
         <small>{{ book_event.ts|date }}</small>
       </div>
-      <div class="col-md-5 text-end">
+      <div class="col-md-4 text-end">
         <small>{{ book_event.purchase_price|money }}€</small>
       </div>
     </div>
@@ -18,10 +18,10 @@
       <div class="col-md-4">
         <small><strong><a href="{% url 'price_update_detail' book_event.book_id book_event.price_update_identifier %}">Price update</a></strong></small>
       </div>
-      <div class="col-md-3 text-end">
+      <div class="col-md-4 text-end">
         <small>{{ book_event.ts|date }}</small>
       </div>
-      <div class="col-md-5 text-end">
+      <div class="col-md-4 text-end">
         <small>{{ book_event.min_price|money }}€</small>
       </div>
     </div>

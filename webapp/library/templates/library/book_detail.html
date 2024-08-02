@@ -6,16 +6,12 @@
   {{ book.title }}
 {% endblock %}
 
-{% block jsscripts %}
-  <script src="{% static 'library/js/c-library-price-trend-vega-chart.js' %}" defer></script>
-{% endblock %}
-
 {% block main %}
   {% if error %}
     <div class="alert alert-warning" role="alert">{{ error }}</div>
   {% endif %}
 
-  <div class="row">
+  <div class="row col-md-8 offset-md-2 mt-3">
     <div class="col-md-3 text-centered">
       <img class="bf-content-header-img mb-4" src="{{ book.cover_url }}" alt="{{ book.title }}" />
       <div class="border-top border-light p-3">
@@ -31,13 +27,7 @@
     </div>
 
     <div class="col-md-4">
-      <h4 class="bf-content-header-book-title">
-        {% if book.goodreads_id %}
-          <a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a>
-        {% else %}
-          {{ book.title }}
-        {% endif %}
-      </h4>
+      <h4 class="bf-content-header-book-title"><a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a></h4>
 
       <div class="bf-content-header-book-author">
         <p>
@@ -54,16 +44,11 @@
         <strong>Number of pages:</strong> {{ book.number_of_pages|default_if_none:'--' }}<br />
       </div>
 
-      {% if book.purchase_date or book.purchase_price %}
-        <div class="border-top border-light pt-3">
-          <small>
-            Bought{% if book.purchase_date %}
-              on <strong>{{ book.purchase_date|date }}</strong>
-            {% endif %}
-            {% if book.purchase_price %}
-              for <strong>{{ book.purchase_price|money }}€</strong>
-            {% endif %}
-          </small>
+      {% if book_events %}
+        <div class="event-list border-top border-light pt-3">
+          {% for book_event in book_events %}
+            {% include './partials/book_event.html' with book_event=book_event %}
+          {% endfor %}
         </div>
       {% endif %}
     </div>
@@ -75,19 +60,4 @@
       {% endif %}
     </div>
   </div>
-{% endblock %}
-
-{% block rightsidebar %}
-  <div>
-    <h4>Price updates</h4>
-    <div id="chart-price-updates" style="width: 100%;"></div>
-
-    <div class="event-list">
-      {% for book_event in book_events %}
-        {% include './partials/book_event.html' with book_event=book_event %}
-      {% endfor %}
-    </div>
-  </div>
-
-  {{ vega_chart_data|json_script:'price-chart-data' }}
 {% endblock %}

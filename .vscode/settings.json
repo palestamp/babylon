@@ -11,6 +11,7 @@
         "**/.mypy_cache": true,
         "**/.venv": true
     },
+    "debugpy.showPythonInlineValues": true,
     "cSpell.words": [
         "priceupdate"
     ]

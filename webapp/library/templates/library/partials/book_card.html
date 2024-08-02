@@ -1,6 +1,11 @@
 {% load library_extras %}
 
-<div class="event min-h-204">
+<div class="event min-h-204"
+{% if page.has_next and forloop.last %}
+  hx-get="{% url 'book_list' %}?page={{ page.next_page_number }}&search={{ search_query }}"
+  hx-trigger="revealed"
+  hx-swap="afterend"
+{% endif %}>
   <div class="row h-100 light-grey">
     <div class="col-md-3 text-centered">
       <div class="listing-image-backdrop" style="background-color: #{{ book.image_border_color }}">

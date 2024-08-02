@@ -8603,6 +8603,26 @@ label {
     margin-bottom: .25rem
 }
 
+input[type=search] {
+    border-radius: 0;
+    border: 3px solid transparent;
+    color: #65686a;
+    font-weight: 400;
+    line-height: 1.5;
+    font-family: sans-serif;
+    font-size: 1rem;
+    padding: 0 10px;
+    outline: 0px solid tranparent;
+}
+
+input[type=search]:active,
+input[type=search]:focus {
+    outline: none;
+    border-color: transparent;
+    -webkit-box-shadow: none;
+    box-shadow: none;
+}
+
 input[type=text],
 input[type=email],
 input[type=password],
@@ -9020,6 +9040,10 @@ code {
         color: #000
     }
 
+    .header-tabbed .nav .nav-item:hover {
+        background: #212529;
+    }
+
     .alert-success a:not(.btn),
     .alert-success a.btn.btn-link {
         color: #004a99
@@ -9075,8 +9099,8 @@ code {
     select.form-control:not([multiple]):focus,
     .form-control:active,
     .form-control:focus {
-        background: #212529;
-        color: #fff
+        background: #131618;
+        color: #fff;
     }
 
     input[type=text][disabled],

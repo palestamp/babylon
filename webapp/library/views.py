@@ -6,9 +6,11 @@ from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.urls import reverse
 from django.db import transaction
+from django.db.models import Q
+from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
 from django.views import View
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
 
@@ -20,26 +22,39 @@ from .services import LibraryStatistics, PriceUpdater, BookEventsReader, BookGro
 logger = logging.getLogger(__name__)
 
 
-def book_list(request):
-    books_list = Book.objects.prefetch_related("priceupdate_set").order_by("title")
+class BookSearch:
+    def build_query(self, qs):
+        parts = qs.split()
 
-    stats = LibraryStatistics()
-    return render(
-        request,
-        "library/book_list.html",
-        {
-            "books_list": books_list,
-            "counts": stats.counts(),
-            "prices": stats.prices(),
-            "vega_chart_data": [
-                {
-                    "date": mc["month"].strftime("%Y-%m"),
-                    "cost": float(mc["spent"]) / 100.0,
-                }
-                for mc in stats.costs_per_month()
-            ],
-        },
-    )
+        query = Q()
+        for part in parts:
+            query &= (
+                Q(title__icontains=part)
+                | Q(description__icontains=part)
+                | Q(author__icontains=part)
+            )
+
+        return query
+
+    def query(self, qs):
+        if qs:
+            return Book.objects.filter(self.build_query(qs))
+        return Book.objects.all()
+
+
+@require_http_methods(["GET", "POST"])
+def book_list(request):
+    page_number = request.GET.get("page", 1)
+    search_query = request.POST.get("search") or request.GET.get("search")
+    template = "library/book_list.html"
+    if request.htmx:
+        template = "library/partials/book_list.html"
+
+    books_list = BookSearch().query(search_query).order_by("title")
+    paginator = Paginator(books_list, 20)
+    page = paginator.get_page(page_number)
+    print(search_query)
+    return render(request, template, {"page": page, "search_query": search_query})
 
 
 class BookView(View):
@@ -236,3 +251,23 @@ def groupings_detail(request):
     grouping_key = request.GET.get("gk", None) or "title"
     book_groups = BookGrouper().by(BookGrouper.T(grouping_key))
     return render(request, "library/book_grouping.html", {"book_groups": book_groups})
+
+
+@require_GET
+def library_stats(request):
+    stats = LibraryStatistics()
+    return render(
+        request,
+        "library/library_stats.html",
+        {
+            "counts": stats.counts(),
+            "prices": stats.prices(),
+            "vega_chart_data": [
+                {
+                    "date": mc["month"].strftime("%Y-%m"),
+                    "cost": float(mc["spent"]) / 100.0,
+                }
+                for mc in stats.costs_per_month()
+            ],
+        },
+    )

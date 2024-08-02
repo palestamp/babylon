@@ -16,9 +16,6 @@
 
     <link rel="shortcut icon" type="image/png" href="{% static 'library/images/favicon.ico' %}" />
 
-    <script src="{% static 'library/js/vega@5.js' %}" defer></script>
-    <script src="{% static 'library/js/vega-lite@5.js' %}" defer></script>
-    <script src="{% static 'library/js/vega-embed@6.js' %}" defer></script>
     <script src="{% static 'library/js/htmx.min.js' %}" defer></script>
     {% block jsscripts %}
 
@@ -51,25 +48,23 @@
               <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">groups</a>
             </li>
           {% endwith %}
+
+          {% with view_name='library_stats' %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">stats</a>
+            </li>
+          {% endwith %}
+          {% block subnav %}
+
+          {% endblock %}
         </ul>
       </div>
     </div>
 
-    <nav class="navigation">
-      {% block subnav %}
-
-      {% endblock %}
-    </nav>
-
     <div class="container-fluid">
       <div class="row">
-        <div class="col-lg-8">
+        <div class="col-lg-12">
           {% block main %}
-
-          {% endblock %}
-        </div>
-        <div class="col-lg-4">
-          {% block rightsidebar %}
 
           {% endblock %}
         </div>

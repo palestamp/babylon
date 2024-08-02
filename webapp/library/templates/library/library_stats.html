@@ -1,0 +1,25 @@
+{% extends './base.html' %}
+
+{% load static %}
+{% load library_extras %}
+
+{% block jsscripts %}
+  <script src="{% static 'library/js/vega@5.js' %}" defer></script>
+  <script src="{% static 'library/js/vega-lite@5.js' %}" defer></script>
+  <script src="{% static 'library/js/vega-embed@6.js' %}" defer></script>
+
+  <script src="{% static 'library/js/c-library-cost-trend-vega-chart.js' %}" defer></script>
+{% endblock %}
+
+{% block main %}
+  <div id="chart-library-cost" style="width: 100%;"></div>
+  <div class="event">
+    <small><strong>#books:</strong> {{ counts.books_count }}</small><br />
+    <small><strong>#pages:</strong> {{ counts.pages_count }}</small><br />
+    <small><strong>#years to finish:</strong> {{ counts.years_to_finish|stringformat:'.1f' }}</small><br />
+    <small><strong>min lib price:</strong> {{ prices.min_total_lib_price|money }}€</small><br />
+    <small><strong>total lib cost:</strong> {{ counts.total_lib_cost|money }}€</small><br />
+  </div>
+
+  {{ vega_chart_data|json_script:'c-library-cost-trend-vega-chart' }}
+{% endblock %}
