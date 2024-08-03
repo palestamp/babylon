@@ -28,11 +28,20 @@ class BookSearch:
 
         query = Q()
         for part in parts:
-            query &= (
-                Q(title__icontains=part)
-                | Q(description__icontains=part)
-                | Q(author__icontains=part)
-            )
+            if part == "#pu":
+                query &= Q(priceupdate__isnull=False)
+            elif part == "#!pu":
+                query &= Q(priceupdate__isnull=True)
+            elif part == "#owned":
+                query &= Q(purchase_date__isnull=False)
+            elif part == "#!owned":
+                query &= Q(purchase_date__isnull=True)
+            else:
+                query &= (
+                    Q(title__icontains=part)
+                    | Q(description__icontains=part)
+                    | Q(author__icontains=part)
+                )
 
         return query
 
@@ -46,15 +55,21 @@ class BookSearch:
 def book_list(request):
     page_number = request.GET.get("page", 1)
     search_query = request.POST.get("search") or request.GET.get("search")
-    template = "library/book_list.html"
-    if request.htmx:
-        template = "library/partials/book_list.html"
+    template = (
+        "library/partials/book_list.html" if request.htmx else "library/book_list.html"
+    )
 
     books_list = BookSearch().query(search_query).order_by("title")
     paginator = Paginator(books_list, 20)
     page = paginator.get_page(page_number)
-    print(search_query)
-    return render(request, template, {"page": page, "search_query": search_query})
+    return render(
+        request,
+        template,
+        {
+            "page": page,
+            "search_query": search_query,
+        },
+    )
 
 
 class BookView(View):
@@ -68,13 +83,6 @@ class BookView(View):
             {
                 "book": book,
                 "book_events": book_events,
-                "vega_chart_data": [
-                    {
-                        "date": e.ts.strftime("%Y-%m-%d"),
-                        "price": float(e.p) / 100.0,
-                    }
-                    for e in book_events
-                ],
             },
         )
 
@@ -244,13 +252,6 @@ def serve_thumbnail(request, book_id):
 def serve_cover(request, book_id):
     image = ImageData.objects.get(book_id=book_id)
     return HttpResponse(image.original_image_blob, content_type="image/jpeg")
-
-
-@require_GET
-def groupings_detail(request):
-    grouping_key = request.GET.get("gk", None) or "title"
-    book_groups = BookGrouper().by(BookGrouper.T(grouping_key))
-    return render(request, "library/book_grouping.html", {"book_groups": book_groups})
 
 
 @require_GET

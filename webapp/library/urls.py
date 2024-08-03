@@ -45,11 +45,6 @@ urlpatterns = [
         name="book_cover",
     ),
     path(
-        "groups",
-        views.groupings_detail,
-        name="groupings_detail",
-    ),
-    path(
         "stats",
         views.library_stats,
         name="library_stats",

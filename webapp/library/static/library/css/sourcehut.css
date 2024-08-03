@@ -8975,6 +8975,10 @@ code {
 }
 
 @media(prefers-color-scheme:dark) {
+    .border-light {
+        border-color: #495057 !important
+    }
+
     body {
         background: #212529;
         color: #f8f9fa
