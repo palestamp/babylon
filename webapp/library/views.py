@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import logging
-
+import textwrap
 
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, Http404, HttpResponse
@@ -17,25 +17,33 @@ from django_htmx.http import HttpResponseClientRedirect
 from .models import Book, Price, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
-from .services import LibraryStatistics, PriceUpdater, BookEventsReader, BookGrouper
+from .services import LibraryStatistics, PriceUpdater, BookEventsReader
 
 logger = logging.getLogger(__name__)
 
 
 class BookSearch:
     def build_query(self, qs):
-        parts = qs.split()
+        parts = filter(None, qs.split())
 
         query = Q()
         for part in parts:
-            if part == "#pu":
-                query &= Q(priceupdate__isnull=False)
-            elif part == "#!pu":
-                query &= Q(priceupdate__isnull=True)
+            if part == "#read":
+                query &= Q(read_date__isnull=False)
+            elif part == "#!read":
+                query &= Q(read_date__isnull=True)
             elif part == "#owned":
                 query &= Q(purchase_date__isnull=False)
             elif part == "#!owned":
                 query &= Q(purchase_date__isnull=True)
+            elif part.startswith("#!"):
+                part = part.replace("!", "")
+
+                query &= ~(
+                    Q(title__icontains=part)
+                    | Q(description__icontains=part)
+                    | Q(author__icontains=part)
+                )
             else:
                 query &= (
                     Q(title__icontains=part)

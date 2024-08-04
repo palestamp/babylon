@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone, date, time
-
+import typing as t
 
 from django.db.models import Avg, F, Min
 
@@ -28,7 +28,6 @@ class BookPriceUpdateEvent(BookEvent):
     price_update_identifier: int
     timestamp: datetime
     min_price: int
-    avg_price: int
 
 
 @dataclass
