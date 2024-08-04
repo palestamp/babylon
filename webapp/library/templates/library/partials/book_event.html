@@ -25,5 +25,17 @@
         <small>{{ book_event.min_price|money }}€</small>
       </div>
     </div>
+  {% elif book_event.type_name == 'BookReadEvent' %}
+    <div class="row">
+      <div class="col-md-4">
+        <small><strong>Read</strong></small>
+      </div>
+      <div class="col-md-4 text-end">
+        <small>{{ book_event.ts|date:'SHORT_DATE_FORMAT' }}</small>
+      </div>
+      <div class="col-md-4 text-end">
+        <small></small>
+      </div>
+    </div>
   {% endif %}
 </div>

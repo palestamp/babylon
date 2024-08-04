@@ -36,6 +36,8 @@ class Book(models.Model):
     purchase_date = models.DateField(null=True)
     purchase_price = models.PositiveIntegerField(null=True)
 
+    read_date = models.DateField(null=True)
+
     def save(self, *args, **kwargs):
         self._extract_border_color()
         super().save(*args, **kwargs)

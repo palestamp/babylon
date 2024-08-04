@@ -25,6 +25,7 @@ class BookForm(forms.Form):
         "language_code",
         "number_of_pages",
         "image_link",
+        "read_date",
     }
 
     section_purchase_fields = {
@@ -139,6 +140,15 @@ class BookForm(forms.Form):
         max_length=1000,
         required=False,
         widget=forms.URLInput(
+            attrs={
+                "class": "form-control form-control-sm",
+            }
+        ),
+    )
+
+    read_date = forms.DateField(
+        required=False,
+        widget=DateInput(
             attrs={
                 "class": "form-control form-control-sm",
             }
