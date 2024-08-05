@@ -72,7 +72,7 @@ def book_list(request):
     )
 
     books_list = BookSearch().query(search_query).order_by("title")
-    paginator = Paginator(books_list, 20)
+    paginator = Paginator(books_list, 18)
     page = paginator.get_page(page_number)
     return render(
         request,
@@ -288,8 +288,6 @@ def library_stats(request):
 
 @require_GET
 def tags_counts(request):
-    from collections import Counter
-
     tags = set()
     for book in Book.objects.only("description").all():
         tags.update(book.tags())
