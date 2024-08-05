@@ -132,7 +132,12 @@ class ImageData(models.Model):
     def generate_thumbnail(self):
         img = Image.open(io.BytesIO(self.original_image_blob))
         img.thumbnail(THUMBNAIL_BOX)
-        img = img.convert("RGB")
+        img = img.convert("RGBA")
+
+        background = Image.new("RGBA", img.size, (255, 255, 255))
+
+        alpha_composite = Image.alpha_composite(background, img)
+        img = alpha_composite.convert("RGB")
 
         thumb_io = io.BytesIO()
         img.save(thumb_io, format="JPEG")
