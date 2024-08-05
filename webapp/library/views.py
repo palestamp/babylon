@@ -36,6 +36,10 @@ class BookSearch:
                 query &= Q(purchase_date__isnull=False)
             elif part == "#!owned":
                 query &= Q(purchase_date__isnull=True)
+            elif part == "#en":
+                query &= Q(language_code="en")
+            elif part == "#ru":
+                query &= Q(language_code="ru")
             elif part.startswith("#!"):
                 part = part.replace("!", "")
 
