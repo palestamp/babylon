@@ -42,7 +42,8 @@ class TagPattern(Pattern):
 class TagsExtension(Extension):
     def __init__(self, *args, **kwargs):
         from markdown.blockprocessors import HashHeaderProcessor
-        HashHeaderProcessor.RE = re.compile(r'(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)')
+        # adds space between hash symbol and first letters to distinguish from tag that does not have this space
+        HashHeaderProcessor.RE = re.compile(r'(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)') 
 
         super().__init__(*args, **kwargs)
 

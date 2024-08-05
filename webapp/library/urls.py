@@ -49,4 +49,9 @@ urlpatterns = [
         views.library_stats,
         name="library_stats",
     ),
+    path(
+        "tags",
+        views.tags_counts,
+        name="tags_counts",
+    ),
 ]

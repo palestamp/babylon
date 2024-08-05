@@ -284,3 +284,15 @@ def library_stats(request):
             ],
         },
     )
+
+
+@require_GET
+def tags_counts(request):
+    from collections import Counter
+
+    tags = set()
+    for book in Book.objects.only("description").all():
+        tags.update(book.tags())
+
+    tags = sorted(list(tags))
+    return render(request, "library/partials/tags_counts.html", {"tags": tags})

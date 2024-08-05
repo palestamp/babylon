@@ -3,6 +3,7 @@ import typing as t
 import logging
 from datetime import timedelta, datetime, timezone
 import io
+import re
 
 from PIL import Image
 import requests
@@ -15,8 +16,8 @@ from .images import get_most_frequent_border_color, rgb_to_hex
 logger = logging.getLogger(__name__)
 
 
-MAX_PRICE_UPDATE_INTERVAL = timedelta(days=60)
 THUMBNAIL_BOX = (200, 200)
+TAG_RE = r"(#[a-z0-9][a-zA-Z0-9-/]*)"
 
 
 class Book(models.Model):
@@ -74,18 +75,15 @@ class Book(models.Model):
         out = {k: v for k, v in kwargs.items() if k in valid_fields}
         return cls(**out)
 
-    def has_related_book_image(self):
-        return hasattr(self, "book_image")
-
     @property
     def thumbnail_url(self):
-        if self.has_related_book_image():
+        if hasattr(self, "book_image"):
             return reverse("book_thumbnail", args=(self.book_image.book_id,))
         return self.image_link_failover
 
     @property
     def cover_url(self):
-        if self.has_related_book_image():
+        if hasattr(self, "book_image"):
             return reverse("book_cover", args=(self.book_image.book_id,))
         return self.image_link_failover
 
@@ -95,38 +93,13 @@ class Book(models.Model):
             return self.image_link
         return f"https://pictures.abebooks.com/isbn/{ self.isbn }-nl-300.jpg"
 
-    def incomplete_fields(self) -> list[str]:
-        necessary_fields = [
-            "title",
-            "description",
-            "author",
-            "publisher",
-            "publish_year",
-            "first_publish_year",
-            "language_code",
-            "number_of_pages",
-            "goodreads_id",
-        ]
-
-        complete_fields = set(
-            k.name for k in self._meta.fields if getattr(self, k.name)
-        )
-        incomplete_fields = list(set(necessary_fields).difference(complete_fields))
-        return incomplete_fields
-
-    def latest_price_update(self) -> PriceUpdate | None:
-        return self.priceupdate_set.order_by("-timestamp").first()
-
-    def needs_price_update(self) -> bool:
-        latest_known_update = self.latest_price_update()
-        if not latest_known_update:
-            return True
-
-        latest_possible = latest_known_update.timestamp + MAX_PRICE_UPDATE_INTERVAL
-        return latest_possible <= datetime.now(timezone.utc)
-
     def has_purchase_info(self) -> bool:
         return bool(self.purchase_date and self.purchase_price)
+
+    def tags(self):
+        if not self.description:
+            return []
+        return re.findall(TAG_RE, self.description)
 
 
 class PriceUpdate(models.Model):
