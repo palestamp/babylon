@@ -31,7 +31,7 @@
 
       <div class="bf-content-header-book-author">
         <p>
-          by <strong>{{ book.author }}</strong>
+          by <a href="{% url 'book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
         </p>
       </div>
 

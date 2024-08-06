@@ -16,9 +16,11 @@
     <div class="col-md-9 mt-1 pl-0">
       <h4 class="text-wrap mb-0">
         <a href="{% url 'book_detail' book.id %}" alt="{{ book.title }}">{{ book.title }}</a>
+
       </h4>
       <p class="fs-7">
         by <a href="{% url 'book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
+        <span class=""><small>{{book.first_publish_year}}</small></span>
       </p>
       <small class="description">{{ book.description|render_markdown }}</small>
     </div>
