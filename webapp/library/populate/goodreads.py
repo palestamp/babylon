@@ -74,7 +74,11 @@ class GoodreadsClient:
                 )
 
     def _timestamp_to_year(self, timestamp):
-        return datetime.datetime.fromtimestamp(timestamp / 1000).year
+        try:
+            # TODO: handle BC dates correclty
+            return datetime.datetime.fromtimestamp(timestamp / 1000).year
+        except ValueError:
+            return 0
 
     def _do_request(self, url):
         return self.session.get(url).text

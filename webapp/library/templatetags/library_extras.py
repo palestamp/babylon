@@ -29,7 +29,7 @@ class TagPattern(Pattern):
     ANCESTOR_EXCLUDES = ("a",)
 
     def __init__(self, md):
-        TAG_RE = r"(#[a-z0-9][a-zA-Z0-9-/]*)"
+        TAG_RE = r"(#[a-zA-Z0-9][a-zA-Z0-9-/]*)"
         super().__init__(TAG_RE, md)
 
     def handleMatch(self, m):

@@ -88,7 +88,6 @@ class BookForm(forms.Form):
 
     publish_year = forms.IntegerField(
         required=False,
-        min_value=1,
         widget=forms.NumberInput(
             attrs={
                 "class": "form-control form-control-sm",
@@ -98,7 +97,6 @@ class BookForm(forms.Form):
 
     first_publish_year = forms.IntegerField(
         required=False,
-        min_value=1,
         widget=forms.NumberInput(
             attrs={
                 "class": "form-control form-control-sm",

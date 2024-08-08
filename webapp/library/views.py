@@ -23,13 +23,16 @@ logger = logging.getLogger(__name__)
 
 
 class BookSearch:
-    def build_query(self, qs):
+    def query(self, qs):
+        qs = qs or ""
         parts = filter(None, qs.split())
 
         query = Q()
+        order_by = "title"
         for part in parts:
             if part == "#read":
                 query &= Q(read_date__isnull=False)
+                order_by = "-read_date"
             elif part == "#!read":
                 query &= Q(read_date__isnull=True)
             elif part == "#owned":
@@ -55,12 +58,7 @@ class BookSearch:
                     | Q(author__icontains=part)
                 )
 
-        return query
-
-    def query(self, qs):
-        if qs:
-            return Book.objects.filter(self.build_query(qs))
-        return Book.objects.all()
+        return Book.objects.filter(query).order_by(order_by)
 
 
 @require_http_methods(["GET", "POST"])
@@ -71,8 +69,8 @@ def book_list(request):
         "library/partials/book_list.html" if request.htmx else "library/book_list.html"
     )
 
-    books_list = BookSearch().query(search_query).order_by("title")
-    paginator = Paginator(books_list, 18)
+    books_list_query = BookSearch().query(search_query)
+    paginator = Paginator(books_list_query, 18)
     page = paginator.get_page(page_number)
     return render(
         request,
@@ -284,13 +282,3 @@ def library_stats(request):
             ],
         },
     )
-
-
-@require_GET
-def tags_counts(request):
-    tags = set()
-    for book in Book.objects.only("description").all():
-        tags.update(book.tags())
-
-    tags = sorted(list(tags))
-    return render(request, "library/partials/tags_counts.html", {"tags": tags})
