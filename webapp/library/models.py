@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 THUMBNAIL_BOX = (200, 200)
-TAG_RE = r"(#[a-z0-9][a-zA-Z0-9-/]*)"
+TAG_RE = r"(#[a-zA-Z0-9][a-zA-Z0-9-/]*)"
 
 
 class Book(models.Model):
