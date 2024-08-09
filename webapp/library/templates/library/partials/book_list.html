@@ -1,3 +1,31 @@
+{% load library_extras %}
+
 {% for book in page.object_list %}
-  {% include 'library/partials/book_card.html' %}
+<div class="event min-h-204"
+{% if page.has_next and forloop.last %}
+  hx-get="{% url 'book_list' %}?page={{ page.next_page_number }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}"
+  hx-trigger="revealed"
+  hx-swap="afterend"
+{% endif %}>
+  <div class="row h-100 light-grey">
+    <div class="col-md-3 text-centered">
+      <div class="listing-image-backdrop" style="background-color: #{{ book.image_border_color }}">
+        <span class="img-align-helper"></span>
+        <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}" />
+      </div>
+    </div>
+    <div class="col-md-9 mt-1 pl-0">
+      <h4 class="text-wrap mb-0">
+        <a href="{% url 'book_detail' book.id %}" alt="{{ book.title }}">{{ book.title }}</a>
+
+      </h4>
+      <p class="fs-7">
+        by <a href="{% url 'book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
+        <span class=""><small>{{book.first_publish_year}}</small></span>
+      </p>
+      <small class="description">{{ book.description|render_markdown }}</small>
+    </div>
+  </div>
+</div>
+
 {% endfor %}
