@@ -3,7 +3,8 @@
 {% for book in page.object_list %}
 <div class="event min-h-204"
 {% if page.has_next and forloop.last %}
-  hx-get="{% url 'book_list' %}?page={{ page.next_page_number }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}"
+
+  hx-get="{% url 'book_list' %}{% querystring page=page.next_page_number search=search_query %}"
   hx-trigger="revealed"
   hx-swap="afterend"
 {% endif %}>
