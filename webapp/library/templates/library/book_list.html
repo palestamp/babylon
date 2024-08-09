@@ -1,8 +1,10 @@
 {% extends './base.html' %}
 
 {% block subnav %}
-  <li class="nav-item">
-    <input class="form-control form-control-sm" type="search" name="search" placeholder="search..." hx-post="{% url 'book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
+  <li class="nav-item"
+   x-data x-on:keyup.slash.window="focusOnInput()"
+  >
+    <input id="search-input" class="form-control form-control-sm" type="search" name="search" placeholder="search..." hx-post="{% url 'book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
     
     {% if search_query %}value="{{search_query}}"{%endif%}
     />
@@ -13,4 +15,9 @@
   <div class="book-cards-grid" id="listing-content">
     {% include 'library/partials/book_list.html' %}
   </div>
+  <script defer>
+    function focusOnInput() {
+      document.getElementById("search-input").focus();
+    }
+  </script>
 {% endblock %}
