@@ -16,4 +16,3 @@
 
 # Useful commands
 
-* Dump data: `python manage.py dumpdata library`
