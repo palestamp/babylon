@@ -16,7 +16,7 @@
   {% elif book_event.type_name == 'BookPriceUpdateEvent' %}
     <div class="row">
       <div class="col-md-4">
-        <small><strong><a href="{% url 'price_update_detail' book_event.book_id book_event.price_update_identifier %}">Price update</a></strong></small>
+        <small><strong><a href="{% url 'price_update_detail' book_event.book_id book_event.price_update_id %}">Price update</a></strong></small>
       </div>
       <div class="col-md-4 text-end">
         <small>{{ book_event.ts|date:'SHORT_DATE_FORMAT' }}</small>

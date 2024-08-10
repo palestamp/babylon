@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
 
-from .models import Book, Price, PriceUpdate, ImageData
+from .models import Book, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
 from .services import LibraryStatistics, PriceUpdater, BookEventsReader
@@ -35,9 +35,9 @@ class BookSearch:
                 order_by = "-read_date"
             elif part == "#!read":
                 query &= Q(read_date__isnull=True)
-            elif part == "#owned":
+            elif part == "#own":
                 query &= Q(purchase_date__isnull=False)
-            elif part == "#!owned":
+            elif part == "#!own":
                 query &= Q(purchase_date__isnull=True)
             elif part == "#en":
                 query &= Q(language_code="en")
@@ -188,9 +188,7 @@ def book_update_price(request, book_id):
 
 class PriceUpdateView(View):
     def get(self, request, book_id, price_update_id):
-        price_update = get_object_or_404(
-            PriceUpdate.objects.prefetch_related("price_set"), pk=price_update_id
-        )
+        price_update = get_object_or_404(PriceUpdate, pk=price_update_id)
         book = get_object_or_404(Book, pk=book_id)
 
         if price_update.book.pk != book.pk:
@@ -206,9 +204,7 @@ class PriceUpdateView(View):
         )
 
     def delete(self, request, book_id, price_update_id):
-        price_update = get_object_or_404(
-            PriceUpdate.objects.prefetch_related("price_set"), pk=price_update_id
-        )
+        price_update = get_object_or_404(PriceUpdate, pk=price_update_id)
         book = get_object_or_404(Book, pk=book_id)
 
         if price_update.book.pk != book.pk:
@@ -234,20 +230,13 @@ class PriceUpdateModifyView(View):
         if not price_update_form.is_valid():
             return render(request, "library/book_new.html", {"form": price_update_form})
 
-        with transaction.atomic():
-            pu = PriceUpdate(
-                book=book,
-                timestamp=datetime.now(timezone.utc),
-            )
-            pu.save()
-
-            price = Price(
-                price_update=pu,
-                distributor=price_update_form.cleaned_data["distributor"],
-                book_price=price_update_form.cleaned_data["book_price"],
-                shipping_cost=price_update_form.cleaned_data["shipping_cost"],
-            )
-            price.save()
+        pu = PriceUpdate(
+            book=book,
+            timestamp=datetime.now(timezone.utc),
+            min_price=price_update_form.cleaned_data["min_total_price"],
+            avg_price=price_update_form.cleaned_data["avg_total_price"],
+        )
+        pu.save()
 
         return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
 

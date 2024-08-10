@@ -206,16 +206,7 @@ class NewBookForm(BookForm):
 
 
 class NewPriceUpdateForm(forms.Form):
-    distributor = forms.CharField(
-        max_length=200,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    book_price = forms.IntegerField(
+    min_total_price = forms.IntegerField(
         min_value=0,
         widget=forms.NumberInput(
             attrs={
@@ -224,7 +215,7 @@ class NewPriceUpdateForm(forms.Form):
         ),
     )
 
-    shipping_cost = forms.IntegerField(
+    avg_total_price = forms.IntegerField(
         min_value=0,
         widget=forms.NumberInput(
             attrs={

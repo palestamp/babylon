@@ -4,7 +4,7 @@
 
 ## Library
 
-
+* Page: lists of books (which acts as tags)
 * AUX: make logging functionality clean in scraping modules
 * AUX: organise complex queries
 * AUX: fix re-saving images every time book is updated.

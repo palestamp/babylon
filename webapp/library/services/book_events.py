@@ -5,7 +5,7 @@ import typing as t
 from django.db.models import Avg, F, Min
 
 
-from ..models import Book, Price
+from ..models import Book, PriceUpdate
 
 
 class BookEvent:
@@ -25,7 +25,7 @@ class BookEvent:
 @dataclass
 class BookPriceUpdateEvent(BookEvent):
     book_id: int
-    price_update_identifier: int
+    price_update_id: int
     timestamp: datetime
     min_price: int
 
@@ -58,20 +58,14 @@ class BookReadEvent(BookEvent):
 class BookEventsReader:
     def get_events(self, book: Book):
 
-        book_events: t.List[t.Union[BookPriceUpdateEvent, BookPurchaseEvent]] = [
+        book_events: t.List[BookPriceUpdateEvent | BookPurchaseEvent] = [
             BookPriceUpdateEvent(
                 book_id=book.pk,
-                **s,
+                price_update_id=pu.pk,
+                min_price=pu.min_price,  # type: ignore
+                timestamp=pu.timestamp,
             )
-            for s in Price.objects.select_related("price_update")
-            .filter(price_update__book__id=book.pk)
-            .values(
-                price_update_identifier=F("price_update__id"),
-                timestamp=F("price_update__timestamp"),
-            )
-            .annotate(
-                min_price=Min(F("book_price") + F("shipping_cost")),
-            )
+            for pu in PriceUpdate.objects.filter(book__id=book.pk)
         ]
 
         if book.has_purchase_info():

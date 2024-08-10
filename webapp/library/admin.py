@@ -1,17 +1,10 @@
 from django.contrib import admin
 
-from .models import Book, PriceUpdate, Price
-
-
-class PriceInline(admin.TabularInline):
-    model = Price
+from .models import Book, PriceUpdate
 
 
 class PriceUpdateInline(admin.TabularInline):
     model = PriceUpdate
-    inlines = [
-        PriceInline,
-    ]
 
 
 class BookAdmin(admin.ModelAdmin):
@@ -23,9 +16,6 @@ class BookAdmin(admin.ModelAdmin):
 
 class PriceUpdateAdmin(admin.ModelAdmin):
     model = PriceUpdate
-    inlines = [
-        PriceInline,
-    ]
 
 
 admin.site.register(Book, BookAdmin)

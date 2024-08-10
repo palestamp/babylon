@@ -20,7 +20,6 @@ class LibraryStatistics:
         return (
             PriceUpdate.objects.values("book")
             .annotate(latest=Max("timestamp"))
-            .annotate(min_price=Min(F("price__book_price")))
             .aggregate(min_total_lib_price=Sum("min_price"))
         )
 
