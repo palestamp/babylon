@@ -1,12 +1,9 @@
 from datetime import datetime, timezone
 import logging
-import textwrap
 
 from django.shortcuts import render, get_object_or_404
-from django.http import HttpResponseRedirect, Http404, HttpResponse
+from django.http import HttpResponseRedirect, HttpResponse
 from django.urls import reverse
-from django.db import transaction
-from django.db.models import Q
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
 from django.views import View
@@ -17,48 +14,9 @@ from django_htmx.http import HttpResponseClientRedirect
 from .models import Book, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
-from .services import LibraryStatistics, PriceUpdater, BookEventsReader
+from .services import LibraryStatistics, PriceUpdater, BookEventsReader, BookSearch
 
 logger = logging.getLogger(__name__)
-
-
-class BookSearch:
-    def query(self, qs):
-        qs = qs or ""
-        parts = filter(None, qs.split())
-
-        query = Q()
-        order_by = "title"
-        for part in parts:
-            if part == "#read":
-                query &= Q(read_date__isnull=False)
-                order_by = "-read_date"
-            elif part == "#!read":
-                query &= Q(read_date__isnull=True)
-            elif part == "#own":
-                query &= Q(purchase_date__isnull=False)
-            elif part == "#!own":
-                query &= Q(purchase_date__isnull=True)
-            elif part == "#en":
-                query &= Q(language_code="en")
-            elif part == "#ru":
-                query &= Q(language_code="ru")
-            elif part.startswith("#!"):
-                part = part.replace("!", "")
-
-                query &= ~(
-                    Q(title__icontains=part)
-                    | Q(description__icontains=part)
-                    | Q(author__icontains=part)
-                )
-            else:
-                query &= (
-                    Q(title__icontains=part)
-                    | Q(description__icontains=part)
-                    | Q(author__icontains=part)
-                )
-
-        return Book.objects.filter(query).order_by(order_by)
 
 
 @require_http_methods(["GET", "POST"])
@@ -184,34 +142,6 @@ def book_update_price(request, book_id):
         )
 
     return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
-
-
-class PriceUpdateView(View):
-    def get(self, request, book_id, price_update_id):
-        price_update = get_object_or_404(PriceUpdate, pk=price_update_id)
-        book = get_object_or_404(Book, pk=book_id)
-
-        if price_update.book.pk != book.pk:
-            Http404("Requested record does not exist.")
-
-        return render(
-            request,
-            "library/price_update_detail.html",
-            {
-                "book": book,
-                "price_update": price_update,
-            },
-        )
-
-    def delete(self, request, book_id, price_update_id):
-        price_update = get_object_or_404(PriceUpdate, pk=price_update_id)
-        book = get_object_or_404(Book, pk=book_id)
-
-        if price_update.book.pk != book.pk:
-            Http404("Requested record does not exist.")
-
-        price_update.delete()
-        return HttpResponseClientRedirect(reverse("book_detail", args=(book.pk,)))
 
 
 class PriceUpdateModifyView(View):
