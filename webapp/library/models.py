@@ -105,8 +105,8 @@ class Book(models.Model):
 class PriceUpdate(models.Model):
     book = models.ForeignKey(Book, on_delete=models.CASCADE)
     timestamp = models.DateTimeField()
-    min_price = models.PositiveIntegerField(null=True, blank=True)
-    avg_price = models.PositiveIntegerField(null=True, blank=True)
+    min_price = models.PositiveIntegerField()
+    avg_price = models.PositiveIntegerField()
 
 
 class ImageData(models.Model):
