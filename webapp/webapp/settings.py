@@ -25,7 +25,10 @@ SECRET_KEY = "django-insecure-j8f3qvv5)l2awminw0k2s@(ybisr&keu*o*%=f0%$#*o00l_=$
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS: list[str] = []
+ALLOWED_HOSTS: list[str] = [
+    "192.168.2.12",
+    "raspberrypi.local",
+]
 
 
 # Application definition
