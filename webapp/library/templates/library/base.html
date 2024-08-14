@@ -23,7 +23,7 @@
 
     {% endblock %}
   </head>
-  <body>
+  <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
     <header></header>
     <nav class="container navbar navbar-light navbar-expand-sm">
       <span class="navbar-text"></span>
@@ -63,10 +63,5 @@
     </div>
 
     <footer></footer>
-    <script>
-      document.body.addEventListener('htmx:configRequest', (event) => {
-        event.detail.headers['X-CSRFToken'] = '{{ csrf_token }}'
-      })
-    </script>
   </body>
 </html>
