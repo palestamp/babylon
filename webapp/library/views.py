@@ -19,10 +19,10 @@ from .services import LibraryStatistics, PriceUpdater, BookEventsReader, BookSea
 logger = logging.getLogger(__name__)
 
 
-@require_http_methods(["GET", "POST"])
+@require_http_methods(["GET"])
 def book_list(request):
     page_number = request.GET.get("page", 1)
-    search_query = request.POST.get("search") or request.GET.get("search")
+    search_query = request.GET.get("search")
 
     books_list_query = BookSearch().query(search_query)
     context = {
@@ -32,6 +32,7 @@ def book_list(request):
 
     if request.htmx:
         response = render(request, "library/partials/book_list.html", context)
+        response = trigger_client_event(response, "partialListingLoaded", after="swap")
     else:
         response = render(request, "library/book_list.html", context)
 
@@ -39,16 +40,17 @@ def book_list(request):
 
 
 def books_info(request):
-    search_query = request.POST.get("search") or request.GET.get("search")
+    search_query = request.GET.get("search")
     books_list_query = BookSearch().query(search_query)
     stats = LibraryStatistics(books_list_query)
+    print(stats.tags())
     return render(
         request,
-        "library/partials/books_info_block.html",
+        "library/partials/books_info.html",
         {
             "info": {
                 "counts": stats.counts(),
-                "prices": stats.prices(),
+                "tags": stats.tags(),
             }
         },
     )

@@ -1,7 +1,6 @@
-from django.db.models import Avg, F, Count, Sum, Min, Max
-from django.db.models.functions import TruncMonth
+import collections
 
-from ..models import Book, PriceUpdate
+from django.db.models import Count, Sum, Max
 
 
 class LibraryStatistics:
@@ -16,6 +15,13 @@ class LibraryStatistics:
             years_to_finish=Sum("number_of_pages") / self.avg_pages_per_year,
             total_lib_cost=Sum("purchase_price"),
         )
+
+    def tags(self):
+        counter = collections.Counter()
+        for book in self.books_query.all().only("description"):
+            counter.update(book.tags())
+
+        return counter.most_common()
 
     def prices(self):
         return self.books_query.annotate(
