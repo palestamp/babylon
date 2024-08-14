@@ -45,11 +45,6 @@
             </li>
           {% endwith %}
 
-          {% with view_name='library_stats' %}
-            <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">stats</a>
-            </li>
-          {% endwith %}
           {% block subnav %}
 
           {% endblock %}

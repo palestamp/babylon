@@ -5,11 +5,12 @@ from ..models import Book, PriceUpdate
 
 
 class LibraryStatistics:
-    def __init__(self, avg_pages_per_year=6000.0):
+    def __init__(self, books_query, avg_pages_per_year=6000.0):
         self.avg_pages_per_year = float(avg_pages_per_year)
+        self.books_query = books_query
 
     def counts(self):
-        return Book.objects.aggregate(
+        return self.books_query.aggregate(
             books_count=Count("*"),
             pages_count=Sum("number_of_pages"),
             years_to_finish=Sum("number_of_pages") / self.avg_pages_per_year,
@@ -17,17 +18,6 @@ class LibraryStatistics:
         )
 
     def prices(self):
-        return (
-            PriceUpdate.objects.values("book")
-            .annotate(latest=Max("timestamp"))
-            .aggregate(min_total_lib_price=Sum("min_price"))
-        )
-
-    def costs_per_month(self):
-        return (
-            Book.objects.filter(purchase_date__isnull=False)
-            .annotate(month=TruncMonth("purchase_date"))
-            .values("month")
-            .annotate(spent=Sum("purchase_price"))
-            .order_by("month")
-        )
+        return self.books_query.annotate(
+            latest=Max("priceupdate__timestamp")
+        ).aggregate(min_total_lib_price=Sum("priceupdate__min_price"))

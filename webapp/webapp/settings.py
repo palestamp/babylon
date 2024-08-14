@@ -26,6 +26,7 @@ SECRET_KEY = "django-insecure-j8f3qvv5)l2awminw0k2s@(ybisr&keu*o*%=f0%$#*o00l_=$
 DEBUG = True
 
 ALLOWED_HOSTS: list[str] = [
+    "127.0.0.1",
     "192.168.2.12",
     "raspberrypi.local",
 ]

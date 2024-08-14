@@ -8,7 +8,7 @@ from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
 from django.views import View
 from django.views.decorators.http import require_GET, require_http_methods
-from django_htmx.http import HttpResponseClientRedirect
+from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 
 
 from .models import Book, PriceUpdate, ImageData
@@ -23,19 +23,33 @@ logger = logging.getLogger(__name__)
 def book_list(request):
     page_number = request.GET.get("page", 1)
     search_query = request.POST.get("search") or request.GET.get("search")
-    template = (
-        "library/partials/book_list.html" if request.htmx else "library/book_list.html"
-    )
 
     books_list_query = BookSearch().query(search_query)
-    paginator = Paginator(books_list_query, 18)
-    page = paginator.get_page(page_number)
+    context = {
+        "page": Paginator(books_list_query, 18).get_page(page_number),
+        "search_query": search_query,
+    }
+
+    if request.htmx:
+        response = render(request, "library/partials/book_list.html", context)
+    else:
+        response = render(request, "library/book_list.html", context)
+
+    return response
+
+
+def books_info(request):
+    search_query = request.POST.get("search") or request.GET.get("search")
+    books_list_query = BookSearch().query(search_query)
+    stats = LibraryStatistics(books_list_query)
     return render(
         request,
-        template,
+        "library/partials/books_info_block.html",
         {
-            "page": page,
-            "search_query": search_query,
+            "info": {
+                "counts": stats.counts(),
+                "prices": stats.prices(),
+            }
         },
     )
 
@@ -183,21 +197,21 @@ def serve_cover(request, book_id):
     return HttpResponse(image.original_image_blob, content_type="image/jpeg")
 
 
-@require_GET
 def library_stats(request):
-    stats = LibraryStatistics()
+    search_query = request.POST.get("search") or request.GET.get("search")
+    template = (
+        "library/partials/library_stats.html"
+        if request.htmx
+        else "library/library_stats.html"
+    )
+
+    books_list_query = BookSearch().query(search_query)
+    stats = LibraryStatistics(books_list_query)
     return render(
         request,
-        "library/library_stats.html",
+        template,
         {
             "counts": stats.counts(),
             "prices": stats.prices(),
-            "vega_chart_data": [
-                {
-                    "date": mc["month"].strftime("%Y-%m"),
-                    "cost": float(mc["spent"]) / 100.0,
-                }
-                for mc in stats.costs_per_month()
-            ],
         },
     )
