@@ -29,6 +29,7 @@ ALLOWED_HOSTS: list[str] = [
     "127.0.0.1",
     "192.168.2.12",
     "raspberrypi.local",
+    "library.ecobioorganico.com",
 ]
 
 
@@ -83,7 +84,7 @@ WSGI_APPLICATION = "webapp.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": "/var/opt/babylon/db.sqlite3",
     }
 }
 
