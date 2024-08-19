@@ -7,7 +7,7 @@
         <small><strong>Purchased</strong></small>
       </div>
       <div class="col-md-4 text-end">
-        <small>{{ book_event.ts|date:'SHORT_DATE_FORMAT' }}</small>
+        <small>{{ book_event.ts|date:'d/m/Y' }}</small>
       </div>
       <div class="col-md-4 text-end">
         <small>{{ book_event.purchase_price|money }}€</small>
@@ -19,7 +19,7 @@
         <small><strong>Price update</strong></small>
       </div>
       <div class="col-md-4 text-end">
-        <small>{{ book_event.ts|date:'SHORT_DATE_FORMAT' }}</small>
+        <small>{{ book_event.ts|date:'d/m/Y' }}</small>
       </div>
       <div class="col-md-4 text-end">
         <small>{{ book_event.min_price|money }}€</small>
@@ -31,7 +31,7 @@
         <small><strong>Read</strong></small>
       </div>
       <div class="col-md-4 text-end">
-        <small>{{ book_event.ts|date:'SHORT_DATE_FORMAT' }}</small>
+        <small>{{ book_event.ts|date:'d/m/Y' }}</small>
       </div>
       <div class="col-md-4 text-end">
         <small></small>

@@ -26,7 +26,7 @@ def book_list(request):
 
     books_list_query = BookSearch().query(search_query)
     context = {
-        "page": Paginator(books_list_query, 18).get_page(page_number),
+        "page": Paginator(books_list_query, 51).get_page(page_number),
         "search_query": search_query,
     }
 
