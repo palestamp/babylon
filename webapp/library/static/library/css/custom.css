@@ -37,8 +37,35 @@
 
 .book-cards-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
     gap: 1rem;
+}
+
+.book-card-image {
+    margin-bottom: 1rem !important;
+}
+
+@media (min-width: 600px) {
+    .book-cards-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .book-card-data {
+        margin-top: 0 !important;
+    }
+
+    .book-card-image {
+        padding-right: 0 !important;
+    }
+}
+
+@media (min-width: 1050px) {
+    .book-cards-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .book-card-image {
+        margin-bottom: 0 !important;
+    }
 }
 
 .description {
