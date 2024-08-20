@@ -73,7 +73,7 @@ class BookView(View):
     def delete(self, request, book_id):
         book = get_object_or_404(Book, pk=book_id)
         book.delete()
-        return HttpResponseClientRedirect(reverse("book_list"))
+        return HttpResponseClientRedirect(reverse("library:book_list"))
 
 
 def book_edit(request, book_id):
@@ -103,7 +103,7 @@ def book_edit(request, book_id):
     # TODO: I do not like this, maybe change to setattr?
     book.__dict__.update(book_form.cleaned_data)
     book.save()
-    return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
+    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
 def book_new(request):
@@ -140,7 +140,7 @@ def book_new(request):
         success = PriceUpdater().update_price(book)
         logger.debug("price update status: %s", success)
 
-    return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
+    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
 def book_update_price(request, book_id):
@@ -157,7 +157,7 @@ def book_update_price(request, book_id):
             },
         )
 
-    return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
+    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
 class PriceUpdateModifyView(View):
@@ -184,7 +184,7 @@ class PriceUpdateModifyView(View):
         )
         pu.save()
 
-        return HttpResponseRedirect(reverse("book_detail", args=(book.pk,)))
+        return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
 @require_GET

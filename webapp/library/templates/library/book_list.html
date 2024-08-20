@@ -4,7 +4,7 @@
   <li class="nav-item"
    x-data @keydown.slash.window="focusOnInput($event)"
   >
-    <input id="search-input" class="form-control form-control-sm" type="search" name="search" placeholder="search..." hx-get="{% url 'book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
+    <input id="search-input" class="form-control form-control-sm" type="search" name="search" placeholder="search..." hx-get="{% url 'library:book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
     
     {% if search_query %}value="{{search_query}}"{%endif%}
     />
@@ -12,7 +12,7 @@
 {% endblock %}
 
 {% block main %}
-  <div class="row" hx-trigger="load, partialListingLoaded from:body"  hx-get="{% url 'books_info' %}" hx-include="#search-input">
+  <div class="row" hx-trigger="load, partialListingLoaded from:body"  hx-get="{% url 'library:books_info' %}" hx-include="#search-input">
 
   </div>
   <div class="book-cards-grid" id="listing-content">

@@ -78,13 +78,13 @@ class Book(models.Model):
     @property
     def thumbnail_url(self):
         if hasattr(self, "book_image"):
-            return reverse("book_thumbnail", args=(self.book_image.book_id,))
+            return reverse("library:book_thumbnail", args=(self.book_image.book_id,))
         return self.image_link_failover
 
     @property
     def cover_url(self):
         if hasattr(self, "book_image"):
-            return reverse("book_cover", args=(self.book_image.book_id,))
+            return reverse("library:book_cover", args=(self.book_image.book_id,))
         return self.image_link_failover
 
     @property

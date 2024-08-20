@@ -3,7 +3,7 @@
 {% block main %}
   <div class="row">
     <div class="col-md-4 offset-md-4">
-      <form action="{% url 'book_new' %}" method="post">
+      <form action="{% url 'library:book_new' %}" method="post">
         {% csrf_token %}
 
         {% for field in form %}

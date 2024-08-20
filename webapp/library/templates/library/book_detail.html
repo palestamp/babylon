@@ -17,12 +17,12 @@
       <div class="border-top border-light p-3">
         <div class="container mb-3">
           <div class="row">
-            <a class="btn btn-default col-md-10" role="button" href="{% url 'book_update_price' book.id %}">update price</a>
-            <a class="btn btn-dark col-md-2" role="button" href="{% url 'price_update_new' book.id %}">m</a>
+            <a class="btn btn-default col-md-10" role="button" href="{% url 'library:book_update_price' book.id %}">update price</a>
+            <a class="btn btn-dark col-md-2" role="button" href="{% url 'library:price_update_new' book.id %}">m</a>
           </div>
         </div>
-        <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'book_edit' book.id %}">edit</a>
-        <a class="btn btn-danger btn-block" href role="button" hx-delete="{% url 'book_detail' book.id %}" hx-confirm="Are you sure you want to delete this book?">delete</a>
+        <a class="btn btn-default btn-block mb-3" role="button" href="{% url 'library:book_edit' book.id %}">edit</a>
+        <a class="btn btn-danger btn-block" href role="button" hx-delete="{% url 'library:book_detail' book.id %}" hx-confirm="Are you sure you want to delete this book?">delete</a>
       </div>
     </div>
 
@@ -31,7 +31,7 @@
 
       <div class="bf-content-header-book-author">
         <p>
-          by <a href="{% url 'book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
+          by <a href="{% url 'library:book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
         </p>
       </div>
 

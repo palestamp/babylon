@@ -4,6 +4,6 @@
 
 <div class="col-md-8">
   {% for tag, count in info.tags %}
-    <a href="{% url 'book_list' %}?search={{ tag|urlencode }}">{{ tag }}</a>
+    <a href="{% url 'library:book_list' %}?search={{ tag|urlencode }}">{{ tag }}</a>
   {% endfor %}
 </div>

@@ -35,7 +35,7 @@ class TagPattern(Pattern):
     def handleMatch(self, m):
         tag = m.group(2)
 
-        url = f"{reverse("book_list")}?{urlencode({"search": tag})}"
+        url = f"{reverse("library:book_list")}?{urlencode({"search": tag})}"
         return _build_link(label=tag, href=url)
 
 
