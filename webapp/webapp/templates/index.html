@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Babylon</title>
+  </head>
+
+  <body>
+    <main>
+      {% if user.is_authenticated %}
+        Hi {{ user.username }}!
+        <a href="{% url 'library:book_list' %}">library</a>
+      {% else %}
+        <p>You are not logged in</p>
+        <a href="{% url 'login' %}">Log In</a>
+      {% endif %}
+    </main>
+  </body>
+</html>
