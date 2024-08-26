@@ -9,7 +9,8 @@ from django.forms.models import model_to_dict
 from django.views import View
 from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
-
+from django.contrib.auth.decorators import login_not_required
+from django.views.decorators.cache import cache_control
 
 from .models import Book, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
@@ -188,12 +189,16 @@ class PriceUpdateModifyView(View):
 
 
 @require_GET
+@login_not_required
+@cache_control(max_age=100000)
 def serve_thumbnail(request, book_id):
     image = ImageData.objects.get(book_id=book_id)
     return HttpResponse(image.thumbnail_image_blob, content_type="image/jpeg")
 
 
 @require_GET
+@login_not_required
+@cache_control(max_age=100000)
 def serve_cover(request, book_id):
     image = ImageData.objects.get(book_id=book_id)
     return HttpResponse(image.original_image_blob, content_type="image/jpeg")
