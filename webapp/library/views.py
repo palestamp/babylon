@@ -40,23 +40,6 @@ def book_list(request):
     return response
 
 
-def books_info(request):
-    search_query = request.GET.get("search")
-    books_list_query = BookSearch().query(search_query)
-    stats = LibraryStatistics(books_list_query)
-    print(stats.tags())
-    return render(
-        request,
-        "library/partials/books_info.html",
-        {
-            "info": {
-                "counts": stats.counts(),
-                "tags": stats.tags(),
-            }
-        },
-    )
-
-
 class BookView(View):
     def get(self, request, book_id):
         book = get_object_or_404(Book, pk=book_id)

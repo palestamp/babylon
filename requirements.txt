@@ -1,4 +1,4 @@
-Django
+Django>=5.1
 requests
 bs4
 markdown

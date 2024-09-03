@@ -12,8 +12,6 @@
 {% endblock %}
 
 {% block main %}
-  <div class="row" hx-trigger="load, partialListingLoaded from:body"  hx-get="{% url 'library:books_info' %}" hx-include="#search-input">
-
   </div>
   <div class="book-cards-grid" id="listing-content">
     {% include 'library/partials/book_list.html' %}

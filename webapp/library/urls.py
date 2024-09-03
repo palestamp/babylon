@@ -40,9 +40,4 @@ urlpatterns = [
         views.serve_cover,
         name="book_cover",
     ),
-    path(
-        "books/info",
-        views.books_info,
-        name="books_info",
-    ),
 ]
