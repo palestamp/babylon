@@ -185,23 +185,3 @@ def serve_thumbnail(request, book_id):
 def serve_cover(request, book_id):
     image = ImageData.objects.get(book_id=book_id)
     return HttpResponse(image.original_image_blob, content_type="image/jpeg")
-
-
-def library_stats(request):
-    search_query = request.POST.get("search") or request.GET.get("search")
-    template = (
-        "library/partials/library_stats.html"
-        if request.htmx
-        else "library/library_stats.html"
-    )
-
-    books_list_query = BookSearch().query(search_query)
-    stats = LibraryStatistics(books_list_query)
-    return render(
-        request,
-        template,
-        {
-            "counts": stats.counts(),
-            "prices": stats.prices(),
-        },
-    )
