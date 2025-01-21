@@ -15,7 +15,7 @@ from django.views.decorators.cache import cache_control
 from .models import Book, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
-from .services import LibraryStatistics, PriceUpdater, BookEventsReader, BookSearch
+from .services import PriceUpdater, BookEventsReader, BookSearch
 
 logger = logging.getLogger(__name__)
 
