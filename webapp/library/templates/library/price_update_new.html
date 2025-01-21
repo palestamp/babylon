@@ -4,7 +4,7 @@
   <div class="col-md-6 offset-md-3">
     <div class="mb-2">Updating price for {{ book.title }} by {{ book.author }}</div>
 
-    <form action="{% url 'price_update_new' book.id %}" method="post">
+    <form action="{% url 'library:price_update_new' book.id %}" method="post">
       {% csrf_token %}
 
       <div class="form-group">
