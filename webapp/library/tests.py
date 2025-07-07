@@ -1,0 +1,464 @@
+import unittest
+from unittest.mock import Mock, patch
+from django.test import TestCase
+from django.db.models import Q
+
+from library.services.book_search import (
+    QueryToken,
+    QueryParser,
+    BookSearch,
+    TermNode,
+    BinaryOpNode,
+    UnaryOpNode,
+)
+from library.models import Book
+
+
+class TestQueryToken(TestCase):
+    def test_token_creation(self):
+        token = QueryToken("TERM", "django")
+        self.assertEqual(token.type, "TERM")
+        self.assertEqual(token.value, "django")
+
+    def test_token_repr(self):
+        token = QueryToken("AND", "&")
+        self.assertEqual(repr(token), "Token(AND, '&')")
+
+
+class TestQueryParser(TestCase):
+    def setUp(self):
+        self.parser = QueryParser()
+
+    def test_tokenize_simple_term(self):
+        tokens = self.parser.tokenize("django")
+        self.assertEqual(len(tokens), 1)
+        self.assertEqual(tokens[0].type, "TERM")
+        self.assertEqual(tokens[0].value, "django")
+
+    def test_tokenize_multiple_terms(self):
+        tokens = self.parser.tokenize("django python")
+        self.assertEqual(len(tokens), 3)  # django, &, python
+        self.assertEqual(tokens[0].type, "TERM")
+        self.assertEqual(tokens[0].value, "django")
+        self.assertEqual(tokens[1].type, "AND")
+        self.assertEqual(tokens[1].value, "&")
+        self.assertEqual(tokens[2].type, "TERM")
+        self.assertEqual(tokens[2].value, "python")
+
+    def test_tokenize_with_operators(self):
+        tokens = self.parser.tokenize("django & python")
+        self.assertEqual(len(tokens), 3)
+        self.assertEqual(tokens[0].type, "TERM")
+        self.assertEqual(tokens[0].value, "django")
+        self.assertEqual(tokens[1].type, "AND")
+        self.assertEqual(tokens[1].value, "&")
+        self.assertEqual(tokens[2].type, "TERM")
+        self.assertEqual(tokens[2].value, "python")
+
+    def test_tokenize_with_parentheses(self):
+        tokens = self.parser.tokenize("(django | python)")
+        self.assertEqual(len(tokens), 5)
+        self.assertEqual(tokens[0].type, "PAREN")
+        self.assertEqual(tokens[0].value, "(")
+        self.assertEqual(tokens[1].type, "TERM")
+        self.assertEqual(tokens[1].value, "django")
+        self.assertEqual(tokens[2].type, "OR")
+        self.assertEqual(tokens[2].value, "|")
+        self.assertEqual(tokens[3].type, "TERM")
+        self.assertEqual(tokens[3].value, "python")
+        self.assertEqual(tokens[4].type, "PAREN")
+        self.assertEqual(tokens[4].value, ")")
+
+    def test_tokenize_with_not_operator(self):
+        tokens = self.parser.tokenize("~django")
+        self.assertEqual(len(tokens), 2)
+        self.assertEqual(tokens[0].type, "NOT")
+        self.assertEqual(tokens[0].value, "~")
+        self.assertEqual(tokens[1].type, "TERM")
+        self.assertEqual(tokens[1].value, "django")
+
+    def test_tokenize_special_terms(self):
+        tokens = self.parser.tokenize("#read #own")
+        self.assertEqual(len(tokens), 3)  # #read, &, #own
+        self.assertEqual(tokens[0].type, "TERM")
+        self.assertEqual(tokens[0].value, "#read")
+        self.assertEqual(tokens[1].type, "AND")
+        self.assertEqual(tokens[1].value, "&")
+        self.assertEqual(tokens[2].type, "TERM")
+        self.assertEqual(tokens[2].value, "#own")
+
+    def test_parse_single_term(self):
+        expr = self.parser.parse_expression("django")
+        self.assertIsInstance(expr, TermNode)
+        self.assertEqual(expr.token.value, "django")
+
+    def test_parse_and_expression(self):
+        expr = self.parser.parse_expression("django & python")
+        self.assertIsInstance(expr, BinaryOpNode)
+        self.assertEqual(expr.operator, "AND")
+        self.assertIsInstance(expr.left, TermNode)
+        self.assertIsInstance(expr.right, TermNode)
+        self.assertEqual(expr.left.token.value, "django")
+        self.assertEqual(expr.right.token.value, "python")
+
+    def test_parse_or_expression(self):
+        expr = self.parser.parse_expression("django | python")
+        self.assertIsInstance(expr, BinaryOpNode)
+        self.assertEqual(expr.operator, "OR")
+        self.assertIsInstance(expr.left, TermNode)
+        self.assertIsInstance(expr.right, TermNode)
+        self.assertEqual(expr.left.token.value, "django")
+        self.assertEqual(expr.right.token.value, "python")
+
+    def test_parse_not_expression(self):
+        expr = self.parser.parse_expression("~django")
+        self.assertIsInstance(expr, UnaryOpNode)
+        self.assertEqual(expr.operator, "NOT")
+        self.assertIsInstance(expr.operand, TermNode)
+        self.assertEqual(expr.operand.token.value, "django")
+
+    def test_parse_parentheses_expression(self):
+        expr = self.parser.parse_expression("(django | python)")
+        self.assertIsInstance(expr, BinaryOpNode)
+        self.assertEqual(expr.operator, "OR")
+
+    def test_parse_complex_expression(self):
+        expr = self.parser.parse_expression("(django | python) & ~javascript")
+        self.assertIsInstance(expr, BinaryOpNode)
+        self.assertEqual(expr.operator, "AND")
+        self.assertIsInstance(expr.left, BinaryOpNode)
+        self.assertIsInstance(expr.right, UnaryOpNode)
+
+    def test_parse_empty_query(self):
+        expr = self.parser.parse_expression("")
+        self.assertIsNone(expr)
+
+    def test_parse_chained_not(self):
+        expr = self.parser.parse_expression("~~django")
+        self.assertIsInstance(expr, UnaryOpNode)
+        self.assertEqual(expr.operator, "NOT")
+        self.assertIsInstance(expr.operand, UnaryOpNode)
+        self.assertEqual(expr.operand.operator, "NOT")
+
+    def test_peek_and_consume(self):
+        self.parser.tokens = [QueryToken("TERM", "django")]
+        self.parser.pos = 0
+        
+        # Test peek
+        token = self.parser.peek()
+        self.assertIsNotNone(token)
+        self.assertEqual(token.value, "django")
+        self.assertEqual(self.parser.pos, 0)  # Position unchanged
+        
+        # Test consume
+        token = self.parser.consume()
+        self.assertIsNotNone(token)
+        self.assertEqual(token.value, "django")
+        self.assertEqual(self.parser.pos, 1)  # Position advanced
+        
+        # Test peek at end
+        token = self.parser.peek()
+        self.assertIsNone(token)
+
+
+class TestBookSearch(TestCase):
+    def setUp(self):
+        self.book_search = BookSearch()
+
+    def test_extract_sorting_modifiers_no_modifiers(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("django python")
+        )
+        self.assertIsNone(sort_field)
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "django python")
+        self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_by_read(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("django #by:read")
+        )
+        self.assertEqual(sort_field, "read_date")
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "django")
+        self.assertIsNotNone(additional_filter)
+
+    def test_extract_sorting_modifiers_by_bought(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("python #by:bought")
+        )
+        self.assertEqual(sort_field, "purchase_date")
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "python")
+        self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_by_year(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("javascript #by:year")
+        )
+        self.assertEqual(sort_field, "first_publish_year")
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "javascript")
+        self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_by_title(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("react #by:title")
+        )
+        self.assertEqual(sort_field, "title")
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "react")
+        self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_by_pages(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("algorithms #by:pages")
+        )
+        self.assertEqual(sort_field, "number_of_pages")
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "algorithms")
+        self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_with_asc(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("django #by:title #asc")
+        )
+        self.assertEqual(sort_field, "title")
+        self.assertEqual(sort_direction, "asc")
+        self.assertEqual(cleaned_qs, "django")
+        self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_with_desc(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("python #by:year #desc")
+        )
+        self.assertEqual(sort_field, "first_publish_year")
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "python")
+        self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_unknown_field(self):
+        sort_field, sort_direction, cleaned_qs, additional_filter = (
+            self.book_search._extract_sorting_modifiers("django #by:unknown")
+        )
+        self.assertIsNone(sort_field)
+        self.assertEqual(sort_direction, "desc")
+        self.assertEqual(cleaned_qs, "django")
+        self.assertIsNone(additional_filter)
+
+    def test_get_order_by_no_field(self):
+        order_by = self.book_search._get_order_by(None, "desc")
+        self.assertEqual(order_by, "title")
+
+    def test_get_order_by_with_field_desc(self):
+        order_by = self.book_search._get_order_by("read_date", "desc")
+        self.assertEqual(order_by, "-read_date")
+
+    def test_get_order_by_with_field_asc(self):
+        order_by = self.book_search._get_order_by("title", "asc")
+        self.assertEqual(order_by, "title")
+
+    def test_term_to_query_read_filter(self):
+        query = self.book_search._term_to_query("#read")
+        expected = Q(read_date__isnull=False)
+        self.assertEqual(query, expected)
+
+    def test_term_to_query_own_filter(self):
+        query = self.book_search._term_to_query("#own")
+        expected = Q(purchase_date__isnull=False)
+        self.assertEqual(query, expected)
+
+    def test_term_to_query_en_filter(self):
+        query = self.book_search._term_to_query("#en")
+        expected = Q(language_code="en")
+        self.assertEqual(query, expected)
+
+    def test_term_to_query_ru_filter(self):
+        query = self.book_search._term_to_query("#ru")
+        expected = Q(language_code="ru")
+        self.assertEqual(query, expected)
+
+    def test_term_to_query_text_search(self):
+        query = self.book_search._term_to_query("django")
+        expected = (
+            Q(title__icontains="django")
+            | Q(description__icontains="django")
+            | Q(author__icontains="django")
+        )
+        self.assertEqual(query, expected)
+
+    def test_evaluate_expression_term_node(self):
+        token = QueryToken("TERM", "#read")
+        node = TermNode(token)
+        query = self.book_search._evaluate_expression(node)
+        expected = Q(read_date__isnull=False)
+        self.assertEqual(query, expected)
+
+    def test_evaluate_expression_binary_and_node(self):
+        left_token = QueryToken("TERM", "#read")
+        right_token = QueryToken("TERM", "#own")
+        left_node = TermNode(left_token)
+        right_node = TermNode(right_token)
+        binary_node = BinaryOpNode(left_node, "AND", right_node)
+        
+        query = self.book_search._evaluate_expression(binary_node)
+        expected = Q(read_date__isnull=False) & Q(purchase_date__isnull=False)
+        self.assertEqual(query, expected)
+
+    def test_evaluate_expression_binary_or_node(self):
+        left_token = QueryToken("TERM", "#read")
+        right_token = QueryToken("TERM", "#own")
+        left_node = TermNode(left_token)
+        right_node = TermNode(right_token)
+        binary_node = BinaryOpNode(left_node, "OR", right_node)
+        
+        query = self.book_search._evaluate_expression(binary_node)
+        expected = Q(read_date__isnull=False) | Q(purchase_date__isnull=False)
+        self.assertEqual(query, expected)
+
+    def test_evaluate_expression_unary_not_node(self):
+        token = QueryToken("TERM", "#read")
+        term_node = TermNode(token)
+        unary_node = UnaryOpNode("NOT", term_node)
+        
+        query = self.book_search._evaluate_expression(unary_node)
+        expected = ~Q(read_date__isnull=False)
+        self.assertEqual(query, expected)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_empty_string(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query("")
+        
+        mock_objects.filter.assert_called_once_with(Q())
+        mock_objects.filter.return_value.order_by.assert_called_once_with("title")
+        self.assertEqual(result, mock_queryset)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_none_string(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query(None)
+        
+        mock_objects.filter.assert_called_once_with(Q())
+        mock_objects.filter.return_value.order_by.assert_called_once_with("title")
+        self.assertEqual(result, mock_queryset)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_simple_term(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query("django unchained")
+        
+        expected_query = (
+        (
+            Q(title__icontains="django")
+            | Q(description__icontains="django")
+            | Q(author__icontains="django")
+        )
+        & (
+           Q(title__icontains="unchained")
+            | Q(description__icontains="unchained")
+            | Q(author__icontains="unchained") 
+        )
+        )
+        mock_objects.filter.assert_called_once_with(expected_query)
+        mock_objects.filter.return_value.order_by.assert_called_once_with("title")
+        self.assertEqual(result, mock_queryset)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_with_sorting(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query("django #by:read #asc")
+        
+        expected_query = (
+            Q(title__icontains="django")
+            | Q(description__icontains="django")
+            | Q(author__icontains="django")
+        ) & Q(read_date__isnull=False)
+        
+        mock_objects.filter.assert_called_once_with(expected_query)
+        mock_objects.filter.return_value.order_by.assert_called_once_with("read_date")
+        self.assertEqual(result, mock_queryset)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_complex_expression(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query("django & python | #read")
+        
+        expected_query = (
+            (
+                Q(title__icontains="django")
+                | Q(description__icontains="django")
+                | Q(author__icontains="django")
+            ) & (
+                Q(title__icontains="python")
+                | Q(description__icontains="python")
+                | Q(author__icontains="python")
+            )
+        ) | Q(read_date__isnull=False)
+        
+        mock_objects.filter.assert_called_once_with(expected_query)
+        mock_objects.filter.return_value.order_by.assert_called_once_with("title")
+        self.assertEqual(result, mock_queryset)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_with_not_operator(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query("~#read")
+        
+        expected_query = ~Q(read_date__isnull=False)
+        
+        mock_objects.filter.assert_called_once_with(expected_query)
+        mock_objects.filter.return_value.order_by.assert_called_once_with("title")
+        self.assertEqual(result, mock_queryset)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_language_filters(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query("#en | #ru")
+        
+        expected_query = Q(language_code="en") | Q(language_code="ru")
+        
+        mock_objects.filter.assert_called_once_with(expected_query)
+        mock_objects.filter.return_value.order_by.assert_called_once_with("title")
+        self.assertEqual(result, mock_queryset)
+
+    @patch('library.services.book_search.Book.objects')
+    def test_query_parentheses_precedence(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.filter.return_value.order_by.return_value = mock_queryset
+        
+        result = self.book_search.query("(django | python) & #read")
+        
+        expected_query = (
+            (
+                Q(title__icontains="django")
+                | Q(description__icontains="django")
+                | Q(author__icontains="django")
+            ) | (
+                Q(title__icontains="python")
+                | Q(description__icontains="python")
+                | Q(author__icontains="python")
+            )
+        ) & Q(read_date__isnull=False)
+        
+        mock_objects.filter.assert_called_once_with(expected_query)
+        mock_objects.filter.return_value.order_by.assert_called_once_with("title")
+        self.assertEqual(result, mock_queryset)
+
+
+if __name__ == "__main__":
+    unittest.main()

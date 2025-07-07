@@ -65,7 +65,34 @@ class QueryParser:
             elif match.group(2):  # Term
                 tokens.append(QueryToken("TERM", match.group(2)))
 
-        return tokens
+        # Insert implicit AND tokens between consecutive terms
+        return self._insert_implicit_and(tokens)
+
+    def _insert_implicit_and(self, tokens: List[QueryToken]) -> List[QueryToken]:
+        """Insert implicit AND tokens between consecutive terms that aren't separated by operators."""
+        if len(tokens) <= 1:
+            return tokens
+        
+        result = []
+        for i, token in enumerate(tokens):
+            result.append(token)
+            
+            # Check if we should insert an implicit AND
+            if i < len(tokens) - 1:
+                current = token
+                next_token = tokens[i + 1]
+                
+                # Insert AND between: TERM->TERM, TERM->PAREN(, PAREN)->TERM
+                should_insert = (
+                    (current.type == "TERM" and next_token.type == "TERM") or
+                    (current.type == "TERM" and next_token.type == "PAREN" and next_token.value == "(") or
+                    (current.type == "PAREN" and current.value == ")" and next_token.type == "TERM")
+                )
+                
+                if should_insert:
+                    result.append(QueryToken("AND", "&"))
+        
+        return result
 
     def peek(self) -> Optional[QueryToken]:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
