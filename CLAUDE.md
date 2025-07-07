@@ -108,3 +108,8 @@ The application automatically:
 - Image processing happens on model save, which could be optimized
 - The project includes backup scripts for the SQLite database
 - Authentication is required for all views except login
+
+## Configuration
+
+- **Command Loading**: 
+  - Load commands from `.claude/commands`

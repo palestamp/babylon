@@ -19,6 +19,11 @@ logger = logging.getLogger(__name__)
 THUMBNAIL_BOX = (200, 200)
 TAG_RE = r"(#[a-zA-Z0-9][a-zA-Z0-9-/]*)"
 
+class RecentBookManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(purchase_date__gte="2020-01-01")
+
+
 
 class Book(models.Model):
     isbn = models.CharField(max_length=20, null=True, blank=True)
@@ -38,6 +43,9 @@ class Book(models.Model):
     purchase_price = models.PositiveIntegerField(null=True)
 
     read_date = models.DateField(null=True)
+
+    objects = models.Manager()
+    recent = RecentBookManager()
 
     def save(self, *args, **kwargs):
         self._extract_border_color()
