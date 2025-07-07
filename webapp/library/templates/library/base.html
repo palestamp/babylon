@@ -45,6 +45,12 @@
             </li>
           {% endwith %}
 
+          {% with view_name='library:library_cost_graph' %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">cost graph</a>
+            </li>
+          {% endwith %}
+
           {% block subnav %}
 
           {% endblock %}

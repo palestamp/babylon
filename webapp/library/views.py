@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import logging
+import json
 
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, HttpResponse
@@ -185,3 +186,26 @@ def serve_thumbnail(request, book_id):
 def serve_cover(request, book_id):
     image = ImageData.objects.get(book_id=book_id)
     return HttpResponse(image.original_image_blob, content_type="image/jpeg")
+
+
+@require_GET
+def library_cost_graph(request):
+    books_with_purchase_info = Book.objects.filter(
+        purchase_date__isnull=False, purchase_price__isnull=False
+    ).order_by("purchase_date")
+
+    chart_data = []
+    for book in books_with_purchase_info:
+        chart_data.append(
+            {
+                "date": book.purchase_date.strftime("%Y-%m-%d"),
+                "cost": float(book.purchase_price)
+                / 100.0,  # Convert cents to euros/dollars
+            }
+        )
+
+    return render(
+        request,
+        "library/library_cost_graph.html",
+        {"chart_data": json.dumps(chart_data)},
+    )

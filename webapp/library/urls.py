@@ -40,4 +40,9 @@ urlpatterns = [
         views.serve_cover,
         name="book_cover",
     ),
+    path(
+        "cost-graph/",
+        views.library_cost_graph,
+        name="library_cost_graph",
+    ),
 ]

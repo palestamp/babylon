@@ -1,0 +1,24 @@
+{% extends './base.html' %}
+{% load static %}
+
+{% block title %}
+  library cost graph
+{% endblock %}
+
+{% block jsscripts %}
+  <script src="{% static 'library/js/vega@5.js' %}"></script>
+  <script src="{% static 'library/js/vega-lite@5.js' %}"></script>
+  <script src="{% static 'library/js/vega-embed@6.js' %}"></script>
+{% endblock %}
+
+{% block main %}
+  <div class="row">
+    <div class="col-12">
+      <h3>Library Cost Over Time</h3>
+      <div id="chart-library-total-cost" style="width: 100%; min-height: 400px;"></div>
+    </div>
+  </div>
+  
+  {{ chart_data|json_script:"c-library-total-cost-vega-chart" }}
+  <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
+{% endblock %}
