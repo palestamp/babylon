@@ -196,6 +196,7 @@ class BookSearch:
                     "#by:bought": "purchase_date",
                     "#by:year": "first_publish_year",
                     "#by:title": "title",
+                    "#by:pages": "number_of_pages",
                 }
                 sort_field = field_map.get(part)
 
