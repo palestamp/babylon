@@ -190,13 +190,15 @@ def serve_cover(request, book_id):
 
 @require_GET
 def library_cost_graph(request):
-    books_with_purchase_info = Book.objects.filter(
+    manager = Book.recent
+
+    books_with_purchase_info = manager.filter(
         purchase_date__isnull=False, purchase_price__isnull=False
     ).order_by("purchase_date")
 
-    chart_data = []
+    cost_chart_data = []
     for book in books_with_purchase_info:
-        chart_data.append(
+        cost_chart_data.append(
             {
                 "date": book.purchase_date.strftime("%Y-%m-%d"),
                 "cost": float(book.purchase_price)
@@ -204,8 +206,59 @@ def library_cost_graph(request):
             }
         )
 
+    books_with_purchase_date = manager.filter(
+        purchase_date__isnull=False
+    ).order_by("purchase_date")
+
+    books_chart_data = []
+    for book in books_with_purchase_date:
+        books_chart_data.append(
+            {
+                "date": book.purchase_date.strftime("%Y-%m-%d"),
+                "books": 1,
+            }
+        )
+
+    # Calculate unread books over time with single query using subqueries
+    books_with_unread_data = manager.filter(
+        purchase_date__isnull=False
+    ).extra(
+        select={
+            'books_purchased_up_to_date': '''
+                SELECT COUNT(*) FROM library_book b2 
+                WHERE b2.purchase_date IS NOT NULL 
+                AND b2.purchase_date <= library_book.purchase_date
+            ''',
+            'books_read_up_to_date': '''
+                SELECT COUNT(*) FROM library_book b3 
+                WHERE b3.read_date IS NOT NULL 
+                AND b3.read_date <= library_book.purchase_date
+            ''',
+            'unread_books_q': '''
+                select count(*) from library_book lb
+                where lb.purchase_date IS NOT NULL and
+                    lb.purchase_date <= library_book.purchase_date and
+                    (lb.read_date is NULL or lb.read_date > library_book.purchase_date) 
+            '''
+        }
+    ).order_by('purchase_date')
+
+    print(books_with_unread_data.query)
+
+    unread_chart_data = []
+    for book in books_with_unread_data:
+        unread_books = book.unread_books_q
+        unread_chart_data.append({
+            "date": book.purchase_date.strftime("%Y-%m-%d"),
+            "unread": unread_books,
+        })
+
     return render(
         request,
         "library/library_cost_graph.html",
-        {"chart_data": json.dumps(chart_data)},
+        {
+            "cost_chart_data": cost_chart_data,
+            "books_chart_data": books_chart_data,
+            "unread_chart_data": unread_chart_data,
+        },
     )

@@ -2,7 +2,7 @@
 {% load static %}
 
 {% block title %}
-  library cost graph
+  library graphs
 {% endblock %}
 
 {% block jsscripts %}
@@ -19,6 +19,16 @@
     </div>
   </div>
   
-  {{ chart_data|json_script:"c-library-total-cost-vega-chart" }}
+  <div class="row mt-4">
+    <div class="col-12">
+      <h3>Total and Unread Books Over Time</h3>
+      <div id="chart-library-total-books" style="width: 100%; min-height: 400px;"></div>
+    </div>
+  </div>
+  
+  {{ cost_chart_data|json_script:"c-library-total-cost-vega-chart" }}
+  {{ books_chart_data|json_script:"c-library-total-books-vega-chart" }}
+  {{ unread_chart_data|json_script:"c-library-unread-books-vega-chart" }}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
 {% endblock %}
