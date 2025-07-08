@@ -15,7 +15,7 @@ from django.views.decorators.cache import cache_control
 
 from .models import Book, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
-from .populate import BookInfoProvider
+from .populate.populate_ai import AIBookInfoProvider
 from .services import PriceUpdater, BookEventsReader, BookSearch
 
 logger = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ def book_new(request):
     clean_data = book_form.cleaned_data
     if book_form.can_collect_missing_attributes():
         logger.info("collecting missing book attributes from external providers")
-        book_enrichment_info = BookInfoProvider().get_book_info(
+        book_enrichment_info = AIBookInfoProvider().get_book_info(
             isbn=book_form.cleaned_data["isbn"],
             goodreads_id=book_form.cleaned_data.get("goodreads_id"),
         )

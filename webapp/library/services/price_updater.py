@@ -3,12 +3,12 @@ from statistics import mean
 
 
 from ..models import Book, PriceUpdate
-from ..populate import BookInfoProvider
+from ..populate.populate_ai import AIBookInfoProvider
 
 
 class PriceUpdater:
     def update_price(self, book: Book):
-        pl = BookInfoProvider().get_book_price_list(book.isbn)
+        pl = AIBookInfoProvider().get_book_price_list(book.isbn)
         if not pl or not pl.prices:
             return False
 

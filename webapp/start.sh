@@ -1,0 +1,6 @@
+
+export BRAVE_SEARCH_API_KEY="BSAs3H9EN4xh4G_y-QgS6mn-l3g-zr9"
+export OPENAI_API_KEY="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"
+export DJANGO_DEVELOPMENT=1 
+
+python manage.py runserver
