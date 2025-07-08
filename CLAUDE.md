@@ -63,12 +63,10 @@ docker run -p 8921:80 -v /var/opt/babylon:/var/opt/babylon babylon
 - **PriceUpdate**: Historical price tracking data
 - **ImageData**: Stores original and thumbnail images as binary data
 
-### Data Population and Scraping (library/populate/)
-- **BookInfoProvider**: Orchestrates multiple data sources for book information
-- **BookFinderScraper**: Web scraper for price data from BookFinder.com
-- **goodreads.py**: Integration with Goodreads API
-- **open_library_client.py**: OpenLibrary API client
-- **proxies.py**: Proxy rotation for web scraping
+### Data Population (library/populate/)
+- **AIBookInfoProvider**: AI-powered book information provider using OpenAI and Anthropic models
+- **OpenAI/Anthropic Integration**: Web search-enabled AI models for book data and pricing
+- **Legacy Support**: Backward compatibility maintained through aliases
 
 ### Services (library/services/)
 - **PriceUpdater**: Handles automated price updates for books
@@ -100,14 +98,28 @@ The application automatically:
 - **Django**: 5.1+
 - **Key Dependencies**: requests, beautifulsoup4, Pillow, django-htmx
 - **Development Tools**: mypy, django-stubs, bpython
+- **AI Integration**: openai, anthropic (for AI-powered book information)
 
 ## Development Notes
 
 - The application uses type hints and mypy for static type checking
-- Web scraping includes proxy rotation and retry logic for reliability
+- AI-powered book information retrieval with web search capabilities
 - Image processing happens on model save, which could be optimized
 - The project includes backup scripts for the SQLite database
 - Authentication is required for all views except login
+
+## AI Configuration
+
+For AI-powered book information retrieval, set environment variables:
+```bash
+export OPENAI_API_KEY="your-openai-api-key"
+export ANTHROPIC_API_KEY="your-anthropic-api-key"
+```
+
+The system will use available AI providers (OpenAI and/or Anthropic) for:
+- Book metadata extraction from ISBN or Goodreads ID
+- Current pricing information from multiple online retailers
+- Intelligent data merging from multiple sources
 
 ## Configuration
 
