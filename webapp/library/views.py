@@ -224,15 +224,12 @@ def library_cost_graph(request):
         purchase_date__isnull=False
     ).extra(
         select={
-            'books_purchased_up_to_date': '''
-                SELECT COUNT(*) FROM library_book b2 
-                WHERE b2.purchase_date IS NOT NULL 
-                AND b2.purchase_date <= library_book.purchase_date
-            ''',
-            'books_read_up_to_date': '''
-                SELECT COUNT(*) FROM library_book b3 
-                WHERE b3.read_date IS NOT NULL 
-                AND b3.read_date <= library_book.purchase_date
+            'read_books_q': '''
+                select count(*) from library_book lb
+                where lb.purchase_date IS NOT NULL and
+                    lb.purchase_date <= library_book.purchase_date and
+                    lb.read_date is NOT NULL and
+                    lb.read_date <= library_book.purchase_date
             ''',
             'unread_books_q': '''
                 select count(*) from library_book lb
@@ -246,11 +243,18 @@ def library_cost_graph(request):
     print(books_with_unread_data.query)
 
     unread_chart_data = []
+    read_chart_data = []
     for book in books_with_unread_data:
         unread_books = book.unread_books_q
         unread_chart_data.append({
             "date": book.purchase_date.strftime("%Y-%m-%d"),
             "unread": unread_books,
+        })
+
+        read_books = book.read_books_q
+        read_chart_data.append({
+            "date": book.purchase_date.strftime("%Y-%m-%d"),
+            "read": read_books,
         })
 
     return render(
@@ -260,5 +264,6 @@ def library_cost_graph(request):
             "cost_chart_data": cost_chart_data,
             "books_chart_data": books_chart_data,
             "unread_chart_data": unread_chart_data,
+            "read_chart_data": read_chart_data, 
         },
     )

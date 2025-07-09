@@ -1,7 +1,7 @@
 (function () {
     let booksValues = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent);
     let unreadValues = JSON.parse(document.getElementById('c-library-unread-books-vega-chart').textContent);
-
+    let readValues = JSON.parse(document.getElementById('c-library-read-books-vega-chart').textContent);
     // Handle empty data case
     if (booksValues.length === 0 && unreadValues.length === 0) {
         document.getElementById('chart-library-total-books').innerHTML = '<p class="text-muted">No data available to display chart.</p>';
@@ -31,6 +31,16 @@
                 series: 'Unread Books'
             });
         }
+
+        // Add unread books data
+        for (let read of readValues) {
+            combinedValues.push({
+                date: read.date,
+                value: read.read || 0,
+                series: 'Read Books'
+            });
+        }
+
 
         // Handle case where we have no valid data points
         if (combinedValues.length === 0) {
@@ -75,7 +85,7 @@
                     type: 'nominal',
                     title: 'Series',
                     scale: {
-                        range: ['#1f77b4', '#ff7f0e']
+                        range: ['#1f77b4', '#ff7f0e', '#ff3f1b']
                     }
                 }
             }
