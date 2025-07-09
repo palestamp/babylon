@@ -224,8 +224,8 @@ class BraveSearchMCP:
             query = f"site:goodreads.com/book/show/{goodreads_id}"
             return self._search_web(query, count=5)
         elif isbn:
-            # Search for book by ISBN across multiple book sites
-            query = f"ISBN {isbn} book information site:goodreads.com OR site:amazon.nl OR site:bookdepository.com"
+            # Search for book by ISBN only on Goodreads
+            query = f"ISBN {isbn} book information site:goodreads.com"
             return self._search_web(query, count=10)
 
         return json.dumps({"error": "No valid search parameters provided"})

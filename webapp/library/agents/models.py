@@ -18,6 +18,14 @@ class PriceList:
 
 
 @dataclass
+class Review:
+    source: str
+    rating: t.Optional[float] = None
+    review_count: t.Optional[int] = None
+    summary: t.Optional[str] = None
+
+
+@dataclass
 class BookInfo:
     isbn: t.Optional[str] = None
     title: t.Optional[str] = None
