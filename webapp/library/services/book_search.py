@@ -72,26 +72,34 @@ class QueryParser:
         """Insert implicit AND tokens between consecutive terms that aren't separated by operators."""
         if len(tokens) <= 1:
             return tokens
-        
+
         result = []
         for i, token in enumerate(tokens):
             result.append(token)
-            
+
             # Check if we should insert an implicit AND
             if i < len(tokens) - 1:
                 current = token
                 next_token = tokens[i + 1]
-                
+
                 # Insert AND between: TERM->TERM, TERM->PAREN(, PAREN)->TERM
                 should_insert = (
-                    (current.type == "TERM" and next_token.type == "TERM") or
-                    (current.type == "TERM" and next_token.type == "PAREN" and next_token.value == "(") or
-                    (current.type == "PAREN" and current.value == ")" and next_token.type == "TERM")
+                    (current.type == "TERM" and next_token.type == "TERM")
+                    or (
+                        current.type == "TERM"
+                        and next_token.type == "PAREN"
+                        and next_token.value == "("
+                    )
+                    or (
+                        current.type == "PAREN"
+                        and current.value == ")"
+                        and next_token.type == "TERM"
+                    )
                 )
-                
+
                 if should_insert:
                     result.append(QueryToken("AND", "&"))
-        
+
         return result
 
     def peek(self) -> Optional[QueryToken]:
@@ -221,6 +229,7 @@ class BookSearch:
                 field_map = {
                     "#by:read": "read_date",
                     "#by:bought": "purchase_date",
+                    "#by:cost": "purchase_price",
                     "#by:year": "first_publish_year",
                     "#by:title": "title",
                     "#by:pages": "number_of_pages",
