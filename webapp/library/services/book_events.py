@@ -55,17 +55,16 @@ class BookReadEvent(BookEvent):
 def get_book_events(book: Book, skip_price_updates=False):
     book_events: t.List[BookPriceUpdateEvent | BookPurchaseEvent | BookReadEvent] = []
     if not skip_price_updates:
-        book_events.extend(
-            BookPriceUpdateEvent(
-                book_id=book.pk,
-                price_update_id=pu.pk,
-                min_price=pu.min_price,  # type: ignore
-                timestamp=pu.timestamp,
+        pu = PriceUpdate.objects.filter(book__id=book.pk).order_by("-timestamp").first()
+        if pu:
+            book_events.append(
+                BookPriceUpdateEvent(
+                    book_id=book.pk,
+                    price_update_id=pu.pk,
+                    min_price=pu.min_price,  # type: ignore
+                    timestamp=pu.timestamp,
+                )
             )
-            for pu in PriceUpdate.objects.filter(book__id=book.pk).order_by(
-                "-timestamp"
-            )
-        )
 
     if book.has_purchase_info():
         book_events.append(
