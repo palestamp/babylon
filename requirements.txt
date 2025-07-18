@@ -8,3 +8,5 @@ django-htmx
 bpython
 mypy
 django-stubs[compatible-mypy]
+openai
+playwright

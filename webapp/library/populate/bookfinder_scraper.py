@@ -9,7 +9,7 @@ import logging
 import requests
 from requests.adapters import HTTPAdapter, Retry
 from bs4 import BeautifulSoup, NavigableString
-from playwright.sync_api import sync_playwright, TimeoutError
+from playwright.sync_api import sync_playwright
 import time
 
 
