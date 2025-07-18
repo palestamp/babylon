@@ -9,9 +9,13 @@ import logging
 import requests
 from requests.adapters import HTTPAdapter, Retry
 from bs4 import BeautifulSoup, NavigableString
+from playwright.sync_api import sync_playwright, TimeoutError
+import time
+
 
 from .proxies import ProxyRotator
 from .models import PriceList, PricePoint, BookInfo, to_language_code
+
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +41,7 @@ class BookFinderScraper:
         if not isbn:
             return None
 
-        html = self._do_request(self.URL_PATTERN, isbn)
+        html = self._do_headless_browser_request(self.URL_PATTERN, isbn)
         if not html:
             return None
         return self._parse_book_info(isbn, html)
@@ -60,11 +64,39 @@ class BookFinderScraper:
             )
             attempts -= 1
 
-            text = self._do_request(url, isbn)
-            if "we found no matching results at this time" not in text:
-                break
+            text = self._do_headless_browser_request(url, isbn)
+            if "we found no matching results at this time" in text:
+                continue
 
-        return text
+            return text
+
+        return None
+
+    def _do_headless_browser_request(self, url, isbn):
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            context = browser.new_context()
+            page = context.new_page()
+            print(url.format(isbn=isbn))
+            page.goto(url.format(isbn=isbn), wait_until="networkidle")
+
+            # Optionally wait longer to let WAF script run
+            time.sleep(5)
+
+            # Check if WAF token cookie is set
+            cookies = context.cookies()
+            token_exists = any(c["name"] == "aws-waf-token" for c in cookies)
+            if not token_exists:
+                raise Exception("WAF token not detected — challenge not completed")
+
+            # Now manually reload the page
+            page.reload(wait_until="networkidle")
+
+            html = page.content()
+            browser.close()
+
+            return html
 
     def _do_request(self, url, isbn):
         res = self.session.get(
@@ -134,29 +166,47 @@ class BookFinderScraper:
         spans = soup.find_all("span", class_="tooltiptext-custom")
 
         for span in spans:
+            # Extract distributor name from the first text content
+            first_content = span.contents[0]
+            if hasattr(first_content, "text"):
+                distributor_text = first_content.text.strip()
+            else:
+                distributor_text = str(first_content).strip()
 
-            distributor = (
-                span.contents[0].text.strip().replace("Buy this book from ", "")
-            )
+            distributor = distributor_text.replace("Buy this book from ", "")
+
             if distributor in out:
                 continue
 
             book_price = None
             shipping_cost = None
 
-            for row in only_tags(span.table):
+            # Find the table within the tooltip
+            table = span.find("table")
+            if not table:
+                continue
 
-                th, td = only_tags(row.contents)
+            for row in only_tags(table.find_all("tr")):
+                cells = only_tags(row.find_all(["th", "td"]))
+                if len(cells) < 2:
+                    continue
 
-                key = th.text.strip()
-                value = int(re.sub("[^0-9]", "", td.text))
+                key = cells[0].text.strip()
+                value_text = cells[1].text.strip()
+
+                # Extract price value, handling decimal points
+                price_match = re.search(r"€(\d+\.?\d*)", value_text)
+                if price_match:
+                    value = int(float(price_match.group(1)) * 100)  # Convert to cents
+                else:
+                    continue
 
                 if key == "Bookprice":
                     book_price = value
                 elif key == "Shipping cost":
                     shipping_cost = value
 
-            if book_price and shipping_cost:
+            if book_price is not None and shipping_cost is not None:
                 out[distributor] = PricePoint(
                     distributor=distributor,
                     book_price=book_price,
