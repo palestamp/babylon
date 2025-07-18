@@ -9,25 +9,20 @@
         // Combine data for dual-line chart
         let combinedValues = [];
 
-        console.log(booksValues.length);
         // Add cumulative books data
-        let cumulativeBooks = 0;
         for (let book of booksValues) {
-            cumulativeBooks += book.books || 0;
             combinedValues.push({
                 date: book.date,
-                value: cumulativeBooks,
+                value: book.count || 0,
                 series: 'Total Books'
             });
         }
-
-
 
         // Add unread books data
         for (let unread of unreadValues) {
             combinedValues.push({
                 date: unread.date,
-                value: unread.unread || 0,
+                value: unread.count || 0,
                 series: 'Unread Books'
             });
         }
@@ -36,7 +31,7 @@
         for (let read of readValues) {
             combinedValues.push({
                 date: read.date,
-                value: read.read || 0,
+                value: read.count || 0,
                 series: 'Read Books'
             });
         }
@@ -48,11 +43,9 @@
             return;
         }
 
-        console.log(combinedValues);
-
         var yourVlSpec = {
             $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
-            description: 'Total and unread books in library over time',
+            description: 'Books over time',
             width: 'container',
             height: 400,
             autosize: {
@@ -72,7 +65,7 @@
                 x: {
                     field: 'date',
                     type: 'temporal',
-                    title: 'Purchase Date'
+                    title: 'Date'
                 },
                 y: {
                     field: 'value',

@@ -9,6 +9,7 @@ from PIL import Image
 import requests
 from django.db import models
 from django.urls import reverse
+from django.db.models.query import Q
 
 from .images import get_most_frequent_border_color, rgb_to_hex
 
@@ -19,10 +20,16 @@ logger = logging.getLogger(__name__)
 THUMBNAIL_BOX = (200, 200)
 TAG_RE = r"(#[a-zA-Z0-9][a-zA-Z0-9-/]*)"
 
+
 class RecentBookManager(models.Manager):
     def get_queryset(self):
-        return super().get_queryset().filter(purchase_date__gte="2020-01-01")
-
+        start = "2022-01-01"
+        return (
+            super()
+            .get_queryset()
+            .filter(purchase_date__gte=start)
+            .filter(Q(read_date__gte=start) | Q(read_date__isnull=True))
+        )
 
 
 class Book(models.Model):

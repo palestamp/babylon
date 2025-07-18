@@ -72,7 +72,6 @@ docker run -p 8921:80 -v /var/opt/babylon:/var/opt/babylon babylon
 
 ### Services (library/services/)
 - **PriceUpdater**: Handles automated price updates for books
-- **BookEventsReader**: Manages book-related events and history
 - **BookSearch**: Implements search functionality across book data
 
 ### Frontend Technology

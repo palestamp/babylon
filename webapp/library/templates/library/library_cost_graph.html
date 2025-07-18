@@ -13,20 +13,18 @@
 
 {% block main %}
   <div class="row">
-    <div class="col-12">
+    <div class="col-6">
       <h3>Library Cost Over Time</h3>
       <div id="chart-library-total-cost" style="width: 100%; min-height: 400px;"></div>
     </div>
-  </div>
-
-  <div class="row mt-4">
-    <div class="col-12">
-      <h3>Total and Unread Books Over Time</h3>
+    <div class="col-6">
+      <h3>Books Over Time</h3>
       <div id="chart-library-total-books" style="width: 100%; min-height: 400px;"></div>
     </div>
   </div>
 
-  {{ cost_chart_data|json_script:'c-library-total-cost-vega-chart' }}
+  <div class="row mt-4"></div>
+
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
   {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}

@@ -2,9 +2,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone, date, time
 import typing as t
 
-from django.db.models import Avg, F, Min
-
-
 from ..models import Book, PriceUpdate
 
 
@@ -55,10 +52,11 @@ class BookReadEvent(BookEvent):
         return self.read_date
 
 
-class BookEventsReader:
-    def get_events(self, book: Book):
 
-        book_events: t.List[BookPriceUpdateEvent | BookPurchaseEvent] = [
+def get_book_events(book: Book, skip_price_updates=False):
+    book_events: t.List[BookPriceUpdateEvent | BookPurchaseEvent | BookReadEvent] = []
+    if not skip_price_updates:
+        book_events.extend(
             BookPriceUpdateEvent(
                 book_id=book.pk,
                 price_update_id=pu.pk,
@@ -66,28 +64,28 @@ class BookEventsReader:
                 timestamp=pu.timestamp,
             )
             for pu in PriceUpdate.objects.filter(book__id=book.pk)
-        ]
+        )
 
-        if book.has_purchase_info():
-            book_events.append(
-                BookPurchaseEvent(
-                    book_id=book.pk,
-                    purchase_date=datetime.combine(
-                        book.purchase_date, time.min, timezone.utc  # type: ignore
-                    ),
-                    purchase_price=book.purchase_price,  # type: ignore
-                )
+    if book.has_purchase_info():
+        book_events.append(
+            BookPurchaseEvent(
+                book_id=book.pk,
+                purchase_date=datetime.combine(
+                    book.purchase_date, time.min, timezone.utc  # type: ignore
+                ),
+                purchase_price=book.purchase_price,  # type: ignore
             )
+        )
 
-        if book.read_date:
-            book_events.append(
-                BookReadEvent(
-                    book_id=book.pk,
-                    read_date=datetime.combine(
-                        book.read_date, time.min, timezone.utc  # type: ignore
-                    ),
-                )
+    if book.read_date:
+        book_events.append(
+            BookReadEvent(
+                book_id=book.pk,
+                read_date=datetime.combine(
+                    book.read_date, time.min, timezone.utc  # type: ignore
+                ),
             )
+        )
 
-        book_events.sort(key=lambda event: event.ts, reverse=True)
-        return book_events
+    book_events.sort(key=lambda event: event.ts, reverse=True)
+    return book_events

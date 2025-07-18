@@ -1,5 +1,5 @@
 (function () {
-    let values = JSON.parse(document.getElementById('c-library-total-cost-vega-chart').textContent)
+    let values = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent)
     console.log(values);
     // Handle empty data case
     if (values.length === 0) {
@@ -31,13 +31,6 @@
                 interpolate: 'monotone',
                 tooltip: true
             },
-            transform: [
-                {
-                    sort: [{ field: 'date' }],
-                    window: [{ op: 'sum', field: 'cost', as: 'rolling cost' }],
-                    frame: [null, 0]
-                }
-            ],
             encoding: {
                 x: {
                     field: 'date',
@@ -45,7 +38,7 @@
                     title: 'Purchase Date'
                 },
                 y: {
-                    field: 'rolling cost',
+                    field: 'total_cost',
                     type: 'quantitative',
                     title: 'Total Cost (€)',
                     format: '.2f'

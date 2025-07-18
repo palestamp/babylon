@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import logging
 import json
 
@@ -16,7 +16,8 @@ from django.views.decorators.cache import cache_control
 from .models import Book, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
-from .services import PriceUpdater, BookEventsReader, BookSearch
+from .services import PriceUpdater, get_book_events, BookSearch
+from .services.book_events import BookPurchaseEvent, BookReadEvent
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def book_list(request):
 class BookView(View):
     def get(self, request, book_id):
         book = get_object_or_404(Book, pk=book_id)
-        book_events = BookEventsReader().get_events(book)
+        book_events = get_book_events(book)
 
         return render(
             request,
@@ -190,80 +191,67 @@ def serve_cover(request, book_id):
 
 @require_GET
 def library_cost_graph(request):
-    manager = Book.recent
-
-    books_with_purchase_info = manager.filter(
+    purchased_books = Book.objects.filter(
         purchase_date__isnull=False, purchase_price__isnull=False
     ).order_by("purchase_date")
 
-    cost_chart_data = []
-    for book in books_with_purchase_info:
-        cost_chart_data.append(
-            {
-                "date": book.purchase_date.strftime("%Y-%m-%d"),
-                "cost": float(book.purchase_price)
-                / 100.0,  # Convert cents to euros/dollars
-            }
-        )
+    book_events = []
+    for book in purchased_books:
+        book_events.extend(get_book_events(book, skip_price_updates=True))
 
-    books_with_purchase_date = manager.filter(
-        purchase_date__isnull=False
-    ).order_by("purchase_date")
+    book_events.sort(key=lambda event: event.ts)
 
-    books_chart_data = []
-    for book in books_with_purchase_date:
-        books_chart_data.append(
-            {
-                "date": book.purchase_date.strftime("%Y-%m-%d"),
-                "books": 1,
-            }
-        )
+    unread_count = 0
+    unread_row = []
+    read_count = 0
+    read_row = []
+    purchase_count = 0
+    total_cost = 0
+    purchase_row = []
+    for event in book_events:
+        if isinstance(event, BookPurchaseEvent):
+            purchase_count += 1
+            total_cost += event.purchase_price / 100.0
+            purchase_row.append(
+                {
+                    "date": event.ts.strftime("%Y-%m-%d"),
+                    "count": purchase_count,
+                    "total_cost": total_cost,
+                }
+            )
+            unread_count += 1
+            unread_row.append(
+                {
+                    "date": event.ts.strftime("%Y-%m-%d"),
+                    "count": unread_count,
+                }
+            )
+        elif isinstance(event, BookReadEvent):
+            read_count += 1
+            read_row.append(
+                {
+                    "date": event.ts.strftime("%Y-%m-%d"),
+                    "count": read_count,
+                }
+            )
 
-    # Calculate unread books over time with single query using subqueries
-    books_with_unread_data = manager.filter(
-        purchase_date__isnull=False
-    ).extra(
-        select={
-            'read_books_q': '''
-                select count(*) from library_book lb
-                where lb.purchase_date IS NOT NULL and
-                    lb.purchase_date <= library_book.purchase_date and
-                    lb.read_date is NOT NULL and
-                    lb.read_date <= library_book.purchase_date
-            ''',
-            'unread_books_q': '''
-                select count(*) from library_book lb
-                where lb.purchase_date IS NOT NULL and
-                    lb.purchase_date <= library_book.purchase_date and
-                    (lb.read_date is NULL or lb.read_date > library_book.purchase_date) 
-            '''
-        }
-    ).order_by('purchase_date')
+            unread_count -= 1
+            unread_row.append(
+                {
+                    "date": event.ts.strftime("%Y-%m-%d"),
+                    "count": unread_count,
+                }
+            )
 
-    print(books_with_unread_data.query)
-
-    unread_chart_data = []
-    read_chart_data = []
-    for book in books_with_unread_data:
-        unread_books = book.unread_books_q
-        unread_chart_data.append({
-            "date": book.purchase_date.strftime("%Y-%m-%d"),
-            "unread": unread_books,
-        })
-
-        read_books = book.read_books_q
-        read_chart_data.append({
-            "date": book.purchase_date.strftime("%Y-%m-%d"),
-            "read": read_books,
-        })
+    earliest_date = datetime.today() - timedelta(days=2 * 365)
+    after = lambda l: l["date"] >= earliest_date.strftime("%Y-%m-%d")
 
     return render(
         request,
         "library/library_cost_graph.html",
         {
-            "cost_chart_data": cost_chart_data,
-            "books_chart_data": books_chart_data,
-            "unread_chart_data": unread_chart_data,
-            "read_chart_data": read_chart_data, 
+            "books_chart_data": list(filter(after, purchase_row)),
+            "unread_chart_data": list(filter(after, unread_row)),
+            "read_chart_data": list(filter(after, read_row)),
         },
     )
