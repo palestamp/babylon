@@ -114,7 +114,11 @@ class Book(models.Model):
     def tags(self):
         if not self.description:
             return []
-        return re.findall(TAG_RE, self.description)
+        return parse_tags(self.description)
+
+
+def parse_tags(text: str) -> t.List[str]:
+    return re.findall(TAG_RE, text)
 
 
 class PriceUpdate(models.Model):

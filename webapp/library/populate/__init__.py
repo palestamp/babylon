@@ -12,7 +12,6 @@ class BookInfoProvider:
         self.openlibrary = OpenLibraryClient()
         self.goodreads = GoodreadsClient()
 
-
     def get_book_info(self, isbn, goodreads_id=None) -> t.Optional[BookInfo]:
         infos = []
 
@@ -20,12 +19,13 @@ class BookInfoProvider:
             infos.append(self.openlibrary.get_book_info(isbn))
             infos.append(self.bookfinder.get_book_info(isbn))
 
-
-        goodreads_id = next(filter(None, [goodreads_id] + [e.goodreads_id for e in infos if e]), None)
+        goodreads_id = next(
+            filter(None, [goodreads_id] + [e.goodreads_id for e in infos if e]), None
+        )
         if goodreads_id:
             infos.insert(0, self.goodreads.get_book_info(goodreads_id))
 
-        out = None
+        out: t.Optional[BookInfo] = None
         for bi in filter(None, infos):
             if not out:
                 out = bi
