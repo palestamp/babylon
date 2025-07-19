@@ -10,6 +10,7 @@ import requests
 from django.db import models
 from django.urls import reverse
 from django.db.models.query import Q
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 from .images import get_most_frequent_border_color, rgb_to_hex
 
@@ -158,3 +159,30 @@ class ImageData(models.Model):
         thumb_io = io.BytesIO()
         img.save(thumb_io, format="JPEG")
         self.thumbnail_image_blob = thumb_io.getvalue()
+
+
+class Review(models.Model):
+    book = models.ForeignKey(
+        Book, 
+        on_delete=models.CASCADE, 
+        related_name='reviews'
+    )
+    date_read = models.DateField()
+    rating = models.PositiveSmallIntegerField(
+        null=True, 
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    review = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date_read']
+        indexes = [
+            models.Index(fields=['book', '-date_read']),
+            models.Index(fields=['date_read']),
+        ]
+
+    def __str__(self):
+        return f"{self.book.title} - {self.date_read}"
