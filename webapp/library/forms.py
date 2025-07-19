@@ -29,7 +29,6 @@ class BookForm(forms.Form):
         "language_code",
         "number_of_pages",
         "image_link",
-        "read_date",
     }
 
     section_purchase_fields = {
@@ -148,14 +147,6 @@ class BookForm(forms.Form):
         ),
     )
 
-    read_date = forms.DateField(
-        required=False,
-        widget=DateInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
 
     purchase_date = forms.DateField(
         required=False,
@@ -224,6 +215,40 @@ class NewPriceUpdateForm(forms.Form):
         widget=forms.NumberInput(
             attrs={
                 "class": "form-control form-control-sm",
+            }
+        ),
+    )
+
+
+class ReviewForm(forms.Form):
+    date_read = forms.DateField(
+        required=True,
+        widget=DateInput(
+            attrs={
+                "class": "form-control form-control-sm",
+            }
+        ),
+    )
+
+    rating = forms.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=5,
+        widget=forms.NumberInput(
+            attrs={
+                "class": "form-control form-control-sm",
+                "min": "1",
+                "max": "5",
+            }
+        ),
+    )
+
+    review = forms.CharField(
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": "form-control form-control-sm",
+                "rows": "3",
             }
         ),
     )
