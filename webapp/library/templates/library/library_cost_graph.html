@@ -26,6 +26,7 @@
   <div class="row mt-4"></div>
 
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
+  {{ market_value_chart_data|json_script:'c-library-market-value-vega-chart' }}
   {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>

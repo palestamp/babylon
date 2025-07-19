@@ -1,21 +1,48 @@
 (function () {
-    let values = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent)
-    console.log(values);
+    let purchaseValues = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent)
+    let marketValues = JSON.parse(document.getElementById('c-library-market-value-vega-chart').textContent)
+    
+    console.log('Purchase values:', purchaseValues);
+    console.log('Market values:', marketValues);
+    
     // Handle empty data case
-    if (values.length === 0) {
+    if (purchaseValues.length === 0) {
         document.getElementById('chart-library-total-cost').innerHTML = '<p class="text-muted">No purchase data available to display chart.</p>';
     } else {
-        // Add fake starting point if we only have one data point
-        if (values.length === 1) {
-            const firstDate = new Date(values[0].date);
+        // Add fake starting point if we only have one data point for purchase data
+        if (purchaseValues.length === 1) {
+            const firstDate = new Date(purchaseValues[0].date);
             const fakePreviousDate = new Date(firstDate);
             fakePreviousDate.setDate(firstDate.getDate() - 1);
-            values.unshift({ date: fakePreviousDate.toISOString().split('T')[0], cost: 0 });
+            purchaseValues.unshift({ date: fakePreviousDate.toISOString().split('T')[0], total_cost: 0 });
         }
+
+        // Add fake starting point for market value data if needed
+        if (marketValues.length === 1) {
+            const firstDate = new Date(marketValues[0].date);
+            const fakePreviousDate = new Date(firstDate);
+            fakePreviousDate.setDate(firstDate.getDate() - 1);
+            marketValues.unshift({ date: fakePreviousDate.toISOString().split('T')[0], market_value: 0 });
+        }
+
+        // Prepare data for dual series chart
+        const purchaseData = purchaseValues.map(d => ({
+            date: d.date,
+            value: d.total_cost,
+            series: 'Purchase Cost'
+        }));
+
+        const marketData = marketValues.map(d => ({
+            date: d.date,
+            value: d.market_value,
+            series: 'Market Value'
+        }));
+
+        const combinedData = [...purchaseData, ...marketData];
 
         var yourVlSpec = {
             $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
-            description: 'Total library cost over time',
+            description: 'Library cost and market value over time',
             width: 'container',
             height: 400,
             autosize: {
@@ -23,7 +50,7 @@
                 contains: 'padding'
             },
             data: {
-                values: values
+                values: combinedData
             },
             mark: {
                 type: 'line',
@@ -35,13 +62,22 @@
                 x: {
                     field: 'date',
                     type: 'temporal',
-                    title: 'Purchase Date'
+                    title: 'Date'
                 },
                 y: {
-                    field: 'total_cost',
+                    field: 'value',
                     type: 'quantitative',
-                    title: 'Total Cost (€)',
+                    title: 'Amount (€)',
                     format: '.2f'
+                },
+                color: {
+                    field: 'series',
+                    type: 'nominal',
+                    title: 'Series',
+                    scale: {
+                        domain: ['Purchase Cost', 'Market Value'],
+                        range: ['#1f77b4', '#ff7f0e']
+                    }
                 }
             }
         }
