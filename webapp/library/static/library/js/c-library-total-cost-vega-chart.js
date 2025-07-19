@@ -1,29 +1,14 @@
 (function () {
     let purchaseValues = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent)
     let marketValues = JSON.parse(document.getElementById('c-library-market-value-vega-chart').textContent)
-    
+
     console.log('Purchase values:', purchaseValues);
     console.log('Market values:', marketValues);
-    
+
     // Handle empty data case
     if (purchaseValues.length === 0) {
         document.getElementById('chart-library-total-cost').innerHTML = '<p class="text-muted">No purchase data available to display chart.</p>';
     } else {
-        // Add fake starting point if we only have one data point for purchase data
-        if (purchaseValues.length === 1) {
-            const firstDate = new Date(purchaseValues[0].date);
-            const fakePreviousDate = new Date(firstDate);
-            fakePreviousDate.setDate(firstDate.getDate() - 1);
-            purchaseValues.unshift({ date: fakePreviousDate.toISOString().split('T')[0], total_cost: 0 });
-        }
-
-        // Add fake starting point for market value data if needed
-        if (marketValues.length === 1) {
-            const firstDate = new Date(marketValues[0].date);
-            const fakePreviousDate = new Date(firstDate);
-            fakePreviousDate.setDate(firstDate.getDate() - 1);
-            marketValues.unshift({ date: fakePreviousDate.toISOString().split('T')[0], market_value: 0 });
-        }
 
         // Prepare data for dual series chart
         const purchaseData = purchaseValues.map(d => ({
@@ -75,7 +60,6 @@
                     type: 'nominal',
                     title: 'Series',
                     scale: {
-                        domain: ['Purchase Cost', 'Market Value'],
                         range: ['#1f77b4', '#ff7f0e']
                     }
                 }

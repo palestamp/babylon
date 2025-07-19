@@ -205,25 +205,30 @@ def library_cost_graph(request):
 
     # Get books with price updates for market value calculation (REQ-NF-002: optimize database queries)
     # Use subquery to efficiently get the latest price update per book
-    latest_price_subquery = PriceUpdate.objects.filter(
-        book=OuterRef('pk')
-    ).order_by('-timestamp').values('avg_price', 'timestamp')[:1]
+    latest_price_subquery = (
+        PriceUpdate.objects.filter(book=OuterRef("pk"))
+        .order_by("-timestamp")
+        .values("min_price", "timestamp")[:1]
+    )
 
-    books_with_latest_prices = Book.objects.filter(
-        priceupdate__isnull=False
-    ).annotate(
-        latest_price=Subquery(latest_price_subquery.values('avg_price')),
-        latest_timestamp=Subquery(latest_price_subquery.values('timestamp'))
-    ).distinct()
+    books_with_latest_prices = (
+        Book.objects.filter(priceupdate__isnull=False)
+        .annotate(
+            latest_price=Subquery(latest_price_subquery.values("min_price")),
+            latest_timestamp=Subquery(latest_price_subquery.values("timestamp")),
+        )
+        .distinct()
+    )
 
+    print(books_with_latest_prices.query)
     # Build dictionary for O(1) lookup during event processing
     latest_price_updates = {}
     for book in books_with_latest_prices:
         if book.latest_price is not None:
             latest_price_updates[book.id] = {
-                'book': book,
-                'price': book.latest_price,  # avg_price stored in cents
-                'timestamp': book.latest_timestamp
+                "book": book,
+                "price": book.latest_price,  # min_price stored in cents
+                "timestamp": book.latest_timestamp,
             }
 
     book_events = []
@@ -240,11 +245,11 @@ def library_cost_graph(request):
     total_cost = 0
     purchase_row = []
     market_value_row = []
-    
+
     # Track books purchased for cumulative market value calculation
     purchased_book_ids = set()
     cumulative_market_value = 0.0
-    
+
     for event in book_events:
         if isinstance(event, BookPurchaseEvent):
             purchase_count += 1
@@ -256,25 +261,25 @@ def library_cost_graph(request):
                     "total_cost": total_cost,
                 }
             )
-            
+
             # Add this book to purchased books and update cumulative market value
             purchased_book_ids.add(event.book_id)
-            
+
             # Calculate market value only for purchased books that have price updates
             # REQ-013: Convert cents to euros for display consistency
             cumulative_market_value = sum(
-                latest_price_updates[book_id]['price'] / 100.0
+                latest_price_updates[book_id]["price"] / 100.0
                 for book_id in purchased_book_ids
                 if book_id in latest_price_updates
             )
-            
+
             market_value_row.append(
                 {
                     "date": event.ts.strftime("%Y-%m-%d"),
                     "market_value": cumulative_market_value,
                 }
             )
-            
+
             unread_count += 1
             unread_row.append(
                 {
