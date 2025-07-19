@@ -29,7 +29,11 @@ class RecentBookManager(models.Manager):
             super()
             .get_queryset()
             .filter(purchase_date__gte=start)
-            .filter(Q(read_date__gte=start) | Q(read_date__isnull=True))
+            .filter(
+                Q(reviews__date_read__gte=start) | 
+                Q(reviews__isnull=True)
+            )
+            .distinct()
         )
 
 
@@ -49,8 +53,6 @@ class Book(models.Model):
 
     purchase_date = models.DateField(null=True)
     purchase_price = models.PositiveIntegerField(null=True)
-
-    read_date = models.DateField(null=True)
 
     objects = models.Manager()
     recent = RecentBookManager()
