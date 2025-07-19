@@ -258,7 +258,7 @@ def library_cost_graph(request):
             )
             
             # Add this book to purchased books and update cumulative market value
-            purchased_book_ids.add(event.book.id)
+            purchased_book_ids.add(event.book_id)
             
             # Calculate market value only for purchased books that have price updates
             # REQ-013: Convert cents to euros for display consistency
