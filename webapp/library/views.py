@@ -207,14 +207,14 @@ def library_cost_graph(request):
         priceupdate__isnull=False
     ).prefetch_related("priceupdate_set").distinct()
 
-    # Get most recent price update per book
+    # Get most recent price update per book (REQ-012: handle multiple PriceUpdate records)
     latest_price_updates = {}
     for book in books_with_prices:
         latest_update = book.priceupdate_set.order_by('-timestamp').first()
         if latest_update:
             latest_price_updates[book.id] = {
                 'book': book,
-                'price': latest_update.avg_price,
+                'price': latest_update.avg_price,  # avg_price stored in cents
                 'timestamp': latest_update.timestamp
             }
 
@@ -253,6 +253,7 @@ def library_cost_graph(request):
             purchased_book_ids.add(event.book.id)
             
             # Calculate market value only for purchased books that have price updates
+            # REQ-013: Convert cents to euros for display consistency
             cumulative_market_value = sum(
                 latest_price_updates[book_id]['price'] / 100.0
                 for book_id in purchased_book_ids
