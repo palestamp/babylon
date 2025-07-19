@@ -1,5 +1,4 @@
 ---
-allowed-tools: Bash(git *:*), Read(*), Edit(*), MultiEdit(*), Write(*), Grep(*), Glob(*), LS(*), TodoWrite(*), Task(*)
 description: Implement a feature based on an EARS specification file
 ---
 
