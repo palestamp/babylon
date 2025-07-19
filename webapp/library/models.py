@@ -54,14 +54,17 @@ class Book(models.Model):
     objects = models.Manager()
     recent = RecentBookManager()
 
-    def save(self, *args, **kwargs):
-        self._extract_border_color()
+    def save(self, *args, image_link_changed=True, **kwargs):
+        if image_link_changed:
+            self._extract_border_color()
+
         super().save(*args, **kwargs)
 
-        # we need to have a pk on Book model by now
-        self._save_thumbnail()
+        if image_link_changed:
+            self._save_thumbnail()
 
     def _save_thumbnail(self):
+        logger.info(f"Saving thumbnail for {self.image_link_failover}")
         try:
             response = requests.get(self.image_link_failover, stream=True)
             img_data = ImageData(book=self, original_image_blob=response.content)
@@ -71,8 +74,7 @@ class Book(models.Model):
             logger.exception("failed to save thumbnail", stack_info=True, stacklevel=2)
 
     def _extract_border_color(self):
-        # TODO: this re-processes image every time
-
+        logger.info(f"Extracting border color for {self.image_link_failover}")
         try:
             response = requests.get(self.image_link_failover, stream=True)
             image = Image.open(response.raw)

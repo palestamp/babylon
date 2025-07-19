@@ -7,8 +7,8 @@ from ..populate import BookInfoProvider
 
 
 class PriceUpdater:
-    def update_price(self, book: Book):
-        pl = BookInfoProvider().get_book_price_list(book.isbn)
+    def update_price(self, book: Book, max_attempts: int = 5):
+        pl = BookInfoProvider().get_book_price_list(book.isbn, max_attempts)
         if not pl or not pl.prices:
             return False
 

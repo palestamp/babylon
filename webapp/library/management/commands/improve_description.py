@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from library.models import Book
-from library.populate.description_improver import improve_description
+from library.services.description_improver import DescriptionImprover
 
 
 class Command(BaseCommand):
@@ -40,12 +40,12 @@ class Command(BaseCommand):
         )
         self.stdout.write(f"Original description: {book.description[:100]}...")
 
-        improved_description = improve_description(
+        improved_description = DescriptionImprover(
+            api_key=api_key,
+        )._improve_description(
             original_description=book.description,
-            book_id=book.id,
             book_title=book.title or "",
             book_author=book.author or "",
-            api_key=api_key,
         )
 
         if not improved_description:

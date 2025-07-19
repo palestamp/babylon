@@ -5,41 +5,50 @@ from collections import OrderedDict
 
 from openai import OpenAI
 
-from ..models import parse_tags
-from django.urls import reverse
+from ..models import parse_tags, Book
 
 logger = logging.getLogger(__name__)
 
 
-def improve_description(
-    original_description: str,
-    book_id: int,
-    book_title: str = "",
-    book_author: str = "",
-    api_key: Optional[str] = None,
-) -> Optional[str]:
-    new_description = generate_description(
-        book_title=book_title, book_author=book_author, api_key=api_key
-    )
-    new_tags = improve_tags(
-        original_description=original_description,
-        book_title=book_title,
-        book_author=book_author,
-        api_key=api_key,
-    )
+class DescriptionImprover:
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
+        self.client = OpenAI(api_key=api_key)
 
-    return f"""{" ".join(new_tags)}
-{new_description}
-"""
+    def improve_description(self, book: Book):
+        if book.author and book.title:
+            new_description = self._improve_description(
+                original_description=book.description or "",
+                book_author=book.author,
+                book_title=book.title,
+            )
+            book.description = new_description
+        return book
 
+    def _improve_description(
+        self,
+        original_description: str,
+        book_title: str = "",
+        book_author: str = "",
+    ) -> Optional[str]:
+        new_description = self.generate_description(
+            book_title=book_title, book_author=book_author
+        )
+        new_tags = self.improve_tags(
+            original_description=original_description,
+            book_title=book_title,
+            book_author=book_author,
+        )
 
-def generate_description(
-    book_title: str = "",
-    book_author: str = "",
-    api_key: Optional[str] = None,
-) -> Optional[str]:
+        return f"{" ".join(new_tags)}\n{new_description}"
 
-    prompt = f"""
+    def generate_description(
+        self,
+        book_title: str = "",
+        book_author: str = "",
+    ) -> Optional[str]:
+
+        prompt = f"""
 You are organizing a personal library. Write a brief, conversational description for a book without using dramatic adjectives or marketing speak.
 
 DESCRIPTION STRUCTURE:
@@ -82,43 +91,39 @@ Title: {book_title}
 Author: {book_author}
 """
 
-    client = OpenAI(api_key=api_key or os.getenv("OPENAI_API_KEY"))
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": "You are a skilled book editor and librarian.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-        max_tokens=800,
-        temperature=0.7,
-    )
+        response = self.client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are a skilled book editor and librarian.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=800,
+            temperature=0.7,
+        )
 
-    result = response.choices[0].message.content
+        return response.choices[0].message.content
 
-    return result
+    def improve_tags(
+        self,
+        original_description: str,
+        book_title: str = "",
+        book_author: str = "",
+    ) -> List[str]:
+        existing_tags = parse_tags(original_description)
+        tags_to_preserve = {
+            "#1s",
+            "#2s",
+            "#3s",
+            "#4s",
+            "#5s",
+            "#dnf",
+            "#gift",
+        }.intersection(existing_tags)
 
-
-def improve_tags(
-    original_description: str,
-    book_title: str = "",
-    book_author: str = "",
-    api_key: Optional[str] = None,
-) -> List[str]:
-    existing_tags = parse_tags(original_description)
-    tags_to_preserve = {
-        "#1s",
-        "#2s",
-        "#3s",
-        "#4s",
-        "#5s",
-        "#dnf",
-        "#gift",
-    }.intersection(existing_tags)
-
-    prompt = f"""
+        prompt = f"""
 You are a librarian assistant that assigns hierarchical tags to books. Given a book title and author, generate tags that represent the hierarchical categorization from broad to specific.
 
 TAGGING RULES:
@@ -158,21 +163,22 @@ Title: {book_title}
 Author: {book_author}
 """
 
-    client = OpenAI(api_key=api_key or os.getenv("OPENAI_API_KEY"))
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": "You are a skilled book editor and librarian.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-        max_tokens=800,
-        temperature=0.7,
-    )
+        response = self.client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are a skilled book editor and librarian.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=800,
+            temperature=0.7,
+        )
 
-    new_tags = parse_tags(response.choices[0].message.content)
+        new_tags = parse_tags(response.choices[0].message.content)
 
-    all_tags = list(tags_to_preserve) + new_tags
-    return list(OrderedDict.fromkeys(all_tags))  # remove duplicates preserving order
+        all_tags = list(tags_to_preserve) + new_tags
+        return list(
+            OrderedDict.fromkeys(all_tags)
+        )  # remove duplicates preserving order

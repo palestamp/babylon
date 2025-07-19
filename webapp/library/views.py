@@ -16,7 +16,7 @@ from django.views.decorators.cache import cache_control
 from .models import Book, PriceUpdate, ImageData
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm
 from .populate import BookInfoProvider
-from .services import PriceUpdater, get_book_events, BookSearch
+from .services import PriceUpdater, get_book_events, BookSearch, DescriptionImprover
 from .services.book_events import BookPurchaseEvent, BookReadEvent
 
 logger = logging.getLogger(__name__)
@@ -86,9 +86,13 @@ def book_edit(request, book_id):
             },
         )
 
+    image_link_changed = (
+        book_form.cleaned_data["image_link"] != book.image_link_failover
+    )
+
     # TODO: I do not like this, maybe change to setattr?
     book.__dict__.update(book_form.cleaned_data)
-    book.save()
+    book.save(image_link_changed=image_link_changed)
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
@@ -119,11 +123,12 @@ def book_new(request):
         clean_data.update(book_enrichment_info.as_dict() | non_empty_form_data)
 
     book = Book.from_kwargs(**clean_data)
+    book = DescriptionImprover().improve_description(book)
     book.save()
 
     if book_form.can_trigger_price_update():
         logger.info("triggering price update")
-        success = PriceUpdater().update_price(book)
+        success = PriceUpdater().update_price(book, max_attempts=1)
         logger.debug("price update status: %s", success)
 
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))

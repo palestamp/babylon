@@ -46,17 +46,17 @@ class BookFinderScraper:
             return None
         return self._parse_book_info(isbn, html)
 
-    def get_price_list(self, isbn) -> t.Optional[PriceList]:
+    def get_price_list(self, isbn, max_attempts) -> t.Optional[PriceList]:
         if not isbn:
             return None
 
-        html = self._do_pricing_request(self.PRICING_URL, isbn)
+        html = self._do_pricing_request(self.PRICING_URL, isbn, max_attempts)
         if not html:
             return None
         return self._parse_book_pricing(html)
 
-    def _do_pricing_request(self, url, isbn):
-        attempts = 5
+    def _do_pricing_request(self, url, isbn, max_attempts):
+        attempts = max_attempts
 
         while attempts > 0:
             logger.info(
@@ -72,8 +72,7 @@ class BookFinderScraper:
 
         return None
 
-    def _do_headless_browser_request(self, url, isbn):
-
+    def _do_headless_browser_request(self, url, isbn) -> t.Optional[str]:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
             context = browser.new_context()
@@ -88,7 +87,8 @@ class BookFinderScraper:
             cookies = context.cookies()
             token_exists = any(c["name"] == "aws-waf-token" for c in cookies)
             if not token_exists:
-                raise Exception("WAF token not detected — challenge not completed")
+                logger.warning("WAF token not detected — challenge not completed")
+                return None
 
             # Now manually reload the page
             page.reload(wait_until="networkidle")

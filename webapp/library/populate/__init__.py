@@ -34,5 +34,5 @@ class BookInfoProvider:
 
         return out
 
-    def get_book_price_list(self, isbn) -> t.Optional[PriceList]:
-        return self.bookfinder.get_price_list(isbn)
+    def get_book_price_list(self, isbn, max_attempts) -> t.Optional[PriceList]:
+        return self.bookfinder.get_price_list(isbn, max_attempts)
