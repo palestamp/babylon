@@ -45,7 +45,10 @@ class BookPurchaseEvent(BookEvent):
 @dataclass
 class BookReadEvent(BookEvent):
     book_id: int
+    review_id: int
     read_date: date
+    rating: t.Optional[int] = None
+    review_text: t.Optional[str] = None
 
     @property
     def ts(self):
@@ -77,13 +80,16 @@ def get_book_events(book: Book, skip_price_updates=False):
             )
         )
 
-    if book.read_date:
+    for review in book.reviews.all():
         book_events.append(
             BookReadEvent(
                 book_id=book.pk,
+                review_id=review.pk,
                 read_date=datetime.combine(
-                    book.read_date, time.min, timezone.utc  # type: ignore
+                    review.date_read, time.min, timezone.utc
                 ),
+                rating=review.rating,
+                review_text=review.review,
             )
         )
 

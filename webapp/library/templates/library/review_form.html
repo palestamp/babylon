@@ -1,0 +1,19 @@
+{% extends './base.html' %}
+
+{% block main %}
+  <div class="col-md-4 offset-md-4">
+    <form action="{{ form_action }}" method="post">
+      {% csrf_token %}
+
+      <div class="form-group">
+        {% for field in form %}
+          <div class="form-group">{{ field.errors }}
+            {{ field.label_tag }} {{ field }}</div>
+        {% endfor %}
+      </div>
+
+      <input type="submit" class="btn btn-primary pull-right ml-2" value="update" />
+      <a class="btn btn-default pull-right" role="button" href="{% url 'library:book_detail' book.id %}">cancel</a>
+    </form>
+  </div>
+{% endblock %}

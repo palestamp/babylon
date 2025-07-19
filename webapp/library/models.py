@@ -10,6 +10,7 @@ import requests
 from django.db import models
 from django.urls import reverse
 from django.db.models.query import Q
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 from .images import get_most_frequent_border_color, rgb_to_hex
 
@@ -28,7 +29,8 @@ class RecentBookManager(models.Manager):
             super()
             .get_queryset()
             .filter(purchase_date__gte=start)
-            .filter(Q(read_date__gte=start) | Q(read_date__isnull=True))
+            .filter(Q(reviews__date_read__gte=start) | Q(reviews__isnull=True))
+            .distinct()
         )
 
 
@@ -48,8 +50,6 @@ class Book(models.Model):
 
     purchase_date = models.DateField(null=True)
     purchase_price = models.PositiveIntegerField(null=True)
-
-    read_date = models.DateField(null=True)
 
     objects = models.Manager()
     recent = RecentBookManager()
@@ -118,6 +118,19 @@ class Book(models.Model):
             return []
         return parse_tags(self.description)
 
+    def latest_review_date(self):
+        latest_review = self.reviews.first()  # First because of ordering by -date_read
+        return latest_review.date_read if latest_review else None
+
+    def average_rating(self):
+        reviews_with_rating = self.reviews.filter(rating__isnull=False)
+        if not reviews_with_rating.exists():
+            return None
+        return sum(r.rating for r in reviews_with_rating) / reviews_with_rating.count()
+
+    def is_read(self):
+        return self.reviews.exists()
+
 
 def parse_tags(text: str) -> t.List[str]:
     return re.findall(TAG_RE, text)
@@ -158,3 +171,24 @@ class ImageData(models.Model):
         thumb_io = io.BytesIO()
         img.save(thumb_io, format="JPEG")
         self.thumbnail_image_blob = thumb_io.getvalue()
+
+
+class Review(models.Model):
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="reviews")
+    date_read = models.DateField()
+    rating = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    review = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date_read"]
+        indexes = [
+            models.Index(fields=["book", "-date_read"]),
+            models.Index(fields=["date_read"]),
+        ]
+
+    def __str__(self):
+        return f"{self.book.title} - {self.date_read}"

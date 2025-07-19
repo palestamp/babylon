@@ -21,9 +21,10 @@
 
       </h4>
       <p class="fs-7">
-        by <a href="{% url 'library:book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
-        <span class=""><small>{{book.first_publish_year}}</small></span>
-      </p>
+          by <a href="{% url 'library:book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
+          <span class=""><small>{{book.first_publish_year}}</small></span>
+          <small>{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book.average_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
+    </p>
       <small class="description">{{ book.description|render_markdown }}</small>
     </div>
   </div>
