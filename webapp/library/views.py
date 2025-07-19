@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 from django.contrib.auth.decorators import login_not_required
 from django.views.decorators.cache import cache_control
+from django.db.models import Max, Subquery, OuterRef
 
 from .models import Book, PriceUpdate, ImageData, Review
 from .forms import NewBookForm, BookForm, NewPriceUpdateForm, ReviewForm
@@ -202,20 +203,27 @@ def library_cost_graph(request):
         .order_by("purchase_date")
     )
 
-    # Get books with price updates for market value calculation
-    books_with_prices = Book.objects.filter(
-        priceupdate__isnull=False
-    ).prefetch_related("priceupdate_set").distinct()
+    # Get books with price updates for market value calculation (REQ-NF-002: optimize database queries)
+    # Use subquery to efficiently get the latest price update per book
+    latest_price_subquery = PriceUpdate.objects.filter(
+        book=OuterRef('pk')
+    ).order_by('-timestamp').values('avg_price', 'timestamp')[:1]
 
-    # Get most recent price update per book (REQ-012: handle multiple PriceUpdate records)
+    books_with_latest_prices = Book.objects.filter(
+        priceupdate__isnull=False
+    ).annotate(
+        latest_price=Subquery(latest_price_subquery.values('avg_price')),
+        latest_timestamp=Subquery(latest_price_subquery.values('timestamp'))
+    ).distinct()
+
+    # Build dictionary for O(1) lookup during event processing
     latest_price_updates = {}
-    for book in books_with_prices:
-        latest_update = book.priceupdate_set.order_by('-timestamp').first()
-        if latest_update:
+    for book in books_with_latest_prices:
+        if book.latest_price is not None:
             latest_price_updates[book.id] = {
                 'book': book,
-                'price': latest_update.avg_price,  # avg_price stored in cents
-                'timestamp': latest_update.timestamp
+                'price': book.latest_price,  # avg_price stored in cents
+                'timestamp': book.latest_timestamp
             }
 
     book_events = []
