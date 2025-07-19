@@ -202,6 +202,22 @@ def library_cost_graph(request):
         .order_by("purchase_date")
     )
 
+    # Get books with price updates for market value calculation
+    books_with_prices = Book.objects.filter(
+        priceupdate__isnull=False
+    ).prefetch_related("priceupdate_set").distinct()
+
+    # Get most recent price update per book
+    latest_price_updates = {}
+    for book in books_with_prices:
+        latest_update = book.priceupdate_set.order_by('-timestamp').first()
+        if latest_update:
+            latest_price_updates[book.id] = {
+                'book': book,
+                'price': latest_update.avg_price,
+                'timestamp': latest_update.timestamp
+            }
+
     book_events = []
     for book in purchased_books:
         book_events.extend(get_book_events(book, skip_price_updates=True))
@@ -215,6 +231,13 @@ def library_cost_graph(request):
     purchase_count = 0
     total_cost = 0
     purchase_row = []
+    market_value_row = []
+    
+    # Calculate initial market value for all books with price updates
+    initial_market_value = sum(
+        update['price'] / 100.0 for update in latest_price_updates.values()
+    )
+    
     for event in book_events:
         if isinstance(event, BookPurchaseEvent):
             purchase_count += 1
@@ -226,6 +249,16 @@ def library_cost_graph(request):
                     "total_cost": total_cost,
                 }
             )
+            
+            # Add market value data point - for now, use current total market value
+            # This will be refined in subsequent tasks for time-based inclusion
+            market_value_row.append(
+                {
+                    "date": event.ts.strftime("%Y-%m-%d"),
+                    "market_value": initial_market_value,
+                }
+            )
+            
             unread_count += 1
             unread_row.append(
                 {
@@ -258,6 +291,7 @@ def library_cost_graph(request):
         "library/library_cost_graph.html",
         {
             "books_chart_data": list(filter(after, purchase_row)),
+            "market_value_chart_data": list(filter(after, market_value_row)),
             "unread_chart_data": list(filter(after, unread_row)),
             "read_chart_data": list(filter(after, read_row)),
         },
