@@ -86,3 +86,5 @@ REQ-NF-001: The Babylon system shall [performance/quality requirement].
 ```
 
 This approach ensures that all feature requirements are written in a consistent, clear, and testable format that supports effective development and testing processes.
+
+Document also must track which features are already implemented and suggest Agent to /compact context window after each successfully implemented REC.
