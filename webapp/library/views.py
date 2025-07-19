@@ -42,24 +42,24 @@ def book_list(request):
     return response
 
 
-class BookView(View):
-    def get(self, request, book_id):
-        book = get_object_or_404(Book.objects.prefetch_related('reviews'), pk=book_id)
-        book_events = get_book_events(book)
+def book_get(request, book_id):
+    book = get_object_or_404(Book.objects.prefetch_related("reviews"), pk=book_id)
+    book_events = get_book_events(book)
 
-        return render(
-            request,
-            "library/book_detail.html",
-            {
-                "book": book,
-                "book_events": book_events,
-            },
-        )
+    return render(
+        request,
+        "library/book_detail.html",
+        {
+            "book": book,
+            "book_events": book_events,
+        },
+    )
 
-    def delete(self, request, book_id):
-        book = get_object_or_404(Book, pk=book_id)
-        book.delete()
-        return HttpResponseClientRedirect(reverse("library:book_list"))
+
+def book_delete(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    book.delete()
+    return HttpResponseClientRedirect(reverse("library:book_list"))
 
 
 def book_edit(request, book_id):
@@ -196,9 +196,11 @@ def serve_cover(request, book_id):
 
 @require_GET
 def library_cost_graph(request):
-    purchased_books = Book.objects.filter(
-        purchase_date__isnull=False, purchase_price__isnull=False
-    ).prefetch_related('reviews').order_by("purchase_date")
+    purchased_books = (
+        Book.objects.filter(purchase_date__isnull=False, purchase_price__isnull=False)
+        .prefetch_related("reviews")
+        .order_by("purchase_date")
+    )
 
     book_events = []
     for book in purchased_books:
@@ -265,7 +267,7 @@ def library_cost_graph(request):
 @require_http_methods(["GET", "POST"])
 def review_add(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
-    
+
     if request.method == "GET":
         return render(
             request,
@@ -278,7 +280,7 @@ def review_add(request, book_id):
                 "submit_text": "Add Review",
             },
         )
-    
+
     review_form = ReviewForm(request.POST)
     if review_form.is_valid():
         review = Review(
@@ -288,7 +290,7 @@ def review_add(request, book_id):
             review=review_form.cleaned_data["review"],
         )
         review.save()
-    
+
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
@@ -296,7 +298,7 @@ def review_add(request, book_id):
 def review_edit(request, book_id, review_id):
     book = get_object_or_404(Book, pk=book_id)
     review = get_object_or_404(Review, pk=review_id, book=book)
-    
+
     if request.method == "GET":
         initial_data = {
             "date_read": review.date_read,
@@ -310,25 +312,18 @@ def review_edit(request, book_id, review_id):
                 "form": ReviewForm(initial=initial_data),
                 "book": book,
                 "page_title": "Edit Review",
-                "form_action": reverse("library:review_edit", args=(book.pk, review.pk)),
+                "form_action": reverse(
+                    "library:review_edit", args=(book.pk, review.pk)
+                ),
                 "submit_text": "Update Review",
             },
         )
-    
+
     review_form = ReviewForm(request.POST)
     if review_form.is_valid():
         review.date_read = review_form.cleaned_data["date_read"]
         review.rating = review_form.cleaned_data["rating"]
         review.review = review_form.cleaned_data["review"]
         review.save()
-    
-    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
-
-@require_http_methods(["POST", "DELETE"])
-def review_delete(request, book_id, review_id):
-    book = get_object_or_404(Book, pk=book_id)
-    review = get_object_or_404(Review, pk=review_id, book=book)
-    review.delete()
-    
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))

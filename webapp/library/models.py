@@ -29,10 +29,7 @@ class RecentBookManager(models.Manager):
             super()
             .get_queryset()
             .filter(purchase_date__gte=start)
-            .filter(
-                Q(reviews__date_read__gte=start) | 
-                Q(reviews__isnull=True)
-            )
+            .filter(Q(reviews__date_read__gte=start) | Q(reviews__isnull=True))
             .distinct()
         )
 
@@ -177,26 +174,20 @@ class ImageData(models.Model):
 
 
 class Review(models.Model):
-    book = models.ForeignKey(
-        Book, 
-        on_delete=models.CASCADE, 
-        related_name='reviews'
-    )
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="reviews")
     date_read = models.DateField()
     rating = models.PositiveSmallIntegerField(
-        null=True, 
-        blank=True,
-        validators=[MinValueValidator(1), MaxValueValidator(5)]
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
     review = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ['-date_read']
+        ordering = ["-date_read"]
         indexes = [
-            models.Index(fields=['book', '-date_read']),
-            models.Index(fields=['date_read']),
+            models.Index(fields=["book", "-date_read"]),
+            models.Index(fields=["date_read"]),
         ]
 
     def __str__(self):

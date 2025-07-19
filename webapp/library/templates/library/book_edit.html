@@ -1,8 +1,7 @@
 {% extends './base.html' %}
 
 {% block main %}
-  <div class="row col-md-6 offset-md-3 mt-3">
-    <h3>Edit Book Information</h3>
+  <div class="col-md-4 offset-md-4">
     <form action="{% url 'library:book_edit' book.id %}" method="post">
       {% csrf_token %}
 
@@ -13,8 +12,8 @@
         {% endfor %}
       </div>
 
-      <input type="submit" class="btn btn-primary me-2" value="Update Book" />
-      <a class="btn btn-secondary" role="button" href="{% url 'library:book_detail' book.id %}">Cancel</a>
+      <input type="submit" class="btn btn-primary pull-right ml-2" value="update" />
+      <a class="btn btn-default pull-right" role="button" href="{% url 'library:book_detail' book.id %}">cancel</a>
     </form>
   </div>
 {% endblock %}

@@ -28,28 +28,16 @@
   {% elif book_event.type_name == 'BookReadEvent' %}
     <div class="row">
       <div class="col-md-4">
-        <small><strong>Read</strong></small>
-        {% if book_event.rating %}
-          <div class="text-warning">
-            {% for i in "12345" %}
-              {% if forloop.counter <= book_event.rating %}★{% else %}☆{% endif %}
-            {% endfor %}
-          </div>
-        {% endif %}
+        <small><strong><a href="{% url 'library:review_edit' book.id book_event.review_id %}">Review</a></strong></small>
       </div>
       <div class="col-md-4 text-end">
         <small>{{ book_event.ts|date:'d/m/Y' }}</small>
       </div>
       <div class="col-md-4 text-end">
-        <small></small>
+        {% if book_event.rating %}
+          <small>{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book_event.rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
+        {% endif %}
       </div>
     </div>
-    {% if book_event.review_text %}
-      <div class="row mt-2">
-        <div class="col-md-12">
-          <small class="text-muted">{{ book_event.review_text|truncatewords:20 }}</small>
-        </div>
-      </div>
-    {% endif %}
   {% endif %}
 </div>

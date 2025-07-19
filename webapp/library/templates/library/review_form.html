@@ -1,26 +1,19 @@
 {% extends './base.html' %}
 
 {% block main %}
-  <div class="row col-md-6 offset-md-3 mt-3">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h3>{{ page_title }}</h3>
-      <a class="btn btn-secondary" role="button" href="{% url 'library:book_detail' book.id %}">← Back to Book</a>
-    </div>
-    
+  <div class="col-md-4 offset-md-4">
     <form action="{{ form_action }}" method="post">
       {% csrf_token %}
-      
-      {% for field in form %}
-        <div class="mb-3">
-          {{ field.errors }}
-          {{ field.label_tag }} {{ field }}
-        </div>
-      {% endfor %}
-      
-      <div class="btn-group">
-        <button type="submit" class="btn btn-success">{{ submit_text }}</button>
-        <a class="btn btn-secondary" role="button" href="{% url 'library:book_detail' book.id %}">Cancel</a>
+
+      <div class="form-group">
+        {% for field in form %}
+          <div class="form-group">{{ field.errors }}
+            {{ field.label_tag }} {{ field }}</div>
+        {% endfor %}
       </div>
+
+      <input type="submit" class="btn btn-primary pull-right ml-2" value="update" />
+      <a class="btn btn-default pull-right" role="button" href="{% url 'library:book_detail' book.id %}">cancel</a>
     </form>
   </div>
 {% endblock %}

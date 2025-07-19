@@ -11,14 +11,9 @@ urlpatterns = [
         name="book_update_price",
     ),
     path(
-        "books/<int:book_id>/price-updates/new",
+        "books/<int:book_id>/price-updates/add",
         views.PriceUpdateModifyView.as_view(),
         name="price_update_new",
-    ),
-    path(
-        "books/<int:book_id>/edit",
-        views.book_edit,
-        name="book_edit",
     ),
     path(
         "books/<int:book_id>/reviews/add",
@@ -31,17 +26,22 @@ urlpatterns = [
         name="review_edit",
     ),
     path(
-        "books/<int:book_id>/reviews/<int:review_id>/delete",
-        views.review_delete,
-        name="review_delete",
-    ),
-    path(
         "books/<int:book_id>",
-        views.BookView.as_view(),
+        views.book_get,
         name="book_detail",
     ),
     path(
-        "books/new",
+        "books/<int:book_id>/edit",
+        views.book_edit,
+        name="book_edit",
+    ),
+    path(
+        "books/<int:book_id>/delete",
+        views.book_delete,
+        name="book_delete",
+    ),
+    path(
+        "books/add",
         views.book_new,
         name="book_new",
     ),
