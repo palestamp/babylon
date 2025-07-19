@@ -1,5 +1,9 @@
 # Stale Price Update Management Command Requirements
 
+**Status: Implemented** ✅  
+**Implementation Date: 2025-07-19**  
+**Pull Request: https://github.com/palestamp/babylon/pull/3**
+
 ## Functional Requirements
 
 ### Command Definition and Access

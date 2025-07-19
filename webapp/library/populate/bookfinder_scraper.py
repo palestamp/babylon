@@ -77,7 +77,6 @@ class BookFinderScraper:
             browser = pw.chromium.launch(headless=True)
             context = browser.new_context()
             page = context.new_page()
-            print(url.format(isbn=isbn))
             page.goto(url.format(isbn=isbn), wait_until="networkidle")
 
             # Optionally wait longer to let WAF script run
