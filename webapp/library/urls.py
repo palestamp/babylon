@@ -21,6 +21,21 @@ urlpatterns = [
         name="book_edit",
     ),
     path(
+        "books/<int:book_id>/reviews/add",
+        views.review_add,
+        name="review_add",
+    ),
+    path(
+        "books/<int:book_id>/reviews/<int:review_id>/edit",
+        views.review_edit,
+        name="review_edit",
+    ),
+    path(
+        "books/<int:book_id>/reviews/<int:review_id>/delete",
+        views.review_delete,
+        name="review_delete",
+    ),
+    path(
         "books/<int:book_id>",
         views.BookView.as_view(),
         name="book_detail",

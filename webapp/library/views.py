@@ -13,8 +13,8 @@ from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 from django.contrib.auth.decorators import login_not_required
 from django.views.decorators.cache import cache_control
 
-from .models import Book, PriceUpdate, ImageData
-from .forms import NewBookForm, BookForm, NewPriceUpdateForm
+from .models import Book, PriceUpdate, ImageData, Review
+from .forms import NewBookForm, BookForm, NewPriceUpdateForm, ReviewForm
 from .populate import BookInfoProvider
 from .services import PriceUpdater, get_book_events, BookSearch, DescriptionImprover
 from .services.book_events import BookPurchaseEvent, BookReadEvent
@@ -72,6 +72,8 @@ def book_edit(request, book_id):
             {
                 "form": BookForm(initial=model_to_dict(book)),
                 "book": book,
+                "review_form": ReviewForm(),
+                "reviews": book.reviews.all(),
             },
         )
 
@@ -83,6 +85,8 @@ def book_edit(request, book_id):
             {
                 "form": book_form,
                 "book": book,
+                "review_form": ReviewForm(),
+                "reviews": book.reviews.all(),
             },
         )
 
@@ -260,3 +264,44 @@ def library_cost_graph(request):
             "read_chart_data": list(filter(after, read_row)),
         },
     )
+
+
+@require_http_methods(["POST"])
+def review_add(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    review_form = ReviewForm(request.POST)
+    
+    if review_form.is_valid():
+        review = Review(
+            book=book,
+            date_read=review_form.cleaned_data["date_read"],
+            rating=review_form.cleaned_data["rating"],
+            review=review_form.cleaned_data["review"],
+        )
+        review.save()
+    
+    return HttpResponseRedirect(reverse("library:book_edit", args=(book.pk,)))
+
+
+@require_http_methods(["POST"])
+def review_edit(request, book_id, review_id):
+    book = get_object_or_404(Book, pk=book_id)
+    review = get_object_or_404(Review, pk=review_id, book=book)
+    review_form = ReviewForm(request.POST)
+    
+    if review_form.is_valid():
+        review.date_read = review_form.cleaned_data["date_read"]
+        review.rating = review_form.cleaned_data["rating"]
+        review.review = review_form.cleaned_data["review"]
+        review.save()
+    
+    return HttpResponseRedirect(reverse("library:book_edit", args=(book.pk,)))
+
+
+@require_http_methods(["POST", "DELETE"])
+def review_delete(request, book_id, review_id):
+    book = get_object_or_404(Book, pk=book_id)
+    review = get_object_or_404(Review, pk=review_id, book=book)
+    review.delete()
+    
+    return HttpResponseRedirect(reverse("library:book_edit", args=(book.pk,)))
