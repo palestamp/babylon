@@ -1,6 +1,4 @@
 import re
-import http
-import logging
 
 import requests
 from bs4 import BeautifulSoup

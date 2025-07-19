@@ -147,7 +147,6 @@ class BookForm(forms.Form):
         ),
     )
 
-
     purchase_date = forms.DateField(
         required=False,
         widget=DateInput(
@@ -169,19 +168,9 @@ class BookForm(forms.Form):
 
 
 class NewBookForm(BookForm):
-    section_form_options = {"collect_missing_attributes", "trigger_price_update"}
+    section_form_options = {"collect_missing_attributes"}
 
     collect_missing_attributes = forms.BooleanField(
-        initial=True,
-        required=False,
-        widget=forms.CheckboxInput(
-            attrs={
-                "class": "form-check-input",
-            }
-        ),
-    )
-
-    trigger_price_update = forms.BooleanField(
         initial=True,
         required=False,
         widget=forms.CheckboxInput(
@@ -195,29 +184,6 @@ class NewBookForm(BookForm):
         return self.cleaned_data["collect_missing_attributes"] and (
             self.cleaned_data["isbn"] or self.cleaned_data["goodreads_id"]
         )
-
-    def can_trigger_price_update(self):
-        return self.cleaned_data["trigger_price_update"] and self.cleaned_data["isbn"]
-
-
-class NewPriceUpdateForm(forms.Form):
-    min_total_price = forms.IntegerField(
-        min_value=0,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    avg_total_price = forms.IntegerField(
-        min_value=0,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
 
 
 class ReviewForm(forms.Form):

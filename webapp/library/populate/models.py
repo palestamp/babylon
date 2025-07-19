@@ -1,20 +1,6 @@
 from dataclasses import dataclass
 import dataclasses
 import typing as t
-from datetime import datetime
-
-
-@dataclass
-class PricePoint:
-    distributor: str
-    book_price: int
-    shipping_cost: int
-
-
-@dataclass
-class PriceList:
-    timestamp: datetime
-    prices: t.List[PricePoint]
 
 
 @dataclass
