@@ -233,10 +233,9 @@ def library_cost_graph(request):
     purchase_row = []
     market_value_row = []
     
-    # Calculate initial market value for all books with price updates
-    initial_market_value = sum(
-        update['price'] / 100.0 for update in latest_price_updates.values()
-    )
+    # Track books purchased for cumulative market value calculation
+    purchased_book_ids = set()
+    cumulative_market_value = 0.0
     
     for event in book_events:
         if isinstance(event, BookPurchaseEvent):
@@ -250,12 +249,20 @@ def library_cost_graph(request):
                 }
             )
             
-            # Add market value data point - for now, use current total market value
-            # This will be refined in subsequent tasks for time-based inclusion
+            # Add this book to purchased books and update cumulative market value
+            purchased_book_ids.add(event.book.id)
+            
+            # Calculate market value only for purchased books that have price updates
+            cumulative_market_value = sum(
+                latest_price_updates[book_id]['price'] / 100.0
+                for book_id in purchased_book_ids
+                if book_id in latest_price_updates
+            )
+            
             market_value_row.append(
                 {
                     "date": event.ts.strftime("%Y-%m-%d"),
-                    "market_value": initial_market_value,
+                    "market_value": cumulative_market_value,
                 }
             )
             
