@@ -44,7 +44,7 @@ def book_list(request):
 
 class BookView(View):
     def get(self, request, book_id):
-        book = get_object_or_404(Book, pk=book_id)
+        book = get_object_or_404(Book.objects.prefetch_related('reviews'), pk=book_id)
         book_events = get_book_events(book)
 
         return render(
@@ -63,7 +63,7 @@ class BookView(View):
 
 
 def book_edit(request, book_id):
-    book = get_object_or_404(Book, pk=book_id)
+    book = get_object_or_404(Book.objects.prefetch_related('reviews'), pk=book_id)
 
     if request.method == "GET":
         return render(
@@ -198,7 +198,7 @@ def serve_cover(request, book_id):
 def library_cost_graph(request):
     purchased_books = Book.objects.filter(
         purchase_date__isnull=False, purchase_price__isnull=False
-    ).order_by("purchase_date")
+    ).prefetch_related('reviews').order_by("purchase_date")
 
     book_events = []
     for book in purchased_books:
