@@ -16,6 +16,5 @@ EXPOSE 80
 RUN mkdir -p /var/opt/babylon
 VOLUME /var/opt/babylon
 
-RUN python manage.py collectstatic --noinput
 
 CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:80"]
