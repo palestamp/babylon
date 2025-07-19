@@ -121,6 +121,19 @@ class Book(models.Model):
             return []
         return parse_tags(self.description)
 
+    def latest_review_date(self):
+        latest_review = self.reviews.first()  # First because of ordering by -date_read
+        return latest_review.date_read if latest_review else None
+
+    def average_rating(self):
+        reviews_with_rating = self.reviews.filter(rating__isnull=False)
+        if not reviews_with_rating.exists():
+            return None
+        return sum(r.rating for r in reviews_with_rating) / reviews_with_rating.count()
+
+    def is_read(self):
+        return self.reviews.exists()
+
 
 def parse_tags(text: str) -> t.List[str]:
     return re.findall(TAG_RE, text)

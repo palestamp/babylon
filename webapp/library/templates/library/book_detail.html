@@ -51,6 +51,32 @@
           {% endfor %}
         </div>
       {% endif %}
+
+      {% if book.reviews.all %}
+        <div class="reviews-section border-top border-light pt-3 mt-3">
+          <h5>Reading History</h5>
+          {% for review in book.reviews.all %}
+            <div class="review-item mb-3 p-2 bg-light rounded">
+              <div class="d-flex justify-content-between align-items-center">
+                <strong>{{ review.date_read|date:'d M Y' }}</strong>
+                {% if review.rating %}
+                  <div class="text-warning">
+                    {% for i in "12345" %}
+                      {% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}
+                    {% endfor %}
+                    <small class="text-muted">({{ review.rating }}/5)</small>
+                  </div>
+                {% endif %}
+              </div>
+              {% if review.review %}
+                <div class="mt-2">
+                  <em>"{{ review.review }}"</em>
+                </div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
     </div>
 
     <div class="col-md-5">

@@ -23,6 +23,19 @@
       <p class="fs-7">
         by <a href="{% url 'library:book_list' %}?search={{ book.author|urlencode }}">{{ book.author }}</a>
         <span class=""><small>{{book.first_publish_year}}</small></span>
+        {% if book.is_read %}
+          <span class="badge bg-success">Read</span>
+          {% if book.latest_review_date %}
+            <small class="text-muted">({{ book.latest_review_date|date:'M Y' }})</small>
+          {% endif %}
+          {% if book.average_rating %}
+            <span class="text-warning">
+              {% for i in "12345" %}
+                {% if forloop.counter <= book.average_rating %}★{% else %}☆{% endif %}
+              {% endfor %}
+            </span>
+          {% endif %}
+        {% endif %}
       </p>
       <small class="description">{{ book.description|render_markdown }}</small>
     </div>
