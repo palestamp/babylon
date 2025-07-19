@@ -210,7 +210,7 @@ class BookSearch:
         # Apply sorting
         order_by = self._get_order_by(sort_field, sort_direction)
 
-        out = Book.objects.filter(query).order_by(order_by)
+        out = Book.objects.filter(query).prefetch_related('reviews').order_by(order_by).distinct()
         logger.debug("search-query: %s", out.query.__str__())
         return out
 
@@ -227,7 +227,7 @@ class BookSearch:
         for part in parts:
             if part.startswith("#by:"):
                 field_map = {
-                    "#by:read": "read_date",
+                    "#by:read": "reviews__date_read",
                     "#by:bought": "purchase_date",
                     "#by:cost": "purchase_price",
                     "#by:year": "first_publish_year",
@@ -238,7 +238,7 @@ class BookSearch:
 
                 # Apply additional filter for #by:read
                 if part == "#by:read":
-                    additional_filter = Q(read_date__isnull=False)
+                    additional_filter = Q(reviews__isnull=False)
 
             elif part in ["#asc", "#desc"]:
                 sort_direction = part[1:]  # Remove #
@@ -278,7 +278,7 @@ class BookSearch:
     def _term_to_query(self, term: str) -> Q:
         # Convert a single term to a Django Q object
         if term == "#read":
-            return Q(read_date__isnull=False)
+            return Q(reviews__isnull=False)
         elif term == "#own":
             return Q(purchase_date__isnull=False)
         elif term == "#en":

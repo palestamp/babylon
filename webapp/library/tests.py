@@ -178,7 +178,7 @@ class TestBookSearch(TestCase):
         sort_field, sort_direction, cleaned_qs, additional_filter = (
             self.book_search._extract_sorting_modifiers("django #by:read")
         )
-        self.assertEqual(sort_field, "read_date")
+        self.assertEqual(sort_field, "reviews__date_read")
         self.assertEqual(sort_direction, "desc")
         self.assertEqual(cleaned_qs, "django")
         self.assertIsNotNone(additional_filter)
@@ -251,8 +251,8 @@ class TestBookSearch(TestCase):
         self.assertEqual(order_by, "title")
 
     def test_get_order_by_with_field_desc(self):
-        order_by = self.book_search._get_order_by("read_date", "desc")
-        self.assertEqual(order_by, "-read_date")
+        order_by = self.book_search._get_order_by("reviews__date_read", "desc")
+        self.assertEqual(order_by, "-reviews__date_read")
 
     def test_get_order_by_with_field_asc(self):
         order_by = self.book_search._get_order_by("title", "asc")
@@ -260,7 +260,7 @@ class TestBookSearch(TestCase):
 
     def test_term_to_query_read_filter(self):
         query = self.book_search._term_to_query("#read")
-        expected = Q(read_date__isnull=False)
+        expected = Q(reviews__isnull=False)
         self.assertEqual(query, expected)
 
     def test_term_to_query_own_filter(self):
@@ -291,7 +291,7 @@ class TestBookSearch(TestCase):
         token = QueryToken("TERM", "#read")
         node = TermNode(token)
         query = self.book_search._evaluate_expression(node)
-        expected = Q(read_date__isnull=False)
+        expected = Q(reviews__isnull=False)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_binary_and_node(self):
@@ -302,7 +302,7 @@ class TestBookSearch(TestCase):
         binary_node = BinaryOpNode(left_node, "AND", right_node)
         
         query = self.book_search._evaluate_expression(binary_node)
-        expected = Q(read_date__isnull=False) & Q(purchase_date__isnull=False)
+        expected = Q(reviews__isnull=False) & Q(purchase_date__isnull=False)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_binary_or_node(self):
@@ -313,7 +313,7 @@ class TestBookSearch(TestCase):
         binary_node = BinaryOpNode(left_node, "OR", right_node)
         
         query = self.book_search._evaluate_expression(binary_node)
-        expected = Q(read_date__isnull=False) | Q(purchase_date__isnull=False)
+        expected = Q(reviews__isnull=False) | Q(purchase_date__isnull=False)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_unary_not_node(self):
@@ -322,7 +322,7 @@ class TestBookSearch(TestCase):
         unary_node = UnaryOpNode("NOT", term_node)
         
         query = self.book_search._evaluate_expression(unary_node)
-        expected = ~Q(read_date__isnull=False)
+        expected = ~Q(reviews__isnull=False)
         self.assertEqual(query, expected)
 
     @patch('library.services.book_search.Book.objects')
@@ -381,10 +381,10 @@ class TestBookSearch(TestCase):
             Q(title__icontains="django")
             | Q(description__icontains="django")
             | Q(author__icontains="django")
-        ) & Q(read_date__isnull=False)
+        ) & Q(reviews__isnull=False)
         
         mock_objects.filter.assert_called_once_with(expected_query)
-        mock_objects.filter.return_value.order_by.assert_called_once_with("read_date")
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch('library.services.book_search.Book.objects')
@@ -404,7 +404,7 @@ class TestBookSearch(TestCase):
                 | Q(description__icontains="python")
                 | Q(author__icontains="python")
             )
-        ) | Q(read_date__isnull=False)
+        ) | Q(reviews__isnull=False)
         
         mock_objects.filter.assert_called_once_with(expected_query)
         mock_objects.filter.return_value.order_by.assert_called_once_with("title")
@@ -417,7 +417,7 @@ class TestBookSearch(TestCase):
         
         result = self.book_search.query("~#read")
         
-        expected_query = ~Q(read_date__isnull=False)
+        expected_query = ~Q(reviews__isnull=False)
         
         mock_objects.filter.assert_called_once_with(expected_query)
         mock_objects.filter.return_value.order_by.assert_called_once_with("title")
@@ -453,7 +453,7 @@ class TestBookSearch(TestCase):
                 | Q(description__icontains="python")
                 | Q(author__icontains="python")
             )
-        ) & Q(read_date__isnull=False)
+        ) & Q(reviews__isnull=False)
         
         mock_objects.filter.assert_called_once_with(expected_query)
         mock_objects.filter.return_value.order_by.assert_called_once_with("title")
