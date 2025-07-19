@@ -29,21 +29,12 @@ description: Implement a feature based on an EARS specification file
 
 **If ANY validation fails:** STOP and request user intervention.
 
-### PHASE 2: SPECIFICATION ANALYSIS (Focus on requirements only)
-**Parse ONLY the EARS specification file - ignore all other context:**
-- Read the provided EARS specification file path
-- Extract numbered requirements (REQ-001, REQ-002, etc.) 
-- Identify critical dependencies between requirements
-- Create TodoWrite list with ONLY requirements from the spec
-
-**Output:** TodoWrite list with requirements EXACTLY as written in EARS spec.
-
-### PHASE 3: BRANCH CREATION
+### PHASE 2: BRANCH CREATION
 - Create feature branch with name format: `feature/[requirement-name]`
 - Switch to new branch
 - Confirm branch creation with `git branch --show-current`
 
-### PHASE 4: IMPLEMENTATION (One requirement at a time)
+### PHASE 3: IMPLEMENTATION (One task at a time)
 **For EACH requirement in TodoWrite list:**
 
 **Step 1:** Mark requirement as `in_progress` in TodoWrite
@@ -55,7 +46,7 @@ description: Implement a feature based on an EARS specification file
 
 **CRITICAL:** Complete each requirement fully before starting the next one.
 
-### PHASE 5: FINAL VALIDATION
+### PHASE 4: FINAL VALIDATION
 **Complete this checklist - ALL items must pass:**
 - [ ] All TodoWrite requirements marked as `completed`
 - [ ] All tests pass (run full test suite)
@@ -63,7 +54,7 @@ description: Implement a feature based on an EARS specification file
 - [ ] All commits reference specific EARS requirements
 - [ ] Feature works as described in EARS spec
 
-### PHASE 6: DELIVERY
+### PHASE 5: DELIVERY
 - Create pull request with title: `"Implement [Feature Name] - [EARS file name]"`
 - Update EARS specification Status field to "Implemented"
 - Provide summary: "Implemented X requirements from [EARS file path]"  
@@ -77,9 +68,8 @@ description: Implement a feature based on an EARS specification file
 - If EARS spec conflicts with observed code, STOP and request clarification
 
 **Context Distraction Prevention:**
-- Focus ONLY on current requirement being implemented
-- Ignore implementation guidelines during Phase 4 execution
-- Reference ONLY the EARS spec content for implementation decisions
+- Focus ONLY on current task being implemented
+- Reference ONLY the EARS spec content and task list for implementation decisions
 - Limit context to current requirement + immediate codebase verification
 
 **Context Confusion Prevention:**
