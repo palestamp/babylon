@@ -8745,7 +8745,7 @@ section {
 
 .btn {
     border-radius: 0;
-    padding: .1rem .0rem;
+    padding: .1rem .75rem;
     font-size: .9rem;
     transition: background .1s linear
 }
