@@ -9,6 +9,7 @@
 - Write down all tasks necessary to implement a feature
 - In each task reference relevant EARS requirements.
 
+Specification file path: $ARGUMENTS
 
 
 **Output:** todo list with the same filename as requirements file (add `-tasks` suffix).

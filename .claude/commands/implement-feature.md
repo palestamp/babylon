@@ -2,9 +2,11 @@
 description: Implement a feature based on an EARS specification file
 ---
 
+Task file and specification file: $ARGUMENTS
+
 ## Context
 
-**PRIMARY OBJECTIVE:** Implement a feature from an EARS specification file (provided as parameter).
+**PRIMARY OBJECTIVE:** Implement a feature from an task file and EARS specification file (both provided as parameter).
 
 **CRITICAL CONSTRAINTS:**
 - NEVER proceed if git status shows uncommitted changes
@@ -74,7 +76,7 @@ description: Implement a feature based on an EARS specification file
 
 **Context Confusion Prevention:**
 - Parse EARS requirements in strict order (REQ-001, REQ-002, etc.)
-- Implement ONE requirement at a time - do not batch or optimize
+- Implement ONE task at a time - do not batch or optimize
 - Ignore any contradictory advice in this prompt during implementation
 - Trust EARS spec over general software practices when they conflict
 
