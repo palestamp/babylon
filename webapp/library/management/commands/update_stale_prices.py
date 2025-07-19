@@ -46,7 +46,48 @@ class Command(BaseCommand):
         self.stdout.write(f"Found {stale_books.count()} books with stale prices")
         self.stdout.write(f"Selecting {len(selected_books)} books for update")
         
-        # REQ-002: Run the stale price update process
+        # REQ-010: Log which books are being updated
+        self.stdout.write(self.style.SUCCESS("Books to be updated:"))
         for book in selected_books:
-            self.stdout.write(f"Processing: {book.title} (ISBN: {book.isbn})")
-            # More implementation will follow in subsequent requirements
+            self.stdout.write(f"  - {book.title} (ISBN: {book.isbn})")
+        
+        # REQ-002, REQ-007, REQ-008, REQ-009: Process books sequentially
+        price_updater = PriceUpdater()
+        total_processed = 0
+        successful_updates = 0
+        failed_updates = 0
+        
+        for book in selected_books:
+            total_processed += 1
+            
+            try:
+                # REQ-007: Use existing PriceUpdater functionality
+                # REQ-014, REQ-015: Respects existing rate limiting and uses same data sources
+                success = price_updater.update_price(book)
+                
+                if success:
+                    successful_updates += 1
+                    # REQ-011: Log success status
+                    self.stdout.write(
+                        self.style.SUCCESS(f"✓ Successfully updated price for: {book.title}")
+                    )
+                else:
+                    failed_updates += 1
+                    # REQ-012: Log failure status
+                    self.stdout.write(
+                        self.style.ERROR(f"✗ Failed to update price for: {book.title} (no price data found)")
+                    )
+            except Exception as e:
+                failed_updates += 1
+                # REQ-008, REQ-012: Log error and continue processing
+                logger.error(f"Error updating price for book {book.id}: {str(e)}")
+                self.stdout.write(
+                    self.style.ERROR(f"✗ Failed to update price for: {book.title} (error: {str(e)})")
+                )
+                # REQ-008: Continue processing remaining books (implicit - loop continues)
+        
+        # REQ-013: Log summary when processing completes
+        self.stdout.write(self.style.SUCCESS(f"\nPrice update summary:"))
+        self.stdout.write(f"  Total books processed: {total_processed}")
+        self.stdout.write(f"  Successful updates: {successful_updates}")
+        self.stdout.write(f"  Failed updates: {failed_updates}")
