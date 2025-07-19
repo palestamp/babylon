@@ -32,47 +32,47 @@ Task file and specification file: $ARGUMENTS
 **If ANY validation fails:** STOP and request user intervention.
 
 ### PHASE 2: BRANCH CREATION
-- Create feature branch with name format: `feature/[requirement-name]`
+- Create feature branch with name format: `feature/[feature-name]`
 - Switch to new branch
 - Confirm branch creation with `git branch --show-current`
 
 ### PHASE 3: IMPLEMENTATION (One task at a time)
-**For EACH requirement in TodoWrite list:**
+**For EACH task in TodoWrite (file with `-task` suffix) list:**
 
-**Step 1:** Mark requirement as `in_progress` in TodoWrite
-**Step 2:** Implement ONLY that requirement - ignore other context
+**Step 1:** Mark task as `in_progress` in TodoWrite
+**Step 2:** Implement ONLY that task - ignore other context
 **Step 3:** Test implementation (run tests, verify functionality)
-**Step 4:** Commit with message: `"Implement [REQ-XXX]: [requirement title]"`
-**Step 5:** Mark requirement as `completed` in TodoWrite
-**Step 6:** Move to next requirement
+**Step 4:** Commit with message: `"Implement [XXX]: [task title]"`
+**Step 5:** Mark task as `completed` in TodoWrite
+**Step 6:** Move to next task
 
-**CRITICAL:** Complete each requirement fully before starting the next one.
+**CRITICAL:** Complete each task fully before starting the next one.
 
 ### PHASE 4: FINAL VALIDATION
 **Complete this checklist - ALL items must pass:**
-- [ ] All TodoWrite requirements marked as `completed`
+- [ ] All TodoWrite task marked as `completed`
 - [ ] All tests pass (run full test suite)
 - [ ] No linting/type errors
-- [ ] All commits reference specific EARS requirements
+- [ ] All commits reference specific EARS task
 - [ ] Feature works as described in EARS spec
 
 ### PHASE 5: DELIVERY
-- Create pull request with title: `"Implement [Feature Name] - [EARS file name]"`
+- Create pull request with title: `"Implement [Feature Name] - [tasks file name]"`
 - Update EARS specification Status field to "Implemented"
-- Provide summary: "Implemented X requirements from [EARS file path]"  
+- Provide summary: "Implemented X task from [tasks file name]"  
 
 ## EXECUTION CONSTRAINTS (Prevent prompt engineering pitfalls)
 
 **Context Poisoning Prevention:**
 - NEVER reference information from previous conversations
-- ALWAYS read EARS spec fresh for each requirement
+- ALWAYS read EARS spec fresh for each task
 - NEVER assume code structure - always verify with Read/Grep tools
 - If EARS spec conflicts with observed code, STOP and request clarification
 
 **Context Distraction Prevention:**
 - Focus ONLY on current task being implemented
 - Reference ONLY the EARS spec content and task list for implementation decisions
-- Limit context to current requirement + immediate codebase verification
+- Limit context to current task + immediate codebase verification
 
 **Context Confusion Prevention:**
 - Parse EARS requirements in strict order (REQ-001, REQ-002, etc.)
@@ -97,12 +97,12 @@ Task file and specification file: $ARGUMENTS
 - Proceed with assumptions
 - Modify requirements to fit implementation
 - Skip validation steps
-- Implement multiple requirements simultaneously
+- Implement multiple task simultaneously
 
 ## Usage:
-`/implement-feature requirements/feature-name.md`
+`/implement-feature requirements/feature-name.md requirements/feature-name-tasks.md`
 
-Where the parameter is the path to the EARS specification file to implement.
+Where the parameter is the path to the EARS specification file and tasks file to implement.
 
 ## Example:
-`/implement-feature requirements/reading-review-functionality.md`
+`/implement-feature requirements/reading-review-functionality.md requirements/reading-review-functionality-tasks.md`
