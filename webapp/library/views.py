@@ -13,10 +13,10 @@ from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 from django.contrib.auth.decorators import login_not_required
 from django.views.decorators.cache import cache_control
 
-from .models import Book, PriceUpdate, ImageData, Review
-from .forms import NewBookForm, BookForm, NewPriceUpdateForm, ReviewForm
+from .models import Book, ImageData, Review
+from .forms import NewBookForm, BookForm, ReviewForm
 from .populate import BookInfoProvider
-from .services import PriceUpdater, get_book_events, BookSearch, DescriptionImprover
+from .services import get_book_events, BookSearch, DescriptionImprover
 from .services.book_events import BookPurchaseEvent, BookReadEvent
 
 logger = logging.getLogger(__name__)
@@ -126,56 +126,7 @@ def book_new(request):
     book = DescriptionImprover().improve_description(book)
     book.save()
 
-    if book_form.can_trigger_price_update():
-        logger.info("triggering price update")
-        success = PriceUpdater().update_price(book, max_attempts=1)
-        logger.debug("price update status: %s", success)
-
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
-
-
-def book_update_price(request, book_id):
-    book = get_object_or_404(Book, pk=book_id)
-
-    success = PriceUpdater().update_price(book)
-    if not success:
-        return render(
-            request,
-            "library/book_detail.html",
-            {
-                "error": "failed to scrape book prices",
-                "book": book,
-            },
-        )
-
-    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
-
-
-class PriceUpdateModifyView(View):
-    def get(self, request, book_id):
-        book = get_object_or_404(Book, pk=book_id)
-        return render(
-            request,
-            "library/price_update_new.html",
-            {"book": book, "form": NewPriceUpdateForm()},
-        )
-
-    def post(self, request, book_id):
-        book = get_object_or_404(Book, pk=book_id)
-
-        price_update_form = NewPriceUpdateForm(request.POST)
-        if not price_update_form.is_valid():
-            return render(request, "library/book_new.html", {"form": price_update_form})
-
-        pu = PriceUpdate(
-            book=book,
-            timestamp=datetime.now(timezone.utc),
-            min_price=price_update_form.cleaned_data["min_total_price"],
-            avg_price=price_update_form.cleaned_data["avg_total_price"],
-        )
-        pu.save()
-
-        return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
 @require_GET
@@ -204,7 +155,7 @@ def library_cost_graph(request):
 
     book_events = []
     for book in purchased_books:
-        book_events.extend(get_book_events(book, skip_price_updates=True))
+        book_events.extend(get_book_events(book))
 
     book_events.sort(key=lambda event: event.ts)
 

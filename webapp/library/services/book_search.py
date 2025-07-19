@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import List, Union, Optional
+from typing import List, Optional
 
 from django.db.models import Q
 
@@ -187,8 +187,8 @@ class BookSearch:
 
     def query(self, qs):
         qs = qs or ""
-
-        return self._parse_logical_query(qs)
+        query = self._parse_logical_query(qs)
+        return query
 
     def _parse_logical_query(self, qs: str):
         # Extract sorting modifiers first
@@ -210,8 +210,12 @@ class BookSearch:
         # Apply sorting
         order_by = self._get_order_by(sort_field, sort_direction)
 
-        out = Book.objects.filter(query).prefetch_related('reviews').order_by(order_by).distinct()
-        logger.debug("search-query: %s", out.query.__str__())
+        out = (
+            Book.objects.filter(query)
+            .prefetch_related("reviews")
+            .order_by(order_by)
+            .distinct()
+        )
         return out
 
     def _extract_sorting_modifiers(self, qs: str):

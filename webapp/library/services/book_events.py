@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone, date, time
 import typing as t
 
-from ..models import Book, PriceUpdate
+from ..models import Book
 
 
 class BookEvent:
@@ -17,14 +17,6 @@ class BookEvent:
     @property
     def p(self):
         return self.min_price
-
-
-@dataclass
-class BookPriceUpdateEvent(BookEvent):
-    book_id: int
-    price_update_id: int
-    timestamp: datetime
-    min_price: int
 
 
 @dataclass
@@ -55,19 +47,8 @@ class BookReadEvent(BookEvent):
         return self.read_date
 
 
-def get_book_events(book: Book, skip_price_updates=False):
-    book_events: t.List[BookPriceUpdateEvent | BookPurchaseEvent | BookReadEvent] = []
-    if not skip_price_updates:
-        pu = PriceUpdate.objects.filter(book__id=book.pk).order_by("-timestamp").first()
-        if pu:
-            book_events.append(
-                BookPriceUpdateEvent(
-                    book_id=book.pk,
-                    price_update_id=pu.pk,
-                    min_price=pu.min_price,  # type: ignore
-                    timestamp=pu.timestamp,
-                )
-            )
+def get_book_events(book: Book):
+    book_events: t.List[BookPurchaseEvent | BookReadEvent] = []
 
     if book.has_purchase_info():
         book_events.append(
@@ -85,9 +66,7 @@ def get_book_events(book: Book, skip_price_updates=False):
             BookReadEvent(
                 book_id=book.pk,
                 review_id=review.pk,
-                read_date=datetime.combine(
-                    review.date_read, time.min, timezone.utc
-                ),
+                read_date=datetime.combine(review.date_read, time.min, timezone.utc),
                 rating=review.rating,
                 review_text=review.review,
             )

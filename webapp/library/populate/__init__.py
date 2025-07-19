@@ -3,7 +3,7 @@ import typing as t
 from .bookfinder_scraper import BookFinderScraper
 from .open_library_client import OpenLibraryClient
 from .goodreads import GoodreadsClient
-from .models import BookInfo, PriceList
+from .models import BookInfo
 
 
 class BookInfoProvider:
@@ -33,6 +33,3 @@ class BookInfoProvider:
                 out = out.merge_fields_if_none(bi)
 
         return out
-
-    def get_book_price_list(self, isbn, max_attempts) -> t.Optional[PriceList]:
-        return self.bookfinder.get_price_list(isbn, max_attempts)

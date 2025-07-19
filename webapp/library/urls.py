@@ -6,16 +6,6 @@ app_name = "library"
 urlpatterns = [
     path("", views.book_list, name="book_list"),
     path(
-        "books/<int:book_id>/update-price",
-        views.book_update_price,
-        name="book_update_price",
-    ),
-    path(
-        "books/<int:book_id>/price-updates/add",
-        views.PriceUpdateModifyView.as_view(),
-        name="price_update_new",
-    ),
-    path(
         "books/<int:book_id>/reviews/add",
         views.review_add,
         name="review_add",

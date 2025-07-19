@@ -1,7 +1,6 @@
 from __future__ import annotations
 import typing as t
 import logging
-from datetime import timedelta, datetime, timezone
 import io
 import re
 
@@ -134,13 +133,6 @@ class Book(models.Model):
 
 def parse_tags(text: str) -> t.List[str]:
     return re.findall(TAG_RE, text)
-
-
-class PriceUpdate(models.Model):
-    book = models.ForeignKey(Book, on_delete=models.CASCADE)
-    timestamp = models.DateTimeField()
-    min_price = models.PositiveIntegerField(default=0)
-    avg_price = models.PositiveIntegerField(default=0)
 
 
 class ImageData(models.Model):
