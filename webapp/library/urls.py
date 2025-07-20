@@ -50,4 +50,14 @@ urlpatterns = [
         views.library_cost_graph,
         name="library_cost_graph",
     ),
+    path(
+        "books/<int:book_id>/recommendations",
+        views.book_recommendations,
+        name="book_recommendations",
+    ),
+    path(
+        "books/<int:book_id>/recommendations/generate",
+        views.generate_recommendations,
+        name="generate_recommendations",
+    ),
 ]

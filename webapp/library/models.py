@@ -53,7 +53,7 @@ class Book(models.Model):
     objects = models.Manager()
     recent = RecentBookManager()
 
-    def save(self, *args, image_link_changed=True, **kwargs):
+    def save(self, *args, image_link_changed=True, generate_embedding=True, **kwargs):
         if image_link_changed:
             self._extract_border_color()
 
@@ -61,6 +61,9 @@ class Book(models.Model):
 
         if image_link_changed:
             self._save_thumbnail()
+        
+        if generate_embedding:
+            self._generate_embedding_async()
 
     def _save_thumbnail(self):
         logger.info(f"Saving thumbnail for {self.image_link_failover}")
@@ -81,6 +84,22 @@ class Book(models.Model):
             self.image_border_color = rgb_to_hex(r, g, b)
         except Exception as e:
             logger.exception("failed to get band color", stack_info=True, stacklevel=2)
+
+    def _generate_embedding_async(self):
+        """Generate embedding for this book asynchronously."""
+        # Import here to avoid circular imports
+        from .services.book_embedder import BookEmbedder
+        
+        # Only generate if book has sufficient content
+        if not (self.title and self.author):
+            logger.debug(f"Skipping embedding generation for book {self.id}: insufficient content")
+            return
+            
+        try:
+            embedder = BookEmbedder()
+            embedder.generate_embedding(self)
+        except Exception as e:
+            logger.error(f"Failed to generate embedding for book {self.id}: {e}")
 
     def __str__(self):
         return f"{self.title} by {self.author}"
@@ -184,3 +203,38 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.book.title} - {self.date_read}"
+
+
+class BookEmbedding(models.Model):
+    book = models.OneToOneField(Book, on_delete=models.CASCADE, related_name="embedding")
+    embedding_vector = models.JSONField()  # Store 1,536-dim array
+    model_version = models.CharField(max_length=50)  # Track embedding model used
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["book"]),
+            models.Index(fields=["model_version"]),
+        ]
+
+    def __str__(self):
+        return f"Embedding for {self.book.title}"
+
+
+class BookRecommendation(models.Model):
+    source_book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="generated_recommendations")
+    recommended_book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="recommendations")
+    similarity_score = models.FloatField()
+    recommendation_type = models.CharField(max_length=50)  # 'semantic', 'author', 'genre'
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        unique_together = ['source_book', 'recommended_book']
+        indexes = [
+            models.Index(fields=['source_book', '-similarity_score']),
+            models.Index(fields=['recommended_book']),
+        ]
+
+    def __str__(self):
+        return f"{self.source_book.title} -> {self.recommended_book.title} ({self.similarity_score:.3f})"
