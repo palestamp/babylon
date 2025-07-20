@@ -17,6 +17,7 @@ from .models import Book, ImageData, Review
 from .forms import NewBookForm, BookForm, ReviewForm
 from .populate import BookInfoProvider
 from .services import get_book_events, BookSearch, DescriptionImprover
+from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
 
 logger = logging.getLogger(__name__)
@@ -46,12 +47,17 @@ def book_get(request, book_id):
     book = get_object_or_404(Book.objects.prefetch_related("reviews"), pk=book_id)
     book_events = get_book_events(book)
 
+    # Get recommendations for this book
+    recommender = SemanticRecommender()
+    recommendations = recommender.get_recommendations(book)
+
     return render(
         request,
         "library/book_detail.html",
         {
             "book": book,
             "book_events": book_events,
+            "recommendations": recommendations,
         },
     )
 
@@ -278,3 +284,54 @@ def review_edit(request, book_id, review_id):
         review.save()
 
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
+
+
+@require_http_methods(["GET"])
+def book_recommendations(request, book_id):
+    """HTMX endpoint to load recommendations for a book."""
+    book = get_object_or_404(Book, pk=book_id)
+    recommender = SemanticRecommender()
+    recommendations = recommender.get_recommendations(book)
+
+    return render(
+        request,
+        "library/partials/book_recommendations.html",
+        {
+            "book": book,
+            "recommendations": recommendations,
+        },
+    )
+
+
+@require_http_methods(["POST"])
+def generate_recommendations(request, book_id):
+    """HTMX endpoint to generate new recommendations for a book."""
+    book = get_object_or_404(Book, pk=book_id)
+    recommender = SemanticRecommender()
+
+    try:
+        recommendations = recommender.generate_recommendations(book, force_refresh=True)
+        logger.info(
+            f"Generated {len(recommendations)} recommendations for {book.title}"
+        )
+
+        return render(
+            request,
+            "library/partials/book_recommendations.html",
+            {
+                "book": book,
+                "recommendations": recommendations,
+                "success_message": f"Generated {len(recommendations)} new recommendations",
+            },
+        )
+    except Exception as e:
+        logger.error(f"Failed to generate recommendations for book {book_id}: {e}")
+        return render(
+            request,
+            "library/partials/book_recommendations.html",
+            {
+                "book": book,
+                "recommendations": [],
+                "error_message": "Failed to generate recommendations. Please try again.",
+            },
+        )

@@ -1,0 +1,157 @@
+from django.core.management.base import BaseCommand
+from django.db import transaction
+from django.db.models import Q
+
+from library.models import Book
+from library.services.book_embedder import BookEmbedder
+
+
+class Command(BaseCommand):
+    help = "Generate embeddings for books using OpenAI API"
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--book-id", type=int, help="Generate embedding for specific book ID"
+        )
+        parser.add_argument(
+            "--force",
+            action="store_true",
+            help="Force regenerate embeddings even if they already exist",
+        )
+        parser.add_argument(
+            "--batch-size",
+            type=int,
+            default=10,
+            help="Number of books to process in each batch (default: 10)",
+        )
+        parser.add_argument(
+            "--api-key",
+            type=str,
+            help="OpenAI API key (overrides OPENAI_API_KEY env var)",
+        )
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Show what would be processed without making changes",
+        )
+
+    def handle(self, *args, **options):
+        book_id = options.get("book_id")
+        force = options["force"]
+        batch_size = options["batch_size"]
+        api_key = options.get("api_key")
+        dry_run = options["dry_run"]
+
+        embedder = BookEmbedder(api_key=api_key)
+
+        if book_id:
+            # Process single book
+            try:
+                book = Book.objects.get(id=book_id)
+                self._process_single_book(book, embedder, force, dry_run)
+            except Book.DoesNotExist:
+                self.stdout.write(
+                    self.style.ERROR(f"Book with ID {book_id} does not exist")
+                )
+                return
+        else:
+            # Process all books
+            self._process_all_books(embedder, force, batch_size, dry_run)
+
+    def _process_single_book(
+        self, book: Book, embedder: BookEmbedder, force: bool, dry_run: bool
+    ):
+        """Process a single book."""
+        needs_update = force or embedder.needs_embedding_update(book)
+
+        if not needs_update:
+            self.stdout.write(
+                f"Book {book.id} ({book.title}) already has current embedding"
+            )
+            return
+
+        if dry_run:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"DRY RUN: Would generate embedding for {book.title}"
+                )
+            )
+            return
+
+        self.stdout.write(f"Generating embedding for: {book.title}")
+
+        with transaction.atomic():
+            result = embedder.generate_embedding(book)
+
+        if result:
+            self.stdout.write(
+                self.style.SUCCESS(f"Successfully generated embedding for {book.title}")
+            )
+        else:
+            self.stdout.write(
+                self.style.ERROR(f"Failed to generate embedding for {book.title}")
+            )
+
+    def _process_all_books(
+        self, embedder: BookEmbedder, force: bool, batch_size: int, dry_run: bool
+    ):
+        """Process all books in batches."""
+        # Get books that need embedding generation
+        if force:
+            books_query = Book.objects.all()
+            self.stdout.write("Processing all books (force mode)")
+        else:
+            # Get books without embeddings or with outdated embeddings
+            books_without_embeddings = Book.objects.filter(embedding__isnull=True)
+            books_with_outdated_embeddings = Book.objects.filter(
+                ~Q(embedding__model_version=embedder.model_version)
+            )
+            books_query = books_without_embeddings.union(books_with_outdated_embeddings)
+            self.stdout.write("Processing books without current embeddings")
+
+        total_books = books_query.count()
+
+        if total_books == 0:
+            self.stdout.write(
+                self.style.SUCCESS("All books already have current embeddings")
+            )
+            return
+
+        self.stdout.write(f"Found {total_books} books to process")
+
+        if dry_run:
+            self.stdout.write(
+                self.style.WARNING(f"DRY RUN: Would process {total_books} books")
+            )
+            for book in books_query[:10]:  # Show first 10 as preview
+                self.stdout.write(f"  - {book.title}")
+            if total_books > 10:
+                self.stdout.write(f"  ... and {total_books - 10} more")
+            return
+
+        # Process books in batches
+        processed = 0
+        success_count = 0
+
+        for i in range(0, total_books, batch_size):
+            batch = list(books_query[i : i + batch_size])
+
+            self.stdout.write(
+                f"Processing batch {i//batch_size + 1} ({len(batch)} books)"
+            )
+
+            with transaction.atomic():
+                batch_success = embedder.generate_embeddings_batch(batch)
+                success_count += batch_success
+                processed += len(batch)
+
+            self.stdout.write(
+                f"Batch complete: {batch_success}/{len(batch)} successful. "
+                f"Total: {processed}/{total_books} processed"
+            )
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Embedding generation complete: {success_count}/{total_books} successful"
+            )
+        )

@@ -53,6 +53,14 @@
       {% if book.description %}
         <div class="cl-text-sm">{{ book.description|render_markdown }}</div>
       {% endif %}
+      
+      <!-- Recommendations Section -->
+      <div class="mt-4">
+        <h4>Recommendations</h4>
+        <div id="recommendations-container">
+          {% include './partials/book_recommendations.html' with recommendations=recommendations %}
+        </div>
+      </div>
     </div>
   </div>
 {% endblock %}
