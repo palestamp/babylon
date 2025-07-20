@@ -55,7 +55,9 @@ def get_book_events(book: Book):
             BookPurchaseEvent(
                 book_id=book.pk,
                 purchase_date=datetime.combine(
-                    book.purchase_date, time.min, timezone.utc  # type: ignore
+                    book.purchase_date,
+                    time.min,
+                    timezone.utc,  # type: ignore
                 ),
                 purchase_price=book.purchase_price,  # type: ignore
             )

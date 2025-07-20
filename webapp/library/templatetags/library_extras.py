@@ -35,15 +35,18 @@ class TagPattern(Pattern):
     def handleMatch(self, m):
         tag = m.group(2)
 
-        url = f"{reverse("library:book_list")}?{urlencode({"search": tag})}"
+        url = f"{reverse('library:book_list')}?{urlencode({'search': tag})}"
         return _build_link(label=tag, href=url)
 
 
 class TagsExtension(Extension):
     def __init__(self, *args, **kwargs):
         from markdown.blockprocessors import HashHeaderProcessor
+
         # adds space between hash symbol and first letters to distinguish from tag that does not have this space
-        HashHeaderProcessor.RE = re.compile(r'(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)') 
+        HashHeaderProcessor.RE = re.compile(
+            r"(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)"
+        )
 
         super().__init__(*args, **kwargs)
 

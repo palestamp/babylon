@@ -5,7 +5,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     replaces = [
         ("library", "0001_initial"),
         ("library", "0002_book_image_link"),

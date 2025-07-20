@@ -129,7 +129,7 @@ class Book(models.Model):
     def image_link_failover(self) -> str:
         if self.image_link:
             return self.image_link
-        return f"https://pictures.abebooks.com/isbn/{ self.isbn }-nl-300.jpg"
+        return f"https://pictures.abebooks.com/isbn/{self.isbn}-nl-300.jpg"
 
     def has_purchase_info(self) -> bool:
         return bool(self.purchase_date and self.purchase_price)

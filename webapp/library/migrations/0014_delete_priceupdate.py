@@ -4,13 +4,12 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('library', '0013_remove_book_read_date'),
+        ("library", "0013_remove_book_read_date"),
     ]
 
     operations = [
         migrations.DeleteModel(
-            name='PriceUpdate',
+            name="PriceUpdate",
         ),
     ]

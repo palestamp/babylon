@@ -5,39 +5,91 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('library', '0014_delete_priceupdate'),
+        ("library", "0014_delete_priceupdate"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='BookEmbedding',
+            name="BookEmbedding",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('embedding_vector', models.JSONField()),
-                ('model_version', models.CharField(max_length=50)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('book', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='embedding', to='library.book')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("embedding_vector", models.JSONField()),
+                ("model_version", models.CharField(max_length=50)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "book",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="embedding",
+                        to="library.book",
+                    ),
+                ),
             ],
             options={
-                'indexes': [models.Index(fields=['book'], name='library_boo_book_id_198fc5_idx'), models.Index(fields=['model_version'], name='library_boo_model_v_2bcf6d_idx')],
+                "indexes": [
+                    models.Index(
+                        fields=["book"], name="library_boo_book_id_198fc5_idx"
+                    ),
+                    models.Index(
+                        fields=["model_version"], name="library_boo_model_v_2bcf6d_idx"
+                    ),
+                ],
             },
         ),
         migrations.CreateModel(
-            name='BookRecommendation',
+            name="BookRecommendation",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('similarity_score', models.FloatField()),
-                ('recommendation_type', models.CharField(max_length=50)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('recommended_book', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='recommendations', to='library.book')),
-                ('source_book', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='generated_recommendations', to='library.book')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("similarity_score", models.FloatField()),
+                ("recommendation_type", models.CharField(max_length=50)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                (
+                    "recommended_book",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="recommendations",
+                        to="library.book",
+                    ),
+                ),
+                (
+                    "source_book",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="generated_recommendations",
+                        to="library.book",
+                    ),
+                ),
             ],
             options={
-                'indexes': [models.Index(fields=['source_book', '-similarity_score'], name='library_boo_source__61e4d5_idx'), models.Index(fields=['recommended_book'], name='library_boo_recomme_5f6074_idx')],
-                'unique_together': {('source_book', 'recommended_book')},
+                "indexes": [
+                    models.Index(
+                        fields=["source_book", "-similarity_score"],
+                        name="library_boo_source__61e4d5_idx",
+                    ),
+                    models.Index(
+                        fields=["recommended_book"],
+                        name="library_boo_recomme_5f6074_idx",
+                    ),
+                ],
+                "unique_together": {("source_book", "recommended_book")},
             },
         ),
     ]

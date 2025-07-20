@@ -41,7 +41,6 @@ def reverse_migrate_read_dates(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("library", "0011_review"),
     ]

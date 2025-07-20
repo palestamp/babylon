@@ -6,26 +6,58 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('library', '0001_squashed_0010_alter_priceupdate_avg_price_and_more'),
+        ("library", "0001_squashed_0010_alter_priceupdate_avg_price_and_more"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='Review',
+            name="Review",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('date_read', models.DateField()),
-                ('rating', models.PositiveSmallIntegerField(blank=True, null=True, validators=[django.core.validators.MinValueValidator(1), django.core.validators.MaxValueValidator(5)])),
-                ('review', models.TextField(blank=True, null=True)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('book', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='reviews', to='library.book')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("date_read", models.DateField()),
+                (
+                    "rating",
+                    models.PositiveSmallIntegerField(
+                        blank=True,
+                        null=True,
+                        validators=[
+                            django.core.validators.MinValueValidator(1),
+                            django.core.validators.MaxValueValidator(5),
+                        ],
+                    ),
+                ),
+                ("review", models.TextField(blank=True, null=True)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "book",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="reviews",
+                        to="library.book",
+                    ),
+                ),
             ],
             options={
-                'ordering': ['-date_read'],
-                'indexes': [models.Index(fields=['book', '-date_read'], name='library_rev_book_id_2c4983_idx'), models.Index(fields=['date_read'], name='library_rev_date_re_2dc1fb_idx')],
+                "ordering": ["-date_read"],
+                "indexes": [
+                    models.Index(
+                        fields=["book", "-date_read"],
+                        name="library_rev_book_id_2c4983_idx",
+                    ),
+                    models.Index(
+                        fields=["date_read"], name="library_rev_date_re_2dc1fb_idx"
+                    ),
+                ],
             },
         ),
     ]

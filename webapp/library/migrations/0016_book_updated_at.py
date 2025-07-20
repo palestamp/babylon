@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('library', '0015_bookembedding_bookrecommendation'),
+        ("library", "0015_bookembedding_bookrecommendation"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='book',
-            name='updated_at',
+            model_name="book",
+            name="updated_at",
             field=models.DateTimeField(auto_now=True),
         ),
     ]

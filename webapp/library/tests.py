@@ -327,9 +327,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_empty_string(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query("")
 
@@ -346,9 +344,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_none_string(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query(None)
 
@@ -365,9 +361,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_simple_term(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query("django unchained")
 
@@ -393,9 +387,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_with_sorting(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query("django #by:read #asc")
 
@@ -418,9 +410,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_complex_expression(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query("django & python | #read")
 
@@ -450,9 +440,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_with_not_operator(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query("~#read")
 
@@ -471,9 +459,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_language_filters(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query("#en | #ru")
 
@@ -492,9 +478,7 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_parentheses_precedence(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = mock_queryset
 
         result = self.book_search.query("(django | python) & #read")
 

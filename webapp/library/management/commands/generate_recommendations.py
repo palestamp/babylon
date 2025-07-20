@@ -155,7 +155,7 @@ class Command(BaseCommand):
             batch = list(books_query[i : i + batch_size])
 
             self.stdout.write(
-                f"Processing batch {i//batch_size + 1} ({len(batch)} books)"
+                f"Processing batch {i // batch_size + 1} ({len(batch)} books)"
             )
 
             with transaction.atomic():

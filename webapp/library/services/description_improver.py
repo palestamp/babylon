@@ -40,14 +40,13 @@ class DescriptionImprover:
             book_author=book_author,
         )
 
-        return f"{" ".join(new_tags)}\n{new_description}"
+        return f"{' '.join(new_tags)}\n{new_description}"
 
     def generate_description(
         self,
         book_title: str = "",
         book_author: str = "",
     ) -> Optional[str]:
-
         prompt = f"""
 You are organizing a personal library. Write a brief, conversational description for a book without using dramatic adjectives or marketing speak.
 
