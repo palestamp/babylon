@@ -61,7 +61,7 @@ class Book(models.Model):
 
         if image_link_changed:
             self._save_thumbnail()
-        
+
         if generate_embedding:
             self._generate_embedding_async()
 
@@ -89,12 +89,14 @@ class Book(models.Model):
         """Generate embedding for this book asynchronously."""
         # Import here to avoid circular imports
         from .services.book_embedder import BookEmbedder
-        
+
         # Only generate if book has sufficient content
         if not (self.title and self.author):
-            logger.debug(f"Skipping embedding generation for book {self.id}: insufficient content")
+            logger.debug(
+                f"Skipping embedding generation for book {self.id}: insufficient content"
+            )
             return
-            
+
         try:
             embedder = BookEmbedder()
             embedder.generate_embedding(self)
@@ -206,8 +208,10 @@ class Review(models.Model):
 
 
 class BookEmbedding(models.Model):
-    book = models.OneToOneField(Book, on_delete=models.CASCADE, related_name="embedding")
-    embedding_vector = models.JSONField()  # Store 1,536-dim array
+    book = models.OneToOneField(
+        Book, on_delete=models.CASCADE, related_name="embedding"
+    )
+    embedding_vector = models.JSONField()  # Store X-dim array
     model_version = models.CharField(max_length=50)  # Track embedding model used
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -223,17 +227,23 @@ class BookEmbedding(models.Model):
 
 
 class BookRecommendation(models.Model):
-    source_book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="generated_recommendations")
-    recommended_book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="recommendations")
+    source_book = models.ForeignKey(
+        Book, on_delete=models.CASCADE, related_name="generated_recommendations"
+    )
+    recommended_book = models.ForeignKey(
+        Book, on_delete=models.CASCADE, related_name="recommendations"
+    )
     similarity_score = models.FloatField()
-    recommendation_type = models.CharField(max_length=50)  # 'semantic', 'author', 'genre'
+    recommendation_type = models.CharField(
+        max_length=50
+    )  # 'semantic', 'author', 'genre'
     created_at = models.DateTimeField(auto_now_add=True)
-    
+
     class Meta:
-        unique_together = ['source_book', 'recommended_book']
+        unique_together = ["source_book", "recommended_book"]
         indexes = [
-            models.Index(fields=['source_book', '-similarity_score']),
-            models.Index(fields=['recommended_book']),
+            models.Index(fields=["source_book", "-similarity_score"]),
+            models.Index(fields=["recommended_book"]),
         ]
 
     def __str__(self):
