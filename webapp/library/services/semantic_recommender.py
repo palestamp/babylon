@@ -137,28 +137,6 @@ class SemanticRecommender:
             .order_by("-similarity_score")
         )
 
-    def get_recommendation_stats(self) -> Dict[str, int]:
-        """Get statistics about recommendations in the system."""
-        stats = {
-            "total_books_with_embeddings": BookEmbedding.objects.count(),
-            "total_books_with_recommendations": BookRecommendation.objects.values(
-                "source_book"
-            )
-            .distinct()
-            .count(),
-            "total_recommendations": BookRecommendation.objects.count(),
-            "avg_recommendations_per_book": 0,
-        }
-
-        if stats["total_books_with_recommendations"] > 0:
-            stats["avg_recommendations_per_book"] = round(
-                stats["total_recommendations"]
-                / stats["total_books_with_recommendations"],
-                2,
-            )
-
-        return stats
-
     def find_similar_books(
         self, book: Book, limit: int = 10
     ) -> List[Tuple[Book, float]]:
