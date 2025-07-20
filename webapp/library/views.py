@@ -46,7 +46,7 @@ def book_list(request):
 def book_get(request, book_id):
     book = get_object_or_404(Book.objects.prefetch_related("reviews"), pk=book_id)
     book_events = get_book_events(book)
-    
+
     # Get recommendations for this book
     recommender = SemanticRecommender()
     recommendations = recommender.get_recommendations(book)
@@ -292,7 +292,7 @@ def book_recommendations(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
     recommender = SemanticRecommender()
     recommendations = recommender.get_recommendations(book)
-    
+
     return render(
         request,
         "library/partials/book_recommendations.html",
@@ -308,11 +308,13 @@ def generate_recommendations(request, book_id):
     """HTMX endpoint to generate new recommendations for a book."""
     book = get_object_or_404(Book, pk=book_id)
     recommender = SemanticRecommender()
-    
+
     try:
         recommendations = recommender.generate_recommendations(book, force_refresh=True)
-        logger.info(f"Generated {len(recommendations)} recommendations for {book.title}")
-        
+        logger.info(
+            f"Generated {len(recommendations)} recommendations for {book.title}"
+        )
+
         return render(
             request,
             "library/partials/book_recommendations.html",
