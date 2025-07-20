@@ -131,6 +131,9 @@ class SemanticRecommender:
 
     def get_recommendations(self, source_book: Book) -> List[BookRecommendation]:
         """Get existing recommendations for a book."""
+        if self.needs_recommendation_update(source_book):
+            self.generate_recommendations(source_book, force_refresh=True)
+
         return list(
             BookRecommendation.objects.filter(source_book=source_book)
             .select_related("recommended_book")
@@ -191,17 +194,17 @@ class SemanticRecommender:
             return True
 
         # Get the most recent book update across ALL books
-        latest_book_update = Book.objects.aggregate(
-            latest=models.Max('updated_at')
-        )['latest']
-        
+        latest_book_update = Book.objects.aggregate(latest=models.Max("updated_at"))[
+            "latest"
+        ]
+
         if latest_book_update is None:
             return False  # No books have been updated yet
 
         # Get the oldest recommendation for this book
         oldest_recommendation = existing_recommendations.aggregate(
-            oldest=models.Min('created_at')
-        )['oldest']
+            oldest=models.Min("created_at")
+        )["oldest"]
 
         # Need update if any book was updated after the oldest recommendation
         return latest_book_update > oldest_recommendation
