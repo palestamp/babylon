@@ -3,7 +3,7 @@ import math
 from typing import List, Tuple, Optional, Dict
 from collections import defaultdict
 
-from django.db import transaction
+from django.db import transaction, models
 from django.core.cache import cache
 
 from ..models import Book, BookEmbedding, BookRecommendation
@@ -190,6 +190,18 @@ class SemanticRecommender:
         if not existing_recommendations.exists():
             return True
 
-        # Check if recommendations are recent (you might want to refresh periodically)
-        # For now, we'll assume recommendations are valid unless manually refreshed
-        return False
+        # Get the most recent book update across ALL books
+        latest_book_update = Book.objects.aggregate(
+            latest=models.Max('updated_at')
+        )['latest']
+        
+        if latest_book_update is None:
+            return False  # No books have been updated yet
+
+        # Get the oldest recommendation for this book
+        oldest_recommendation = existing_recommendations.aggregate(
+            oldest=models.Min('created_at')
+        )['oldest']
+
+        # Need update if any book was updated after the oldest recommendation
+        return latest_book_update > oldest_recommendation

@@ -49,6 +49,7 @@ class Book(models.Model):
 
     purchase_date = models.DateField(null=True)
     purchase_price = models.PositiveIntegerField(null=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     objects = models.Manager()
     recent = RecentBookManager()
