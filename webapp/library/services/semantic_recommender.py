@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 class SemanticRecommender:
-    def __init__(self, min_similarity: float = 0.5, max_recommendations: int = 5):
+    def __init__(self, min_similarity: float = 0.5, max_recommendations: int = 6):
         self.min_similarity = min_similarity
         self.max_recommendations = max_recommendations
 
