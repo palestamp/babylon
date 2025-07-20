@@ -1,10 +1,15 @@
 FROM python:3.12
 
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
 WORKDIR /app
 
-COPY requirements.txt .
+# Copy dependency files
+COPY pyproject.toml .
 
-RUN pip install --no-cache-dir -r requirements.txt
+# Install dependencies with uv
+RUN uv sync --frozen --no-dev
 
 RUN playwright install-deps
 RUN playwright install chromium
@@ -17,4 +22,4 @@ RUN mkdir -p /var/opt/babylon
 VOLUME /var/opt/babylon
 
 
-CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:80"]
+CMD ["sh", "-c", "uv run python manage.py migrate && uv run python manage.py runserver 0.0.0.0:80"]

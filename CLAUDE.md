@@ -14,41 +14,88 @@ Babylon is a Django-based personal library management application that tracks bo
 
 ## Development Commands
 
+The project uses modern Python tooling with `uv` for dependency management, `ruff` for linting/formatting, and `just` for task automation.
+
+### Setup
+```bash
+# Install dependencies
+just install
+
+# View all available commands
+just
+```
+
 ### Database Management
 ```bash
 # Reset database (development only)
-cd webapp && ./reinit.sh
+just db-reset
 
 # Run migrations
-cd webapp && python manage.py makemigrations
-cd webapp && python manage.py migrate
+just migrate
 
 # Create superuser
-cd webapp && DJANGO_SUPERUSER_PASSWORD=admin python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
+just superuser
+
+# Backup database
+just backup-db
 ```
 
 ### Running the Application
 ```bash
 # Development server
-cd webapp && DJANGO_DEVELOPMENT=1 python manage.py runserver
+just dev
 
 # Production-like server
-cd webapp && python manage.py runserver 0.0.0.0:8921
+just serve
 ```
 
-### Type Checking and Linting
+### Code Quality
 ```bash
-# MyPy type checking
-cd webapp && mypy . --config-file=mypy.ini
+# Run linting
+just lint
 
-# The project notes integrating Ruff linter is a todo item
+# Format code
+just format
+
+# Check formatting without changes
+just format-check
+
+# Type checking
+just typecheck
+
+# Run all quality checks
+just check
+
+# Format and lint (fix issues)
+just fix
 ```
 
 ### Docker
 ```bash
 # Build and run with Docker
-docker build -t babylon .
-docker run -p 8921:80 -v /var/opt/babylon:/var/opt/babylon babylon
+just docker-dev
+
+# Or individually:
+just docker-build
+just docker-run
+```
+
+### Development Tools
+```bash
+# Django shell
+just shell
+
+# Interactive Python shell (bpython)
+just bpython
+
+# Run tests
+just test
+
+# Clean up generated files
+just clean
+
+# Show project status
+just status
 ```
 
 ## Architecture and Code Structure
@@ -96,17 +143,20 @@ The application automatically:
 ## Environment and Dependencies
 
 - **Python**: 3.12
+- **Dependency Management**: `uv` (modern Python package installer)
 - **Django**: 5.1+
-- **Key Dependencies**: requests, beautifulsoup4, Pillow, django-htmx
-- **Development Tools**: mypy, django-stubs, bpython
+- **Key Dependencies**: requests, beautifulsoup4, Pillow, django-htmx, openai, playwright
+- **Development Tools**: mypy, django-stubs, bpython, ruff
 
 ## Development Notes
 
 - The application uses type hints and mypy for static type checking
+- Code quality is enforced with ruff for linting and formatting
 - Web scraping includes proxy rotation and retry logic for reliability
 - Image processing happens on model save, which could be optimized
 - The project includes backup scripts for the SQLite database
 - Authentication is required for all views except login
+- Task automation is handled by `just` commands
 
 ## Configuration
 
