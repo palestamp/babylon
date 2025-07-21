@@ -1,8 +1,10 @@
 import logging
 import re
-from typing import List, Optional
+from typing import List, Optional, Tuple, Dict
+from enum import Enum
+from functools import lru_cache
 
-from django.db.models import Q, Avg
+from django.db.models import Q, Avg, Max
 
 from ..models import Book
 
@@ -10,116 +12,132 @@ from ..models import Book
 logger = logging.getLogger(__name__)
 
 
+class TokenType(Enum):
+    TERM = 1
+    AND = 2
+    OR = 3
+    NOT = 4
+    LPAREN = 5
+    RPAREN = 6
+
+
 class QueryToken:
-    def __init__(self, type_: str, value: str):
+    """Optimized token class using __slots__ to reduce memory overhead"""
+
+    __slots__ = ("type", "value")
+
+    def __init__(self, type_: TokenType, value: str):
         self.type = type_
         self.value = value
 
     def __repr__(self):
-        return f"Token({self.type}, {self.value!r})"
+        return f"Token({self.type.name}, {self.value!r})"
 
 
 class ExpressionNode:
+    """Base class for expression nodes"""
+
     pass
 
 
 class TermNode(ExpressionNode):
-    def __init__(self, token: QueryToken):
-        self.token = token
+    __slots__ = ("value",)
+
+    def __init__(self, value: str):
+        self.value = value
 
 
 class BinaryOpNode(ExpressionNode):
-    def __init__(self, left: ExpressionNode, operator: str, right: ExpressionNode):
+    __slots__ = ("left", "operator", "right")
+
+    def __init__(
+        self, left: ExpressionNode, operator: TokenType, right: ExpressionNode
+    ):
         self.left = left
         self.operator = operator
         self.right = right
 
 
 class UnaryOpNode(ExpressionNode):
-    def __init__(self, operator: str, operand: ExpressionNode):
+    __slots__ = ("operator", "operand")
+
+    def __init__(self, operator: TokenType, operand: ExpressionNode):
         self.operator = operator
         self.operand = operand
 
 
 class QueryParser:
+    TOKEN_PATTERN = re.compile(
+        r"(\(|\)|&|\||~)|"  # Operators and parentheses
+        r'(#author:["\'][^"\']*["\'])|'  # #author with quotes
+        r'(["\'][^"\']*["\'])|'  # Quoted strings
+        r'([^\s\(\)&\|~"\']+)'  # Regular terms
+    )
+
+    # Static mappings for faster lookups
+    OPERATOR_MAP = {
+        "(": (TokenType.LPAREN, "("),
+        ")": (TokenType.RPAREN, ")"),
+        "&": (TokenType.AND, "&"),
+        "|": (TokenType.OR, "|"),
+        "~": (TokenType.NOT, "~"),
+    }
+
     def __init__(self):
         self.tokens: List[QueryToken] = []
         self.pos = 0
 
     def tokenize(self, query: str) -> List[QueryToken]:
-        # Pattern to match: operators/parentheses, author with quoted string, quoted strings, or regular terms
-        pattern = r'(\(|\)|&|\||~)|(#author:"[^"]*")|(#author:\'[^\']*\')|("[^"]*")|(\'[^\']*\')|([^\s\(\)&\|~"\']+)'
-        tokens = []
+        """Optimized tokenization with single-pass implicit AND insertion"""
+        if not query:
+            return []
 
-        for match in re.finditer(pattern, query):
+        tokens = []
+        prev_token = None
+
+        for match in self.TOKEN_PATTERN.finditer(query):
+            token = None
+
             if match.group(1):  # Operator or parenthesis
                 char = match.group(1)
-                if char in "()":
-                    tokens.append(QueryToken("PAREN", char))
-                elif char == "&":
-                    tokens.append(QueryToken("AND", char))
-                elif char == "|":
-                    tokens.append(QueryToken("OR", char))
-                elif char == "~":
-                    tokens.append(QueryToken("NOT", char))
-            elif match.group(2):  # #author with double quotes
-                tokens.append(QueryToken("TERM", match.group(2)))
-            elif match.group(3):  # #author with single quotes
-                tokens.append(QueryToken("TERM", match.group(3)))
-            elif match.group(4):  # Double-quoted string
-                tokens.append(QueryToken("TERM", match.group(4)))
-            elif match.group(5):  # Single-quoted string
-                tokens.append(QueryToken("TERM", match.group(5)))
-            elif match.group(6):  # Regular term
-                tokens.append(QueryToken("TERM", match.group(6)))
+                token_type, value = self.OPERATOR_MAP[char]
+                token = QueryToken(token_type, value)
+            else:
+                # Any other matched group is a term
+                value = match.group(0)
+                token = QueryToken(TokenType.TERM, value)
 
-        # Insert implicit AND tokens between consecutive terms
-        return self._insert_implicit_and(tokens)
+            # Insert implicit AND in a single pass
+            if prev_token and self._should_insert_and(prev_token, token):
+                tokens.append(QueryToken(TokenType.AND, "&"))
 
-    def _insert_implicit_and(self, tokens: List[QueryToken]) -> List[QueryToken]:
-        """Insert implicit AND tokens between consecutive terms that aren't separated by operators."""
-        if len(tokens) <= 1:
-            return tokens
+            tokens.append(token)
+            prev_token = token
 
-        result = []
-        for i, token in enumerate(tokens):
-            result.append(token)
+        return tokens
 
-            # Check if we should insert an implicit AND
-            if i < len(tokens) - 1:
-                current = token
-                next_token = tokens[i + 1]
-
-                # Insert AND between: TERM->TERM, TERM->PAREN(, PAREN)->TERM
-                should_insert = (
-                    (current.type == "TERM" and next_token.type == "TERM")
-                    or (
-                        current.type == "TERM"
-                        and next_token.type == "PAREN"
-                        and next_token.value == "("
-                    )
-                    or (
-                        current.type == "PAREN"
-                        and current.value == ")"
-                        and next_token.type == "TERM"
-                    )
-                )
-
-                if should_insert:
-                    result.append(QueryToken("AND", "&"))
-
-        return result
+    def _should_insert_and(self, prev: QueryToken, curr: QueryToken) -> bool:
+        """Check if implicit AND should be inserted between tokens"""
+        return (
+            (prev.type == TokenType.TERM and curr.type == TokenType.TERM)
+            or (prev.type == TokenType.TERM and curr.type == TokenType.LPAREN)
+            or (prev.type == TokenType.RPAREN and curr.type == TokenType.TERM)
+        )
 
     def peek(self) -> Optional[QueryToken]:
+        """Peek at current token without consuming"""
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
 
     def consume(self) -> Optional[QueryToken]:
-        token = self.peek()
-        if token:
+        """Consume and return current token"""
+        if self.pos < len(self.tokens):
+            token = self.tokens[self.pos]
             self.pos += 1
-        return token
+            return token
+        return None
 
     def parse_expression(self, query: str) -> Optional[ExpressionNode]:
+        """Parse query string into expression tree"""
         self.tokens = self.tokenize(query)
         self.pos = 0
 
@@ -129,215 +147,206 @@ class QueryParser:
         return self.parse_or()
 
     def parse_or(self) -> Optional[ExpressionNode]:
+        """Parse OR expressions"""
         left = self.parse_and()
         if not left:
             return None
 
-        while True:
-            token = self.peek()
-            if not token or token.type != "OR":
-                break
+        while self.peek() and self.peek().type == TokenType.OR:
             self.consume()  # consume '|'
             right = self.parse_and()
             if right:
-                left = BinaryOpNode(left, "OR", right)
+                left = BinaryOpNode(left, TokenType.OR, right)
 
         return left
 
     def parse_and(self) -> Optional[ExpressionNode]:
+        """Parse AND expressions"""
         left = self.parse_not()
         if not left:
             return None
 
-        while True:
-            token = self.peek()
-            if not token or token.type != "AND":
-                break
+        while self.peek() and self.peek().type == TokenType.AND:
             self.consume()  # consume '&'
             right = self.parse_not()
             if right:
-                left = BinaryOpNode(left, "AND", right)
+                left = BinaryOpNode(left, TokenType.AND, right)
 
         return left
 
     def parse_not(self) -> Optional[ExpressionNode]:
-        token = self.peek()
-        if token and token.type == "NOT":
+        """Parse NOT expressions"""
+        if self.peek() and self.peek().type == TokenType.NOT:
             self.consume()  # consume '~'
             operand = self.parse_not()  # Allow chaining: ~~term
             if operand:
-                return UnaryOpNode("NOT", operand)
+                return UnaryOpNode(TokenType.NOT, operand)
 
         return self.parse_primary()
 
     def parse_primary(self) -> Optional[ExpressionNode]:
+        """Parse primary expressions (terms and parenthesized expressions)"""
         token = self.peek()
         if not token:
             return None
 
-        if token.type == "PAREN" and token.value == "(":
+        if token.type == TokenType.LPAREN:
             self.consume()  # consume '('
             expr = self.parse_or()
-            next_token = self.peek()
-            if next_token and next_token.type == "PAREN" and next_token.value == ")":
+            if self.peek() and self.peek().type == TokenType.RPAREN:
                 self.consume()  # consume ')'
             return expr
-        elif token.type == "TERM":
+        elif token.type == TokenType.TERM:
             self.consume()
-            return TermNode(token)
+            return TermNode(token.value)
 
         return None
 
 
 class BookSearch:
+    # Pre-compiled patterns and static mappings
+    SORT_MODIFIERS_PATTERN = re.compile(r"(#by:\w+|#asc|#desc)")
+    AUTHOR_PATTERN = re.compile(r"#author:(.+)")
+
+    SORT_FIELD_MAP = {
+        "#by:read": "latest_read",
+        "#by:bought": "purchase_date",
+        "#by:cost": "purchase_price",
+        "#by:year": "first_publish_year",
+        "#by:title": "title",
+        "#by:pages": "number_of_pages",
+        "#by:rating": "avg_rating",
+    }
+
+    # Cache for frequently used Q objects
+    STATIC_FILTERS = {
+        "#read": Q(reviews__isnull=False),
+        "#own": Q(purchase_date__isnull=False),
+        "#en": Q(language_code="en"),
+        "#ru": Q(language_code="ru"),
+        "#5s": Q(avg_rating=5),
+        "#4s": Q(avg_rating__gte=4, avg_rating__lt=5),
+        "#3s": Q(avg_rating__gte=3, avg_rating__lt=4),
+        "#2s": Q(avg_rating__gte=2, avg_rating__lt=3),
+        "#1s": Q(avg_rating__gte=1, avg_rating__lt=2),
+    }
+
     def __init__(self):
         self.parser = QueryParser()
 
     def query(self, qs):
+        """Main query method"""
         qs = qs or ""
-        query = self._parse_logical_query(qs)
-        return query
+        return self._parse_logical_query(qs)
 
     def _parse_logical_query(self, qs: str):
+        """Parse and execute logical query"""
         # Extract sorting modifiers first
         sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self._extract_sorting_modifiers(qs)
+            self._extract_sorting_modifiers_optimized(qs)
         )
 
         # Parse the logical expression
         expr = self.parser.parse_expression(cleaned_qs)
-        if not expr:
-            query = Q()
-        else:
-            query = self._evaluate_expression(expr)
+        query = self._evaluate_expression(expr) if expr else Q()
 
-        # Apply additional filter from sorting modifiers (e.g., #by:read requires read books)
+        # Apply additional filter from sorting modifiers
         if additional_filter:
             query &= additional_filter
 
-        # Apply sorting
-        order_by = self._get_order_by(sort_field, sort_direction)
+        # Build queryset with annotation
+        queryset = Book.objects.annotate(
+            avg_rating=Avg("reviews__rating"),
+            latest_read=Max("reviews__date_read"),
+        ).filter(query)
 
-        # Build base queryset
-        queryset = Book.objects.annotate(avg_rating=Avg("reviews__rating")).filter(
-            query
+        # Apply sorting
+        order_by = (
+            f"-{sort_field}"
+            if sort_direction == "desc" and sort_field
+            else sort_field or "title"
         )
 
-        out = queryset.order_by(order_by).distinct()
-        return out
+        return queryset.order_by(order_by).distinct()
 
-    def _extract_sorting_modifiers(self, qs: str):
-        # Extract sorting modifiers from query string
+    def _extract_sorting_modifiers_optimized(
+        self, qs: str
+    ) -> Tuple[Optional[str], str, str, Optional[Q]]:
+        """Optimized extraction of sorting modifiers using regex"""
         sort_field = None
         sort_direction = "desc"
         additional_filter = None
 
-        # Remove sorting modifiers and return cleaned query
-        parts = qs.split()
-        cleaned_parts = []
+        # Find all modifiers in one pass
+        modifiers = []
+        cleaned_qs = self.SORT_MODIFIERS_PATTERN.sub(
+            lambda m: (modifiers.append(m.group(0)), "")[1], qs
+        ).strip()
 
-        for part in parts:
-            if part.startswith("#by:"):
-                field_map = {
-                    "#by:read": "reviews__date_read",
-                    "#by:bought": "purchase_date",
-                    "#by:cost": "purchase_price",
-                    "#by:year": "first_publish_year",
-                    "#by:title": "title",
-                    "#by:pages": "number_of_pages",
-                    "#by:rating": "avg_rating",
-                }
-                sort_field = field_map.get(part)
-
-                # Apply additional filter for #by:read
-                if part == "#by:read":
+        # Process found modifiers
+        for modifier in modifiers:
+            if modifier.startswith("#by:"):
+                sort_field = self.SORT_FIELD_MAP.get(modifier)
+                if modifier == "#by:read":
                     additional_filter = Q(reviews__isnull=False)
-                elif part == "#by:rating":
+                elif modifier == "#by:rating":
                     additional_filter = Q(avg_rating__isnull=False)
+            elif modifier in ("#asc", "#desc"):
+                sort_direction = modifier[1:]
 
-            elif part in ["#asc", "#desc"]:
-                sort_direction = part[1:]  # Remove #
-            else:
-                cleaned_parts.append(part)
+        return sort_field, sort_direction, cleaned_qs, additional_filter
 
-        return sort_field, sort_direction, " ".join(cleaned_parts), additional_filter
-
-    def _get_order_by(self, sort_field: Optional[str], sort_direction: str) -> str:
-        if not sort_field:
-            return "title"
-
-        if sort_direction == "asc":
-            return sort_field
-        else:
-            return f"-{sort_field}"
-
-    def _evaluate_expression(self, node: ExpressionNode) -> Q:
-        if isinstance(node, TermNode):
-            return self._term_to_query(node.token.value)
-        elif isinstance(node, BinaryOpNode):
-            left_q = self._evaluate_expression(node.left)
-            right_q = self._evaluate_expression(node.right)
-
-            if node.operator == "AND":
-                return left_q & right_q
-            elif node.operator == "OR":
-                return left_q | right_q
-        elif isinstance(node, UnaryOpNode):
-            operand_q = self._evaluate_expression(node.operand)
-
-            if node.operator == "NOT":
-                return ~operand_q
-
-        return Q()
-
+    @lru_cache(maxsize=256)
     def _extract_author_name(self, term: str) -> str:
-        # Extract author name from #author:{author_name} syntax
-        # Handle both quoted and unquoted author names
-        author_match = re.match(r"""#author:(.+)""", term)
-        if not author_match:
+        """Extract and cache author name from #author:{author_name} syntax"""
+        match = self.AUTHOR_PATTERN.match(term)
+        if not match:
             return ""
 
-        author_part = author_match.group(1)
+        author_part = match.group(1)
 
-        print(author_part)
-        # Remove surrounding quotes if present
-        if (author_part.startswith('"') and author_part.endswith('"')) or (
-            author_part.startswith("'") and author_part.endswith("'")
+        # Remove quotes if present
+        if (
+            len(author_part) >= 2
+            and author_part[0] == author_part[-1]
+            and author_part[0] in ('"', "'")
         ):
             author_part = author_part[1:-1]
 
         return author_part.strip()
 
+    def _evaluate_expression(self, node: ExpressionNode) -> Q:
+        """Evaluate expression tree into Django Q object"""
+        if isinstance(node, TermNode):
+            return self._term_to_query(node.value)
+        elif isinstance(node, BinaryOpNode):
+            left_q = self._evaluate_expression(node.left)
+            right_q = self._evaluate_expression(node.right)
+
+            if node.operator == TokenType.AND:
+                return left_q & right_q
+            elif node.operator == TokenType.OR:
+                return left_q | right_q
+        elif isinstance(node, UnaryOpNode):
+            if node.operator == TokenType.NOT:
+                return ~self._evaluate_expression(node.operand)
+
+        return Q()
+
     def _term_to_query(self, term: str) -> Q:
-        # Convert a single term to a Django Q object
-        if term == "#read":
-            return Q(reviews__isnull=False)
-        elif term == "#own":
-            return Q(purchase_date__isnull=False)
-        elif term == "#en":
-            return Q(language_code="en")
-        elif term == "#ru":
-            return Q(language_code="ru")
-        elif term == "#5s":
-            return Q(avg_rating__gte=5, avg_rating__lte=5)
-        elif term == "#4s":
-            return Q(avg_rating__gte=4, avg_rating__lt=5)
-        elif term == "#3s":
-            return Q(avg_rating__gte=3, avg_rating__lt=4)
-        elif term == "#2s":
-            return Q(avg_rating__gte=2, avg_rating__lt=3)
-        elif term == "#1s":
-            return Q(avg_rating__gte=1, avg_rating__lt=2)
-        elif term.startswith("#author:"):
-            # Author-specific search: #author:{author_name}
+        """Convert a single term to a Django Q object"""
+        # Check static filters first
+        if term in self.STATIC_FILTERS:
+            return self.STATIC_FILTERS[term]
+
+        # Handle author searches
+        if term.startswith("#author:"):
             author_name = self._extract_author_name(term)
-            if author_name:
-                return Q(author__icontains=author_name)
-            return Q()  # Return empty query if no valid author name
-        else:
-            # Regular text search (includes books containing this text)
-            return (
-                Q(title__icontains=term)
-                | Q(description__icontains=term)
-                | Q(author__icontains=term)
-            )
+            return Q(author__icontains=author_name) if author_name else Q()
+
+        # Regular text search
+        return (
+            Q(title__icontains=term)
+            | Q(description__icontains=term)
+            | Q(author__icontains=term)
+        )
