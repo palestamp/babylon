@@ -1,17 +1,16 @@
 import logging
 import os
-from typing import Optional, List
 from collections import OrderedDict
 
 from openai import OpenAI
 
-from ..models import parse_tags, Book
+from ..models import Book, parse_tags
 
 logger = logging.getLogger(__name__)
 
 
 class DescriptionImprover:
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.client = OpenAI(api_key=api_key)
 
@@ -30,7 +29,7 @@ class DescriptionImprover:
         original_description: str,
         book_title: str = "",
         book_author: str = "",
-    ) -> Optional[str]:
+    ) -> str | None:
         new_description = self.generate_description(
             book_title=book_title, book_author=book_author
         )
@@ -46,7 +45,7 @@ class DescriptionImprover:
         self,
         book_title: str = "",
         book_author: str = "",
-    ) -> Optional[str]:
+    ) -> str | None:
         prompt = f"""
 You are organizing a personal library. Write a brief, conversational description for a book without using dramatic adjectives or marketing speak.
 
@@ -110,7 +109,7 @@ Author: {book_author}
         original_description: str,
         book_title: str = "",
         book_author: str = "",
-    ) -> List[str]:
+    ) -> list[str]:
         existing_tags = parse_tags(original_description)
         tags_to_preserve = {
             "#1s",

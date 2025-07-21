@@ -1,21 +1,21 @@
-from dataclasses import dataclass
 import dataclasses
 import typing as t
+from dataclasses import dataclass
 
 
 @dataclass
 class BookInfo:
-    isbn: t.Optional[str] = None
-    title: t.Optional[str] = None
-    description: t.Optional[str] = None
-    author: t.Optional[str] = None
-    publisher: t.Optional[str] = None
-    publish_year: t.Optional[int] = None
-    first_publish_year: t.Optional[int] = None
-    language_code: t.Optional[str] = None
-    number_of_pages: t.Optional[int] = None
-    goodreads_id: t.Optional[str] = None
-    image_link: t.Optional[str] = None
+    isbn: str | None = None
+    title: str | None = None
+    description: str | None = None
+    author: str | None = None
+    publisher: str | None = None
+    publish_year: int | None = None
+    first_publish_year: int | None = None
+    language_code: str | None = None
+    number_of_pages: int | None = None
+    goodreads_id: str | None = None
+    image_link: str | None = None
 
     def merge_fields_if_none(self, other: t.Self) -> t.Self:
         s = self.as_dict()

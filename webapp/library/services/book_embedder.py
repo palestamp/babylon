@@ -1,6 +1,5 @@
 import logging
 import os
-from typing import Optional, List
 
 from openai import OpenAI
 
@@ -10,12 +9,12 @@ logger = logging.getLogger(__name__)
 
 
 class BookEmbedder:
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.client = OpenAI(api_key=self.api_key)
         self.model_version = "text-embedding-3-large"
 
-    def generate_embedding(self, book: Book) -> Optional[BookEmbedding]:
+    def generate_embedding(self, book: Book) -> BookEmbedding | None:
         """Generate embedding for a single book."""
         if not self.api_key:
             logger.error("OpenAI API key not found")
@@ -54,7 +53,7 @@ class BookEmbedder:
             logger.error(f"Failed to generate embedding for book {book.id}: {e}")
             return None
 
-    def generate_embeddings_batch(self, books: List[Book]) -> int:
+    def generate_embeddings_batch(self, books: list[Book]) -> int:
         """Generate embeddings for multiple books. Returns count of successful embeddings."""
         success_count = 0
 
@@ -105,6 +104,7 @@ class BookEmbedder:
     def _remove_tags_from_description(self, description: str) -> str:
         """Remove hashtags from description to clean up the text."""
         import re
+
         from ..models import TAG_RE
 
         # Remove tags but keep the rest of the text
@@ -113,7 +113,7 @@ class BookEmbedder:
         cleaned = " ".join(cleaned.split())
         return cleaned.strip()
 
-    def _tags_to_natural_text(self, tags: List[str]) -> str:
+    def _tags_to_natural_text(self, tags: list[str]) -> str:
         """Convert hashtags to more natural text for embedding."""
         # Remove # prefix and convert dashes to spaces
         natural_tags = []

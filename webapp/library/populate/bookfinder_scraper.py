@@ -1,16 +1,13 @@
 # mypy: disable-error-code="union-attr,call-arg"
 
-import typing as t
-from urllib.parse import urlparse
 import logging
+import time
+from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup, NavigableString
 from playwright.sync_api import sync_playwright
-import time
-
 
 from .models import BookInfo, to_language_code
-
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +15,7 @@ logger = logging.getLogger(__name__)
 class BookFinderScraper:
     URL_PATTERN = "https://www.bookfinder.com/isbn/{isbn}/?st=sr&ac=qr&mode=basic&author=&title=&isbn={isbn}&lang=any&destination=nl&currency=EUR&binding=*&keywords=&publisher=&min_year=&max_year=&minprice=&maxprice="
 
-    def get_book_info(self, isbn) -> t.Optional[BookInfo]:
+    def get_book_info(self, isbn) -> BookInfo | None:
         if not isbn:
             return None
 
@@ -27,7 +24,7 @@ class BookFinderScraper:
             return None
         return self._parse_book_info(isbn, html)
 
-    def _do_headless_browser_request(self, url, isbn) -> t.Optional[str]:
+    def _do_headless_browser_request(self, url, isbn) -> str | None:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
             context = browser.new_context()

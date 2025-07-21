@@ -1,10 +1,8 @@
 import logging
 import math
-from typing import List, Tuple, Optional, Dict
-from collections import defaultdict
 
-from django.db import transaction, models
 from django.core.cache import cache
+from django.db import models, transaction
 
 from ..models import Book, BookEmbedding, BookRecommendation
 
@@ -18,7 +16,7 @@ class SemanticRecommender:
 
     def generate_recommendations(
         self, source_book: Book, force_refresh: bool = False
-    ) -> List[BookRecommendation]:
+    ) -> list[BookRecommendation]:
         """Generate recommendations for a single book."""
         cache_key = f"recommendations_{source_book.id}"
 
@@ -85,7 +83,7 @@ class SemanticRecommender:
         )
         return recommendations
 
-    def generate_recommendations_batch(self, books: List[Book]) -> int:
+    def generate_recommendations_batch(self, books: list[Book]) -> int:
         """Generate recommendations for multiple books. Returns count of successful generations."""
         success_count = 0
 
@@ -106,14 +104,14 @@ class SemanticRecommender:
         return success_count
 
     def calculate_cosine_similarity(
-        self, vector1: List[float], vector2: List[float]
+        self, vector1: list[float], vector2: list[float]
     ) -> float:
         """Calculate cosine similarity between two embedding vectors."""
         if len(vector1) != len(vector2):
             raise ValueError("Vectors must have the same length")
 
         # Calculate dot product
-        dot_product = sum(a * b for a, b in zip(vector1, vector2))
+        dot_product = sum(a * b for a, b in zip(vector1, vector2, strict=False))
 
         # Calculate magnitudes
         magnitude1 = math.sqrt(sum(a * a for a in vector1))
@@ -129,7 +127,7 @@ class SemanticRecommender:
         # Clamp to [-1, 1] to handle floating point precision issues
         return max(-1.0, min(1.0, cosine_similarity))
 
-    def get_recommendations(self, source_book: Book) -> List[BookRecommendation]:
+    def get_recommendations(self, source_book: Book) -> list[BookRecommendation]:
         """Get existing recommendations for a book."""
         if self.needs_recommendation_update(source_book):
             self.generate_recommendations(source_book, force_refresh=True)
@@ -142,7 +140,7 @@ class SemanticRecommender:
 
     def find_similar_books(
         self, book: Book, limit: int = 10
-    ) -> List[Tuple[Book, float]]:
+    ) -> list[tuple[Book, float]]:
         """Find similar books without storing recommendations. Useful for one-off queries."""
         try:
             source_embedding = book.embedding
@@ -166,7 +164,7 @@ class SemanticRecommender:
         similarities.sort(key=lambda x: x[1], reverse=True)
         return similarities[:limit]
 
-    def clear_cache(self, book_id: Optional[int] = None):
+    def clear_cache(self, book_id: int | None = None):
         """Clear recommendation cache."""
         if book_id:
             cache_key = f"recommendations_{book_id}"
@@ -184,7 +182,7 @@ class SemanticRecommender:
         """Check if book needs recommendation generation or update."""
         # Check if book has an embedding
         try:
-            embedding = book.embedding
+            _ = book.embedding
         except BookEmbedding.DoesNotExist:
             return False  # Can't generate recommendations without embedding
 

@@ -1,11 +1,9 @@
 import logging
 import re
-from typing import List, Optional
 
 from django.db.models import Q
 
 from ..models import Book
-
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +41,10 @@ class UnaryOpNode(ExpressionNode):
 
 class QueryParser:
     def __init__(self):
-        self.tokens: List[QueryToken] = []
+        self.tokens: list[QueryToken] = []
         self.pos = 0
 
-    def tokenize(self, query: str) -> List[QueryToken]:
+    def tokenize(self, query: str) -> list[QueryToken]:
         # Pattern to match: terms, operators, parentheses
         pattern = r"(\(|\)|&|\||~)|([^\s\(\)&\|~]+)"
         tokens = []
@@ -68,7 +66,7 @@ class QueryParser:
         # Insert implicit AND tokens between consecutive terms
         return self._insert_implicit_and(tokens)
 
-    def _insert_implicit_and(self, tokens: List[QueryToken]) -> List[QueryToken]:
+    def _insert_implicit_and(self, tokens: list[QueryToken]) -> list[QueryToken]:
         """Insert implicit AND tokens between consecutive terms that aren't separated by operators."""
         if len(tokens) <= 1:
             return tokens
@@ -102,16 +100,16 @@ class QueryParser:
 
         return result
 
-    def peek(self) -> Optional[QueryToken]:
+    def peek(self) -> QueryToken | None:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
 
-    def consume(self) -> Optional[QueryToken]:
+    def consume(self) -> QueryToken | None:
         token = self.peek()
         if token:
             self.pos += 1
         return token
 
-    def parse_expression(self, query: str) -> Optional[ExpressionNode]:
+    def parse_expression(self, query: str) -> ExpressionNode | None:
         self.tokens = self.tokenize(query)
         self.pos = 0
 
@@ -120,7 +118,7 @@ class QueryParser:
 
         return self.parse_or()
 
-    def parse_or(self) -> Optional[ExpressionNode]:
+    def parse_or(self) -> ExpressionNode | None:
         left = self.parse_and()
         if not left:
             return None
@@ -136,7 +134,7 @@ class QueryParser:
 
         return left
 
-    def parse_and(self) -> Optional[ExpressionNode]:
+    def parse_and(self) -> ExpressionNode | None:
         left = self.parse_not()
         if not left:
             return None
@@ -152,7 +150,7 @@ class QueryParser:
 
         return left
 
-    def parse_not(self) -> Optional[ExpressionNode]:
+    def parse_not(self) -> ExpressionNode | None:
         token = self.peek()
         if token and token.type == "NOT":
             self.consume()  # consume '~'
@@ -162,7 +160,7 @@ class QueryParser:
 
         return self.parse_primary()
 
-    def parse_primary(self) -> Optional[ExpressionNode]:
+    def parse_primary(self) -> ExpressionNode | None:
         token = self.peek()
         if not token:
             return None
@@ -251,7 +249,7 @@ class BookSearch:
 
         return sort_field, sort_direction, " ".join(cleaned_parts), additional_filter
 
-    def _get_order_by(self, sort_field: Optional[str], sort_direction: str) -> str:
+    def _get_order_by(self, sort_field: str | None, sort_direction: str) -> str:
         if not sort_field:
             return "title"
 

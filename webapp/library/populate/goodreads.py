@@ -1,6 +1,5 @@
-import typing as t
-import json
 import datetime
+import json
 
 import requests
 from bs4 import BeautifulSoup
@@ -14,7 +13,7 @@ class GoodreadsClient:
     def __init__(self):
         self.session = requests.Session()
 
-    def get_book_info(self, goodreads_id) -> t.Optional[BookInfo]:
+    def get_book_info(self, goodreads_id) -> BookInfo | None:
         if not goodreads_id:
             return None
 

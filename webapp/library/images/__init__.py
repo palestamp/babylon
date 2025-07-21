@@ -1,6 +1,7 @@
-from PIL.Image import Image
 import collections
 import typing as t
+
+from PIL.Image import Image
 
 
 def get_most_frequent_border_color(
@@ -34,4 +35,4 @@ def clamp(x):
 
 
 def rgb_to_hex(r, g, b):
-    return "{0:02x}{1:02x}{2:02x}".format(clamp(r), clamp(g), clamp(b))
+    return f"{clamp(r):02x}{clamp(g):02x}{clamp(b):02x}"

@@ -56,8 +56,8 @@ class Command(BaseCommand):
     ):
         """Process a single book."""
         try:
-            embedding = book.embedding
-        except:
+            _ = book.embedding
+        except Exception:
             self.stdout.write(
                 self.style.WARNING(
                     f"Book {book.id} ({book.title}) has no embedding - skipping"

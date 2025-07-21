@@ -1,18 +1,18 @@
 from __future__ import annotations
-import typing as t
-import logging
-import io
-import re
 
-from PIL import Image
+import io
+import logging
+import re
+import typing as t
+
 import requests
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.urls import reverse
 from django.db.models.query import Q
-from django.core.validators import MinValueValidator, MaxValueValidator
+from django.urls import reverse
+from PIL import Image
 
 from .images import get_most_frequent_border_color, rgb_to_hex
-
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,9 @@ class Book(models.Model):
     objects = models.Manager()
     recent = RecentBookManager()
 
+    def __str__(self):
+        return f"{self.title} by {self.author}"
+
     def save(self, *args, image_link_changed=True, generate_embedding=True, **kwargs):
         if image_link_changed:
             self._extract_border_color()
@@ -73,7 +76,7 @@ class Book(models.Model):
             img_data = ImageData(book=self, original_image_blob=response.content)
             img_data.save()
             return img_data
-        except Exception as e:
+        except Exception:
             logger.exception("failed to save thumbnail", stack_info=True, stacklevel=2)
 
     def _extract_border_color(self):
@@ -83,7 +86,7 @@ class Book(models.Model):
             image = Image.open(response.raw)
             r, g, b = get_most_frequent_border_color(image)
             self.image_border_color = rgb_to_hex(r, g, b)
-        except Exception as e:
+        except Exception:
             logger.exception("failed to get band color", stack_info=True, stacklevel=2)
 
     def _generate_embedding_async(self):
@@ -103,9 +106,6 @@ class Book(models.Model):
             embedder.generate_embedding(self)
         except Exception as e:
             logger.error(f"Failed to generate embedding for book {self.id}: {e}")
-
-    def __str__(self):
-        return f"{self.title} by {self.author}"
 
     @classmethod
     def from_kwargs(cls, **kwargs) -> t.Self:
@@ -153,7 +153,7 @@ class Book(models.Model):
         return self.reviews.exists()
 
 
-def parse_tags(text: str) -> t.List[str]:
+def parse_tags(text: str) -> list[str]:
     return re.findall(TAG_RE, text)
 
 
@@ -167,6 +167,9 @@ class ImageData(models.Model):
 
     original_image_blob = models.BinaryField()
     thumbnail_image_blob = models.BinaryField(null=True, blank=True)
+
+    def __str__(self):
+        return f"ImageData({self.book.id})"
 
     def save(self, *args, **kwargs):
         self.generate_thumbnail()

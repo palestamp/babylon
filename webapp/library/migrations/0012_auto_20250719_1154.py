@@ -3,7 +3,6 @@ import re
 
 from django.db import migrations
 
-
 TAG_RE = r"#([12345])s"
 
 

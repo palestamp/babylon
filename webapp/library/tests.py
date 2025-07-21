@@ -1,14 +1,15 @@
 import unittest
 from unittest.mock import Mock, patch
-from django.test import TestCase
+
 from django.db.models import Q
+from django.test import TestCase
 
 from library.services.book_search import (
-    QueryToken,
-    QueryParser,
-    BookSearch,
-    TermNode,
     BinaryOpNode,
+    BookSearch,
+    QueryParser,
+    QueryToken,
+    TermNode,
     UnaryOpNode,
 )
 

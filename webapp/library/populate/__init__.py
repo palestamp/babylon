@@ -1,9 +1,7 @@
-import typing as t
-
 from .bookfinder_scraper import BookFinderScraper
-from .open_library_client import OpenLibraryClient
 from .goodreads import GoodreadsClient
 from .models import BookInfo
+from .open_library_client import OpenLibraryClient
 
 
 class BookInfoProvider:
@@ -12,7 +10,7 @@ class BookInfoProvider:
         self.openlibrary = OpenLibraryClient()
         self.goodreads = GoodreadsClient()
 
-    def get_book_info(self, isbn, goodreads_id=None) -> t.Optional[BookInfo]:
+    def get_book_info(self, isbn, goodreads_id=None) -> BookInfo | None:
         infos = []
 
         if isbn:
@@ -25,7 +23,7 @@ class BookInfoProvider:
         if goodreads_id:
             infos.insert(0, self.goodreads.get_book_info(goodreads_id))
 
-        out: t.Optional[BookInfo] = None
+        out: BookInfo | None = None
         for bi in filter(None, infos):
             if not out:
                 out = bi

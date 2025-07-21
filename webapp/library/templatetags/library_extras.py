@@ -1,14 +1,14 @@
-from xml.etree import ElementTree
 import re
+from xml.etree import ElementTree
 
 import markdown
-from markdown.extensions import Extension
-from markdown.inlinepatterns import Pattern
 from django import template
 from django.template.defaultfilters import stringfilter
-from django.utils.safestring import mark_safe
-from django.utils.http import urlencode
 from django.urls import reverse
+from django.utils.http import urlencode
+from django.utils.safestring import mark_safe
+from markdown.extensions import Extension
+from markdown.inlinepatterns import Pattern
 
 register = template.Library()
 
@@ -22,7 +22,7 @@ def render_markdown(value):
 
 @register.filter
 def money(value):
-    return "{:.2f}".format(float(int(value)) / 100.0)
+    return f"{float(int(value)) / 100.0:.2f}"
 
 
 class TagPattern(Pattern):

@@ -1,6 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone, date, time
-import typing as t
+from datetime import UTC, date, datetime, time
 
 from ..models import Book
 
@@ -39,8 +38,8 @@ class BookReadEvent(BookEvent):
     book_id: int
     review_id: int
     read_date: date
-    rating: t.Optional[int] = None
-    review_text: t.Optional[str] = None
+    rating: int | None = None
+    review_text: str | None = None
 
     @property
     def ts(self):
@@ -48,7 +47,7 @@ class BookReadEvent(BookEvent):
 
 
 def get_book_events(book: Book):
-    book_events: t.List[BookPurchaseEvent | BookReadEvent] = []
+    book_events: list[BookPurchaseEvent | BookReadEvent] = []
 
     if book.has_purchase_info():
         book_events.append(
@@ -57,7 +56,7 @@ def get_book_events(book: Book):
                 purchase_date=datetime.combine(
                     book.purchase_date,
                     time.min,
-                    timezone.utc,  # type: ignore
+                    UTC,  # type: ignore
                 ),
                 purchase_price=book.purchase_price,  # type: ignore
             )
@@ -68,7 +67,7 @@ def get_book_events(book: Book):
             BookReadEvent(
                 book_id=book.pk,
                 review_id=review.pk,
-                read_date=datetime.combine(review.date_read, time.min, timezone.utc),
+                read_date=datetime.combine(review.date_read, time.min, UTC),
                 rating=review.rating,
                 review_text=review.review,
             )

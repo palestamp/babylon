@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+
 from library.models import Book
 from library.services.description_improver import DescriptionImprover
 
@@ -29,8 +30,8 @@ class Command(BaseCommand):
 
         try:
             book = Book.objects.get(id=book_id)
-        except Book.DoesNotExist:
-            raise CommandError(f"Book with ID {book_id} does not exist")
+        except Book.DoesNotExist as e:
+            raise CommandError(f"Book with ID {book_id} does not exist") from e
 
         if not book.description:
             raise CommandError(f"Book {book_id} has no description to improve")

@@ -1,24 +1,22 @@
-from datetime import datetime, timezone, timedelta
 import logging
-import json
+from datetime import datetime, timedelta
 
-from django.shortcuts import render, get_object_or_404
-from django.http import HttpResponseRedirect, HttpResponse
-from django.urls import reverse
+from django.contrib.auth.decorators import login_not_required
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
-from django.views import View
+from django.http import HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
-from django.contrib.auth.decorators import login_not_required
-from django.views.decorators.cache import cache_control
 
+from .forms import BookForm, NewBookForm, ReviewForm
 from .models import Book, ImageData, Review
-from .forms import NewBookForm, BookForm, ReviewForm
 from .populate import BookInfoProvider
-from .services import get_book_events, BookSearch, DescriptionImprover
-from .services.semantic_recommender import SemanticRecommender
+from .services import BookSearch, DescriptionImprover, get_book_events
 from .services.book_events import BookPurchaseEvent, BookReadEvent
+from .services.semantic_recommender import SemanticRecommender
 
 logger = logging.getLogger(__name__)
 
@@ -208,7 +206,9 @@ def library_cost_graph(request):
             )
 
     earliest_date = datetime.today() - timedelta(days=2 * 365)
-    after = lambda l: l["date"] >= earliest_date.strftime("%Y-%m-%d")
+
+    def after(event):
+        return event["date"] >= earliest_date.strftime("%Y-%m-%d")
 
     return render(
         request,
