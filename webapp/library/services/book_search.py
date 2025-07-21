@@ -47,8 +47,8 @@ class QueryParser:
         self.pos = 0
 
     def tokenize(self, query: str) -> List[QueryToken]:
-        # Pattern to match: terms, operators, parentheses
-        pattern = r"(\(|\)|&|\||~)|([^\s\(\)&\|~]+)"
+        # Pattern to match: operators/parentheses, author with quoted string, quoted strings, or regular terms
+        pattern = r'(\(|\)|&|\||~)|(#author:"[^"]*")|(#author:\'[^\']*\')|("[^"]*")|(\'[^\']*\')|([^\s\(\)&\|~"\']+)'
         tokens = []
 
         for match in re.finditer(pattern, query):
@@ -62,8 +62,16 @@ class QueryParser:
                     tokens.append(QueryToken("OR", char))
                 elif char == "~":
                     tokens.append(QueryToken("NOT", char))
-            elif match.group(2):  # Term
+            elif match.group(2):  # #author with double quotes
                 tokens.append(QueryToken("TERM", match.group(2)))
+            elif match.group(3):  # #author with single quotes
+                tokens.append(QueryToken("TERM", match.group(3)))
+            elif match.group(4):  # Double-quoted string
+                tokens.append(QueryToken("TERM", match.group(4)))
+            elif match.group(5):  # Single-quoted string
+                tokens.append(QueryToken("TERM", match.group(5)))
+            elif match.group(6):  # Regular term
+                tokens.append(QueryToken("TERM", match.group(6)))
 
         # Insert implicit AND tokens between consecutive terms
         return self._insert_implicit_and(tokens)
@@ -282,6 +290,24 @@ class BookSearch:
 
         return Q()
 
+    def _extract_author_name(self, term: str) -> str:
+        # Extract author name from #author:{author_name} syntax
+        # Handle both quoted and unquoted author names
+        author_match = re.match(r"""#author:(.+)""", term)
+        if not author_match:
+            return ""
+
+        author_part = author_match.group(1)
+
+        print(author_part)
+        # Remove surrounding quotes if present
+        if (author_part.startswith('"') and author_part.endswith('"')) or (
+            author_part.startswith("'") and author_part.endswith("'")
+        ):
+            author_part = author_part[1:-1]
+
+        return author_part.strip()
+
     def _term_to_query(self, term: str) -> Q:
         # Convert a single term to a Django Q object
         if term == "#read":
@@ -302,6 +328,12 @@ class BookSearch:
             return Q(avg_rating__gte=2, avg_rating__lt=3)
         elif term == "#1s":
             return Q(avg_rating__gte=1, avg_rating__lt=2)
+        elif term.startswith("#author:"):
+            # Author-specific search: #author:{author_name}
+            author_name = self._extract_author_name(term)
+            if author_name:
+                return Q(author__icontains=author_name)
+            return Q()  # Return empty query if no valid author name
         else:
             # Regular text search (includes books containing this text)
             return (
