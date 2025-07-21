@@ -2,7 +2,7 @@ import logging
 import re
 from typing import List, Optional
 
-from django.db.models import Q
+from django.db.models import Q, Avg
 
 from ..models import Book
 
@@ -210,12 +210,12 @@ class BookSearch:
         # Apply sorting
         order_by = self._get_order_by(sort_field, sort_direction)
 
-        out = (
-            Book.objects.filter(query)
-            .prefetch_related("reviews")
-            .order_by(order_by)
-            .distinct()
+        # Build base queryset
+        queryset = Book.objects.annotate(avg_rating=Avg("reviews__rating")).filter(
+            query
         )
+
+        out = queryset.order_by(order_by).distinct()
         return out
 
     def _extract_sorting_modifiers(self, qs: str):
@@ -237,12 +237,15 @@ class BookSearch:
                     "#by:year": "first_publish_year",
                     "#by:title": "title",
                     "#by:pages": "number_of_pages",
+                    "#by:rating": "avg_rating",
                 }
                 sort_field = field_map.get(part)
 
                 # Apply additional filter for #by:read
                 if part == "#by:read":
                     additional_filter = Q(reviews__isnull=False)
+                elif part == "#by:rating":
+                    additional_filter = Q(avg_rating__isnull=False)
 
             elif part in ["#asc", "#desc"]:
                 sort_direction = part[1:]  # Remove #
@@ -289,6 +292,16 @@ class BookSearch:
             return Q(language_code="en")
         elif term == "#ru":
             return Q(language_code="ru")
+        elif term == "#5s":
+            return Q(avg_rating__gte=5, avg_rating__lte=5)
+        elif term == "#4s":
+            return Q(avg_rating__gte=4, avg_rating__lt=5)
+        elif term == "#3s":
+            return Q(avg_rating__gte=3, avg_rating__lt=4)
+        elif term == "#2s":
+            return Q(avg_rating__gte=2, avg_rating__lt=3)
+        elif term == "#1s":
+            return Q(avg_rating__gte=1, avg_rating__lt=2)
         else:
             # Regular text search (includes books containing this text)
             return (
