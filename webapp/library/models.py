@@ -34,18 +34,18 @@ class RecentBookManager(models.Manager):
 
 
 class Book(models.Model):
-    isbn = models.CharField(max_length=20, null=True, blank=True)
-    title = models.CharField(max_length=500, null=True, blank=True)
-    description = models.TextField(null=True)
-    author = models.CharField(max_length=200, null=True, blank=True)
-    publisher = models.CharField(max_length=200, null=True, blank=True)
+    isbn = models.CharField(max_length=20, blank=True)
+    title = models.CharField(max_length=500, blank=True)
+    description = models.TextField(blank=True)
+    author = models.CharField(max_length=200, blank=True)
+    publisher = models.CharField(max_length=200, blank=True)
     publish_year = models.IntegerField(null=True, blank=True)
     first_publish_year = models.IntegerField(null=True, blank=True)
-    language_code = models.CharField(max_length=2, null=True, blank=True)
+    language_code = models.CharField(max_length=2, blank=True)
     number_of_pages = models.PositiveIntegerField(null=True, blank=True)
-    goodreads_id = models.CharField(max_length=32, null=True, blank=True)
-    image_link = models.CharField(max_length=1000, null=True, blank=True)
-    image_border_color = models.CharField(max_length=6, null=True, blank=True)
+    goodreads_id = models.CharField(max_length=32, blank=True)
+    image_link = models.CharField(max_length=1000, blank=True)
+    image_border_color = models.CharField(max_length=6, blank=True)
 
     purchase_date = models.DateField(null=True)
     purchase_price = models.PositiveIntegerField(null=True)
@@ -196,7 +196,7 @@ class Review(models.Model):
     rating = models.PositiveSmallIntegerField(
         null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
-    review = models.TextField(null=True, blank=True)
+    review = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
