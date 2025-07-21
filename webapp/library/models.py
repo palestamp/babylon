@@ -7,8 +7,8 @@ import typing as t
 
 import requests
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
-from django.db.models.query import Q
+from django.db import models, transaction
+from django.db.models import Q
 from django.urls import reverse
 from PIL import Image
 
@@ -58,26 +58,39 @@ class Book(models.Model):
         return f"{self.title} by {self.author}"
 
     def save(self, *args, image_link_changed=True, generate_embedding=True, **kwargs):
-        if image_link_changed:
-            self._extract_border_color()
+        with transaction.atomic():
+            if image_link_changed:
+                self._extract_border_color()
 
-        super().save(*args, **kwargs)
+            super().save(*args, **kwargs)
 
-        if image_link_changed:
-            self._save_thumbnail()
+            if image_link_changed:
+                self._save_thumbnail()
 
         if generate_embedding:
             self._generate_embedding_async()
 
     def _save_thumbnail(self):
-        logger.info(f"Saving thumbnail for {self.image_link_failover}")
+        if not self.image_link_failover:
+            logger.warning(
+                f"No image link provided for book {self.pk}, skipping thumbnail generation."
+            )
+            return
         try:
-            response = requests.get(self.image_link_failover, stream=True)
-            img_data = ImageData(book=self, original_image_blob=response.content)
-            img_data.save()
-            return img_data
-        except Exception:
-            logger.exception("failed to save thumbnail", stack_info=True, stacklevel=2)
+            logger.info(f"Saving thumbnail for {self.image_link_failover}")
+            response = requests.get(self.image_link_failover, stream=True, timeout=10)
+            response.raise_for_status()  # Raise HTTPError for bad responses
+            ImageData.objects.update_or_create(
+                book=self, defaults={"original_image_blob": response.content}
+            )
+        except requests.RequestException as e:
+            logger.error(f"Failed to fetch image for thumbnail for book {self.pk}: {e}")
+        except Exception as e:
+            logger.exception(
+                f"Failed to save thumbnail for book {self.pk}: {e}",
+                stack_info=True,
+                stacklevel=2,
+            )
 
     def _extract_border_color(self):
         logger.info(f"Extracting border color for {self.image_link_failover}")
@@ -86,8 +99,16 @@ class Book(models.Model):
             image = Image.open(response.raw)
             r, g, b = get_most_frequent_border_color(image)
             self.image_border_color = rgb_to_hex(r, g, b)
-        except Exception:
-            logger.exception("failed to get band color", stack_info=True, stacklevel=2)
+        except requests.RequestException as e:
+            logger.error(
+                f"Failed to fetch image for border color extraction for book {self.pk}: {e}"
+            )
+        except Exception as e:
+            logger.exception(
+                f"Failed to extract border color for book {self.pk}: {e}",
+                stack_info=True,
+                stacklevel=2,
+            )
 
     def _generate_embedding_async(self):
         """Generate embedding for this book asynchronously."""

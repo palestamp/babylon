@@ -174,7 +174,7 @@ Author: {book_author}
             temperature=0.7,
         )
 
-        new_tags = parse_tags(response.choices[0].message.content)
+        new_tags = parse_tags(response.choices[0].message.content or "")
 
         all_tags = list(tags_to_preserve) + new_tags
         return list(

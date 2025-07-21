@@ -4,70 +4,69 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('library', '0016_book_updated_at'),
+        ("library", "0016_book_updated_at"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='book',
-            name='author',
-            field=models.CharField(blank=True, default='', max_length=200),
+            model_name="book",
+            name="author",
+            field=models.CharField(blank=True, default="", max_length=200),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='description',
-            field=models.TextField(blank=True, default=''),
+            model_name="book",
+            name="description",
+            field=models.TextField(blank=True, default=""),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='goodreads_id',
-            field=models.CharField(blank=True, default='', max_length=32),
+            model_name="book",
+            name="goodreads_id",
+            field=models.CharField(blank=True, default="", max_length=32),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='image_border_color',
-            field=models.CharField(blank=True, default='', max_length=6),
+            model_name="book",
+            name="image_border_color",
+            field=models.CharField(blank=True, default="", max_length=6),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='image_link',
-            field=models.CharField(blank=True, default='', max_length=1000),
+            model_name="book",
+            name="image_link",
+            field=models.CharField(blank=True, default="", max_length=1000),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='isbn',
-            field=models.CharField(blank=True, default='', max_length=20),
+            model_name="book",
+            name="isbn",
+            field=models.CharField(blank=True, default="", max_length=20),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='language_code',
-            field=models.CharField(blank=True, default='', max_length=2),
+            model_name="book",
+            name="language_code",
+            field=models.CharField(blank=True, default="", max_length=2),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='publisher',
-            field=models.CharField(blank=True, default='', max_length=200),
+            model_name="book",
+            name="publisher",
+            field=models.CharField(blank=True, default="", max_length=200),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='book',
-            name='title',
-            field=models.CharField(blank=True, default='', max_length=500),
+            model_name="book",
+            name="title",
+            field=models.CharField(blank=True, default="", max_length=500),
             preserve_default=False,
         ),
         migrations.AlterField(
-            model_name='review',
-            name='review',
-            field=models.TextField(blank=True, default=''),
+            model_name="review",
+            name="review",
+            field=models.TextField(blank=True, default=""),
             preserve_default=False,
         ),
     ]
