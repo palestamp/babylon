@@ -14,32 +14,41 @@ Babylon is a Django-based personal library management application that tracks bo
 
 ## Development Commands
 
+### Environment Setup
+```bash
+# Install dependencies with uv
+uv sync
+
+# Install development dependencies
+uv sync --group dev
+```
+
 ### Database Management
 ```bash
 # Reset database (development only)
 cd webapp && ./reinit.sh
 
 # Run migrations
-cd webapp && python manage.py makemigrations
-cd webapp && python manage.py migrate
+cd webapp && uv run python manage.py makemigrations
+cd webapp && uv run python manage.py migrate
 
 # Create superuser
-cd webapp && DJANGO_SUPERUSER_PASSWORD=admin python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
+cd webapp && DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
 ```
 
 ### Running the Application
 ```bash
 # Development server
-cd webapp && DJANGO_DEVELOPMENT=1 python manage.py runserver
+cd webapp && DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
 
 # Production-like server
-cd webapp && python manage.py runserver 0.0.0.0:8921
+cd webapp && uv run python manage.py runserver 0.0.0.0:8921
 ```
 
 ### Type Checking and Linting
 ```bash
 # MyPy type checking
-cd webapp && mypy . --config-file=mypy.ini
+cd webapp && uv run mypy . --config-file=mypy.ini
 
 # The project notes integrating Ruff linter is a todo item
 ```
@@ -96,6 +105,7 @@ The application automatically:
 ## Environment and Dependencies
 
 - **Python**: 3.12
+- **Package Manager**: uv (defined in pyproject.toml)
 - **Django**: 5.1+
 - **Key Dependencies**: requests, beautifulsoup4, Pillow, django-htmx
 - **Development Tools**: mypy, django-stubs, bpython
