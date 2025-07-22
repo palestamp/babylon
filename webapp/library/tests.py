@@ -86,6 +86,35 @@ class TestQueryParser(TestCase):
         self.assertEqual(tokens[2].type, "TERM")
         self.assertEqual(tokens[2].value, "#own")
 
+    def test_tokenize_double_quoted_string(self):
+        tokens = self.parser.tokenize('#author:"Stephen King"')
+        self.assertEqual(len(tokens), 1)
+        self.assertEqual(tokens[0].type, "TERM")
+        self.assertEqual(tokens[0].value, '#author:"Stephen King"')
+
+    def test_tokenize_single_quoted_string(self):
+        tokens = self.parser.tokenize("#author:'J.K. Rowling'")
+        self.assertEqual(len(tokens), 1)
+        self.assertEqual(tokens[0].type, "TERM")
+        self.assertEqual(tokens[0].value, "#author:'J.K. Rowling'")
+
+    def test_tokenize_quoted_with_other_terms(self):
+        tokens = self.parser.tokenize('#author:"Stephen King" #read')
+        self.assertEqual(len(tokens), 3)  # quoted term, &, #read
+        self.assertEqual(tokens[0].type, "TERM")
+        self.assertEqual(tokens[0].value, '#author:"Stephen King"')
+        self.assertEqual(tokens[1].type, "AND")
+        self.assertEqual(tokens[1].value, "&")
+        self.assertEqual(tokens[2].type, "TERM")
+        self.assertEqual(tokens[2].value, "#read")
+
+    def test_tokenize_mixed_quotes_and_operators(self):
+        tokens = self.parser.tokenize('(#author:"Stephen King" | #author:"George Orwell") & #en')
+        expected_values = ["(", '#author:"Stephen King"', "|", '#author:"George Orwell"', ")", "&", "#en"]
+        self.assertEqual(len(tokens), len(expected_values))
+        for i, expected_value in enumerate(expected_values):
+            self.assertEqual(tokens[i].value, expected_value)
+
     def test_parse_single_term(self):
         expr = self.parser.parse_expression("django")
         self.assertIsInstance(expr, TermNode)
@@ -286,6 +315,49 @@ class TestBookSearch(TestCase):
         )
         self.assertEqual(query, expected)
 
+    def test_extract_author_name_simple(self):
+        author_name = self.book_search._extract_author_name("#author:King")
+        self.assertEqual(author_name, "King")
+
+    def test_extract_author_name_with_spaces(self):
+        author_name = self.book_search._extract_author_name("#author:Stephen King")
+        self.assertEqual(author_name, "Stephen King")
+
+    def test_extract_author_name_with_double_quotes(self):
+        author_name = self.book_search._extract_author_name('#author:"Stephen King"')
+        self.assertEqual(author_name, "Stephen King")
+
+    def test_extract_author_name_with_single_quotes(self):
+        author_name = self.book_search._extract_author_name("#author:'J.K. Rowling'")
+        self.assertEqual(author_name, "J.K. Rowling")
+
+    def test_extract_author_name_with_whitespace(self):
+        author_name = self.book_search._extract_author_name("#author: George Orwell ")
+        self.assertEqual(author_name, "George Orwell")
+
+    def test_extract_author_name_empty(self):
+        author_name = self.book_search._extract_author_name("#author:")
+        self.assertEqual(author_name, "")
+
+    def test_extract_author_name_invalid_format(self):
+        author_name = self.book_search._extract_author_name("author:King")
+        self.assertEqual(author_name, "")
+
+    def test_term_to_query_author_search(self):
+        query = self.book_search._term_to_query("#author:King")
+        expected = Q(author__icontains="King")
+        self.assertEqual(query, expected)
+
+    def test_term_to_query_author_search_with_quotes(self):
+        query = self.book_search._term_to_query('#author:"Stephen King"')
+        expected = Q(author__icontains="Stephen King")
+        self.assertEqual(query, expected)
+
+    def test_term_to_query_author_search_empty_name(self):
+        query = self.book_search._term_to_query("#author:")
+        expected = Q()
+        self.assertEqual(query, expected)
+
     def test_evaluate_expression_term_node(self):
         token = QueryToken("TERM", "#read")
         node = TermNode(token)
@@ -327,45 +399,41 @@ class TestBookSearch(TestCase):
     @patch("library.services.book_search.Book.objects")
     def test_query_empty_string(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
         result = self.book_search.query("")
 
-        mock_objects.filter.assert_called_once_with(Q())
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(Q())
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "title"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch("library.services.book_search.Book.objects")
     def test_query_none_string(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
         result = self.book_search.query(None)
 
-        mock_objects.filter.assert_called_once_with(Q())
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(Q())
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "title"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch("library.services.book_search.Book.objects")
     def test_query_simple_term(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
@@ -380,20 +448,18 @@ class TestBookSearch(TestCase):
             | Q(description__icontains="unchained")
             | Q(author__icontains="unchained")
         )
-        mock_objects.filter.assert_called_once_with(expected_query)
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "title"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch("library.services.book_search.Book.objects")
     def test_query_with_sorting(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
@@ -405,20 +471,18 @@ class TestBookSearch(TestCase):
             | Q(author__icontains="django")
         ) & Q(reviews__isnull=False)
 
-        mock_objects.filter.assert_called_once_with(expected_query)
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "reviews__date_read"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch("library.services.book_search.Book.objects")
     def test_query_complex_expression(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
@@ -437,20 +501,18 @@ class TestBookSearch(TestCase):
             )
         ) | Q(reviews__isnull=False)
 
-        mock_objects.filter.assert_called_once_with(expected_query)
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "title"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch("library.services.book_search.Book.objects")
     def test_query_with_not_operator(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
@@ -458,20 +520,18 @@ class TestBookSearch(TestCase):
 
         expected_query = ~Q(reviews__isnull=False)
 
-        mock_objects.filter.assert_called_once_with(expected_query)
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "title"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch("library.services.book_search.Book.objects")
     def test_query_language_filters(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
@@ -479,20 +539,18 @@ class TestBookSearch(TestCase):
 
         expected_query = Q(language_code="en") | Q(language_code="ru")
 
-        mock_objects.filter.assert_called_once_with(expected_query)
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "title"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
     @patch("library.services.book_search.Book.objects")
     def test_query_parentheses_precedence(self, mock_objects):
         mock_queryset = Mock()
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.return_value = (
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
             mock_queryset
         )
 
@@ -511,14 +569,124 @@ class TestBookSearch(TestCase):
             )
         ) & Q(reviews__isnull=False)
 
-        mock_objects.filter.assert_called_once_with(expected_query)
-        mock_objects.filter.return_value.prefetch_related.assert_called_once_with(
-            "reviews"
-        )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.assert_called_once_with(
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
             "title"
         )
-        mock_objects.filter.return_value.prefetch_related.return_value.order_by.return_value.distinct.assert_called_once()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
+        self.assertEqual(result, mock_queryset)
+
+    @patch("library.services.book_search.Book.objects")
+    def test_query_author_search_simple(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
+            mock_queryset
+        )
+
+        result = self.book_search.query("#author:King")
+
+        expected_query = Q(author__icontains="King")
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
+            "title"
+        )
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
+        self.assertEqual(result, mock_queryset)
+
+    @patch("library.services.book_search.Book.objects")
+    def test_query_author_search_with_quotes(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
+            mock_queryset
+        )
+
+        result = self.book_search.query('#author:"Stephen King"')
+
+        expected_query = Q(author__icontains="Stephen King")
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
+            "title"
+        )
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
+        self.assertEqual(result, mock_queryset)
+
+    @patch("library.services.book_search.Book.objects")
+    def test_query_author_search_with_logical_operators(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
+            mock_queryset
+        )
+
+        result = self.book_search.query("#author:King & #read")
+
+        expected_query = Q(author__icontains="King") & Q(reviews__isnull=False)
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
+            "title"
+        )
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
+        self.assertEqual(result, mock_queryset)
+
+    @patch("library.services.book_search.Book.objects")
+    def test_query_author_search_with_sorting(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
+            mock_queryset
+        )
+
+        result = self.book_search.query("#author:Orwell #by:year #desc")
+
+        expected_query = Q(author__icontains="Orwell")
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
+            "-first_publish_year"
+        )
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
+        self.assertEqual(result, mock_queryset)
+
+    @patch("library.services.book_search.Book.objects")
+    def test_query_author_search_complex_expression(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
+            mock_queryset
+        )
+
+        result = self.book_search.query("(#author:King | #author:Orwell) & #en")
+
+        expected_query = (Q(author__icontains="King") | Q(author__icontains="Orwell")) & Q(language_code="en")
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
+            "title"
+        )
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
+        self.assertEqual(result, mock_queryset)
+
+    @patch("library.services.book_search.Book.objects")
+    def test_query_author_search_with_regular_text(self, mock_objects):
+        mock_queryset = Mock()
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
+            mock_queryset
+        )
+
+        result = self.book_search.query("#author:King horror")
+
+        expected_query = Q(author__icontains="King") & (
+            Q(title__icontains="horror")
+            | Q(description__icontains="horror")
+            | Q(author__icontains="horror")
+        )
+        mock_objects.annotate.assert_called_once()
+        mock_objects.annotate.return_value.filter.assert_called_once_with(expected_query)
+        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
+            "title"
+        )
+        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
         self.assertEqual(result, mock_queryset)
 
 

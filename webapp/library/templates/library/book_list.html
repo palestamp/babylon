@@ -4,10 +4,18 @@
   <li class="nav-item"
    x-data @keydown.slash.window="focusOnInput($event)"
   >
-    <input id="search-input" class="form-control form-control-sm" type="search" name="search" placeholder="search..." hx-get="{% url 'library:book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
-    
-    {% if search_query %}value="{{search_query}}"{%endif%}
-    />
+    <div class="input-group">
+      <input id="search-input" class="form-control form-control-sm" type="search" name="search" placeholder="search..." hx-get="{% url 'library:book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
+      
+      {% if search_query %}value="{{search_query}}"{%endif%}
+      />
+      <span id="search-tooltip"
+            class="input-group-text" 
+            title="{{search_help}}" 
+            style="cursor: help; font-size: 14px; background-color: transparent; border: none;">
+      ?
+      </span>
+    </div>
   </li>
 {% endblock %}
 
