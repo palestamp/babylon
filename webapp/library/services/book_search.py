@@ -204,6 +204,38 @@ class QueryParser:
 
 
 class BookSearch:
+    """
+    Sort Options:
+      #by:read     - Sort by last read date (shows only read books)
+      #by:bought   - Sort by purchase date
+      #by:cost     - Sort by purchase price
+      #by:year     - Sort by publication year
+      #by:title    - Sort by title (alphabetical)
+      #by:pages    - Sort by number of pages
+      #by:rating   - Sort by average rating (shows only rated books)
+
+    Sort Direction: #asc #desc
+
+    Filters:
+      #read        - Books that have been read
+      #own         - Books that have been purchased
+      #en, #ru     - English or russian language books
+      #1s ... #5s  - Books ratings
+
+    Author Search:
+      #author:"name" - Search by author (use quotes for names with spaces)
+
+    Logical Operators: & | ~
+
+    EXAMPLES:
+      python django           - Books containing both "python" AND "django"
+      python | javascript     - Books with either "python" OR "javascript"
+      #author:"Terry Pratchett" - Books by Terry Pratchett
+      #read & #5s             - Read books rated 5 stars
+      (#en | #ru) & #own      - Owned books in English or Russian
+      #by:rating #desc        - Sort by rating, highest first
+    """
+
     # Pre-compiled patterns and static mappings
     SORT_MODIFIERS_PATTERN = re.compile(r"(#by:\w+|#asc|#desc)")
     AUTHOR_PATTERN = re.compile(r"#author:(.+)")

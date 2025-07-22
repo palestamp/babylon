@@ -32,6 +32,7 @@ def book_list(request):
     context = {
         "page": Paginator(books_list_query, 51).get_page(page_number),
         "search_query": search_query,
+        "search_help": BookSearch.__doc__,
     }
 
     if request.htmx:
