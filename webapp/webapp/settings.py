@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django_htmx",
     "library.apps.LibraryConfig",
+    "scraper.apps.ScraperConfig",
 ]
 
 MIDDLEWARE = [

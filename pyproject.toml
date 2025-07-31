@@ -6,12 +6,13 @@ requires-python = ">=3.12"
 dependencies = [
     "Django>=5.1",
     "requests",
-    "beautifulsoup4",  # bs4 is the import name, but the package is beautifulsoup4
+    "beautifulsoup4", # bs4 is the import name, but the package is beautifulsoup4
     "markdown",
     "Pillow",
     "django-htmx",
     "openai",
     "playwright",
+    "pyvinted>=0.5.3",
 ]
 
 [project.optional-dependencies]
