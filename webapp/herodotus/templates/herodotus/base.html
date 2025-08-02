@@ -1,0 +1,80 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+    <meta name="csrf-token" content="{{ csrf_token }}" />
+    <title>
+      {% block title %}
+        Herodotus - Historical Timeline
+      {% endblock %}
+    </title>
+
+    <!-- Base styles from library app -->
+    <link rel="stylesheet" href="{% static 'library/css/sourcehut.css' %}" />
+    <link rel="stylesheet" href="{% static 'library/css/custom.css' %}" />
+    
+    <!-- Timeline-specific styles -->
+    <link rel="stylesheet" href="{% static 'herodotus/css/timeline.css' %}" />
+
+    <link rel="shortcut icon" type="image/png" href="{% static 'library/images/favicon.ico' %}" />
+
+    {% block extra_head %}
+    {% endblock %}
+  </head>
+  <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+    <header></header>
+    <nav class="container navbar navbar-light navbar-expand-sm">
+      <span class="navbar-text"></span>
+    </nav>
+    
+    <div class="header-tabbed">
+      <div class="container-fluid">
+        <h2>
+          {% block page_title %}
+            Herodotus Timeline
+          {% endblock %}
+        </h2>
+
+        <ul class="nav nav-tabs">
+          {% with view_name='herodotus:timeline' %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" 
+                 href="{% url view_name %}">Timeline</a>
+            </li>
+          {% endwith %}
+
+          {% with view_name='library:book_list' %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" 
+                 href="{% url view_name %}">Library</a>
+            </li>
+          {% endwith %}
+
+          {% with view_name='scraper:search_list' %}
+            <li class="nav-item">
+              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" 
+                 href="{% url view_name %}">Scraper</a>
+            </li>
+          {% endwith %}
+
+          {% block extra_nav %}
+          {% endblock %}
+        </ul>
+      </div>
+    </div>
+
+    <main class="container-fluid">
+      {% block main %}
+      {% endblock %}
+    </main>
+
+    <!-- Scripts -->
+    <script src="{% static 'library/js/htmx.min.js' %}" defer></script>
+    
+    {% block scripts %}
+    {% endblock %}
+  </body>
+</html>

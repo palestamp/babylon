@@ -1,0 +1,1153 @@
+class TimeGrid {
+  constructor(container) {
+    this.container = container;
+    this.initializeGridContainers();
+    this.viewport = this.getDefaultViewport();
+  }
+  initializeGridContainers() {
+    this.gridLinesContainer = document.createElement("div");
+    this.gridLinesContainer.className = "timeline-grid-lines";
+    this.gridLinesContainer.style.cssText = `
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    `;
+    this.labelsContainer = document.createElement("div");
+    this.labelsContainer.className = "timeline-grid-labels";
+    this.labelsContainer.style.cssText = `
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 30px;
+      pointer-events: none;
+      z-index: 2;
+      background: linear-gradient(to bottom, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7));
+      border-bottom: 1px solid #e0e0e0;
+    `;
+    this.container.appendChild(this.gridLinesContainer);
+    this.container.appendChild(this.labelsContainer);
+  }
+  getDefaultViewport() {
+    const now = /* @__PURE__ */ new Date();
+    const oneYear = 365 * 24 * 60 * 60 * 1e3;
+    return {
+      startDate: new Date(now.getTime() - oneYear),
+      endDate: new Date(now.getTime() + oneYear),
+      pixelsPerMillisecond: 1e-3,
+      // 1 pixel per second
+      containerWidth: this.container.offsetWidth,
+      containerHeight: this.container.offsetHeight
+    };
+  }
+  updateViewport(viewport) {
+    this.viewport = viewport;
+    this.renderGrid();
+  }
+  getZoomLevel() {
+    const { pixelsPerMillisecond } = this.viewport;
+    const pixelsPerDay = pixelsPerMillisecond * 24 * 60 * 60 * 1e3;
+    if (pixelsPerDay < 1) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "year",
+          minorUnit: "month",
+          majorInterval: 1,
+          minorInterval: 3
+        },
+        showEventDetails: false
+      };
+    } else if (pixelsPerDay < 10) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "year",
+          minorUnit: "month",
+          majorInterval: 1,
+          minorInterval: 1
+        },
+        showEventDetails: false
+      };
+    } else if (pixelsPerDay < 50) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "month",
+          minorUnit: "day",
+          majorInterval: 1,
+          minorInterval: 7
+        },
+        showEventDetails: true
+      };
+    } else {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "day",
+          minorUnit: "hour",
+          majorInterval: 1,
+          minorInterval: 6
+        },
+        showEventDetails: true
+      };
+    }
+  }
+  renderGrid() {
+    this.clearGrid();
+    const zoomLevel = this.getZoomLevel();
+    const { gridConfig } = zoomLevel;
+    this.renderGridLines(gridConfig.majorUnit, gridConfig.majorInterval, "major");
+    this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, "minor");
+    this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);
+  }
+  clearGrid() {
+    this.gridLinesContainer.innerHTML = "";
+    this.labelsContainer.innerHTML = "";
+  }
+  renderGridLines(unit, interval, type) {
+    const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
+    const timelineStart = startDate.getTime();
+    let currentTime = this.getAlignedTime(startDate, unit, interval);
+    while (currentTime <= endDate.getTime()) {
+      const x = (currentTime - timelineStart) * pixelsPerMillisecond;
+      if (x >= 0 && x <= this.viewport.containerWidth) {
+        const line = document.createElement("div");
+        line.className = `timeline-grid-line timeline-grid-line-${type}`;
+        line.style.cssText = `
+          position: absolute;
+          left: ${x}px;
+          top: 0;
+          width: 1px;
+          height: 100%;
+          background-color: ${type === "major" ? "#ccc" : "#eee"};
+          opacity: ${type === "major" ? "0.8" : "0.5"};
+        `;
+        this.gridLinesContainer.appendChild(line);
+      }
+      currentTime = this.getNextTime(currentTime, unit, interval);
+    }
+  }
+  renderLabels(unit, interval) {
+    const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
+    const timelineStart = startDate.getTime();
+    let currentTime = this.getAlignedTime(startDate, unit, interval);
+    while (currentTime <= endDate.getTime()) {
+      const x = (currentTime - timelineStart) * pixelsPerMillisecond;
+      if (x >= 0 && x <= this.viewport.containerWidth) {
+        const label = document.createElement("div");
+        label.className = "timeline-grid-label";
+        label.style.cssText = `
+          position: absolute;
+          left: ${x + 4}px;
+          top: 4px;
+          font-size: 12px;
+          font-weight: 500;
+          color: #666;
+          white-space: nowrap;
+        `;
+        label.textContent = this.formatLabel(new Date(currentTime), unit);
+        this.labelsContainer.appendChild(label);
+      }
+      currentTime = this.getNextTime(currentTime, unit, interval);
+    }
+  }
+  getAlignedTime(date, unit, interval) {
+    const d = new Date(date);
+    switch (unit) {
+      case "year":
+        d.setFullYear(Math.floor(d.getFullYear() / interval) * interval);
+        d.setMonth(0, 1);
+        d.setHours(0, 0, 0, 0);
+        break;
+      case "month":
+        d.setDate(1);
+        d.setHours(0, 0, 0, 0);
+        break;
+      case "day":
+        d.setHours(0, 0, 0, 0);
+        break;
+      case "hour":
+        d.setMinutes(0, 0, 0);
+        break;
+    }
+    return d.getTime();
+  }
+  getNextTime(currentTime, unit, interval) {
+    const date = new Date(currentTime);
+    switch (unit) {
+      case "year":
+        date.setFullYear(date.getFullYear() + interval);
+        break;
+      case "month":
+        date.setMonth(date.getMonth() + interval);
+        break;
+      case "day":
+        date.setDate(date.getDate() + interval);
+        break;
+      case "hour":
+        date.setHours(date.getHours() + interval);
+        break;
+    }
+    return date.getTime();
+  }
+  formatLabel(date, unit) {
+    switch (unit) {
+      case "year":
+        return date.getFullYear().toString();
+      case "month":
+        return date.toLocaleDateString("en-US", { year: "numeric", month: "short" });
+      case "day":
+        return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      case "hour":
+        return date.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric"
+        });
+      default:
+        return date.toLocaleDateString();
+    }
+  }
+  getShowEventDetails() {
+    return this.getZoomLevel().showEventDetails;
+  }
+}
+class EventRenderer {
+  constructor(container, viewport, handlers) {
+    this.events = [];
+    this.eventElements = /* @__PURE__ */ new Map();
+    this.showDetails = true;
+    this.container = container;
+    this.viewport = viewport;
+    this.onEventClick = handlers == null ? void 0 : handlers.onEventClick;
+    this.onEventDoubleClick = handlers == null ? void 0 : handlers.onEventDoubleClick;
+    this.initializeEventsContainer();
+  }
+  initializeEventsContainer() {
+    this.eventsContainer = document.createElement("div");
+    this.eventsContainer.className = "timeline-events";
+    this.eventsContainer.style.cssText = `
+      position: absolute;
+      top: 40px; /* Leave space for grid labels */
+      left: 0;
+      width: 100%;
+      height: calc(100% - 40px);
+      z-index: 3;
+    `;
+    this.container.appendChild(this.eventsContainer);
+  }
+  updateViewport(viewport) {
+    this.viewport = viewport;
+    this.renderEvents();
+  }
+  setShowDetails(showDetails) {
+    this.showDetails = showDetails;
+    this.renderEvents();
+  }
+  setEvents(events) {
+    this.events = events;
+    this.renderEvents();
+  }
+  addEvent(event) {
+    this.events.push(event);
+    this.renderEvent(event);
+  }
+  updateEvent(updatedEvent) {
+    const index = this.events.findIndex((e) => e.id === updatedEvent.id);
+    if (index !== -1) {
+      this.events[index] = updatedEvent;
+      this.removeEventElement(updatedEvent.id);
+      this.renderEvent(updatedEvent);
+    }
+  }
+  removeEvent(eventId) {
+    this.events = this.events.filter((e) => e.id !== eventId);
+    this.removeEventElement(eventId);
+  }
+  removeEventElement(eventId) {
+    const element = this.eventElements.get(eventId);
+    if (element) {
+      element.remove();
+      this.eventElements.delete(eventId);
+    }
+  }
+  renderEvents() {
+    this.eventsContainer.innerHTML = "";
+    this.eventElements.clear();
+    const positions = this.calculateEventPositions();
+    positions.forEach((position) => {
+      if (this.isPositionVisible(position)) {
+        this.renderEventAtPosition(position);
+      }
+    });
+  }
+  renderEvent(event) {
+    const position = this.calculateEventPosition(event);
+    if (position && this.isPositionVisible(position)) {
+      this.renderEventAtPosition(position);
+    }
+  }
+  calculateEventPositions() {
+    const positions = [];
+    const eventHeight = this.showDetails ? 80 : 20;
+    const eventMargin = 4;
+    const tracks = [];
+    const sortedEvents = [...this.events].sort(
+      (a, b) => new Date(a.start_timestamp).getTime() - new Date(b.start_timestamp).getTime()
+    );
+    sortedEvents.forEach((event) => {
+      const startTime = new Date(event.start_timestamp).getTime();
+      const endTime = new Date(event.end_timestamp).getTime();
+      const x = this.timeToPixel(startTime);
+      const width = Math.max(this.timeToPixel(endTime) - x, this.showDetails ? 120 : 8);
+      let trackIndex = 0;
+      while (trackIndex < tracks.length && tracks[trackIndex].endTime > startTime) {
+        trackIndex++;
+      }
+      const y = trackIndex * (eventHeight + eventMargin);
+      if (trackIndex < tracks.length) {
+        tracks[trackIndex] = { endTime, y };
+      } else {
+        tracks.push({ endTime, y });
+      }
+      positions.push({
+        x,
+        y,
+        width,
+        height: eventHeight,
+        event
+      });
+    });
+    return positions;
+  }
+  calculateEventPosition(event) {
+    const startTime = new Date(event.start_timestamp).getTime();
+    const endTime = new Date(event.end_timestamp).getTime();
+    const x = this.timeToPixel(startTime);
+    const width = Math.max(this.timeToPixel(endTime) - x, this.showDetails ? 120 : 8);
+    const height = this.showDetails ? 80 : 20;
+    return {
+      x,
+      y: 0,
+      // Y position would need to be calculated considering other events
+      width,
+      height,
+      event
+    };
+  }
+  timeToPixel(timestamp) {
+    const { startDate, pixelsPerMillisecond } = this.viewport;
+    return (timestamp - startDate.getTime()) * pixelsPerMillisecond;
+  }
+  isPositionVisible(position) {
+    const { containerWidth } = this.viewport;
+    return position.x < containerWidth && position.x + position.width > 0;
+  }
+  renderEventAtPosition(position) {
+    const { event, x, y, width, height } = position;
+    const element = document.createElement("div");
+    element.className = `timeline-event ${this.showDetails ? "timeline-event-detailed" : "timeline-event-compact"}`;
+    element.style.cssText = `
+      position: absolute;
+      left: ${x}px;
+      top: ${y}px;
+      width: ${width}px;
+      height: ${height}px;
+      background: linear-gradient(135deg, #4a90e2, #357abd);
+      border: 1px solid #2c5aa0;
+      border-radius: ${this.showDetails ? "6px" : "3px"};
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    `;
+    element.addEventListener("mouseenter", () => {
+      element.style.transform = "translateY(-2px)";
+      element.style.boxShadow = "0 4px 8px rgba(0, 0, 0, 0.15)";
+    });
+    element.addEventListener("mouseleave", () => {
+      element.style.transform = "translateY(0)";
+      element.style.boxShadow = "0 2px 4px rgba(0, 0, 0, 0.1)";
+    });
+    if (this.showDetails) {
+      this.renderDetailedEvent(element, event);
+    } else {
+      this.renderCompactEvent(element, event);
+    }
+    this.addEventListeners(element, event);
+    this.eventsContainer.appendChild(element);
+    this.eventElements.set(event.id, element);
+  }
+  renderDetailedEvent(element, event) {
+    const title = document.createElement("div");
+    title.className = "timeline-event-title";
+    title.style.cssText = `
+      font-weight: 600;
+      font-size: 14px;
+      color: white;
+      padding: 8px 10px 4px;
+      line-height: 1.2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    `;
+    title.textContent = event.title;
+    title.title = event.title;
+    const description = document.createElement("div");
+    description.className = "timeline-event-description";
+    description.style.cssText = `
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.9);
+      padding: 0 10px 4px;
+      line-height: 1.3;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    `;
+    description.textContent = event.description || "";
+    const timeRange = document.createElement("div");
+    timeRange.className = "timeline-event-time";
+    timeRange.style.cssText = `
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.8);
+      padding: 0 10px 8px;
+      font-weight: 500;
+    `;
+    const startDate = new Date(event.start_timestamp);
+    const endDate = new Date(event.end_timestamp);
+    timeRange.textContent = this.formatTimeRange(startDate, endDate);
+    element.appendChild(title);
+    element.appendChild(description);
+    element.appendChild(timeRange);
+  }
+  renderCompactEvent(element, event) {
+    const dot = document.createElement("div");
+    dot.style.cssText = `
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    `;
+    if (event.description) {
+      dot.style.border = "2px solid rgba(255, 255, 255, 0.8)";
+    }
+    element.appendChild(dot);
+    element.title = `${event.title}
+${event.description || ""}`;
+  }
+  formatTimeRange(start, end) {
+    const sameDay = start.toDateString() === end.toDateString();
+    if (sameDay) {
+      return `${start.toLocaleDateString()} ${start.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit"
+      })} - ${end.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit"
+      })}`;
+    } else {
+      return `${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
+    }
+  }
+  addEventListeners(element, event) {
+    let clickTimeout;
+    element.addEventListener("click", (e) => {
+      var _a;
+      e.stopPropagation();
+      if (clickTimeout) {
+        clearTimeout(clickTimeout);
+        clickTimeout = void 0;
+        (_a = this.onEventDoubleClick) == null ? void 0 : _a.call(this, event);
+      } else {
+        clickTimeout = window.setTimeout(() => {
+          var _a2;
+          clickTimeout = void 0;
+          (_a2 = this.onEventClick) == null ? void 0 : _a2.call(this, event);
+        }, 300);
+      }
+    });
+  }
+  getEventsContainer() {
+    return this.eventsContainer;
+  }
+}
+class ApiClient {
+  constructor(baseUrl = "/herodotus/api") {
+    this.baseUrl = baseUrl;
+    this.csrfToken = this.getCSRFToken();
+  }
+  getCSRFToken() {
+    const cookie = document.cookie.split("; ").find((row) => row.startsWith("csrftoken="));
+    if (cookie) {
+      return cookie.split("=")[1];
+    }
+    const metaToken = document.querySelector('meta[name="csrf-token"]');
+    if (metaToken) {
+      return metaToken.content;
+    }
+    const hiddenInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (hiddenInput) {
+      return hiddenInput.value;
+    }
+    console.warn("CSRF token not found");
+    return "";
+  }
+  async request(url, options = {}) {
+    const defaultHeaders = {
+      "Content-Type": "application/json"
+    };
+    if (this.csrfToken) {
+      defaultHeaders["X-CSRFToken"] = this.csrfToken;
+    }
+    const config = {
+      ...options,
+      headers: {
+        ...defaultHeaders,
+        ...options.headers
+      },
+      credentials: "same-origin"
+      // Include Django session cookies
+    };
+    try {
+      const response = await fetch(`${this.baseUrl}${url}`, config);
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({
+          detail: `HTTP ${response.status}: ${response.statusText}`
+        }));
+        throw new Error(errorData.detail || "API request failed");
+      }
+      return await response.json();
+    } catch (error) {
+      console.error("API request failed:", error);
+      throw error;
+    }
+  }
+  async getEvents(params) {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== void 0) {
+          searchParams.append(key, value.toString());
+        }
+      });
+    }
+    const query = searchParams.toString();
+    const url = `/events/${query ? `?${query}` : ""}`;
+    return this.request(url);
+  }
+  async getEvent(id) {
+    return this.request(`/events/${id}/`);
+  }
+  async createEvent(eventData) {
+    return this.request("/events/", {
+      method: "POST",
+      body: JSON.stringify(eventData)
+    });
+  }
+  async updateEvent(id, eventData) {
+    return this.request(`/events/${id}/`, {
+      method: "PUT",
+      body: JSON.stringify(eventData)
+    });
+  }
+  async deleteEvent(id) {
+    await this.request(`/events/${id}/`, {
+      method: "DELETE"
+    });
+  }
+  /**
+   * Get events for a specific time range (viewport query)
+   */
+  async getEventsInRange(startDate, endDate) {
+    const start_date = startDate.toISOString();
+    const end_date = endDate.toISOString();
+    const response = await this.getEvents({
+      start_date,
+      end_date,
+      ordering: "start_timestamp"
+    });
+    return response.results;
+  }
+}
+class TimelineContainer {
+  constructor(container, handlers) {
+    this.isPanning = false;
+    this.lastPanX = 0;
+    this.panStartX = 0;
+    this.minZoom = 1e-4;
+    this.maxZoom = 10;
+    this.zoomSensitivity = 1e-3;
+    this.container = container;
+    this.onViewportChange = handlers == null ? void 0 : handlers.onViewportChange;
+    this.onEventClick = handlers == null ? void 0 : handlers.onEventClick;
+    this.onEventDoubleClick = handlers == null ? void 0 : handlers.onEventDoubleClick;
+    this.apiClient = new ApiClient();
+    this.viewport = this.createInitialViewport();
+    this.initializeContainer();
+    this.initializeComponents();
+    this.setupEventListeners();
+    this.loadInitialEvents();
+  }
+  createInitialViewport() {
+    const now = /* @__PURE__ */ new Date();
+    const oneYear = 365 * 24 * 60 * 60 * 1e3;
+    return {
+      startDate: new Date(now.getTime() - oneYear),
+      endDate: new Date(now.getTime() + oneYear),
+      pixelsPerMillisecond: 1e-3,
+      // 1 pixel per second initially
+      containerWidth: this.container.offsetWidth || 800,
+      containerHeight: this.container.offsetHeight || 600
+    };
+  }
+  initializeContainer() {
+    this.container.style.cssText = `
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #fafafa;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      cursor: grab;
+      user-select: none;
+    `;
+    const loadingIndicator = document.createElement("div");
+    loadingIndicator.className = "timeline-loading";
+    loadingIndicator.style.cssText = `
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #666;
+      font-size: 14px;
+      z-index: 10;
+    `;
+    loadingIndicator.textContent = "Loading timeline...";
+    this.container.appendChild(loadingIndicator);
+  }
+  initializeComponents() {
+    this.timeGrid = new TimeGrid(this.container);
+    this.eventRenderer = new EventRenderer(this.container, this.viewport, {
+      onEventClick: this.onEventClick,
+      onEventDoubleClick: this.onEventDoubleClick
+    });
+    this.updateComponents();
+  }
+  setupEventListeners() {
+    this.container.addEventListener("wheel", this.handleWheel.bind(this), { passive: false });
+    this.container.addEventListener("mousedown", this.handleMouseDown.bind(this));
+    this.container.addEventListener("mousemove", this.handleMouseMove.bind(this));
+    this.container.addEventListener("mouseup", this.handleMouseUp.bind(this));
+    this.container.addEventListener("mouseleave", this.handleMouseUp.bind(this));
+    this.container.addEventListener("touchstart", this.handleTouchStart.bind(this), { passive: false });
+    this.container.addEventListener("touchmove", this.handleTouchMove.bind(this), { passive: false });
+    this.container.addEventListener("touchend", this.handleTouchEnd.bind(this));
+    this.container.addEventListener("keydown", this.handleKeyDown.bind(this));
+    window.addEventListener("resize", this.handleResize.bind(this));
+    this.container.addEventListener("contextmenu", this.handleContextMenu.bind(this));
+  }
+  handleWheel(event) {
+    event.preventDefault();
+    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
+    const mouseX = event.offsetX;
+    this.zoomAtPoint(zoomFactor, mouseX);
+  }
+  zoomAtPoint(factor, centerX) {
+    const { startDate, endDate, pixelsPerMillisecond, containerWidth } = this.viewport;
+    const newPixelsPerMs = Math.max(this.minZoom, Math.min(this.maxZoom, pixelsPerMillisecond * factor));
+    if (newPixelsPerMs === pixelsPerMillisecond) return;
+    const timelineStart = startDate.getTime();
+    const centerTime = timelineStart + centerX / pixelsPerMillisecond;
+    const totalTimeMs = (endDate.getTime() - startDate.getTime()) / factor;
+    const centerRatio = centerX / containerWidth;
+    const newStartTime = centerTime - totalTimeMs * centerRatio;
+    const newEndTime = newStartTime + totalTimeMs;
+    this.updateViewport({
+      ...this.viewport,
+      startDate: new Date(newStartTime),
+      endDate: new Date(newEndTime),
+      pixelsPerMillisecond: newPixelsPerMs
+    });
+  }
+  handleMouseDown(event) {
+    if (event.button !== 0) return;
+    this.isPanning = true;
+    this.panStartX = event.clientX;
+    this.lastPanX = event.clientX;
+    this.container.style.cursor = "grabbing";
+    event.preventDefault();
+  }
+  handleMouseMove(event) {
+    if (!this.isPanning) return;
+    const deltaX = event.clientX - this.lastPanX;
+    this.panBy(-deltaX);
+    this.lastPanX = event.clientX;
+  }
+  handleMouseUp() {
+    if (!this.isPanning) return;
+    this.isPanning = false;
+    this.container.style.cursor = "grab";
+  }
+  handleTouchStart(event) {
+    if (event.touches.length !== 1) return;
+    event.preventDefault();
+    const touch = event.touches[0];
+    this.isPanning = true;
+    this.panStartX = touch.clientX;
+    this.lastPanX = touch.clientX;
+  }
+  handleTouchMove(event) {
+    if (!this.isPanning || event.touches.length !== 1) return;
+    event.preventDefault();
+    const touch = event.touches[0];
+    const deltaX = touch.clientX - this.lastPanX;
+    this.panBy(-deltaX);
+    this.lastPanX = touch.clientX;
+  }
+  handleTouchEnd() {
+    this.isPanning = false;
+  }
+  handleKeyDown(event) {
+    const { pixelsPerMillisecond, containerWidth } = this.viewport;
+    const panAmount = containerWidth * 0.1;
+    switch (event.key) {
+      case "ArrowLeft":
+        event.preventDefault();
+        this.panBy(-panAmount);
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        this.panBy(panAmount);
+        break;
+      case "+":
+      case "=":
+        event.preventDefault();
+        this.zoomAtPoint(1.2, containerWidth / 2);
+        break;
+      case "-":
+        event.preventDefault();
+        this.zoomAtPoint(0.8, containerWidth / 2);
+        break;
+      case "Home":
+        event.preventDefault();
+        this.goToToday();
+        break;
+    }
+  }
+  handleResize() {
+    const newWidth = this.container.offsetWidth;
+    const newHeight = this.container.offsetHeight;
+    this.updateViewport({
+      ...this.viewport,
+      containerWidth: newWidth,
+      containerHeight: newHeight
+    });
+  }
+  handleContextMenu(event) {
+    event.preventDefault();
+    const clickX = event.offsetX;
+    const { startDate, pixelsPerMillisecond } = this.viewport;
+    const clickTime = new Date(startDate.getTime() + clickX / pixelsPerMillisecond);
+    this.container.dispatchEvent(new CustomEvent("addEventAt", {
+      detail: { time: clickTime, x: clickX, y: event.offsetY }
+    }));
+  }
+  panBy(deltaPixels) {
+    const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
+    const deltaTime = deltaPixels / pixelsPerMillisecond;
+    const newStartTime = startDate.getTime() + deltaTime;
+    const newEndTime = endDate.getTime() + deltaTime;
+    this.updateViewport({
+      ...this.viewport,
+      startDate: new Date(newStartTime),
+      endDate: new Date(newEndTime)
+    });
+  }
+  updateViewport(newViewport) {
+    var _a;
+    this.viewport = newViewport;
+    this.updateComponents();
+    (_a = this.onViewportChange) == null ? void 0 : _a.call(this, this.viewport);
+    this.loadEventsForViewport();
+  }
+  updateComponents() {
+    this.timeGrid.updateViewport(this.viewport);
+    this.eventRenderer.updateViewport(this.viewport);
+    this.eventRenderer.setShowDetails(this.timeGrid.getShowEventDetails());
+  }
+  async loadInitialEvents() {
+    try {
+      await this.loadEventsForViewport();
+      const loadingIndicator = this.container.querySelector(".timeline-loading");
+      loadingIndicator == null ? void 0 : loadingIndicator.remove();
+    } catch (error) {
+      console.error("Failed to load initial events:", error);
+      this.showError("Failed to load timeline events");
+    }
+  }
+  async loadEventsForViewport() {
+    try {
+      const events = await this.apiClient.getEventsInRange(
+        this.viewport.startDate,
+        this.viewport.endDate
+      );
+      this.eventRenderer.setEvents(events);
+    } catch (error) {
+      console.error("Failed to load events for viewport:", error);
+    }
+  }
+  showError(message) {
+    const errorIndicator = document.createElement("div");
+    errorIndicator.className = "timeline-error";
+    errorIndicator.style.cssText = `
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #d32f2f;
+      font-size: 14px;
+      text-align: center;
+      z-index: 10;
+    `;
+    errorIndicator.textContent = message;
+    this.container.appendChild(errorIndicator);
+    setTimeout(() => errorIndicator.remove(), 5e3);
+  }
+  // Public API methods
+  goToToday() {
+    const now = /* @__PURE__ */ new Date();
+    const oneDay = 24 * 60 * 60 * 1e3;
+    this.updateViewport({
+      ...this.viewport,
+      startDate: new Date(now.getTime() - oneDay),
+      endDate: new Date(now.getTime() + oneDay),
+      pixelsPerMillisecond: 0.01
+      // Zoomed in to show day level
+    });
+  }
+  goToDateRange(startDate, endDate) {
+    const timeRange = endDate.getTime() - startDate.getTime();
+    const pixelsPerMs = this.viewport.containerWidth / timeRange;
+    this.updateViewport({
+      ...this.viewport,
+      startDate,
+      endDate,
+      pixelsPerMillisecond: Math.max(this.minZoom, Math.min(this.maxZoom, pixelsPerMs))
+    });
+  }
+  addEvent(event) {
+    this.eventRenderer.addEvent(event);
+  }
+  updateEvent(event) {
+    this.eventRenderer.updateEvent(event);
+  }
+  removeEvent(eventId) {
+    this.eventRenderer.removeEvent(eventId);
+  }
+  getViewport() {
+    return { ...this.viewport };
+  }
+  destroy() {
+    this.container.removeEventListener("wheel", this.handleWheel.bind(this));
+    this.container.innerHTML = "";
+  }
+}
+class TimelineApp {
+  constructor() {
+    this.timeline = null;
+    this.container = null;
+    this.init();
+  }
+  init() {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => this.setupTimeline());
+    } else {
+      this.setupTimeline();
+    }
+  }
+  setupTimeline() {
+    this.container = document.getElementById("timeline-container");
+    if (!this.container) {
+      console.error('Timeline container not found. Make sure element with id="timeline-container" exists.');
+      return;
+    }
+    this.timeline = new TimelineContainer(this.container, {
+      onViewportChange: (viewport) => {
+        console.log("Viewport changed:", viewport);
+      },
+      onEventClick: (event) => {
+        console.log("Event clicked:", event);
+        this.showEventDetails(event);
+      },
+      onEventDoubleClick: (event) => {
+        console.log("Event double-clicked:", event);
+        this.editEvent(event);
+      }
+    });
+    this.setupCustomEvents();
+    this.setupControls();
+    console.log("Timeline initialized successfully");
+  }
+  setupCustomEvents() {
+    if (!this.container || !this.timeline) return;
+    this.container.addEventListener("addEventAt", (event) => {
+      const { time } = event.detail;
+      this.showAddEventDialog(time);
+    });
+  }
+  setupControls() {
+    this.addNavigationControls();
+    this.addZoomControls();
+  }
+  addNavigationControls() {
+    const controlsContainer = document.createElement("div");
+    controlsContainer.className = "timeline-controls";
+    controlsContainer.style.cssText = `
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      gap: 8px;
+      z-index: 100;
+    `;
+    const todayButton = this.createControlButton("Today", () => {
+      var _a;
+      (_a = this.timeline) == null ? void 0 : _a.goToToday();
+    });
+    const addButton = this.createControlButton("+ Add Event", () => {
+      this.showAddEventDialog();
+    });
+    controlsContainer.appendChild(todayButton);
+    controlsContainer.appendChild(addButton);
+    if (this.container) {
+      this.container.appendChild(controlsContainer);
+    }
+  }
+  addZoomControls() {
+    const zoomContainer = document.createElement("div");
+    zoomContainer.className = "timeline-zoom-controls";
+    zoomContainer.style.cssText = `
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 100;
+    `;
+    const zoomInButton = this.createControlButton("+", () => {
+      console.log("Zoom in requested");
+    });
+    zoomInButton.style.width = "32px";
+    zoomInButton.style.height = "32px";
+    const zoomOutButton = this.createControlButton("−", () => {
+      console.log("Zoom out requested");
+    });
+    zoomOutButton.style.width = "32px";
+    zoomOutButton.style.height = "32px";
+    zoomContainer.appendChild(zoomInButton);
+    zoomContainer.appendChild(zoomOutButton);
+    if (this.container) {
+      this.container.appendChild(zoomContainer);
+    }
+  }
+  createControlButton(text, onClick) {
+    const button = document.createElement("button");
+    button.textContent = text;
+    button.style.cssText = `
+      background: white;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      transition: background-color 0.2s ease;
+    `;
+    button.addEventListener("mouseenter", () => {
+      button.style.backgroundColor = "#f5f5f5";
+    });
+    button.addEventListener("mouseleave", () => {
+      button.style.backgroundColor = "white";
+    });
+    button.addEventListener("click", onClick);
+    return button;
+  }
+  showEventDetails(event) {
+    const modal = this.createModal(`
+      <h3>${event.title}</h3>
+      <p><strong>Description:</strong> ${event.description || "No description"}</p>
+      <p><strong>Start:</strong> ${new Date(event.start_timestamp).toLocaleString()}</p>
+      <p><strong>End:</strong> ${new Date(event.end_timestamp).toLocaleString()}</p>
+      <div style="margin-top: 16px; display: flex; gap: 8px;">
+        <button onclick="this.closest('.timeline-modal').remove()" 
+                style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+          Close
+        </button>
+        <button onclick="window.timelineApp.editEvent(${event.id}); this.closest('.timeline-modal').remove()" 
+                style="padding: 6px 12px; background: #4a90e2; color: white; border: 1px solid #4a90e2; border-radius: 4px; cursor: pointer;">
+          Edit
+        </button>
+      </div>
+    `);
+    document.body.appendChild(modal);
+  }
+  showAddEventDialog(defaultTime) {
+    const now = defaultTime || /* @__PURE__ */ new Date();
+    const endTime = new Date(now.getTime() + 60 * 60 * 1e3);
+    const modal = this.createModal(`
+      <h3>Add New Event</h3>
+      <form id="add-event-form" style="display: flex; flex-direction: column; gap: 12px;">
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Title:</label>
+          <input type="text" name="title" required 
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Description:</label>
+          <textarea name="description" rows="3"
+                    style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;"></textarea>
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
+          <input type="datetime-local" name="start_timestamp" required
+                 value="${this.formatDatetimeLocal(now)}"
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
+          <input type="datetime-local" name="end_timestamp" required
+                 value="${this.formatDatetimeLocal(endTime)}"
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+          <button type="button" onclick="this.closest('.timeline-modal').remove()" 
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+            Cancel
+          </button>
+          <button type="submit" 
+                  style="padding: 8px 16px; background: #4a90e2; color: white; border: 1px solid #4a90e2; border-radius: 4px; cursor: pointer;">
+            Add Event
+          </button>
+        </div>
+      </form>
+    `);
+    const form = modal.querySelector("#add-event-form");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.handleAddEvent(form);
+      modal.remove();
+    });
+    document.body.appendChild(modal);
+    const titleInput = modal.querySelector('input[name="title"]');
+    titleInput.focus();
+  }
+  editEvent(eventOrId) {
+    console.log("Edit event:", eventOrId);
+    const modal = this.createModal(`
+      <h3>Edit Event</h3>
+      <p>Edit functionality will be implemented here.</p>
+      <button onclick="this.closest('.timeline-modal').remove()" 
+              style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+        Close
+      </button>
+    `);
+    document.body.appendChild(modal);
+  }
+  async handleAddEvent(form) {
+    var _a;
+    const formData = new FormData(form);
+    const eventData = {
+      title: formData.get("title"),
+      description: formData.get("description"),
+      start_timestamp: new Date(formData.get("start_timestamp")).toISOString(),
+      end_timestamp: new Date(formData.get("end_timestamp")).toISOString()
+    };
+    try {
+      console.log("Would create event:", eventData);
+      const mockEvent = {
+        id: Date.now(),
+        // Mock ID
+        ...eventData,
+        created_at: (/* @__PURE__ */ new Date()).toISOString(),
+        updated_at: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      (_a = this.timeline) == null ? void 0 : _a.addEvent(mockEvent);
+    } catch (error) {
+      console.error("Failed to create event:", error);
+      alert("Failed to create event. Please try again.");
+    }
+  }
+  createModal(content) {
+    const modal = document.createElement("div");
+    modal.className = "timeline-modal";
+    modal.style.cssText = `
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    `;
+    const modalContent = document.createElement("div");
+    modalContent.style.cssText = `
+      background: white;
+      border-radius: 8px;
+      padding: 24px;
+      max-width: 500px;
+      width: 90%;
+      max-height: 80%;
+      overflow-y: auto;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    `;
+    modalContent.innerHTML = content;
+    modal.appendChild(modalContent);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) {
+        modal.remove();
+      }
+    });
+    const escapeHandler = (e) => {
+      if (e.key === "Escape") {
+        modal.remove();
+        document.removeEventListener("keydown", escapeHandler);
+      }
+    };
+    document.addEventListener("keydown", escapeHandler);
+    return modal;
+  }
+  formatDatetimeLocal(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    const hours = String(date.getHours()).padStart(2, "0");
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
+  }
+  destroy() {
+    var _a;
+    (_a = this.timeline) == null ? void 0 : _a.destroy();
+    this.timeline = null;
+    this.container = null;
+  }
+}
+const app = new TimelineApp();
+window.timelineApp = app;
+export {
+  TimelineApp,
+  TimelineApp as default
+};
+//# sourceMappingURL=timeline.js.map

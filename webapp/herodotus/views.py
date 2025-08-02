@@ -1,6 +1,8 @@
 from datetime import datetime
 from django.utils.dateparse import parse_datetime, parse_date
 from django.utils import timezone as django_timezone
+from django.shortcuts import render
+from django.conf import settings
 from rest_framework import viewsets, status
 from rest_framework.decorators import permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -78,3 +80,13 @@ class EventViewSet(viewsets.ModelViewSet):
             pass
             
         return None
+
+
+def timeline_view(request):
+    """
+    Main timeline view that serves the frontend application.
+    """
+    context = {
+        'debug': settings.DEBUG,
+    }
+    return render(request, 'herodotus/timeline.html', context)
