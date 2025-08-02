@@ -22,6 +22,7 @@ from django.views.generic.base import TemplateView
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("library/", include("library.urls", namespace="library")),
+    path("scraper/", include("scraper.urls", namespace="scraper")),
     path("accounts/", include("django.contrib.auth.urls")),
     path("", TemplateView.as_view(template_name="index.html"), name="home"),
 ]
