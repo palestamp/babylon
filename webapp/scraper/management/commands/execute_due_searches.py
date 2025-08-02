@@ -222,10 +222,11 @@ class Command(BaseCommand):
 
             with transaction.atomic():
                 # Execute the search
+                search.update_next_execution()
 
                 if not results:
                     return {
-                        "success": False,
+                        "success": True,
                         "error": "No items found",
                         "items_found": 0,
                     }
@@ -234,7 +235,6 @@ class Command(BaseCommand):
                 items_stored = self._store_search_results(search, results)
 
                 # Update search schedule on success
-                search.update_next_execution()
 
                 logger.info(
                     f"Successfully executed search '{search.search_query}'",
