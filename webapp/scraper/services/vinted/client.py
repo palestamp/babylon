@@ -61,9 +61,6 @@ class Item:
         self.raw_data = data
         self.id = data["id"]
         self.title = data["title"]
-        self.brand_title = data["brand_title"]
-        self.size_title = data.get("size_title")
-        self.currency = data["price"]["currency_code"]
         self.price = data["price"]["amount"]
         self.photo = data["photo"]["url"]
         self.url = data["url"]

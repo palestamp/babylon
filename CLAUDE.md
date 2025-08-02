@@ -14,7 +14,7 @@ Babylon is a Django-based personal library management application that tracks bo
 
 ## Development Commands
 
-IMPORTANT: all manage.py commands MUST be called from PROJECT_ROOT/webapp directory.
+IMPORTANT: all manage.py commands MUST be called from `PROJECT_ROOT/webapp` directory.
 
 ### Environment Setup
 ```bash
