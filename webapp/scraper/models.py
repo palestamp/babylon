@@ -32,7 +32,7 @@ class SavedSearch(models.Model):
     """
 
     search_query = models.TextField(
-        help_text="Vinted search query as string (e.g., 'nike shoes size 42')"
+        help_text="Search query as string (e.g., 'nike shoes size 42')"
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -120,9 +120,9 @@ class SavedSearch(models.Model):
         self.save()
 
 
-class VintedItem(models.Model):
+class FoundItem(models.Model):
     """
-    Represents a scraped item from Vinted.
+    Represents a scraped item.
     """
 
     search = models.ForeignKey(
@@ -131,19 +131,19 @@ class VintedItem(models.Model):
         related_name="items",
         help_text="The search that found this item",
     )
-    vinted_id = models.CharField(
+    source_item_id = models.CharField(
         max_length=100,
         unique=True,
-        help_text="Unique Vinted item ID to prevent duplicates",
+        help_text="Unique Source item ID to prevent duplicates",
     )
-    title = models.CharField(max_length=500, help_text="Item title from Vinted")
+    title = models.CharField(max_length=500, help_text="Item title from Source")
     price = models.DecimalField(
         max_digits=10,
         decimal_places=2,
         validators=[MinValueValidator(0)],
         help_text="Item price in euros",
     )
-    url = models.URLField(help_text="Direct URL to the Vinted item")
+    url = models.URLField(help_text="Direct URL to the item")
     image_url = models.URLField(
         null=True, blank=True, help_text="URL of the item's main image"
     )
@@ -154,11 +154,11 @@ class VintedItem(models.Model):
     class Meta:
         indexes = [
             models.Index(fields=["search", "-scraped_at"]),
-            models.Index(fields=["vinted_id"]),
+            models.Index(fields=["source_item_id"]),
             models.Index(fields=["price"]),
         ]
-        verbose_name = "Vinted Item"
-        verbose_name_plural = "Vinted Items"
+        verbose_name = "Found Item"
+        verbose_name_plural = "Found Items"
 
     def __str__(self) -> str:
         return f"{self.title} - €{self.price}"

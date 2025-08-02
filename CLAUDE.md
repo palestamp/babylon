@@ -14,6 +14,8 @@ Babylon is a Django-based personal library management application that tracks bo
 
 ## Development Commands
 
+IMPORTANT: all manage.py commands MUST be called from PROJECT_ROOT/webapp directory.
+
 ### Environment Setup
 ```bash
 # Install dependencies with uv
@@ -25,30 +27,28 @@ uv sync --group dev
 
 ### Database Management
 ```bash
-# Reset database (development only)
-cd webapp && ./reinit.sh
 
 # Run migrations
-cd webapp && uv run python manage.py makemigrations
-cd webapp && uv run python manage.py migrate
+uv run python manage.py makemigrations
+uv run python manage.py migrate
 
 # Create superuser
-cd webapp && DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
+DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
 ```
 
 ### Running the Application
 ```bash
 # Development server
-cd webapp && DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
+DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
 
 # Production-like server
-cd webapp && uv run python manage.py runserver 0.0.0.0:8921
+uv run python manage.py runserver 0.0.0.0:8921
 ```
 
 ### Type Checking and Linting
 ```bash
 # MyPy type checking
-cd webapp && uv run mypy . --config-file=mypy.ini
+uv run mypy . --config-file=mypy.ini
 
 # The project notes integrating Ruff linter is a todo item
 ```

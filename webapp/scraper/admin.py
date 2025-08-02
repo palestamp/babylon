@@ -6,15 +6,15 @@ from django.contrib import messages
 from django.db.models import Count
 from django.utils.html import format_html
 
-from .models import SavedSearch, VintedItem
+from .models import SavedSearch, FoundItem
 
 
-class VintedItemInline(admin.TabularInline):
-    """Inline display of Vinted items for SavedSearch admin."""
+class FoundItemInline(admin.TabularInline):
+    """Inline display of Found items for SavedSearch admin."""
 
-    model = VintedItem
+    model = FoundItem
     readonly_fields = (
-        "vinted_id",
+        "source_item_id",
         "title",
         "price",
         "url_link",
@@ -22,7 +22,7 @@ class VintedItemInline(admin.TabularInline):
         "age_display",
     )
     fields = (
-        "vinted_id",
+        "source_item_id",
         "title",
         "price",
         "url_link",
@@ -32,13 +32,13 @@ class VintedItemInline(admin.TabularInline):
     extra = 0
     can_delete = False
 
-    def url_link(self, obj: VintedItem) -> str:
+    def url_link(self, obj: FoundItem) -> str:
         """Display clickable URL link."""
         if obj.url:
             return format_html('<a href="{}" target="_blank">View Item</a>', obj.url)
         return "-"
 
-    def age_display(self, obj: VintedItem) -> str:
+    def age_display(self, obj: FoundItem) -> str:
         """Display item age in human readable format."""
         return f"{obj.age_hours}h ago"
 
@@ -82,7 +82,7 @@ class SavedSearchAdmin(admin.ModelAdmin):
             },
         ),
     )
-    inlines = [VintedItemInline]
+    inlines = [FoundItemInline]
 
     actions = ["execute_searches", "reset_error_counts", "deactivate_searches"]
 
@@ -115,7 +115,7 @@ class SavedSearchAdmin(admin.ModelAdmin):
 
     # def execute_searches(self, request: HttpRequest, queryset) -> None:
     #     """Custom admin action to execute selected searches."""
-    #     scraper = VintedScraper()
+    #     scraper = FoundScraper()
     #     executed_count = 0
     #     error_count = 0
 
@@ -172,9 +172,9 @@ class SavedSearchAdmin(admin.ModelAdmin):
     deactivate_searches.short_description = "Deactivate selected searches"
 
 
-@admin.register(VintedItem)
-class VintedItemAdmin(admin.ModelAdmin):
-    """Admin interface for VintedItem model."""
+@admin.register(FoundItem)
+class FoundItemAdmin(admin.ModelAdmin):
+    """Admin interface for FoundItem model."""
 
     list_display = (
         "title_truncated",
@@ -185,30 +185,33 @@ class VintedItemAdmin(admin.ModelAdmin):
     )
     list_filter = ("search", "scraped_at")
     search_fields = ("title",)
-    readonly_fields = ("vinted_id", "scraped_at", "url_link", "image_link")
+    readonly_fields = ("source_item_id", "scraped_at", "url_link", "image_link")
     fieldsets = (
-        ("Item Information", {"fields": ("title", "price", "vinted_id", "url_link")}),
+        (
+            "Item Information",
+            {"fields": ("title", "price", "source_item_id", "url_link")},
+        ),
         ("Details", {"fields": ("image_link",)}),
         ("Metadata", {"fields": ("search", "scraped_at")}),
     )
 
-    def title_truncated(self, obj: VintedItem) -> str:
+    def title_truncated(self, obj: FoundItem) -> str:
         """Display truncated title."""
         return f"{obj.title[:50]}..." if len(obj.title) > 50 else obj.title
 
     title_truncated.short_description = "Title"
 
-    def url_link(self, obj: VintedItem) -> str:
+    def url_link(self, obj: FoundItem) -> str:
         """Display clickable URL link."""
         if obj.url:
             return format_html(
-                '<a href="{}" target="_blank">View on Vinted</a>', obj.url
+                '<a href="{}" target="_blank">View on Found</a>', obj.url
             )
         return "-"
 
-    url_link.short_description = "Vinted Link"
+    url_link.short_description = "Found Link"
 
-    def image_link(self, obj: VintedItem) -> str:
+    def image_link(self, obj: FoundItem) -> str:
         """Display clickable image link."""
         if obj.image_url:
             return format_html(

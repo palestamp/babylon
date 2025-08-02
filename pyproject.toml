@@ -13,6 +13,7 @@ dependencies = [
     "openai",
     "playwright",
     "pyvinted>=0.5.3",
+    "djangorestframework",
 ]
 
 [project.optional-dependencies]

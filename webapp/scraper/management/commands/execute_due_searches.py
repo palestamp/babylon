@@ -4,9 +4,8 @@ import typing as t
 import logging
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.utils import timezone
 
-from scraper.models import SavedSearch, VintedItem
+from scraper.models import SavedSearch, FoundItem
 from scraper.services import VintedClient, VintedDataItem
 from scraper.services.search_scheduler import SearchScheduler
 
@@ -67,12 +66,11 @@ class Command(BaseCommand):
         """Main command execution logic."""
         try:
             # Initialize services
-            client = VintedClient("www.vinted.nl")
+            vinted_client = VintedClient("www.vinted.nl")
             scheduler = SearchScheduler()
 
             # Extract options
             search_id = options.get("search_id")
-            dry_run = options["dry_run"]
             force = options["force"]
             max_searches = options["max_searches"]
             batch_size = options["batch_size"]
@@ -93,7 +91,11 @@ class Command(BaseCommand):
 
             # Execute searches in batches
             self._execute_searches_in_batches(
-                searches, client, batch_size, delay, ignore_errors
+                searches,
+                vinted_client,
+                batch_size,
+                delay,
+                ignore_errors,
             )
 
         except KeyboardInterrupt:
@@ -298,10 +300,10 @@ class Command(BaseCommand):
 
         for item_data in results:
             # Check if item already exists to avoid duplicates
-            if not VintedItem.objects.filter(vinted_id=item_data.id).exists():
-                VintedItem.objects.create(
+            if not FoundItem.objects.filter(source_item_id=item_data.id).exists():
+                FoundItem.objects.create(
                     search=search,
-                    vinted_id=item_data.id,
+                    source_item_id=item_data.id,
                     title=item_data.title,
                     price=item_data.price,
                     url=item_data.url,
