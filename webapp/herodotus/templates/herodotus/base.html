@@ -12,14 +12,12 @@
       {% endblock %}
     </title>
 
-    <!-- Base styles from library app -->
-    <link rel="stylesheet" href="{% static 'library/css/sourcehut.css' %}" />
-    <link rel="stylesheet" href="{% static 'library/css/custom.css' %}" />
+    <!-- Bootstrap CSS for base styling -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
     
     <!-- Timeline-specific styles -->
     <link rel="stylesheet" href="{% static 'herodotus/css/timeline.css' %}" />
 
-    <link rel="shortcut icon" type="image/png" href="{% static 'library/images/favicon.ico' %}" />
 
     {% block extra_head %}
     {% endblock %}
@@ -46,19 +44,6 @@
             </li>
           {% endwith %}
 
-          {% with view_name='library:book_list' %}
-            <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" 
-                 href="{% url view_name %}">Library</a>
-            </li>
-          {% endwith %}
-
-          {% with view_name='scraper:search_list' %}
-            <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" 
-                 href="{% url view_name %}">Scraper</a>
-            </li>
-          {% endwith %}
 
           {% block extra_nav %}
           {% endblock %}
@@ -72,7 +57,7 @@
     </main>
 
     <!-- Scripts -->
-    <script src="{% static 'library/js/htmx.min.js' %}" defer></script>
+    <script src="https://unpkg.com/htmx.org@1.9.10" defer></script>
     
     {% block scripts %}
     {% endblock %}

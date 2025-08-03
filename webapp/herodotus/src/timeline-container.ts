@@ -2,12 +2,12 @@
  * Main timeline container with zoom/pan functionality
  */
 
-import type { 
-  Event, 
-  TimelineViewport, 
-  EventClickHandler, 
+import type {
+  Event,
+  TimelineViewport,
+  EventClickHandler,
   EventDoubleClickHandler,
-  ViewportChangeHandler 
+  ViewportChangeHandler
 } from './types.js';
 import { TimeGrid } from './time-grid.js';
 import { EventRenderer } from './event-renderer.js';
@@ -50,7 +50,7 @@ export class TimelineContainer {
 
     this.apiClient = new ApiClient();
     this.viewport = this.createInitialViewport();
-    
+
     this.initializeContainer();
     this.initializeComponents();
     this.setupEventListeners();
@@ -60,7 +60,7 @@ export class TimelineContainer {
   private createInitialViewport(): TimelineViewport {
     const now = new Date();
     const oneYear = 365 * 24 * 60 * 60 * 1000;
-    
+
     return {
       startDate: new Date(now.getTime() - oneYear),
       endDate: new Date(now.getTime() + oneYear),
@@ -74,7 +74,7 @@ export class TimelineContainer {
     this.container.style.cssText = `
       position: relative;
       width: 100%;
-      height: 100%;
+      height: 600px;
       overflow: hidden;
       background: #fafafa;
       border: 1px solid #e0e0e0;
@@ -136,31 +136,31 @@ export class TimelineContainer {
 
   private handleWheel(event: WheelEvent): void {
     event.preventDefault();
-    
+
     const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
     const mouseX = event.offsetX;
-    
+
     this.zoomAtPoint(zoomFactor, mouseX);
   }
 
   private zoomAtPoint(factor: number, centerX: number): void {
     const { startDate, endDate, pixelsPerMillisecond, containerWidth } = this.viewport;
-    
+
     const newPixelsPerMs = Math.max(this.minZoom, Math.min(this.maxZoom, pixelsPerMillisecond * factor));
-    
+
     if (newPixelsPerMs === pixelsPerMillisecond) return; // No change
-    
+
     // Calculate the time at the center point
     const timelineStart = startDate.getTime();
     const centerTime = timelineStart + (centerX / pixelsPerMillisecond);
-    
+
     // Calculate new time range
     const totalTimeMs = (endDate.getTime() - startDate.getTime()) / factor;
     const centerRatio = centerX / containerWidth;
-    
+
     const newStartTime = centerTime - (totalTimeMs * centerRatio);
     const newEndTime = newStartTime + totalTimeMs;
-    
+
     this.updateViewport({
       ...this.viewport,
       startDate: new Date(newStartTime),
@@ -171,34 +171,34 @@ export class TimelineContainer {
 
   private handleMouseDown(event: MouseEvent): void {
     if (event.button !== 0) return; // Only left mouse button
-    
+
     this.isPanning = true;
     this.panStartX = event.clientX;
     this.lastPanX = event.clientX;
     this.container.style.cursor = 'grabbing';
-    
+
     event.preventDefault();
   }
 
   private handleMouseMove(event: MouseEvent): void {
     if (!this.isPanning) return;
-    
+
     const deltaX = event.clientX - this.lastPanX;
     this.panBy(-deltaX); // Negative because we want to move the timeline opposite to cursor
-    
+
     this.lastPanX = event.clientX;
   }
 
   private handleMouseUp(): void {
     if (!this.isPanning) return;
-    
+
     this.isPanning = false;
     this.container.style.cursor = 'grab';
   }
 
   private handleTouchStart(event: TouchEvent): void {
     if (event.touches.length !== 1) return;
-    
+
     event.preventDefault();
     const touch = event.touches[0];
     this.isPanning = true;
@@ -208,12 +208,12 @@ export class TimelineContainer {
 
   private handleTouchMove(event: TouchEvent): void {
     if (!this.isPanning || event.touches.length !== 1) return;
-    
+
     event.preventDefault();
     const touch = event.touches[0];
     const deltaX = touch.clientX - this.lastPanX;
     this.panBy(-deltaX);
-    
+
     this.lastPanX = touch.clientX;
   }
 
@@ -224,7 +224,7 @@ export class TimelineContainer {
   private handleKeyDown(event: KeyboardEvent): void {
     const { pixelsPerMillisecond, containerWidth } = this.viewport;
     const panAmount = containerWidth * 0.1; // 10% of viewport
-    
+
     switch (event.key) {
       case 'ArrowLeft':
         event.preventDefault();
@@ -253,7 +253,7 @@ export class TimelineContainer {
   private handleResize(): void {
     const newWidth = this.container.offsetWidth;
     const newHeight = this.container.offsetHeight;
-    
+
     this.updateViewport({
       ...this.viewport,
       containerWidth: newWidth,
@@ -263,12 +263,12 @@ export class TimelineContainer {
 
   private handleContextMenu(event: MouseEvent): void {
     event.preventDefault();
-    
+
     // Calculate the time at the click position
     const clickX = event.offsetX;
     const { startDate, pixelsPerMillisecond } = this.viewport;
     const clickTime = new Date(startDate.getTime() + (clickX / pixelsPerMillisecond));
-    
+
     // Trigger add event at this time (to be handled by parent component)
     this.container.dispatchEvent(new CustomEvent('addEventAt', {
       detail: { time: clickTime, x: clickX, y: event.offsetY }
@@ -278,10 +278,10 @@ export class TimelineContainer {
   private panBy(deltaPixels: number): void {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
     const deltaTime = deltaPixels / pixelsPerMillisecond;
-    
+
     const newStartTime = startDate.getTime() + deltaTime;
     const newEndTime = endDate.getTime() + deltaTime;
-    
+
     this.updateViewport({
       ...this.viewport,
       startDate: new Date(newStartTime),
@@ -293,7 +293,7 @@ export class TimelineContainer {
     this.viewport = newViewport;
     this.updateComponents();
     this.onViewportChange?.(this.viewport);
-    
+
     // Load events for new viewport if needed
     this.loadEventsForViewport();
   }
@@ -306,13 +306,25 @@ export class TimelineContainer {
 
   private async loadInitialEvents(): Promise<void> {
     try {
+      console.log('Loading initial events...');
       await this.loadEventsForViewport();
+      console.log('Events loaded successfully');
+
       // Remove loading indicator
       const loadingIndicator = this.container.querySelector('.timeline-loading');
-      loadingIndicator?.remove();
+      if (loadingIndicator) {
+        loadingIndicator.remove();
+        console.log('Loading indicator removed');
+      } else {
+        console.warn('Loading indicator not found');
+      }
     } catch (error) {
       console.error('Failed to load initial events:', error);
       this.showError('Failed to load timeline events');
+
+      // Still remove loading indicator on error
+      const loadingIndicator = this.container.querySelector('.timeline-loading');
+      loadingIndicator?.remove();
     }
   }
 
@@ -343,7 +355,7 @@ export class TimelineContainer {
     `;
     errorIndicator.textContent = message;
     this.container.appendChild(errorIndicator);
-    
+
     // Remove after 5 seconds
     setTimeout(() => errorIndicator.remove(), 5000);
   }
@@ -352,7 +364,7 @@ export class TimelineContainer {
   public goToToday(): void {
     const now = new Date();
     const oneDay = 24 * 60 * 60 * 1000;
-    
+
     this.updateViewport({
       ...this.viewport,
       startDate: new Date(now.getTime() - oneDay),
@@ -364,7 +376,7 @@ export class TimelineContainer {
   public goToDateRange(startDate: Date, endDate: Date): void {
     const timeRange = endDate.getTime() - startDate.getTime();
     const pixelsPerMs = this.viewport.containerWidth / timeRange;
-    
+
     this.updateViewport({
       ...this.viewport,
       startDate,
@@ -389,11 +401,15 @@ export class TimelineContainer {
     return { ...this.viewport };
   }
 
+  public getApiClient(): ApiClient {
+    return this.apiClient;
+  }
+
   public destroy(): void {
     // Clean up event listeners
     this.container.removeEventListener('wheel', this.handleWheel.bind(this));
     // ... remove other listeners
-    
+
     // Clear container
     this.container.innerHTML = '';
   }

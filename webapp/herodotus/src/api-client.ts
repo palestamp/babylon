@@ -17,7 +17,7 @@ export class ApiClient {
     const cookie = document.cookie
       .split('; ')
       .find(row => row.startsWith('csrftoken='));
-    
+
     if (cookie) {
       return cookie.split('=')[1];
     }
@@ -82,7 +82,7 @@ export class ApiClient {
     page?: number;
   }): Promise<ApiResponse<Event>> {
     const searchParams = new URLSearchParams();
-    
+
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
         if (value !== undefined) {
@@ -93,7 +93,7 @@ export class ApiClient {
 
     const query = searchParams.toString();
     const url = `/events/${query ? `?${query}` : ''}`;
-    
+
     return this.request<ApiResponse<Event>>(url);
   }
 
@@ -128,12 +128,15 @@ export class ApiClient {
     const start_date = startDate.toISOString();
     const end_date = endDate.toISOString();
     
+    console.log(`Fetching events from ${start_date} to ${end_date}`);
+
     const response = await this.getEvents({
       start_date,
       end_date,
       ordering: 'start_timestamp'
     });
     
+    console.log(`Retrieved ${response.results.length} events`);
     return response.results;
   }
 }

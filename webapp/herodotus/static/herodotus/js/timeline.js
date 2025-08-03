@@ -569,11 +569,13 @@ class ApiClient {
   async getEventsInRange(startDate, endDate) {
     const start_date = startDate.toISOString();
     const end_date = endDate.toISOString();
+    console.log(`Fetching events from ${start_date} to ${end_date}`);
     const response = await this.getEvents({
       start_date,
       end_date,
       ordering: "start_timestamp"
     });
+    console.log(`Retrieved ${response.results.length} events`);
     return response.results;
   }
 }
@@ -612,7 +614,7 @@ class TimelineContainer {
     this.container.style.cssText = `
       position: relative;
       width: 100%;
-      height: 100%;
+      height: 600px;
       overflow: hidden;
       background: #fafafa;
       border: 1px solid #e0e0e0;
@@ -786,12 +788,21 @@ class TimelineContainer {
   }
   async loadInitialEvents() {
     try {
+      console.log("Loading initial events...");
       await this.loadEventsForViewport();
+      console.log("Events loaded successfully");
       const loadingIndicator = this.container.querySelector(".timeline-loading");
-      loadingIndicator == null ? void 0 : loadingIndicator.remove();
+      if (loadingIndicator) {
+        loadingIndicator.remove();
+        console.log("Loading indicator removed");
+      } else {
+        console.warn("Loading indicator not found");
+      }
     } catch (error) {
       console.error("Failed to load initial events:", error);
       this.showError("Failed to load timeline events");
+      const loadingIndicator = this.container.querySelector(".timeline-loading");
+      loadingIndicator == null ? void 0 : loadingIndicator.remove();
     }
   }
   async loadEventsForViewport() {
@@ -855,6 +866,9 @@ class TimelineContainer {
   }
   getViewport() {
     return { ...this.viewport };
+  }
+  getApiClient() {
+    return this.apiClient;
   }
   destroy() {
     this.container.removeEventListener("wheel", this.handleWheel.bind(this));
@@ -984,8 +998,8 @@ class TimelineApp {
   }
   showEventDetails(event) {
     const modal = this.createModal(`
-      <h3>${event.title}</h3>
-      <p><strong>Description:</strong> ${event.description || "No description"}</p>
+      <h3>${this.escapeHtml(event.title)}</h3>
+      <p><strong>Description:</strong> ${this.escapeHtml(event.description) || "No description"}</p>
       <p><strong>Start:</strong> ${new Date(event.start_timestamp).toLocaleString()}</p>
       <p><strong>End:</strong> ${new Date(event.end_timestamp).toLocaleString()}</p>
       <div style="margin-top: 16px; display: flex; gap: 8px;">
@@ -996,6 +1010,10 @@ class TimelineApp {
         <button onclick="window.timelineApp.editEvent(${event.id}); this.closest('.timeline-modal').remove()" 
                 style="padding: 6px 12px; background: #4a90e2; color: white; border: 1px solid #4a90e2; border-radius: 4px; cursor: pointer;">
           Edit
+        </button>
+        <button onclick="window.timelineApp.deleteEvent(${event.id}); this.closest('.timeline-modal').remove()" 
+                style="padding: 6px 12px; background: #dc3545; color: white; border: 1px solid #dc3545; border-radius: 4px; cursor: pointer;">
+          Delete
         </button>
       </div>
     `);
@@ -1051,20 +1069,72 @@ class TimelineApp {
     const titleInput = modal.querySelector('input[name="title"]');
     titleInput.focus();
   }
-  editEvent(eventOrId) {
-    console.log("Edit event:", eventOrId);
+  async editEvent(eventOrId) {
+    var _a;
+    let event;
+    if (typeof eventOrId === "number") {
+      try {
+        event = await ((_a = this.timeline) == null ? void 0 : _a.getApiClient().getEvent(eventOrId));
+      } catch (error) {
+        console.error("Failed to load event:", error);
+        this.showToast("Failed to load event data", "error");
+        return;
+      }
+    } else {
+      event = eventOrId;
+    }
+    const startDate = new Date(event.start_timestamp);
+    const endDate = new Date(event.end_timestamp);
     const modal = this.createModal(`
       <h3>Edit Event</h3>
-      <p>Edit functionality will be implemented here.</p>
-      <button onclick="this.closest('.timeline-modal').remove()" 
-              style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
-        Close
-      </button>
+      <form id="edit-event-form" style="display: flex; flex-direction: column; gap: 12px;">
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Title:</label>
+          <input type="text" name="title" required value="${this.escapeHtml(event.title)}"
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Description:</label>
+          <textarea name="description" rows="3"
+                    style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;">${this.escapeHtml(event.description)}</textarea>
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
+          <input type="datetime-local" name="start_timestamp" required
+                 value="${this.formatDatetimeLocal(startDate)}"
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
+          <input type="datetime-local" name="end_timestamp" required
+                 value="${this.formatDatetimeLocal(endDate)}"
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+          <button type="button" onclick="this.closest('.timeline-modal').remove()" 
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+            Cancel
+          </button>
+          <button type="submit" 
+                  style="padding: 8px 16px; background: #28a745; color: white; border: 1px solid #28a745; border-radius: 4px; cursor: pointer;">
+            Save Changes
+          </button>
+        </div>
+      </form>
     `);
+    const form = modal.querySelector("#edit-event-form");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.handleEditEvent(event.id, form);
+      modal.remove();
+    });
     document.body.appendChild(modal);
+    const titleInput = modal.querySelector('input[name="title"]');
+    titleInput.focus();
+    titleInput.select();
   }
   async handleAddEvent(form) {
-    var _a;
+    var _a, _b;
     const formData = new FormData(form);
     const eventData = {
       title: formData.get("title"),
@@ -1073,18 +1143,57 @@ class TimelineApp {
       end_timestamp: new Date(formData.get("end_timestamp")).toISOString()
     };
     try {
-      console.log("Would create event:", eventData);
-      const mockEvent = {
-        id: Date.now(),
-        // Mock ID
-        ...eventData,
-        created_at: (/* @__PURE__ */ new Date()).toISOString(),
-        updated_at: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      (_a = this.timeline) == null ? void 0 : _a.addEvent(mockEvent);
+      this.showToast("Creating event...", "info");
+      const newEvent = await ((_a = this.timeline) == null ? void 0 : _a.getApiClient().createEvent(eventData));
+      if (newEvent) {
+        (_b = this.timeline) == null ? void 0 : _b.addEvent(newEvent);
+        this.showToast("Event created successfully!", "success");
+      }
     } catch (error) {
       console.error("Failed to create event:", error);
-      alert("Failed to create event. Please try again.");
+      this.showToast(`Failed to create event: ${error.message}`, "error");
+    }
+  }
+  async handleEditEvent(eventId, form) {
+    var _a, _b;
+    const formData = new FormData(form);
+    const eventData = {
+      title: formData.get("title"),
+      description: formData.get("description"),
+      start_timestamp: new Date(formData.get("start_timestamp")).toISOString(),
+      end_timestamp: new Date(formData.get("end_timestamp")).toISOString()
+    };
+    try {
+      this.showToast("Updating event...", "info");
+      const updatedEvent = await ((_a = this.timeline) == null ? void 0 : _a.getApiClient().updateEvent(eventId, eventData));
+      if (updatedEvent) {
+        (_b = this.timeline) == null ? void 0 : _b.updateEvent(updatedEvent);
+        this.showToast("Event updated successfully!", "success");
+      }
+    } catch (error) {
+      console.error("Failed to update event:", error);
+      this.showToast(`Failed to update event: ${error.message}`, "error");
+    }
+  }
+  async deleteEvent(eventId) {
+    var _a, _b;
+    const confirmed = await this.showConfirmationDialog(
+      "Delete Event",
+      "Are you sure you want to delete this event? This action cannot be undone.",
+      "Delete",
+      "danger"
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      this.showToast("Deleting event...", "info");
+      await ((_a = this.timeline) == null ? void 0 : _a.getApiClient().deleteEvent(eventId));
+      (_b = this.timeline) == null ? void 0 : _b.removeEvent(eventId);
+      this.showToast("Event deleted successfully!", "success");
+    } catch (error) {
+      console.error("Failed to delete event:", error);
+      this.showToast(`Failed to delete event: ${error.message}`, "error");
     }
   }
   createModal(content) {
@@ -1136,6 +1245,92 @@ class TimelineApp {
     const hours = String(date.getHours()).padStart(2, "0");
     const minutes = String(date.getMinutes()).padStart(2, "0");
     return `${year}-${month}-${day}T${hours}:${minutes}`;
+  }
+  escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+  showToast(message, type = "info") {
+    const toast = document.createElement("div");
+    toast.className = "timeline-toast";
+    const bgColor = type === "success" ? "#28a745" : type === "error" ? "#dc3545" : "#17a2b8";
+    toast.style.cssText = `
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: ${bgColor};
+      color: white;
+      padding: 12px 20px;
+      border-radius: 4px;
+      z-index: 2000;
+      font-size: 14px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      max-width: 300px;
+      opacity: 0;
+      transform: translateX(100%);
+      transition: all 0.3s ease;
+    `;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = "1";
+      toast.style.transform = "translateX(0)";
+    }, 10);
+    setTimeout(() => {
+      toast.style.opacity = "0";
+      toast.style.transform = "translateX(100%)";
+      setTimeout(() => toast.remove(), 300);
+    }, 3e3);
+  }
+  showConfirmationDialog(title, message, confirmText = "Confirm", type = "info") {
+    return new Promise((resolve) => {
+      const confirmBgColor = type === "danger" ? "#dc3545" : type === "warning" ? "#ffc107" : "#17a2b8";
+      const confirmTextColor = type === "warning" ? "#000" : "#fff";
+      const modal = this.createModal(`
+        <h3>${this.escapeHtml(title)}</h3>
+        <p style="margin: 16px 0; line-height: 1.4;">${this.escapeHtml(message)}</p>
+        <div style="display: flex; gap: 8px; margin-top: 20px; justify-content: flex-end;">
+          <button type="button" class="cancel-btn"
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+            Cancel
+          </button>
+          <button type="button" class="confirm-btn"
+                  style="padding: 8px 16px; background: ${confirmBgColor}; color: ${confirmTextColor}; border: 1px solid ${confirmBgColor}; border-radius: 4px; cursor: pointer;">
+            ${this.escapeHtml(confirmText)}
+          </button>
+        </div>
+      `);
+      const cancelBtn = modal.querySelector(".cancel-btn");
+      const confirmBtn = modal.querySelector(".confirm-btn");
+      const cleanup = () => {
+        modal.remove();
+      };
+      cancelBtn.addEventListener("click", () => {
+        cleanup();
+        resolve(false);
+      });
+      confirmBtn.addEventListener("click", () => {
+        cleanup();
+        resolve(true);
+      });
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) {
+          cleanup();
+          resolve(false);
+        }
+      });
+      const escapeHandler = (e) => {
+        if (e.key === "Escape") {
+          cleanup();
+          resolve(false);
+          document.removeEventListener("keydown", escapeHandler);
+        }
+      };
+      document.addEventListener("keydown", escapeHandler);
+      document.body.appendChild(modal);
+      confirmBtn.focus();
+    });
   }
   destroy() {
     var _a;
