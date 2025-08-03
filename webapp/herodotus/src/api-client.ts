@@ -59,6 +59,7 @@ export class ApiClient {
     };
 
     try {
+
       const response = await fetch(`${this.baseUrl}${url}`, config);
 
       if (!response.ok) {
@@ -79,8 +80,18 @@ export class ApiClient {
     start_date?: string;
     end_date?: string;
     ordering?: string;
-    page?: number;
+    page?: string;
+    url?: string;
   }): Promise<ApiResponse<Event>> {
+
+    if (params?.url) {
+      var newUrl = params.url;
+      if (params.url.startsWith(this.baseUrl)) {
+        newUrl = params.url.slice(this.baseUrl.length);
+      }
+      return this.request<ApiResponse<Event>>(newUrl);
+    }
+
     const searchParams = new URLSearchParams();
 
     if (params) {
@@ -127,16 +138,26 @@ export class ApiClient {
   async getEventsInRange(startDate: Date, endDate: Date): Promise<Event[]> {
     const start_date = startDate.toISOString();
     const end_date = endDate.toISOString();
-    
+
     console.log(`Fetching events from ${start_date} to ${end_date}`);
 
-    const response = await this.getEvents({
+    const events: Event[] = [];
+    var response = await this.getEvents({
       start_date,
       end_date,
       ordering: 'start_timestamp'
     });
-    
-    console.log(`Retrieved ${response.results.length} events`);
-    return response.results;
+    events.push(...response.results);
+
+    while (response.next) {
+      const nextUrl = new URL(response.next);
+      const relativePath = nextUrl.pathname + nextUrl.search;
+
+      response = await this.getEvents({ url: relativePath });
+      events.push(...response.results);
+    }
+
+    console.log(`Retrieved ${events.length} events`);
+    return events;
   }
 }

@@ -129,6 +129,7 @@ export class EventRenderer {
     sortedEvents.forEach(event => {
       const startTime = new Date(event.start_timestamp).getTime();
       const endTime = new Date(event.end_timestamp).getTime();
+      console.log(new Date(event.start_timestamp), new Date(event.end_timestamp));
       const x = this.timeToPixel(startTime);
       const width = this.timeToPixel(endTime) - x;
 
@@ -155,6 +156,8 @@ export class EventRenderer {
         event
       });
     });
+
+    console.log('Event positions:', positions);
 
     return positions;
   }

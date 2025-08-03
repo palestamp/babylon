@@ -389,6 +389,7 @@ class EventRenderer {
     sortedEvents.forEach((event) => {
       const startTime = new Date(event.start_timestamp).getTime();
       const endTime = new Date(event.end_timestamp).getTime();
+      console.log(new Date(event.start_timestamp), new Date(event.end_timestamp));
       const x = this.timeToPixel(startTime);
       const width = this.timeToPixel(endTime) - x;
       let trackIndex = 0;
@@ -409,6 +410,7 @@ class EventRenderer {
         event
       });
     });
+    console.log("Event positions:", positions);
     return positions;
   }
   calculateEventPosition(event) {
@@ -552,6 +554,13 @@ class ApiClient {
     }
   }
   async getEvents(params) {
+    if (params == null ? void 0 : params.url) {
+      var newUrl = params.url;
+      if (params.url.startsWith(this.baseUrl)) {
+        newUrl = params.url.slice(this.baseUrl.length);
+      }
+      return this.request(newUrl);
+    }
     const searchParams = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
@@ -591,13 +600,21 @@ class ApiClient {
     const start_date = startDate.toISOString();
     const end_date = endDate.toISOString();
     console.log(`Fetching events from ${start_date} to ${end_date}`);
-    const response = await this.getEvents({
+    const events = [];
+    var response = await this.getEvents({
       start_date,
       end_date,
       ordering: "start_timestamp"
     });
-    console.log(`Retrieved ${response.results.length} events`);
-    return response.results;
+    events.push(...response.results);
+    while (response.next) {
+      const nextUrl = new URL(response.next);
+      const relativePath = nextUrl.pathname + nextUrl.search;
+      response = await this.getEvents({ url: relativePath });
+      events.push(...response.results);
+    }
+    console.log(`Retrieved ${events.length} events`);
+    return events;
   }
 }
 class TimelineContainer {
