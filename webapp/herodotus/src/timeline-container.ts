@@ -30,6 +30,10 @@ export class TimelineContainer {
   private onEventClick?: EventClickHandler;
   private onEventDoubleClick?: EventDoubleClickHandler;
 
+  // API loading debouncing
+  private apiLoadTimeout?: number;
+  private readonly DEBOUNCE_DELAY = 300; // milliseconds
+
   // Zoom configuration
   private readonly minZoom = 0.000000000000001; // Very zoomed out
   private readonly maxZoom = 10;     // Very zoomed in
@@ -301,8 +305,8 @@ export class TimelineContainer {
     this.updateComponents();
     this.onViewportChange?.(this.viewport);
 
-    // Load events for new viewport if needed
-    this.loadEventsForViewport();
+    // Load events for new viewport after debounce delay
+    this.debouncedLoadEvents();
   }
 
   private updateComponents(): void {
@@ -344,6 +348,19 @@ export class TimelineContainer {
     } catch (error) {
       console.error('Failed to load events for viewport:', error);
     }
+  }
+
+  private debouncedLoadEvents(): void {
+    // Clear any existing timeout
+    if (this.apiLoadTimeout) {
+      clearTimeout(this.apiLoadTimeout);
+    }
+
+    // Set new timeout to load events after delay
+    this.apiLoadTimeout = window.setTimeout(() => {
+      this.loadEventsForViewport();
+      this.apiLoadTimeout = undefined;
+    }, this.DEBOUNCE_DELAY);
   }
 
   private showError(message: string): void {
@@ -414,6 +431,12 @@ export class TimelineContainer {
   }
 
   public destroy(): void {
+    // Clean up pending API load timeout
+    if (this.apiLoadTimeout) {
+      clearTimeout(this.apiLoadTimeout);
+      this.apiLoadTimeout = undefined;
+    }
+
     // Clean up event listeners
     this.container.removeEventListener('wheel', this.handleWheel.bind(this));
     // ... remove other listeners

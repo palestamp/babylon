@@ -89,7 +89,7 @@ export class TimeGrid {
         gridConfig: {
           majorUnit: 'minute',
           minorUnit: 'minute',
-          majorInterval: 1,
+          majorInterval: 5,
           minorInterval: 1,
         },
       }
@@ -171,6 +171,7 @@ export class TimeGrid {
   private renderGrid(): void {
     this.clearGrid();
 
+    console.log("rendering grid")
     const zoomLevel = this.getZoomLevel();
     const { gridConfig } = zoomLevel;
 
@@ -182,6 +183,7 @@ export class TimeGrid {
 
     // Render labels
     this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);
+    console.log("rendered")
   }
 
   private clearGrid(): void {
@@ -280,6 +282,9 @@ export class TimeGrid {
       case 'hour':
         d.setMinutes(0, 0, 0);
         break;
+      case 'minute':
+        d.setSeconds(0, 0);
+        break;
     }
 
     return d.getTime();
@@ -307,6 +312,9 @@ export class TimeGrid {
       case 'hour':
         date.setHours(date.getHours() + interval);
         break;
+      case 'minute':
+        date.setMinutes(date.getMinutes() + interval);
+        break;
     }
 
     return date.getTime();
@@ -332,7 +340,7 @@ export class TimeGrid {
         });
       default:
         return date.toLocaleTimeString(locale, {
-          hour: '2-digit'
+          minute: '2-digit'
         });
     }
   }

@@ -64,7 +64,7 @@ class TimeGrid {
         gridConfig: {
           majorUnit: "minute",
           minorUnit: "minute",
-          majorInterval: 1,
+          majorInterval: 5,
           minorInterval: 1
         }
       };
@@ -142,11 +142,13 @@ class TimeGrid {
   }
   renderGrid() {
     this.clearGrid();
+    console.log("rendering grid");
     const zoomLevel = this.getZoomLevel();
     const { gridConfig } = zoomLevel;
     this.renderGridLines(gridConfig.majorUnit, gridConfig.majorInterval, "major");
     this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, "minor");
     this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);
+    console.log("rendered");
   }
   clearGrid() {
     this.gridLinesContainer.innerHTML = "";
@@ -229,6 +231,9 @@ class TimeGrid {
       case "hour":
         d.setMinutes(0, 0, 0);
         break;
+      case "minute":
+        d.setSeconds(0, 0);
+        break;
     }
     return d.getTime();
   }
@@ -253,6 +258,9 @@ class TimeGrid {
       case "hour":
         date.setHours(date.getHours() + interval);
         break;
+      case "minute":
+        date.setMinutes(date.getMinutes() + interval);
+        break;
     }
     return date.getTime();
   }
@@ -276,7 +284,7 @@ class TimeGrid {
         });
       default:
         return date.toLocaleTimeString(locale, {
-          hour: "2-digit"
+          minute: "2-digit"
         });
     }
   }
@@ -637,6 +645,7 @@ class TimelineContainer {
     this.isPanning = false;
     this.lastPanX = 0;
     this.panStartX = 0;
+    this.DEBOUNCE_DELAY = 300;
     this.minZoom = 1e-15;
     this.maxZoom = 10;
     this.zoomSensitivity = 1e-3;
@@ -833,7 +842,7 @@ class TimelineContainer {
     this.viewport = newViewport;
     this.updateComponents();
     (_a = this.onViewportChange) == null ? void 0 : _a.call(this, this.viewport);
-    this.loadEventsForViewport();
+    this.debouncedLoadEvents();
   }
   updateComponents() {
     this.timeGrid.updateViewport(this.viewport);
@@ -868,6 +877,15 @@ class TimelineContainer {
     } catch (error) {
       console.error("Failed to load events for viewport:", error);
     }
+  }
+  debouncedLoadEvents() {
+    if (this.apiLoadTimeout) {
+      clearTimeout(this.apiLoadTimeout);
+    }
+    this.apiLoadTimeout = window.setTimeout(() => {
+      this.loadEventsForViewport();
+      this.apiLoadTimeout = void 0;
+    }, this.DEBOUNCE_DELAY);
   }
   showError(message) {
     const errorIndicator = document.createElement("div");
@@ -925,6 +943,10 @@ class TimelineContainer {
     return this.apiClient;
   }
   destroy() {
+    if (this.apiLoadTimeout) {
+      clearTimeout(this.apiLoadTimeout);
+      this.apiLoadTimeout = void 0;
+    }
     this.container.removeEventListener("wheel", this.handleWheel.bind(this));
     this.container.innerHTML = "";
   }
