@@ -31,7 +31,7 @@ export class TimelineContainer {
   private onEventDoubleClick?: EventDoubleClickHandler;
 
   // Zoom configuration
-  private readonly minZoom = 0.0001; // Very zoomed out
+  private readonly minZoom = 0.000000000000001; // Very zoomed out
   private readonly maxZoom = 10;     // Very zoomed in
   private readonly zoomSensitivity = 0.001;
 
@@ -140,7 +140,7 @@ export class TimelineContainer {
     console.log("handleWheel");
     event.preventDefault();
 
-    const zoomFactor = event.deltaY > 0 ? 0.09 : 1.01;
+    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
     const mouseX = event.offsetX;
 
     this.zoomAtPoint(zoomFactor, mouseX);
@@ -309,7 +309,6 @@ export class TimelineContainer {
   private updateComponents(): void {
     this.timeGrid.updateViewport(this.viewport);
     this.eventRenderer.updateViewport(this.viewport);
-    this.eventRenderer.setShowDetails(this.timeGrid.getShowEventDetails());
   }
 
   private async loadInitialEvents(): Promise<void> {

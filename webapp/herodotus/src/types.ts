@@ -64,7 +64,6 @@ export interface TimeGridConfig {
 export interface ZoomLevel {
   pixelsPerMillisecond: number;
   gridConfig: TimeGridConfig;
-  showEventDetails: boolean;
 }
 
 // Event handlers

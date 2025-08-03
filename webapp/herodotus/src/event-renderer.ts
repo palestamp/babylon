@@ -16,7 +16,6 @@ export class EventRenderer {
   private events: Event[] = [];
   private eventElements: Map<number, HTMLElement> = new Map();
   private viewport: TimelineViewport;
-  private showDetails: boolean = true;
 
   // Event handlers
   private onEventClick?: EventClickHandler;
@@ -55,11 +54,6 @@ export class EventRenderer {
 
   updateViewport(viewport: TimelineViewport): void {
     this.viewport = viewport;
-    this.renderEvents();
-  }
-
-  setShowDetails(showDetails: boolean): void {
-    this.showDetails = showDetails;
     this.renderEvents();
   }
 
@@ -102,7 +96,6 @@ export class EventRenderer {
 
     // Arrange events to prevent overlaps
     const positions = this.calculateEventPositions();
-    console.log(positions);
     // Render visible events
     positions.forEach(position => {
       if (this.isPositionVisible(position)) {
@@ -120,7 +113,7 @@ export class EventRenderer {
 
   private calculateEventPositions(): EventPosition[] {
     const positions: EventPosition[] = [];
-    const eventHeight = this.showDetails ? 80 : 20;
+    const eventHeight = 20;
     const eventMargin = 4;
     const tracks: { endTime: number; y: number }[] = [];
 
@@ -133,7 +126,7 @@ export class EventRenderer {
       const startTime = new Date(event.start_timestamp).getTime();
       const endTime = new Date(event.end_timestamp).getTime();
       const x = this.timeToPixel(startTime);
-      const width = Math.max(this.timeToPixel(endTime) - x, this.showDetails ? 120 : 8);
+      const width = this.timeToPixel(endTime) - x;
 
       // Find available track
       let trackIndex = 0;
@@ -166,8 +159,8 @@ export class EventRenderer {
     const startTime = new Date(event.start_timestamp).getTime();
     const endTime = new Date(event.end_timestamp).getTime();
     const x = this.timeToPixel(startTime);
-    const width = Math.max(this.timeToPixel(endTime) - x, this.showDetails ? 120 : 8);
-    const height = this.showDetails ? 80 : 20;
+    const width = this.timeToPixel(endTime) - x;
+    const height = 20;
 
     return {
       x,
@@ -192,7 +185,7 @@ export class EventRenderer {
     const { event, x, y, width, height } = position;
 
     const element = document.createElement('div');
-    element.className = `timeline-event ${this.showDetails ? 'timeline-event-detailed' : 'timeline-event-compact'}`;
+    element.className = `timeline-event ${this.showDetails ? 'timeline-event-compact' : 'timeline-event-compact'}`;
     element.style.cssText = `
       position: absolute;
       left: ${x}px;
@@ -266,11 +259,11 @@ export class EventRenderer {
       horizontalLine.setAttribute('stroke', color);
     });
 
-    if (this.showDetails) {
-      this.renderDetailedEvent(element, event);
-    } else {
-      this.renderCompactEvent(element, event);
-    }
+    // if (this.showDetails) {
+    //   this.renderDetailedEvent(element, event);
+    // } else {
+    this.renderCompactEvent(element, event);
+    // }
 
     // Add event listeners
     this.addEventListeners(element, event);
@@ -337,11 +330,6 @@ export class EventRenderer {
       align-items: center;
       justify-content: center;
     `;
-
-    // Add a small indicator for events with descriptions
-    if (event.description) {
-      dot.style.border = '2px solid rgba(255, 255, 255, 0.8)';
-    }
 
     element.appendChild(dot);
     element.title = `${event.title}\n${event.description || ''}`;

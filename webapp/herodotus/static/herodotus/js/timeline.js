@@ -59,8 +59,7 @@ class TimeGrid {
           minorUnit: "month",
           majorInterval: 1,
           minorInterval: 3
-        },
-        showEventDetails: false
+        }
       };
     } else if (pixelsPerDay < 10) {
       return {
@@ -70,8 +69,7 @@ class TimeGrid {
           minorUnit: "month",
           majorInterval: 1,
           minorInterval: 1
-        },
-        showEventDetails: false
+        }
       };
     } else if (pixelsPerDay < 50) {
       return {
@@ -81,8 +79,7 @@ class TimeGrid {
           minorUnit: "day",
           majorInterval: 1,
           minorInterval: 7
-        },
-        showEventDetails: true
+        }
       };
     } else {
       return {
@@ -92,8 +89,7 @@ class TimeGrid {
           minorUnit: "hour",
           majorInterval: 1,
           minorInterval: 6
-        },
-        showEventDetails: true
+        }
       };
     }
   }
@@ -221,7 +217,6 @@ class EventRenderer {
   constructor(container, viewport, handlers) {
     this.events = [];
     this.eventElements = /* @__PURE__ */ new Map();
-    this.showDetails = true;
     this.container = container;
     this.viewport = viewport;
     this.onEventClick = handlers == null ? void 0 : handlers.onEventClick;
@@ -243,10 +238,6 @@ class EventRenderer {
   }
   updateViewport(viewport) {
     this.viewport = viewport;
-    this.renderEvents();
-  }
-  setShowDetails(showDetails) {
-    this.showDetails = showDetails;
     this.renderEvents();
   }
   setEvents(events) {
@@ -280,7 +271,6 @@ class EventRenderer {
     this.eventsContainer.innerHTML = "";
     this.eventElements.clear();
     const positions = this.calculateEventPositions();
-    console.log(positions);
     positions.forEach((position) => {
       if (this.isPositionVisible(position)) {
         this.renderEventAtPosition(position);
@@ -295,7 +285,7 @@ class EventRenderer {
   }
   calculateEventPositions() {
     const positions = [];
-    const eventHeight = this.showDetails ? 80 : 20;
+    const eventHeight = 20;
     const eventMargin = 4;
     const tracks = [];
     const sortedEvents = [...this.events].sort(
@@ -305,7 +295,7 @@ class EventRenderer {
       const startTime = new Date(event.start_timestamp).getTime();
       const endTime = new Date(event.end_timestamp).getTime();
       const x = this.timeToPixel(startTime);
-      const width = Math.max(this.timeToPixel(endTime) - x, this.showDetails ? 120 : 8);
+      const width = this.timeToPixel(endTime) - x;
       let trackIndex = 0;
       while (trackIndex < tracks.length && tracks[trackIndex].endTime > startTime) {
         trackIndex++;
@@ -330,8 +320,8 @@ class EventRenderer {
     const startTime = new Date(event.start_timestamp).getTime();
     const endTime = new Date(event.end_timestamp).getTime();
     const x = this.timeToPixel(startTime);
-    const width = Math.max(this.timeToPixel(endTime) - x, this.showDetails ? 120 : 8);
-    const height = this.showDetails ? 80 : 20;
+    const width = this.timeToPixel(endTime) - x;
+    const height = 20;
     return {
       x,
       y: 0,
@@ -352,7 +342,7 @@ class EventRenderer {
   renderEventAtPosition(position) {
     const { event, x, y, width, height } = position;
     const element = document.createElement("div");
-    element.className = `timeline-event ${this.showDetails ? "timeline-event-detailed" : "timeline-event-compact"}`;
+    element.className = `timeline-event ${this.showDetails ? "timeline-event-compact" : "timeline-event-compact"}`;
     element.style.cssText = `
       position: absolute;
       left: ${x}px;
@@ -412,11 +402,7 @@ class EventRenderer {
       endLine.setAttribute("stroke", color);
       horizontalLine.setAttribute("stroke", color);
     });
-    if (this.showDetails) {
-      this.renderDetailedEvent(element, event);
-    } else {
-      this.renderCompactEvent(element, event);
-    }
+    this.renderCompactEvent(element, event);
     this.addEventListeners(element, event);
     this.eventsContainer.appendChild(element);
     this.eventElements.set(event.id, element);
@@ -474,9 +460,6 @@ class EventRenderer {
       align-items: center;
       justify-content: center;
     `;
-    if (event.description) {
-      dot.style.border = "2px solid rgba(255, 255, 255, 0.8)";
-    }
     element.appendChild(dot);
     element.title = `${event.title}
 ${event.description || ""}`;
@@ -622,7 +605,7 @@ class TimelineContainer {
     this.isPanning = false;
     this.lastPanX = 0;
     this.panStartX = 0;
-    this.minZoom = 1e-4;
+    this.minZoom = 1e-15;
     this.maxZoom = 10;
     this.zoomSensitivity = 1e-3;
     this.container = container;
@@ -699,7 +682,7 @@ class TimelineContainer {
   handleWheel(event) {
     console.log("handleWheel");
     event.preventDefault();
-    const zoomFactor = event.deltaY > 0 ? 0.09 : 1.01;
+    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
     const mouseX = event.offsetX;
     this.zoomAtPoint(zoomFactor, mouseX);
   }
@@ -824,7 +807,6 @@ class TimelineContainer {
   updateComponents() {
     this.timeGrid.updateViewport(this.viewport);
     this.eventRenderer.updateViewport(this.viewport);
-    this.eventRenderer.setShowDetails(this.timeGrid.getShowEventDetails());
   }
   async loadInitialEvents() {
     try {

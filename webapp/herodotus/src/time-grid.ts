@@ -52,7 +52,7 @@ export class TimeGrid {
   private getDefaultViewport(): TimelineViewport {
     const now = new Date();
     const oneYear = 365 * 24 * 60 * 60 * 1000;
-    
+
     return {
       startDate: new Date(now.getTime() - oneYear),
       endDate: new Date(now.getTime() + oneYear),
@@ -69,10 +69,10 @@ export class TimeGrid {
 
   private getZoomLevel(): ZoomLevel {
     const { pixelsPerMillisecond } = this.viewport;
-    
+
     // Define zoom thresholds (pixels per day)
     const pixelsPerDay = pixelsPerMillisecond * 24 * 60 * 60 * 1000;
-    
+
     if (pixelsPerDay < 1) {
       // Very zoomed out - show years
       return {
@@ -83,7 +83,6 @@ export class TimeGrid {
           majorInterval: 1,
           minorInterval: 3
         },
-        showEventDetails: false
       };
     } else if (pixelsPerDay < 10) {
       // Zoomed out - show years and months
@@ -95,7 +94,6 @@ export class TimeGrid {
           majorInterval: 1,
           minorInterval: 1
         },
-        showEventDetails: false
       };
     } else if (pixelsPerDay < 50) {
       // Medium zoom - show months and days
@@ -107,7 +105,6 @@ export class TimeGrid {
           majorInterval: 1,
           minorInterval: 7
         },
-        showEventDetails: true
       };
     } else {
       // Zoomed in - show days and hours
@@ -119,23 +116,22 @@ export class TimeGrid {
           majorInterval: 1,
           minorInterval: 6
         },
-        showEventDetails: true
       };
     }
   }
 
   private renderGrid(): void {
     this.clearGrid();
-    
+
     const zoomLevel = this.getZoomLevel();
     const { gridConfig } = zoomLevel;
-    
+
     // Render major grid lines
     this.renderGridLines(gridConfig.majorUnit, gridConfig.majorInterval, 'major');
-    
+
     // Render minor grid lines
     this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, 'minor');
-    
+
     // Render labels
     this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);
   }
@@ -148,13 +144,13 @@ export class TimeGrid {
   private renderGridLines(unit: string, interval: number, type: 'major' | 'minor'): void {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
     const timelineStart = startDate.getTime();
-    
+
     // Calculate the first grid line position
     let currentTime = this.getAlignedTime(startDate, unit, interval);
-    
+
     while (currentTime <= endDate.getTime()) {
       const x = (currentTime - timelineStart) * pixelsPerMillisecond;
-      
+
       if (x >= 0 && x <= this.viewport.containerWidth) {
         const line = document.createElement('div');
         line.className = `timeline-grid-line timeline-grid-line-${type}`;
@@ -167,10 +163,10 @@ export class TimeGrid {
           background-color: ${type === 'major' ? '#ccc' : '#eee'};
           opacity: ${type === 'major' ? '0.8' : '0.5'};
         `;
-        
+
         this.gridLinesContainer.appendChild(line);
       }
-      
+
       currentTime = this.getNextTime(currentTime, unit, interval);
     }
   }
@@ -178,12 +174,12 @@ export class TimeGrid {
   private renderLabels(unit: string, interval: number): void {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
     const timelineStart = startDate.getTime();
-    
+
     let currentTime = this.getAlignedTime(startDate, unit, interval);
-    
+
     while (currentTime <= endDate.getTime()) {
       const x = (currentTime - timelineStart) * pixelsPerMillisecond;
-      
+
       if (x >= 0 && x <= this.viewport.containerWidth) {
         const label = document.createElement('div');
         label.className = 'timeline-grid-label';
@@ -196,18 +192,18 @@ export class TimeGrid {
           color: #666;
           white-space: nowrap;
         `;
-        
+
         label.textContent = this.formatLabel(new Date(currentTime), unit);
         this.labelsContainer.appendChild(label);
       }
-      
+
       currentTime = this.getNextTime(currentTime, unit, interval);
     }
   }
 
   private getAlignedTime(date: Date, unit: string, interval: number): number {
     const d = new Date(date);
-    
+
     switch (unit) {
       case 'year':
         d.setFullYear(Math.floor(d.getFullYear() / interval) * interval);
@@ -225,13 +221,13 @@ export class TimeGrid {
         d.setMinutes(0, 0, 0);
         break;
     }
-    
+
     return d.getTime();
   }
 
   private getNextTime(currentTime: number, unit: string, interval: number): number {
     const date = new Date(currentTime);
-    
+
     switch (unit) {
       case 'year':
         date.setFullYear(date.getFullYear() + interval);
@@ -246,7 +242,7 @@ export class TimeGrid {
         date.setHours(date.getHours() + interval);
         break;
     }
-    
+
     return date.getTime();
   }
 
@@ -259,8 +255,8 @@ export class TimeGrid {
       case 'day':
         return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       case 'hour':
-        return date.toLocaleDateString('en-US', { 
-          month: 'short', 
+        return date.toLocaleDateString('en-US', {
+          month: 'short',
           day: 'numeric',
           hour: 'numeric'
         });
