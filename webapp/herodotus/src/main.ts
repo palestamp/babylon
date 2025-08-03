@@ -4,6 +4,14 @@
 
 import { TimelineContainer } from './timeline-container.js';
 import type { Event } from './types.js';
+import { LocalDateTime } from '@js-joda/core';
+import { 
+  parseISOString, 
+  toISOString, 
+  formatForDatetimeLocal, 
+  parseDatetimeLocal,
+  toDate
+} from './date-utils.js';
 
 export class TimelineApp {
   private timeline: TimelineContainer | null = null;
@@ -61,7 +69,7 @@ export class TimelineApp {
     // Handle add event context menu
     this.container.addEventListener('addEventAt', (event: any) => {
       const { time } = event.detail;
-      this.showAddEventDialog(time);
+      this.showAddEventDialog(time as LocalDateTime);
     });
   }
 
@@ -169,8 +177,8 @@ export class TimelineApp {
     const modal = this.createModal(`
       <h3>${this.escapeHtml(event.title)}</h3>
       <p><strong>Description:</strong> ${this.escapeHtml(event.description) || 'No description'}</p>
-      <p><strong>Start:</strong> ${new Date(event.start_timestamp).toLocaleString()}</p>
-      <p><strong>End:</strong> ${new Date(event.end_timestamp).toLocaleString()}</p>
+      <p><strong>Start:</strong> ${toDate(parseISOString(event.start_timestamp)).toLocaleString()}</p>
+      <p><strong>End:</strong> ${toDate(parseISOString(event.end_timestamp)).toLocaleString()}</p>
       <div style="margin-top: 16px; display: flex; gap: 8px;">
         <button onclick="this.closest('.timeline-modal').remove()" 
                 style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
@@ -190,9 +198,9 @@ export class TimelineApp {
     document.body.appendChild(modal);
   }
 
-  private showAddEventDialog(defaultTime?: Date): void {
-    const now = defaultTime || new Date();
-    const endTime = new Date(now.getTime() + 60 * 60 * 1000); // Default 1 hour duration
+  private showAddEventDialog(defaultTime?: LocalDateTime): void {
+    const nowDateTime = defaultTime || LocalDateTime.now();
+    const endDateTime = nowDateTime.plusHours(1); // Default 1 hour duration
 
     const modal = this.createModal(`
       <h3>Add New Event</h3>
@@ -210,13 +218,13 @@ export class TimelineApp {
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
           <input type="datetime-local" name="start_timestamp" required
-                 value="${this.formatDatetimeLocal(now)}"
+                 value="${formatForDatetimeLocal(nowDateTime)}"
                  style="width: 100%; padding: 6px; border: 1px solid #ccc; ">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
           <input type="datetime-local" name="end_timestamp" required
-                 value="${this.formatDatetimeLocal(endTime)}"
+                 value="${formatForDatetimeLocal(endDateTime)}"
                  style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
@@ -264,8 +272,8 @@ export class TimelineApp {
     }
 
     // Create edit modal with pre-populated form
-    const startDate = new Date(event.start_timestamp);
-    const endDate = new Date(event.end_timestamp);
+    const startDateTime = parseISOString(event.start_timestamp);
+    const endDateTime = parseISOString(event.end_timestamp);
 
     const modal = this.createModal(`
       <h3>Edit Event</h3>
@@ -283,13 +291,13 @@ export class TimelineApp {
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
           <input type="datetime-local" name="start_timestamp" required
-                 value="${this.formatDatetimeLocal(startDate)}"
+                 value="${formatForDatetimeLocal(startDateTime)}"
                  style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
           <input type="datetime-local" name="end_timestamp" required
-                 value="${this.formatDatetimeLocal(endDate)}"
+                 value="${formatForDatetimeLocal(endDateTime)}"
                  style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
@@ -327,8 +335,8 @@ export class TimelineApp {
     const eventData = {
       title: formData.get('title') as string,
       description: formData.get('description') as string,
-      start_timestamp: new Date(formData.get('start_timestamp') as string).toISOString(),
-      end_timestamp: new Date(formData.get('end_timestamp') as string).toISOString(),
+      start_timestamp: toISOString(parseDatetimeLocal(formData.get('start_timestamp') as string)),
+      end_timestamp: toISOString(parseDatetimeLocal(formData.get('end_timestamp') as string)),
     };
 
     try {
@@ -355,8 +363,8 @@ export class TimelineApp {
     const eventData = {
       title: formData.get('title') as string,
       description: formData.get('description') as string,
-      start_timestamp: new Date(formData.get('start_timestamp') as string).toISOString(),
-      end_timestamp: new Date(formData.get('end_timestamp') as string).toISOString(),
+      start_timestamp: toISOString(parseDatetimeLocal(formData.get('start_timestamp') as string)),
+      end_timestamp: toISOString(parseDatetimeLocal(formData.get('end_timestamp') as string)),
     };
 
     try {
@@ -455,16 +463,6 @@ export class TimelineApp {
     return modal;
   }
 
-  private formatDatetimeLocal(date: Date): string {
-    // Format date for datetime-local input
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  }
 
   private escapeHtml(text: string): string {
     const div = document.createElement('div');

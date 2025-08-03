@@ -12,6 +12,15 @@ import type {
 import { TimeGrid } from './time-grid.js';
 import { EventRenderer } from './event-renderer.js';
 import { ApiClient } from './api-client.js';
+import { LocalDateTime } from '@js-joda/core';
+import { 
+  now, 
+  toEpochMilli, 
+  fromEpochMilli, 
+  diffInMillis,
+  MILLIS_PER_YEAR,
+  MILLIS_PER_DAY
+} from './date-utils.js';
 
 export class TimelineContainer {
   private container: HTMLElement;
@@ -61,14 +70,14 @@ export class TimelineContainer {
   }
 
   private createInitialViewport(): TimelineViewport {
-    const now = new Date();
-    const oneYear = 365 * 24 * 60 * 60 * 1000;
+    const nowDateTime = now();
+    const oneYearMillis = MILLIS_PER_YEAR;
     const containerWidth = this.container.offsetWidth || 800;
-    const timeRange = 2 * oneYear; // 2 years total
+    const timeRange = 2 * oneYearMillis; // 2 years total
 
     return {
-      startDate: new Date(now.getTime() - oneYear),
-      endDate: new Date(now.getTime() + oneYear),
+      startDate: fromEpochMilli(toEpochMilli(nowDateTime) - oneYearMillis),
+      endDate: fromEpochMilli(toEpochMilli(nowDateTime) + oneYearMillis),
       pixelsPerMillisecond: containerWidth / timeRange,
       containerWidth,
       containerHeight: this.container.offsetHeight || 600
@@ -151,11 +160,11 @@ export class TimelineContainer {
     const { startDate, endDate, pixelsPerMillisecond, containerWidth } = this.viewport;
 
     // Calculate the time at the center point
-    const timelineStart = startDate.getTime();
+    const timelineStart = toEpochMilli(startDate);
     const centerTime = timelineStart + (centerX / pixelsPerMillisecond);
 
     // Calculate new time range
-    const currentTimeRange = endDate.getTime() - startDate.getTime();
+    const currentTimeRange = diffInMillis(startDate, endDate);
     const newTimeRange = currentTimeRange / factor;
 
     // Calculate new pixelsPerMillisecond based on the new time range
@@ -175,8 +184,8 @@ export class TimelineContainer {
 
     this.updateViewport({
       ...this.viewport,
-      startDate: new Date(newStartTime),
-      endDate: new Date(newEndTime),
+      startDate: fromEpochMilli(newStartTime),
+      endDate: fromEpochMilli(newEndTime),
       pixelsPerMillisecond: clampedPixelsPerMs
     });
   }
@@ -275,7 +284,8 @@ export class TimelineContainer {
     // Calculate the time at the click position
     const clickX = event.offsetX;
     const { startDate, pixelsPerMillisecond } = this.viewport;
-    const clickTime = new Date(startDate.getTime() + (clickX / pixelsPerMillisecond));
+    const clickTimeEpoch = toEpochMilli(startDate) + (clickX / pixelsPerMillisecond);
+    const clickTime = fromEpochMilli(clickTimeEpoch);
 
     // Trigger add event at this time (to be handled by parent component)
     this.container.dispatchEvent(new CustomEvent('addEventAt', {
@@ -287,13 +297,13 @@ export class TimelineContainer {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
     const deltaTime = deltaPixels / pixelsPerMillisecond;
 
-    const newStartTime = startDate.getTime() + deltaTime;
-    const newEndTime = endDate.getTime() + deltaTime;
+    const newStartTime = toEpochMilli(startDate) + deltaTime;
+    const newEndTime = toEpochMilli(endDate) + deltaTime;
 
     this.updateViewport({
       ...this.viewport,
-      startDate: new Date(newStartTime),
-      endDate: new Date(newEndTime)
+      startDate: fromEpochMilli(newStartTime),
+      endDate: fromEpochMilli(newEndTime)
     });
   }
 
@@ -382,21 +392,21 @@ export class TimelineContainer {
 
   // Public API methods
   public goToToday(): void {
-    const now = new Date();
-    const oneDay = 24 * 60 * 60 * 1000;
-    const timeRange = 2 * oneDay; // 2 days total
+    const nowDateTime = now();
+    const oneDayMillis = MILLIS_PER_DAY;
+    const timeRange = 2 * oneDayMillis; // 2 days total
     const pixelsPerMs = this.viewport.containerWidth / timeRange;
 
     this.updateViewport({
       ...this.viewport,
-      startDate: new Date(now.getTime() - oneDay),
-      endDate: new Date(now.getTime() + oneDay),
+      startDate: fromEpochMilli(toEpochMilli(nowDateTime) - oneDayMillis),
+      endDate: fromEpochMilli(toEpochMilli(nowDateTime) + oneDayMillis),
       pixelsPerMillisecond: Math.max(this.minZoom, Math.min(this.maxZoom, pixelsPerMs))
     });
   }
 
-  public goToDateRange(startDate: Date, endDate: Date): void {
-    const timeRange = endDate.getTime() - startDate.getTime();
+  public goToDateRange(startDate: LocalDateTime, endDate: LocalDateTime): void {
+    const timeRange = diffInMillis(startDate, endDate);
     const pixelsPerMs = this.viewport.containerWidth / timeRange;
 
     this.updateViewport({

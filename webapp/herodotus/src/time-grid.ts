@@ -3,14 +3,23 @@
  */
 
 import type { TimelineViewport, TimeGridConfig, ZoomLevel } from './types.js';
-
-const MILLIS_PER_HOUR = 60 * 60 * 1000;
-const MILLIS_PER_DAY = 24 * MILLIS_PER_HOUR;
-const MILLIS_PER_WEEK = 7 * MILLIS_PER_DAY;
-const MILLIS_PER_MONTH = 30 * MILLIS_PER_DAY;
-const MILLIS_PER_YEAR = 365 * MILLIS_PER_DAY;
-const MILLIS_PER_DECADE = 10 * MILLIS_PER_YEAR;
-const MILLIS_PER_CENTURY = 100 * MILLIS_PER_YEAR;
+import { LocalDateTime } from '@js-joda/core';
+import {
+  MILLIS_PER_HOUR,
+  MILLIS_PER_DAY,
+  MILLIS_PER_WEEK,
+  MILLIS_PER_MONTH,
+  MILLIS_PER_YEAR,
+  MILLIS_PER_DECADE,
+  MILLIS_PER_CENTURY,
+  now,
+  toEpochMilli,
+  fromEpochMilli,
+  diffInMillis,
+  alignTime,
+  addInterval,
+  formatGridLabel
+} from './date-utils.js';
 
 
 export class TimeGrid {
@@ -59,12 +68,12 @@ export class TimeGrid {
   }
 
   private getDefaultViewport(): TimelineViewport {
-    const now = new Date();
-    const oneYear = 365 * 24 * 60 * 60 * 1000;
+    const nowDateTime = now();
+    const oneYearMillis = MILLIS_PER_YEAR;
 
     return {
-      startDate: new Date(now.getTime() - oneYear),
-      endDate: new Date(now.getTime() + oneYear),
+      startDate: fromEpochMilli(toEpochMilli(nowDateTime) - oneYearMillis),
+      endDate: fromEpochMilli(toEpochMilli(nowDateTime) + oneYearMillis),
       pixelsPerMillisecond: 0.001, // 1 pixel per second
       containerWidth: this.container.offsetWidth,
       containerHeight: this.container.offsetHeight
@@ -80,7 +89,7 @@ export class TimeGrid {
     const { pixelsPerMillisecond, endDate, startDate } = this.viewport;
 
     // Define zoom thresholds (pixels per day)
-    const viewPortMilliseconds = endDate.getTime() - startDate.getTime();
+    const viewPortMilliseconds = diffInMillis(startDate, endDate);
 
     if (viewPortMilliseconds < MILLIS_PER_HOUR) {
       // Very zoomed in - show hours
@@ -193,12 +202,13 @@ export class TimeGrid {
 
   private renderGridLines(unit: string, interval: number, type: 'major' | 'minor'): void {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
-    const timelineStart = startDate.getTime();
+    const timelineStart = toEpochMilli(startDate);
 
     // Calculate the first grid line position
-    let currentTime = this.getAlignedTime(startDate, unit, interval);
+    let currentDateTime = alignTime(startDate, unit as any);
 
-    while (currentTime <= endDate.getTime()) {
+    while (toEpochMilli(currentDateTime) <= toEpochMilli(endDate)) {
+      const currentTime = toEpochMilli(currentDateTime);
       const x = (currentTime - timelineStart) * pixelsPerMillisecond;
 
       if (x >= 0 && x <= this.viewport.containerWidth) {
@@ -217,17 +227,18 @@ export class TimeGrid {
         this.gridLinesContainer.appendChild(line);
       }
 
-      currentTime = this.getNextTime(currentTime, unit, interval);
+      currentDateTime = addInterval(currentDateTime, interval, unit as any);
     }
   }
 
   private renderLabels(unit: string, interval: number): void {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
-    const timelineStart = startDate.getTime();
+    const timelineStart = toEpochMilli(startDate);
 
-    let currentTime = this.getAlignedTime(startDate, unit, interval);
+    let currentDateTime = alignTime(startDate, unit as any);
 
-    while (currentTime <= endDate.getTime()) {
+    while (toEpochMilli(currentDateTime) <= toEpochMilli(endDate)) {
+      const currentTime = toEpochMilli(currentDateTime);
       const x = (currentTime - timelineStart) * pixelsPerMillisecond;
 
       if (x >= 0 && x <= this.viewport.containerWidth) {
@@ -243,124 +254,12 @@ export class TimeGrid {
           white-space: nowrap;
         `;
 
-        label.textContent = this.formatLabel(new Date(currentTime), unit);
+        label.textContent = formatGridLabel(currentDateTime, unit as any);
         this.labelsContainer.appendChild(label);
       }
 
-      currentTime = this.getNextTime(currentTime, unit, interval);
+      currentDateTime = addInterval(currentDateTime, interval, unit as any);
     }
   }
 
-  private getAlignedTime(date: Date, unit: string, interval: number): number {
-    const d = new Date(date);
-
-    switch (unit) {
-      case 'century':
-        const century = Math.floor(d.getFullYear() / 100) * 100;
-        d.setFullYear(Math.floor(century / interval) * interval);
-        d.setMonth(0, 1);
-        d.setHours(0, 0, 0, 0);
-        break;
-      case 'decade':
-        const decade = Math.floor(d.getFullYear() / 10) * 10;
-        d.setFullYear(Math.floor(decade / interval) * interval);
-        d.setMonth(0, 1);
-        d.setHours(0, 0, 0, 0);
-        break;
-      case 'year':
-        d.setFullYear(Math.floor(d.getFullYear() / interval) * interval);
-        d.setMonth(0, 1);
-        d.setHours(0, 0, 0, 0);
-        break;
-      case 'month':
-        d.setDate(1);
-        d.setHours(0, 0, 0, 0);
-        break;
-      case 'day':
-        d.setHours(0, 0, 0, 0);
-        break;
-      case 'hour':
-        d.setMinutes(0, 0, 0);
-        break;
-      case 'minute':
-        d.setSeconds(0, 0);
-        break;
-    }
-
-    return d.getTime();
-  }
-
-  private getNextTime(currentTime: number, unit: string, interval: number): number {
-    const date = new Date(currentTime);
-
-    switch (unit) {
-      case 'century':
-        date.setFullYear(date.getFullYear() + (interval * 100));
-        break;
-      case 'decade':
-        date.setFullYear(date.getFullYear() + (interval * 10));
-        break;
-      case 'year':
-        date.setFullYear(date.getFullYear() + interval);
-        break;
-      case 'month':
-        date.setMonth(date.getMonth() + interval);
-        break;
-      case 'day':
-        date.setDate(date.getDate() + interval);
-        break;
-      case 'hour':
-        date.setHours(date.getHours() + interval);
-        break;
-      case 'minute':
-        date.setMinutes(date.getMinutes() + interval);
-        break;
-    }
-
-    return date.getTime();
-  }
-
-  private formatLabel(date: Date, unit: string): string {
-    const locale = 'en-GB';
-    switch (unit) {
-      case 'century':
-        const century = Math.floor(date.getFullYear() / 100) + 1;
-        return `${century}${this.getOrdinalSuffix(century)} century`;
-      case 'decade':
-        return `${date.getFullYear()}s`;
-      case 'year':
-        return date.getFullYear().toString();
-      case 'month':
-        return date.toLocaleDateString(locale, { year: 'numeric', month: 'short' });
-      case 'day':
-        return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-      case 'hour':
-        return date.toLocaleTimeString(locale, {
-          hour: '2-digit'
-        });
-      default:
-        return date.toLocaleTimeString(locale, {
-          minute: '2-digit'
-        });
-    }
-  }
-
-  private getOrdinalSuffix(num: number): string {
-    const j = num % 10;
-    const k = num % 100;
-    if (j == 1 && k != 11) {
-      return 'st';
-    }
-    if (j == 2 && k != 12) {
-      return 'nd';
-    }
-    if (j == 3 && k != 13) {
-      return 'rd';
-    }
-    return 'th';
-  }
-
-  getShowEventDetails(): boolean {
-    return this.getZoomLevel().showEventDetails;
-  }
 }

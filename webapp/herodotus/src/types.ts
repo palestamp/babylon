@@ -2,6 +2,8 @@
  * Core type definitions for the timeline application
  */
 
+import { LocalDateTime } from '@js-joda/core';
+
 export interface Event {
   id: number;
   title: string;
@@ -24,8 +26,8 @@ export interface EventUpdateRequest extends EventCreateRequest {
 }
 
 export interface TimelineViewport {
-  startDate: Date;
-  endDate: Date;
+  startDate: LocalDateTime;
+  endDate: LocalDateTime;
   pixelsPerMillisecond: number;
   containerWidth: number;
   containerHeight: number;

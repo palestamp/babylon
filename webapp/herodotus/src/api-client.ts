@@ -3,6 +3,8 @@
  */
 
 import type { Event, EventCreateRequest, EventUpdateRequest, ApiResponse, ApiError } from './types.js';
+import { LocalDateTime } from '@js-joda/core';
+import { toISOString } from './date-utils.js';
 
 export class ApiClient {
   private baseUrl: string;
@@ -135,9 +137,9 @@ export class ApiClient {
   /**
    * Get events for a specific time range (viewport query)
    */
-  async getEventsInRange(startDate: Date, endDate: Date): Promise<Event[]> {
-    const start_date = startDate.toISOString();
-    const end_date = endDate.toISOString();
+  async getEventsInRange(startDate: LocalDateTime, endDate: LocalDateTime): Promise<Event[]> {
+    const start_date = toISOString(startDate);
+    const end_date = toISOString(endDate);
 
     console.log(`Fetching events from ${start_date} to ${end_date}`);
 

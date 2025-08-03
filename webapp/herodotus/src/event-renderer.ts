@@ -9,6 +9,7 @@ import type {
   EventClickHandler,
   EventDoubleClickHandler
 } from './types.js';
+import { parseISOString, toEpochMilli } from './date-utils.js';
 
 export class EventRenderer {
   readonly trackHeight = 20;
@@ -122,14 +123,18 @@ export class EventRenderer {
     const tracks: { endTime: number; y: number }[] = [];
 
     // Sort events by start time
-    const sortedEvents = [...this.events].sort((a, b) =>
-      new Date(a.start_timestamp).getTime() - new Date(b.start_timestamp).getTime()
-    );
+    const sortedEvents = [...this.events].sort((a, b) => {
+      const aStart = toEpochMilli(parseISOString(a.start_timestamp));
+      const bStart = toEpochMilli(parseISOString(b.start_timestamp));
+      return aStart - bStart;
+    });
 
     sortedEvents.forEach(event => {
-      const startTime = new Date(event.start_timestamp).getTime();
-      const endTime = new Date(event.end_timestamp).getTime();
-      console.log(new Date(event.start_timestamp), new Date(event.end_timestamp));
+      const startDateTime = parseISOString(event.start_timestamp);
+      const endDateTime = parseISOString(event.end_timestamp);
+      const startTime = toEpochMilli(startDateTime);
+      const endTime = toEpochMilli(endDateTime);
+      console.log(startDateTime.toString(), endDateTime.toString());
       const x = this.timeToPixel(startTime);
       const width = this.timeToPixel(endTime) - x;
 
@@ -163,8 +168,10 @@ export class EventRenderer {
   }
 
   private calculateEventPosition(event: Event): EventPosition | null {
-    const startTime = new Date(event.start_timestamp).getTime();
-    const endTime = new Date(event.end_timestamp).getTime();
+    const startDateTime = parseISOString(event.start_timestamp);
+    const endDateTime = parseISOString(event.end_timestamp);
+    const startTime = toEpochMilli(startDateTime);
+    const endTime = toEpochMilli(endDateTime);
     const x = this.timeToPixel(startTime);
     const width = this.timeToPixel(endTime) - x;
     const height = this.trackHeight;
@@ -180,7 +187,7 @@ export class EventRenderer {
 
   private timeToPixel(timestamp: number): number {
     const { startDate, pixelsPerMillisecond } = this.viewport;
-    return (timestamp - startDate.getTime()) * pixelsPerMillisecond;
+    return (timestamp - toEpochMilli(startDate)) * pixelsPerMillisecond;
   }
 
   private isPositionVisible(position: EventPosition): boolean {
