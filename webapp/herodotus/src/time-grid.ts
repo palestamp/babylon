@@ -4,6 +4,15 @@
 
 import type { TimelineViewport, TimeGridConfig, ZoomLevel } from './types.js';
 
+const MILLIS_PER_HOUR = 60 * 60 * 1000;
+const MILLIS_PER_DAY = 24 * MILLIS_PER_HOUR;
+const MILLIS_PER_WEEK = 7 * MILLIS_PER_DAY;
+const MILLIS_PER_MONTH = 30 * MILLIS_PER_DAY;
+const MILLIS_PER_YEAR = 365 * MILLIS_PER_DAY;
+const MILLIS_PER_DECADE = 10 * MILLIS_PER_YEAR;
+const MILLIS_PER_CENTURY = 100 * MILLIS_PER_YEAR;
+
+
 export class TimeGrid {
   private container: HTMLElement;
   private gridLinesContainer: HTMLElement;
@@ -68,24 +77,64 @@ export class TimeGrid {
   }
 
   private getZoomLevel(): ZoomLevel {
-    const { pixelsPerMillisecond } = this.viewport;
+    const { pixelsPerMillisecond, endDate, startDate } = this.viewport;
 
     // Define zoom thresholds (pixels per day)
-    const pixelsPerDay = pixelsPerMillisecond * 24 * 60 * 60 * 1000;
+    const viewPortMilliseconds = endDate.getTime() - startDate.getTime();
 
-    if (pixelsPerDay < 1) {
-      // Very zoomed out - show years
+    if (viewPortMilliseconds < MILLIS_PER_HOUR) {
+      // Very zoomed in - show hours
       return {
         pixelsPerMillisecond,
         gridConfig: {
-          majorUnit: 'year',
-          minorUnit: 'month',
+          majorUnit: 'minute',
+          minorUnit: 'minute',
           majorInterval: 1,
-          minorInterval: 3
+          minorInterval: 1,
+        },
+      }
+    } else if (viewPortMilliseconds < MILLIS_PER_DAY) {
+      // Medium zoom - show days
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: 'hour',
+          minorUnit: 'hour',
+          majorInterval: 1,
+          minorInterval: 1
         },
       };
-    } else if (pixelsPerDay < 10) {
-      // Zoomed out - show years and months
+    } else if (viewPortMilliseconds < MILLIS_PER_WEEK) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: 'day',
+          minorUnit: 'day',
+          majorInterval: 1,
+          minorInterval: 1
+        },
+      };
+    } else if (viewPortMilliseconds < MILLIS_PER_MONTH) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: 'day',
+          minorUnit: 'day',
+          majorInterval: 1,
+          minorInterval: 1
+        },
+      };
+    } else if (viewPortMilliseconds < MILLIS_PER_YEAR) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: 'month',
+          minorUnit: 'day',
+          majorInterval: 1,
+          minorInterval: 1
+        },
+      };
+    } else if (viewPortMilliseconds < MILLIS_PER_DECADE) {
       return {
         pixelsPerMillisecond,
         gridConfig: {
@@ -95,28 +144,27 @@ export class TimeGrid {
           minorInterval: 1
         },
       };
-    } else if (pixelsPerDay < 50) {
-      // Medium zoom - show months and days
+    } else if (viewPortMilliseconds < MILLIS_PER_CENTURY) {
       return {
         pixelsPerMillisecond,
         gridConfig: {
-          majorUnit: 'month',
-          minorUnit: 'day',
+          majorUnit: 'decade',
+          minorUnit: 'year',
           majorInterval: 1,
-          minorInterval: 7
+          minorInterval: 1
         },
       };
     } else {
-      // Zoomed in - show days and hours
       return {
         pixelsPerMillisecond,
         gridConfig: {
-          majorUnit: 'day',
-          minorUnit: 'hour',
+          majorUnit: 'century',
+          minorUnit: 'decade',
           majorInterval: 1,
-          minorInterval: 6
+          minorInterval: 1
         },
       };
+
     }
   }
 
@@ -205,6 +253,18 @@ export class TimeGrid {
     const d = new Date(date);
 
     switch (unit) {
+      case 'century':
+        const century = Math.floor(d.getFullYear() / 100) * 100;
+        d.setFullYear(Math.floor(century / interval) * interval);
+        d.setMonth(0, 1);
+        d.setHours(0, 0, 0, 0);
+        break;
+      case 'decade':
+        const decade = Math.floor(d.getFullYear() / 10) * 10;
+        d.setFullYear(Math.floor(decade / interval) * interval);
+        d.setMonth(0, 1);
+        d.setHours(0, 0, 0, 0);
+        break;
       case 'year':
         d.setFullYear(Math.floor(d.getFullYear() / interval) * interval);
         d.setMonth(0, 1);
@@ -229,6 +289,12 @@ export class TimeGrid {
     const date = new Date(currentTime);
 
     switch (unit) {
+      case 'century':
+        date.setFullYear(date.getFullYear() + (interval * 100));
+        break;
+      case 'decade':
+        date.setFullYear(date.getFullYear() + (interval * 10));
+        break;
       case 'year':
         date.setFullYear(date.getFullYear() + interval);
         break;
@@ -247,22 +313,43 @@ export class TimeGrid {
   }
 
   private formatLabel(date: Date, unit: string): string {
+    const locale = 'en-GB';
     switch (unit) {
+      case 'century':
+        const century = Math.floor(date.getFullYear() / 100) + 1;
+        return `${century}${this.getOrdinalSuffix(century)} century`;
+      case 'decade':
+        return `${date.getFullYear()}s`;
       case 'year':
         return date.getFullYear().toString();
       case 'month':
-        return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
+        return date.toLocaleDateString(locale, { year: 'numeric', month: 'short' });
       case 'day':
-        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
       case 'hour':
-        return date.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          hour: 'numeric'
+        return date.toLocaleTimeString(locale, {
+          hour: '2-digit'
         });
       default:
-        return date.toLocaleDateString();
+        return date.toLocaleTimeString(locale, {
+          hour: '2-digit'
+        });
     }
+  }
+
+  private getOrdinalSuffix(num: number): string {
+    const j = num % 10;
+    const k = num % 100;
+    if (j == 1 && k != 11) {
+      return 'st';
+    }
+    if (j == 2 && k != 12) {
+      return 'nd';
+    }
+    if (j == 3 && k != 13) {
+      return 'rd';
+    }
+    return 'th';
   }
 
   getShowEventDetails(): boolean {

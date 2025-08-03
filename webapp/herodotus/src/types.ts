@@ -55,8 +55,8 @@ export interface ApiError {
 }
 
 export interface TimeGridConfig {
-  majorUnit: 'year' | 'month' | 'day' | 'hour';
-  minorUnit: 'month' | 'day' | 'hour' | 'minute';
+  majorUnit: 'century' | 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute';
+  minorUnit: 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute';
   majorInterval: number;
   minorInterval: number;
 }

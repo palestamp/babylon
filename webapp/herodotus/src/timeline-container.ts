@@ -137,7 +137,6 @@ export class TimelineContainer {
   }
 
   private handleWheel(event: WheelEvent): void {
-    console.log("handleWheel");
     event.preventDefault();
 
     const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;

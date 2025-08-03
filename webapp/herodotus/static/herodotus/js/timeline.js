@@ -1,3 +1,10 @@
+const MILLIS_PER_HOUR = 60 * 60 * 1e3;
+const MILLIS_PER_DAY = 24 * MILLIS_PER_HOUR;
+const MILLIS_PER_WEEK = 7 * MILLIS_PER_DAY;
+const MILLIS_PER_MONTH = 30 * MILLIS_PER_DAY;
+const MILLIS_PER_YEAR = 365 * MILLIS_PER_DAY;
+const MILLIS_PER_DECADE = 10 * MILLIS_PER_YEAR;
+const MILLIS_PER_CENTURY = 100 * MILLIS_PER_YEAR;
 class TimeGrid {
   constructor(container) {
     this.container = container;
@@ -49,19 +56,59 @@ class TimeGrid {
     this.renderGrid();
   }
   getZoomLevel() {
-    const { pixelsPerMillisecond } = this.viewport;
-    const pixelsPerDay = pixelsPerMillisecond * 24 * 60 * 60 * 1e3;
-    if (pixelsPerDay < 1) {
+    const { pixelsPerMillisecond, endDate, startDate } = this.viewport;
+    const viewPortMilliseconds = endDate.getTime() - startDate.getTime();
+    if (viewPortMilliseconds < MILLIS_PER_HOUR) {
       return {
         pixelsPerMillisecond,
         gridConfig: {
-          majorUnit: "year",
-          minorUnit: "month",
+          majorUnit: "minute",
+          minorUnit: "minute",
           majorInterval: 1,
-          minorInterval: 3
+          minorInterval: 1
         }
       };
-    } else if (pixelsPerDay < 10) {
+    } else if (viewPortMilliseconds < MILLIS_PER_DAY) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "hour",
+          minorUnit: "hour",
+          majorInterval: 1,
+          minorInterval: 1
+        }
+      };
+    } else if (viewPortMilliseconds < MILLIS_PER_WEEK) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "day",
+          minorUnit: "day",
+          majorInterval: 1,
+          minorInterval: 1
+        }
+      };
+    } else if (viewPortMilliseconds < MILLIS_PER_MONTH) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "day",
+          minorUnit: "day",
+          majorInterval: 1,
+          minorInterval: 1
+        }
+      };
+    } else if (viewPortMilliseconds < MILLIS_PER_YEAR) {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "month",
+          minorUnit: "day",
+          majorInterval: 1,
+          minorInterval: 1
+        }
+      };
+    } else if (viewPortMilliseconds < MILLIS_PER_DECADE) {
       return {
         pixelsPerMillisecond,
         gridConfig: {
@@ -71,24 +118,24 @@ class TimeGrid {
           minorInterval: 1
         }
       };
-    } else if (pixelsPerDay < 50) {
+    } else if (viewPortMilliseconds < MILLIS_PER_CENTURY) {
       return {
         pixelsPerMillisecond,
         gridConfig: {
-          majorUnit: "month",
-          minorUnit: "day",
+          majorUnit: "decade",
+          minorUnit: "year",
           majorInterval: 1,
-          minorInterval: 7
+          minorInterval: 1
         }
       };
     } else {
       return {
         pixelsPerMillisecond,
         gridConfig: {
-          majorUnit: "day",
-          minorUnit: "hour",
+          majorUnit: "century",
+          minorUnit: "decade",
           majorInterval: 1,
-          minorInterval: 6
+          minorInterval: 1
         }
       };
     }
@@ -155,6 +202,18 @@ class TimeGrid {
   getAlignedTime(date, unit, interval) {
     const d = new Date(date);
     switch (unit) {
+      case "century":
+        const century = Math.floor(d.getFullYear() / 100) * 100;
+        d.setFullYear(Math.floor(century / interval) * interval);
+        d.setMonth(0, 1);
+        d.setHours(0, 0, 0, 0);
+        break;
+      case "decade":
+        const decade = Math.floor(d.getFullYear() / 10) * 10;
+        d.setFullYear(Math.floor(decade / interval) * interval);
+        d.setMonth(0, 1);
+        d.setHours(0, 0, 0, 0);
+        break;
       case "year":
         d.setFullYear(Math.floor(d.getFullYear() / interval) * interval);
         d.setMonth(0, 1);
@@ -176,6 +235,12 @@ class TimeGrid {
   getNextTime(currentTime, unit, interval) {
     const date = new Date(currentTime);
     switch (unit) {
+      case "century":
+        date.setFullYear(date.getFullYear() + interval * 100);
+        break;
+      case "decade":
+        date.setFullYear(date.getFullYear() + interval * 10);
+        break;
       case "year":
         date.setFullYear(date.getFullYear() + interval);
         break;
@@ -192,22 +257,42 @@ class TimeGrid {
     return date.getTime();
   }
   formatLabel(date, unit) {
+    const locale = "en-GB";
     switch (unit) {
+      case "century":
+        const century = Math.floor(date.getFullYear() / 100) + 1;
+        return `${century}${this.getOrdinalSuffix(century)} century`;
+      case "decade":
+        return `${date.getFullYear()}s`;
       case "year":
         return date.getFullYear().toString();
       case "month":
-        return date.toLocaleDateString("en-US", { year: "numeric", month: "short" });
+        return date.toLocaleDateString(locale, { year: "numeric", month: "short" });
       case "day":
-        return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
       case "hour":
-        return date.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          hour: "numeric"
+        return date.toLocaleTimeString(locale, {
+          hour: "2-digit"
         });
       default:
-        return date.toLocaleDateString();
+        return date.toLocaleTimeString(locale, {
+          hour: "2-digit"
+        });
     }
+  }
+  getOrdinalSuffix(num) {
+    const j = num % 10;
+    const k = num % 100;
+    if (j == 1 && k != 11) {
+      return "st";
+    }
+    if (j == 2 && k != 12) {
+      return "nd";
+    }
+    if (j == 3 && k != 13) {
+      return "rd";
+    }
+    return "th";
   }
   getShowEventDetails() {
     return this.getZoomLevel().showEventDetails;
@@ -342,7 +427,7 @@ class EventRenderer {
   renderEventAtPosition(position) {
     const { event, x, y, width, height } = position;
     const element = document.createElement("div");
-    element.className = `timeline-event ${this.showDetails ? "timeline-event-compact" : "timeline-event-compact"}`;
+    element.className = `timeline-event`;
     element.style.cssText = `
       position: absolute;
       left: ${x}px;
@@ -362,7 +447,7 @@ class EventRenderer {
     const lineThickness = 1;
     const sideLineHeight = 10;
     const color = "#383b3eff";
-    const hoverColor = "#357abd";
+    const hoverColor = "#d44540ff";
     const startLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
     startLine.setAttribute("x1", (lineThickness / 2).toString());
     startLine.setAttribute("y1", ((height - sideLineHeight) / 2).toString());
@@ -407,60 +492,7 @@ class EventRenderer {
     this.eventsContainer.appendChild(element);
     this.eventElements.set(event.id, element);
   }
-  renderDetailedEvent(element, event) {
-    const title = document.createElement("div");
-    title.className = "timeline-event-title";
-    title.style.cssText = `
-      font-weight: 600;
-      font-size: 14px;
-      color: white;
-      padding: 8px 10px 4px;
-      line-height: 1.2;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    `;
-    title.textContent = event.title;
-    title.title = event.title;
-    const description = document.createElement("div");
-    description.className = "timeline-event-description";
-    description.style.cssText = `
-      font-size: 12px;
-      color: rgba(255, 255, 255, 0.9);
-      padding: 0 10px 4px;
-      line-height: 1.3;
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-    `;
-    description.textContent = event.description || "";
-    const timeRange = document.createElement("div");
-    timeRange.className = "timeline-event-time";
-    timeRange.style.cssText = `
-      font-size: 11px;
-      color: rgba(255, 255, 255, 0.8);
-      padding: 0 10px 8px;
-      font-weight: 500;
-    `;
-    const startDate = new Date(event.start_timestamp);
-    const endDate = new Date(event.end_timestamp);
-    timeRange.textContent = this.formatTimeRange(startDate, endDate);
-    element.appendChild(title);
-    element.appendChild(description);
-    element.appendChild(timeRange);
-  }
   renderCompactEvent(element, event) {
-    const dot = document.createElement("div");
-    dot.style.cssText = `
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    `;
-    element.appendChild(dot);
     element.title = `${event.title}
 ${event.description || ""}`;
   }
@@ -680,7 +712,6 @@ class TimelineContainer {
     this.container.addEventListener("contextmenu", this.handleContextMenu.bind(this));
   }
   handleWheel(event) {
-    console.log("handleWheel");
     event.preventDefault();
     const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
     const mouseX = event.offsetX;

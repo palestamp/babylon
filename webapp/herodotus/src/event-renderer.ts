@@ -185,7 +185,7 @@ export class EventRenderer {
     const { event, x, y, width, height } = position;
 
     const element = document.createElement('div');
-    element.className = `timeline-event ${this.showDetails ? 'timeline-event-compact' : 'timeline-event-compact'}`;
+    element.className = `timeline-event`;
     element.style.cssText = `
       position: absolute;
       left: ${x}px;
@@ -208,7 +208,7 @@ export class EventRenderer {
     const lineThickness = 1;
     const sideLineHeight = 10;
     const color = '#383b3eff';
-    const hoverColor = '#357abd';
+    const hoverColor = '#d44540ff';
 
     // Start vertical line
     const startLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
@@ -259,11 +259,7 @@ export class EventRenderer {
       horizontalLine.setAttribute('stroke', color);
     });
 
-    // if (this.showDetails) {
-    //   this.renderDetailedEvent(element, event);
-    // } else {
     this.renderCompactEvent(element, event);
-    // }
 
     // Add event listeners
     this.addEventListeners(element, event);
@@ -272,66 +268,7 @@ export class EventRenderer {
     this.eventElements.set(event.id, element);
   }
 
-  private renderDetailedEvent(element: HTMLElement, event: Event): void {
-    const title = document.createElement('div');
-    title.className = 'timeline-event-title';
-    title.style.cssText = `
-      font-weight: 600;
-      font-size: 14px;
-      color: white;
-      padding: 8px 10px 4px;
-      line-height: 1.2;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    `;
-    title.textContent = event.title;
-    title.title = event.title; // Tooltip for long titles
-
-    const description = document.createElement('div');
-    description.className = 'timeline-event-description';
-    description.style.cssText = `
-      font-size: 12px;
-      color: rgba(255, 255, 255, 0.9);
-      padding: 0 10px 4px;
-      line-height: 1.3;
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-    `;
-    description.textContent = event.description || '';
-
-    const timeRange = document.createElement('div');
-    timeRange.className = 'timeline-event-time';
-    timeRange.style.cssText = `
-      font-size: 11px;
-      color: rgba(255, 255, 255, 0.8);
-      padding: 0 10px 8px;
-      font-weight: 500;
-    `;
-
-    const startDate = new Date(event.start_timestamp);
-    const endDate = new Date(event.end_timestamp);
-    timeRange.textContent = this.formatTimeRange(startDate, endDate);
-
-    element.appendChild(title);
-    element.appendChild(description);
-    element.appendChild(timeRange);
-  }
-
   private renderCompactEvent(element: HTMLElement, event: Event): void {
-    const dot = document.createElement('div');
-    dot.style.cssText = `
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    `;
-
-    element.appendChild(dot);
     element.title = `${event.title}\n${event.description || ''}`;
   }
 

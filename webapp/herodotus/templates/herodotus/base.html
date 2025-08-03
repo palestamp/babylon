@@ -35,19 +35,6 @@
             Herodotus Timeline
           {% endblock %}
         </h2>
-
-        <ul class="nav nav-tabs">
-          {% with view_name='herodotus:timeline' %}
-            <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" 
-                 href="{% url view_name %}">Timeline</a>
-            </li>
-          {% endwith %}
-
-
-          {% block extra_nav %}
-          {% endblock %}
-        </ul>
       </div>
     </div>
 

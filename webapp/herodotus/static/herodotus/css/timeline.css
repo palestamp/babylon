@@ -85,61 +85,6 @@
   z-index: 10;
 }
 
-.timeline-event-detailed {
-  background: linear-gradient(135deg, #4a90e2, #357abd);
-  border: 1px solid #2c5aa0;
-  border-radius: 6px;
-  min-width: 120px;
-  min-height: 80px;
-}
-
-.timeline-event-compact {}
-
-.timeline-event-title {
-  font-weight: 600;
-  font-size: 14px;
-  color: white;
-  padding: 8px 10px 4px;
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.timeline-event-description {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.9);
-  padding: 0 10px 4px;
-  line-height: 1.3;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.timeline-event-time {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.8);
-  padding: 0 10px 8px;
-  font-weight: 500;
-}
-
-/* Event color variations */
-.timeline-event.event-type-meeting {
-  background: linear-gradient(135deg, #e74c3c, #c0392b);
-  border-color: #a93226;
-}
-
-.timeline-event.event-type-deadline {
-  background: linear-gradient(135deg, #f39c12, #e67e22);
-  border-color: #d68910;
-}
-
-.timeline-event.event-type-milestone {
-  background: linear-gradient(135deg, #27ae60, #229954);
-  border-color: #1e8449;
-}
-
 /* Controls */
 .timeline-controls {
   position: absolute;
