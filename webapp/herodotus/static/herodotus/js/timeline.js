@@ -308,6 +308,7 @@ class TimeGrid {
 }
 class EventRenderer {
   constructor(container, viewport, handlers) {
+    this.trackHeight = 8;
     this.events = [];
     this.eventElements = /* @__PURE__ */ new Map();
     this.container = container;
@@ -378,7 +379,7 @@ class EventRenderer {
   }
   calculateEventPositions() {
     const positions = [];
-    const eventHeight = 20;
+    const eventHeight = this.trackHeight;
     const eventMargin = 4;
     const tracks = [];
     const sortedEvents = [...this.events].sort(
@@ -414,7 +415,7 @@ class EventRenderer {
     const endTime = new Date(event.end_timestamp).getTime();
     const x = this.timeToPixel(startTime);
     const width = this.timeToPixel(endTime) - x;
-    const height = 20;
+    const height = this.trackHeight;
     return {
       x,
       y: 0,
@@ -433,6 +434,20 @@ class EventRenderer {
     return position.x < containerWidth && position.x + position.width > 0;
   }
   renderEventAtPosition(position) {
+    const { event, width } = position;
+    var element;
+    if (width < 2) {
+      return;
+    } else if (width < 8) {
+      element = this.renderEventAsPoint(position);
+    } else {
+      element = this.renderEventAsLine(position);
+    }
+    this.addEventListeners(element, event);
+    this.eventsContainer.appendChild(element);
+    this.eventElements.set(event.id, element);
+  }
+  renderEventAsPoint(position) {
     const { event, x, y, width, height } = position;
     const element = document.createElement("div");
     element.className = `timeline-event`;
@@ -444,6 +459,37 @@ class EventRenderer {
       height: ${height}px;
       cursor: pointer;
       transition: transform 0.2s ease;
+    `;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.style.cssText = `
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      vertical-align: top;
+    `;
+    const color = "#383b3eff";
+    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    circle.setAttribute("cx", (width / 2).toString());
+    circle.setAttribute("cy", (height / 2).toString());
+    circle.setAttribute("r", (width / 2).toString());
+    circle.setAttribute("fill", color);
+    svg.appendChild(circle);
+    element.appendChild(svg);
+    element.title = `${event.title}
+${event.description || ""}`;
+    return element;
+  }
+  renderEventAsLine(position) {
+    const { event, x, y, width, height } = position;
+    const element = document.createElement("div");
+    element.className = `timeline-event`;
+    element.style.cssText = `
+      position: absolute;
+      left: ${x}px;
+      top: ${y}px;
+      width: ${width}px;
+      height: ${height}px;
+      cursor: pointer;
     `;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.style.cssText = `
@@ -495,28 +541,9 @@ class EventRenderer {
       endLine.setAttribute("stroke", color);
       horizontalLine.setAttribute("stroke", color);
     });
-    this.renderCompactEvent(element, event);
-    this.addEventListeners(element, event);
-    this.eventsContainer.appendChild(element);
-    this.eventElements.set(event.id, element);
-  }
-  renderCompactEvent(element, event) {
     element.title = `${event.title}
 ${event.description || ""}`;
-  }
-  formatTimeRange(start, end) {
-    const sameDay = start.toDateString() === end.toDateString();
-    if (sameDay) {
-      return `${start.toLocaleDateString()} ${start.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit"
-      })} - ${end.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit"
-      })}`;
-    } else {
-      return `${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
-    }
+    return element;
   }
   addEventListeners(element, event) {
     let clickTimeout;
@@ -641,6 +668,7 @@ class ApiClient {
   }
 }
 class TimelineContainer {
+  // Very zoomed in
   constructor(container, handlers) {
     this.isPanning = false;
     this.lastPanX = 0;
@@ -648,7 +676,6 @@ class TimelineContainer {
     this.DEBOUNCE_DELAY = 300;
     this.minZoom = 1e-15;
     this.maxZoom = 10;
-    this.zoomSensitivity = 1e-3;
     this.container = container;
     this.onViewportChange = handlers == null ? void 0 : handlers.onViewportChange;
     this.onEventClick = handlers == null ? void 0 : handlers.onEventClick;
@@ -681,7 +708,6 @@ class TimelineContainer {
       overflow: hidden;
       background: #fafafa;
       border: 1px solid #e0e0e0;
-      border-radius: 8px;
       cursor: grab;
       user-select: none;
     `;
@@ -722,7 +748,7 @@ class TimelineContainer {
   }
   handleWheel(event) {
     event.preventDefault();
-    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
+    const zoomFactor = event.deltaY > 0 ? 0.95 : 1.05;
     const mouseX = event.offsetX;
     this.zoomAtPoint(zoomFactor, mouseX);
   }
@@ -785,7 +811,6 @@ class TimelineContainer {
     this.isPanning = false;
   }
   handleKeyDown(event) {
-    console.log("handleKeyDown");
     const { containerWidth } = this.viewport;
     const panAmount = containerWidth * 0.1;
     switch (event.key) {
@@ -1056,12 +1081,9 @@ class TimelineApp {
     button.style.cssText = `
       background: white;
       border: 1px solid #ccc;
-      border-radius: 4px;
       padding: 6px 12px;
       font-size: 12px;
       cursor: pointer;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-      transition: background-color 0.2s ease;
     `;
     button.addEventListener("mouseenter", () => {
       button.style.backgroundColor = "#f5f5f5";
@@ -1080,15 +1102,15 @@ class TimelineApp {
       <p><strong>End:</strong> ${new Date(event.end_timestamp).toLocaleString()}</p>
       <div style="margin-top: 16px; display: flex; gap: 8px;">
         <button onclick="this.closest('.timeline-modal').remove()" 
-                style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
           Close
         </button>
         <button onclick="window.timelineApp.editEvent(${event.id}); this.closest('.timeline-modal').remove()" 
-                style="padding: 6px 12px; background: #4a90e2; color: white; border: 1px solid #4a90e2; border-radius: 4px; cursor: pointer;">
+                style="padding: 6px 12px; background: #4a90e2; color: white; border: 1px solid #4a90e2;  cursor: pointer;">
           Edit
         </button>
         <button onclick="window.timelineApp.deleteEvent(${event.id}); this.closest('.timeline-modal').remove()" 
-                style="padding: 6px 12px; background: #dc3545; color: white; border: 1px solid #dc3545; border-radius: 4px; cursor: pointer;">
+                style="padding: 6px 12px; background: #dc3545; color: white; border: 1px solid #dc3545;  cursor: pointer;">
           Delete
         </button>
       </div>
@@ -1104,32 +1126,32 @@ class TimelineApp {
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Title:</label>
           <input type="text" name="title" required 
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; ">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Description:</label>
           <textarea name="description" rows="3"
-                    style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;"></textarea>
+                    style="width: 100%; padding: 6px; border: 1px solid #ccc;  resize: vertical;"></textarea>
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
           <input type="datetime-local" name="start_timestamp" required
                  value="${this.formatDatetimeLocal(now)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; ">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
           <input type="datetime-local" name="end_timestamp" required
                  value="${this.formatDatetimeLocal(endTime)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
           <button type="button" onclick="this.closest('.timeline-modal').remove()" 
-                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; cursor: pointer;">
             Cancel
           </button>
           <button type="submit" 
-                  style="padding: 8px 16px; background: #4a90e2; color: white; border: 1px solid #4a90e2; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #4a90e2; color: white; border: 1px solid #4a90e2; cursor: pointer;">
             Add Event
           </button>
         </div>
@@ -1167,32 +1189,32 @@ class TimelineApp {
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Title:</label>
           <input type="text" name="title" required value="${this.escapeHtml(event.title)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Description:</label>
           <textarea name="description" rows="3"
-                    style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;">${this.escapeHtml(event.description)}</textarea>
+                    style="width: 100%; padding: 6px; border: 1px solid #ccc; resize: vertical;">${this.escapeHtml(event.description)}</textarea>
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
           <input type="datetime-local" name="start_timestamp" required
                  value="${this.formatDatetimeLocal(startDate)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
           <input type="datetime-local" name="end_timestamp" required
                  value="${this.formatDatetimeLocal(endDate)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
           <button type="button" onclick="this.closest('.timeline-modal').remove()" 
-                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
             Cancel
           </button>
           <button type="submit" 
-                  style="padding: 8px 16px; background: #28a745; color: white; border: 1px solid #28a745; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #28a745; color: white; border: 1px solid #28a745; cursor: pointer;">
             Save Changes
           </button>
         </div>
@@ -1290,13 +1312,11 @@ class TimelineApp {
     const modalContent = document.createElement("div");
     modalContent.style.cssText = `
       background: white;
-      border-radius: 8px;
       padding: 24px;
       max-width: 500px;
       width: 90%;
       max-height: 80%;
       overflow-y: auto;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
     `;
     modalContent.innerHTML = content;
     modal.appendChild(modalContent);
@@ -1338,10 +1358,8 @@ class TimelineApp {
       background: ${bgColor};
       color: white;
       padding: 12px 20px;
-      border-radius: 4px;
       z-index: 2000;
       font-size: 14px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
       max-width: 300px;
       opacity: 0;
       transform: translateX(100%);
@@ -1368,11 +1386,11 @@ class TimelineApp {
         <p style="margin: 16px 0; line-height: 1.4;">${this.escapeHtml(message)}</p>
         <div style="display: flex; gap: 8px; margin-top: 20px; justify-content: flex-end;">
           <button type="button" class="cancel-btn"
-                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
             Cancel
           </button>
           <button type="button" class="confirm-btn"
-                  style="padding: 8px 16px; background: ${confirmBgColor}; color: ${confirmTextColor}; border: 1px solid ${confirmBgColor}; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: ${confirmBgColor}; color: ${confirmTextColor}; border: 1px solid ${confirmBgColor};  cursor: pointer;">
             ${this.escapeHtml(confirmText)}
           </button>
         </div>

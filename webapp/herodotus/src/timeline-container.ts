@@ -37,7 +37,6 @@ export class TimelineContainer {
   // Zoom configuration
   private readonly minZoom = 0.000000000000001; // Very zoomed out
   private readonly maxZoom = 10;     // Very zoomed in
-  private readonly zoomSensitivity = 0.001;
 
   constructor(
     container: HTMLElement,
@@ -84,7 +83,6 @@ export class TimelineContainer {
       overflow: hidden;
       background: #fafafa;
       border: 1px solid #e0e0e0;
-      border-radius: 8px;
       cursor: grab;
       user-select: none;
     `;
@@ -143,7 +141,7 @@ export class TimelineContainer {
   private handleWheel(event: WheelEvent): void {
     event.preventDefault();
 
-    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
+    const zoomFactor = event.deltaY > 0 ? 0.95 : 1.05;
     const mouseX = event.offsetX;
 
     this.zoomAtPoint(zoomFactor, mouseX);
@@ -236,7 +234,6 @@ export class TimelineContainer {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
-    console.log("handleKeyDown");
     const { containerWidth } = this.viewport;
     const panAmount = containerWidth * 0.1; // 10% of viewport
 

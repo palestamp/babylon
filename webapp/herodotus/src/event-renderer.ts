@@ -11,6 +11,8 @@ import type {
 } from './types.js';
 
 export class EventRenderer {
+  readonly trackHeight = 8;
+
   private container: HTMLElement;
   private eventsContainer: HTMLElement;
   private events: Event[] = [];
@@ -113,7 +115,7 @@ export class EventRenderer {
 
   private calculateEventPositions(): EventPosition[] {
     const positions: EventPosition[] = [];
-    const eventHeight = 20;
+    const eventHeight = this.trackHeight;
     const eventMargin = 4;
     const tracks: { endTime: number; y: number }[] = [];
 
@@ -160,7 +162,7 @@ export class EventRenderer {
     const endTime = new Date(event.end_timestamp).getTime();
     const x = this.timeToPixel(startTime);
     const width = this.timeToPixel(endTime) - x;
-    const height = 20;
+    const height = this.trackHeight;
 
     return {
       x,
@@ -182,6 +184,60 @@ export class EventRenderer {
   }
 
   private renderEventAtPosition(position: EventPosition): void {
+    const { event, width, } = position;
+
+    var element: HTMLElement
+    if (width < 2) {
+      return; // do not render events that are that small
+    } else if (width < 8) {
+      element = this.renderEventAsPoint(position);
+    } else {
+      element = this.renderEventAsLine(position);
+    }
+
+    this.addEventListeners(element, event);
+
+    this.eventsContainer.appendChild(element);
+    this.eventElements.set(event.id, element);
+  }
+
+  private renderEventAsPoint(position: EventPosition): HTMLElement {
+    const { event, x, y, width, height } = position;
+    const element = document.createElement('div');
+    element.className = `timeline-event`;
+    element.style.cssText = `
+      position: absolute;
+      left: ${x}px;
+      top: ${y}px;
+      width: ${width}px;
+      height: ${height}px;
+      cursor: pointer;
+    `;
+
+    // Create SVG point
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.style.cssText = `
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      vertical-align: top;
+    `;
+
+    const color = '#383b3eff';
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', (width / 2).toString());
+    circle.setAttribute('cy', (height / 2).toString());
+    circle.setAttribute('r', (width / 2).toString());
+    circle.setAttribute('fill', color);
+
+    svg.appendChild(circle);
+    element.appendChild(svg);
+    element.title = `${event.title}\n${event.description || ''}`;
+
+    return element;
+  }
+
+  private renderEventAsLine(position: EventPosition): HTMLElement {
     const { event, x, y, width, height } = position;
 
     const element = document.createElement('div');
@@ -193,7 +249,6 @@ export class EventRenderer {
       width: ${width}px;
       height: ${height}px;
       cursor: pointer;
-      transition: transform 0.2s ease;
     `;
 
     // Create SVG candlestick
@@ -259,33 +314,9 @@ export class EventRenderer {
       horizontalLine.setAttribute('stroke', color);
     });
 
-    this.renderCompactEvent(element, event);
-
-    // Add event listeners
-    this.addEventListeners(element, event);
-
-    this.eventsContainer.appendChild(element);
-    this.eventElements.set(event.id, element);
-  }
-
-  private renderCompactEvent(element: HTMLElement, event: Event): void {
     element.title = `${event.title}\n${event.description || ''}`;
-  }
 
-  private formatTimeRange(start: Date, end: Date): string {
-    const sameDay = start.toDateString() === end.toDateString();
-
-    if (sameDay) {
-      return `${start.toLocaleDateString()} ${start.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit'
-      })} - ${end.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit'
-      })}`;
-    } else {
-      return `${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
-    }
+    return element;
   }
 
   private addEventListeners(element: HTMLElement, event: Event): void {

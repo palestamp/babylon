@@ -25,7 +25,7 @@ export class TimelineApp {
   private setupTimeline(): void {
     // Find the timeline container in the DOM
     this.container = document.getElementById('timeline-container');
-    
+
     if (!this.container) {
       console.error('Timeline container not found. Make sure element with id="timeline-container" exists.');
       return;
@@ -48,7 +48,7 @@ export class TimelineApp {
 
     // Setup custom event handlers
     this.setupCustomEvents();
-    
+
     // Setup UI controls
     this.setupControls();
 
@@ -68,7 +68,7 @@ export class TimelineApp {
   private setupControls(): void {
     // Add navigation controls
     this.addNavigationControls();
-    
+
     // Add zoom controls
     this.addZoomControls();
   }
@@ -97,7 +97,7 @@ export class TimelineApp {
 
     controlsContainer.appendChild(todayButton);
     controlsContainer.appendChild(addButton);
-    
+
     if (this.container) {
       this.container.appendChild(controlsContainer);
     }
@@ -134,7 +134,7 @@ export class TimelineApp {
 
     zoomContainer.appendChild(zoomInButton);
     zoomContainer.appendChild(zoomOutButton);
-    
+
     if (this.container) {
       this.container.appendChild(zoomContainer);
     }
@@ -146,24 +146,21 @@ export class TimelineApp {
     button.style.cssText = `
       background: white;
       border: 1px solid #ccc;
-      border-radius: 4px;
       padding: 6px 12px;
       font-size: 12px;
       cursor: pointer;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-      transition: background-color 0.2s ease;
     `;
-    
+
     button.addEventListener('mouseenter', () => {
       button.style.backgroundColor = '#f5f5f5';
     });
-    
+
     button.addEventListener('mouseleave', () => {
       button.style.backgroundColor = 'white';
     });
-    
+
     button.addEventListener('click', onClick);
-    
+
     return button;
   }
 
@@ -176,65 +173,65 @@ export class TimelineApp {
       <p><strong>End:</strong> ${new Date(event.end_timestamp).toLocaleString()}</p>
       <div style="margin-top: 16px; display: flex; gap: 8px;">
         <button onclick="this.closest('.timeline-modal').remove()" 
-                style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
           Close
         </button>
         <button onclick="window.timelineApp.editEvent(${event.id}); this.closest('.timeline-modal').remove()" 
-                style="padding: 6px 12px; background: #4a90e2; color: white; border: 1px solid #4a90e2; border-radius: 4px; cursor: pointer;">
+                style="padding: 6px 12px; background: #4a90e2; color: white; border: 1px solid #4a90e2;  cursor: pointer;">
           Edit
         </button>
         <button onclick="window.timelineApp.deleteEvent(${event.id}); this.closest('.timeline-modal').remove()" 
-                style="padding: 6px 12px; background: #dc3545; color: white; border: 1px solid #dc3545; border-radius: 4px; cursor: pointer;">
+                style="padding: 6px 12px; background: #dc3545; color: white; border: 1px solid #dc3545;  cursor: pointer;">
           Delete
         </button>
       </div>
     `);
-    
+
     document.body.appendChild(modal);
   }
 
   private showAddEventDialog(defaultTime?: Date): void {
     const now = defaultTime || new Date();
     const endTime = new Date(now.getTime() + 60 * 60 * 1000); // Default 1 hour duration
-    
+
     const modal = this.createModal(`
       <h3>Add New Event</h3>
       <form id="add-event-form" style="display: flex; flex-direction: column; gap: 12px;">
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Title:</label>
           <input type="text" name="title" required 
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; ">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Description:</label>
           <textarea name="description" rows="3"
-                    style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;"></textarea>
+                    style="width: 100%; padding: 6px; border: 1px solid #ccc;  resize: vertical;"></textarea>
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
           <input type="datetime-local" name="start_timestamp" required
                  value="${this.formatDatetimeLocal(now)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc; ">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
           <input type="datetime-local" name="end_timestamp" required
                  value="${this.formatDatetimeLocal(endTime)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
           <button type="button" onclick="this.closest('.timeline-modal').remove()" 
-                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; cursor: pointer;">
             Cancel
           </button>
           <button type="submit" 
-                  style="padding: 8px 16px; background: #4a90e2; color: white; border: 1px solid #4a90e2; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #4a90e2; color: white; border: 1px solid #4a90e2; cursor: pointer;">
             Add Event
           </button>
         </div>
       </form>
     `);
-    
+
     // Handle form submission
     const form = modal.querySelector('#add-event-form') as HTMLFormElement;
     form.addEventListener('submit', (e) => {
@@ -242,9 +239,9 @@ export class TimelineApp {
       this.handleAddEvent(form);
       modal.remove();
     });
-    
+
     document.body.appendChild(modal);
-    
+
     // Focus the title input
     const titleInput = modal.querySelector('input[name="title"]') as HTMLInputElement;
     titleInput.focus();
@@ -252,7 +249,7 @@ export class TimelineApp {
 
   private async editEvent(eventOrId: Event | number): Promise<void> {
     let event: Event;
-    
+
     // Get the event data
     if (typeof eventOrId === 'number') {
       try {
@@ -269,45 +266,45 @@ export class TimelineApp {
     // Create edit modal with pre-populated form
     const startDate = new Date(event.start_timestamp);
     const endDate = new Date(event.end_timestamp);
-    
+
     const modal = this.createModal(`
       <h3>Edit Event</h3>
       <form id="edit-event-form" style="display: flex; flex-direction: column; gap: 12px;">
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Title:</label>
           <input type="text" name="title" required value="${this.escapeHtml(event.title)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Description:</label>
           <textarea name="description" rows="3"
-                    style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; resize: vertical;">${this.escapeHtml(event.description)}</textarea>
+                    style="width: 100%; padding: 6px; border: 1px solid #ccc; resize: vertical;">${this.escapeHtml(event.description)}</textarea>
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Start Time:</label>
           <input type="datetime-local" name="start_timestamp" required
                  value="${this.formatDatetimeLocal(startDate)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">End Time:</label>
           <input type="datetime-local" name="end_timestamp" required
                  value="${this.formatDatetimeLocal(endDate)}"
-                 style="width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                 style="width: 100%; padding: 6px; border: 1px solid #ccc;">
         </div>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
           <button type="button" onclick="this.closest('.timeline-modal').remove()" 
-                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
             Cancel
           </button>
           <button type="submit" 
-                  style="padding: 8px 16px; background: #28a745; color: white; border: 1px solid #28a745; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #28a745; color: white; border: 1px solid #28a745; cursor: pointer;">
             Save Changes
           </button>
         </div>
       </form>
     `);
-    
+
     // Handle form submission
     const form = modal.querySelector('#edit-event-form') as HTMLFormElement;
     form.addEventListener('submit', (e) => {
@@ -315,9 +312,9 @@ export class TimelineApp {
       this.handleEditEvent(event.id, form);
       modal.remove();
     });
-    
+
     document.body.appendChild(modal);
-    
+
     // Focus the title input
     const titleInput = modal.querySelector('input[name="title"]') as HTMLInputElement;
     titleInput.focus();
@@ -326,7 +323,7 @@ export class TimelineApp {
 
   private async handleAddEvent(form: HTMLFormElement): Promise<void> {
     const formData = new FormData(form);
-    
+
     const eventData = {
       title: formData.get('title') as string,
       description: formData.get('description') as string,
@@ -337,15 +334,15 @@ export class TimelineApp {
     try {
       // Show loading state
       this.showToast('Creating event...', 'info');
-      
+
       // Create the event via API
       const newEvent = await this.timeline?.getApiClient().createEvent(eventData);
-      
+
       if (newEvent) {
         this.timeline?.addEvent(newEvent);
         this.showToast('Event created successfully!', 'success');
       }
-      
+
     } catch (error) {
       console.error('Failed to create event:', error);
       this.showToast(`Failed to create event: ${error.message}`, 'error');
@@ -354,7 +351,7 @@ export class TimelineApp {
 
   private async handleEditEvent(eventId: number, form: HTMLFormElement): Promise<void> {
     const formData = new FormData(form);
-    
+
     const eventData = {
       title: formData.get('title') as string,
       description: formData.get('description') as string,
@@ -365,15 +362,15 @@ export class TimelineApp {
     try {
       // Show loading state
       this.showToast('Updating event...', 'info');
-      
+
       // Update the event via API
       const updatedEvent = await this.timeline?.getApiClient().updateEvent(eventId, eventData);
-      
+
       if (updatedEvent) {
         this.timeline?.updateEvent(updatedEvent);
         this.showToast('Event updated successfully!', 'success');
       }
-      
+
     } catch (error) {
       console.error('Failed to update event:', error);
       this.showToast(`Failed to update event: ${error.message}`, 'error');
@@ -396,14 +393,14 @@ export class TimelineApp {
     try {
       // Show loading state
       this.showToast('Deleting event...', 'info');
-      
+
       // Delete the event via API
       await this.timeline?.getApiClient().deleteEvent(eventId);
-      
+
       // Remove from timeline
       this.timeline?.removeEvent(eventId);
       this.showToast('Event deleted successfully!', 'success');
-      
+
     } catch (error) {
       console.error('Failed to delete event:', error);
       this.showToast(`Failed to delete event: ${error.message}`, 'error');
@@ -425,29 +422,27 @@ export class TimelineApp {
       justify-content: center;
       z-index: 1000;
     `;
-    
+
     const modalContent = document.createElement('div');
     modalContent.style.cssText = `
       background: white;
-      border-radius: 8px;
       padding: 24px;
       max-width: 500px;
       width: 90%;
       max-height: 80%;
       overflow-y: auto;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
     `;
     modalContent.innerHTML = content;
-    
+
     modal.appendChild(modalContent);
-    
+
     // Close on backdrop click
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
         modal.remove();
       }
     });
-    
+
     // Close on Escape key
     const escapeHandler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -456,7 +451,7 @@ export class TimelineApp {
       }
     };
     document.addEventListener('keydown', escapeHandler);
-    
+
     return modal;
   }
 
@@ -467,7 +462,7 @@ export class TimelineApp {
     const day = String(date.getDate()).padStart(2, '0');
     const hours = String(date.getHours()).padStart(2, '0');
     const minutes = String(date.getMinutes()).padStart(2, '0');
-    
+
     return `${year}-${month}-${day}T${hours}:${minutes}`;
   }
 
@@ -480,9 +475,9 @@ export class TimelineApp {
   private showToast(message: string, type: 'success' | 'error' | 'info' = 'info'): void {
     const toast = document.createElement('div');
     toast.className = 'timeline-toast';
-    
+
     const bgColor = type === 'success' ? '#28a745' : type === 'error' ? '#dc3545' : '#17a2b8';
-    
+
     toast.style.cssText = `
       position: fixed;
       top: 20px;
@@ -490,25 +485,23 @@ export class TimelineApp {
       background: ${bgColor};
       color: white;
       padding: 12px 20px;
-      border-radius: 4px;
       z-index: 2000;
       font-size: 14px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
       max-width: 300px;
       opacity: 0;
       transform: translateX(100%);
       transition: all 0.3s ease;
     `;
-    
+
     toast.textContent = message;
     document.body.appendChild(toast);
-    
+
     // Animate in
     setTimeout(() => {
       toast.style.opacity = '1';
       toast.style.transform = 'translateX(0)';
     }, 10);
-    
+
     // Auto remove after 3 seconds
     setTimeout(() => {
       toast.style.opacity = '0';
@@ -518,47 +511,47 @@ export class TimelineApp {
   }
 
   private showConfirmationDialog(
-    title: string, 
-    message: string, 
-    confirmText: string = 'Confirm', 
+    title: string,
+    message: string,
+    confirmText: string = 'Confirm',
     type: 'danger' | 'warning' | 'info' = 'info'
   ): Promise<boolean> {
     return new Promise((resolve) => {
       const confirmBgColor = type === 'danger' ? '#dc3545' : type === 'warning' ? '#ffc107' : '#17a2b8';
       const confirmTextColor = type === 'warning' ? '#000' : '#fff';
-      
+
       const modal = this.createModal(`
         <h3>${this.escapeHtml(title)}</h3>
         <p style="margin: 16px 0; line-height: 1.4;">${this.escapeHtml(message)}</p>
         <div style="display: flex; gap: 8px; margin-top: 20px; justify-content: flex-end;">
           <button type="button" class="cancel-btn"
-                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
             Cancel
           </button>
           <button type="button" class="confirm-btn"
-                  style="padding: 8px 16px; background: ${confirmBgColor}; color: ${confirmTextColor}; border: 1px solid ${confirmBgColor}; border-radius: 4px; cursor: pointer;">
+                  style="padding: 8px 16px; background: ${confirmBgColor}; color: ${confirmTextColor}; border: 1px solid ${confirmBgColor};  cursor: pointer;">
             ${this.escapeHtml(confirmText)}
           </button>
         </div>
       `);
-      
+
       const cancelBtn = modal.querySelector('.cancel-btn') as HTMLButtonElement;
       const confirmBtn = modal.querySelector('.confirm-btn') as HTMLButtonElement;
-      
+
       const cleanup = () => {
         modal.remove();
       };
-      
+
       cancelBtn.addEventListener('click', () => {
         cleanup();
         resolve(false);
       });
-      
+
       confirmBtn.addEventListener('click', () => {
         cleanup();
         resolve(true);
       });
-      
+
       // Close on backdrop click
       modal.addEventListener('click', (e) => {
         if (e.target === modal) {
@@ -566,7 +559,7 @@ export class TimelineApp {
           resolve(false);
         }
       });
-      
+
       // Close on Escape key
       const escapeHandler = (e: KeyboardEvent) => {
         if (e.key === 'Escape') {
@@ -576,9 +569,9 @@ export class TimelineApp {
         }
       };
       document.addEventListener('keydown', escapeHandler);
-      
+
       document.body.appendChild(modal);
-      
+
       // Focus the confirm button
       confirmBtn.focus();
     });
