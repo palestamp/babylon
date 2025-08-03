@@ -1,85 +1,101 @@
 {% extends 'herodotus/base.html' %}
 {% load static %}
 
-{% block title %}Timeline - Herodotus{% endblock %}
+{% block title %}
+  Timeline - Herodotus
+{% endblock %}
 
 {% block page_title %}
   Historical Timeline
 {% endblock %}
 
 {% block main %}
-<div class="row">
-  <div class="col-12">
-    <div class="timeline-wrapper" style="margin: 20px 0;">
-      <!-- Timeline container - the TypeScript app will initialize here -->
-      <div id="timeline-container" class="timeline-container">
-        <!-- Loading content will be replaced by TypeScript -->
-        <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #666; font-size: 14px;">
-          Loading timeline...
+  <div class="row">
+    <div class="col-12">
+      <div class="timeline-wrapper" style="margin: 20px 0;">
+        <!-- Timeline container - the TypeScript app will initialize here -->
+        <div id="timeline-container" class="timeline-container"></div>
+
+        <!-- Timeline help text -->
+        <div class="timeline-help" style="margin-top: 16px; padding: 12px; background: #f8f9fa; border-radius: 4px; font-size: 13px; color: #666;">
+          <strong>Timeline Navigation:</strong>
+          <ul style="margin: 8px 0 0 0; padding-left: 20px;">
+            <li>
+              <strong>Zoom:</strong> Mouse wheel or +/- keys
+            </li>
+            <li>
+              <strong>Pan:</strong> Click and drag or arrow keys
+            </li>
+            <li>
+              <strong>Add Event:</strong> Right-click on timeline or use "Add Event" button
+            </li>
+            <li>
+              <strong>View Event:</strong> Click on event to view details
+            </li>
+            <li>
+              <strong>Edit Event:</strong> Double-click on event to edit
+            </li>
+            <li>
+              <strong>Go to Today:</strong> Press Home key or click "Today" button
+            </li>
+          </ul>
         </div>
       </div>
-      
-      <!-- Timeline help text -->
-      <div class="timeline-help" style="margin-top: 16px; padding: 12px; background: #f8f9fa; border-radius: 4px; font-size: 13px; color: #666;">
-        <strong>Timeline Navigation:</strong>
-        <ul style="margin: 8px 0 0 0; padding-left: 20px;">
-          <li><strong>Zoom:</strong> Mouse wheel or +/- keys</li>
-          <li><strong>Pan:</strong> Click and drag or arrow keys</li>
-          <li><strong>Add Event:</strong> Right-click on timeline or use "Add Event" button</li>
-          <li><strong>View Event:</strong> Click on event to view details</li>
-          <li><strong>Edit Event:</strong> Double-click on event to edit</li>
-          <li><strong>Go to Today:</strong> Press Home key or click "Today" button</li>
-        </ul>
-      </div>
     </div>
   </div>
-</div>
 
-{% if debug %}
-<div class="row mt-4">
-  <div class="col-12">
-    <div class="card">
-      <div class="card-header">
-        <h5>Debug Information</h5>
-      </div>
-      <div class="card-body">
-        <p><strong>API Endpoint:</strong> <code>{% url 'herodotus:event-list' %}</code></p>
-        <p><strong>User:</strong> {{ user.username }}</p>
-        <p><strong>CSRF Token:</strong> <code>{{ csrf_token }}</code></p>
-        <p><strong>Static Files:</strong></p>
-        <ul>
-          <li>CSS: <code>{% static 'herodotus/css/timeline.css' %}</code></li>
-          <li>JS: <code>{% static 'herodotus/js/timeline.js' %}</code></li>
-        </ul>
+  {% if debug %}
+    <div class="row mt-4">
+      <div class="col-12">
+        <div class="card">
+          <div class="card-header">
+            <h5>Debug Information</h5>
+          </div>
+          <div class="card-body">
+            <p>
+              <strong>API Endpoint:</strong> <code>{% url 'herodotus:event-list' %}</code>
+            </p>
+            <p>
+              <strong>User:</strong> {{ user.username }}
+            </p>
+            <p>
+              <strong>CSRF Token:</strong> <code>{{ csrf_token }}</code>
+            </p>
+            <p>
+              <strong>Static Files:</strong>
+            </p>
+            <ul>
+              <li>
+                CSS: <code>{% static 'herodotus/css/timeline.css' %}</code>
+              </li>
+              <li>
+                JS: <code>{% static 'herodotus/js/timeline.js' %}</code>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
-  </div>
-</div>
-{% endif %}
+  {% endif %}
 {% endblock %}
 
 {% block scripts %}
-<!-- Timeline application script -->
-<script type="module" src="{% static 'herodotus/js/timeline.js' %}" defer></script>
+  <!-- Timeline application script -->
+  <script type="module" src="{% static 'herodotus/js/timeline.js' %}" defer></script>
 
-<!-- Fallback for browsers that don't support ES modules -->
-<script nomodule>
-  console.warn('Your browser does not support ES modules. Please use a modern browser.');
-  document.getElementById('timeline-container').innerHTML = 
-    '<div style="text-align: center; padding: 40px; color: #d32f2f;">' +
-    '<h4>Browser Not Supported</h4>' +
-    '<p>This timeline requires a modern browser that supports ES modules.</p>' +
-    '<p>Please update your browser or try Chrome, Firefox, Safari, or Edge.</p>' +
-    '</div>';
-</script>
+  <!-- Fallback for browsers that don't support ES modules -->
+  <script nomodule>
+    console.warn('Your browser does not support ES modules. Please use a modern browser.')
+    document.getElementById('timeline-container').innerHTML = '<div style="text-align: center; padding: 40px; color: #d32f2f;">' + '<h4>Browser Not Supported</h4>' + '<p>This timeline requires a modern browser that supports ES modules.</p>' + '<p>Please update your browser or try Chrome, Firefox, Safari, or Edge.</p>' + '</div>'
+  </script>
 
-{% if debug %}
-<!-- Development helpers -->
-<script>
+  {% if debug %}
+    <!-- Development helpers -->
+    <script>
 console.log('Timeline page loaded');
 console.log('Debug mode:', true);
 console.log('CSRF token:', '{{ csrf_token }}');
 console.log('API base URL:', '{% url 'herodotus:event-list' %}');
 </script>
-{% endif %}
+  {% endif %}
 {% endblock %}

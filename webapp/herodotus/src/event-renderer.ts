@@ -2,12 +2,12 @@
  * Event rendering with absolute positioning and responsive display
  */
 
-import type { 
-  Event, 
-  TimelineViewport, 
-  EventPosition, 
-  EventClickHandler, 
-  EventDoubleClickHandler 
+import type {
+  Event,
+  TimelineViewport,
+  EventPosition,
+  EventClickHandler,
+  EventDoubleClickHandler
 } from './types.js';
 
 export class EventRenderer {
@@ -23,7 +23,7 @@ export class EventRenderer {
   private onEventDoubleClick?: EventDoubleClickHandler;
 
   constructor(
-    container: HTMLElement, 
+    container: HTMLElement,
     viewport: TimelineViewport,
     handlers?: {
       onEventClick?: EventClickHandler;
@@ -34,7 +34,7 @@ export class EventRenderer {
     this.viewport = viewport;
     this.onEventClick = handlers?.onEventClick;
     this.onEventDoubleClick = handlers?.onEventDoubleClick;
-    
+
     this.initializeEventsContainer();
   }
 
@@ -49,7 +49,7 @@ export class EventRenderer {
       height: calc(100% - 40px);
       z-index: 3;
     `;
-    
+
     this.container.appendChild(this.eventsContainer);
   }
 
@@ -102,7 +102,7 @@ export class EventRenderer {
 
     // Arrange events to prevent overlaps
     const positions = this.calculateEventPositions();
-    
+    console.log(positions);
     // Render visible events
     positions.forEach(position => {
       if (this.isPositionVisible(position)) {
@@ -125,7 +125,7 @@ export class EventRenderer {
     const tracks: { endTime: number; y: number }[] = [];
 
     // Sort events by start time
-    const sortedEvents = [...this.events].sort((a, b) => 
+    const sortedEvents = [...this.events].sort((a, b) =>
       new Date(a.start_timestamp).getTime() - new Date(b.start_timestamp).getTime()
     );
 
@@ -142,7 +142,7 @@ export class EventRenderer {
       }
 
       const y = trackIndex * (eventHeight + eventMargin);
-      
+
       // Update or create track
       if (trackIndex < tracks.length) {
         tracks[trackIndex] = { endTime, y };
@@ -190,7 +190,7 @@ export class EventRenderer {
 
   private renderEventAtPosition(position: EventPosition): void {
     const { event, x, y, width, height } = position;
-    
+
     const element = document.createElement('div');
     element.className = `timeline-event ${this.showDetails ? 'timeline-event-detailed' : 'timeline-event-compact'}`;
     element.style.cssText = `
@@ -270,7 +270,7 @@ export class EventRenderer {
       padding: 0 10px 8px;
       font-weight: 500;
     `;
-    
+
     const startDate = new Date(event.start_timestamp);
     const endDate = new Date(event.end_timestamp);
     timeRange.textContent = this.formatTimeRange(startDate, endDate);
@@ -290,7 +290,7 @@ export class EventRenderer {
       align-items: center;
       justify-content: center;
     `;
-    
+
     // Add a small indicator for events with descriptions
     if (event.description) {
       dot.style.border = '2px solid rgba(255, 255, 255, 0.8)';
@@ -302,14 +302,14 @@ export class EventRenderer {
 
   private formatTimeRange(start: Date, end: Date): string {
     const sameDay = start.toDateString() === end.toDateString();
-    
+
     if (sameDay) {
-      return `${start.toLocaleDateString()} ${start.toLocaleTimeString([], { 
-        hour: '2-digit', 
-        minute: '2-digit' 
-      })} - ${end.toLocaleTimeString([], { 
-        hour: '2-digit', 
-        minute: '2-digit' 
+      return `${start.toLocaleDateString()} ${start.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit'
+      })} - ${end.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit'
       })}`;
     } else {
       return `${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
@@ -321,7 +321,7 @@ export class EventRenderer {
 
     element.addEventListener('click', (e) => {
       e.stopPropagation();
-      
+
       if (clickTimeout) {
         // Double click
         clearTimeout(clickTimeout);

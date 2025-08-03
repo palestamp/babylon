@@ -280,6 +280,7 @@ class EventRenderer {
     this.eventsContainer.innerHTML = "";
     this.eventElements.clear();
     const positions = this.calculateEventPositions();
+    console.log(positions);
     positions.forEach((position) => {
       if (this.isPositionVisible(position)) {
         this.renderEventAtPosition(position);
@@ -601,12 +602,13 @@ class TimelineContainer {
   createInitialViewport() {
     const now = /* @__PURE__ */ new Date();
     const oneYear = 365 * 24 * 60 * 60 * 1e3;
+    const containerWidth = this.container.offsetWidth || 800;
+    const timeRange = 2 * oneYear;
     return {
       startDate: new Date(now.getTime() - oneYear),
       endDate: new Date(now.getTime() + oneYear),
-      pixelsPerMillisecond: 1e-3,
-      // 1 pixel per second initially
-      containerWidth: this.container.offsetWidth || 800,
+      pixelsPerMillisecond: containerWidth / timeRange,
+      containerWidth,
       containerHeight: this.container.offsetHeight || 600
     };
   }
@@ -665,19 +667,22 @@ class TimelineContainer {
   }
   zoomAtPoint(factor, centerX) {
     const { startDate, endDate, pixelsPerMillisecond, containerWidth } = this.viewport;
-    const newPixelsPerMs = Math.max(this.minZoom, Math.min(this.maxZoom, pixelsPerMillisecond * factor));
-    if (newPixelsPerMs === pixelsPerMillisecond) return;
     const timelineStart = startDate.getTime();
     const centerTime = timelineStart + centerX / pixelsPerMillisecond;
-    const totalTimeMs = (endDate.getTime() - startDate.getTime()) / factor;
+    const currentTimeRange = endDate.getTime() - startDate.getTime();
+    const newTimeRange = currentTimeRange / factor;
+    const newPixelsPerMs = containerWidth / newTimeRange;
+    const clampedPixelsPerMs = Math.max(this.minZoom, Math.min(this.maxZoom, newPixelsPerMs));
+    if (clampedPixelsPerMs === pixelsPerMillisecond) return;
+    const finalTimeRange = containerWidth / clampedPixelsPerMs;
     const centerRatio = centerX / containerWidth;
-    const newStartTime = centerTime - totalTimeMs * centerRatio;
-    const newEndTime = newStartTime + totalTimeMs;
+    const newStartTime = centerTime - finalTimeRange * centerRatio;
+    const newEndTime = newStartTime + finalTimeRange;
     this.updateViewport({
       ...this.viewport,
       startDate: new Date(newStartTime),
       endDate: new Date(newEndTime),
-      pixelsPerMillisecond: newPixelsPerMs
+      pixelsPerMillisecond: clampedPixelsPerMs
     });
   }
   handleMouseDown(event) {
@@ -837,12 +842,13 @@ class TimelineContainer {
   goToToday() {
     const now = /* @__PURE__ */ new Date();
     const oneDay = 24 * 60 * 60 * 1e3;
+    const timeRange = 2 * oneDay;
+    const pixelsPerMs = this.viewport.containerWidth / timeRange;
     this.updateViewport({
       ...this.viewport,
       startDate: new Date(now.getTime() - oneDay),
       endDate: new Date(now.getTime() + oneDay),
-      pixelsPerMillisecond: 0.01
-      // Zoomed in to show day level
+      pixelsPerMillisecond: Math.max(this.minZoom, Math.min(this.maxZoom, pixelsPerMs))
     });
   }
   goToDateRange(startDate, endDate) {
