@@ -11,7 +11,9 @@ import type {
 } from './types.js';
 
 export class EventRenderer {
-  readonly trackHeight = 8;
+  readonly trackHeight = 20;
+  readonly trackMargin = 4;
+
 
   private container: HTMLElement;
   private eventsContainer: HTMLElement;
@@ -116,7 +118,7 @@ export class EventRenderer {
   private calculateEventPositions(): EventPosition[] {
     const positions: EventPosition[] = [];
     const eventHeight = this.trackHeight;
-    const eventMargin = 4;
+    const eventMargin = this.trackMargin;
     const tracks: { endTime: number; y: number }[] = [];
 
     // Sort events by start time
@@ -186,55 +188,14 @@ export class EventRenderer {
   private renderEventAtPosition(position: EventPosition): void {
     const { event, width, } = position;
 
-    var element: HTMLElement
     if (width < 2) {
       return; // do not render events that are that small
-    } else if (width < 8) {
-      element = this.renderEventAsPoint(position);
-    } else {
-      element = this.renderEventAsLine(position);
     }
-
+    const element = this.renderEventAsLine(position);
     this.addEventListeners(element, event);
 
     this.eventsContainer.appendChild(element);
     this.eventElements.set(event.id, element);
-  }
-
-  private renderEventAsPoint(position: EventPosition): HTMLElement {
-    const { event, x, y, width, height } = position;
-    const element = document.createElement('div');
-    element.className = `timeline-event`;
-    element.style.cssText = `
-      position: absolute;
-      left: ${x}px;
-      top: ${y}px;
-      width: ${width}px;
-      height: ${height}px;
-      cursor: pointer;
-    `;
-
-    // Create SVG point
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.style.cssText = `
-      width: 100%;
-      height: 100%;
-      overflow: visible;
-      vertical-align: top;
-    `;
-
-    const color = '#383b3eff';
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', (width / 2).toString());
-    circle.setAttribute('cy', (height / 2).toString());
-    circle.setAttribute('r', (width / 2).toString());
-    circle.setAttribute('fill', color);
-
-    svg.appendChild(circle);
-    element.appendChild(svg);
-    element.title = `${event.title}\n${event.description || ''}`;
-
-    return element;
   }
 
   private renderEventAsLine(position: EventPosition): HTMLElement {
@@ -251,68 +212,25 @@ export class EventRenderer {
       cursor: pointer;
     `;
 
-    // Create SVG candlestick
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.style.cssText = `
-      width: 100%;
-      height: 100%;
-      overflow: visible;
-      vertical-align: top;
+
+    const titleDiv = document.createElement('div');
+    titleDiv.className = 'event-title';
+    titleDiv.textContent = width > 20 ? event.title : '‎ ';
+    titleDiv.style.cssText = `
+      width: ${width}px;
+      font-size: ${height / 2}px;
+      min-height: ${height / 2}px;
+      color: #383b3eff;
+      background-color: ${width < 20 ? '#383b3eff' : 'transparent'};
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+      border: 1px solid black;
+      padding-left: 3px;
     `;
-
-    const lineThickness = 1;
-    const sideLineHeight = 10;
-    const color = '#383b3eff';
-    const hoverColor = '#d44540ff';
-
-    // Start vertical line
-    const startLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    startLine.setAttribute('x1', (lineThickness / 2).toString());
-    startLine.setAttribute('y1', ((height - sideLineHeight) / 2).toString());
-    startLine.setAttribute('x2', (lineThickness / 2).toString());
-    startLine.setAttribute('y2', ((height + sideLineHeight) / 2).toString());
-    startLine.setAttribute('stroke', color);
-    startLine.setAttribute('stroke-width', lineThickness.toString());
-    startLine.setAttribute('stroke-linecap', 'butt');
-
-    // End vertical line
-    const endLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    endLine.setAttribute('x1', (width - lineThickness / 2).toString());
-    endLine.setAttribute('y1', ((height - sideLineHeight) / 2).toString());
-    endLine.setAttribute('x2', (width - lineThickness / 2).toString());
-    endLine.setAttribute('y2', ((height + sideLineHeight) / 2).toString());
-    endLine.setAttribute('stroke', color);
-    endLine.setAttribute('stroke-width', lineThickness.toString());
-    endLine.setAttribute('stroke-linecap', 'butt');
-
-    // Horizontal connecting line (at center)
-    const centerY = height / 2;
-    const horizontalLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    horizontalLine.setAttribute('x1', '0');
-    horizontalLine.setAttribute('y1', centerY.toString());
-    horizontalLine.setAttribute('x2', width.toString());
-    horizontalLine.setAttribute('y2', centerY.toString());
-    horizontalLine.setAttribute('stroke', color);
-    horizontalLine.setAttribute('stroke-width', lineThickness.toString());
-    horizontalLine.setAttribute('stroke-linecap', 'butt');
-
-    svg.appendChild(startLine);
-    svg.appendChild(horizontalLine);
-    svg.appendChild(endLine);
-    element.appendChild(svg);
-
-    // Add hover effects
-    element.addEventListener('mouseenter', () => {
-      startLine.setAttribute('stroke', hoverColor);
-      endLine.setAttribute('stroke', hoverColor);
-      horizontalLine.setAttribute('stroke', hoverColor);
-    });
-
-    element.addEventListener('mouseleave', () => {
-      startLine.setAttribute('stroke', color);
-      endLine.setAttribute('stroke', color);
-      horizontalLine.setAttribute('stroke', color);
-    });
+    element.appendChild(titleDiv);
 
     element.title = `${event.title}\n${event.description || ''}`;
 
