@@ -359,21 +359,58 @@ class EventRenderer {
       top: ${y}px;
       width: ${width}px;
       height: ${height}px;
-      background: linear-gradient(135deg, #4a90e2, #357abd);
-      border: 1px solid #2c5aa0;
-      border-radius: ${this.showDetails ? "6px" : "3px"};
       cursor: pointer;
-      overflow: hidden;
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      transition: transform 0.2s ease;
     `;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.style.cssText = `
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      vertical-align: top;
+    `;
+    const lineThickness = 1;
+    const sideLineHeight = 10;
+    const color = "#383b3eff";
+    const hoverColor = "#357abd";
+    const startLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    startLine.setAttribute("x1", (lineThickness / 2).toString());
+    startLine.setAttribute("y1", ((height - sideLineHeight) / 2).toString());
+    startLine.setAttribute("x2", (lineThickness / 2).toString());
+    startLine.setAttribute("y2", ((height + sideLineHeight) / 2).toString());
+    startLine.setAttribute("stroke", color);
+    startLine.setAttribute("stroke-width", lineThickness.toString());
+    startLine.setAttribute("stroke-linecap", "butt");
+    const endLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    endLine.setAttribute("x1", (width - lineThickness / 2).toString());
+    endLine.setAttribute("y1", ((height - sideLineHeight) / 2).toString());
+    endLine.setAttribute("x2", (width - lineThickness / 2).toString());
+    endLine.setAttribute("y2", ((height + sideLineHeight) / 2).toString());
+    endLine.setAttribute("stroke", color);
+    endLine.setAttribute("stroke-width", lineThickness.toString());
+    endLine.setAttribute("stroke-linecap", "butt");
+    const centerY = height / 2;
+    const horizontalLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    horizontalLine.setAttribute("x1", "0");
+    horizontalLine.setAttribute("y1", centerY.toString());
+    horizontalLine.setAttribute("x2", width.toString());
+    horizontalLine.setAttribute("y2", centerY.toString());
+    horizontalLine.setAttribute("stroke", color);
+    horizontalLine.setAttribute("stroke-width", lineThickness.toString());
+    horizontalLine.setAttribute("stroke-linecap", "butt");
+    svg.appendChild(startLine);
+    svg.appendChild(horizontalLine);
+    svg.appendChild(endLine);
+    element.appendChild(svg);
     element.addEventListener("mouseenter", () => {
-      element.style.transform = "translateY(-2px)";
-      element.style.boxShadow = "0 4px 8px rgba(0, 0, 0, 0.15)";
+      startLine.setAttribute("stroke", hoverColor);
+      endLine.setAttribute("stroke", hoverColor);
+      horizontalLine.setAttribute("stroke", hoverColor);
     });
     element.addEventListener("mouseleave", () => {
-      element.style.transform = "translateY(0)";
-      element.style.boxShadow = "0 2px 4px rgba(0, 0, 0, 0.1)";
+      startLine.setAttribute("stroke", color);
+      endLine.setAttribute("stroke", color);
+      horizontalLine.setAttribute("stroke", color);
     });
     if (this.showDetails) {
       this.renderDetailedEvent(element, event);
@@ -655,13 +692,14 @@ class TimelineContainer {
     this.container.addEventListener("touchstart", this.handleTouchStart.bind(this), { passive: false });
     this.container.addEventListener("touchmove", this.handleTouchMove.bind(this), { passive: false });
     this.container.addEventListener("touchend", this.handleTouchEnd.bind(this));
-    this.container.addEventListener("keydown", this.handleKeyDown.bind(this));
+    document.addEventListener("keydown", this.handleKeyDown.bind(this));
     window.addEventListener("resize", this.handleResize.bind(this));
     this.container.addEventListener("contextmenu", this.handleContextMenu.bind(this));
   }
   handleWheel(event) {
+    console.log("handleWheel");
     event.preventDefault();
-    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
+    const zoomFactor = event.deltaY > 0 ? 0.09 : 1.01;
     const mouseX = event.offsetX;
     this.zoomAtPoint(zoomFactor, mouseX);
   }
@@ -724,7 +762,8 @@ class TimelineContainer {
     this.isPanning = false;
   }
   handleKeyDown(event) {
-    const { pixelsPerMillisecond, containerWidth } = this.viewport;
+    console.log("handleKeyDown");
+    const { containerWidth } = this.viewport;
     const panAmount = containerWidth * 0.1;
     switch (event.key) {
       case "ArrowLeft":
@@ -743,10 +782,6 @@ class TimelineContainer {
       case "-":
         event.preventDefault();
         this.zoomAtPoint(0.8, containerWidth / 2);
-        break;
-      case "Home":
-        event.preventDefault();
-        this.goToToday();
         break;
     }
   }

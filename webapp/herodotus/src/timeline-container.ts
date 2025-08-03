@@ -127,7 +127,7 @@ export class TimelineContainer {
     this.container.addEventListener('touchend', this.handleTouchEnd.bind(this));
 
     // Keyboard navigation
-    this.container.addEventListener('keydown', this.handleKeyDown.bind(this));
+    document.addEventListener('keydown', this.handleKeyDown.bind(this));
 
     // Resize handling
     window.addEventListener('resize', this.handleResize.bind(this));
@@ -137,9 +137,10 @@ export class TimelineContainer {
   }
 
   private handleWheel(event: WheelEvent): void {
+    console.log("handleWheel");
     event.preventDefault();
 
-    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
+    const zoomFactor = event.deltaY > 0 ? 0.09 : 1.01;
     const mouseX = event.offsetX;
 
     this.zoomAtPoint(zoomFactor, mouseX);
@@ -155,13 +156,13 @@ export class TimelineContainer {
     // Calculate new time range
     const currentTimeRange = endDate.getTime() - startDate.getTime();
     const newTimeRange = currentTimeRange / factor;
-    
+
     // Calculate new pixelsPerMillisecond based on the new time range
     const newPixelsPerMs = containerWidth / newTimeRange;
-    
+
     // Apply zoom limits
     const clampedPixelsPerMs = Math.max(this.minZoom, Math.min(this.maxZoom, newPixelsPerMs));
-    
+
     if (clampedPixelsPerMs === pixelsPerMillisecond) return; // No change
 
     // Recalculate time range if clamped
@@ -232,7 +233,8 @@ export class TimelineContainer {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
-    const { pixelsPerMillisecond, containerWidth } = this.viewport;
+    console.log("handleKeyDown");
+    const { containerWidth } = this.viewport;
     const panAmount = containerWidth * 0.1; // 10% of viewport
 
     switch (event.key) {
@@ -252,10 +254,6 @@ export class TimelineContainer {
       case '-':
         event.preventDefault();
         this.zoomAtPoint(0.8, containerWidth / 2);
-        break;
-      case 'Home':
-        event.preventDefault();
-        this.goToToday();
         break;
     }
   }
