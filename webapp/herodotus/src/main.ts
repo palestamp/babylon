@@ -75,9 +75,6 @@ export class TimelineApp {
   private setupControls(): void {
     // Add navigation controls
     this.addNavigationControls();
-
-    // Add zoom controls
-    this.addZoomControls();
   }
 
   private addNavigationControls(): void {
@@ -98,7 +95,7 @@ export class TimelineApp {
     });
 
     // Add event button
-    const addButton = this.createControlButton('+ Add Event', () => {
+    const addButton = this.createControlButton('Add Event', () => {
       this.showAddEventDialog();
     });
 
@@ -110,42 +107,6 @@ export class TimelineApp {
     }
   }
 
-  private addZoomControls(): void {
-    const zoomContainer = document.createElement('div');
-    zoomContainer.className = 'timeline-zoom-controls';
-    zoomContainer.style.cssText = `
-      position: absolute;
-      bottom: 10px;
-      right: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      z-index: 100;
-    `;
-
-    // Zoom in button
-    const zoomInButton = this.createControlButton('+', () => {
-      // This would trigger zoom in - for now just log
-      console.log('Zoom in requested');
-    });
-    zoomInButton.style.width = '32px';
-    zoomInButton.style.height = '32px';
-
-    // Zoom out button
-    const zoomOutButton = this.createControlButton('−', () => {
-      // This would trigger zoom out - for now just log
-      console.log('Zoom out requested');
-    });
-    zoomOutButton.style.width = '32px';
-    zoomOutButton.style.height = '32px';
-
-    zoomContainer.appendChild(zoomInButton);
-    zoomContainer.appendChild(zoomOutButton);
-
-    if (this.container) {
-      this.container.appendChild(zoomContainer);
-    }
-  }
 
   private createControlButton(text: string, onClick: () => void): HTMLButtonElement {
     const button = document.createElement('button');
