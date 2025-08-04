@@ -86,12 +86,6 @@ export class TimelineContainer {
 
   private initializeContainer(): void {
     this.container.style.cssText = `
-      position: relative;
-      width: 100%;
-      height: 700px;
-      overflow: hidden;
-      background: #ffffffff;
-      border: 1px solid #e0e0e0;
       cursor: grab;
       user-select: none;
     `;

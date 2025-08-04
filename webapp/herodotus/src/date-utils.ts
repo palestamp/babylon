@@ -199,7 +199,7 @@ export function formatGridLabel(dateTime: LocalDateTime, unit: TimeUnit): string
   switch (unit) {
     case 'millenium':
       const millenium = Math.floor(dateTime.year() / 1000) * 1000;
-      return millenium > 0 ? `AD ${millenium}` : `${millenium} BC`;
+      return millenium > 0 ? `AD ${millenium}` : `${-1 * millenium} BC`;
     case 'century':
       const century = Math.floor(dateTime.year() / 100) + 1;
       return `${century}${getOrdinalSuffix(century)} century`;

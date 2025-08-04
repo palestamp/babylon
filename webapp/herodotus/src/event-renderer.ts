@@ -45,17 +45,6 @@ export class EventRenderer {
   private initializeEventsContainer(): void {
     this.eventsContainer = document.createElement('div');
     this.eventsContainer.className = 'timeline-events';
-    this.eventsContainer.style.cssText = `
-      position: absolute;
-      top: 40px; /* Leave space for grid labels */
-      left: 0;
-      width: 100%;
-      height: calc(100% - 40px);
-      overflow-x: hidden;
-      overflow-y: auto;
-      z-index: 3;
-    `;
-
     this.container.appendChild(this.eventsContainer);
   }
 
@@ -146,12 +135,7 @@ export class EventRenderer {
     if (!this.eventsContainer.querySelector('.events-scroll-area')) {
       const scrollArea = document.createElement('div');
       scrollArea.className = 'events-scroll-area';
-      scrollArea.style.cssText = `
-        position: relative;
-        width: 100%;
-        height: ${scrollableHeight};
-        min-height: 100%;
-      `;
+      scrollArea.style.cssText = `height: ${scrollableHeight};`;
 
       // Move all existing children to the scroll area
       while (this.eventsContainer.firstChild) {
@@ -287,15 +271,16 @@ export class EventRenderer {
     titleDiv.style.cssText = `
       width: ${width}px;
       font-size: ${height / 2}px;
+      letter-spacing: -0.15px;
       min-height: ${height / 2}px;
-      color: #383b3eff;
-      background-color: ${width < 20 ? '#383b3eff' : '#fff'};
+      color: var(--text-color);
+      background-color: ${width < 20 ? 'var(--text-color)' : 'var(--background-main)'};
       text-align: left;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       pointer-events: none;
-      border: 1px solid #383b3eff;
+      border: 1px solid var(--text-color);
       padding-left: 3px;
     `;
     element.appendChild(titleDiv);

@@ -38,30 +38,10 @@ export class TimeGrid {
     // Create grid lines container
     this.gridLinesContainer = document.createElement('div');
     this.gridLinesContainer.className = 'timeline-grid-lines';
-    this.gridLinesContainer.style.cssText = `
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 1;
-    `;
 
     // Create labels container
     this.labelsContainer = document.createElement('div');
     this.labelsContainer.className = 'timeline-grid-labels';
-    this.labelsContainer.style.cssText = `
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 30px;
-      pointer-events: none;
-      z-index: 2;
-      background: linear-gradient(to bottom, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7));
-      border-bottom: 1px solid #e0e0e0;
-    `;
 
     this.container.appendChild(this.gridLinesContainer);
     this.container.appendChild(this.labelsContainer);
@@ -224,15 +204,7 @@ export class TimeGrid {
       if (x >= 0 && x <= this.viewport.containerWidth) {
         const line = document.createElement('div');
         line.className = `timeline-grid-line timeline-grid-line-${type}`;
-        line.style.cssText = `
-          position: absolute;
-          left: ${x}px;
-          top: 0;
-          width: 1px;
-          height: 100%;
-          background-color: ${type === 'major' ? '#ccc' : '#eee'};
-          opacity: ${type === 'major' ? '0.8' : '0.5'};
-        `;
+        line.style.cssText = `left: ${x}px;`;
         this.gridLinesContainer.appendChild(line);
       }
 
@@ -253,15 +225,7 @@ export class TimeGrid {
       if (x >= 0 && x <= this.viewport.containerWidth) {
         const label = document.createElement('div');
         label.className = 'timeline-grid-label';
-        label.style.cssText = `
-          position: absolute;
-          left: ${x + 4}px;
-          top: 4px;
-          font-size: 12px;
-          font-weight: 500;
-          color: #666;
-          white-space: nowrap;
-        `;
+        label.style.cssText = `left: ${x + 6}px;`;
 
         label.textContent = formatGridLabel(currentDateTime, unit);
         this.labelsContainer.appendChild(label);
