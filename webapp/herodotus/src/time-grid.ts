@@ -172,11 +172,12 @@ export class TimeGrid {
     const zoomLevel = this.getZoomLevel();
     const { gridConfig } = zoomLevel;
 
+    // Render minor grid lines
+    this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, 'minor', gridConfig.majorUnit);
+
     // Render major grid lines
     this.renderGridLines(gridConfig.majorUnit, gridConfig.majorInterval, 'major');
 
-    // Render minor grid lines
-    this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, 'minor', gridConfig.majorUnit);
 
     // Render labels
     this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);

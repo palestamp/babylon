@@ -12,8 +12,8 @@ import type {
 import { parseISOString, toEpochMilli } from './date-utils.js';
 
 export class EventRenderer {
-  readonly trackHeight = 20;
-  readonly trackMargin = 4;
+  readonly trackHeight = 24;
+  readonly trackMargin = 5;
 
 
   private container: HTMLElement;
@@ -25,6 +25,9 @@ export class EventRenderer {
   // Event handlers
   private onEventClick?: EventClickHandler;
   private onEventDoubleClick?: EventDoubleClickHandler;
+
+  // Incremental rendering: track stable event positions
+  private existingTrackAssignments: Map<number, number> = new Map();
 
   constructor(
     container: HTMLElement,
@@ -120,7 +123,7 @@ export class EventRenderer {
     const requiredHeight = maxBottomY + paddingBottom;
 
     // Get the available height from the parent container
-    const containerHeight = this.viewport.containerHeight - 40; // 40px for grid labels
+    const containerHeight = this.viewport.containerHeight;
 
     // Use the larger of the two heights to ensure scrolling works when needed
     const finalHeight = Math.max(requiredHeight, containerHeight);
@@ -129,7 +132,7 @@ export class EventRenderer {
     const scrollableHeight = `${finalHeight}px`;
 
     // Update the container to have a defined scrollable area
-    this.eventsContainer.style.height = `calc(100% - 40px)`;
+    this.eventsContainer.style.height = `calc(100%)`;
 
     // Set the scroll area by creating an inner container if needed
     if (!this.eventsContainer.querySelector('.events-scroll-area')) {
@@ -161,16 +164,24 @@ export class EventRenderer {
     const positions: EventPosition[] = [];
     const eventHeight = this.trackHeight;
     const eventMargin = this.trackMargin;
-    const tracks: { endTime: number; y: number }[] = [];
+    const tracks: { startTime: number; endTime: number; }[][] = [];
 
-    // Sort events by start time
-    const sortedEvents = [...this.events].sort((a, b) => {
-      const aStart = toEpochMilli(parseISOString(a.start_timestamp));
-      const bStart = toEpochMilli(parseISOString(b.start_timestamp));
-      return aStart - bStart;
+
+    // Separate events into stable (already rendered) and new events
+    const existingEvents: Event[] = [];
+    const newEvents: Event[] = [];
+
+    this.events.forEach(event => {
+      if (this.existingTrackAssignments.has(event.id)) {
+        existingEvents.push(event);
+      } else {
+        newEvents.push(event);
+      }
     });
 
-    sortedEvents.forEach(event => {
+
+    // First pass: Process existing events, preserving their track assignments
+    existingEvents.forEach(event => {
       const startDateTime = parseISOString(event.start_timestamp);
       const endDateTime = parseISOString(event.end_timestamp);
       const startTime = toEpochMilli(startDateTime);
@@ -178,20 +189,14 @@ export class EventRenderer {
       const x = this.timeToPixel(startTime);
       const width = this.timeToPixel(endTime) - x;
 
-      // Find available track
-      let trackIndex = 0;
-      while (trackIndex < tracks.length && tracks[trackIndex].endTime > startTime) {
-        trackIndex++;
-      }
-
+      const trackIndex = this.existingTrackAssignments.get(event.id)!;
       const y = trackIndex * (eventHeight + eventMargin);
 
-      // Update or create track
-      if (trackIndex < tracks.length) {
-        tracks[trackIndex] = { endTime, y };
-      } else {
-        tracks.push({ endTime, y });
+      // Ensure tracks array is large enough and mark track as occupied
+      while (tracks.length <= trackIndex) {
+        tracks.push([]);
       }
+      tracks[trackIndex]!.push({ startTime, endTime });
 
       positions.push({
         x,
@@ -201,6 +206,55 @@ export class EventRenderer {
         event
       });
     });
+
+    // Second pass: Process new events, finding available tracks
+    newEvents.forEach(event => {
+      const startDateTime = parseISOString(event.start_timestamp);
+      const endDateTime = parseISOString(event.end_timestamp);
+      const startTime = toEpochMilli(startDateTime);
+      const endTime = toEpochMilli(endDateTime);
+      const x = this.timeToPixel(startTime);
+      const width = this.timeToPixel(endTime) - x;
+
+      // Find available track
+      let trackIndex = 0;
+      let segmentIndex = 0;
+
+      while (trackIndex < tracks.length) {
+        const track = tracks[trackIndex];
+        if (!track) {
+          break;
+        }
+
+        segmentIndex = findInsertionIndex(track, { startTime, endTime })
+        if (segmentIndex >= 0) {
+          break;
+        }
+
+        trackIndex++;
+        segmentIndex = 0;
+      }
+
+
+      while (tracks.length <= trackIndex) {
+        tracks.push([]);
+      }
+
+      tracks[trackIndex]!.splice(segmentIndex, 0, { startTime, endTime });
+
+      const y = trackIndex * (eventHeight + eventMargin);
+      positions.push({
+        x,
+        y,
+        width,
+        height: eventHeight,
+        event
+      });
+
+      // Store the new track assignment
+      this.existingTrackAssignments.set(event.id, trackIndex);
+    });
+
 
     return positions;
   }
@@ -320,4 +374,34 @@ export class EventRenderer {
     const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
     return scrollArea || this.eventsContainer;
   }
+}
+
+
+
+function findInsertionIndex(
+  segments: { startTime: number; endTime: number }[],
+  newSegment: { startTime: number; endTime: number }
+): number {
+  // Validate
+  if (newSegment.startTime > newSegment.endTime) {
+    return -1;
+  }
+
+  // Find where it should go
+  let index = 0;
+  while (index < segments.length && segments[index]!.startTime < newSegment.startTime) {
+    index++;
+  }
+
+  // Check previous segment
+  if (index > 0 && segments[index - 1]!.endTime > newSegment.startTime) {
+    return -1;
+  }
+
+  // Check next segment
+  if (index < segments.length && newSegment.endTime > segments[index]!.startTime) {
+    return -1;
+  }
+
+  return index;
 }

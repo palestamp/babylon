@@ -61,11 +61,7 @@
             "Bash(git reset:*)",
             "mcp__memory__create_relations"
         ],
-        "deny": [
-            "Bash(npm run type-check:*)",
-            "Bash(npm run dev:*)",
-            "Bash(npm run build:*)"
-        ]
+        "deny": []
     },
     "enableAllProjectMcpServers": true,
     "enabledMcpjsonServers": [
