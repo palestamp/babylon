@@ -32,6 +32,7 @@ export class TimelineContainer {
   // Pan state
   private isPanning: boolean = false;
   private lastPanX: number = 0;
+  private panStartX: number = 0;
 
   // Event handlers
   private onViewportChange?: ViewportChangeHandler;
@@ -87,7 +88,7 @@ export class TimelineContainer {
     this.container.style.cssText = `
       position: relative;
       width: 100%;
-      height: 1700px;
+      height: 700px;
       overflow: hidden;
       background: #ffffffff;
       border: 1px solid #e0e0e0;
@@ -147,12 +148,53 @@ export class TimelineContainer {
   }
 
   private handleWheel(event: WheelEvent): void {
-    // event.preventDefault();
+    event.preventDefault();
 
-    // const zoomFactor = event.deltaY > 0 ? 0.95 : 1.05;
-    // const mouseX = event.offsetX;
+    const { deltaX, deltaY } = event;
+    const absDeltaX = Math.abs(deltaX);
+    const absDeltaY = Math.abs(deltaY);
 
-    // this.zoomAtPoint(zoomFactor, mouseX);
+    // Determine if this is primarily a vertical or horizontal scroll
+    const isVerticalScroll = absDeltaY > absDeltaX;
+    const isHorizontalScroll = absDeltaX > absDeltaY;
+
+    if (isVerticalScroll) {
+      // Handle vertical scrolling - scroll the events container
+      this.handleVerticalScroll(deltaY);
+    } else if (isHorizontalScroll) {
+      // Handle horizontal scrolling - pan the timeline
+      this.handleHorizontalScroll(deltaX);
+    } else if (absDeltaY > 0) {
+      // Default to vertical scrolling if deltas are equal and there's vertical movement
+      this.handleVerticalScroll(deltaY);
+    } else if (absDeltaX > 0) {
+      // Default to horizontal panning if there's only horizontal movement
+      this.handleHorizontalScroll(deltaX);
+    }
+    // If both deltas are 0, do nothing
+  }
+
+  private handleVerticalScroll(deltaY: number): void {
+    // Get the events container for scrolling
+    const eventsContainer = this.eventRenderer.getEventsContainer();
+
+    if (eventsContainer) {
+      // Apply vertical scroll to the events container
+      const scrollSensitivity = 1; // Adjust this value to control scroll speed
+      const scrollAmount = deltaY * scrollSensitivity;
+
+      // Scroll the events container
+      eventsContainer.scrollTop += scrollAmount;
+    }
+  }
+
+  private handleHorizontalScroll(deltaX: number): void {
+    // Convert horizontal scroll to timeline panning
+    const panSensitivity = 1; // Adjust this value to control pan speed
+    const panAmount = deltaX * panSensitivity;
+
+    // Use existing pan functionality
+    this.panBy(panAmount);
   }
 
   private zoomAtPoint(factor: number, centerX: number): void {

@@ -70,7 +70,36 @@
   left: 0;
   width: 100%;
   height: calc(100% - 40px);
+  overflow-x: hidden;
+  overflow-y: auto;
   z-index: 3;
+}
+
+/* Events scrollable area */
+.events-scroll-area {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+}
+
+/* Custom scrollbar styling for events container */
+.timeline-events::-webkit-scrollbar {
+  width: 8px;
+}
+
+.timeline-events::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+.timeline-events::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+  border: 1px solid #f1f1f1;
+}
+
+.timeline-events::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
 }
 
 /* Event styles */
@@ -365,5 +394,19 @@
   .timeline-modal input:focus,
   .timeline-modal textarea:focus {
     border-color: #4a90e2;
+  }
+
+  /* Dark mode scrollbar styling */
+  .timeline-events::-webkit-scrollbar-track {
+    background: #2a2a2a;
+  }
+
+  .timeline-events::-webkit-scrollbar-thumb {
+    background: #555;
+    border-color: #2a2a2a;
+  }
+
+  .timeline-events::-webkit-scrollbar-thumb:hover {
+    background: #666;
   }
 }

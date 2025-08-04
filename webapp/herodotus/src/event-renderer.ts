@@ -51,6 +51,8 @@ export class EventRenderer {
       left: 0;
       width: 100%;
       height: calc(100% - 40px);
+      overflow-x: hidden;
+      overflow-y: auto;
       z-index: 3;
     `;
 
@@ -101,12 +103,67 @@ export class EventRenderer {
 
     // Arrange events to prevent overlaps
     const positions = this.calculateEventPositions();
+    
+    // Update container height based on track usage
+    this.updateEventsContainerHeight(positions);
+    
     // Render visible events
     positions.forEach(position => {
       if (this.isPositionVisible(position)) {
         this.renderEventAtPosition(position);
       }
     });
+  }
+
+  private updateEventsContainerHeight(positions: EventPosition[]): void {
+    if (positions.length === 0) {
+      // No events, use minimum height
+      return;
+    }
+
+    // Find the maximum Y position + height to determine required container height
+    const maxBottomY = positions.reduce((max, pos) => {
+      return Math.max(max, pos.y + pos.height);
+    }, 0);
+
+    // Add some padding at the bottom
+    const paddingBottom = 20;
+    const requiredHeight = maxBottomY + paddingBottom;
+
+    // Get the available height from the parent container
+    const containerHeight = this.viewport.containerHeight - 40; // 40px for grid labels
+    
+    // Use the larger of the two heights to ensure scrolling works when needed
+    const finalHeight = Math.max(requiredHeight, containerHeight);
+
+    // Create a scrollable content area within the events container
+    const scrollableHeight = `${finalHeight}px`;
+    
+    // Update the container to have a defined scrollable area
+    this.eventsContainer.style.height = `calc(100% - 40px)`;
+    
+    // Set the scroll area by creating an inner container if needed
+    if (!this.eventsContainer.querySelector('.events-scroll-area')) {
+      const scrollArea = document.createElement('div');
+      scrollArea.className = 'events-scroll-area';
+      scrollArea.style.cssText = `
+        position: relative;
+        width: 100%;
+        height: ${scrollableHeight};
+        min-height: 100%;
+      `;
+      
+      // Move all existing children to the scroll area
+      while (this.eventsContainer.firstChild) {
+        scrollArea.appendChild(this.eventsContainer.firstChild);
+      }
+      
+      this.eventsContainer.appendChild(scrollArea);
+    } else {
+      // Update existing scroll area height
+      const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
+      scrollArea.style.height = scrollableHeight;
+    }
   }
 
   private renderEvent(event: Event): void {
@@ -203,7 +260,11 @@ export class EventRenderer {
     const element = this.renderEventAsLine(position);
     this.addEventListeners(element, event);
 
-    this.eventsContainer.appendChild(element);
+    // Append to scroll area if it exists, otherwise to events container directly
+    const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
+    const targetContainer = scrollArea || this.eventsContainer;
+    
+    targetContainer.appendChild(element);
     this.eventElements.set(event.id, element);
   }
 
@@ -269,5 +330,11 @@ export class EventRenderer {
 
   getEventsContainer(): HTMLElement {
     return this.eventsContainer;
+  }
+
+  // Get the scrollable area within the events container for direct scroll control
+  getScrollableArea(): HTMLElement {
+    const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
+    return scrollArea || this.eventsContainer;
   }
 }

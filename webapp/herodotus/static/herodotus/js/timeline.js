@@ -10782,6 +10782,8 @@ class EventRenderer {
       left: 0;
       width: 100%;
       height: calc(100% - 40px);
+      overflow-x: hidden;
+      overflow-y: auto;
       z-index: 3;
     `;
     this.container.appendChild(this.eventsContainer);
@@ -10821,11 +10823,43 @@ class EventRenderer {
     this.eventsContainer.innerHTML = "";
     this.eventElements.clear();
     const positions = this.calculateEventPositions();
+    this.updateEventsContainerHeight(positions);
     positions.forEach((position) => {
       if (this.isPositionVisible(position)) {
         this.renderEventAtPosition(position);
       }
     });
+  }
+  updateEventsContainerHeight(positions) {
+    if (positions.length === 0) {
+      return;
+    }
+    const maxBottomY = positions.reduce((max, pos) => {
+      return Math.max(max, pos.y + pos.height);
+    }, 0);
+    const paddingBottom = 20;
+    const requiredHeight = maxBottomY + paddingBottom;
+    const containerHeight = this.viewport.containerHeight - 40;
+    const finalHeight = Math.max(requiredHeight, containerHeight);
+    const scrollableHeight = `${finalHeight}px`;
+    this.eventsContainer.style.height = `calc(100% - 40px)`;
+    if (!this.eventsContainer.querySelector(".events-scroll-area")) {
+      const scrollArea = document.createElement("div");
+      scrollArea.className = "events-scroll-area";
+      scrollArea.style.cssText = `
+        position: relative;
+        width: 100%;
+        height: ${scrollableHeight};
+        min-height: 100%;
+      `;
+      while (this.eventsContainer.firstChild) {
+        scrollArea.appendChild(this.eventsContainer.firstChild);
+      }
+      this.eventsContainer.appendChild(scrollArea);
+    } else {
+      const scrollArea = this.eventsContainer.querySelector(".events-scroll-area");
+      scrollArea.style.height = scrollableHeight;
+    }
   }
   renderEvent(event) {
     const position = this.calculateEventPosition(event);
@@ -10903,7 +10937,9 @@ class EventRenderer {
     }
     const element = this.renderEventAsLine(position);
     this.addEventListeners(element, event);
-    this.eventsContainer.appendChild(element);
+    const scrollArea = this.eventsContainer.querySelector(".events-scroll-area");
+    const targetContainer = scrollArea || this.eventsContainer;
+    targetContainer.appendChild(element);
     this.eventElements.set(event.id, element);
   }
   renderEventAsLine(position) {
@@ -10960,6 +10996,11 @@ ${event.description || ""}`;
   }
   getEventsContainer() {
     return this.eventsContainer;
+  }
+  // Get the scrollable area within the events container for direct scroll control
+  getScrollableArea() {
+    const scrollArea = this.eventsContainer.querySelector(".events-scroll-area");
+    return scrollArea || this.eventsContainer;
   }
 }
 class ApiClient {
@@ -11082,6 +11123,7 @@ class TimelineContainer {
   constructor(container, handlers) {
     this.isPanning = false;
     this.lastPanX = 0;
+    this.panStartX = 0;
     this.DEBOUNCE_DELAY = 300;
     this.minZoom = 1e-11;
     this.maxZoom = 10;
@@ -11113,7 +11155,7 @@ class TimelineContainer {
     this.container.style.cssText = `
       position: relative;
       width: 100%;
-      height: 1700px;
+      height: 700px;
       overflow: hidden;
       background: #ffffffff;
       border: 1px solid #e0e0e0;
@@ -11156,6 +11198,34 @@ class TimelineContainer {
     this.container.addEventListener("contextmenu", this.handleContextMenu.bind(this));
   }
   handleWheel(event) {
+    event.preventDefault();
+    const { deltaX, deltaY } = event;
+    const absDeltaX = Math.abs(deltaX);
+    const absDeltaY = Math.abs(deltaY);
+    const isVerticalScroll = absDeltaY > absDeltaX;
+    const isHorizontalScroll = absDeltaX > absDeltaY;
+    if (isVerticalScroll) {
+      this.handleVerticalScroll(deltaY);
+    } else if (isHorizontalScroll) {
+      this.handleHorizontalScroll(deltaX);
+    } else if (absDeltaY > 0) {
+      this.handleVerticalScroll(deltaY);
+    } else if (absDeltaX > 0) {
+      this.handleHorizontalScroll(deltaX);
+    }
+  }
+  handleVerticalScroll(deltaY) {
+    const eventsContainer = this.eventRenderer.getEventsContainer();
+    if (eventsContainer) {
+      const scrollSensitivity = 1;
+      const scrollAmount = deltaY * scrollSensitivity;
+      eventsContainer.scrollTop += scrollAmount;
+    }
+  }
+  handleHorizontalScroll(deltaX) {
+    const panSensitivity = 1;
+    const panAmount = deltaX * panSensitivity;
+    this.panBy(panAmount);
   }
   zoomAtPoint(factor, centerX) {
     const { startDate, endDate, pixelsPerMillisecond, containerWidth } = this.viewport;
