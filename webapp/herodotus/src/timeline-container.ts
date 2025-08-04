@@ -146,20 +146,34 @@ export class TimelineContainer {
     const absDeltaX = Math.abs(deltaX);
     const absDeltaY = Math.abs(deltaY);
 
-    const isVerticalScroll = absDeltaY > absDeltaX;
-    const isHorizontalScroll = absDeltaX > absDeltaY;
-
     // Check if Shift is pressed for zooming
     if (event.shiftKey && absDeltaY > 0) {
+      // Handle zoom with Shift+wheel
       const zoomFactor = deltaY > 0 ? (1 - this.zoomSensitivity) : (1 + this.zoomSensitivity);
       const mouseX = event.offsetX;
 
       this.zoomAtPoint(zoomFactor, mouseX);
-    } else if (isVerticalScroll || (absDeltaY > 0)) {
+      return;
+    }
+
+    // Determine if this is primarily a vertical or horizontal scroll
+    const isVerticalScroll = absDeltaY > absDeltaX;
+    const isHorizontalScroll = absDeltaX > absDeltaY;
+
+    if (isVerticalScroll) {
+      // Handle vertical scrolling - scroll the events container
       this.handleVerticalScroll(deltaY);
-    } else if (isHorizontalScroll || (absDeltaX > 0)) {
+    } else if (isHorizontalScroll) {
+      // Handle horizontal scrolling - pan the timeline
+      this.handleHorizontalScroll(deltaX);
+    } else if (absDeltaY > 0) {
+      // Default to vertical scrolling if deltas are equal and there's vertical movement
+      this.handleVerticalScroll(deltaY);
+    } else if (absDeltaX > 0) {
+      // Default to horizontal panning if there's only horizontal movement
       this.handleHorizontalScroll(deltaX);
     }
+    // If both deltas are 0, do nothing
   }
 
   private handleVerticalScroll(deltaY: number): void {
@@ -223,7 +237,6 @@ export class TimelineContainer {
     if (event.button !== 0) return; // Only left mouse button
 
     this.isPanning = true;
-    this.panStartX = event.clientX;
     this.lastPanX = event.clientX;
     this.container.style.cursor = 'grabbing';
 
