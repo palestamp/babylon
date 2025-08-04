@@ -42,7 +42,6 @@ export class TimelineApp {
     // Initialize the timeline
     this.timeline = new TimelineContainer(this.container, {
       onViewportChange: (viewport) => {
-        console.log('Viewport changed:', viewport);
       },
       onEventClick: (event) => {
         console.log('Event clicked:', event);

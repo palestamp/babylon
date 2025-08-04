@@ -2,7 +2,7 @@
  * Time grid system with adaptive scaling for the timeline
  */
 
-import type { TimelineViewport, ZoomLevel } from './types.js';
+import type { TimelineViewport, TimeUnit, ZoomLevel } from './types.js';
 import {
   MILLIS_PER_HOUR,
   MILLIS_PER_DAY,
@@ -160,7 +160,7 @@ export class TimeGrid {
           majorUnit: 'decade',
           minorUnit: 'year',
           majorInterval: 1,
-          minorInterval: 1
+          minorInterval: 5
         },
       };
     } else if (viewPortMilliseconds < MILLIS_PER_MILLENNIUM) {
@@ -170,7 +170,7 @@ export class TimeGrid {
           majorUnit: 'century',
           minorUnit: 'decade',
           majorInterval: 1,
-          minorInterval: 1
+          minorInterval: 5
         },
       };
     } else {
@@ -196,7 +196,7 @@ export class TimeGrid {
     this.renderGridLines(gridConfig.majorUnit, gridConfig.majorInterval, 'major');
 
     // Render minor grid lines
-    this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, 'minor');
+    this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, 'minor', gridConfig.majorUnit);
 
     // Render labels
     this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);
@@ -207,15 +207,18 @@ export class TimeGrid {
     this.labelsContainer.innerHTML = '';
   }
 
-  private renderGridLines(unit: string, interval: number, type: 'major' | 'minor'): void {
+  private renderGridLines(unit: TimeUnit, interval: number, type: 'major' | 'minor', anchorUnit: TimeUnit | undefined = undefined): void {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
     const timelineStart = toEpochMilli(startDate);
 
-    // Calculate the first grid line position
-    let currentDateTime = alignTime(startDate, unit as any);
+    // In case anchorUnit specified we use it as an initial alignment, this connect minor grid with major.
+    const gridAlignmentUnit = anchorUnit || unit;
 
-    while (toEpochMilli(currentDateTime) <= toEpochMilli(endDate)) {
-      const currentTime = toEpochMilli(currentDateTime);
+    // Calculate the first grid line position
+    let gridLineDateTime = alignTime(startDate, gridAlignmentUnit);
+
+    while (toEpochMilli(gridLineDateTime) <= toEpochMilli(endDate)) {
+      const currentTime = toEpochMilli(gridLineDateTime);
       const x = (currentTime - timelineStart) * pixelsPerMillisecond;
 
       if (x >= 0 && x <= this.viewport.containerWidth) {
@@ -230,19 +233,19 @@ export class TimeGrid {
           background-color: ${type === 'major' ? '#ccc' : '#eee'};
           opacity: ${type === 'major' ? '0.8' : '0.5'};
         `;
-
         this.gridLinesContainer.appendChild(line);
       }
 
-      currentDateTime = addInterval(currentDateTime, interval, unit as any);
+      console.log(type, gridLineDateTime, interval, unit)
+      gridLineDateTime = addInterval(gridLineDateTime, interval, unit);
     }
   }
 
-  private renderLabels(unit: string, interval: number): void {
+  private renderLabels(unit: TimeUnit, interval: number): void {
     const { startDate, endDate, pixelsPerMillisecond } = this.viewport;
     const timelineStart = toEpochMilli(startDate);
 
-    let currentDateTime = alignTime(startDate, unit as any);
+    let currentDateTime = alignTime(startDate, unit);
 
     while (toEpochMilli(currentDateTime) <= toEpochMilli(endDate)) {
       const currentTime = toEpochMilli(currentDateTime);
@@ -261,12 +264,11 @@ export class TimeGrid {
           white-space: nowrap;
         `;
 
-        label.textContent = formatGridLabel(currentDateTime, unit as any);
+        label.textContent = formatGridLabel(currentDateTime, unit);
         this.labelsContainer.appendChild(label);
       }
 
-      currentDateTime = addInterval(currentDateTime, interval, unit as any);
+      currentDateTime = addInterval(currentDateTime, interval, unit);
     }
   }
-
 }
