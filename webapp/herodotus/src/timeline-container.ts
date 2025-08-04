@@ -32,7 +32,6 @@ export class TimelineContainer {
   // Pan state
   private isPanning: boolean = false;
   private lastPanX: number = 0;
-  private panStartX: number = 0;
 
   // Event handlers
   private onViewportChange?: ViewportChangeHandler;
@@ -41,11 +40,12 @@ export class TimelineContainer {
 
   // API loading debouncing
   private apiLoadTimeout?: number;
-  private readonly DEBOUNCE_DELAY = 300; // milliseconds
+  private readonly apiLoadDebounceDelay = 300; // milliseconds
 
   // Zoom configuration
   private readonly minZoom = 0.00000000001; // Very zoomed out
   private readonly maxZoom = 10;     // Very zoomed in
+  private readonly zoomSensitivity = 0.05;
 
   constructor(
     container: HTMLElement,
@@ -132,19 +132,11 @@ export class TimelineContainer {
     this.container.addEventListener('mouseup', this.handleMouseUp.bind(this));
     this.container.addEventListener('mouseleave', this.handleMouseUp.bind(this));
 
-    // Touch support for mobile
-    this.container.addEventListener('touchstart', this.handleTouchStart.bind(this), { passive: false });
-    this.container.addEventListener('touchmove', this.handleTouchMove.bind(this), { passive: false });
-    this.container.addEventListener('touchend', this.handleTouchEnd.bind(this));
-
     // Keyboard navigation
     document.addEventListener('keydown', this.handleKeyDown.bind(this));
 
     // Resize handling
     window.addEventListener('resize', this.handleResize.bind(this));
-
-    // Context menu for adding events
-    this.container.addEventListener('contextmenu', this.handleContextMenu.bind(this));
   }
 
   private handleWheel(event: WheelEvent): void {
@@ -154,24 +146,20 @@ export class TimelineContainer {
     const absDeltaX = Math.abs(deltaX);
     const absDeltaY = Math.abs(deltaY);
 
-    // Determine if this is primarily a vertical or horizontal scroll
     const isVerticalScroll = absDeltaY > absDeltaX;
     const isHorizontalScroll = absDeltaX > absDeltaY;
 
-    if (isVerticalScroll) {
-      // Handle vertical scrolling - scroll the events container
+    // Check if Shift is pressed for zooming
+    if (event.shiftKey && absDeltaY > 0) {
+      const zoomFactor = deltaY > 0 ? (1 - this.zoomSensitivity) : (1 + this.zoomSensitivity);
+      const mouseX = event.offsetX;
+
+      this.zoomAtPoint(zoomFactor, mouseX);
+    } else if (isVerticalScroll || (absDeltaY > 0)) {
       this.handleVerticalScroll(deltaY);
-    } else if (isHorizontalScroll) {
-      // Handle horizontal scrolling - pan the timeline
-      this.handleHorizontalScroll(deltaX);
-    } else if (absDeltaY > 0) {
-      // Default to vertical scrolling if deltas are equal and there's vertical movement
-      this.handleVerticalScroll(deltaY);
-    } else if (absDeltaX > 0) {
-      // Default to horizontal panning if there's only horizontal movement
+    } else if (isHorizontalScroll || (absDeltaX > 0)) {
       this.handleHorizontalScroll(deltaX);
     }
-    // If both deltas are 0, do nothing
   }
 
   private handleVerticalScroll(deltaY: number): void {
@@ -258,31 +246,6 @@ export class TimelineContainer {
     this.container.style.cursor = 'grab';
   }
 
-  private handleTouchStart(event: TouchEvent): void {
-    if (event.touches.length !== 1) return;
-
-    event.preventDefault();
-    const touch = event.touches[0];
-    this.isPanning = true;
-    this.panStartX = touch.clientX;
-    this.lastPanX = touch.clientX;
-  }
-
-  private handleTouchMove(event: TouchEvent): void {
-    if (!this.isPanning || event.touches.length !== 1) return;
-
-    event.preventDefault();
-    const touch = event.touches[0];
-    const deltaX = touch.clientX - this.lastPanX;
-    this.panBy(-deltaX);
-
-    this.lastPanX = touch.clientX;
-  }
-
-  private handleTouchEnd(): void {
-    this.isPanning = false;
-  }
-
   private handleKeyDown(event: KeyboardEvent): void {
     const { containerWidth } = this.viewport;
     const panAmount = containerWidth * 0.1; // 10% of viewport
@@ -317,21 +280,6 @@ export class TimelineContainer {
       containerWidth: newWidth,
       containerHeight: newHeight
     });
-  }
-
-  private handleContextMenu(event: MouseEvent): void {
-    event.preventDefault();
-
-    // Calculate the time at the click position
-    const clickX = event.offsetX;
-    const { startDate, pixelsPerMillisecond } = this.viewport;
-    const clickTimeEpoch = toEpochMilli(startDate) + (clickX / pixelsPerMillisecond);
-    const clickTime = fromEpochMilli(clickTimeEpoch);
-
-    // Trigger add event at this time (to be handled by parent component)
-    this.container.dispatchEvent(new CustomEvent('addEventAt', {
-      detail: { time: clickTime, x: clickX, y: event.offsetY }
-    }));
   }
 
   private panBy(deltaPixels: number): void {
@@ -408,7 +356,7 @@ export class TimelineContainer {
     this.apiLoadTimeout = window.setTimeout(() => {
       this.loadEventsForViewport();
       this.apiLoadTimeout = undefined;
-    }, this.DEBOUNCE_DELAY);
+    }, this.apiLoadDebounceDelay);
   }
 
   private showError(message: string): void {

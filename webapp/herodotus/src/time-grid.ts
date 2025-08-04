@@ -236,7 +236,6 @@ export class TimeGrid {
         this.gridLinesContainer.appendChild(line);
       }
 
-      console.log(type, gridLineDateTime, interval, unit)
       gridLineDateTime = addInterval(gridLineDateTime, interval, unit);
     }
   }
