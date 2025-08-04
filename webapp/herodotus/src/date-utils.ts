@@ -3,15 +3,16 @@
  * Provides conversion helpers between native Date, ISO strings, and js-joda types
  */
 
-import { 
-  LocalDateTime, 
-  ZonedDateTime, 
+import {
+  LocalDateTime,
+  ZonedDateTime,
   Instant,
   ZoneId,
   DateTimeFormatter,
   ChronoUnit,
   Duration
 } from '@js-joda/core';
+import { TimeUnit } from './types';
 
 // Time constants using js-joda Duration
 export const MILLIS_PER_MINUTE = Duration.ofMinutes(1).toMillis();
@@ -22,6 +23,7 @@ export const MILLIS_PER_MONTH = Duration.ofDays(30).toMillis(); // Approximate
 export const MILLIS_PER_YEAR = Duration.ofDays(365).toMillis(); // Approximate
 export const MILLIS_PER_DECADE = Duration.ofDays(365 * 10).toMillis();
 export const MILLIS_PER_CENTURY = Duration.ofDays(365 * 100).toMillis();
+export const MILLIS_PER_MILLENNIUM = Duration.ofDays(365 * 1000).toMillis();
 
 /**
  * Convert ISO string to LocalDateTime
@@ -138,8 +140,11 @@ export function parseDatetimeLocal(value: string): LocalDateTime {
 /**
  * Align time to specific unit (floor operation)
  */
-export function alignTime(dateTime: LocalDateTime, unit: 'century' | 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute'): LocalDateTime {
+export function alignTime(dateTime: LocalDateTime, unit: TimeUnit): LocalDateTime {
   switch (unit) {
+    case 'millenium':
+      const millenium = Math.floor(dateTime.year() / 1000) * 1000;
+      return LocalDateTime.of(millenium, 1, 1, 0, 0, 0);
     case 'century':
       const century = Math.floor(dateTime.year() / 100) * 100;
       return LocalDateTime.of(century, 1, 1, 0, 0, 0);
@@ -164,8 +169,10 @@ export function alignTime(dateTime: LocalDateTime, unit: 'century' | 'decade' | 
 /**
  * Add interval to time based on unit
  */
-export function addInterval(dateTime: LocalDateTime, interval: number, unit: 'century' | 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute'): LocalDateTime {
+export function addInterval(dateTime: LocalDateTime, interval: number, unit: TimeUnit): LocalDateTime {
   switch (unit) {
+    case 'millenium':
+      return dateTime.plusYears(interval * 1000);
     case 'century':
       return dateTime.plusYears(interval * 100);
     case 'decade':
@@ -188,8 +195,11 @@ export function addInterval(dateTime: LocalDateTime, interval: number, unit: 'ce
 /**
  * Format date for grid labels
  */
-export function formatGridLabel(dateTime: LocalDateTime, unit: 'century' | 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute'): string {
+export function formatGridLabel(dateTime: LocalDateTime, unit: TimeUnit): string {
   switch (unit) {
+    case 'millenium':
+      const millenium = Math.floor(dateTime.year() / 1000) * 1000;
+      return millenium > 0 ? `AD ${millenium}` : `${millenium} BC`;
     case 'century':
       const century = Math.floor(dateTime.year() / 100) + 1;
       return `${century}${getOrdinalSuffix(century)} century`;

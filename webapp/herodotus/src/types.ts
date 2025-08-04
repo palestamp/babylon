@@ -4,6 +4,8 @@
 
 import { LocalDateTime } from '@js-joda/core';
 
+export type TimeUnit = 'millenium' | 'century' | 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute';
+
 export interface Event {
   id: number;
   title: string;
@@ -57,8 +59,8 @@ export interface ApiError {
 }
 
 export interface TimeGridConfig {
-  majorUnit: 'century' | 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute';
-  minorUnit: 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute';
+  majorUnit: TimeUnit;
+  minorUnit: TimeUnit;
   majorInterval: number;
   minorInterval: number;
 }

@@ -10424,6 +10424,7 @@ const MILLIS_PER_MONTH = Duration.ofDays(30).toMillis();
 const MILLIS_PER_YEAR = Duration.ofDays(365).toMillis();
 const MILLIS_PER_DECADE = Duration.ofDays(365 * 10).toMillis();
 const MILLIS_PER_CENTURY = Duration.ofDays(365 * 100).toMillis();
+const MILLIS_PER_MILLENNIUM = Duration.ofDays(365 * 1e3).toMillis();
 function parseISOString(isoString) {
   try {
     if (isoString.includes("+") || isoString.includes("Z") || isoString.match(/[+-]\d{2}:\d{2}$/)) {
@@ -10468,6 +10469,9 @@ function parseDatetimeLocal(value) {
 }
 function alignTime(dateTime, unit) {
   switch (unit) {
+    case "millenium":
+      const millenium = Math.floor(dateTime.year() / 1e3) * 1e3;
+      return LocalDateTime.of(millenium, 1, 1, 0, 0, 0);
     case "century":
       const century = Math.floor(dateTime.year() / 100) * 100;
       return LocalDateTime.of(century, 1, 1, 0, 0, 0);
@@ -10490,6 +10494,8 @@ function alignTime(dateTime, unit) {
 }
 function addInterval(dateTime, interval, unit) {
   switch (unit) {
+    case "millenium":
+      return dateTime.plusYears(interval * 1e3);
     case "century":
       return dateTime.plusYears(interval * 100);
     case "decade":
@@ -10510,6 +10516,9 @@ function addInterval(dateTime, interval, unit) {
 }
 function formatGridLabel(dateTime, unit) {
   switch (unit) {
+    case "millenium":
+      const millenium = Math.floor(dateTime.year() / 1e3) * 1e3;
+      return millenium > 0 ? `AD ${millenium}` : `${millenium} BC`;
     case "century":
       const century = Math.floor(dateTime.year() / 100) + 1;
       return `${century}${getOrdinalSuffix(century)} century`;
@@ -10666,12 +10675,22 @@ class TimeGrid {
           minorInterval: 1
         }
       };
-    } else {
+    } else if (viewPortMilliseconds < MILLIS_PER_MILLENNIUM) {
       return {
         pixelsPerMillisecond,
         gridConfig: {
           majorUnit: "century",
           minorUnit: "decade",
+          majorInterval: 1,
+          minorInterval: 1
+        }
+      };
+    } else {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: "millenium",
+          minorUnit: "century",
           majorInterval: 1,
           minorInterval: 1
         }
@@ -10829,7 +10848,6 @@ class EventRenderer {
       const endDateTime = parseISOString(event.end_timestamp);
       const startTime = toEpochMilli(startDateTime);
       const endTime = toEpochMilli(endDateTime);
-      console.log(startDateTime.toString(), endDateTime.toString());
       const x = this.timeToPixel(startTime);
       const width = this.timeToPixel(endTime) - x;
       let trackIndex = 0;
@@ -10908,13 +10926,13 @@ class EventRenderer {
       font-size: ${height / 2}px;
       min-height: ${height / 2}px;
       color: #383b3eff;
-      background-color: ${width < 20 ? "#383b3eff" : "transparent"};
+      background-color: ${width < 20 ? "#383b3eff" : "#fff"};
       text-align: left;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       pointer-events: none;
-      border: 1px solid black;
+      border: 1px solid #383b3eff;
       padding-left: 3px;
     `;
     element.appendChild(titleDiv);
@@ -11064,9 +11082,8 @@ class TimelineContainer {
   constructor(container, handlers) {
     this.isPanning = false;
     this.lastPanX = 0;
-    this.panStartX = 0;
     this.DEBOUNCE_DELAY = 300;
-    this.minZoom = 1e-15;
+    this.minZoom = 1e-11;
     this.maxZoom = 10;
     this.container = container;
     this.onViewportChange = handlers == null ? void 0 : handlers.onViewportChange;
@@ -11096,9 +11113,9 @@ class TimelineContainer {
     this.container.style.cssText = `
       position: relative;
       width: 100%;
-      height: 600px;
+      height: 1700px;
       overflow: hidden;
-      background: #fafafa;
+      background: #ffffffff;
       border: 1px solid #e0e0e0;
       cursor: grab;
       user-select: none;
@@ -11139,10 +11156,6 @@ class TimelineContainer {
     this.container.addEventListener("contextmenu", this.handleContextMenu.bind(this));
   }
   handleWheel(event) {
-    event.preventDefault();
-    const zoomFactor = event.deltaY > 0 ? 0.95 : 1.05;
-    const mouseX = event.offsetX;
-    this.zoomAtPoint(zoomFactor, mouseX);
   }
   zoomAtPoint(factor, centerX) {
     const { startDate, endDate, pixelsPerMillisecond, containerWidth } = this.viewport;

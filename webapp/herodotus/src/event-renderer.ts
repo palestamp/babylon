@@ -134,7 +134,6 @@ export class EventRenderer {
       const endDateTime = parseISOString(event.end_timestamp);
       const startTime = toEpochMilli(startDateTime);
       const endTime = toEpochMilli(endDateTime);
-      console.log(startDateTime.toString(), endDateTime.toString());
       const x = this.timeToPixel(startTime);
       const width = this.timeToPixel(endTime) - x;
 
@@ -231,13 +230,13 @@ export class EventRenderer {
       font-size: ${height / 2}px;
       min-height: ${height / 2}px;
       color: #383b3eff;
-      background-color: ${width < 20 ? '#383b3eff' : 'transparent'};
+      background-color: ${width < 20 ? '#383b3eff' : '#fff'};
       text-align: left;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       pointer-events: none;
-      border: 1px solid black;
+      border: 1px solid #383b3eff;
       padding-left: 3px;
     `;
     element.appendChild(titleDiv);

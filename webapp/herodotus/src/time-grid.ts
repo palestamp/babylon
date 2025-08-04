@@ -2,8 +2,7 @@
  * Time grid system with adaptive scaling for the timeline
  */
 
-import type { TimelineViewport, TimeGridConfig, ZoomLevel } from './types.js';
-import { LocalDateTime } from '@js-joda/core';
+import type { TimelineViewport, ZoomLevel } from './types.js';
 import {
   MILLIS_PER_HOUR,
   MILLIS_PER_DAY,
@@ -12,6 +11,7 @@ import {
   MILLIS_PER_YEAR,
   MILLIS_PER_DECADE,
   MILLIS_PER_CENTURY,
+  MILLIS_PER_MILLENNIUM,
   now,
   toEpochMilli,
   fromEpochMilli,
@@ -163,7 +163,7 @@ export class TimeGrid {
           minorInterval: 1
         },
       };
-    } else {
+    } else if (viewPortMilliseconds < MILLIS_PER_MILLENNIUM) {
       return {
         pixelsPerMillisecond,
         gridConfig: {
@@ -173,7 +173,16 @@ export class TimeGrid {
           minorInterval: 1
         },
       };
-
+    } else {
+      return {
+        pixelsPerMillisecond,
+        gridConfig: {
+          majorUnit: 'millenium',
+          minorUnit: 'century',
+          majorInterval: 1,
+          minorInterval: 1
+        },
+      };
     }
   }
 

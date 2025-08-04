@@ -13,10 +13,10 @@ import { TimeGrid } from './time-grid.js';
 import { EventRenderer } from './event-renderer.js';
 import { ApiClient } from './api-client.js';
 import { LocalDateTime } from '@js-joda/core';
-import { 
-  now, 
-  toEpochMilli, 
-  fromEpochMilli, 
+import {
+  now,
+  toEpochMilli,
+  fromEpochMilli,
   diffInMillis,
   MILLIS_PER_YEAR,
   MILLIS_PER_DAY
@@ -32,7 +32,6 @@ export class TimelineContainer {
   // Pan state
   private isPanning: boolean = false;
   private lastPanX: number = 0;
-  private panStartX: number = 0;
 
   // Event handlers
   private onViewportChange?: ViewportChangeHandler;
@@ -44,7 +43,7 @@ export class TimelineContainer {
   private readonly DEBOUNCE_DELAY = 300; // milliseconds
 
   // Zoom configuration
-  private readonly minZoom = 0.000000000000001; // Very zoomed out
+  private readonly minZoom = 0.00000000001; // Very zoomed out
   private readonly maxZoom = 10;     // Very zoomed in
 
   constructor(
@@ -88,9 +87,9 @@ export class TimelineContainer {
     this.container.style.cssText = `
       position: relative;
       width: 100%;
-      height: 600px;
+      height: 1700px;
       overflow: hidden;
-      background: #fafafa;
+      background: #ffffffff;
       border: 1px solid #e0e0e0;
       cursor: grab;
       user-select: none;
@@ -148,12 +147,12 @@ export class TimelineContainer {
   }
 
   private handleWheel(event: WheelEvent): void {
-    event.preventDefault();
+    // event.preventDefault();
 
-    const zoomFactor = event.deltaY > 0 ? 0.95 : 1.05;
-    const mouseX = event.offsetX;
+    // const zoomFactor = event.deltaY > 0 ? 0.95 : 1.05;
+    // const mouseX = event.offsetX;
 
-    this.zoomAtPoint(zoomFactor, mouseX);
+    // this.zoomAtPoint(zoomFactor, mouseX);
   }
 
   private zoomAtPoint(factor: number, centerX: number): void {
