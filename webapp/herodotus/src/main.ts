@@ -5,10 +5,10 @@
 import { TimelineContainer } from './timeline-container.js';
 import type { Event } from './types.js';
 import { LocalDateTime } from '@js-joda/core';
-import { 
-  parseISOString, 
-  toISOString, 
-  formatForDatetimeLocal, 
+import {
+  parseISOString,
+  toISOString,
+  formatForDatetimeLocal,
   parseDatetimeLocal,
   toDate
 } from './date-utils.js';
@@ -86,7 +86,7 @@ export class TimelineApp {
     controlsContainer.className = 'timeline-controls';
     controlsContainer.style.cssText = `
       position: absolute;
-      top: 10px;
+      top: 40px;
       right: 10px;
       display: flex;
       gap: 8px;

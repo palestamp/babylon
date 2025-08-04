@@ -10527,9 +10527,9 @@ function formatGridLabel(dateTime, unit) {
     case "year":
       return dateTime.year().toString();
     case "month":
-      return dateTime.format(DateTimeFormatter.ofPattern("yyyy MMM"));
+      return dateTime.format(DateTimeFormatter.ofPattern("M"));
     case "day":
-      return dateTime.format(DateTimeFormatter.ofPattern("MMM d"));
+      return dateTime.format(DateTimeFormatter.ofPattern("d"));
     case "hour":
       return dateTime.format(DateTimeFormatter.ofPattern("HH"));
     case "minute":
@@ -10699,13 +10699,11 @@ class TimeGrid {
   }
   renderGrid() {
     this.clearGrid();
-    console.log("rendering grid");
     const zoomLevel = this.getZoomLevel();
     const { gridConfig } = zoomLevel;
     this.renderGridLines(gridConfig.majorUnit, gridConfig.majorInterval, "major");
     this.renderGridLines(gridConfig.minorUnit, gridConfig.minorInterval, "minor");
     this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);
-    console.log("rendered");
   }
   clearGrid() {
     this.gridLinesContainer.innerHTML = "";
@@ -10902,7 +10900,6 @@ class EventRenderer {
         event
       });
     });
-    console.log("Event positions:", positions);
     return positions;
   }
   calculateEventPosition(event) {
@@ -11504,7 +11501,7 @@ class TimelineApp {
     controlsContainer.className = "timeline-controls";
     controlsContainer.style.cssText = `
       position: absolute;
-      top: 10px;
+      top: 40px;
       right: 10px;
       display: flex;
       gap: 8px;

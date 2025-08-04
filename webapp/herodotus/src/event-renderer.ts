@@ -103,10 +103,10 @@ export class EventRenderer {
 
     // Arrange events to prevent overlaps
     const positions = this.calculateEventPositions();
-    
+
     // Update container height based on track usage
     this.updateEventsContainerHeight(positions);
-    
+
     // Render visible events
     positions.forEach(position => {
       if (this.isPositionVisible(position)) {
@@ -132,16 +132,16 @@ export class EventRenderer {
 
     // Get the available height from the parent container
     const containerHeight = this.viewport.containerHeight - 40; // 40px for grid labels
-    
+
     // Use the larger of the two heights to ensure scrolling works when needed
     const finalHeight = Math.max(requiredHeight, containerHeight);
 
     // Create a scrollable content area within the events container
     const scrollableHeight = `${finalHeight}px`;
-    
+
     // Update the container to have a defined scrollable area
     this.eventsContainer.style.height = `calc(100% - 40px)`;
-    
+
     // Set the scroll area by creating an inner container if needed
     if (!this.eventsContainer.querySelector('.events-scroll-area')) {
       const scrollArea = document.createElement('div');
@@ -152,12 +152,12 @@ export class EventRenderer {
         height: ${scrollableHeight};
         min-height: 100%;
       `;
-      
+
       // Move all existing children to the scroll area
       while (this.eventsContainer.firstChild) {
         scrollArea.appendChild(this.eventsContainer.firstChild);
       }
-      
+
       this.eventsContainer.appendChild(scrollArea);
     } else {
       // Update existing scroll area height
@@ -218,8 +218,6 @@ export class EventRenderer {
       });
     });
 
-    console.log('Event positions:', positions);
-
     return positions;
   }
 
@@ -263,7 +261,7 @@ export class EventRenderer {
     // Append to scroll area if it exists, otherwise to events container directly
     const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
     const targetContainer = scrollArea || this.eventsContainer;
-    
+
     targetContainer.appendChild(element);
     this.eventElements.set(event.id, element);
   }

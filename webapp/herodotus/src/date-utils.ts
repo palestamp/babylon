@@ -208,9 +208,9 @@ export function formatGridLabel(dateTime: LocalDateTime, unit: TimeUnit): string
     case 'year':
       return dateTime.year().toString();
     case 'month':
-      return dateTime.format(DateTimeFormatter.ofPattern('yyyy MMM'));
+      return dateTime.format(DateTimeFormatter.ofPattern('M'));
     case 'day':
-      return dateTime.format(DateTimeFormatter.ofPattern('MMM d'));
+      return dateTime.format(DateTimeFormatter.ofPattern('d'));
     case 'hour':
       return dateTime.format(DateTimeFormatter.ofPattern('HH'));
     case 'minute':

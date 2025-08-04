@@ -189,7 +189,6 @@ export class TimeGrid {
   private renderGrid(): void {
     this.clearGrid();
 
-    console.log("rendering grid")
     const zoomLevel = this.getZoomLevel();
     const { gridConfig } = zoomLevel;
 
@@ -201,7 +200,6 @@ export class TimeGrid {
 
     // Render labels
     this.renderLabels(gridConfig.majorUnit, gridConfig.majorInterval);
-    console.log("rendered")
   }
 
   private clearGrid(): void {
