@@ -180,12 +180,10 @@ export class TimelineContainer {
     const { startDate, endDate, pixelsPerMillisecond, containerWidth } = this.viewport;
 
     // Calculate the time at the center point
-    const timelineStart = toEpochMilli(startDate);
-    const centerTime = timelineStart + (centerX / pixelsPerMillisecond);
+    const centerTime = toEpochMilli(startDate) + (centerX / pixelsPerMillisecond);
 
     // Calculate new time range
-    const currentTimeRange = diffInMillis(startDate, endDate);
-    const newTimeRange = currentTimeRange / factor;
+    const newTimeRange = diffInMillis(startDate, endDate) / factor;
 
     // Calculate new pixelsPerMillisecond based on the new time range
     const newPixelsPerMs = containerWidth / newTimeRange;

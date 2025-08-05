@@ -17,24 +17,15 @@ export class TrackManager {
     const positions: EventPosition[] = [];
     const tracks: TimeSegment[][] = [];
 
-    // Separate events into stable (already rendered) and new events
-    const existingEvents: Event[] = [];
-    const newEvents: Event[] = [];
-
-    events.forEach(event => {
-      if (this.existingTrackAssignments.has(event.id)) {
-        existingEvents.push(event);
-      } else {
-        newEvents.push(event);
-      }
-    });
-
     // First pass: Process existing events, preserving their track assignments
-    existingEvents.forEach(event => {
+    events.forEach(event => {
+      const trackIndex = this.existingTrackAssignments.get(event.id);
+      if (trackIndex === undefined) {
+        return;
+      }
+
       const x = this.timeToPixel(event.startTime, viewport);
       const width = this.timeToPixel(event.endTime, viewport) - x;
-
-      const trackIndex = this.existingTrackAssignments.get(event.id)!;
       const y = trackIndex * (trackHeight + trackMargin);
 
       // Ensure tracks array is large enough and mark track as occupied
@@ -43,17 +34,14 @@ export class TrackManager {
       }
       tracks[trackIndex]!.push({ ...event });
 
-      positions.push({
-        x,
-        y,
-        width,
-        height: trackHeight,
-        event
-      });
+      positions.push({ x, y, width, height: trackHeight, event });
     });
 
     // Second pass: Process new events, finding available tracks
-    newEvents.forEach(event => {
+    events.forEach(event => {
+      if (this.existingTrackAssignments.has(event.id)) {
+        return;
+      }
 
       const x = this.timeToPixel(event.startTime, viewport);
       const width = this.timeToPixel(event.endTime, viewport) - x;
@@ -84,13 +72,7 @@ export class TrackManager {
       tracks[trackIndex]!.splice(segmentIndex, 0, { ...event });
 
       const y = trackIndex * (trackHeight + trackMargin);
-      positions.push({
-        x,
-        y,
-        width,
-        height: trackHeight,
-        event
-      });
+      positions.push({ x, y, width, height: trackHeight, event });
 
       // Store the new track assignment
       this.existingTrackAssignments.set(event.id, trackIndex);

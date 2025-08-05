@@ -9,7 +9,6 @@ import type {
   EventClickHandler,
   EventDoubleClickHandler
 } from './types.js';
-import { toEpochMilli } from './date-utils.js';
 import { TrackManager } from './track-manager.js';
 
 export class EventRenderer {
@@ -65,7 +64,7 @@ export class EventRenderer {
 
   addEvent(event: Event): void {
     this.events.push(event);
-    this.renderEvent(event);
+    this.renderEvents();
   }
 
   updateEvent(updatedEvent: Event): void {
@@ -73,7 +72,7 @@ export class EventRenderer {
     if (index !== -1) {
       this.events[index] = updatedEvent;
       this.removeEventElement(updatedEvent.id);
-      this.renderEvent(updatedEvent);
+      this.renderEvents();
     }
   }
 
@@ -110,32 +109,6 @@ export class EventRenderer {
         this.renderEventAtPosition(position);
       }
     });
-  }
-
-  private renderEvent(event: Event): void {
-    const position = this.calculateEventPosition(event);
-    if (position && this.isPositionVisible(position)) {
-      this.renderEventAtPosition(position);
-    }
-  }
-
-  private calculateEventPosition(event: Event): EventPosition | null {
-    const x = this.timeToPixel(event.startTime);
-    const width = this.timeToPixel(event.endTime) - x;
-    const height = this.trackHeight;
-
-    return {
-      x,
-      y: 0, // Y position would need to be calculated considering other events
-      width,
-      height,
-      event
-    };
-  }
-
-  private timeToPixel(timestamp: number): number {
-    const { startDate, pixelsPerMillisecond } = this.viewport;
-    return (timestamp - toEpochMilli(startDate)) * pixelsPerMillisecond;
   }
 
   private isPositionVisible(position: EventPosition): boolean {
@@ -176,7 +149,7 @@ export class EventRenderer {
     titleDiv.textContent = width > 20 ? event.title : '‎ ';
     titleDiv.style.cssText = `
       width: ${width}px;
-      font-size: ${height / 2}px;
+      font-size: ${(height / 2) - 1}px;
       letter-spacing: -0.15px;
       min-height: ${height / 2}px;
       color: var(--text-color);
@@ -219,11 +192,6 @@ export class EventRenderer {
 
   getEventsContainer(): HTMLElement {
     return this.eventsContainer;
-  }
-
-  // Get the scrollable area within the events container for direct scroll control
-  getScrollableArea(): HTMLElement {
-    return this.scrollArea;
   }
 }
 
