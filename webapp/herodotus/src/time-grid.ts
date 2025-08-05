@@ -30,11 +30,7 @@ export class TimeGrid {
 
   constructor(container: HTMLElement) {
     this.container = container;
-    this.initializeGridContainers();
-    this.viewport = this.getDefaultViewport();
-  }
 
-  private initializeGridContainers(): void {
     // Create grid lines container
     this.gridLinesContainer = document.createElement('div');
     this.gridLinesContainer.className = 'timeline-grid-lines';
@@ -45,6 +41,7 @@ export class TimeGrid {
 
     this.container.appendChild(this.gridLinesContainer);
     this.container.appendChild(this.labelsContainer);
+    this.viewport = this.getDefaultViewport();
   }
 
   private getDefaultViewport(): TimelineViewport {

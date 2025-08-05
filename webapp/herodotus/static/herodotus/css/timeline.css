@@ -32,6 +32,8 @@ div {
   color: var(--text-color);
   border: 1px solid var(--grid-line-color);
   overflow: hidden;
+  cursor: grab;
+  user-select: none;
 }
 
 /* Grid system */

@@ -4,18 +4,38 @@
 
 import type { Event, EventCreateRequest, EventUpdateRequest, ApiResponse, ApiError } from './types.js';
 import { LocalDateTime } from '@js-joda/core';
-import { toISOString } from './date-utils.js';
+import { toISOString, parseISOString, toEpochMilli } from './date-utils.js';
+
+interface ApiEvent {
+  id: number;
+  title: string;
+  description: string;
+  start_timestamp: string;
+  end_timestamp: string;
+  created_at: string;
+  updated_at: string;
+}
 
 export class ApiClient {
   private baseUrl: string;
-  private csrfToken: string;
+  private csrfToken: string | undefined;
 
   constructor(baseUrl: string = '/herodotus/api') {
     this.baseUrl = baseUrl;
     this.csrfToken = this.getCSRFToken();
   }
 
-  private getCSRFToken(): string {
+  private convertEventTimestamps(apiEvent: ApiEvent): Event {
+    return {
+      ...apiEvent,
+      startTime: toEpochMilli(parseISOString(apiEvent.start_timestamp)),
+      endTime: toEpochMilli(parseISOString(apiEvent.end_timestamp)),
+      createdAt: toEpochMilli(parseISOString(apiEvent.created_at)),
+      updatedAt: toEpochMilli(parseISOString(apiEvent.updated_at)),
+    };
+  }
+
+  private getCSRFToken(): string | undefined {
     const cookie = document.cookie
       .split('; ')
       .find(row => row.startsWith('csrftoken='));
@@ -91,7 +111,11 @@ export class ApiClient {
       if (params.url.startsWith(this.baseUrl)) {
         newUrl = params.url.slice(this.baseUrl.length);
       }
-      return this.request<ApiResponse<Event>>(newUrl);
+      const response = await this.request<ApiResponse<ApiEvent>>(newUrl);
+      return {
+        ...response,
+        results: response.results.map(event => this.convertEventTimestamps(event)),
+      };
     }
 
     const searchParams = new URLSearchParams();
@@ -107,25 +131,32 @@ export class ApiClient {
     const query = searchParams.toString();
     const url = `/events/${query ? `?${query}` : ''}`;
 
-    return this.request<ApiResponse<Event>>(url);
+    const response = await this.request<ApiResponse<any>>(url);
+    return {
+      ...response,
+      results: response.results.map(event => this.convertEventTimestamps(event)),
+    };
   }
 
   async getEvent(id: number): Promise<Event> {
-    return this.request<Event>(`/events/${id}/`);
+    const event = await this.request<any>(`/events/${id}/`);
+    return this.convertEventTimestamps(event);
   }
 
   async createEvent(eventData: EventCreateRequest): Promise<Event> {
-    return this.request<Event>('/events/', {
+    const event = await this.request<any>('/events/', {
       method: 'POST',
       body: JSON.stringify(eventData),
     });
+    return this.convertEventTimestamps(event);
   }
 
   async updateEvent(id: number, eventData: EventUpdateRequest): Promise<Event> {
-    return this.request<Event>(`/events/${id}/`, {
+    const event = await this.request<any>(`/events/${id}/`, {
       method: 'PUT',
       body: JSON.stringify(eventData),
     });
+    return this.convertEventTimestamps(event);
   }
 
   async deleteEvent(id: number): Promise<void> {

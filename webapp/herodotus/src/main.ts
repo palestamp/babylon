@@ -6,7 +6,7 @@ import { TimelineContainer } from './timeline-container.js';
 import type { Event } from './types.js';
 import { LocalDateTime } from '@js-joda/core';
 import {
-  parseISOString,
+  fromEpochMilli,
   toISOString,
   formatForDatetimeLocal,
   parseDatetimeLocal,
@@ -41,7 +41,7 @@ export class TimelineApp {
 
     // Initialize the timeline
     this.timeline = new TimelineContainer(this.container, {
-      onViewportChange: (viewport) => {
+      onViewportChange: (_viewport) => {
       },
       onEventClick: (event) => {
         console.log('Event clicked:', event);
@@ -137,18 +137,18 @@ export class TimelineApp {
     const modal = this.createModal(`
       <h3>${this.escapeHtml(event.title)}</h3>
       <p><strong>Description:</strong> ${this.escapeHtml(event.description) || 'No description'}</p>
-      <p><strong>Start:</strong> ${toDate(parseISOString(event.start_timestamp)).toLocaleString()}</p>
-      <p><strong>End:</strong> ${toDate(parseISOString(event.end_timestamp)).toLocaleString()}</p>
+      <p><strong>Start:</strong> ${toDate(fromEpochMilli(event.startTime)).toLocaleString()}</p>
+      <p><strong>End:</strong> ${toDate(fromEpochMilli(event.endTime)).toLocaleString()}</p>
       <div style="margin-top: 16px; display: flex; gap: 8px;">
         <button onclick="this.closest('.timeline-modal').remove()" 
                 style="padding: 6px 12px; background: #f5f5f5; border: 1px solid #ccc;  cursor: pointer;">
           Close
         </button>
-        <button onclick="window.timelineApp.editEvent(${event.id}); this.closest('.timeline-modal').remove()" 
+        <button onclick="(window as any).timelineApp.editEvent(${event.id}); this.closest('.timeline-modal').remove()" 
                 style="padding: 6px 12px; background: #4a90e2; color: white; border: 1px solid #4a90e2;  cursor: pointer;">
           Edit
         </button>
-        <button onclick="window.timelineApp.deleteEvent(${event.id}); this.closest('.timeline-modal').remove()" 
+        <button onclick="(window as any).timelineApp.deleteEvent(${event.id}); this.closest('.timeline-modal').remove()" 
                 style="padding: 6px 12px; background: #dc3545; color: white; border: 1px solid #dc3545;  cursor: pointer;">
           Delete
         </button>
@@ -221,7 +221,9 @@ export class TimelineApp {
     // Get the event data
     if (typeof eventOrId === 'number') {
       try {
-        event = await this.timeline?.getApiClient().getEvent(eventOrId);
+        const apiClient = this.timeline?.getApiClient();
+        if (!apiClient) throw new Error('Timeline not initialized');
+        event = await apiClient.getEvent(eventOrId);
       } catch (error) {
         console.error('Failed to load event:', error);
         this.showToast('Failed to load event data', 'error');
@@ -232,8 +234,8 @@ export class TimelineApp {
     }
 
     // Create edit modal with pre-populated form
-    const startDateTime = parseISOString(event.start_timestamp);
-    const endDateTime = parseISOString(event.end_timestamp);
+    const startDateTime = fromEpochMilli(event.startTime);
+    const endDateTime = fromEpochMilli(event.endTime);
 
     const modal = this.createModal(`
       <h3>Edit Event</h3>
@@ -304,7 +306,9 @@ export class TimelineApp {
       this.showToast('Creating event...', 'info');
 
       // Create the event via API
-      const newEvent = await this.timeline?.getApiClient().createEvent(eventData);
+      const apiClient = this.timeline?.getApiClient();
+      if (!apiClient) throw new Error('Timeline not initialized');
+      const newEvent = await apiClient.createEvent(eventData);
 
       if (newEvent) {
         this.timeline?.addEvent(newEvent);
@@ -313,7 +317,7 @@ export class TimelineApp {
 
     } catch (error) {
       console.error('Failed to create event:', error);
-      this.showToast(`Failed to create event: ${error.message}`, 'error');
+      this.showToast(`Failed to create event: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
     }
   }
 
@@ -321,6 +325,7 @@ export class TimelineApp {
     const formData = new FormData(form);
 
     const eventData = {
+      id: eventId,
       title: formData.get('title') as string,
       description: formData.get('description') as string,
       start_timestamp: toISOString(parseDatetimeLocal(formData.get('start_timestamp') as string)),
@@ -332,7 +337,9 @@ export class TimelineApp {
       this.showToast('Updating event...', 'info');
 
       // Update the event via API
-      const updatedEvent = await this.timeline?.getApiClient().updateEvent(eventId, eventData);
+      const apiClient = this.timeline?.getApiClient();
+      if (!apiClient) throw new Error('Timeline not initialized');
+      const updatedEvent = await apiClient.updateEvent(eventId, eventData);
 
       if (updatedEvent) {
         this.timeline?.updateEvent(updatedEvent);
@@ -341,11 +348,11 @@ export class TimelineApp {
 
     } catch (error) {
       console.error('Failed to update event:', error);
-      this.showToast(`Failed to update event: ${error.message}`, 'error');
+      this.showToast(`Failed to update event: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
     }
   }
 
-  private async deleteEvent(eventId: number): Promise<void> {
+  public async deleteEvent(eventId: number): Promise<void> {
     // Show confirmation dialog
     const confirmed = await this.showConfirmationDialog(
       'Delete Event',
@@ -363,7 +370,9 @@ export class TimelineApp {
       this.showToast('Deleting event...', 'info');
 
       // Delete the event via API
-      await this.timeline?.getApiClient().deleteEvent(eventId);
+      const apiClient = this.timeline?.getApiClient();
+      if (!apiClient) throw new Error('Timeline not initialized');
+      await apiClient.deleteEvent(eventId);
 
       // Remove from timeline
       this.timeline?.removeEvent(eventId);
@@ -371,7 +380,7 @@ export class TimelineApp {
 
     } catch (error) {
       console.error('Failed to delete event:', error);
-      this.showToast(`Failed to delete event: ${error.message}`, 'error');
+      this.showToast(`Failed to delete event: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
     }
   }
 

@@ -10,10 +10,10 @@ export interface Event {
   id: number;
   title: string;
   description: string;
-  start_timestamp: string; // ISO datetime string
-  end_timestamp: string;   // ISO datetime string
-  created_at: string;
-  updated_at: string;
+  startTime: number; // Milliseconds since epoch
+  endTime: number;   // Milliseconds since epoch
+  createdAt: number;      // Milliseconds since epoch
+  updatedAt: number;      // Milliseconds since epoch
 }
 
 export interface EventCreateRequest {

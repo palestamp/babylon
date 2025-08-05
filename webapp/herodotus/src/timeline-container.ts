@@ -39,7 +39,7 @@ export class TimelineContainer {
   private onEventDoubleClick?: EventDoubleClickHandler;
 
   // API loading debouncing
-  private apiLoadTimeout?: number;
+  private apiLoadTimeout: number | undefined;
   private readonly apiLoadDebounceDelay = 50; // milliseconds
 
   // Zoom configuration
@@ -49,22 +49,28 @@ export class TimelineContainer {
 
   constructor(
     container: HTMLElement,
-    handlers?: {
-      onViewportChange?: ViewportChangeHandler;
-      onEventClick?: EventClickHandler;
-      onEventDoubleClick?: EventDoubleClickHandler;
+    handlers: {
+      onViewportChange: ViewportChangeHandler;
+      onEventClick: EventClickHandler;
+      onEventDoubleClick: EventDoubleClickHandler;
     }
   ) {
     this.container = container;
-    this.onViewportChange = handlers?.onViewportChange;
-    this.onEventClick = handlers?.onEventClick;
-    this.onEventDoubleClick = handlers?.onEventDoubleClick;
+    this.onViewportChange = handlers.onViewportChange;
+    this.onEventClick = handlers.onEventClick;
+    this.onEventDoubleClick = handlers.onEventDoubleClick;
 
     this.apiClient = new ApiClient();
     this.viewport = this.createInitialViewport();
 
-    this.initializeContainer();
-    this.initializeComponents();
+    this.addLoadingIndicator();
+    this.timeGrid = new TimeGrid(this.container);
+    this.eventRenderer = new EventRenderer(this.container, this.viewport, {
+      onEventClick: this.onEventClick,
+      onEventDoubleClick: this.onEventDoubleClick
+    });
+
+    this.updateComponents();
     this.setupEventListeners();
     this.loadInitialEvents();
   }
@@ -84,37 +90,14 @@ export class TimelineContainer {
     };
   }
 
-  private initializeContainer(): void {
-    this.container.style.cssText = `
-      cursor: grab;
-      user-select: none;
-    `;
-
+  private addLoadingIndicator(): void {
     // Add loading indicator
     const loadingIndicator = document.createElement('div');
     loadingIndicator.className = 'timeline-loading';
-    loadingIndicator.style.cssText = `
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      color: #666;
-      font-size: 14px;
-      z-index: 10;
-    `;
     loadingIndicator.textContent = 'Loading timeline...';
     this.container.appendChild(loadingIndicator);
   }
 
-  private initializeComponents(): void {
-    this.timeGrid = new TimeGrid(this.container);
-    this.eventRenderer = new EventRenderer(this.container, this.viewport, {
-      onEventClick: this.onEventClick,
-      onEventDoubleClick: this.onEventDoubleClick
-    });
-
-    this.updateComponents();
-  }
 
   private setupEventListeners(): void {
     // Wheel zoom

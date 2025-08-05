@@ -9,7 +9,7 @@ import type {
   EventClickHandler,
   EventDoubleClickHandler
 } from './types.js';
-import { parseISOString, toEpochMilli } from './date-utils.js';
+import { toEpochMilli } from './date-utils.js';
 import { TrackManager } from './track-manager.js';
 
 export class EventRenderer {
@@ -33,9 +33,9 @@ export class EventRenderer {
   constructor(
     container: HTMLElement,
     viewport: TimelineViewport,
-    handlers?: {
-      onEventClick?: EventClickHandler;
-      onEventDoubleClick?: EventDoubleClickHandler;
+    handlers: {
+      onEventClick: EventClickHandler | undefined;
+      onEventDoubleClick: EventDoubleClickHandler | undefined;
     }
   ) {
     this.container = container;
@@ -164,12 +164,8 @@ export class EventRenderer {
   }
 
   private calculateEventPosition(event: Event): EventPosition | null {
-    const startDateTime = parseISOString(event.start_timestamp);
-    const endDateTime = parseISOString(event.end_timestamp);
-    const startTime = toEpochMilli(startDateTime);
-    const endTime = toEpochMilli(endDateTime);
-    const x = this.timeToPixel(startTime);
-    const width = this.timeToPixel(endTime) - x;
+    const x = this.timeToPixel(event.startTime);
+    const width = this.timeToPixel(event.endTime) - x;
     const height = this.trackHeight;
 
     return {

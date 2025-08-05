@@ -3,7 +3,7 @@
  */
 
 import type { Event, TimelineViewport, EventPosition } from './types.js';
-import { parseISOString, toEpochMilli } from './date-utils.js';
+import { toEpochMilli } from './date-utils.js';
 
 interface TimeSegment {
   startTime: number;
@@ -31,12 +31,8 @@ export class TrackManager {
 
     // First pass: Process existing events, preserving their track assignments
     existingEvents.forEach(event => {
-      const startDateTime = parseISOString(event.start_timestamp);
-      const endDateTime = parseISOString(event.end_timestamp);
-      const startTime = toEpochMilli(startDateTime);
-      const endTime = toEpochMilli(endDateTime);
-      const x = this.timeToPixel(startTime, viewport);
-      const width = this.timeToPixel(endTime, viewport) - x;
+      const x = this.timeToPixel(event.startTime, viewport);
+      const width = this.timeToPixel(event.endTime, viewport) - x;
 
       const trackIndex = this.existingTrackAssignments.get(event.id)!;
       const y = trackIndex * (trackHeight + trackMargin);
@@ -45,7 +41,7 @@ export class TrackManager {
       while (tracks.length <= trackIndex) {
         tracks.push([]);
       }
-      tracks[trackIndex]!.push({ startTime, endTime });
+      tracks[trackIndex]!.push({ ...event });
 
       positions.push({
         x,
@@ -58,12 +54,9 @@ export class TrackManager {
 
     // Second pass: Process new events, finding available tracks
     newEvents.forEach(event => {
-      const startDateTime = parseISOString(event.start_timestamp);
-      const endDateTime = parseISOString(event.end_timestamp);
-      const startTime = toEpochMilli(startDateTime);
-      const endTime = toEpochMilli(endDateTime);
-      const x = this.timeToPixel(startTime, viewport);
-      const width = this.timeToPixel(endTime, viewport) - x;
+
+      const x = this.timeToPixel(event.startTime, viewport);
+      const width = this.timeToPixel(event.endTime, viewport) - x;
 
       // Find available track
       let trackIndex = 0;
@@ -75,7 +68,7 @@ export class TrackManager {
           break;
         }
 
-        segmentIndex = this.findInsertionIndex(track, { startTime, endTime });
+        segmentIndex = this.findInsertionIndex(track, { ...event });
         if (segmentIndex >= 0) {
           break;
         }
@@ -88,7 +81,7 @@ export class TrackManager {
         tracks.push([]);
       }
 
-      tracks[trackIndex]!.splice(segmentIndex, 0, { startTime, endTime });
+      tracks[trackIndex]!.splice(segmentIndex, 0, { ...event });
 
       const y = trackIndex * (trackHeight + trackMargin);
       positions.push({
