@@ -18,7 +18,8 @@ export class EventRenderer {
 
 
   private container: HTMLElement;
-  private eventsContainer!: HTMLElement;
+  private eventsContainer: HTMLElement;
+  private scrollArea: HTMLElement;
   private events: Event[] = [];
   private eventElements: Map<number, HTMLElement> = new Map();
   private viewport: TimelineViewport;
@@ -46,6 +47,10 @@ export class EventRenderer {
     this.eventsContainer = document.createElement('div');
     this.eventsContainer.className = 'timeline-events';
     this.container.appendChild(this.eventsContainer);
+
+    this.scrollArea = document.createElement('div');
+    this.scrollArea.className = 'events-scroll-area';
+    this.eventsContainer.appendChild(this.scrollArea);
   }
 
   updateViewport(viewport: TimelineViewport): void {
@@ -88,7 +93,7 @@ export class EventRenderer {
 
   private renderEvents(): void {
     // Clear existing elements
-    this.eventsContainer.innerHTML = '';
+    this.scrollArea.innerHTML = '';
     this.eventElements.clear();
 
     // Arrange events to prevent overlaps
@@ -98,9 +103,6 @@ export class EventRenderer {
       this.trackHeight,
       this.trackMargin
     );;
-
-    // Update container height based on track usage
-    this.updateEventsContainerHeight(positions);
 
     // Render visible events
     positions.forEach(position => {
@@ -123,37 +125,12 @@ export class EventRenderer {
 
     // Add some padding at the bottom
     const paddingBottom = 20;
-    const requiredHeight = maxBottomY + paddingBottom;
-
-    // Get the available height from the parent container
-    const containerHeight = this.viewport.containerHeight;
 
     // Use the larger of the two heights to ensure scrolling works when needed
-    const finalHeight = Math.max(requiredHeight, containerHeight);
+    const scrollableHeight = Math.max(maxBottomY + paddingBottom, this.viewport.containerHeight);
 
-    // Create a scrollable content area within the events container
-    const scrollableHeight = `${finalHeight}px`;
-
-    // Update the container to have a defined scrollable area
-    this.eventsContainer.style.height = `calc(100%)`;
-
-    // Set the scroll area by creating an inner container if needed
-    if (!this.eventsContainer.querySelector('.events-scroll-area')) {
-      const scrollArea = document.createElement('div');
-      scrollArea.className = 'events-scroll-area';
-      scrollArea.style.cssText = `height: ${scrollableHeight};`;
-
-      // Move all existing children to the scroll area
-      while (this.eventsContainer.firstChild) {
-        scrollArea.appendChild(this.eventsContainer.firstChild);
-      }
-
-      this.eventsContainer.appendChild(scrollArea);
-    } else {
-      // Update existing scroll area height
-      const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
-      scrollArea.style.height = scrollableHeight;
-    }
+    console.log('Scrollable height:', scrollableHeight);
+    this.scrollArea.style.cssText = `height: ${scrollableHeight};`;
   }
 
   private renderEvent(event: Event): void {
@@ -196,11 +173,7 @@ export class EventRenderer {
     const element = this.renderEventAsLine(position);
     this.addEventListeners(element, event);
 
-    // Append to scroll area if it exists, otherwise to events container directly
-    const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
-    const targetContainer = scrollArea || this.eventsContainer;
-
-    targetContainer.appendChild(element);
+    this.scrollArea.appendChild(element);
     this.eventElements.set(event.id, element);
   }
 
@@ -271,8 +244,7 @@ export class EventRenderer {
 
   // Get the scrollable area within the events container for direct scroll control
   getScrollableArea(): HTMLElement {
-    const scrollArea = this.eventsContainer.querySelector('.events-scroll-area') as HTMLElement;
-    return scrollArea || this.eventsContainer;
+    return this.scrollArea;
   }
 }
 
