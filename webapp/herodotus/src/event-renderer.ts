@@ -135,10 +135,8 @@ export class EventRenderer {
       options = { ...options, eventType: "shortened", title: '‎ ' }
     }
 
-
     const element = document.createElement('div');
     element.className = `timeline-event timeline-event-type-${options.eventType}`;
-    element.textContent = options.title;
     element.style.cssText = `
       left: ${x}px;
       top: ${y}px;
@@ -148,6 +146,17 @@ export class EventRenderer {
     `;
 
     element.title = `${event.title}\n${event.description || ''}`;
+
+    const eventLabelElement = document.createElement('span');
+    eventLabelElement.className = 'timeline-event-label';
+    eventLabelElement.textContent = options.title;
+
+    element.appendChild(eventLabelElement);
+
+    if (x < 0) {
+      eventLabelElement.style.cssText = `position: sticky; left: ${-x}px;};`;
+    }
+
     return element;
   }
 

@@ -8,7 +8,7 @@
 }
 
 :root {
-  --background-main: #fafafa;
+  --background-main: #fafcff;
   --text-color: #111111;
   --grid-line-color: #EFEFEF;
   --major-grid-line-color: #d7d7d7;
@@ -133,21 +133,22 @@ div {
   text-overflow: ellipsis;
   pointer-events: none;
   border: 1px solid var(--text-color);
-  padding: 1px 0 1px 6px;
+  padding: 1px 6px 1px 6px;
   font-weight: 500;
 }
 
 
 .timeline-event-type-continuous {
-  --clr: #3c4877;
-  --bgc: #f3dec9;
+  --clr: #0B1A36;
+  --bgc: #F1E0C9;
   color: var(--clr);
   background-color: var(--bgc);
   border: 1px solid var(--bgc);
 }
 
 .timeline-event-type-shortened {
-  background-color: var(--text-color);
+  background-color: #434f67;
+  border: 1px solid #434f67;
 }
 
 
