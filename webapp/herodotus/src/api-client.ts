@@ -102,7 +102,6 @@ export class ApiClient {
     start_date?: string;
     end_date?: string;
     ordering?: string;
-    page?: string;
     url?: string;
   }): Promise<ApiResponse<Event>> {
 

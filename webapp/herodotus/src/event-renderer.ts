@@ -12,7 +12,7 @@ import type {
 import { TrackManager } from './track-manager.js';
 
 export class EventRenderer {
-  readonly trackHeight = 24;
+  readonly trackHeight = 26;
   readonly trackMargin = 5;
 
   private eventsContainer: HTMLElement;
@@ -127,39 +127,27 @@ export class EventRenderer {
   private renderEventAsLine(position: EventPosition): HTMLElement {
     const { event, x, y, width, height } = position;
 
+    let options = {
+      eventType: "continuous",
+      title: event.title,
+    }
+    if (width < 20) {
+      options = { ...options, eventType: "shortened", title: '‎ ' }
+    }
+
+
     const element = document.createElement('div');
-    element.className = `timeline-event`;
+    element.className = `timeline-event timeline-event-type-${options.eventType}`;
+    element.textContent = options.title;
     element.style.cssText = `
-      position: absolute;
       left: ${x}px;
       top: ${y}px;
       width: ${width}px;
-      height: ${height}px;
-      cursor: pointer;
-    `;
-
-    const titleDiv = document.createElement('div');
-    titleDiv.className = 'event-title';
-    titleDiv.textContent = width > 20 ? event.title : '‎ ';
-    titleDiv.style.cssText = `
-      width: ${width}px;
       font-size: ${(height / 2) - 1}px;
-      letter-spacing: -0.15px;
       min-height: ${height / 2}px;
-      color: var(--text-color);
-      background-color: ${width < 20 ? 'var(--text-color)' : 'var(--background-main)'};
-      text-align: left;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      pointer-events: none;
-      border: 1px solid var(--text-color);
-      padding-left: 3px;
     `;
-    element.appendChild(titleDiv);
 
     element.title = `${event.title}\n${event.description || ''}`;
-
     return element;
   }
 

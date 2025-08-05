@@ -158,7 +158,7 @@ export class TimelineContainer {
 
   private handleVerticalScroll(deltaY: number): void {
     // Get the events container for scrolling
-    const eventsContainer = this.eventRenderer.getEventsContainer();
+    const eventsContainer = this.eventRenderer.getHTMLElement();
 
     if (eventsContainer) {
       // Apply vertical scroll to the events container

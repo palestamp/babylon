@@ -8,10 +8,10 @@
 }
 
 :root {
-  --background-main: #F7F7F7;
+  --background-main: #fafafa;
   --text-color: #111111;
   --grid-line-color: #EFEFEF;
-  --major-grid-line-color: #b1b1b1;
+  --major-grid-line-color: #d7d7d7;
   --minor-grid-line-color: #e4e4e4;
 }
 
@@ -122,10 +122,34 @@ div {
 
 /* Event styles */
 .timeline-event {
+  letter-spacing: -0.15px;
+  color: var(--text-color);
   position: absolute;
   cursor: pointer;
   overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  border: 1px solid var(--text-color);
+  padding: 1px 0 1px 6px;
+  font-weight: 500;
 }
+
+
+.timeline-event-type-continuous {
+  --clr: #3c4877;
+  --bgc: #f3dec9;
+  color: var(--clr);
+  background-color: var(--bgc);
+  border: 1px solid var(--bgc);
+}
+
+.timeline-event-type-shortened {
+  background-color: var(--text-color);
+}
+
 
 
 /* Controls */
