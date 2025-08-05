@@ -10,6 +10,7 @@ import type {
   EventDoubleClickHandler
 } from './types.js';
 import { parseISOString, toEpochMilli } from './date-utils.js';
+import { TrackManager } from './track-manager.js';
 
 export class EventRenderer {
   readonly trackHeight = 24;
@@ -17,17 +18,17 @@ export class EventRenderer {
 
 
   private container: HTMLElement;
-  private eventsContainer: HTMLElement;
+  private eventsContainer!: HTMLElement;
   private events: Event[] = [];
   private eventElements: Map<number, HTMLElement> = new Map();
   private viewport: TimelineViewport;
 
   // Event handlers
-  private onEventClick?: EventClickHandler;
-  private onEventDoubleClick?: EventDoubleClickHandler;
+  private onEventClick: EventClickHandler | undefined;
+  private onEventDoubleClick: EventDoubleClickHandler | undefined;
 
-  // Incremental rendering: track stable event positions
-  private existingTrackAssignments: Map<number, number> = new Map();
+  // Track management for event positioning
+  private trackManager: TrackManager = new TrackManager();
 
   constructor(
     container: HTMLElement,
@@ -42,10 +43,6 @@ export class EventRenderer {
     this.onEventClick = handlers?.onEventClick;
     this.onEventDoubleClick = handlers?.onEventDoubleClick;
 
-    this.initializeEventsContainer();
-  }
-
-  private initializeEventsContainer(): void {
     this.eventsContainer = document.createElement('div');
     this.eventsContainer.className = 'timeline-events';
     this.container.appendChild(this.eventsContainer);
@@ -77,6 +74,7 @@ export class EventRenderer {
 
   removeEvent(eventId: number): void {
     this.events = this.events.filter(e => e.id !== eventId);
+    this.trackManager.removeEventAssignment(eventId);
     this.removeEventElement(eventId);
   }
 
@@ -94,7 +92,12 @@ export class EventRenderer {
     this.eventElements.clear();
 
     // Arrange events to prevent overlaps
-    const positions = this.calculateEventPositions();
+    const positions = this.trackManager.calculateEventPositions(
+      this.events,
+      this.viewport,
+      this.trackHeight,
+      this.trackMargin
+    );;
 
     // Update container height based on track usage
     this.updateEventsContainerHeight(positions);
@@ -158,105 +161,6 @@ export class EventRenderer {
     if (position && this.isPositionVisible(position)) {
       this.renderEventAtPosition(position);
     }
-  }
-
-  private calculateEventPositions(): EventPosition[] {
-    const positions: EventPosition[] = [];
-    const eventHeight = this.trackHeight;
-    const eventMargin = this.trackMargin;
-    const tracks: { startTime: number; endTime: number; }[][] = [];
-
-
-    // Separate events into stable (already rendered) and new events
-    const existingEvents: Event[] = [];
-    const newEvents: Event[] = [];
-
-    this.events.forEach(event => {
-      if (this.existingTrackAssignments.has(event.id)) {
-        existingEvents.push(event);
-      } else {
-        newEvents.push(event);
-      }
-    });
-
-
-    // First pass: Process existing events, preserving their track assignments
-    existingEvents.forEach(event => {
-      const startDateTime = parseISOString(event.start_timestamp);
-      const endDateTime = parseISOString(event.end_timestamp);
-      const startTime = toEpochMilli(startDateTime);
-      const endTime = toEpochMilli(endDateTime);
-      const x = this.timeToPixel(startTime);
-      const width = this.timeToPixel(endTime) - x;
-
-      const trackIndex = this.existingTrackAssignments.get(event.id)!;
-      const y = trackIndex * (eventHeight + eventMargin);
-
-      // Ensure tracks array is large enough and mark track as occupied
-      while (tracks.length <= trackIndex) {
-        tracks.push([]);
-      }
-      tracks[trackIndex]!.push({ startTime, endTime });
-
-      positions.push({
-        x,
-        y,
-        width,
-        height: eventHeight,
-        event
-      });
-    });
-
-    // Second pass: Process new events, finding available tracks
-    newEvents.forEach(event => {
-      const startDateTime = parseISOString(event.start_timestamp);
-      const endDateTime = parseISOString(event.end_timestamp);
-      const startTime = toEpochMilli(startDateTime);
-      const endTime = toEpochMilli(endDateTime);
-      const x = this.timeToPixel(startTime);
-      const width = this.timeToPixel(endTime) - x;
-
-      // Find available track
-      let trackIndex = 0;
-      let segmentIndex = 0;
-
-      while (trackIndex < tracks.length) {
-        const track = tracks[trackIndex];
-        if (!track) {
-          break;
-        }
-
-        segmentIndex = findInsertionIndex(track, { startTime, endTime })
-        if (segmentIndex >= 0) {
-          break;
-        }
-
-        trackIndex++;
-        segmentIndex = 0;
-      }
-
-
-      while (tracks.length <= trackIndex) {
-        tracks.push([]);
-      }
-
-      tracks[trackIndex]!.splice(segmentIndex, 0, { startTime, endTime });
-
-      const y = trackIndex * (eventHeight + eventMargin);
-      positions.push({
-        x,
-        y,
-        width,
-        height: eventHeight,
-        event
-      });
-
-      // Store the new track assignment
-      this.existingTrackAssignments.set(event.id, trackIndex);
-    });
-
-
-    return positions;
   }
 
   private calculateEventPosition(event: Event): EventPosition | null {
@@ -378,30 +282,3 @@ export class EventRenderer {
 
 
 
-function findInsertionIndex(
-  segments: { startTime: number; endTime: number }[],
-  newSegment: { startTime: number; endTime: number }
-): number {
-  // Validate
-  if (newSegment.startTime > newSegment.endTime) {
-    return -1;
-  }
-
-  // Find where it should go
-  let index = 0;
-  while (index < segments.length && segments[index]!.startTime < newSegment.startTime) {
-    index++;
-  }
-
-  // Check previous segment
-  if (index > 0 && segments[index - 1]!.endTime > newSegment.startTime) {
-    return -1;
-  }
-
-  // Check next segment
-  if (index < segments.length && newSegment.endTime > segments[index]!.startTime) {
-    return -1;
-  }
-
-  return index;
-}

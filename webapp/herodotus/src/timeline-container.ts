@@ -40,7 +40,7 @@ export class TimelineContainer {
 
   // API loading debouncing
   private apiLoadTimeout?: number;
-  private readonly apiLoadDebounceDelay = 300; // milliseconds
+  private readonly apiLoadDebounceDelay = 50; // milliseconds
 
   // Zoom configuration
   private readonly minZoom = 0.00000000001; // Very zoomed out
