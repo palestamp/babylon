@@ -28,8 +28,8 @@ export class TimeGrid {
   private labelsContainer: HTMLElement;
   private viewport: TimelineViewport;
 
-  constructor(container: HTMLElement) {
-    this.container = container;
+  constructor() {
+    this.container = document.createElement('div');
 
     // Create grid lines container
     this.gridLinesContainer = document.createElement('div');
@@ -231,5 +231,9 @@ export class TimeGrid {
 
       currentDateTime = addInterval(currentDateTime, interval, unit);
     }
+  }
+
+  getHTMLElement(): HTMLElement {
+    return this.container;
   }
 }

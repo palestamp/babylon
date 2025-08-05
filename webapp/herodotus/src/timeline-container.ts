@@ -64,11 +64,14 @@ export class TimelineContainer {
     this.viewport = this.createInitialViewport();
 
     this.addLoadingIndicator();
-    this.timeGrid = new TimeGrid(this.container);
-    this.eventRenderer = new EventRenderer(this.container, this.viewport, {
+    this.timeGrid = new TimeGrid();
+    this.eventRenderer = new EventRenderer(this.viewport, {
       onEventClick: this.onEventClick,
       onEventDoubleClick: this.onEventDoubleClick
     });
+
+    this.container.appendChild(this.timeGrid.getHTMLElement());
+    this.container.appendChild(this.eventRenderer.getHTMLElement());
 
     this.updateComponents();
     this.setupEventListeners();
@@ -79,11 +82,11 @@ export class TimelineContainer {
     const nowDateTime = now();
     const oneYearMillis = MILLIS_PER_YEAR;
     const containerWidth = this.container.offsetWidth || 800;
-    const timeRange = 2 * oneYearMillis; // 2 years total
+    const timeRange = 500 * oneYearMillis;
 
     return {
-      startDate: fromEpochMilli(toEpochMilli(nowDateTime) - oneYearMillis),
-      endDate: fromEpochMilli(toEpochMilli(nowDateTime) + oneYearMillis),
+      startDate: fromEpochMilli(toEpochMilli(nowDateTime.minusYears(500))),
+      endDate: fromEpochMilli(toEpochMilli(nowDateTime)),
       pixelsPerMillisecond: containerWidth / timeRange,
       containerWidth,
       containerHeight: this.container.offsetHeight || 600
@@ -323,14 +326,18 @@ export class TimelineContainer {
   }
 
   private async loadEventsForViewport(): Promise<void> {
+    this.loadEvents(this.viewport);
+  }
+
+  private async loadEvents(params: { startDate: LocalDateTime, endDate: LocalDateTime }): Promise<void> {
     try {
       const events = await this.apiClient.getEventsInRange(
-        this.viewport.startDate,
-        this.viewport.endDate
+        params.startDate,
+        params.endDate
       );
       this.eventRenderer.setEvents(events);
     } catch (error) {
-      console.error('Failed to load events for viewport:', error);
+      console.error('Failed to load events:', error);
     }
   }
 

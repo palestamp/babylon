@@ -15,8 +15,6 @@ export class EventRenderer {
   readonly trackHeight = 24;
   readonly trackMargin = 5;
 
-
-  private container: HTMLElement;
   private eventsContainer: HTMLElement;
   private scrollArea: HTMLElement;
   private events: Event[] = [];
@@ -31,21 +29,18 @@ export class EventRenderer {
   private trackManager: TrackManager = new TrackManager();
 
   constructor(
-    container: HTMLElement,
     viewport: TimelineViewport,
     handlers: {
       onEventClick: EventClickHandler | undefined;
       onEventDoubleClick: EventDoubleClickHandler | undefined;
     }
   ) {
-    this.container = container;
     this.viewport = viewport;
     this.onEventClick = handlers?.onEventClick;
     this.onEventDoubleClick = handlers?.onEventDoubleClick;
 
     this.eventsContainer = document.createElement('div');
     this.eventsContainer.className = 'timeline-events';
-    this.container.appendChild(this.eventsContainer);
 
     this.scrollArea = document.createElement('div');
     this.scrollArea.className = 'events-scroll-area';
@@ -143,7 +138,6 @@ export class EventRenderer {
       cursor: pointer;
     `;
 
-
     const titleDiv = document.createElement('div');
     titleDiv.className = 'event-title';
     titleDiv.textContent = width > 20 ? event.title : '‎ ';
@@ -190,7 +184,7 @@ export class EventRenderer {
     });
   }
 
-  getEventsContainer(): HTMLElement {
+  getHTMLElement(): HTMLElement {
     return this.eventsContainer;
   }
 }
