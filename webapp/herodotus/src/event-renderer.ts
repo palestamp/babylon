@@ -112,27 +112,6 @@ export class EventRenderer {
     });
   }
 
-  private updateEventsContainerHeight(positions: EventPosition[]): void {
-    if (positions.length === 0) {
-      // No events, use minimum height
-      return;
-    }
-
-    // Find the maximum Y position + height to determine required container height
-    const maxBottomY = positions.reduce((max, pos) => {
-      return Math.max(max, pos.y + pos.height);
-    }, 0);
-
-    // Add some padding at the bottom
-    const paddingBottom = 20;
-
-    // Use the larger of the two heights to ensure scrolling works when needed
-    const scrollableHeight = Math.max(maxBottomY + paddingBottom, this.viewport.containerHeight);
-
-    console.log('Scrollable height:', scrollableHeight);
-    this.scrollArea.style.cssText = `height: ${scrollableHeight};`;
-  }
-
   private renderEvent(event: Event): void {
     const position = this.calculateEventPosition(event);
     if (position && this.isPositionVisible(position)) {
