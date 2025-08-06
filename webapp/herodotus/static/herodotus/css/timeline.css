@@ -140,7 +140,7 @@ div {
 
 .timeline-event-type-continuous {
   --clr: #0B1A36;
-  --bgc: #F1E0C9;
+  --bgc: #efe5d7;
   color: var(--clr);
   background-color: var(--bgc);
   border: 1px solid var(--bgc);
