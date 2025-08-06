@@ -12,7 +12,7 @@ import type {
 import { TimeGrid } from './time-grid.js';
 import { EventRenderer } from './event-renderer.js';
 import { ApiClient } from './api-client.js';
-import { LocalDateTime } from '@js-joda/core';
+import { LocalDateTime, Duration } from '@js-joda/core';
 import {
   now,
   toEpochMilli,
@@ -326,7 +326,15 @@ export class TimelineContainer {
   }
 
   private async loadEventsForViewport(): Promise<void> {
-    this.loadEvents(this.viewport);
+    const { startDate, endDate } = this.viewport;
+
+    // take 20% of viewport
+    const surplusMillis = Duration.between(startDate, endDate).toMillis() * 0.5;
+    const surplus = Duration.ofMillis(surplusMillis);
+    const newStartDate = startDate.minus(surplus);
+    const newEndDate = endDate.plus(surplus);
+
+    this.loadEvents({ startDate: newStartDate, endDate: newEndDate });
   }
 
   private async loadEvents(params: { startDate: LocalDateTime, endDate: LocalDateTime }): Promise<void> {

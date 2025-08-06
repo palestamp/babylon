@@ -100,10 +100,17 @@ export class EventRenderer {
 
     // Render visible events
     positions.forEach(position => {
-      if (this.isPositionVisible(position)) {
+      if (this.shouldRenderPosition(position)) {
         this.renderEventAtPosition(position);
       }
     });
+  }
+
+  private shouldRenderPosition(position: EventPosition): boolean {
+    const { containerWidth } = this.viewport;
+    const rightmostBound = containerWidth * 1.2;
+    const leftmostBound = - 1 * containerWidth * 0.2;
+    return position.x < rightmostBound && (position.x + position.width) > leftmostBound;
   }
 
   private isPositionVisible(position: EventPosition): boolean {

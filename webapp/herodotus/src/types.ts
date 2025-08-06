@@ -35,6 +35,7 @@ export interface TimelineViewport {
   containerHeight: number;
 }
 
+
 export interface TimelinePosition {
   x: number;
   y: number;

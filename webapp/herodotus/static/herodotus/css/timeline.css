@@ -122,6 +122,7 @@ div {
 
 /* Event styles */
 .timeline-event {
+  contain: layout style paint;
   letter-spacing: -0.15px;
   color: var(--text-color);
   position: absolute;
