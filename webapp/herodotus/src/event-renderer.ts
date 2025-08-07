@@ -121,9 +121,7 @@ export class EventRenderer {
   private renderEventAtPosition(position: EventPosition): void {
     const { event, width, } = position;
 
-    if (width < 2) {
-      return; // do not render events that are that small
-    }
+
     const element = this.renderEventAsLine(position);
     this.addEventListeners(element, event);
 
