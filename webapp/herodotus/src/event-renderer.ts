@@ -113,14 +113,8 @@ export class EventRenderer {
     return position.x < rightmostBound && (position.x + position.width) > leftmostBound;
   }
 
-  private isPositionVisible(position: EventPosition): boolean {
-    const { containerWidth } = this.viewport;
-    return position.x < containerWidth && (position.x + position.width) > 0;
-  }
-
   private renderEventAtPosition(position: EventPosition): void {
-    const { event, width, } = position;
-
+    const { event } = position;
 
     const element = this.renderEventAsLine(position);
     this.addEventListeners(element, event);
@@ -137,7 +131,11 @@ export class EventRenderer {
       title: event.title,
     }
     if (width < 20) {
-      options = { ...options, eventType: "shortened", title: '‎ ' }
+      options = {
+        ...options,
+        eventType: "shortened",
+        title: '‎ ',
+      }
     }
 
     const element = document.createElement('div');
@@ -190,6 +188,3 @@ export class EventRenderer {
     return this.eventsContainer;
   }
 }
-
-
-
