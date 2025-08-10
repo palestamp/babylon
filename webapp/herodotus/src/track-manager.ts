@@ -26,7 +26,7 @@ export class TrackManager {
 
   getEventWidth(event: Event, viewport: TimelineViewport, x: number): number {
     if (event.eventType === "instant") {
-      return this.measureTextWidth(event.title);
+      return this.measureTextWidth(event.title) + 12;
     }
 
     return event.endTime ? this.timeToPixel(event.endTime, viewport) - x : 5;
@@ -38,10 +38,16 @@ export class TrackManager {
 
     // First pass: Process existing events, preserving their track assignments
     events.forEach(event => {
+      if (event.eventType === 'instant') {
+        this.removeEventAssignment(event.id);
+        return;
+      }
+
       const trackIndex = this.existingTrackAssignments.get(event.id);
       if (trackIndex === undefined) {
         return;
       }
+
 
       const x = this.timeToPixel(event.startTime, viewport) - 3;
       const width = this.getEventWidth(event, viewport, x);
@@ -52,6 +58,10 @@ export class TrackManager {
         tracks.push([]);
       }
 
+      tracks[trackIndex]?.push({
+        startCoord: x,
+        endCoord: x + width,
+      })
       positions.push({ x, y, width, height: trackHeight, event });
     });
 
