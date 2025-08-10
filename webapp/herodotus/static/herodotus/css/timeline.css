@@ -90,7 +90,6 @@ div {
   height: calc(100%);
   overflow-x: hidden;
   overflow-y: auto;
-  padding-top: 40px;
 }
 
 /* Events scrollable area */
@@ -98,6 +97,7 @@ div {
   position: relative;
   width: 100%;
   min-height: 100%;
+  margin-top: 50px;
 }
 
 /* Custom scrollbar styling for events container */
@@ -123,7 +123,6 @@ div {
 /* Event styles */
 .timeline-event {
   position: absolute;
-  contain: layout style paint;
   letter-spacing: -0.15px;
   color: var(--text-color);
   cursor: pointer;
@@ -132,6 +131,7 @@ div {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 500;
+  font-size: 12px;
 }
 
 .timeline-event-type-continuous {
@@ -156,17 +156,32 @@ div {
 .timeline-event-type-background {
   border-left: 1px dashed salmon;
   border-right: 1px dashed salmon;
-  background-color: rgba(250, 128, 114, 0.05);
+  background-color: rgba(250, 128, 114, 0.02);
   z-index: 1;
 }
 
 .timeline-event-type-instant {
-  border: 1px solid var(--text-color);
   z-index: 2;
+  overflow: visible;
+}
+
+.timeline-event-type-instant::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: calc(50% - 2.5px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  border: 1px solid #21165f;
+  background-color: transparent;
 }
 
 
-
+.timeline-event-instant-label {
+  display: inline-block;
+  padding: 1px 6px 1px 8px;
+}
 
 /* Controls */
 .timeline-controls {

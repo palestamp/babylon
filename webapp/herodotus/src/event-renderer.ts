@@ -24,7 +24,7 @@ export class EventRenderer {
   private onEventClick: EventClickHandler | undefined;
 
   // Track management for event positioning
-  private trackManager: TrackManager = new TrackManager();
+  private trackManager = new TrackManager();
 
   constructor(
     viewport: TimelineViewport,
@@ -42,6 +42,7 @@ export class EventRenderer {
     this.scrollArea.className = 'events-scroll-area';
     this.eventsContainer.appendChild(this.scrollArea);
   }
+
 
   updateViewport(viewport: TimelineViewport): void {
     this.viewport = viewport;
@@ -91,8 +92,8 @@ export class EventRenderer {
       this.events,
       this.viewport,
       this.trackHeight,
-      this.trackMargin
-    );;
+      this.trackMargin,
+    );
 
     // Render visible events
     positions.forEach(position => {
@@ -153,8 +154,6 @@ export class EventRenderer {
       left: ${x}px;
       top: ${y}px;
       width: ${width}px;
-      font-size: ${(height / 2) - 1}px;
-      min-height: ${height / 2}px;
     `;
 
     element.title = `${event.title}\n${event.description || ''}`;
@@ -173,22 +172,22 @@ export class EventRenderer {
   }
 
   private renderInstantEvent(position: EventPosition): HTMLElement {
-    const { event, x, y, width } = position;
+    const { event, x, y, width, height } = position;
 
-    const element = document.createElement('div');
-    element.className = 'timeline-event timeline-event-type-instant';
-    const radiusPx = 2.5;
-    const topCoordPx = y + ((this.trackHeight) / 2) - (radiusPx * 2) - 1;
-    element.style.cssText = `
-      left: ${x - radiusPx}px;
-      top: ${topCoordPx}px;
-      width: ${radiusPx * 2}px;
-      height: ${radiusPx * 2}px;
-      border-radius: 50%;
+    const container = document.createElement('div');
+    container.className = 'timeline-event timeline-event-type-instant';
+    container.style.cssText = `
+      left: ${x}px;
+      top: ${y}px;
     `;
+    container.title = `${event.title}\n${event.description || ''}`;
 
-    element.title = `${event.title}\n${event.description || ''}`;
-    return element;
+    const label = document.createElement('span');
+    label.className = 'timeline-event-instant-label';
+    label.textContent = event.title;
+
+    container.appendChild(label);
+    return container;
   }
 
   private renderBackgroundEvent(position: EventPosition): HTMLElement {
@@ -198,9 +197,9 @@ export class EventRenderer {
     element.className = 'timeline-event timeline-event-type-background';
     element.style.cssText = `
       left: ${x}px;
-      top: 0px;
+      top: -40px;
       width: ${width}px;
-      height: 100%;
+      height: calc(100% + 40px);
     `;
 
     element.title = `${event.title}\n${event.description || ''}`;
@@ -210,8 +209,8 @@ export class EventRenderer {
     label.textContent = event.title;
     label.style.cssText = `
       position: absolute;
-      left: 10px;
-      top: 20px;
+      left: 6px;
+      top: 15px;
     `;
 
     element.appendChild(label);
@@ -233,3 +232,4 @@ export class EventRenderer {
     return this.scrollArea
   }
 }
+

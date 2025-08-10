@@ -6,14 +6,33 @@ import type { Event, TimelineViewport, EventPosition } from './types.js';
 import { toEpochMilli } from './date-utils.js';
 
 interface TimeSegment {
-  startTime: number;
-  endTime: number;
+  startCoord: number;
+  endCoord: number;
 }
 
 export class TrackManager {
   private existingTrackAssignments: Map<number, number> = new Map();
+  private canvasContext: CanvasRenderingContext2D;
 
-  calculateEventPositions(events: Event[], viewport: TimelineViewport, trackHeight: number, trackMargin: number): EventPosition[] {
+  constructor() {
+    const canvas = document.createElement('canvas')
+    this.canvasContext = canvas.getContext('2d')!;
+    this.canvasContext.font = '12px IBM Plex Sans';
+  }
+
+  measureTextWidth(text: string): number {
+    return this.canvasContext.measureText(text).width;
+  }
+
+  getEventWidth(event: Event, viewport: TimelineViewport, x: number): number {
+    if (event.eventType === "instant") {
+      return this.measureTextWidth(event.title);
+    }
+
+    return event.endTime ? this.timeToPixel(event.endTime, viewport) - x : 5;
+  }
+
+  calculateEventPositions(events: Event[], viewport: TimelineViewport, trackHeight: number, trackMargin: number,): EventPosition[] {
     const positions: EventPosition[] = [];
     const tracks: TimeSegment[][] = [];
 
@@ -24,18 +43,14 @@ export class TrackManager {
         return;
       }
 
-      const x = this.timeToPixel(event.startTime, viewport);
-      const width = event.endTime ? this.timeToPixel(event.endTime, viewport) - x : 5;
+      const x = this.timeToPixel(event.startTime, viewport) - 3;
+      const width = this.getEventWidth(event, viewport, x);
       const y = trackIndex * (trackHeight + trackMargin);
 
       // Ensure tracks array is large enough and mark track as occupied
       while (tracks.length <= trackIndex) {
         tracks.push([]);
       }
-      tracks[trackIndex]!.push({
-        startTime: event.startTime,
-        endTime: event.endTime || event.startTime // Use startTime as endTime for instant events
-      });
 
       positions.push({ x, y, width, height: trackHeight, event });
     });
@@ -47,7 +62,17 @@ export class TrackManager {
       }
 
       const x = this.timeToPixel(event.startTime, viewport);
-      const width = event.endTime ? this.timeToPixel(event.endTime, viewport) - x : 5; // 4px width for instant events
+      const width = this.getEventWidth(event, viewport, x);
+
+      if (event.eventType === "background") {
+        positions.push({ x, y: 0, width, height: trackHeight, event });
+        return;
+      }
+
+      const segmentCandidate = {
+        startCoord: event.eventType === 'instant' ? x - 3 : x,
+        endCoord: x + width,
+      }
 
       // Find available track
       let trackIndex = 0;
@@ -59,10 +84,7 @@ export class TrackManager {
           break;
         }
 
-        segmentIndex = this.findInsertionIndex(track, {
-          startTime: event.startTime,
-          endTime: event.endTime || event.startTime // Use startTime as endTime for instant events
-        });
+        segmentIndex = this.findInsertionIndex(track, segmentCandidate);
         if (segmentIndex >= 0) {
           break;
         }
@@ -75,10 +97,7 @@ export class TrackManager {
         tracks.push([]);
       }
 
-      tracks[trackIndex]!.splice(segmentIndex, 0, {
-        startTime: event.startTime,
-        endTime: event.endTime || event.startTime // Use startTime as endTime for instant events
-      });
+      tracks[trackIndex]!.splice(segmentIndex, 0, segmentCandidate);
 
       const y = trackIndex * (trackHeight + trackMargin);
       positions.push({ x, y, width, height: trackHeight, event });
@@ -109,23 +128,23 @@ export class TrackManager {
 
   private findInsertionIndex(segments: TimeSegment[], newSegment: TimeSegment): number {
     // Validate
-    if (newSegment.startTime > newSegment.endTime) {
+    if (newSegment.startCoord > newSegment.endCoord) {
       return -1;
     }
 
     // Find where it should go
     let index = 0;
-    while (index < segments.length && segments[index]!.startTime < newSegment.startTime) {
+    while (index < segments.length && segments[index]!.startCoord < newSegment.startCoord) {
       index++;
     }
 
     // Check previous segment
-    if (index > 0 && segments[index - 1]!.endTime > newSegment.startTime) {
+    if (index > 0 && segments[index - 1]!.endCoord > newSegment.startCoord) {
       return -1;
     }
 
     // Check next segment
-    if (index < segments.length && newSegment.endTime > segments[index]!.startTime) {
+    if (index < segments.length && newSegment.endCoord > segments[index]!.startCoord) {
       return -1;
     }
 
