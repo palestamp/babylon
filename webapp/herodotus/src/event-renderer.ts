@@ -225,7 +225,11 @@ export class EventRenderer {
     });
   }
 
-  getHTMLElement(): HTMLElement {
+  getEventsContainer(): HTMLElement {
     return this.eventsContainer;
+  }
+
+  getScrollArea(): HTMLElement {
+    return this.scrollArea
   }
 }

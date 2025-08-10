@@ -139,7 +139,7 @@ div {
   --bgc: #efe5d7;
   color: var(--clr);
   background-color: var(--bgc);
-  /* border: 1px solid var(--bgc); */
+  border: 1px solid var(--bgc);
   border-left: 1.5px solid #ddc7aa;
   border-right: 1.5px solid #ddc7aa;
   padding: 1px 6px 1px 6px;

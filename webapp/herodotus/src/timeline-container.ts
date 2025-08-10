@@ -67,11 +67,10 @@ export class TimelineContainer {
     this.timeGrid = new TimeGrid();
     this.eventRenderer = new EventRenderer(this.viewport, {
       onEventClick: this.onEventClick,
-      onEventDoubleClick: this.onEventDoubleClick
     });
 
     this.container.appendChild(this.timeGrid.getHTMLElement());
-    this.container.appendChild(this.eventRenderer.getHTMLElement());
+    this.container.appendChild(this.eventRenderer.getEventsContainer());
 
     this.updateComponents();
     this.setupEventListeners();
@@ -130,7 +129,10 @@ export class TimelineContainer {
     if (event.shiftKey && absDeltaY > 0) {
       // Handle zoom with Shift+wheel
       const zoomFactor = deltaY > 0 ? (1 - this.zoomSensitivity) : (1 + this.zoomSensitivity);
-      const mouseX = event.offsetX;
+
+      // Always calculate position relative to container, not event.target
+      const rect = this.container.getBoundingClientRect();
+      const mouseX = event.clientX - rect.left;
 
       this.zoomAtPoint(zoomFactor, mouseX);
       return;
@@ -158,7 +160,7 @@ export class TimelineContainer {
 
   private handleVerticalScroll(deltaY: number): void {
     // Get the events container for scrolling
-    const eventsContainer = this.eventRenderer.getHTMLElement();
+    const eventsContainer = this.eventRenderer.getEventsContainer();
 
     if (eventsContainer) {
       // Apply vertical scroll to the events container
