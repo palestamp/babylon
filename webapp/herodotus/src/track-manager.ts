@@ -116,6 +116,14 @@ export class TrackManager {
       this.existingTrackAssignments.set(event.id, trackIndex);
     });
 
+
+    // set max height to all background events
+    positions.forEach(position => {
+      if (position.event.eventType === 'background') {
+        position.height = tracks.length * (trackHeight + trackMargin);
+      }
+    })
+
     return positions;
   }
 

@@ -36,7 +36,6 @@ export class TimelineContainer {
   // Event handlers
   private onViewportChange?: ViewportChangeHandler;
   private onEventClick?: EventClickHandler;
-  private onEventDoubleClick?: EventDoubleClickHandler;
 
   // API loading debouncing
   private apiLoadTimeout: number | undefined;
@@ -58,7 +57,6 @@ export class TimelineContainer {
     this.container = container;
     this.onViewportChange = handlers.onViewportChange;
     this.onEventClick = handlers.onEventClick;
-    this.onEventDoubleClick = handlers.onEventDoubleClick;
 
     this.apiClient = new ApiClient();
     this.viewport = this.createInitialViewport();

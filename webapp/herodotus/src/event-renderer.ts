@@ -134,7 +134,7 @@ export class EventRenderer {
   }
 
   private renderContinuousEvent(position: EventPosition): HTMLElement {
-    const { event, x, y, width, height } = position;
+    const { event, x, y, width } = position;
 
     let options = {
       eventType: "continuous",
@@ -172,7 +172,7 @@ export class EventRenderer {
   }
 
   private renderInstantEvent(position: EventPosition): HTMLElement {
-    const { event, x, y, width, height } = position;
+    const { event, x, y } = position;
 
     const container = document.createElement('div');
     container.className = 'timeline-event timeline-event-type-instant';
@@ -191,7 +191,7 @@ export class EventRenderer {
   }
 
   private renderBackgroundEvent(position: EventPosition): HTMLElement {
-    const { event, x, width } = position;
+    const { event, x, width, height } = position;
 
     const element = document.createElement('div');
     element.className = 'timeline-event timeline-event-type-background';
@@ -199,7 +199,7 @@ export class EventRenderer {
       left: ${x}px;
       top: -40px;
       width: ${width}px;
-      height: calc(100% + 40px);
+      height: ${height + 40}px;
     `;
 
     element.title = `${event.title}\n${event.description || ''}`;
