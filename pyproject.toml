@@ -14,6 +14,7 @@ dependencies = [
     "playwright",
     "pyvinted>=0.5.3",
     "djangorestframework",
+    "pydantic",
 ]
 
 [project.optional-dependencies]

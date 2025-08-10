@@ -7,7 +7,6 @@ import type {
   TimelineViewport,
   EventPosition,
   EventClickHandler,
-  EventDoubleClickHandler
 } from './types.js';
 import { TrackManager } from './track-manager.js';
 
@@ -23,7 +22,6 @@ export class EventRenderer {
 
   // Event handlers
   private onEventClick: EventClickHandler | undefined;
-  private onEventDoubleClick: EventDoubleClickHandler | undefined;
 
   // Track management for event positioning
   private trackManager: TrackManager = new TrackManager();
@@ -32,12 +30,10 @@ export class EventRenderer {
     viewport: TimelineViewport,
     handlers: {
       onEventClick: EventClickHandler | undefined;
-      onEventDoubleClick: EventDoubleClickHandler | undefined;
     }
   ) {
     this.viewport = viewport;
     this.onEventClick = handlers?.onEventClick;
-    this.onEventDoubleClick = handlers?.onEventDoubleClick;
 
     this.eventsContainer = document.createElement('div');
     this.eventsContainer.className = 'timeline-events';
@@ -116,14 +112,27 @@ export class EventRenderer {
   private renderEventAtPosition(position: EventPosition): void {
     const { event } = position;
 
-    const element = this.renderEventAsLine(position);
-    this.addEventListeners(element, event);
+    let element: HTMLElement;
 
+    switch (event.eventType) {
+      case 'instant':
+        element = this.renderInstantEvent(position);
+        break;
+      case 'background':
+        element = this.renderBackgroundEvent(position);
+        break;
+      case 'continuous':
+      default:
+        element = this.renderContinuousEvent(position);
+        break;
+    }
+
+    this.addEventListeners(element, event);
     this.scrollArea.appendChild(element);
     this.eventElements.set(event.id, element);
   }
 
-  private renderEventAsLine(position: EventPosition): HTMLElement {
+  private renderContinuousEvent(position: EventPosition): HTMLElement {
     const { event, x, y, width, height } = position;
 
     let options = {
@@ -163,24 +172,56 @@ export class EventRenderer {
     return element;
   }
 
-  private addEventListeners(element: HTMLElement, event: Event): void {
-    let clickTimeout: number | undefined;
+  private renderInstantEvent(position: EventPosition): HTMLElement {
+    const { event, x, y, width } = position;
 
+    const element = document.createElement('div');
+    element.className = 'timeline-event timeline-event-type-instant';
+    const radiusPx = 2.5;
+    const topCoordPx = y + ((this.trackHeight) / 2) - (radiusPx * 2) - 1;
+    element.style.cssText = `
+      left: ${x - radiusPx}px;
+      top: ${topCoordPx}px;
+      width: ${radiusPx * 2}px;
+      height: ${radiusPx * 2}px;
+      border-radius: 50%;
+    `;
+
+    element.title = `${event.title}\n${event.description || ''}`;
+    return element;
+  }
+
+  private renderBackgroundEvent(position: EventPosition): HTMLElement {
+    const { event, x, width } = position;
+
+    const element = document.createElement('div');
+    element.className = 'timeline-event timeline-event-type-background';
+    element.style.cssText = `
+      left: ${x}px;
+      top: 0px;
+      width: ${width}px;
+      height: 100%;
+    `;
+
+    element.title = `${event.title}\n${event.description || ''}`;
+
+    const label = document.createElement('span');
+    label.className = 'timeline-event-background-label';
+    label.textContent = event.title;
+    label.style.cssText = `
+      position: absolute;
+      left: 10px;
+      top: 20px;
+    `;
+
+    element.appendChild(label);
+    return element;
+  }
+
+  private addEventListeners(element: HTMLElement, event: Event): void {
     element.addEventListener('click', (e) => {
       e.stopPropagation();
-
-      if (clickTimeout) {
-        // Double click
-        clearTimeout(clickTimeout);
-        clickTimeout = undefined;
-        this.onEventDoubleClick?.(event);
-      } else {
-        // Single click (with delay to detect double click)
-        clickTimeout = window.setTimeout(() => {
-          clickTimeout = undefined;
-          this.onEventClick?.(event);
-        }, 300);
-      }
+      this.onEventClick?.(event);
     });
   }
 

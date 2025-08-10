@@ -6,12 +6,15 @@ import { LocalDateTime } from '@js-joda/core';
 
 export type TimeUnit = 'millenium' | 'century' | 'decade' | 'year' | 'month' | 'day' | 'hour' | 'minute';
 
+export type EventType = 'continuous' | 'instant' | 'background';
+
 export interface Event {
   id: number;
   title: string;
   description: string;
+  eventType: EventType;
   startTime: number; // Milliseconds since epoch
-  endTime: number;   // Milliseconds since epoch
+  endTime: number | null;   // Milliseconds since epoch, null for instant events
   createdAt: number;      // Milliseconds since epoch
   updatedAt: number;      // Milliseconds since epoch
 }
@@ -19,8 +22,9 @@ export interface Event {
 export interface EventCreateRequest {
   title: string;
   description: string;
+  event_type: EventType;
   start_timestamp: string;
-  end_timestamp: string;
+  end_timestamp: string | null;
 }
 
 export interface EventUpdateRequest extends EventCreateRequest {

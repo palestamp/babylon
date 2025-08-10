@@ -2,7 +2,7 @@
  * Django REST API client for timeline events
  */
 
-import type { Event, EventCreateRequest, EventUpdateRequest, ApiResponse, ApiError } from './types.js';
+import type { Event, EventCreateRequest, EventUpdateRequest, ApiResponse, ApiError, EventType } from './types.js';
 import { LocalDateTime } from '@js-joda/core';
 import { toISOString, parseISOString, toEpochMilli } from './date-utils.js';
 
@@ -10,8 +10,9 @@ interface ApiEvent {
   id: number;
   title: string;
   description: string;
+  event_type: string;
   start_timestamp: string;
-  end_timestamp: string;
+  end_timestamp: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -27,9 +28,12 @@ export class ApiClient {
 
   private convertEventTimestamps(apiEvent: ApiEvent): Event {
     return {
-      ...apiEvent,
+      id: apiEvent.id,
+      title: apiEvent.title,
+      description: apiEvent.description,
+      eventType: apiEvent.event_type as EventType,
       startTime: toEpochMilli(parseISOString(apiEvent.start_timestamp)),
-      endTime: toEpochMilli(parseISOString(apiEvent.end_timestamp)),
+      endTime: apiEvent.end_timestamp ? toEpochMilli(parseISOString(apiEvent.end_timestamp)) : null,
       createdAt: toEpochMilli(parseISOString(apiEvent.created_at)),
       updatedAt: toEpochMilli(parseISOString(apiEvent.updated_at)),
     };

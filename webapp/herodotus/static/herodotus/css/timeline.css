@@ -122,35 +122,49 @@ div {
 
 /* Event styles */
 .timeline-event {
+  position: absolute;
   contain: layout style paint;
   letter-spacing: -0.15px;
   color: var(--text-color);
-  position: absolute;
   cursor: pointer;
-  overflow: hidden;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
-  border: 1px solid var(--text-color);
-  padding: 1px 6px 1px 6px;
   font-weight: 500;
 }
-
 
 .timeline-event-type-continuous {
   --clr: #0B1A36;
   --bgc: #efe5d7;
   color: var(--clr);
   background-color: var(--bgc);
-  border: 1px solid var(--bgc);
+  /* border: 1px solid var(--bgc); */
+  border-left: 1.5px solid #ddc7aa;
+  border-right: 1.5px solid #ddc7aa;
+  padding: 1px 6px 1px 6px;
+  z-index: 2;
 }
 
 .timeline-event-type-shortened {
   background-color: #434f67;
   border: 1px solid #434f67;
+  padding: 1px 6px 1px 6px;
+  z-index: 2;
 }
+
+.timeline-event-type-background {
+  border-left: 1px dashed salmon;
+  border-right: 1px dashed salmon;
+  background-color: rgba(250, 128, 114, 0.05);
+  z-index: 1;
+}
+
+.timeline-event-type-instant {
+  border: 1px solid var(--text-color);
+  z-index: 2;
+}
+
 
 
 

@@ -25,14 +25,17 @@ export class TrackManager {
       }
 
       const x = this.timeToPixel(event.startTime, viewport);
-      const width = this.timeToPixel(event.endTime, viewport) - x;
+      const width = event.endTime ? this.timeToPixel(event.endTime, viewport) - x : 5;
       const y = trackIndex * (trackHeight + trackMargin);
 
       // Ensure tracks array is large enough and mark track as occupied
       while (tracks.length <= trackIndex) {
         tracks.push([]);
       }
-      tracks[trackIndex]!.push({ ...event });
+      tracks[trackIndex]!.push({
+        startTime: event.startTime,
+        endTime: event.endTime || event.startTime // Use startTime as endTime for instant events
+      });
 
       positions.push({ x, y, width, height: trackHeight, event });
     });
@@ -44,7 +47,7 @@ export class TrackManager {
       }
 
       const x = this.timeToPixel(event.startTime, viewport);
-      const width = this.timeToPixel(event.endTime, viewport) - x;
+      const width = event.endTime ? this.timeToPixel(event.endTime, viewport) - x : 5; // 4px width for instant events
 
       // Find available track
       let trackIndex = 0;
@@ -56,7 +59,10 @@ export class TrackManager {
           break;
         }
 
-        segmentIndex = this.findInsertionIndex(track, { ...event });
+        segmentIndex = this.findInsertionIndex(track, {
+          startTime: event.startTime,
+          endTime: event.endTime || event.startTime // Use startTime as endTime for instant events
+        });
         if (segmentIndex >= 0) {
           break;
         }
@@ -69,7 +75,10 @@ export class TrackManager {
         tracks.push([]);
       }
 
-      tracks[trackIndex]!.splice(segmentIndex, 0, { ...event });
+      tracks[trackIndex]!.splice(segmentIndex, 0, {
+        startTime: event.startTime,
+        endTime: event.endTime || event.startTime // Use startTime as endTime for instant events
+      });
 
       const y = trackIndex * (trackHeight + trackMargin);
       positions.push({ x, y, width, height: trackHeight, event });
