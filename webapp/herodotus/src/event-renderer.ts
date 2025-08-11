@@ -156,7 +156,7 @@ export class EventRenderer {
       width: ${width}px;
     `;
 
-    element.title = `${event.title}\n${event.description || ''}`;
+    element.title = `${event.title}`;
 
     const eventLabelElement = document.createElement('span');
     eventLabelElement.className = 'timeline-event-label';
@@ -180,7 +180,7 @@ export class EventRenderer {
       left: ${x}px;
       top: ${y}px;
     `;
-    container.title = `${event.title}\n${event.description || ''}`;
+    container.title = `${event.title}`;
 
     const label = document.createElement('span');
     label.className = 'timeline-event-instant-label';
@@ -202,7 +202,7 @@ export class EventRenderer {
       height: ${height + 40}px;
     `;
 
-    element.title = `${event.title}\n${event.description || ''}`;
+    element.title = `${event.title}`;
 
     const label = document.createElement('span');
     label.className = 'timeline-event-background-label';

@@ -140,10 +140,10 @@ div {
   color: var(--clr);
   background-color: var(--bgc);
   border: 1px solid var(--bgc);
-  border-left: 1.5px solid #ddc7aa;
-  border-right: 1.5px solid #ddc7aa;
+  border-left: 1px solid #ddc7aa;
   padding: 1px 6px 1px 6px;
   z-index: 2;
+  box-shadow: 0.5px 0.5px 2px #c9c9c9;
 }
 
 .timeline-event-type-shortened {
@@ -151,12 +151,11 @@ div {
   border: 1px solid #434f67;
   padding: 1px 6px 1px 6px;
   z-index: 2;
+  box-shadow: 1px 1px 2px #c9c9c9;
 }
 
 .timeline-event-type-background {
-  border-left: 1px dashed salmon;
-  border-right: 1px dashed salmon;
-  background-color: rgba(250, 128, 114, 0.02);
+  background-color: rgba(250, 128, 114, 0.1);
   z-index: 1;
 }
 
@@ -174,13 +173,15 @@ div {
   height: 4px;
   border-radius: 50%;
   border: 1px solid #21165f;
-  background-color: transparent;
+  background-color: var(--background-main);
+  box-shadow: 1px 1px 2px #c9c9c9;
 }
 
 
 .timeline-event-instant-label {
   display: inline-block;
   padding: 1px 6px 1px 8px;
+  font-weight: 400;
 }
 
 /* Controls */
