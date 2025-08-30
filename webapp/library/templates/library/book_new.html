@@ -9,6 +9,23 @@
         {% for field in form %}
           {% if field.name in form.section_id_fields %}
             <div class="form-group">{{ field.errors }}
+              {{ field.label_tag }} 
+              {% if field.name == 'isbn' %}
+                <div class="input-group">
+                  {{ field }}
+                  <div class="input-group-append">
+                    <button type="button" id="scan-isbn-btn" class="btn btn-outline-secondary ml-1">scan isbn</button>
+                  </div>
+                </div>
+              {% else %}
+                {{ field }}
+              {% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+        {% for field in form %}
+          {% if field.name in form.section_purchase_fields %}
+            <div class="form-group">{{ field.errors }}
               {{ field.label_tag }} {{ field }}</div>
           {% endif %}
         {% endfor %}
@@ -26,18 +43,6 @@
         </div>
 
         <div class="form-group">
-          <details>
-            <summary>purchase fields</summary>
-            {% for field in form %}
-              {% if field.name in form.section_purchase_fields %}
-                <div class="form-group">{{ field.errors }}
-                  {{ field.label_tag }} {{ field }}</div>
-              {% endif %}
-            {% endfor %}
-          </details>
-        </div>
-
-        <div class="form-group">
           {% for field in form %}
             {% if field.name in form.section_form_options %}
               <div class="form-check">{{ field.errors }}
@@ -47,12 +52,11 @@
         </div>
 
         <input type="submit" class="btn btn-primary pull-right" value="submit" />
-        <button type="button" id="scanIsbnBtn" class="btn btn-secondary">Scan ISBN with Camera</button>
       </form>
       
       <!-- Video element for camera stream -->
       <video id="video" width="300" height="200" style="display: none; margin-top: 10px;"></video>
-      <div id="scanResult" style="margin-top: 10px;"></div>
+      <div id="scan-result" style="margin-top: 10px;"></div>
     </div>
   </div>
 
@@ -63,9 +67,9 @@
     let codeReader = null;
     let stream = null;
     
-    document.getElementById('scanIsbnBtn').addEventListener('click', function() {
+    document.getElementById('scan-isbn-btn').addEventListener('click', function() {
       const video = document.getElementById('video');
-      const scanResult = document.getElementById('scanResult');
+      const scanResult = document.getElementById('scan-result');
       
       if (video.style.display === 'none') {
         startScanning();
@@ -76,8 +80,8 @@
     
     function startScanning() {
       const video = document.getElementById('video');
-      const scanResult = document.getElementById('scanResult');
-      const button = document.getElementById('scanIsbnBtn');
+      const scanResult = document.getElementById('scan-result');
+      const button = document.getElementById('scan-isbn-btn');
       
       codeReader = new ZXing.BrowserMultiFormatReader();
       
@@ -87,7 +91,7 @@
           video.srcObject = mediaStream;
           video.style.display = 'block';
           video.play();
-          button.textContent = 'Stop Scanning';
+          button.textContent = 'stop scanning';
           scanResult.textContent = 'Point camera at ISBN barcode...';
           
           codeReader.decodeFromVideoDevice(undefined, video, (result, err) => {
@@ -95,7 +99,6 @@
               const isbn = result.text.replace(/\D/g, ''); // Remove all non-numeric characters
               if (isbn.length === 13) {
                 document.getElementById('id_isbn').value = isbn;
-                scanResult.textContent = `ISBN found: ${isbn}`;
                 stopScanning();
               }
             }
@@ -109,7 +112,8 @@
     
     function stopScanning() {
       const video = document.getElementById('video');
-      const button = document.getElementById('scanIsbnBtn');
+      const button = document.getElementById('scan-isbn-btn');
+      const scanResult = document.getElementById('scan-result');
       
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
@@ -122,7 +126,8 @@
       }
       
       video.style.display = 'none';
-      button.textContent = 'Scan ISBN with Camera';
+      button.textContent = 'scan isbn';
+      scanResult.textContent = '';
     }
   </script>
 {% endblock %}
