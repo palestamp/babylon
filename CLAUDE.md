@@ -76,7 +76,6 @@ docker run -p 8921:80 -v /var/opt/babylon:/var/opt/babylon babylon
   - **webapp/**: Django project settings and configuration
   - **library/**: Primary Django app containing all book-related functionality
   - **scraper/**: Secondary Django app for marketplace item monitoring
-  - **herodotus/**: Empty Django app (placeholder)
 
 ### Key Models
 

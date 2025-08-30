@@ -2,4 +2,3 @@
 __pycache__
 webapp/db.sqlite3
 **/.mypy_cache
-.DS_Storewebapp/herodotus/node_modules/
