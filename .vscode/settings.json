@@ -1,5 +1,5 @@
 {
-    "python.analysis.autoImportCompletions": false,
+    "python.analysis.autoImportCompletions": true,
     "python.analysis.typeCheckingMode": "standard",
     "files.exclude": {
         "**/.venv": true,
@@ -14,5 +14,11 @@
     "debugpy.showPythonInlineValues": true,
     "cSpell.words": [
         "priceupdate"
-    ]
+    ],
+    "python.testing.unittestArgs": [
+        "library"
+    ],
+    "python.testing.cwd": "./webapp",
+    "python.testing.pytestEnabled": false,
+    "python.testing.unittestEnabled": true
 }
