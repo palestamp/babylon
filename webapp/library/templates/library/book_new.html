@@ -47,7 +47,82 @@
         </div>
 
         <input type="submit" class="btn btn-primary pull-right" value="submit" />
+        <button type="button" id="scanIsbnBtn" class="btn btn-secondary">Scan ISBN with Camera</button>
       </form>
+      
+      <!-- Video element for camera stream -->
+      <video id="video" width="300" height="200" style="display: none; margin-top: 10px;"></video>
+      <div id="scanResult" style="margin-top: 10px;"></div>
     </div>
   </div>
+
+  <!-- ZXing-js library -->
+  <script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
+  
+  <script>
+    let codeReader = null;
+    let stream = null;
+    
+    document.getElementById('scanIsbnBtn').addEventListener('click', function() {
+      const video = document.getElementById('video');
+      const scanResult = document.getElementById('scanResult');
+      
+      if (video.style.display === 'none') {
+        startScanning();
+      } else {
+        stopScanning();
+      }
+    });
+    
+    function startScanning() {
+      const video = document.getElementById('video');
+      const scanResult = document.getElementById('scanResult');
+      const button = document.getElementById('scanIsbnBtn');
+      
+      codeReader = new ZXing.BrowserMultiFormatReader();
+      
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        .then(function(mediaStream) {
+          stream = mediaStream;
+          video.srcObject = mediaStream;
+          video.style.display = 'block';
+          video.play();
+          button.textContent = 'Stop Scanning';
+          scanResult.textContent = 'Point camera at ISBN barcode...';
+          
+          codeReader.decodeFromVideoDevice(undefined, video, (result, err) => {
+            if (result) {
+              const isbn = result.text.replace(/\D/g, ''); // Remove all non-numeric characters
+              if (isbn.length === 13) {
+                document.getElementById('id_isbn').value = isbn;
+                scanResult.textContent = `ISBN found: ${isbn}`;
+                stopScanning();
+              }
+            }
+          });
+        })
+        .catch(function(err) {
+          console.error('Error accessing camera:', err);
+          scanResult.textContent = 'Error accessing camera: ' + err.message;
+        });
+    }
+    
+    function stopScanning() {
+      const video = document.getElementById('video');
+      const button = document.getElementById('scanIsbnBtn');
+      
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      
+      if (codeReader) {
+        codeReader.reset();
+        codeReader = null;
+      }
+      
+      video.style.display = 'none';
+      button.textContent = 'Scan ISBN with Camera';
+    }
+  </script>
 {% endblock %}
