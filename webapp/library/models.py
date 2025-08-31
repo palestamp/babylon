@@ -3,13 +3,14 @@ import typing as t
 import logging
 import io
 import re
-
 from PIL import Image
 import requests
 from django.db import models
 from django.urls import reverse
 from django.db.models.query import Q
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.db.models import Case, When, CharField
+from django.db.models.functions import Substr
 
 from .images import get_most_frequent_border_color, rgb_to_hex
 
@@ -151,6 +152,20 @@ class Book(models.Model):
 
     def is_read(self):
         return self.reviews.exists()
+
+    @classmethod
+    def title_sort_expression(cls):
+        """
+        Returns a Django database expression that strips articles from titles for sorting.
+        Use with order_by() like: Book.objects.order_by(Book.title_sort_expression())
+        """
+        return Case(
+            When(title__iregex=r'^[Tt][Hh][Ee] ', then=Substr('title', 5)),
+            When(title__iregex=r'^[Aa] ', then=Substr('title', 3)),
+            When(title__iregex=r'^[Aa][Nn] ', then=Substr('title', 4)),
+            default='title',
+            output_field=CharField()
+        )
 
 
 def parse_tags(text: str) -> t.List[str]:

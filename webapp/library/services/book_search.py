@@ -299,6 +299,9 @@ class BookSearch:
             else sort_field or "title"
         )
 
+        if order_by == "title":
+            order_by = Book.title_sort_expression()
+
         return queryset.order_by(order_by).distinct()
 
     def _extract_sorting_modifiers_optimized(
