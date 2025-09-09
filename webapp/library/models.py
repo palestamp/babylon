@@ -223,6 +223,15 @@ class Review(models.Model):
         return f"{self.book.title} - {self.date_read}"
 
 
+class Work(models.Model):
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="works")
+    title = models.CharField(max_length=500, null=False, blank=False)
+    read = models.BooleanField(default=False, null=False)
+    
+    def __str__(self):
+        return f"{self.title}"
+
+
 class BookEmbedding(models.Model):
     book = models.OneToOneField(
         Book, on_delete=models.CASCADE, related_name="embedding"
