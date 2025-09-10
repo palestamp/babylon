@@ -1,13 +1,10 @@
 import logging
 import re
-from typing import List, Optional, Tuple, Dict
+from typing import List, Optional, Tuple
 from enum import Enum
 from functools import lru_cache
 
-from django.db.models import Q, Avg, Max
-
-from ..models import Book
-
+from django.db.models import Q
 
 logger = logging.getLogger(__name__)
 
@@ -219,6 +216,7 @@ class BookSearch:
     Filters:
       #read        - Books that have been read
       #own         - Books that have been purchased
+      #works       - Books that have works within them
       #en, #ru     - English or russian language books
       #1s ... #5s  - Books ratings
 
@@ -254,6 +252,7 @@ class BookSearch:
     STATIC_FILTERS = {
         "#read": Q(reviews__isnull=False),
         "#own": Q(purchase_date__isnull=False),
+        "#works": Q(works_count__gt=0),
         "#en": Q(language_code="en"),
         "#ru": Q(language_code="ru"),
         "#5s": Q(avg_rating=5),
@@ -274,7 +273,7 @@ class BookSearch:
     def _parse_logical_query(self, qs: str):
         """Parse and execute logical query"""
         # Extract sorting modifiers first
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
+        order_by, cleaned_qs, additional_filter = (
             self._extract_sorting_modifiers_optimized(qs)
         )
 
@@ -286,30 +285,14 @@ class BookSearch:
         if additional_filter:
             query &= additional_filter
 
-        # Build queryset with annotation
-        queryset = Book.objects.annotate(
-            avg_rating=Avg("reviews__rating"),
-            latest_read=Max("reviews__date_read"),
-        ).filter(query)
-
-        # Apply sorting
-        order_by = (
-            f"-{sort_field}"
-            if sort_direction == "desc" and sort_field
-            else sort_field or "title"
-        )
-
-        if order_by == "title":
-            order_by = Book.title_sort_expression()
-
-        return queryset.order_by(order_by).distinct()
+        return query, order_by
 
     def _extract_sorting_modifiers_optimized(
-        self, qs: str
-    ) -> Tuple[Optional[str], str, str, Optional[Q]]:
+        self, qs: str, default_sort="title",
+    ) -> Tuple[str, str, Optional[Q]]:
         """Optimized extraction of sorting modifiers using regex"""
-        sort_field = None
-        sort_direction = "desc"
+        sort_field = default_sort
+        sort_direction = "asc"
         additional_filter = None
 
         # Find all modifiers in one pass
@@ -321,15 +304,20 @@ class BookSearch:
         # Process found modifiers
         for modifier in modifiers:
             if modifier.startswith("#by:"):
-                sort_field = self.SORT_FIELD_MAP.get(modifier)
+                sort_field = self.SORT_FIELD_MAP.get(modifier, default_sort)
                 if modifier == "#by:read":
                     additional_filter = Q(reviews__isnull=False)
                 elif modifier == "#by:rating":
                     additional_filter = Q(avg_rating__isnull=False)
             elif modifier in ("#asc", "#desc"):
                 sort_direction = modifier[1:]
-
-        return sort_field, sort_direction, cleaned_qs, additional_filter
+        
+        order_by = (
+            f"-{sort_field}"
+            if sort_direction == "desc"
+            else sort_field
+        )
+        return order_by, cleaned_qs, additional_filter
 
     @lru_cache(maxsize=256)
     def _extract_author_name(self, term: str) -> str:

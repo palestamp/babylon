@@ -1,6 +1,8 @@
 from datetime import datetime, timezone, timedelta
 import logging
 import json
+import random
+from re import I
 
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, HttpResponse
@@ -16,7 +18,9 @@ from django.views.decorators.cache import cache_control
 from .models import Book, ImageData, Review, Work
 from .forms import NewBookForm, BookForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
-from .services import get_book_events, BookSearch, DescriptionImprover
+from .services.book_events import get_book_events
+from .services.book_search import BookSearch
+from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
 
@@ -28,7 +32,7 @@ def book_list(request):
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
-    books_list_query = BookSearch().query(search_query)
+    books_list_query = Book.objects.search(search_query)
     context = {
         "page": Paginator(books_list_query, 51).get_page(page_number),
         "search_query": search_query,
@@ -51,6 +55,7 @@ def book_get(request, book_id):
     # Get recommendations for this book
     recommender = SemanticRecommender()
     recommendations = recommender.get_recommendations(book)
+    highlight_work_id = request.GET.get("highlight_work_id")
 
     return render(
         request,
@@ -58,6 +63,7 @@ def book_get(request, book_id):
         {
             "book": book,
             "works": book.works.all(),
+            "highlight_work_id": int(highlight_work_id) if highlight_work_id else None,
             "book_events": book_events,
             "recommendations": recommendations,
         },
@@ -427,3 +433,58 @@ def work_toggle_read(request, work_id):
             "allow_modify": True
         },
     )
+
+
+@require_http_methods(["GET"])
+def widgets(request):
+    """Display the widgets dashboard page."""
+    return render(request, "library/widgets.html")
+
+
+@require_http_methods(["GET"])
+def random_book(request):
+    """Redirect to a random book detail page, optionally filtered by search."""
+    try:
+        search_query = request.GET.get("search")
+        
+        # Use BookSearch to filter books if search query provided
+        book_ids = list(Book.objects.search(search_query).values_list('id', flat=True))
+        
+        if not book_ids:
+            return HttpResponseRedirect(reverse("library:book_list"))
+        
+        random_book_id = random.choice(book_ids)
+        return HttpResponseRedirect(reverse("library:book_detail", args=(random_book_id,)))
+    except Exception as e:
+        logger.error(f"Error fetching random book: {e}")
+        return HttpResponseRedirect(reverse("library:book_list"))
+
+
+@require_http_methods(["GET"])
+def random_work(request):
+    """Redirect to a random book detail page, optionally filtered by search."""
+    try:
+        search_query = request.GET.get("search")
+        
+        # Use BookSearch to filter books if search query provided
+        book_ids = list(
+            Book.objects
+            .search(search_query)
+            .with_works()
+            .values_list('id', flat=True)
+        )
+        
+        if not book_ids:
+            return HttpResponseRedirect(reverse("library:book_list"))
+        
+        random_book_id = random.choice(book_ids)
+        book = Book.objects.get(pk=random_book_id)
+        work = random.choice(book.works.filter(read=False).all())
+
+        return HttpResponseRedirect(reverse("library:book_detail",
+                                            args=(random_book_id,),
+                                            query={"highlight_work_id": work.id}))
+    except Exception as e:
+        logger.error(f"Error fetching random book: {e}")
+        return HttpResponseRedirect(reverse("library:book_list"))
+

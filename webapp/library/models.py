@@ -7,13 +7,12 @@ from PIL import Image
 import requests
 from django.db import models
 from django.urls import reverse
-from django.db.models.query import Q
 from django.core.validators import MinValueValidator, MaxValueValidator
-from django.db.models import Case, When, CharField
+from django.db.models import Case, When, CharField, Avg, Max, Count
 from django.db.models.functions import Substr
 
 from .images import get_most_frequent_border_color, rgb_to_hex
-
+from .services.book_search import BookSearch
 
 logger = logging.getLogger(__name__)
 
@@ -22,17 +21,36 @@ THUMBNAIL_BOX = (200, 200)
 TAG_RE = r"(#[a-zA-Z0-9][a-zA-Z0-9-/]*)"
 
 
-class RecentBookManager(models.Manager):
-    def get_queryset(self):
-        start = "2022-01-01"
-        return (
-            super()
-            .get_queryset()
-            .filter(purchase_date__gte=start)
-            .filter(Q(reviews__date_read__gte=start) | Q(reviews__isnull=True))
-            .distinct()
+class SearchBookQuerySet(models.QuerySet):
+    search_service = BookSearch()
+
+    def get_queryset(self) -> models.QuerySet:
+        return SearchBookQuerySet(self.model, using=self._db).annotate(
+            avg_rating=Avg("reviews__rating"),
+            latest_read=Max("reviews__date_read"),
+            works_count=Count("works"),
         )
 
+    def with_works(self):
+        return self.get_queryset().filter(works_count__gte=1)
+    
+    def search(self, q):
+        query, order_by = self.search_service.query(q)
+
+        queryset = self.get_queryset().filter(query)
+
+        if order_by == "title" or order_by == "-title":
+            ob = Case(
+                When(title__iregex=r'^[Tt][Hh][Ee] ', then=Substr('title', 5)),
+                When(title__iregex=r'^[Aa] ', then=Substr('title', 3)),
+                When(title__iregex=r'^[Aa][Nn] ', then=Substr('title', 4)),
+                default='title',
+                output_field=CharField()
+            )
+            order_by = ob.desc() if order_by[0] == '-' else ob.asc()
+
+        return queryset.order_by(order_by).distinct()
+    
 
 class Book(models.Model):
     isbn = models.CharField(max_length=20, null=True, blank=True)
@@ -52,8 +70,7 @@ class Book(models.Model):
     purchase_price = models.PositiveIntegerField(null=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    objects = models.Manager()
-    recent = RecentBookManager()
+    objects = SearchBookQuerySet.as_manager()
 
     def save(self, *args, image_link_changed=True, generate_embedding=True, **kwargs):
         if image_link_changed:
@@ -152,20 +169,6 @@ class Book(models.Model):
 
     def is_read(self):
         return self.reviews.exists()
-
-    @classmethod
-    def title_sort_expression(cls):
-        """
-        Returns a Django database expression that strips articles from titles for sorting.
-        Use with order_by() like: Book.objects.order_by(Book.title_sort_expression())
-        """
-        return Case(
-            When(title__iregex=r'^[Tt][Hh][Ee] ', then=Substr('title', 5)),
-            When(title__iregex=r'^[Aa] ', then=Substr('title', 3)),
-            When(title__iregex=r'^[Aa][Nn] ', then=Substr('title', 4)),
-            default='title',
-            output_field=CharField()
-        )
 
 
 def parse_tags(text: str) -> t.List[str]:

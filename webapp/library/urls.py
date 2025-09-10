@@ -80,4 +80,19 @@ urlpatterns = [
         views.work_toggle_read,
         name="work_toggle_read",
     ),
+    path(
+        "widgets/",
+        views.widgets,
+        name="widgets",
+    ),
+    path(
+        "widgets/random-book/",
+        views.random_book,
+        name="random_book",
+    ),
+    path(
+        "widgets/random-work/",
+        views.random_work,
+        name="random_work",
+    ),
 ]
