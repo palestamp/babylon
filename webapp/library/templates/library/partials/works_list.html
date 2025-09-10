@@ -1,0 +1,48 @@
+<!-- Add Work Form -->
+<div class="card mb-4">
+  <div class="card-body">
+    <form hx-post="{% url 'library:work_add' book.id %}" 
+          hx-target="#works-container" 
+          hx-swap="innerHTML">
+      <div class="row">
+        <div class="col-md-10">
+          <div class="form-group">
+            {{ form.title }}
+            {% if form.title.errors %}
+              <div class="text-danger small">
+                {{ form.title.errors.0 }}
+              </div>
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary ml-auto">
+              Add Work
+            </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Works List -->
+<div class="card">
+  <div class="card-header">
+    <h4 class="mb-3">
+      Works {% if works %} <small class="text-muted">{{ works|length }}</small> {% endif %}
+    </h4>
+  </div>
+  <div class="card-body ml-2">
+    {% if works %}
+      <div class="list-group">
+        {% for work in works %}
+          {% include './work_item.html' with work=work allow_modify=True %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="text-center text-muted py-4">
+        <p>No works added yet. Use the form above to add your first work.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>

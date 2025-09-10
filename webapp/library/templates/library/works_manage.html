@@ -1,0 +1,34 @@
+{% extends './base.html' %}
+{% load static %}
+{% load library_extras %}
+
+{% block title %}
+  Works - {{ book.title }}
+{% endblock %}
+
+{% block main %}
+  <div class="row col-md-8 offset-md-2 mt-3">
+    <div class="col-md-12">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3 class="w-100">{{ book.title }}</h3>
+      </div>
+
+      <div class="row">
+        <div class="col-md-3 text-centered">
+          <img class="bf-content-header-img mb-4" src="{{ book.cover_url }}" alt="{{ book.title }}" />
+          <div class="border-top border-light p-3">
+            <a href="{% url 'library:book_detail' book.id %}" class="btn btn-default btn-block mb-2">
+              back to book
+            </a>
+          </div>
+        </div>
+      
+        <div class="col-md-9">
+          <div id="works-container">
+            {% include './partials/works_list.html' with works=works form=form book=book %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
