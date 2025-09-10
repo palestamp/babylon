@@ -218,3 +218,25 @@ class ReviewForm(forms.Form):
             }
         ),
     )
+
+
+class WorkForm(forms.Form):
+    title = forms.CharField(
+        max_length=500,
+        required=True,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control form-control-sm",
+                "placeholder": "Enter work title...",
+            }
+        ),
+    )
+
+    read = forms.BooleanField(
+        required=False,
+        widget=forms.CheckboxInput(
+            attrs={
+                "class": "form-check-input",
+            }
+        ),
+    )

@@ -60,4 +60,24 @@ urlpatterns = [
         views.generate_recommendations,
         name="generate_recommendations",
     ),
+    path(
+        "books/<int:book_id>/works/",
+        views.works_manage,
+        name="works_manage",
+    ),
+    path(
+        "books/<int:book_id>/works/add",
+        views.work_add,
+        name="work_add",
+    ),
+    path(
+        "books/<int:book_id>/works/<int:work_id>/delete",
+        views.work_delete,
+        name="work_delete",
+    ),
+    path(
+        "works/<int:work_id>/toggle-read",
+        views.work_toggle_read,
+        name="work_toggle_read",
+    ),
 ]

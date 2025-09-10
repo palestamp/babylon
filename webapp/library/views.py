@@ -13,8 +13,8 @@ from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 from django.contrib.auth.decorators import login_not_required
 from django.views.decorators.cache import cache_control
 
-from .models import Book, ImageData, Review
-from .forms import NewBookForm, BookForm, ReviewForm
+from .models import Book, ImageData, Review, Work
+from .forms import NewBookForm, BookForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
 from .services import get_book_events, BookSearch, DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
@@ -45,7 +45,7 @@ def book_list(request):
 
 
 def book_get(request, book_id):
-    book = get_object_or_404(Book.objects.prefetch_related("reviews"), pk=book_id)
+    book = get_object_or_404(Book.objects.prefetch_related("reviews", "works"), pk=book_id)
     book_events = get_book_events(book)
 
     # Get recommendations for this book
@@ -57,6 +57,7 @@ def book_get(request, book_id):
         "library/book_detail.html",
         {
             "book": book,
+            "works": book.works.all(),
             "book_events": book_events,
             "recommendations": recommendations,
         },
@@ -336,3 +337,93 @@ def generate_recommendations(request, book_id):
                 "error_message": "Failed to generate recommendations. Please try again.",
             },
         )
+
+
+@require_http_methods(["GET"])
+def works_manage(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    works = book.works.all().order_by("id")
+    
+    return render(
+        request,
+        "library/works_manage.html",
+        {
+            "book": book,
+            "works": works,
+            "form": WorkForm(),
+        },
+    )
+
+
+@require_http_methods(["POST"])
+def work_add(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    work_form = WorkForm(request.POST)
+    
+    if work_form.is_valid():
+        work = Work(
+            book=book,
+            title=work_form.cleaned_data["title"],
+            read=work_form.cleaned_data["read"],
+        )
+        work.save()
+        
+        # Return updated works list
+        works = book.works.all().order_by("id")
+        return render(
+            request,
+            "library/partials/works_list.html",
+            {
+                "book": book,
+                "works": works,
+                "form": WorkForm(),  # Fresh form
+            },
+        )
+    
+    # Return form with errors
+    works = book.works.all().order_by("id")
+    return render(
+        request,
+        "library/partials/works_list.html",
+        {
+            "book": book,
+            "works": works,
+            "form": work_form,
+        },
+    )
+
+
+@require_http_methods(["DELETE"])
+def work_delete(request, book_id, work_id):
+    book = get_object_or_404(Book, pk=book_id)
+    work = get_object_or_404(Work, pk=work_id, book=book)
+    work.delete()
+    
+    # Return updated works list
+    works = book.works.all().order_by("id")
+    return render(
+        request,
+        "library/partials/works_list.html",
+        {
+            "book": book,
+            "works": works,
+            "form": WorkForm(),  # Fresh form
+        },
+    )
+
+
+@require_http_methods(["PATCH"])
+def work_toggle_read(request, work_id):
+    work = get_object_or_404(Work, pk=work_id)
+    work.read = not work.read
+    work.save()
+    
+    # Return updated work item
+    return render(
+        request,
+        "library/partials/work_item.html",
+        {
+            "work": work,
+            "allow_modify": True
+        },
+    )

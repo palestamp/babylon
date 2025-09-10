@@ -1,0 +1,40 @@
+<div class="list-group-item"  id="work-{{ work.id }}">
+  <div class="flex-grow-1">
+    <div class="d-flex align-items-baseline">
+      {% if allow_modify %}
+        <button class="btn btn-link me-2" 
+                hx-patch="{% url 'library:work_toggle_read' work.id %}"
+                hx-target="#work-{{ work.id }}"
+                hx-swap="outerHTML"
+                title="Toggle read status">
+            <input type="checkbox" {% if work.read %}checked{% endif %}/>
+        </button>
+        <label class="form-check-label pr-2" for="flexCheckIndeterminate">{{ work.title }}</label>
+        <button class="btn btn-outline-danger btn-sm ml-auto"
+                hx-delete="{% url 'library:work_delete' work.book.id work.id %}"
+                hx-target="#works-container"
+                hx-swap="innerHTML"
+                hx-confirm="Are you sure you want to delete '{{ work.title }}'?"
+                title="Delete work">
+        delete
+        </button>
+      {% else %}
+          <p class="cl-text-sm mb-1">
+          {% if work.read %}
+          ▨ {{ work.title }}
+          {% else %}
+          ▢ {{ work.title }}
+          {% endif %}
+          </p>
+      {% endif %}
+          
+
+    </div>
+  </div>
+  
+
+  {% if allow_modify %}
+    <div>
+    </div>
+  {% endif %}
+</div>
