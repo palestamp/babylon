@@ -463,28 +463,33 @@ def random_book(request):
 @require_http_methods(["GET"])
 def random_work(request):
     """Redirect to a random book detail page, optionally filtered by search."""
-    try:
-        search_query = request.GET.get("search")
-        
-        # Use BookSearch to filter books if search query provided
-        book_ids = list(
-            Book.objects
-            .search(search_query)
-            .with_works()
-            .values_list('id', flat=True)
-        )
-        
-        if not book_ids:
-            return HttpResponseRedirect(reverse("library:book_list"))
-        
-        random_book_id = random.choice(book_ids)
-        book = Book.objects.get(pk=random_book_id)
-        work = random.choice(book.works.filter(read=False).all())
+    search_query = request.GET.get("search")
+    
+    # Use BookSearch to filter books if search query provided
+    book_ids = list(
+        Book.objects
+        .search(search_query)
+        .with_works()
+        .values_list('id', flat=True)
+    )
+    
+    if not book_ids:
+        return HttpResponseRedirect(reverse("library:book_list"))
+    
+    random.shuffle(book_ids)
+
+    for book_id in book_ids:
+        book = Book.objects.get(pk=book_id)
+        non_read_works_ids = book.works.filter(read=False).all().values_list('id', flat=True)
+        if not non_read_works_ids:
+            continue
+
+        random_work_id = random.choice(non_read_works_ids)
 
         return HttpResponseRedirect(reverse("library:book_detail",
-                                            args=(random_book_id,),
-                                            query={"highlight_work_id": work.id}))
-    except Exception as e:
-        logger.error(f"Error fetching random book: {e}")
-        return HttpResponseRedirect(reverse("library:book_list"))
+                                        args=(book_id,),
+                                        query={"highlight_work_id": random_work_id}))
+    
+    logger.error(f"No works found during random search")
+    return HttpResponseRedirect(reverse("library:book_list"))
 
