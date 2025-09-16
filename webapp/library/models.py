@@ -8,7 +8,7 @@ import requests
 from django.db import models
 from django.urls import reverse
 from django.core.validators import MinValueValidator, MaxValueValidator
-from django.db.models import Case, When, CharField, Avg, Max, Count
+from django.db.models import Case, When, CharField, Avg, Max, Count, Q
 from django.db.models.functions import Substr
 
 from .images import get_most_frequent_border_color, rgb_to_hex
@@ -29,9 +29,12 @@ class SearchBookQuerySet(models.QuerySet):
             avg_rating=Avg("reviews__rating"),
             latest_read=Max("reviews__date_read"),
             works_count=Count("works"),
+            non_read_works_count=Count("works", filter=Q(works__read=False))
         )
 
-    def with_works(self):
+    def with_works(self, non_read=False):
+        if non_read:
+            return self.get_queryset().filter(non_read_works_count__gte=1)
         return self.get_queryset().filter(works_count__gte=1)
     
     def search(self, q):

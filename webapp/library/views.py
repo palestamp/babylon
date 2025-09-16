@@ -466,30 +466,22 @@ def random_work(request):
     search_query = request.GET.get("search")
     
     # Use BookSearch to filter books if search query provided
-    book_ids = list(
-        Book.objects
+    books = (Book.objects
         .search(search_query)
-        .with_works()
-        .values_list('id', flat=True)
-    )
+        .with_works(non_read=True)
+        .values_list('id', flat=True))
     
+    book_ids = list(books)
     if not book_ids:
         return HttpResponseRedirect(reverse("library:book_list"))
     
-    random.shuffle(book_ids)
+    random_book_id = random.choice(book_ids)
 
-    for book_id in book_ids:
-        book = Book.objects.get(pk=book_id)
-        non_read_works_ids = book.works.filter(read=False).all().values_list('id', flat=True)
-        if not non_read_works_ids:
-            continue
+    book = Book.objects.get(pk=random_book_id)
+    non_read_works_ids = book.works.filter(read=False).all().values_list('id', flat=True)
+    random_work_id = random.choice(non_read_works_ids)
 
-        random_work_id = random.choice(non_read_works_ids)
-
-        return HttpResponseRedirect(reverse("library:book_detail",
-                                        args=(book_id,),
+    return HttpResponseRedirect(reverse("library:book_detail",
+                                        args=(random_book_id,),
                                         query={"highlight_work_id": random_work_id}))
-    
-    logger.error(f"No works found during random search")
-    return HttpResponseRedirect(reverse("library:book_list"))
 
