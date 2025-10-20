@@ -95,4 +95,9 @@ urlpatterns = [
         views.random_work,
         name="random_work",
     ),
+    path(
+        "api/books.json",
+        views.books_json_api,
+        name="books_json_api",
+    ),
 ]

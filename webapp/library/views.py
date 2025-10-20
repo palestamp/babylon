@@ -5,7 +5,7 @@ import random
 from re import I
 
 from django.shortcuts import render, get_object_or_404
-from django.http import HttpResponseRedirect, HttpResponse
+from django.http import HttpResponseRedirect, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
@@ -14,6 +14,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 from django.contrib.auth.decorators import login_not_required
 from django.views.decorators.cache import cache_control
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
 
 from .models import Book, ImageData, Review, Work
 from .forms import NewBookForm, BookForm, ReviewForm, WorkForm
@@ -23,6 +25,7 @@ from .services.book_search import BookSearch
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
+from .serializers import BookSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -484,4 +487,13 @@ def random_work(request):
     return HttpResponseRedirect(reverse("library:book_detail",
                                         args=(random_book_id,),
                                         query={"highlight_work_id": random_work_id}))
+
+
+@api_view(['GET'])
+@login_not_required
+def books_json_api(request):
+    """JSON API endpoint that returns all books with their reviews and works."""
+    books = Book.objects.prefetch_related('reviews', 'works').all()
+    serializer = BookSerializer(books, many=True)
+    return Response(serializer.data)
 
