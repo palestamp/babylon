@@ -173,6 +173,9 @@ class Book(models.Model):
     def is_read(self):
         return self.reviews.exists()
 
+    def is_owned(self):
+        return self.purchase_date is not None
+
 
 def parse_tags(text: str) -> t.List[str]:
     return re.findall(TAG_RE, text)

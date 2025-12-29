@@ -8189,6 +8189,12 @@ a.text-dark:focus {
     background: #f8f9fa
 }
 
+.event.book-not-owned {
+    border: 1px dashed #adb8c2;
+    border-radius: 6px;
+    background: #fff;
+}
+
 .event-m {
     margin: .5rem 0;
 }

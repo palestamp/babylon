@@ -1,7 +1,7 @@
 {% load library_extras %}
 
 {% for book in page.object_list %}
-<div class="event min-h-204"
+<div class="event min-h-204 {% if book.is_owned %}{% else %} book-not-owned {% endif %}"
 {% if page.has_next and forloop.last %}
 
   hx-get="{% url 'library:book_list' %}{% querystring page=page.next_page_number search=search_query %}"
