@@ -3,10 +3,11 @@
 import typing as t
 from urllib.parse import urlparse
 import logging
+import time
+import re
 
 from bs4 import BeautifulSoup, NavigableString
 from playwright.sync_api import sync_playwright
-import time
 
 
 from .models import BookInfo, to_language_code
@@ -64,47 +65,67 @@ class BookFinderScraper:
             goodreads_link = next(iter(goodreads_link), None)
         return str(urlparse(goodreads_link).path.split("/")[-1])
 
-    def _parse_book_info(self, isbn, html) -> BookInfo:
-        soup = BeautifulSoup(html, "html.parser")
+    def _parse_book_info(self, isbn, html_content: str) -> BookInfo:
+        soup = BeautifulSoup(html_content, 'html.parser')
 
-        book_info = soup.find(id="book-info")
-        title = book_info.find(class_="bf-content-header-book-title").text
+        # Find the main container
+        container = soup.select_one('section.w-full')
+        if not container:
+            return BookInfo()
 
-        author_header = book_info.find(class_="bf-content-header-book-author")
-        author = (
-            " ".join(author_header.p.strong.a.text.split()) if author_header else None
-        )
+        book_info = BookInfo(isbn=isbn)
 
-        description_text = None
-        if description := soup.find("div", id="bookSummary"):
-            description_text = description.text.strip()
+        # Extract title from meta tag
+        title_meta = soup.select_one('meta[itemprop="name"]')
+        if title_meta:
+            book_info.title = title_meta.get('content')
 
-        divs = book_info.find_all("div")
+        # Extract author from meta tag
+        author_meta = soup.select_one('meta[itemprop="author"]')
+        if author_meta:
+            book_info.author = author_meta.get('content')
 
-        out = {}
-        for div in divs:
-            for idx, child in enumerate(div.contents):
-                if isinstance(child, NavigableString):
-                    continue
+        # Extract image link
+        img = container.select_one('img[alt]')
+        if img:
+            book_info.image_link = img.get('src')
 
-                if child.name == "strong":
-                    key = "".join(child.text.strip(":").lower().split())
-                    value = " ".join(div.contents[idx + 1].split())
-                    out[key] = value
-        publisher, publish_year = parse_publisher_and_year_published(
-            out.get("publisher", None)
-        )
+        # Extract publisher and year
+        publisher_div = container.find('div', class_='text-sm mb-1', string=re.compile(r'Publisher:'))
+        if publisher_div:
+            publisher_text = publisher_div.get_text()
+            # Extract publisher name (between "Publisher:" and the year)
+            publisher_match = re.search(r'Publisher:\s*([^,]+)', publisher_text)
+            if publisher_match:
+                book_info.publisher = publisher_match.group(1).strip()
 
-        return BookInfo(
-            isbn=isbn,
-            title=" ".join(title.split()),
-            description=description_text,
-            author=author,
-            goodreads_id=self._parse_goodreads_id(book_info),
-            publisher=publisher,
-            publish_year=publish_year,
-            language_code=(to_language_code(out.get("published"))),
-        )
+            # Extract year
+            year_match = re.search(r',\s*(\d{4})', publisher_text)
+            if year_match:
+                book_info.publish_year = int(year_match.group(1))
+
+        # Extract language
+        language_div = container.find('div', class_='text-sm mb-4', string=re.compile(r'Language:'))
+        if language_div:
+            language_text = language_div.get_text()
+            lang_match = re.search(r'Language:\s*(\w+)', language_text)
+            if lang_match:
+                book_info.language_code = lang_match.group(1).lower()
+
+        # Extract Goodreads ID from link
+        goodreads_link = container.select_one('a[href*="goodreads.com/book/show/"]')
+        if goodreads_link:
+            href = goodreads_link.get('href', '')
+            gr_id_match = re.search(r'/book/show/(\d+)', href)
+            if gr_id_match:
+                book_info.goodreads_id = gr_id_match.group(1)
+
+        # Extract description
+        description_div = container.select_one('aside .text-sm.leading-relaxed')
+        if description_div:
+            book_info.description = description_div.get_text(strip=True)
+
+        return book_info
 
 
 def only_tags(contents):
