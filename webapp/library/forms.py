@@ -168,10 +168,30 @@ class BookForm(forms.Form):
 
 
 class NewBookForm(BookForm):
-    section_form_options = {"collect_missing_attributes"}
+    section_form_options = {"collect_missing_attributes", "improve_description", "collect_works"}
 
     collect_missing_attributes = forms.BooleanField(
         initial=True,
+        required=False,
+        widget=forms.CheckboxInput(
+            attrs={
+                "class": "form-check-input",
+            }
+        ),
+    )
+    
+    improve_description = forms.BooleanField(
+        initial=True,
+        required=False,
+        widget=forms.CheckboxInput(
+            attrs={
+                "class": "form-check-input",
+            }
+        ),
+    )
+
+    collect_works = forms.BooleanField(
+        initial=False,
         required=False,
         widget=forms.CheckboxInput(
             attrs={
@@ -184,6 +204,12 @@ class NewBookForm(BookForm):
         return self.cleaned_data["collect_missing_attributes"] and (
             self.cleaned_data["isbn"] or self.cleaned_data["goodreads_id"]
         )
+    
+    def can_improve_description(self):
+        return self.cleaned_data["improve_description"]
+    
+    def can_collect_works(self):
+        return self.cleaned_data["collect_works"]
 
 
 class ReviewForm(forms.Form):

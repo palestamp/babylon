@@ -12,8 +12,8 @@ dependencies = [
     "django-htmx",
     "openai",
     "playwright",
-    "pyvinted>=0.5.3",
     "djangorestframework",
+    "openai-agents>=0.7.0",
 ]
 
 [project.optional-dependencies]

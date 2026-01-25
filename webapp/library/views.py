@@ -25,6 +25,7 @@ from .services.book_search import BookSearch
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
+from .services.works_researcher import get_book_works
 from .serializers import BookSerializer
 
 logger = logging.getLogger(__name__)
@@ -140,8 +141,17 @@ def book_new(request):
         clean_data.update(book_enrichment_info.as_dict() | non_empty_form_data)
 
     book = Book.from_kwargs(**clean_data)
-    book = DescriptionImprover().improve_description(book)
+    if book_form.can_improve_description():
+        logger.info("improving description via AI")
+        book = DescriptionImprover().improve_description(book)
+    
     book.save()
+    
+    if book_form.can_collect_works():
+        logger.info("collecting works via AI")
+        works = get_book_works(book.title, book.author)
+        for work in works:
+            book.works.create(title=work)
 
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
