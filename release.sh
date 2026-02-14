@@ -13,14 +13,14 @@ else
   VERSION="${LATEST_TAG#v}"
   IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
   NEW_PATCH=$((PATCH + 1))
-  NEW_TAG="v${MAJOR}.${MINOR}.${NEW_PATCH}"
+  NEW_TAG="${MAJOR}.${MINOR}.${NEW_PATCH}"
 fi
 
 echo "Creating release: $NEW_TAG"
 
 # Generate release notes from commits since last tag
 gh release create "$NEW_TAG" \
-  --title "$NEW_TAG" \
+  --title "Release $NEW_TAG" \
   --generate-notes \
   --target main
 
