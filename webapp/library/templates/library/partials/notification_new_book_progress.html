@@ -1,0 +1,21 @@
+<div hx-get="{% url 'library:notifications' notification_channel_id %}"
+  hx-trigger="every 2s"
+  hx-target="this"
+  hx-swap="innerHTML">
+  {% if notifications %}
+    {% for notification in notifications %}
+      <div class="event event-m">
+        <div class="row">
+          <div class="col-md-12">
+
+              {% if forloop.last%}
+              <small>▢</small>
+              {%else%}
+              <small style="color: #5cb85c">▨</small>
+              {%endif%} <small>{{ notification.text }}</small>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>

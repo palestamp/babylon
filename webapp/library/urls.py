@@ -76,6 +76,11 @@ urlpatterns = [
         name="work_delete",
     ),
     path(
+        "notifications/<str:stream_id>",
+        views.notifications,
+        name="notifications",
+    ),
+    path(
         "works/<int:work_id>/toggle-read",
         views.work_toggle_read,
         name="work_toggle_read",

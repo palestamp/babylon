@@ -282,3 +282,9 @@ class BookRecommendation(models.Model):
 
     def __str__(self):
         return f"{self.source_book.title} -> {self.recommended_book.title} ({self.similarity_score:.3f})"
+
+
+class NotificationMessage(models.Model):
+    stream_id = models.CharField(max_length=32, null=False, blank=False)
+    text = models.CharField(max_length=500, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

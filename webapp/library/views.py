@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 import logging
-import json
+import uuid
 import random
 from re import I
 
@@ -9,7 +9,6 @@ from django.http import HttpResponseRedirect, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
-from django.views import View
 from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 from django.contrib.auth.decorators import login_not_required
@@ -26,7 +25,9 @@ from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
 from .services.works_researcher import get_book_works
+from .services.notifications import NotificationWriter, NotificationReader
 from .serializers import BookSerializer
+
 
 logger = logging.getLogger(__name__)
 
@@ -116,44 +117,54 @@ def book_edit(request, book_id):
 
 def book_new(request):
     if request.method == "GET":
-        return render(request, "library/book_new.html", {"form": NewBookForm()})
+        notification_channel_id = uuid.uuid4().hex
+        return render(request, "library/book_new.html", {
+            "notification_channel_id": notification_channel_id,
+            "form": NewBookForm(
+                initial={
+                    "notification_channel_id": notification_channel_id
+                }
+            )
+        })
 
     book_form = NewBookForm(request.POST)
     if not book_form.is_valid():
         return render(request, "library/book_new.html", {"form": book_form})
 
     clean_data = book_form.cleaned_data
-    if book_form.can_collect_missing_attributes():
-        logger.info("collecting missing book attributes from external providers")
-        book_enrichment_info = BookInfoProvider().get_book_info(
-            isbn=book_form.cleaned_data["isbn"],
-            goodreads_id=book_form.cleaned_data.get("goodreads_id"),
-        )
-
-        if not book_enrichment_info:
-            return render(
-                request,
-                "library/book_new.html",
-                {"scraper_error": "failed to scrape book info"},
+    notification_channel_id =  book_form.cleaned_data["notification_channel_id"]
+    with NotificationWriter(stream_id=notification_channel_id) as notifications:
+        if book_form.can_collect_missing_attributes():
+            logger.info("collecting missing book attributes from external providers")
+            book_enrichment_info = BookInfoProvider(notifications).get_book_info(
+                isbn=book_form.cleaned_data["isbn"],
+                goodreads_id=book_form.cleaned_data.get("goodreads_id"),
             )
 
-        non_empty_form_data = {k: v for k, v in book_form.cleaned_data.items() if v}
-        clean_data.update(book_enrichment_info.as_dict() | non_empty_form_data)
+            if not book_enrichment_info:
+                return render(
+                    request,
+                    "library/book_new.html",
+                    {"scraper_error": "failed to scrape book info"},
+                )
 
-    book = Book.from_kwargs(**clean_data)
-    if book_form.can_improve_description():
-        logger.info("improving description via AI")
-        book = DescriptionImprover().improve_description(book)
-    
-    book.save()
-    
-    if book_form.can_collect_works():
-        logger.info("collecting works via AI")
-        works = get_book_works(book.title, book.author)
-        for work in works:
-            book.works.create(title=work)
+            non_empty_form_data = {k: v for k, v in book_form.cleaned_data.items() if v}
+            clean_data.update(book_enrichment_info.as_dict() | non_empty_form_data)
 
-    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
+        book = Book.from_kwargs(**clean_data)
+        if book_form.can_improve_description():
+            notifications.write("Improving description...")
+            book = DescriptionImprover().improve_description(book)
+        
+        book.save()
+        
+        if book_form.can_collect_works():
+            notifications.write("Looking up works...")
+            works = get_book_works(book.title, book.author)
+            for work in works:
+                book.works.create(title=work)
+
+        return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
 @require_GET
@@ -507,3 +518,17 @@ def books_json_api(request):
     serializer = BookSerializer(books, many=True)
     return Response(serializer.data)
 
+
+@require_http_methods(["GET"])
+def notifications(request, stream_id):
+    reader = NotificationReader(stream_id=stream_id)
+    notifications = reader.read()
+
+    return render(
+        request,
+        "library/partials/notification_new_book_progress.html",
+        {
+            "notifications": notifications,
+            "notification_channel_id": stream_id,
+        },
+    )

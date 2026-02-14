@@ -2,8 +2,17 @@
 
 {% block main %}
   <div class="row">
-    <div class="col-md-4 offset-md-4">
-      <form action="{% url 'library:book_new' %}" method="post">
+    <div class="col-md-2 offset-md-2">
+      <div id="notification-container">
+        <div hx-get="{% url 'library:notifications' notification_channel_id %}"
+          hx-trigger="submit from:form delay:1s"
+          hx-target="this"
+          hx-swap="outerHTML">
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <form id="book-form" action="{% url 'library:book_new' %}" method="post">
         {% csrf_token %}
 
         {% for field in form %}
@@ -50,6 +59,8 @@
             {% endif %}
           {% endfor %}
         </div>
+
+        {{ form.notification_channel_id.as_hidden }}
 
         <input type="submit" class="btn btn-primary pull-right" value="submit" />
       </form>

@@ -200,6 +200,11 @@ class NewBookForm(BookForm):
         ),
     )
 
+    notification_channel_id = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(), 
+    )
+
     def can_collect_missing_attributes(self):
         return self.cleaned_data["collect_missing_attributes"] and (
             self.cleaned_data["isbn"] or self.cleaned_data["goodreads_id"]
