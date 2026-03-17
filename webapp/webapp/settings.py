@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "django_htmx",
     "library.apps.LibraryConfig",
     "scraper.apps.ScraperConfig",
+    "tracker.apps.TrackerConfig",
 ]
 
 MIDDLEWARE = [
