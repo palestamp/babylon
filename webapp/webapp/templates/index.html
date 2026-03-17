@@ -8,8 +8,12 @@
   <body>
     <main>
       {% if user.is_authenticated %}
-        Hi {{ user.username }}!<li>
+        Hi {{ user.username }}!
+        <li>
           <a href="{% url 'library:book_list' %}">library</a>
+        </li>
+        <li>
+          <a href="{% url 'tracker:activity_list' %}">tracker</a>
         </li>
         <form action="{% url 'logout' %}" method="post">
           {% csrf_token %}
