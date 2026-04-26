@@ -9,6 +9,7 @@ from django.db import models
 from django.urls import reverse
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db.models import Case, When, CharField, Avg, Max, Count, Q
+from django.db.models.expressions import RawSQL
 from django.db.models.functions import Substr
 
 from .images import get_most_frequent_border_color, rgb_to_hex
@@ -42,7 +43,13 @@ class SearchBookQuerySet(models.QuerySet):
 
         queryset = self.get_queryset().filter(query)
 
-        if order_by == "title" or order_by == "-title":
+        if "random" in order_by:
+            # generate random number based on today's date and book id
+            # This should produce stable random sorting that changes daily
+            h = '(("library_book"."id" * 2654435761) %% 4294967296)'
+            seed = "CAST(strftime('%%s', 'now', 'start of day') AS INTEGER)"
+            order_by = RawSQL(f"({h} | {seed}) & ~({h} & {seed})", ())
+        elif order_by == "title" or order_by == "-title":
             ob = Case(
                 When(title__iregex=r'^[Tt][Hh][Ee] ', then=Substr('title', 5)),
                 When(title__iregex=r'^[Aa] ', then=Substr('title', 3)),

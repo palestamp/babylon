@@ -210,6 +210,7 @@ class BookSearch:
       #by:title    - Sort by title (alphabetical)
       #by:pages    - Sort by number of pages
       #by:rating   - Sort by average rating (shows only rated books)
+      #by:random   - Per-day stable random order (ignores #asc/#desc)
 
     Sort Direction: #asc #desc
 
@@ -246,6 +247,7 @@ class BookSearch:
         "#by:title": "title",
         "#by:pages": "number_of_pages",
         "#by:rating": "avg_rating",
+        "#by:random": "random",
     }
 
     # Cache for frequently used Q objects
@@ -288,7 +290,7 @@ class BookSearch:
         return query, order_by
 
     def _extract_sorting_modifiers_optimized(
-        self, qs: str, default_sort="title",
+        self, qs: str, default_sort="random",
     ) -> Tuple[str, str, Optional[Q]]:
         """Optimized extraction of sorting modifiers using regex"""
         sort_field = default_sort
