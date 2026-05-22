@@ -46,9 +46,8 @@ class SearchBookQuerySet(models.QuerySet):
         if "random" in order_by:
             # generate random number based on today's date and book id
             # This should produce stable random sorting that changes daily
-            h = '(("library_book"."id" * 2654435761) %% 4294967296)'
-            seed = "CAST(strftime('%%s', 'now', 'start of day') AS INTEGER)"
-            order_by = RawSQL(f"({h} | {seed}) & ~({h} & {seed})", ())
+            day = "(CAST(strftime('%%s', 'now', 'start of day') AS INTEGER) / 86400)"
+            order_by = RawSQL(f'((("library_book"."id" + {day}) * 2654435761) %% 4294967296)', ())
         elif order_by == "title" or order_by == "-title":
             ob = Case(
                 When(title__iregex=r'^[Tt][Hh][Ee] ', then=Substr('title', 5)),
