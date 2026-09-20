@@ -40,6 +40,10 @@
             <strong>First published:</strong> {{ book.first_publish_year|default_if_none:'--' }}<br />
             <strong>Language:</strong> {{ book.language_code|default_if_none:'--' }}<br />
             <strong>Number of pages:</strong> {{ book.number_of_pages|default_if_none:'--' }}<br />
+            {% if lists %}
+              <strong>In lists:</strong>
+              {% for list in lists %}<a href="{% url 'library:list_detail' list.id %}">{{ list.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}<br />
+            {% endif %}
           </div>
 
           {% if book_events %}

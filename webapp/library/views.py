@@ -74,6 +74,7 @@ def book_get(request, book_id):
             "highlight_work_id": int(highlight_work_id) if highlight_work_id else None,
             "book_events": book_events,
             "recommendations": recommendations,
+            "lists": List.objects.filter(books=book),
         },
     )
 

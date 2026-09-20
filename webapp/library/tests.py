@@ -1114,3 +1114,27 @@ class TestListViews(TestCase):
             self._detail(big)
         self.assertEqual(len(small_ctx), len(big_ctx))
 
+    def test_book_detail_shows_lists_the_book_is_in(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        zeta, alpha, unrelated = (lists.create_list(n) for n in ("Zeta", "Alpha", "Unrelated"))
+        lists.add_books(zeta, self.ids[:1])
+        lists.add_books(alpha, self.ids[:1])
+        lists.add_books(unrelated, self.ids[1:])
+
+        response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
+        content = response.content.decode()
+        self.assertContains(response, "In lists:")
+        self.assertContains(response, f'href="{reverse("library:list_detail", args=(alpha.pk,))}">Alpha</a>')
+        self.assertContains(response, f'href="{reverse("library:list_detail", args=(zeta.pk,))}">Zeta</a>')
+        self.assertLess(content.index(">Alpha</a>"), content.index(">Zeta</a>"))  # sorted by name
+        self.assertNotContains(response, "Unrelated")
+
+    def test_book_detail_omits_in_lists_when_book_is_in_none(self):
+        from django.urls import reverse
+
+        response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "In lists:")
+
