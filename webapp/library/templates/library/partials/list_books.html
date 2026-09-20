@@ -22,7 +22,14 @@
               <p class="fs-7">
                 by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>
                 {% if book.first_publish_year %}<small>{{ book.first_publish_year }}</small>{% endif %}
+                <small class="list-item-rating">{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= assignment.avg_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
               </p>
+              {% if assignment.other_lists %}
+                <p class="fs-7 text-muted list-item-other-lists">
+                  also in lists:
+                  {% for other in assignment.other_lists %}<a href="{% url 'library:list_detail' other.id %}">{{ other.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                </p>
+              {% endif %}
             </div>
             <div class="list-item-actions">
               <button class="btn btn-outline-danger btn-sm"

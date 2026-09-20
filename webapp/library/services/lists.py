@@ -47,3 +47,24 @@ def move_book(
         moved.place_before(assignments.get(book_id=before_id))
     else:
         moved.place_after(assignments.get(book_id=after_id))
+
+
+def assignments_with_other_lists(list_: List) -> list[ListAssignment]:
+    """The list's assignments in order, each with `other_lists`: the other
+    lists (by name) that its book is also in. One extra query for all books."""
+    assignments = list(list_.ordered_assignments())
+
+    others: dict[int, list[List]] = {}
+    memberships = (
+        ListAssignment.objects.filter(book_id__in=[a.book_id for a in assignments])
+        .exclude(list=list_)
+        .select_related("list")
+        .order_by("list__name")
+    )
+    for membership in memberships:
+        others.setdefault(membership.book_id, []).append(membership.list)
+
+    for assignment in assignments:
+        assignment.other_lists = others.get(assignment.book_id, [])  # type: ignore[attr-defined]
+    return assignments
+

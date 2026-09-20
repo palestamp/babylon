@@ -1046,3 +1046,71 @@ class TestListViews(TestCase):
         self.assertContains(response, 'class="book-select"', count=3)
         self.assertNotContains(response, 'name="list_id"')
 
+    def _review(self, book, rating):
+        from datetime import date
+        from library.models import Review
+
+        return Review.objects.create(book=book, date_read=date(2024, 1, 1), rating=rating)
+
+    def _detail(self, list_):
+        from django.urls import reverse
+
+        return self.client.get(reverse("library:list_detail", args=(list_.pk,)))
+
+    def test_detail_shows_average_rating_stars_like_main_listing(self):
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        self._review(self.books[0], 4)
+        self._review(self.books[0], 5)  # avg 4.5 -> 4 whole stars, as in the main listing
+        self._review(self.books[1], None)  # read but unrated -> no stars
+        # books[2] is unread -> no stars
+
+        html = self._detail(list_).content.decode()
+        rows = html.split('class="event list-item')[1:]
+        stars = [row.split('list-item-rating">')[1].split("</small>")[0].strip() for row in rows]
+        self.assertEqual(stars, ["⭑⭑⭑⭑", "", ""])
+
+    def test_detail_shows_other_lists_for_each_book(self):
+        from library.services import lists
+
+        current, zeta, alpha = (lists.create_list(n) for n in ("Current", "Zeta", "Alpha"))
+        lists.add_books(current, self.ids[:2])
+        lists.add_books(zeta, self.ids[:1])
+        lists.add_books(alpha, self.ids[:1])
+
+        response = self._detail(current)
+        content = response.content.decode()
+        self.assertEqual(content.count("also in lists:"), 1)  # only the first book is elsewhere
+        self.assertContains(response, f'href="/library/lists/{alpha.pk}">Alpha</a>')
+        self.assertContains(response, f'href="/library/lists/{zeta.pk}">Zeta</a>')
+        self.assertLess(content.index(">Alpha</a>"), content.index(">Zeta</a>"))  # sorted by name
+
+    def test_detail_does_not_list_current_list_as_other(self):
+        from library.services import lists
+
+        current = lists.create_list("Current")
+        lists.add_books(current, self.ids)
+        response = self._detail(current)
+        self.assertNotContains(response, "also in lists:")
+
+    def test_detail_query_count_does_not_grow_with_books(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from library.services import lists
+
+        other = lists.create_list("Other")
+        small, big = lists.create_list("Small"), lists.create_list("Big")
+        lists.add_books(small, self.ids[:1])
+        lists.add_books(big, self.ids)
+        lists.add_books(other, self.ids)
+        for book in self.books:
+            self._review(book, 3)
+
+        with CaptureQueriesContext(connection) as small_ctx:
+            self._detail(small)
+        with CaptureQueriesContext(connection) as big_ctx:
+            self._detail(big)
+        self.assertEqual(len(small_ctx), len(big_ctx))
+

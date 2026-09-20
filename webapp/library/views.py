@@ -539,7 +539,7 @@ def notifications(request, stream_id):
 def _list_detail_context(list_: List, **extra):
     return {
         "list": list_,
-        "assignments": list_.ordered_assignments(),
+        "assignments": list_service.assignments_with_other_lists(list_),
         "rename_form": extra.pop("rename_form", ListForm(initial={"name": list_.name})),
         **extra,
     }
