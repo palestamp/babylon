@@ -717,3 +717,107 @@ class TestBookSearch(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLists(TestCase):
+    def setUp(self):
+        from library.models import Book
+
+        self.books = [
+            self._make_book(f"Book {i}") for i in range(4)
+        ]
+        self.ids = [b.id for b in self.books]
+
+    def _make_book(self, title):
+        from library.models import Book
+
+        book = Book(title=title, author="Author", description="")
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def _order(self, list_):
+        return [a.book_id for a in list_.ordered_assignments()]
+
+    def test_add_books_appends_in_order(self):
+        from library.services import lists
+
+        list_ = lists.create_list("Favourites")
+        self.assertEqual(lists.add_books(list_, self.ids), 4)
+        self.assertEqual(self._order(list_), self.ids)
+
+    def test_add_books_is_idempotent(self):
+        from library.services import lists
+
+        list_ = lists.create_list("Favourites")
+        lists.add_books(list_, self.ids[:2])
+        self.assertEqual(lists.add_books(list_, self.ids[:3]), 1)
+        self.assertEqual(self._order(list_), self.ids[:3])
+
+    def test_book_can_be_in_many_lists(self):
+        from library.services import lists
+
+        a, b = lists.create_list("A"), lists.create_list("B")
+        lists.add_books(a, self.ids)
+        lists.add_books(b, self.ids[:1])
+        self.assertEqual(self.books[0].list_assignments.count(), 2)
+
+    def test_move_book_to_top_middle_bottom(self):
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        b0, b1, b2, b3 = self.ids
+
+        lists.move_book(list_, b3, before_id=b0)
+        self.assertEqual(self._order(list_), [b3, b0, b1, b2])
+
+        lists.move_book(list_, b3, after_id=b1)
+        self.assertEqual(self._order(list_), [b0, b1, b3, b2])
+
+        lists.move_book(list_, b0, after_id=b2)
+        self.assertEqual(self._order(list_), [b1, b3, b2, b0])
+
+    def test_move_book_requires_exactly_one_anchor(self):
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        with self.assertRaises(ValueError):
+            lists.move_book(list_, self.ids[0])
+        with self.assertRaises(ValueError):
+            lists.move_book(list_, self.ids[0], before_id=self.ids[1], after_id=self.ids[2])
+
+    def test_remove_book_keeps_book(self):
+        from library.models import Book
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        lists.remove_book(list_, self.ids[1])
+        self.assertEqual(self._order(list_), [self.ids[0], self.ids[2], self.ids[3]])
+        self.assertTrue(Book.objects.filter(pk=self.ids[1]).exists())
+
+    def test_delete_list_keeps_books_and_other_lists(self):
+        from library.models import Book, List, ListAssignment
+        from library.services import lists
+
+        doomed, other = lists.create_list("Doomed"), lists.create_list("Other")
+        lists.add_books(doomed, self.ids)
+        lists.add_books(other, self.ids[:2])
+
+        doomed.delete()
+
+        self.assertEqual(Book.objects.count(), 4)
+        self.assertTrue(List.objects.filter(pk=other.pk).exists())
+        self.assertEqual(ListAssignment.objects.count(), 2)
+        self.assertEqual(self._order(other), self.ids[:2])
+
+    def test_delete_book_removes_only_its_assignments(self):
+        from library.models import List
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        self.books[0].delete()
+        self.assertTrue(List.objects.filter(pk=list_.pk).exists())
+        self.assertEqual(self._order(list_), self.ids[1:])

@@ -302,8 +302,14 @@ class List(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     books = models.ManyToManyField(Book, through='ListAssignment')
 
+    class Meta:
+        ordering = ["name"]
+
     def __str__(self):
         return self.name
+
+    def ordered_assignments(self):
+        return self.assignments.select_related("book").order_by("rank")
 
 
 class ListAssignment(RankedModel):
@@ -311,5 +317,5 @@ class ListAssignment(RankedModel):
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="list_assignments")
     order_with_respect_to = "list"
 
-    class Meta:
+    class Meta(RankedModel.Meta):
         unique_together = ["list", "book"]
