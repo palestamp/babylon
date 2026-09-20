@@ -821,3 +821,193 @@ class TestLists(TestCase):
         self.books[0].delete()
         self.assertTrue(List.objects.filter(pk=list_.pk).exists())
         self.assertEqual(self._order(list_), self.ids[1:])
+
+
+class TestListViews(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from library.models import Book
+
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.books = []
+        for i in range(3):
+            book = Book(title=f"Book {i}", author="Author", description="")
+            book.save(image_link_changed=False, generate_embedding=False)
+            self.books.append(book)
+        self.ids = [b.id for b in self.books]
+
+    def _order(self, list_):
+        return [a.book_id for a in list_.ordered_assignments()]
+
+    def test_login_required(self):
+        from django.test import Client
+        from django.urls import reverse
+
+        response = Client().get(reverse("library:list_index"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("login", response.url)
+
+    def test_index_lists_names_and_counts(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("Sci-fi")
+        lists.add_books(list_, self.ids[:2])
+        response = self.client.get(reverse("library:list_index"))
+        self.assertContains(response, "Sci-fi")
+        self.assertContains(response, "2 books")
+
+    def test_create_list_redirects_to_detail(self):
+        from django.urls import reverse
+        from library.models import List
+
+        response = self.client.post(reverse("library:list_create"), {"name": "  Reading  "})
+        list_ = List.objects.get()
+        self.assertEqual(list_.name, "Reading")
+        self.assertRedirects(response, reverse("library:list_detail", args=(list_.pk,)))
+
+    def test_create_list_rejects_blank_name(self):
+        from django.urls import reverse
+        from library.models import List
+
+        response = self.client.post(reverse("library:list_create"), {"name": "   "})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(List.objects.exists())
+
+    def test_detail_shows_books_in_order(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, list(reversed(self.ids)))
+        response = self.client.get(reverse("library:list_detail", args=(list_.pk,)))
+        content = response.content.decode()
+        self.assertLess(content.index("Book 2"), content.index("Book 0"))
+
+    def test_rename(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("Old")
+        self.client.post(reverse("library:list_rename", args=(list_.pk,)), {"name": "New"})
+        list_.refresh_from_db()
+        self.assertEqual(list_.name, "New")
+
+    def test_delete_list_keeps_books(self):
+        from django.urls import reverse
+        from library.models import Book, List
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        response = self.client.post(
+            reverse("library:list_delete", args=(list_.pk,)), HTTP_HX_REQUEST="true"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["HX-Redirect"], reverse("library:list_index"))
+        self.assertFalse(List.objects.exists())
+        self.assertEqual(Book.objects.count(), 3)
+
+    def test_add_books_to_existing_list_from_detail_page(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        response = self.client.post(
+            reverse("library:list_add_books", args=(list_.pk,)),
+            {"book_ids": [self.ids[1], self.ids[0], 9999, "junk"]},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._order(list_), [self.ids[1], self.ids[0]])
+
+    def test_add_books_creates_new_list(self):
+        from django.urls import reverse
+        from library.models import List
+
+        response = self.client.post(
+            reverse("library:list_add_books"),
+            {"book_ids": self.ids, "new_list_name": "Fresh"},
+        )
+        self.assertContains(response, "Added 3 books")
+        self.assertEqual(self._order(List.objects.get(name="Fresh")), self.ids)
+
+    def test_add_books_to_existing_list_by_post_param(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids[:1])
+        response = self.client.post(
+            reverse("library:list_add_books"),
+            {"book_ids": self.ids, "list_id": list_.pk},
+        )
+        self.assertContains(response, "Added 2 books")
+
+    def test_add_books_without_list_or_name_is_rejected(self):
+        from django.urls import reverse
+        from library.models import List
+
+        response = self.client.post(reverse("library:list_add_books"), {"book_ids": self.ids})
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(List.objects.exists())
+
+    def test_remove_book(self):
+        from django.urls import reverse
+        from library.models import Book
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        self.client.post(reverse("library:list_remove_book", args=(list_.pk, self.ids[1])))
+        self.assertEqual(self._order(list_), [self.ids[0], self.ids[2]])
+        self.assertTrue(Book.objects.filter(pk=self.ids[1]).exists())
+
+    def test_move_book(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids)
+        url = reverse("library:list_move_book", args=(list_.pk, self.ids[2]))
+        response = self.client.post(url, {"before": self.ids[0]})
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(self._order(list_), [self.ids[2], self.ids[0], self.ids[1]])
+
+    def test_move_book_bad_requests(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids[:2])
+        url = reverse("library:list_move_book", args=(list_.pk, self.ids[0]))
+        self.assertEqual(self.client.post(url, {}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"after": "abc"}).status_code, 400)
+        # neighbour not in this list
+        self.assertEqual(self.client.post(url, {"after": self.ids[2]}).status_code, 400)
+
+    def test_book_search_excludes_books_already_in_list(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids[:1])
+        response = self.client.get(
+            reverse("library:list_book_search", args=(list_.pk,)), {"q": "Book"}
+        )
+        self.assertNotContains(response, "Book 0")
+        self.assertContains(response, "Book 1")
+        self.assertContains(response, "Book 2")
+
+    def test_book_search_empty_query_returns_nothing(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        response = self.client.get(reverse("library:list_book_search", args=(list_.pk,)))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Book")
+
+    def test_unknown_list_is_404(self):
+        from django.urls import reverse
+
+        self.assertEqual(self.client.get(reverse("library:list_detail", args=(999,))).status_code, 404)

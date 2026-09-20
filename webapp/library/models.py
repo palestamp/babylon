@@ -309,7 +309,7 @@ class List(models.Model):
         return self.name
 
     def ordered_assignments(self):
-        return self.assignments.select_related("book").order_by("rank")
+        return self.assignments.select_related("book", "book__book_image").order_by("rank")
 
 
 class ListAssignment(RankedModel):

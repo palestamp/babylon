@@ -1,0 +1,35 @@
+<div class="card">
+  <div class="card-header">
+    <h4 class="mb-0">
+      Books {% if assignments %}<small class="text-muted">{{ assignments|length }}</small>{% endif %}
+    </h4>
+  </div>
+  <div class="card-body">
+    {% if assignments %}
+      <div class="list-group" id="list-books-items">
+        {% for assignment in assignments %}
+          {% with book=assignment.book %}
+            <div class="list-group-item d-flex align-items-center" data-book-id="{{ book.id }}">
+              <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}"
+                   style="height: 60px; width: 40px; object-fit: cover; margin-right: 12px;" />
+              <div class="flex-grow-1">
+                <a href="{% url 'library:book_detail' book.id %}">{{ book.title }}</a>
+                <div><small class="text-muted">{{ book.author }}</small></div>
+              </div>
+              <button class="btn btn-outline-danger btn-sm"
+                      hx-post="{% url 'library:list_remove_book' list.id book.id %}"
+                      hx-target="#list-books"
+                      title="Remove from list">
+                remove
+              </button>
+            </div>
+          {% endwith %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="text-center text-muted py-4">
+        <p>This list is empty. Search above to add books.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>

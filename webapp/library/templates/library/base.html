@@ -39,6 +39,10 @@
             </li>
           {% endwith %}
 
+          <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.url_name == 'list_index' or request.resolver_match.url_name == 'list_detail' %}active{% endif %}" href="{% url 'library:list_index' %}">lists</a>
+          </li>
+
           {% with view_name='library:book_new' %}
             <li class="nav-item">
               <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">add</a>
