@@ -1,4 +1,5 @@
 from __future__ import annotations
+from django_lexorank.models import RankedModel
 import typing as t
 import logging
 import io
@@ -294,3 +295,21 @@ class NotificationMessage(models.Model):
     stream_id = models.CharField(max_length=32, null=False, blank=False)
     text = models.CharField(max_length=500, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class List(models.Model):
+    name = models.CharField(max_length=500, null=False, blank=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    books = models.ManyToManyField(Book, through='ListAssignment')
+
+    def __str__(self):
+        return self.name
+
+
+class ListAssignment(RankedModel):
+    list = models.ForeignKey(List, on_delete=models.CASCADE, related_name="assignments")
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="list_assignments")
+    order_with_respect_to = "list"
+
+    class Meta:
+        unique_together = ["list", "book"]
