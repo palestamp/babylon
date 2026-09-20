@@ -50,6 +50,7 @@ def book_list(request):
         response = render(request, "library/partials/book_list.html", context)
         response = trigger_client_event(response, "partialListingLoaded", after="swap")
     else:
+        context["lists"] = List.objects.all()
         response = render(request, "library/book_list.html", context)
 
     return response

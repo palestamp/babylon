@@ -1027,3 +1027,22 @@ class TestListViews(TestCase):
         self.assertContains(response, 'class="drag-handle"', count=2)
         self.assertContains(response, f'data-book-id="{self.ids[0]}"')
 
+    def test_book_list_has_selection_ui_with_lists(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        lists.create_list("Sci-fi")
+        response = self.client.get(reverse("library:book_list"))
+        self.assertContains(response, 'class="book-select"', count=3)
+        self.assertContains(response, f'value="{self.ids[0]}"')
+        self.assertContains(response, 'name="list_id"')
+        self.assertContains(response, ">Sci-fi</option>")
+        self.assertContains(response, reverse("library:list_add_books"))
+
+    def test_book_list_htmx_partial_has_checkboxes_but_no_bar(self):
+        from django.urls import reverse
+
+        response = self.client.get(reverse("library:book_list"), HTTP_HX_REQUEST="true")
+        self.assertContains(response, 'class="book-select"', count=3)
+        self.assertNotContains(response, 'name="list_id"')
+
