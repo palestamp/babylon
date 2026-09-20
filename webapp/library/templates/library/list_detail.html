@@ -1,0 +1,86 @@
+{% extends './base.html' %}
+{% load static %}
+
+{% block title %}
+  {{ list.name }} - Lists
+{% endblock %}
+
+{% block jsscripts %}
+  <script src="{% static 'library/js/sortable.min.js' %}" defer></script>
+{% endblock %}
+
+{% block main %}
+  <div class="list-page">
+    <a class="list-page-back" href="{% url 'library:list_index' %}">&larr; all lists</a>
+
+    <div class="list-toolbar">
+      <form method="post" action="{% url 'library:list_rename' list.id %}">
+        {% csrf_token %}
+        {{ rename_form.name }}
+        <button type="submit" class="btn btn-default btn-sm">rename</button>
+      </form>
+      <button class="btn btn-outline-danger btn-sm"
+              hx-post="{% url 'library:list_delete' list.id %}"
+              hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library.">
+        delete list
+      </button>
+    </div>
+    {% if rename_form.name.errors %}
+      <div class="text-danger small mb-3">{{ rename_form.name.errors.0 }}</div>
+    {% endif %}
+
+    <div class="list-search">
+      <input class="form-control form-control-sm" type="text" name="q" autocomplete="off"
+             placeholder="search books to add..."
+             hx-get="{% url 'library:list_book_search' list.id %}"
+             hx-trigger="input changed delay:300ms"
+             hx-target="#list-search-results" />
+      <div id="list-search-results"></div>
+    </div>
+
+    <div id="list-books">
+      {% include './partials/list_books.html' %}
+    </div>
+  </div>
+
+  <script>
+    // The book list is re-rendered by HTMX after add/remove, so (re)initialise
+    // the sortable every time new content is loaded.
+    document.addEventListener("DOMContentLoaded", function () {
+      function initSortable(root) {
+        var items = root.querySelector ? root.querySelector("#list-books-items") : null;
+        if (!items || items.dataset.sortable) return;
+        items.dataset.sortable = "1";
+
+        new Sortable(items, {
+          handle: ".drag-handle",
+          animation: 150,
+          ghostClass: "sortable-ghost",
+          onEnd: function (evt) {
+            if (evt.oldIndex === evt.newIndex) return;
+
+            var prev = evt.item.previousElementSibling;
+            var next = evt.item.nextElementSibling;
+            var values = prev ? { after: prev.dataset.bookId } : { before: next.dataset.bookId };
+            var url = items.dataset.moveUrl.replace(
+              "/books/0/move",
+              "/books/" + evt.item.dataset.bookId + "/move"
+            );
+
+            htmx.ajax("POST", url, { swap: "none", values: values, target: items }).catch(function () {
+              // Server rejected the move: fall back to the persisted order.
+              window.location.reload();
+            });
+          },
+        });
+      }
+
+      initSortable(document);
+      // htmx:load bubbles and fires on each newly swapped-in element. A plain
+      // DOM listener is used because htmx.onLoad did not fire for this page.
+      document.addEventListener("htmx:load", function (evt) {
+        initSortable(evt.target);
+      });
+    });
+  </script>
+{% endblock %}

@@ -271,3 +271,18 @@ class WorkForm(forms.Form):
             }
         ),
     )
+
+
+class ListForm(forms.Form):
+    name = forms.CharField(
+        max_length=500,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control form-control-sm",
+                "placeholder": "list name",
+            }
+        ),
+    )
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()

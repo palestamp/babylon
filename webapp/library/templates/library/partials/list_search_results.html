@@ -1,0 +1,20 @@
+{% if query %}
+  {% if books %}
+    <div class="list-search-results">
+      {% for book in books %}
+        <div class="event list-search-result">
+          <span>{{ book.title }} <small class="text-muted">{{ book.author }}</small></span>
+          <button class="btn btn-default btn-sm"
+                  hx-post="{% url 'library:list_add_books' list.id %}"
+                  hx-vals='{"book_ids": "{{ book.id }}"}'
+                  hx-target="#list-books"
+                  hx-on::after-request="this.closest('.list-search-result').remove()">
+            add
+          </button>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="text-muted small mt-2 mb-0">No matching books outside this list.</p>
+  {% endif %}
+{% endif %}

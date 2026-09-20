@@ -4,6 +4,7 @@ import uuid
 import random
 from re import I
 
+from django.db.models import Count
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, HttpResponse, JsonResponse
 from django.urls import reverse
@@ -16,8 +17,8 @@ from django.views.decorators.cache import cache_control
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import Book, ImageData, Review, Work
-from .forms import NewBookForm, BookForm, ReviewForm, WorkForm
+from .models import Book, ImageData, List, ListAssignment, Review, Work
+from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
 from .services.book_events import get_book_events
 from .services.book_search import BookSearch
@@ -25,6 +26,7 @@ from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
 from .services.works_researcher import get_book_works
+from .services import lists as list_service
 from .services.notifications import NotificationWriter, NotificationReader
 from .serializers import BookSerializer
 
@@ -48,6 +50,7 @@ def book_list(request):
         response = render(request, "library/partials/book_list.html", context)
         response = trigger_client_event(response, "partialListingLoaded", after="swap")
     else:
+        context["lists"] = List.objects.all()
         response = render(request, "library/book_list.html", context)
 
     return response
@@ -71,6 +74,7 @@ def book_get(request, book_id):
             "highlight_work_id": int(highlight_work_id) if highlight_work_id else None,
             "book_events": book_events,
             "recommendations": recommendations,
+            "lists": List.objects.filter(books=book),
         },
     )
 
@@ -531,4 +535,147 @@ def notifications(request, stream_id):
             "notifications": notifications,
             "notification_channel_id": stream_id,
         },
+    )
+
+def _list_detail_context(list_: List, **extra):
+    return {
+        "list": list_,
+        "assignments": list_service.assignments_with_other_lists(list_),
+        "rename_form": extra.pop("rename_form", ListForm(initial={"name": list_.name})),
+        **extra,
+    }
+
+
+def _render_list_books(request, list_: List):
+    return render(
+        request,
+        "library/partials/list_books.html",
+        _list_detail_context(list_),
+    )
+
+
+@require_http_methods(["GET"])
+def list_index(request):
+    return render(
+        request,
+        "library/lists.html",
+        {
+            "lists": List.objects.annotate(book_count=Count("assignments")),
+            "form": ListForm(),
+        },
+    )
+
+
+@require_http_methods(["POST"])
+def list_create(request):
+    form = ListForm(request.POST)
+    if not form.is_valid():
+        return render(
+            request,
+            "library/lists.html",
+            {
+                "lists": List.objects.annotate(book_count=Count("assignments")),
+                "form": form,
+            },
+        )
+
+    list_ = list_service.create_list(form.cleaned_data["name"])
+    return HttpResponseRedirect(reverse("library:list_detail", args=(list_.pk,)))
+
+
+@require_http_methods(["GET"])
+def list_detail(request, list_id):
+    list_ = get_object_or_404(List, pk=list_id)
+    return render(request, "library/list_detail.html", _list_detail_context(list_))
+
+
+@require_http_methods(["POST"])
+def list_rename(request, list_id):
+    list_ = get_object_or_404(List, pk=list_id)
+    form = ListForm(request.POST)
+    if not form.is_valid():
+        return render(
+            request,
+            "library/list_detail.html",
+            _list_detail_context(list_, rename_form=form),
+        )
+
+    list_.name = form.cleaned_data["name"]
+    list_.save(update_fields=["name"])
+    return HttpResponseRedirect(reverse("library:list_detail", args=(list_.pk,)))
+
+
+@require_http_methods(["POST"])
+def list_delete(request, list_id):
+    # Books are untouched: only the list and its assignments are deleted.
+    get_object_or_404(List, pk=list_id).delete()
+    return HttpResponseClientRedirect(reverse("library:list_index"))
+
+
+@require_http_methods(["POST"])
+def list_add_books(request, list_id=None):
+    """Add books to an existing list (from the URL or POST `list_id`), or to a
+    new list when `new_list_name` is posted."""
+    on_detail_page = list_id is not None
+    if list_id is None and request.POST.get("list_id"):
+        list_id = request.POST["list_id"]
+
+    if list_id is not None:
+        list_ = get_object_or_404(List, pk=list_id)
+    else:
+        form = ListForm({"name": request.POST.get("new_list_name", "")})
+        if not form.is_valid():
+            return HttpResponse("Enter a list name or pick a list.", status=400)
+        list_ = list_service.create_list(form.cleaned_data["name"])
+
+    requested = [int(i) for i in request.POST.getlist("book_ids") if i.isdigit()]
+    existing = set(Book.objects.filter(pk__in=requested).values_list("pk", flat=True))
+    book_ids = [i for i in dict.fromkeys(requested) if i in existing]
+    added = list_service.add_books(list_, book_ids)
+
+    if on_detail_page:
+        return _render_list_books(request, list_)
+    return render(
+        request,
+        "library/partials/list_add_result.html",
+        {"list": list_, "added": added},
+    )
+
+
+@require_http_methods(["POST"])
+def list_remove_book(request, list_id, book_id):
+    list_ = get_object_or_404(List, pk=list_id)
+    list_service.remove_book(list_, book_id)
+    return _render_list_books(request, list_)
+
+
+@require_http_methods(["POST"])
+def list_move_book(request, list_id, book_id):
+    """Move a book next to a neighbour; expects exactly one of `before`/`after`."""
+    list_ = get_object_or_404(List, pk=list_id)
+    before, after = request.POST.get("before"), request.POST.get("after")
+    try:
+        list_service.move_book(
+            list_,
+            book_id,
+            before_id=int(before) if before else None,
+            after_id=int(after) if after else None,
+        )
+    except (ValueError, ListAssignment.DoesNotExist):
+        return HttpResponse(status=400)
+    return HttpResponse(status=204)
+
+
+@require_http_methods(["GET"])
+def list_book_search(request, list_id):
+    list_ = get_object_or_404(List, pk=list_id)
+    query = (request.GET.get("q") or "").strip()
+    books = []
+    if query:
+        in_list = list_.assignments.values_list("book_id", flat=True)
+        books = Book.objects.search(query).exclude(pk__in=in_list)[:10]
+    return render(
+        request,
+        "library/partials/list_search_results.html",
+        {"list": list_, "books": books, "query": query},
     )

@@ -105,4 +105,30 @@ urlpatterns = [
         views.books_json_api,
         name="books_json_api",
     ),
+    path("lists/", views.list_index, name="list_index"),
+    path("lists/new", views.list_create, name="list_create"),
+    path("lists/books/add", views.list_add_books, name="list_add_books"),
+    path("lists/<int:list_id>", views.list_detail, name="list_detail"),
+    path("lists/<int:list_id>/rename", views.list_rename, name="list_rename"),
+    path("lists/<int:list_id>/delete", views.list_delete, name="list_delete"),
+    path(
+        "lists/<int:list_id>/books/add",
+        views.list_add_books,
+        name="list_add_books",
+    ),
+    path(
+        "lists/<int:list_id>/books/search",
+        views.list_book_search,
+        name="list_book_search",
+    ),
+    path(
+        "lists/<int:list_id>/books/<int:book_id>/remove",
+        views.list_remove_book,
+        name="list_remove_book",
+    ),
+    path(
+        "lists/<int:list_id>/books/<int:book_id>/move",
+        views.list_move_book,
+        name="list_move_book",
+    ),
 ]

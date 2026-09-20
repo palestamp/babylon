@@ -60,6 +60,7 @@ dependencies = [
     { name = "beautifulsoup4" },
     { name = "django" },
     { name = "django-htmx" },
+    { name = "django-lexorank" },
     { name = "djangorestframework" },
     { name = "markdown" },
     { name = "openai" },
@@ -89,6 +90,7 @@ requires-dist = [
     { name = "bpython", marker = "extra == 'dev'" },
     { name = "django", specifier = ">=5.1" },
     { name = "django-htmx" },
+    { name = "django-lexorank" },
     { name = "django-stubs", extras = ["compatible-mypy"], marker = "extra == 'dev'" },
     { name = "djangorestframework" },
     { name = "markdown" },
@@ -398,6 +400,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/84/d4/1709593b01799c29c8d5a6f72973d787c8b881b0f8e2767b9e913fe2c688/django_htmx-1.23.2.tar.gz", hash = "sha256:65a8c8825fcae983b94aedce26af96a70717ab185d55cdb8a7a4bb68863ab079", size = 64415, upload-time = "2025-06-27T14:09:32.539Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3c/84/d5b29c102743abd61e1852b619263c8938b8516c71a138f4053114270743/django_htmx-1.23.2-py3-none-any.whl", hash = "sha256:c288fe92bdcfa7c2ed9665d6d23cc55c6693a7cc8d22cf0a01e1e38318874030", size = 61503, upload-time = "2025-06-27T14:09:31.272Z" },
+]
+
+[[package]]
+name = "django-lexorank"
+version = "0.1.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/44/7c/b674c916e68c190545eaf797bcb4660717c464f5e70d5a69ee990106f01a/django_lexorank-0.1.4.tar.gz", hash = "sha256:02080fec49a1aaad4aa70bfb3b5fa376737aa23af0447fae2a919bcbaf728203", size = 8868, upload-time = "2025-08-05T16:53:48.419Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1f/f6/9d568c9fa0cd539dce49f99e6a951009ca3b8350f5b4cb69f3d49f13fd21/django_lexorank-0.1.4-py3-none-any.whl", hash = "sha256:1445940c49bb6d63ec7bff09a772426aca54c17166e9ce1afe97fc7cd0108948", size = 11113, upload-time = "2025-08-05T16:53:47.496Z" },
 ]
 
 [[package]]

@@ -1,0 +1,51 @@
+<div class="list-section">
+  <h4 class="list-section-title">
+    Books {% if assignments %}<small class="text-muted">{{ assignments|length }}</small>{% endif %}
+  </h4>
+
+  {% if assignments %}
+    <div class="list-items" id="list-books-items"
+         data-move-url="{% url 'library:list_move_book' list.id 0 %}">
+      {% for assignment in assignments %}
+        {% with book=assignment.book %}
+          <div class="event list-item {% if book.is_owned %}{% else %}book-not-owned{% endif %}" data-book-id="{{ book.id }}">
+            <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">&#8942;&#8942;</span>
+            <div class="list-item-image">
+              <div class="listing-image-backdrop" style="background-color: #{{ book.image_border_color }}">
+                <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}" />
+              </div>
+            </div>
+            <div class="list-item-body">
+              <h4 class="text-wrap mb-0">
+                <a href="{% url 'library:book_detail' book.id %}">{{ book.title }}</a>
+              </h4>
+              <p class="fs-7">
+                by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>
+                {% if book.first_publish_year %}<small>{{ book.first_publish_year }}</small>{% endif %}
+                <small class="list-item-rating">{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= assignment.avg_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
+              </p>
+              {% if assignment.other_lists %}
+                <p class="fs-7 text-muted list-item-other-lists">
+                  also in lists:
+                  {% for other in assignment.other_lists %}<a href="{% url 'library:list_detail' other.id %}">{{ other.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                </p>
+              {% endif %}
+            </div>
+            <div class="list-item-actions">
+              <button class="btn btn-outline-danger btn-sm"
+                      hx-post="{% url 'library:list_remove_book' list.id book.id %}"
+                      hx-target="#list-books"
+                      title="Remove from list">
+                remove
+              </button>
+            </div>
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="list-empty">
+      <p>This list is empty. Search above to add books.</p>
+    </div>
+  {% endif %}
+</div>

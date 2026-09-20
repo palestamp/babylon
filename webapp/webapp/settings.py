@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "django_htmx",
+    "django_lexorank",
     "library.apps.LibraryConfig",
     "scraper.apps.ScraperConfig",
     "tracker.apps.TrackerConfig",

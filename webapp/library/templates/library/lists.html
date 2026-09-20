@@ -1,0 +1,45 @@
+{% extends './base.html' %}
+
+{% block title %}
+  Lists
+{% endblock %}
+
+{% block main %}
+  <div class="list-page">
+    <h3 class="list-section-title">Lists</h3>
+
+    <div class="list-toolbar">
+      <form method="post" action="{% url 'library:list_create' %}">
+        {% csrf_token %}
+        {{ form.name }}
+        <button type="submit" class="btn btn-primary btn-sm">new list</button>
+      </form>
+    </div>
+    {% if form.name.errors %}
+      <div class="text-danger small mb-3">{{ form.name.errors.0 }}</div>
+    {% endif %}
+
+    <div class="list-section">
+      {% if lists %}
+        <div class="list-items">
+          {% for list in lists %}
+            <div class="event list-item">
+              <div class="list-item-body">
+                <h4 class="text-wrap mb-0">
+                  <a href="{% url 'library:list_detail' list.id %}">{{ list.name }}</a>
+                </h4>
+                <p class="fs-7 text-muted">
+                  {{ list.book_count }} book{{ list.book_count|pluralize }} · created {{ list.created_at|date:"Y-m-d" }}
+                </p>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="list-empty">
+          <p>No lists yet. Create one above, or select books on the books page.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

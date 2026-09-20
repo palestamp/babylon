@@ -21,9 +21,35 @@
 
 {% block main %}
   </div>
-  <div class="book-cards-grid" id="listing-content">
-    {% include 'library/partials/book_list.html' %}
+  <div x-data="{ selected: [], listId: '', newListName: '' }">
+    <div class="book-cards-grid" id="listing-content">
+      {% include 'library/partials/book_list.html' %}
+    </div>
+
+    <form class="selection-bar" x-cloak x-show="selected.length"
+          hx-post="{% url 'library:list_add_books' %}"
+          hx-target="#list-add-result"
+          hx-swap="innerHTML"
+          x-on:htmx:after-request="if ($event.detail.successful) { selected = []; newListName = '' }">
+      <template x-for="id in selected" :key="id">
+        <input type="hidden" name="book_ids" :value="id" />
+      </template>
+      <strong x-text="selected.length + ' selected'"></strong>
+      <select name="list_id" class="form-control form-control-sm" x-model="listId" aria-label="List">
+        <option value="">new list...</option>
+        {% for list in lists %}
+          <option value="{{ list.id }}">{{ list.name }}</option>
+        {% endfor %}
+      </select>
+      <input type="text" name="new_list_name" class="form-control form-control-sm"
+             placeholder="new list name" x-show="!listId" x-model="newListName" />
+      <button type="submit" class="btn btn-primary btn-sm"
+              :disabled="!listId && !newListName.trim()">add to list</button>
+      <button type="button" class="btn btn-default btn-sm" x-on:click="selected = []">clear</button>
+    </form>
   </div>
+  <div id="list-add-result" class="selection-toast"
+       hx-on::after-swap="var el = this; setTimeout(function () { el.innerHTML = ''; }, 6000)"></div>
   <script>
     function focusOnInput(e) {
       e.preventDefault();

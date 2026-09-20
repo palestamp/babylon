@@ -1,0 +1,4 @@
+<span class="small">
+  Added {{ added }} book{{ added|pluralize }} to
+  <a href="{% url 'library:list_detail' list.id %}">{{ list.name }}</a>.
+</span>
