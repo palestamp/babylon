@@ -1,23 +1,30 @@
-<div class="card">
-  <div class="card-header">
-    <h4 class="mb-0">
-      Books {% if assignments %}<small class="text-muted">{{ assignments|length }}</small>{% endif %}
-    </h4>
-  </div>
-  <div class="card-body">
-    {% if assignments %}
-      <div class="list-group" id="list-books-items"
-           data-move-url="{% url 'library:list_move_book' list.id 0 %}">
-        {% for assignment in assignments %}
-          {% with book=assignment.book %}
-            <div class="list-group-item d-flex align-items-center" data-book-id="{{ book.id }}">
-              <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">&#8942;&#8942;</span>
-              <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}"
-                   style="height: 60px; width: 40px; object-fit: cover; margin-right: 12px;" />
-              <div class="flex-grow-1">
-                <a href="{% url 'library:book_detail' book.id %}">{{ book.title }}</a>
-                <div><small class="text-muted">{{ book.author }}</small></div>
+<div class="list-section">
+  <h4 class="list-section-title">
+    Books {% if assignments %}<small class="text-muted">{{ assignments|length }}</small>{% endif %}
+  </h4>
+
+  {% if assignments %}
+    <div class="list-items" id="list-books-items"
+         data-move-url="{% url 'library:list_move_book' list.id 0 %}">
+      {% for assignment in assignments %}
+        {% with book=assignment.book %}
+          <div class="event list-item {% if book.is_owned %}{% else %}book-not-owned{% endif %}" data-book-id="{{ book.id }}">
+            <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">&#8942;&#8942;</span>
+            <div class="list-item-image">
+              <div class="listing-image-backdrop" style="background-color: #{{ book.image_border_color }}">
+                <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}" />
               </div>
+            </div>
+            <div class="list-item-body">
+              <h4 class="text-wrap mb-0">
+                <a href="{% url 'library:book_detail' book.id %}">{{ book.title }}</a>
+              </h4>
+              <p class="fs-7">
+                by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>
+                {% if book.first_publish_year %}<small>{{ book.first_publish_year }}</small>{% endif %}
+              </p>
+            </div>
+            <div class="list-item-actions">
               <button class="btn btn-outline-danger btn-sm"
                       hx-post="{% url 'library:list_remove_book' list.id book.id %}"
                       hx-target="#list-books"
@@ -25,13 +32,13 @@
                 remove
               </button>
             </div>
-          {% endwith %}
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="text-center text-muted py-4">
-        <p>This list is empty. Search above to add books.</p>
-      </div>
-    {% endif %}
-  </div>
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="list-empty">
+      <p>This list is empty. Search above to add books.</p>
+    </div>
+  {% endif %}
 </div>

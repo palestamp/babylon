@@ -10,42 +10,36 @@
 {% endblock %}
 
 {% block main %}
-  <div class="row col-md-8 offset-md-2 mt-3">
-    <div class="col-md-12">
-      <div class="mb-2"><a href="{% url 'library:list_index' %}">&larr; all lists</a></div>
+  <div class="list-page">
+    <a class="list-page-back" href="{% url 'library:list_index' %}">&larr; all lists</a>
 
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <form class="flex-grow-1 me-3" method="post" action="{% url 'library:list_rename' list.id %}">
-          {% csrf_token %}
-          <div class="d-flex">
-            {{ rename_form.name }}
-            <button type="submit" class="btn btn-default btn-sm ms-2">rename</button>
-          </div>
-          {% if rename_form.name.errors %}
-            <div class="text-danger small">{{ rename_form.name.errors.0 }}</div>
-          {% endif %}
-        </form>
-        <button class="btn btn-outline-danger btn-sm"
-                hx-post="{% url 'library:list_delete' list.id %}"
-                hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library.">
-          delete list
-        </button>
-      </div>
+    <div class="list-toolbar">
+      <form method="post" action="{% url 'library:list_rename' list.id %}">
+        {% csrf_token %}
+        {{ rename_form.name }}
+        <button type="submit" class="btn btn-default btn-sm">rename</button>
+      </form>
+      <button class="btn btn-outline-danger btn-sm"
+              hx-post="{% url 'library:list_delete' list.id %}"
+              hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library.">
+        delete list
+      </button>
+    </div>
+    {% if rename_form.name.errors %}
+      <div class="text-danger small mb-3">{{ rename_form.name.errors.0 }}</div>
+    {% endif %}
 
-      <div class="card mb-4">
-        <div class="card-body">
-          <input class="form-control form-control-sm" type="search" name="q"
-                 placeholder="search books to add..."
-                 hx-get="{% url 'library:list_book_search' list.id %}"
-                 hx-trigger="input changed delay:300ms, search"
-                 hx-target="#list-search-results" />
-          <div id="list-search-results"></div>
-        </div>
-      </div>
+    <div class="list-search">
+      <input class="form-control form-control-sm" type="text" name="q" autocomplete="off"
+             placeholder="search books to add..."
+             hx-get="{% url 'library:list_book_search' list.id %}"
+             hx-trigger="input changed delay:300ms"
+             hx-target="#list-search-results" />
+      <div id="list-search-results"></div>
+    </div>
 
-      <div id="list-books">
-        {% include './partials/list_books.html' %}
-      </div>
+    <div id="list-books">
+      {% include './partials/list_books.html' %}
     </div>
   </div>
 
