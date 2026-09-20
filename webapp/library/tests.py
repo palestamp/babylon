@@ -1011,3 +1011,19 @@ class TestListViews(TestCase):
         from django.urls import reverse
 
         self.assertEqual(self.client.get(reverse("library:list_detail", args=(999,))).status_code, 404)
+
+    def test_detail_page_has_reorder_hooks(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids[:2])
+        response = self.client.get(reverse("library:list_detail", args=(list_.pk,)))
+        self.assertContains(response, "library/js/sortable.min.js")
+        # the script rewrites the trailing "/books/0/move" with the moved book's id
+        self.assertContains(
+            response, f'data-move-url="{reverse("library:list_move_book", args=(list_.pk, 0))}"'
+        )
+        self.assertContains(response, 'class="drag-handle"', count=2)
+        self.assertContains(response, f'data-book-id="{self.ids[0]}"')
+

@@ -95,3 +95,14 @@
 .min-h-204 {
     min-height: 11em;
 }
+.drag-handle {
+    cursor: grab;
+    color: #999;
+    padding: 0 12px 0 4px;
+    user-select: none;
+    letter-spacing: -2px;
+}
+
+.sortable-ghost {
+    opacity: 0.4;
+}

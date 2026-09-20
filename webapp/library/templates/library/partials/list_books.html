@@ -6,10 +6,12 @@
   </div>
   <div class="card-body">
     {% if assignments %}
-      <div class="list-group" id="list-books-items">
+      <div class="list-group" id="list-books-items"
+           data-move-url="{% url 'library:list_move_book' list.id 0 %}">
         {% for assignment in assignments %}
           {% with book=assignment.book %}
             <div class="list-group-item d-flex align-items-center" data-book-id="{{ book.id }}">
+              <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">&#8942;&#8942;</span>
               <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}"
                    style="height: 60px; width: 40px; object-fit: cover; margin-right: 12px;" />
               <div class="flex-grow-1">
