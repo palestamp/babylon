@@ -42,8 +42,21 @@
             <strong>Number of pages:</strong> {{ book.number_of_pages|default_if_none:'--' }}<br />
             {% if lists %}
               <strong>In lists:</strong>
-              {% for list in lists %}<a href="{% url 'library:list_detail' list.id %}">{{ list.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}<br />
+              {% for list in lists %}<a href="{% url 'library:list_detail' list.id %}">{{ list.name }}</a><button type="button" class="btn btn-link p-0 ml-1 text-muted align-baseline" title="Remove from '{{ list.name }}'" aria-label="Remove from {{ list.name }}" hx-post="{% url 'library:book_remove_from_list' book.id list.id %}" hx-confirm="Remove this book from '{{ list.name }}'?">&times;</button>{% if not forloop.last %}, {% endif %}{% endfor %}<br />
             {% endif %}
+            <form class="d-flex align-items-center mt-1" x-data="{ listId: '', newListName: '' }"
+                  hx-post="{% url 'library:book_add_to_list' book.id %}">
+              <select name="list_id" class="form-control form-control-sm mr-1" x-model="listId" aria-label="Add to list">
+                <option value="">new list...</option>
+                {% for list in available_lists %}
+                  <option value="{{ list.id }}">{{ list.name }}</option>
+                {% endfor %}
+              </select>
+              <input type="text" name="new_list_name" class="form-control form-control-sm mr-1"
+                     placeholder="new list name" x-show="!listId" x-model="newListName" />
+              <button type="submit" class="btn btn-default btn-sm text-nowrap"
+                      :disabled="!listId && !newListName.trim()">add to list</button>
+            </form>
           </div>
 
           {% if book_events %}
@@ -85,9 +98,7 @@
 
     <div class="col-md-5">
       <h4>About the book</h4>
-      {% if book.description %}
-        <div class="cl-text-sm">{{ book.description|render_markdown }}</div>
-      {% endif %}
+      <div class="cl-text-sm">{% book_description book lists %}</div>
 
       <!-- Recommendations Section -->
       <div class="mt-4">

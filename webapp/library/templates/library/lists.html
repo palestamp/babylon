@@ -32,6 +32,14 @@
                   {{ list.book_count }} book{{ list.book_count|pluralize }} · created {{ list.created_at|date:"Y-m-d" }}
                 </p>
               </div>
+              <div class="list-item-actions">
+                <button class="btn btn-outline-danger btn-sm"
+                        hx-post="{% url 'library:list_delete' list.id %}"
+                        hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library."
+                        title="Delete list">
+                  delete
+                </button>
+              </div>
             </div>
           {% endfor %}
         </div>

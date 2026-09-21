@@ -1,11 +1,12 @@
 import logging
 import os
-from typing import Optional, List
-from collections import OrderedDict
+import re
+from typing import Optional
 
+from django.utils.text import slugify
 from openai import OpenAI
 
-from ..models import parse_tags, Book
+from ..models import Book, List
 
 logger = logging.getLogger(__name__)
 
@@ -34,13 +35,7 @@ class DescriptionImprover:
         new_description = self.generate_description(
             book_title=book_title, book_author=book_author
         )
-        new_tags = self.improve_tags(
-            original_description=original_description,
-            book_title=book_title,
-            book_author=book_author,
-        )
-
-        return f"{" ".join(new_tags)}\n{new_description}"
+        return new_description
 
     def generate_description(
         self,
@@ -106,34 +101,23 @@ Author: {book_author}
 
         return response.choices[0].message.content
 
-    def improve_tags(
+    def suggest_lists(
         self,
-        original_description: str,
         book_title: str = "",
         book_author: str = "",
-    ) -> List[str]:
-        existing_tags = parse_tags(original_description)
-        tags_to_preserve = {
-            "#1s",
-            "#2s",
-            "#3s",
-            "#4s",
-            "#5s",
-            "#dnf",
-            "#gift",
-        }.intersection(existing_tags)
-
+    ) -> list[List]:
+        """Ask the model for categories and return only the matching existing
+        lists. Never creates lists."""
         prompt = f"""
-You are a librarian assistant that assigns hierarchical tags to books. Given a book title and author, generate tags that represent the hierarchical categorization from broad to specific.
+You are a librarian assistant that assigns categories to books. Given a book title and author, generate categories from broad to specific.
 
-TAGGING RULES:
-1. All tags should be in the beginning of the text.
-2. Tags MUST contain either `#fiction` or `#non-fiction` among other tags.
-4. Output flat tags with # prefix (e.g., #economics not economics/finance)
-5. Include parent and child tags separately (e.g., #non-fiction #psychology #behavioral-psychology)
-6. Use lowercase with hyphens for multi-word tags
-7. Generate 2-3 complete hierarchical paths, listing all levels as separate tags
-8. No duplicates in final output
+RULES:
+1. Categories MUST contain either `fiction` or `non-fiction` among others.
+2. Output flat, space-separated categories with # prefix (e.g., #economics not economics/finance)
+3. Include parent and child categories separately (e.g., #non-fiction #psychology #behavioral-psychology)
+4. Use lowercase with hyphens for multi-word categories
+5. Generate 2-3 complete hierarchical paths, listing all levels as separate categories
+6. No duplicates in final output
 
 MAIN CATEGORIES:
 - fiction (genres: sci-fi, fantasy, mystery, literary, historical, romance, thriller)
@@ -146,19 +130,10 @@ EXAMPLES:
 Input: "The Wealth of Nations" by Adam Smith
 Output: #academic #economics #classical-economics #non-fiction #philosophy #political-economy
 
-Input: "Thinking, Fast and Slow" by Daniel Kahneman
-Output: #non-fiction #psychology #behavioral-psychology #academic #economics #behavioral-economics
-
 Input: "The Lord of the Rings" by J.R.R. Tolkien
 Output: #fiction #fantasy #epic-fantasy #adventure #quest
 
-Input: "A Brief History of Time" by Stephen Hawking
-Output: #non-fiction #science #cosmology #academic #physics #theoretical-physics
-
-Input: "Zero to One" by Peter Thiel
-Output: #non-fiction #business #startups #innovation #entrepreneurship
-
-Now tag this book:
+Now categorize this book:
 Title: {book_title}
 Author: {book_author}
 """
@@ -176,9 +151,6 @@ Author: {book_author}
             temperature=0.7,
         )
 
-        new_tags = parse_tags(response.choices[0].message.content)
-
-        all_tags = list(tags_to_preserve) + new_tags
-        return list(
-            OrderedDict.fromkeys(all_tags)
-        )  # remove duplicates preserving order
+        content = response.choices[0].message.content or ""
+        slugs = {slugify(c) for c in re.findall(r"#([a-zA-Z0-9][a-zA-Z0-9-]*)", content)}
+        return list(List.objects.filter(slug__in=slugs))

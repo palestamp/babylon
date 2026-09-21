@@ -1,0 +1,1 @@
+{% load library_extras %}{% if lists %}<p class="list-chips">{% for l in lists %}<a class="list-chip" href="{% url 'library:book_list' %}?search=%40{{ l.slug }}">@{{ l.slug }}</a> {% endfor %}</p>{% endif %}{% if book.description %}{{ book.description|render_markdown }}{% endif %}

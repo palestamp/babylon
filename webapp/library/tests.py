@@ -204,92 +204,53 @@ class TestBookSearch(TestCase):
     def setUp(self):
         self.book_search = BookSearch()
 
+    def _extract(self, query):
+        return self.book_search._extract_sorting_modifiers_optimized(query)
+
     def test_extract_sorting_modifiers_no_modifiers(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized("django python")
-        )
-        self.assertIsNone(sort_field)
-        self.assertEqual(sort_direction, "desc")
+        order_by, cleaned_qs, additional_filter = self._extract("django python")
+        self.assertEqual(order_by, "random")
         self.assertEqual(cleaned_qs, "django python")
         self.assertIsNone(additional_filter)
 
-    def test_extract_sorting_modifiers_by_read(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized("django #by:read")
-        )
-        self.assertEqual(sort_field, "latest_read")
-        self.assertEqual(sort_direction, "desc")
+    def test_extract_sorting_modifiers_by_field(self):
+        cases = {
+            "#by:bought": "purchase_date",
+            "#by:year": "first_publish_year",
+            "#by:title": "title",
+            "#by:pages": "number_of_pages",
+            "#by:cost": "purchase_price",
+        }
+        for modifier, field in cases.items():
+            with self.subTest(modifier=modifier):
+                order_by, cleaned_qs, additional_filter = self._extract(f"django {modifier}")
+                self.assertEqual(order_by, field)
+                self.assertEqual(cleaned_qs, "django")
+                self.assertIsNone(additional_filter)
+
+    def test_extract_sorting_modifiers_by_read_filters_read_books(self):
+        order_by, cleaned_qs, additional_filter = self._extract("django #by:read")
+        self.assertEqual(order_by, "latest_read")
         self.assertEqual(cleaned_qs, "django")
-        self.assertIsNotNone(additional_filter)
+        self.assertEqual(additional_filter, Q(reviews__isnull=False))
 
-    def test_extract_sorting_modifiers_by_bought(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized("python #by:bought")
-        )
-        self.assertEqual(sort_field, "purchase_date")
-        self.assertEqual(sort_direction, "desc")
-        self.assertEqual(cleaned_qs, "python")
-        self.assertIsNone(additional_filter)
-
-    def test_extract_sorting_modifiers_by_year(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized("javascript #by:year")
-        )
-        self.assertEqual(sort_field, "first_publish_year")
-        self.assertEqual(sort_direction, "desc")
-        self.assertEqual(cleaned_qs, "javascript")
-        self.assertIsNone(additional_filter)
-
-    def test_extract_sorting_modifiers_by_title(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized("react #by:title")
-        )
-        self.assertEqual(sort_field, "title")
-        self.assertEqual(sort_direction, "desc")
-        self.assertEqual(cleaned_qs, "react")
-        self.assertIsNone(additional_filter)
-
-    def test_extract_sorting_modifiers_by_pages(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized(
-                "algorithms #by:pages"
-            )
-        )
-        self.assertEqual(sort_field, "number_of_pages")
-        self.assertEqual(sort_direction, "desc")
-        self.assertEqual(cleaned_qs, "algorithms")
-        self.assertIsNone(additional_filter)
-
-    def test_extract_sorting_modifiers_with_asc(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized(
-                "django #by:title #asc"
-            )
-        )
-        self.assertEqual(sort_field, "title")
-        self.assertEqual(sort_direction, "asc")
-        self.assertEqual(cleaned_qs, "django")
-        self.assertIsNone(additional_filter)
+    def test_extract_sorting_modifiers_by_rating_filters_rated_books(self):
+        _, _, additional_filter = self._extract("#by:rating")
+        self.assertEqual(additional_filter, Q(avg_rating__isnull=False))
 
     def test_extract_sorting_modifiers_with_desc(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized(
-                "python #by:year #desc"
-            )
-        )
-        self.assertEqual(sort_field, "first_publish_year")
-        self.assertEqual(sort_direction, "desc")
+        order_by, cleaned_qs, _ = self._extract("python #by:year #desc")
+        self.assertEqual(order_by, "-first_publish_year")
         self.assertEqual(cleaned_qs, "python")
-        self.assertIsNone(additional_filter)
 
-    def test_extract_sorting_modifiers_unknown_field(self):
-        sort_field, sort_direction, cleaned_qs, additional_filter = (
-            self.book_search._extract_sorting_modifiers_optimized("django #by:unknown")
-        )
-        self.assertIsNone(sort_field)
-        self.assertEqual(sort_direction, "desc")
+    def test_extract_sorting_modifiers_with_asc(self):
+        order_by, _, _ = self._extract("django #by:title #asc")
+        self.assertEqual(order_by, "title")
+
+    def test_extract_sorting_modifiers_unknown_field_falls_back_to_default(self):
+        order_by, cleaned_qs, _ = self._extract("django #by:unknown")
+        self.assertEqual(order_by, "random")
         self.assertEqual(cleaned_qs, "django")
-        self.assertIsNone(additional_filter)
 
     def test_term_to_query_read_filter(self):
         query = self.book_search._term_to_query("#read")
@@ -317,8 +278,16 @@ class TestBookSearch(TestCase):
             Q(title__icontains="django")
             | Q(description__icontains="django")
             | Q(author__icontains="django")
+            | Q(list_assignments__list__name__icontains="django")
         )
         self.assertEqual(query, expected)
+
+    def test_term_to_query_list_slug(self):
+        query = self.book_search._term_to_query("@Weird-Fiction")
+        self.assertEqual(query, Q(list_assignments__list__slug="weird-fiction"))
+
+    def test_term_to_query_bare_at_sign_matches_everything(self):
+        self.assertEqual(self.book_search._term_to_query("@"), Q())
 
     def test_extract_author_name_simple(self):
         author_name = self.book_search._extract_author_name("#author:King")
@@ -395,324 +364,67 @@ class TestBookSearch(TestCase):
         expected = ~Q(reviews__isnull=False)
         self.assertEqual(query, expected)
 
-    @patch("library.services.book_search.Book.objects")
-    def test_query_empty_string(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
+    @staticmethod
+    def _text(term):
+        return (
+            Q(title__icontains=term)
+            | Q(description__icontains=term)
+            | Q(author__icontains=term)
+            | Q(list_assignments__list__name__icontains=term)
         )
 
-        result = self.book_search.query("")
+    def test_query_empty_and_none(self):
+        for value in ("", None):
+            with self.subTest(value=value):
+                self.assertEqual(self.book_search.query(value), (Q(), "random"))
 
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(Q())
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
+    def test_query_simple_terms_are_anded(self):
+        query, order_by = self.book_search.query("django unchained")
+        self.assertEqual(query, self._text("django") & self._text("unchained"))
+        self.assertEqual(order_by, "random")
+
+    def test_query_with_sorting(self):
+        query, order_by = self.book_search.query("django #by:title #desc")
+        self.assertEqual(order_by, "-title")
+        self.assertEqual(query, self._text("django"))
+
+    def test_query_with_not_operator(self):
+        query, _ = self.book_search.query("~#read")
+        self.assertEqual(query, ~Q(reviews__isnull=False))
+
+    def test_query_language_filters_or(self):
+        query, _ = self.book_search.query("#en | #ru")
+        self.assertEqual(query, Q(language_code="en") | Q(language_code="ru"))
+
+    def test_query_parentheses_precedence(self):
+        query, _ = self.book_search.query("(#en | #ru) & #own")
+        expected = (Q(language_code="en") | Q(language_code="ru")) & Q(
+            purchase_date__isnull=False
         )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
+        self.assertEqual(query, expected)
 
-    @patch("library.services.book_search.Book.objects")
-    def test_query_none_string(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
+    def test_query_author_search(self):
+        for raw in ('#author:"Terry Pratchett"', "#author:'Terry Pratchett'"):
+            with self.subTest(raw=raw):
+                query, _ = self.book_search.query(raw)
+                self.assertEqual(query, Q(author__icontains="Terry Pratchett"))
 
-        result = self.book_search.query(None)
-
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(Q())
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_simple_term(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("django unchained")
-
-        expected_query = (
-            Q(title__icontains="django")
-            | Q(description__icontains="django")
-            | Q(author__icontains="django")
-        ) & (
-            Q(title__icontains="unchained")
-            | Q(description__icontains="unchained")
-            | Q(author__icontains="unchained")
-        )
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_with_sorting(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
+    def test_query_author_search_with_logical_operators(self):
+        query, _ = self.book_search.query('#author:"Stephen King" & #read')
+        self.assertEqual(
+            query, Q(author__icontains="Stephen King") & Q(reviews__isnull=False)
         )
 
-        result = self.book_search.query("django #by:read #asc")
+    def test_query_author_search_with_regular_text(self):
+        query, _ = self.book_search.query("#author:King horror")
+        self.assertEqual(query, Q(author__icontains="King") & self._text("horror"))
 
-        expected_query = (
-            Q(title__icontains="django")
-            | Q(description__icontains="django")
-            | Q(author__icontains="django")
-        ) & Q(reviews__isnull=False)
-
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
+    def test_query_list_slug_with_filters(self):
+        query, _ = self.book_search.query("@horror & #read")
+        self.assertEqual(
+            query,
+            Q(list_assignments__list__slug="horror") & Q(reviews__isnull=False),
         )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "latest_read"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_complex_expression(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("django & python | #read")
-
-        expected_query = (
-            (
-                Q(title__icontains="django")
-                | Q(description__icontains="django")
-                | Q(author__icontains="django")
-            )
-            & (
-                Q(title__icontains="python")
-                | Q(description__icontains="python")
-                | Q(author__icontains="python")
-            )
-        ) | Q(reviews__isnull=False)
-
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_with_not_operator(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("~#read")
-
-        expected_query = ~Q(reviews__isnull=False)
-
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_language_filters(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("#en | #ru")
-
-        expected_query = Q(language_code="en") | Q(language_code="ru")
-
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_parentheses_precedence(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("(django | python) & #read")
-
-        expected_query = (
-            (
-                Q(title__icontains="django")
-                | Q(description__icontains="django")
-                | Q(author__icontains="django")
-            )
-            | (
-                Q(title__icontains="python")
-                | Q(description__icontains="python")
-                | Q(author__icontains="python")
-            )
-        ) & Q(reviews__isnull=False)
-
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_author_search_simple(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("#author:King")
-
-        expected_query = Q(author__icontains="King")
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_author_search_with_quotes(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query('#author:"Stephen King"')
-
-        expected_query = Q(author__icontains="Stephen King")
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_author_search_with_logical_operators(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("#author:King & #read")
-
-        expected_query = Q(author__icontains="King") & Q(reviews__isnull=False)
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_author_search_with_sorting(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("#author:Orwell #by:year #desc")
-
-        expected_query = Q(author__icontains="Orwell")
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "-first_publish_year"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_author_search_complex_expression(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("(#author:King | #author:Orwell) & #en")
-
-        expected_query = (
-            Q(author__icontains="King") | Q(author__icontains="Orwell")
-        ) & Q(language_code="en")
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
-
-    @patch("library.services.book_search.Book.objects")
-    def test_query_author_search_with_regular_text(self, mock_objects):
-        mock_queryset = Mock()
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.return_value = (
-            mock_queryset
-        )
-
-        result = self.book_search.query("#author:King horror")
-
-        expected_query = Q(author__icontains="King") & (
-            Q(title__icontains="horror")
-            | Q(description__icontains="horror")
-            | Q(author__icontains="horror")
-        )
-        mock_objects.annotate.assert_called_once()
-        mock_objects.annotate.return_value.filter.assert_called_once_with(
-            expected_query
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.assert_called_once_with(
-            "title"
-        )
-        mock_objects.annotate.return_value.filter.return_value.order_by.return_value.distinct.assert_called_once()
-        self.assertEqual(result, mock_queryset)
 
 
 if __name__ == "__main__":
@@ -907,6 +619,15 @@ class TestListViews(TestCase):
         self.assertEqual(response["HX-Redirect"], reverse("library:list_index"))
         self.assertFalse(List.objects.exists())
         self.assertEqual(Book.objects.count(), 3)
+
+    def test_index_has_delete_button_per_list(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        a, b = lists.create_list("A"), lists.create_list("B")
+        response = self.client.get(reverse("library:list_index"))
+        for list_ in (a, b):
+            self.assertContains(response, f'hx-post="{reverse("library:list_delete", args=(list_.pk,))}"')
 
     def test_add_books_to_existing_list_from_detail_page(self):
         from django.urls import reverse
@@ -1129,7 +850,107 @@ class TestListViews(TestCase):
         self.assertContains(response, f'href="{reverse("library:list_detail", args=(alpha.pk,))}">Alpha</a>')
         self.assertContains(response, f'href="{reverse("library:list_detail", args=(zeta.pk,))}">Zeta</a>')
         self.assertLess(content.index(">Alpha</a>"), content.index(">Zeta</a>"))  # sorted by name
-        self.assertNotContains(response, "Unrelated")
+        self.assertNotContains(response, f'href="{reverse("library:list_detail", args=(unrelated.pk,))}"')
+
+    def test_book_detail_has_remove_from_list_control(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids[:1])
+        response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
+        self.assertContains(
+            response,
+            f'hx-post="{reverse("library:book_remove_from_list", args=(self.ids[0], list_.pk))}"',
+        )
+
+    def test_book_detail_offers_only_lists_the_book_is_not_in(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        member, other = lists.create_list("Member"), lists.create_list("Other")
+        lists.add_books(member, self.ids[:1])
+        response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
+        self.assertEqual([l.pk for l in response.context["available_lists"]], [other.pk])
+        self.assertContains(response, f'<option value="{other.pk}">Other</option>')
+        self.assertNotContains(response, f'<option value="{member.pk}">')
+
+    def test_add_to_existing_list_from_book_page(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        lists.add_books(list_, self.ids[1:2])
+        response = self.client.post(
+            reverse("library:book_add_to_list", args=(self.ids[0],)),
+            {"list_id": list_.pk},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response["HX-Refresh"], "true")
+        self.assertEqual(self._order(list_), [self.ids[1], self.ids[0]])
+
+    def test_add_to_new_list_from_book_page(self):
+        from django.urls import reverse
+        from library.models import List
+
+        self.client.post(
+            reverse("library:book_add_to_list", args=(self.ids[0],)),
+            {"list_id": "", "new_list_name": "  Fresh List "},
+        )
+        list_ = List.objects.get(slug="fresh-list")
+        self.assertEqual(list_.name, "Fresh List")
+        self.assertEqual(self._order(list_), [self.ids[0]])
+
+    def test_add_to_list_from_book_page_is_idempotent(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        url = reverse("library:book_add_to_list", args=(self.ids[0],))
+        for _ in range(2):
+            self.client.post(url, {"list_id": list_.pk})
+        self.assertEqual(self._order(list_), [self.ids[0]])
+
+    def test_add_to_list_from_book_page_rejects_bad_input(self):
+        from django.urls import reverse
+        from library.models import List
+
+        url = reverse("library:book_add_to_list", args=(self.ids[0],))
+        self.assertEqual(self.client.post(url, {}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"new_list_name": "   "}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"list_id": "abc"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"list_id": "999"}).status_code, 404)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        missing_book = reverse("library:book_add_to_list", args=(99999,))
+        self.assertEqual(self.client.post(missing_book, {"list_id": "1"}).status_code, 404)
+        self.assertFalse(List.objects.exists())
+
+    def test_remove_from_list_on_book_page_keeps_other_memberships(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        keep, drop = lists.create_list("Keep"), lists.create_list("Drop")
+        for l in (keep, drop):
+            lists.add_books(l, self.ids[:2])
+
+        response = self.client.post(
+            reverse("library:book_remove_from_list", args=(self.ids[0], drop.pk)),
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["HX-Refresh"], "true")
+        self.assertEqual(self._order(drop), [self.ids[1]])
+        self.assertEqual(self._order(keep), self.ids[:2])
+
+    def test_remove_from_list_on_book_page_requires_post_and_existing_list(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("L")
+        url = reverse("library:book_remove_from_list", args=(self.ids[0], list_.pk))
+        self.assertEqual(self.client.get(url).status_code, 405)
+        missing = reverse("library:book_remove_from_list", args=(self.ids[0], 999))
+        self.assertEqual(self.client.post(missing).status_code, 404)
 
     def test_book_detail_omits_in_lists_when_book_is_in_none(self):
         from django.urls import reverse
@@ -1138,3 +959,264 @@ class TestListViews(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "In lists:")
 
+
+
+class TestListSlugs(TestCase):
+    def test_slug_derived_from_name(self):
+        from library.services import lists
+
+        self.assertEqual(lists.create_list("Weird Fiction").slug, "weird-fiction")
+
+    def test_slug_collision_gets_numeric_suffix(self):
+        from library.services import lists
+
+        first = lists.create_list("Sci-Fi")
+        second = lists.create_list("Sci Fi")
+        self.assertEqual((first.slug, second.slug), ("sci-fi", "sci-fi-2"))
+
+    def test_rename_reslugs_even_with_update_fields(self):
+        from library.services import lists
+
+        list_ = lists.create_list("Old Name")
+        list_.name = "New Name"
+        list_.save(update_fields=["name"])
+        list_.refresh_from_db()
+        self.assertEqual(list_.slug, "new-name")
+
+    def test_resaving_does_not_change_own_slug(self):
+        from library.services import lists
+
+        list_ = lists.create_list("Horror")
+        list_.save()
+        self.assertEqual(list_.slug, "horror")
+
+    def test_unsluggable_name_gets_fallback(self):
+        from library.services import lists
+
+        self.assertEqual(lists.create_list("!!!").slug, "list")
+
+
+class ListsInSearchAndRenderingMixin:
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from library.models import Book, Review
+        from library.services import lists
+        import datetime
+
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+        def make(title, description=""):
+            book = Book(title=title, author="Author", description=description)
+            book.save(image_link_changed=False, generate_embedding=False)
+            return book
+
+        self.make = make
+        self.horror_read = make("Alpha")
+        self.horror_unread = make("Beta")
+        self.scifi = make("Gamma")
+        self.none = make("Delta")
+        Review.objects.create(book=self.horror_read, date_read=datetime.date(2024, 1, 1), rating=5)
+
+        self.horror = lists.create_list("Weird Horror")
+        self.sci_fi = lists.create_list("Sci Fi")
+        lists.add_books(self.horror, [self.horror_read.pk, self.horror_unread.pk])
+        lists.add_books(self.sci_fi, [self.scifi.pk])
+
+
+class TestListSearch(ListsInSearchAndRenderingMixin, TestCase):
+    def _titles(self, query):
+        from library.models import Book
+
+        return sorted(Book.objects.search(query).values_list("title", flat=True))
+
+    def test_at_slug_matches_list_members(self):
+        self.assertEqual(self._titles("@weird-horror"), ["Alpha", "Beta"])
+
+    def test_at_slug_is_exact_not_prefix(self):
+        self.assertEqual(self._titles("@weird"), [])
+
+    def test_at_slug_is_case_insensitive(self):
+        self.assertEqual(self._titles("@Weird-Horror"), ["Alpha", "Beta"])
+
+    def test_unknown_slug_matches_nothing(self):
+        self.assertEqual(self._titles("@nope"), [])
+
+    def test_negated_list(self):
+        self.assertEqual(self._titles("~@weird-horror"), ["Delta", "Gamma"])
+
+    def test_or_of_lists(self):
+        self.assertEqual(self._titles("@weird-horror | @sci-fi"), ["Alpha", "Beta", "Gamma"])
+
+    def test_list_combined_with_filter(self):
+        self.assertEqual(self._titles("@weird-horror & #read"), ["Alpha"])
+
+    def test_book_in_two_matching_lists_appears_once(self):
+        from library.services import lists
+
+        lists.add_books(self.sci_fi, [self.horror_read.pk])
+        self.assertEqual(self._titles("@weird-horror | @sci-fi").count("Alpha"), 1)
+
+    def test_plain_term_matches_list_name(self):
+        self.assertEqual(self._titles("horror"), ["Alpha", "Beta"])
+
+    def test_search_help_documents_list_syntax(self):
+        from library.services.book_search import BookSearch
+
+        self.assertIn("@list-name", BookSearch.__doc__)
+
+
+class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
+    def test_grid_shows_chips_linking_to_search(self):
+        from django.urls import reverse
+
+        response = self.client.get(reverse("library:book_list"))
+        self.assertContains(response, 'href="/library/?search=%40weird-horror">@weird-horror</a>', count=2)
+        self.assertContains(response, ">@sci-fi</a>", count=1)
+
+    def test_chip_href_actually_filters_the_grid(self):
+        from django.urls import reverse
+
+        response = self.client.get(reverse("library:book_list"), {"search": "@sci-fi"})
+        self.assertContains(response, "Gamma")
+        self.assertNotContains(response, "Alpha")
+
+    def test_detail_shows_chips_before_description(self):
+        from django.urls import reverse
+
+        self.horror_read.description = "A story."
+        self.horror_read.save(image_link_changed=False, generate_embedding=False)
+        response = self.client.get(reverse("library:book_detail", args=(self.horror_read.pk,)))
+        content = response.content.decode()
+        self.assertContains(response, ">@weird-horror</a>")
+        self.assertLess(content.index("@weird-horror</a>"), content.index("A story."))
+
+    def test_book_without_lists_has_no_chip_paragraph(self):
+        from django.urls import reverse
+
+        response = self.client.get(reverse("library:book_detail", args=(self.none.pk,)))
+        self.assertNotContains(response, "list-chips")
+
+    def test_stray_hash_word_in_description_is_not_a_heading_or_link(self):
+        from django.urls import reverse
+
+        self.none.description = "Read this #fiction book"
+        self.none.save(image_link_changed=False, generate_embedding=False)
+        response = self.client.get(reverse("library:book_detail", args=(self.none.pk,)))
+        self.assertContains(response, "Read this #fiction book")
+        self.assertNotContains(response, "<h1>")
+
+    def test_grid_list_queries_do_not_grow_with_books(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from django.urls import reverse
+        from library.services import lists
+
+        def list_queries():
+            with CaptureQueriesContext(connection) as ctx:
+                self.client.get(reverse("library:book_list"))
+            # other per-book queries (ratings, thumbnails) pre-date lists
+            return len([q for q in ctx.captured_queries if "library_listassignment" in q["sql"]])
+
+        before = list_queries()
+        for i in range(6):
+            book = self.make(f"Extra {i}")
+            lists.add_books(self.horror, [book.pk])
+            lists.add_books(self.sci_fi, [book.pk])
+        self.assertEqual(list_queries(), before)
+
+    def test_api_exposes_lists_instead_of_tags(self):
+        response = self.client.get(reverse_api())
+        book = next(b for b in response.json() if b["title"] == "Alpha")
+        self.assertEqual(book["lists"], [{"id": self.horror.pk, "name": "Weird Horror", "slug": "weird-horror"}])
+        self.assertNotIn("tags", book)
+
+
+def reverse_api():
+    from django.urls import reverse
+
+    return reverse("library:books_json_api")
+
+
+class TestTagsToListsMigration(TestCase):
+    def setUp(self):
+        import importlib
+
+        self.migration = importlib.import_module("library.migrations.0022_tags_to_lists")
+
+    def test_tag_to_name_keeps_leading_digits_intact(self):
+        self.assertEqual(self.migration.tag_to_name("#19th-century"), "19th Century")
+        self.assertEqual(self.migration.tag_to_name("#weird-fiction"), "Weird Fiction")
+        self.assertEqual(self.migration.tag_to_name("#German-idealism"), "German Idealism")
+
+    def test_strip_tags_removes_leading_tag_line(self):
+        text = "#fiction #horror #4s\nA story about #things."
+        self.assertEqual(self.migration.strip_tags(text), "A story about .")
+
+    def test_collect_tags_skips_reserved_and_merges_case(self):
+        tags = self.migration.collect_tags(
+            [
+                (1, "#fiction #5s #read"),
+                (2, "#Fiction #German-idealism"),
+                (3, None),
+            ]
+        )
+        self.assertEqual(dict(tags), {"#fiction": {1, 2}, "#german-idealism": {2}})
+
+    def _run(self, forward=True):
+        from django.apps import apps
+
+        fn = self.migration.tags_to_lists if forward else self.migration.lists_to_tags
+        fn(apps, None)
+
+    def _book(self, title, description):
+        from library.models import Book
+
+        book = Book(title=title, author="A", description=description)
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def test_forward_creates_lists_for_shared_tags_only_and_strips_descriptions(self):
+        from library.models import Book, List
+
+        a = self._book("A", "#fiction #horror #5s\nText A")
+        b = self._book("B", "#fiction #solo\nText B")
+        c = self._book("C", "#horror\nText C")
+
+        self._run()
+
+        self.assertEqual(set(List.objects.values_list("slug", flat=True)), {"fiction", "horror"})
+        self.assertEqual({x.pk for x in List.objects.get(slug="fiction").books.all()}, {a.pk, b.pk})
+        self.assertEqual({x.pk for x in List.objects.get(slug="horror").books.all()}, {a.pk, c.pk})
+        self.assertEqual(
+            list(Book.objects.order_by("title").values_list("description", flat=True)),
+            ["Text A", "Text B", "Text C"],
+        )
+
+    def test_forward_merges_into_existing_list_and_keeps_its_order(self):
+        from library.models import List
+        from library.services import lists
+
+        existing = lists.create_list("Southern Gothic")
+        first = self._book("First", "")
+        lists.add_books(existing, [first.pk])
+        a = self._book("A", "#southern-gothic")
+        b = self._book("B", "#southern-gothic")
+
+        self._run()
+
+        self.assertEqual(List.objects.count(), 1)
+        self.assertEqual(
+            [x.book_id for x in existing.ordered_assignments()], [first.pk, a.pk, b.pk]
+        )
+
+    def test_reverse_prepends_list_slugs(self):
+        from library.services import lists
+
+        book = self._book("A", "Text")
+        for name in ("Zeta", "Alpha"):
+            lists.add_books(lists.create_list(name), [book.pk])
+
+        self._run(forward=False)
+
+        book.refresh_from_db()
+        self.assertEqual(book.description, "#alpha #zeta\nText")

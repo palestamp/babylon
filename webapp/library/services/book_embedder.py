@@ -75,22 +75,14 @@ class BookEmbedder:
         if book.author:
             parts.append(f"Author: {book.author}")
 
-        # Add description if available
         if book.description:
-            # Remove tags from description for cleaner embedding
-            description_without_tags = self._remove_tags_from_description(
-                book.description
-            )
-            if description_without_tags:
-                parts.append(f"Description: {description_without_tags}")
+            description = " ".join(book.description.split())
+            if description:
+                parts.append(f"Description: {description}")
 
-        # Add hierarchical tags
-        tags = book.tags()
-        if tags:
-            # Convert tags to more natural text
-            tag_text = self._tags_to_natural_text(tags)
-            if tag_text:
-                parts.append(f"Categories: {tag_text}")
+        list_names = [a.list.name for a in book.list_assignments.select_related("list")]
+        if list_names:
+            parts.append(f"Categories: {', '.join(list_names)}")
 
         # Add additional metadata
         if book.publisher:
@@ -101,27 +93,6 @@ class BookEmbedder:
             parts.append(f"Language: {book.language_code}")
 
         return "\n".join(parts)
-
-    def _remove_tags_from_description(self, description: str) -> str:
-        """Remove hashtags from description to clean up the text."""
-        import re
-        from ..models import TAG_RE
-
-        # Remove tags but keep the rest of the text
-        cleaned = re.sub(TAG_RE, "", description)
-        # Clean up extra whitespace
-        cleaned = " ".join(cleaned.split())
-        return cleaned.strip()
-
-    def _tags_to_natural_text(self, tags: List[str]) -> str:
-        """Convert hashtags to more natural text for embedding."""
-        # Remove # prefix and convert dashes to spaces
-        natural_tags = []
-        for tag in tags:
-            tag_text = tag.lstrip("#").replace("-", " ")
-            natural_tags.append(tag_text)
-
-        return ", ".join(natural_tags)
 
     def needs_embedding_update(self, book: Book) -> bool:
         """Check if book needs embedding generation or update."""

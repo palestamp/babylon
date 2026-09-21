@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Book, Review, Work
+from .models import Book, List, Review, Work
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -14,6 +14,12 @@ class WorkSerializer(serializers.ModelSerializer):
         fields = ['id', 'title', 'read']
 
 
+class ListSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = List
+        fields = ['id', 'name', 'slug']
+
+
 class BookSerializer(serializers.ModelSerializer):
     reviews = ReviewSerializer(many=True, read_only=True)
     works = WorkSerializer(many=True, read_only=True)
@@ -22,7 +28,7 @@ class BookSerializer(serializers.ModelSerializer):
     average_rating = serializers.SerializerMethodField()
     is_read = serializers.SerializerMethodField()
     latest_review_date = serializers.SerializerMethodField()
-    tags = serializers.SerializerMethodField()
+    lists = serializers.SerializerMethodField()
     thumbnail_url = serializers.CharField(read_only=True)
     cover_url = serializers.CharField(read_only=True)
     image_link_failover = serializers.CharField(read_only=True)
@@ -35,7 +41,7 @@ class BookSerializer(serializers.ModelSerializer):
             'goodreads_id', 'image_link', 'image_border_color', 'purchase_date',
             'purchase_price', 'updated_at', 'reviews', 'works',
             'average_rating', 'is_read', 'latest_review_date',
-            'tags', 'thumbnail_url', 'cover_url', 'image_link_failover'
+            'lists', 'thumbnail_url', 'cover_url', 'image_link_failover'
         ]
 
     def get_average_rating(self, obj):
@@ -47,5 +53,7 @@ class BookSerializer(serializers.ModelSerializer):
     def get_latest_review_date(self, obj):
         return obj.latest_review_date()
 
-    def get_tags(self, obj):
-        return obj.tags()
+    def get_lists(self, obj):
+        return ListSerializer(
+            [a.list for a in obj.list_assignments.all()], many=True
+        ).data

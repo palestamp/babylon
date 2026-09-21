@@ -2,16 +2,19 @@ from datetime import datetime, timezone, timedelta
 import logging
 import uuid
 import random
-from re import I
 
-from django.db.models import Count
+from django.db.models import Count, Prefetch
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
 from django.views.decorators.http import require_GET, require_http_methods
-from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
+from django_htmx.http import (
+    HttpResponseClientRedirect,
+    HttpResponseClientRefresh,
+    trigger_client_event,
+)
 from django.contrib.auth.decorators import login_not_required
 from django.views.decorators.cache import cache_control
 from rest_framework.decorators import api_view
@@ -39,7 +42,12 @@ def book_list(request):
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
-    books_list_query = Book.objects.search(search_query)
+    books_list_query = Book.objects.search(search_query).prefetch_related(
+        Prefetch(
+            "list_assignments",
+            queryset=ListAssignment.objects.select_related("list").order_by("list__name"),
+        )
+    )
     context = {
         "page": Paginator(books_list_query, 51).get_page(page_number),
         "search_query": search_query,
@@ -75,6 +83,7 @@ def book_get(request, book_id):
             "book_events": book_events,
             "recommendations": recommendations,
             "lists": List.objects.filter(books=book),
+            "available_lists": List.objects.exclude(books=book),
         },
     )
 
@@ -156,11 +165,17 @@ def book_new(request):
             clean_data.update(book_enrichment_info.as_dict() | non_empty_form_data)
 
         book = Book.from_kwargs(**clean_data)
+        improver = None
         if book_form.can_improve_description():
             notifications.write("Improving description...")
-            book = DescriptionImprover().improve_description(book)
+            improver = DescriptionImprover()
+            book = improver.improve_description(book)
         
         book.save()
+
+        if improver and book.author and book.title:
+            for list_ in improver.suggest_lists(book.title, book.author):
+                list_service.add_books(list_, [book.pk])
         
         if book_form.can_collect_works():
             notifications.write("Looking up works...")
@@ -518,7 +533,7 @@ def random_work(request):
 @login_not_required
 def books_json_api(request):
     """JSON API endpoint that returns all books with their reviews and works."""
-    books = Book.objects.prefetch_related('reviews', 'works').all()
+    books = Book.objects.prefetch_related('reviews', 'works', 'list_assignments__list').all()
     serializer = BookSerializer(books, many=True)
     return Response(serializer.data)
 
@@ -647,6 +662,35 @@ def list_remove_book(request, list_id, book_id):
     list_ = get_object_or_404(List, pk=list_id)
     list_service.remove_book(list_, book_id)
     return _render_list_books(request, list_)
+
+
+@require_http_methods(["POST"])
+def book_add_to_list(request, book_id):
+    """Add a book to an existing list (POST `list_id`) or to a new list
+    (POST `new_list_name`) from the book page."""
+    book = get_object_or_404(Book, pk=book_id)
+    list_id = request.POST.get("list_id", "")
+    if list_id:
+        if not list_id.isdigit():
+            return HttpResponse("Invalid list.", status=400)
+        list_ = get_object_or_404(List, pk=int(list_id))
+    else:
+        form = ListForm({"name": request.POST.get("new_list_name", "")})
+        if not form.is_valid():
+            return HttpResponse("Enter a list name or pick a list.", status=400)
+        list_ = list_service.create_list(form.cleaned_data["name"])
+
+    list_service.add_books(list_, [book.pk])
+    return HttpResponseClientRefresh()
+
+
+@require_http_methods(["POST"])
+def book_remove_from_list(request, book_id, list_id):
+    """Remove a book from a list from the book page; refreshes the page so
+    every place showing the book's lists updates."""
+    list_ = get_object_or_404(List, pk=list_id)
+    list_service.remove_book(list_, book_id)
+    return HttpResponseClientRefresh()
 
 
 @require_http_methods(["POST"])

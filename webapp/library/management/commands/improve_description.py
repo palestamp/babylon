@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from library.models import Book
+from library.services import lists as list_service
 from library.services.description_improver import DescriptionImprover
 
 
@@ -40,10 +41,13 @@ class Command(BaseCommand):
         )
         self.stdout.write(f"Original description: {book.description[:100]}...")
 
-        improved_description = DescriptionImprover(
-            api_key=api_key,
-        )._improve_description(
+        improver = DescriptionImprover(api_key=api_key)
+        improved_description = improver._improve_description(
             original_description=book.description,
+            book_title=book.title or "",
+            book_author=book.author or "",
+        )
+        suggested_lists = improver.suggest_lists(
             book_title=book.title or "",
             book_author=book.author or "",
         )
@@ -55,10 +59,15 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("DRY RUN - No changes made"))
             self.stdout.write("Improved description would be:")
             self.stdout.write(improved_description)
+            self.stdout.write(
+                "Would add to lists: " + ", ".join(l.name for l in suggested_lists)
+            )
         else:
             with transaction.atomic():
                 book.description = improved_description
                 book.save()
+                for list_ in suggested_lists:
+                    list_service.add_books(list_, [book.pk])
 
             self.stdout.write(
                 self.style.SUCCESS(
