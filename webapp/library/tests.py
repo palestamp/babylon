@@ -200,9 +200,21 @@ class TestQueryParser(TestCase):
         self.assertIsNone(token)
 
 
+def _q_shape(node):
+    """Comparable form of a Q: subquery values are compared by their SQL,
+    since QuerySets have no equality."""
+    if isinstance(node, Q):
+        return (node.connector, node.negated, tuple(_q_shape(c) for c in node.children))
+    key, value = node
+    return (key, str(value.query) if hasattr(value, "query") else value)
+
+
 class TestBookSearch(TestCase):
     def setUp(self):
         self.book_search = BookSearch()
+        self.addTypeEqualityFunc(
+            Q, lambda a, b, msg=None: self.assertEqual(_q_shape(a), _q_shape(b), msg)
+        )
 
     def _extract(self, query):
         return self.book_search._extract_sorting_modifiers_optimized(query)
@@ -278,13 +290,13 @@ class TestBookSearch(TestCase):
             Q(title__icontains="django")
             | Q(description__icontains="django")
             | Q(author__icontains="django")
-            | Q(list_assignments__list__name__icontains="django")
+            | self.book_search._in_list(list__name__icontains="django")
         )
         self.assertEqual(query, expected)
 
     def test_term_to_query_list_slug(self):
         query = self.book_search._term_to_query("@Weird-Fiction")
-        self.assertEqual(query, Q(list_assignments__list__slug="weird-fiction"))
+        self.assertEqual(query, self.book_search._in_list(list__slug="weird-fiction"))
 
     def test_term_to_query_bare_at_sign_matches_everything(self):
         self.assertEqual(self.book_search._term_to_query("@"), Q())
@@ -364,13 +376,12 @@ class TestBookSearch(TestCase):
         expected = ~Q(reviews__isnull=False)
         self.assertEqual(query, expected)
 
-    @staticmethod
-    def _text(term):
+    def _text(self, term):
         return (
             Q(title__icontains=term)
             | Q(description__icontains=term)
             | Q(author__icontains=term)
-            | Q(list_assignments__list__name__icontains=term)
+            | self.book_search._in_list(list__name__icontains=term)
         )
 
     def test_query_empty_and_none(self):
@@ -423,7 +434,7 @@ class TestBookSearch(TestCase):
         query, _ = self.book_search.query("@horror & #read")
         self.assertEqual(
             query,
-            Q(list_assignments__list__slug="horror") & Q(reviews__isnull=False),
+            self.book_search._in_list(list__slug="horror") & Q(reviews__isnull=False),
         )
 
 
@@ -1040,6 +1051,36 @@ class TestListSearch(ListsInSearchAndRenderingMixin, TestCase):
 
     def test_unknown_slug_matches_nothing(self):
         self.assertEqual(self._titles("@nope"), [])
+
+    def test_and_of_lists_matches_books_in_both(self):
+        from library.services import lists
+
+        lists.add_books(self.sci_fi, [self.horror_read.pk])
+        self.assertEqual(self._titles("@weird-horror & @sci-fi"), ["Alpha"])
+        self.assertEqual(self._titles("@weird-horror @sci-fi"), ["Alpha"])  # implicit AND
+
+    def test_and_of_lists_with_no_overlap_is_empty(self):
+        self.assertEqual(self._titles("@weird-horror & @sci-fi"), [])
+
+    def test_in_one_list_but_not_another(self):
+        from library.services import lists
+
+        lists.add_books(self.sci_fi, [self.horror_read.pk])
+        self.assertEqual(self._titles("@weird-horror & ~@sci-fi"), ["Beta"])
+
+    def test_three_lists_anded(self):
+        from library.services import lists
+
+        third = lists.create_list("Third")
+        lists.add_books(self.sci_fi, [self.horror_read.pk, self.horror_unread.pk])
+        lists.add_books(third, [self.horror_read.pk])
+        self.assertEqual(self._titles("@weird-horror & @sci-fi & @third"), ["Alpha"])
+
+    def test_plain_terms_may_match_different_lists_of_the_same_book(self):
+        from library.services import lists
+
+        lists.add_books(self.sci_fi, [self.horror_read.pk])
+        self.assertEqual(self._titles("horror sci"), ["Alpha"])
 
     def test_negated_list(self):
         self.assertEqual(self._titles("~@weird-horror"), ["Delta", "Gamma"])

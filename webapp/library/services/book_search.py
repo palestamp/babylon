@@ -288,7 +288,6 @@ class BookSearch:
         # Parse the logical expression
         expr = self.parser.parse_expression(cleaned_qs)
         query = self._evaluate_expression(expr) if expr else Q()
-
         # Apply additional filter from sorting modifiers
         if additional_filter:
             query &= additional_filter
@@ -364,6 +363,18 @@ class BookSearch:
 
         return Q()
 
+    @staticmethod
+    def _in_list(**list_lookup) -> Q:
+        """Books with a list assignment matching the lookup.
+
+        A subquery, not a join: conditions on a multi-valued relation inside
+        one filter() bind to a single joined row, so `@a & @b` would require
+        one row to be in both lists and never match.
+        """
+        from library.models import ListAssignment  # models imports this module
+
+        return Q(pk__in=ListAssignment.objects.filter(**list_lookup).values("book_id"))
+
     def _term_to_query(self, term: str) -> Q:
         """Convert a single term to a Django Q object"""
         # Check static filters first
@@ -378,12 +389,12 @@ class BookSearch:
         # List membership by slug: @list-name
         if term.startswith("@"):
             slug = term[1:].lower()
-            return Q(list_assignments__list__slug=slug) if slug else Q()
+            return self._in_list(list__slug=slug) if slug else Q()
 
         # Regular text search
         return (
             Q(title__icontains=term)
             | Q(description__icontains=term)
             | Q(author__icontains=term)
-            | Q(list_assignments__list__name__icontains=term)
+            | self._in_list(list__name__icontains=term)
         )
