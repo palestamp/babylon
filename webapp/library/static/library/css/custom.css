@@ -230,14 +230,23 @@
     position: relative;
 }
 
-.book-select {
+/* input[type=checkbox] in sourcehut.css sets position: relative and has higher specificity than a bare class */
+.book-cards-grid > .event > .book-select {
     position: absolute;
     top: 8px;
-    left: 8px;
+    right: 8px;
+    left: auto;
     z-index: 2;
     width: 18px;
     height: 18px;
+    margin: 0;
+    padding: 0;
     cursor: pointer;
+}
+
+/* keep long titles from running under the checkbox */
+.book-cards-grid > .event .book-card-data {
+    padding-right: 2rem;
 }
 
 [x-cloak] {
@@ -282,8 +291,4 @@
 
 .list-chips {
   margin: 0 0 0.25rem;
-}
-
-.list-chip {
-  margin-right: 0.35rem;
 }
