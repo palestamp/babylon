@@ -27,7 +27,7 @@
           <span class=""><small>{{book.first_publish_year}}</small></span>
           <small>{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book.average_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
     </p>
-      <small class="description">{{ book.description|render_markdown }}</small>
+      <small class="description">{% book_description book %}</small>
     </div>
   </div>
 </div>

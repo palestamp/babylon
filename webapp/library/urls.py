@@ -127,6 +127,16 @@ urlpatterns = [
         name="list_remove_book",
     ),
     path(
+        "books/<int:book_id>/lists/add",
+        views.book_add_to_list,
+        name="book_add_to_list",
+    ),
+    path(
+        "books/<int:book_id>/lists/<int:list_id>/remove",
+        views.book_remove_from_list,
+        name="book_remove_from_list",
+    ),
+    path(
         "lists/<int:list_id>/books/<int:book_id>/move",
         views.list_move_book,
         name="list_move_book",

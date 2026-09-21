@@ -3,11 +3,11 @@ from django_lexorank.models import RankedModel
 import typing as t
 import logging
 import io
-import re
 from PIL import Image
 import requests
 from django.db import models
 from django.urls import reverse
+from django.utils.text import slugify
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db.models import Case, When, CharField, Avg, Max, Count, Q
 from django.db.models.expressions import RawSQL
@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 
 
 THUMBNAIL_BOX = (200, 200)
-TAG_RE = r"(#[a-zA-Z0-9][a-zA-Z0-9-/]*)"
 
 
 class SearchBookQuerySet(models.QuerySet):
@@ -162,11 +161,6 @@ class Book(models.Model):
     def has_purchase_info(self) -> bool:
         return bool(self.purchase_date and self.purchase_price)
 
-    def tags(self):
-        if not self.description:
-            return []
-        return parse_tags(self.description)
-
     def latest_review_date(self):
         latest_review = self.reviews.first()  # First because of ordering by -date_read
         return latest_review.date_read if latest_review else None
@@ -182,10 +176,6 @@ class Book(models.Model):
 
     def is_owned(self):
         return self.purchase_date is not None
-
-
-def parse_tags(text: str) -> t.List[str]:
-    return re.findall(TAG_RE, text)
 
 
 class ImageData(models.Model):
@@ -299,6 +289,7 @@ class NotificationMessage(models.Model):
 
 class List(models.Model):
     name = models.CharField(max_length=500, null=False, blank=False)
+    slug = models.SlugField(max_length=500, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     books = models.ManyToManyField(Book, through='ListAssignment')
 
@@ -307,6 +298,21 @@ class List(models.Model):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        self.slug = self._unique_slug()
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "slug"}
+        super().save(*args, **kwargs)
+
+    def _unique_slug(self) -> str:
+        base = slugify(self.name) or "list"
+        candidate, n = base, 1
+        others = List.objects.exclude(pk=self.pk)
+        while others.filter(slug=candidate).exists():
+            n += 1
+            candidate = f"{base}-{n}"
+        return candidate
 
     def ordered_assignments(self):
         return (

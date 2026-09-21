@@ -224,12 +224,18 @@ class BookSearch:
     Author Search:
       #author:"name" - Search by author (use quotes for names with spaces)
 
+    Lists:
+      @list-name   - Books in a list (slugified list name, e.g. @weird-fiction)
+                     Plain words also match list names.
+
     Logical Operators: & | ~
 
     EXAMPLES:
       python django           - Books containing both "python" AND "django"
       python | javascript     - Books with either "python" OR "javascript"
       #author:"Terry Pratchett" - Books by Terry Pratchett
+      @horror & #read         - Read books in the Horror list
+      ~@fiction               - Books not in the Fiction list
       #read & #5s             - Read books rated 5 stars
       (#en | #ru) & #own      - Owned books in English or Russian
       #by:rating #desc        - Sort by rating, highest first
@@ -369,9 +375,15 @@ class BookSearch:
             author_name = self._extract_author_name(term)
             return Q(author__icontains=author_name) if author_name else Q()
 
+        # List membership by slug: @list-name
+        if term.startswith("@"):
+            slug = term[1:].lower()
+            return Q(list_assignments__list__slug=slug) if slug else Q()
+
         # Regular text search
         return (
             Q(title__icontains=term)
             | Q(description__icontains=term)
             | Q(author__icontains=term)
+            | Q(list_assignments__list__name__icontains=term)
         )
