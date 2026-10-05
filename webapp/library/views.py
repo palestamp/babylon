@@ -25,6 +25,7 @@ from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
 from .services.book_events import get_book_events
 from .services.book_search import BookSearch
+from .services.library_stats import get_library_summary, get_yearly_reading_stats
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
@@ -268,6 +269,8 @@ def library_cost_graph(request):
             "books_chart_data": list(filter(after, purchase_row)),
             "unread_chart_data": list(filter(after, unread_row)),
             "read_chart_data": list(filter(after, read_row)),
+            "summary": get_library_summary(),
+            "yearly_chart_data": get_yearly_reading_stats(),
         },
     )
 
