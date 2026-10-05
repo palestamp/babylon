@@ -1371,3 +1371,98 @@ class TestLibraryStats(TestCase):
                 {"year": 2024, "books": 1, "pages": 100},
             ],
         )
+
+    def test_get_yearly_purchase_stats_empty(self):
+        from library.services.library_stats import get_yearly_purchase_stats
+
+        self.assertEqual(get_yearly_purchase_stats(), [])
+
+    def test_get_yearly_purchase_stats(self):
+        from datetime import date
+
+        from library.services.library_stats import get_yearly_purchase_stats
+
+        self._make_book("Book A", purchase_date=date(2022, 3, 1), purchase_price=100)
+        self._make_book("Book B", purchase_date=date(2022, 6, 1), purchase_price=100)
+        self._make_book("Book C", purchase_date=date(2023, 1, 1), purchase_price=100)
+        self._make_book("Not Owned")  # excluded: no purchase_date
+
+        stats = get_yearly_purchase_stats()
+
+        self.assertEqual(
+            stats,
+            [
+                {"year": 2022, "books": 2},
+                {"year": 2023, "books": 1},
+            ],
+        )
+
+    def test_get_completion_projection_empty_library(self):
+        from library.services.library_stats import get_completion_projection
+
+        projection = get_completion_projection()
+
+        self.assertEqual(projection.size, 0)
+        self.assertEqual(projection.read_count, 0)
+        self.assertIsNone(projection.projected_date)
+        self.assertEqual(projection.history, [])
+        self.assertEqual(projection.projection, [])
+
+    def test_get_completion_projection_not_enough_data(self):
+        from datetime import date
+
+        from library.services.library_stats import get_completion_projection
+
+        book = self._make_book("Book A", purchase_date=date(2023, 1, 1), purchase_price=100)
+        self._add_review(book, date(2023, 6, 1))
+        self._make_book("Book B", purchase_date=date(2023, 1, 1), purchase_price=100)
+
+        projection = get_completion_projection()
+
+        # Only one "first read" data point: can't fit a line.
+        self.assertEqual(projection.read_count, 1)
+        self.assertIsNone(projection.projected_date)
+        self.assertEqual(projection.projection, [])
+
+    def test_get_completion_projection_steady_pace(self):
+        from datetime import date, timedelta
+
+        from library.services.library_stats import get_completion_projection
+
+        # 4 owned books, read one every 100 days starting 2023-01-01.
+        books = [
+            self._make_book(f"Book {i}", purchase_date=date(2023, 1, 1), purchase_price=100)
+            for i in range(4)
+        ]
+        self._add_review(books[0], date(2023, 1, 1))
+        self._add_review(books[1], date(2023, 4, 11))  # +100 days
+        # Re-read of books[1]: must not shift its first-read date.
+        self._add_review(books[1], date(2023, 5, 1))
+
+        projection = get_completion_projection()
+
+        self.assertEqual(projection.size, 4)
+        self.assertEqual(projection.read_count, 2)
+        self.assertAlmostEqual(projection.rate_per_year, 365.25 / 100, places=4)
+        self.assertIsNotNone(projection.projected_date)
+        # 2 books remaining at 1 book/100 days from the last first-read date.
+        self.assertEqual(projection.projected_date, date(2023, 4, 11) + timedelta(days=200))
+        self.assertEqual(projection.projection[0]["count"], 2)
+        self.assertEqual(projection.projection[-1]["count"], 4)
+
+    def test_get_completion_projection_already_finished(self):
+        from datetime import date
+
+        from library.services.library_stats import get_completion_projection
+
+        book = self._make_book("Book A", purchase_date=date(2023, 1, 1), purchase_price=100)
+        self._add_review(book, date(2023, 6, 1))
+        self._add_review(book, date(2023, 7, 1))  # re-read, same book
+
+        projection = get_completion_projection()
+
+        self.assertEqual(projection.size, 1)
+        self.assertEqual(projection.read_count, 1)
+        # Only one distinct first-read point: not enough to fit a trend line,
+        # but the whole (1-book) library is already read.
+        self.assertEqual(projection.projected_date, date(2023, 6, 1))
