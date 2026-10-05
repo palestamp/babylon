@@ -9,6 +9,11 @@ from django.db.models.functions import ExtractYear
 
 from ..models import Book, Review
 
+# How far back to look when estimating the *current* reading pace for
+# get_completion_projection(). Older reads still count towards read_count /
+# history, just not towards the trend line.
+PROJECTION_WINDOW_DAYS = 365
+
 
 @dataclass
 class LibrarySummary:
@@ -104,16 +109,20 @@ def get_library_summary() -> LibrarySummary:
     )
 
 
-def get_completion_projection() -> CompletionProjection:
+def get_completion_projection(today: t.Optional[date] = None) -> CompletionProjection:
     """Project when the whole (currently owned) library will have been read.
 
     Tracks, for each owned book, the date it was *first* read (so re-reads
-    don't matter here), builds the cumulative-distinct-books-read-over-time
-    series, and fits a straight line (least squares) through it. That line's
-    slope is the reading rate, used to extrapolate forward to the point
-    where every currently owned book has been read. Future purchases are not
-    accounted for, matching "at its current size" literally.
+    don't matter here) to build the cumulative-distinct-books-read-over-time
+    series shown in the chart's history. The reading *rate* used to
+    extrapolate forward, though, only looks at first-reads from the last
+    `PROJECTION_WINDOW_DAYS` (a year) - fitting a straight line (least
+    squares) through just that recent window, so the projection reflects
+    the current pace rather than being dragged down (or up) by the whole
+    history. Future purchases are not accounted for, matching "at its
+    current size" literally.
     """
+    today = today or date.today()
     size = Book.objects.filter(purchase_date__isnull=False).count()
 
     first_read_dates: list[date] = sorted(
@@ -148,15 +157,19 @@ def get_completion_projection() -> CompletionProjection:
         result.projected_date = last_date
         return result
 
-    # Need at least two points to fit a trend line.
-    if read_count < 2:
+    # Estimate the current pace from first-reads in the last year only.
+    window_start = today - timedelta(days=PROJECTION_WINDOW_DAYS)
+    recent_dates = [d for d in first_read_dates if d >= window_start]
+
+    # Need at least two recent points to fit a trend line.
+    if len(recent_dates) < 2:
         return result
 
-    first_date = first_read_dates[0]
-    xs = [(d - first_date).days for d in first_read_dates]
-    ys = list(range(1, read_count + 1))
+    first_date = recent_dates[0]
+    xs = [(d - first_date).days for d in recent_dates]
+    ys = list(range(1, len(recent_dates) + 1))
 
-    n = read_count
+    n = len(recent_dates)
     sum_x = sum(xs)
     sum_y = sum(ys)
     sum_xy = sum(x * y for x, y in zip(xs, ys))

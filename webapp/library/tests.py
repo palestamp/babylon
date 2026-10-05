@@ -1429,7 +1429,8 @@ class TestLibraryStats(TestCase):
 
         from library.services.library_stats import get_completion_projection
 
-        # 4 owned books, read one every 100 days starting 2023-01-01.
+        # 4 owned books, read one every 100 days starting 2023-01-01, all
+        # within the one-year window ending on `today` below.
         books = [
             self._make_book(f"Book {i}", purchase_date=date(2023, 1, 1), purchase_price=100)
             for i in range(4)
@@ -1439,7 +1440,7 @@ class TestLibraryStats(TestCase):
         # Re-read of books[1]: must not shift its first-read date.
         self._add_review(books[1], date(2023, 5, 1))
 
-        projection = get_completion_projection()
+        projection = get_completion_projection(today=date(2023, 4, 11))
 
         self.assertEqual(projection.size, 4)
         self.assertEqual(projection.read_count, 2)
@@ -1449,6 +1450,53 @@ class TestLibraryStats(TestCase):
         self.assertEqual(projection.projected_date, date(2023, 4, 11) + timedelta(days=200))
         self.assertEqual(projection.projection[0]["count"], 2)
         self.assertEqual(projection.projection[-1]["count"], 4)
+
+    def test_get_completion_projection_ignores_reads_older_than_a_year(self):
+        from datetime import date
+
+        from library.services.library_stats import get_completion_projection
+
+        # 6 owned books: 5 read (so there's still 1 remaining to project
+        # towards), 1 left unread.
+        books = [
+            self._make_book(f"Book {i}", purchase_date=date(2020, 1, 1), purchase_price=100)
+            for i in range(6)
+        ]
+        # Fast old pace, more than a year before `today`: must be excluded
+        # from the rate calculation.
+        self._add_review(books[0], date(2020, 1, 1))
+        self._add_review(books[1], date(2020, 1, 2))
+        self._add_review(books[2], date(2020, 1, 3))
+        # Slow recent pace, within the last year: this is what should drive
+        # the projection.
+        self._add_review(books[3], date(2023, 1, 1))
+        self._add_review(books[4], date(2023, 7, 1))  # +181 days
+
+        projection = get_completion_projection(today=date(2023, 7, 1))
+
+        self.assertEqual(projection.read_count, 5)
+        # Rate reflects only the two recent, 181-days-apart reads.
+        self.assertAlmostEqual(projection.rate_per_year, 365.25 / 181, places=4)
+
+    def test_get_completion_projection_no_recent_activity(self):
+        from datetime import date
+
+        from library.services.library_stats import get_completion_projection
+
+        books = [
+            self._make_book(f"Book {i}", purchase_date=date(2020, 1, 1), purchase_price=100)
+            for i in range(3)
+        ]
+        self._add_review(books[0], date(2020, 1, 1))
+        self._add_review(books[1], date(2020, 2, 1))
+
+        # `today` is more than a year after any read: no recent pace to
+        # extrapolate from, even though there's reading history overall.
+        projection = get_completion_projection(today=date(2023, 1, 1))
+
+        self.assertEqual(projection.read_count, 2)
+        self.assertIsNone(projection.projected_date)
+        self.assertEqual(projection.projection, [])
 
     def test_get_completion_projection_already_finished(self):
         from datetime import date
