@@ -13,6 +13,50 @@
 
 {% block main %}
   <div class="row">
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Library Cost</h6>
+          <p class="card-text fs-4">€{{ summary.total_cost|floatformat:2 }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Library Size</h6>
+          <p class="card-text fs-4">{{ summary.size }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Books Read</h6>
+          <p class="card-text fs-4">{{ summary.read_count }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">% Read (books)</h6>
+          <p class="card-text fs-4">{{ summary.read_percent_books|floatformat:1 }}%</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">% Read (pages)</h6>
+          <p class="card-text fs-4">{{ summary.read_percent_pages|floatformat:1 }}%</p>
+          <p class="card-text text-muted small mb-0">{{ summary.read_pages }} / {{ summary.total_pages }} pages</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
     <div class="col-6">
       <h3>Library Cost Over Time</h3>
       <div id="chart-library-total-cost" style="width: 100%; min-height: 400px;"></div>
@@ -23,11 +67,22 @@
     </div>
   </div>
 
-  <div class="row mt-4"></div>
+  <div class="row mt-4">
+    <div class="col-6">
+      <h3>Books Read per Year</h3>
+      <div id="chart-books-per-year" style="width: 100%; min-height: 400px;"></div>
+    </div>
+    <div class="col-6">
+      <h3>Pages Read per Year</h3>
+      <div id="chart-pages-per-year" style="width: 100%; min-height: 400px;"></div>
+    </div>
+  </div>
 
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
   {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
+  {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
 {% endblock %}

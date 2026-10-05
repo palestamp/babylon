@@ -1261,3 +1261,113 @@ class TestTagsToListsMigration(TestCase):
 
         book.refresh_from_db()
         self.assertEqual(book.description, "#alpha #zeta\nText")
+
+
+class TestLibraryStats(TestCase):
+    def _make_book(self, title, purchase_date=None, purchase_price=None, number_of_pages=None):
+        from library.models import Book
+
+        book = Book(
+            title=title,
+            author="Author",
+            description="",
+            purchase_date=purchase_date,
+            purchase_price=purchase_price,
+            number_of_pages=number_of_pages,
+        )
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def _add_review(self, book, date_read, rating=None):
+        from library.models import Review
+
+        return Review.objects.create(book=book, date_read=date_read, rating=rating)
+
+    def test_get_library_summary_empty_library(self):
+        from library.services.library_stats import get_library_summary
+
+        summary = get_library_summary()
+
+        self.assertEqual(summary.total_cost, 0)
+        self.assertEqual(summary.size, 0)
+        self.assertEqual(summary.read_count, 0)
+        self.assertEqual(summary.read_percent_books, 0.0)
+        self.assertEqual(summary.total_pages, 0)
+        self.assertEqual(summary.read_pages, 0)
+        self.assertEqual(summary.read_percent_pages, 0.0)
+
+    def test_get_library_summary(self):
+        from datetime import date
+
+        from library.services.library_stats import get_library_summary
+
+        # Owned, read, has pages.
+        read_book = self._make_book(
+            "Read Book", purchase_date=date(2023, 1, 1), purchase_price=1000, number_of_pages=300
+        )
+        self._add_review(read_book, date(2023, 6, 1))
+        self._add_review(read_book, date(2024, 6, 1))  # re-read
+
+        # Owned, unread, has pages.
+        unread_book = self._make_book(
+            "Unread Book", purchase_date=date(2023, 1, 1), purchase_price=500, number_of_pages=200
+        )
+
+        # Owned, read, no page count.
+        no_pages_book = self._make_book(
+            "No Pages Book", purchase_date=date(2023, 1, 1), purchase_price=750
+        )
+        self._add_review(no_pages_book, date(2023, 7, 1))
+
+        # Not owned (no purchase_date): should be excluded entirely.
+        unowned_book = self._make_book("Unowned Book", number_of_pages=100)
+        self._add_review(unowned_book, date(2023, 8, 1))
+
+        summary = get_library_summary()
+
+        self.assertEqual(summary.total_cost, 22.5)  # (1000 + 500 + 750) / 100
+        self.assertEqual(summary.size, 3)
+        self.assertEqual(summary.read_count, 2)  # read_book, no_pages_book (distinct)
+        self.assertAlmostEqual(summary.read_percent_books, 2 / 3 * 100)
+        self.assertEqual(summary.total_pages, 500)  # 300 + 200 (no_pages_book contributes 0)
+        self.assertEqual(summary.read_pages, 300)  # only read_book has pages
+        self.assertAlmostEqual(summary.read_percent_pages, 300 / 500 * 100)
+
+    def test_get_yearly_reading_stats_empty(self):
+        from library.services.library_stats import get_yearly_reading_stats
+
+        self.assertEqual(get_yearly_reading_stats(), [])
+
+    def test_get_yearly_reading_stats(self):
+        from datetime import date
+
+        from library.services.library_stats import get_yearly_reading_stats
+
+        book_a = self._make_book(
+            "Book A", purchase_date=date(2022, 1, 1), purchase_price=100, number_of_pages=200
+        )
+        book_b = self._make_book(
+            "Book B", purchase_date=date(2022, 1, 1), purchase_price=100, number_of_pages=100
+        )
+        unowned_book = self._make_book("Unowned", number_of_pages=9999)
+
+        # Two reads of book_a in 2023 (re-read), one read of book_b in 2023.
+        self._add_review(book_a, date(2023, 3, 1))
+        self._add_review(book_a, date(2023, 11, 1))
+        self._add_review(book_b, date(2023, 5, 1))
+
+        # One read in 2024.
+        self._add_review(book_b, date(2024, 1, 1))
+
+        # Review of an unowned book: must be excluded.
+        self._add_review(unowned_book, date(2023, 6, 1))
+
+        stats = get_yearly_reading_stats()
+
+        self.assertEqual(
+            stats,
+            [
+                {"year": 2023, "books": 3, "pages": 500},  # 200 + 200 + 100
+                {"year": 2024, "books": 1, "pages": 100},
+            ],
+        )
