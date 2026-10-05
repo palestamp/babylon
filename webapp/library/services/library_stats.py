@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+import typing as t
 
-from django.db.models import Count, Exists, OuterRef, Sum
+from django.db.models import Count, Exists, Min, OuterRef, Sum
 from django.db.models.functions import ExtractYear
 
 from ..models import Book, Review
@@ -17,6 +19,16 @@ class LibrarySummary:
     total_pages: int
     read_pages: int
     read_percent_pages: float
+
+
+@dataclass
+class CompletionProjection:
+    size: int
+    read_count: int
+    rate_per_year: float
+    projected_date: t.Optional[date]
+    history: list[dict] = field(default_factory=list)
+    projection: list[dict] = field(default_factory=list)
 
 
 def get_yearly_reading_stats() -> list[dict]:
@@ -40,6 +52,18 @@ def get_yearly_reading_stats() -> list[dict]:
         }
         for row in rows
     ]
+
+
+def get_yearly_purchase_stats() -> list[dict]:
+    """Books bought per year, counted from the purchase_date of owned books."""
+    rows = (
+        Book.objects.filter(purchase_date__isnull=False)
+        .annotate(year=ExtractYear("purchase_date"))
+        .values("year")
+        .annotate(books=Count("id"))
+        .order_by("year")
+    )
+    return [{"year": row["year"], "books": row["books"]} for row in rows]
 
 
 def get_library_summary() -> LibrarySummary:
@@ -78,3 +102,83 @@ def get_library_summary() -> LibrarySummary:
         read_pages=read_pages,
         read_percent_pages=read_percent_pages,
     )
+
+
+def get_completion_projection() -> CompletionProjection:
+    """Project when the whole (currently owned) library will have been read.
+
+    Tracks, for each owned book, the date it was *first* read (so re-reads
+    don't matter here), builds the cumulative-distinct-books-read-over-time
+    series, and fits a straight line (least squares) through it. That line's
+    slope is the reading rate, used to extrapolate forward to the point
+    where every currently owned book has been read. Future purchases are not
+    accounted for, matching "at its current size" literally.
+    """
+    size = Book.objects.filter(purchase_date__isnull=False).count()
+
+    first_read_dates: list[date] = sorted(
+        Review.objects.filter(book__purchase_date__isnull=False)
+        .values("book_id")
+        .annotate(first_read=Min("date_read"))
+        .values_list("first_read", flat=True)
+    )
+    read_count = len(first_read_dates)
+
+    history = [
+        {"date": d.strftime("%Y-%m-%d"), "count": i}
+        for i, d in enumerate(first_read_dates, start=1)
+    ]
+
+    result = CompletionProjection(
+        size=size,
+        read_count=read_count,
+        rate_per_year=0.0,
+        projected_date=None,
+        history=history,
+    )
+
+    if size == 0 or read_count == 0:
+        return result
+
+    last_date = first_read_dates[-1]
+    remaining = size - read_count
+
+    # Already read everything currently owned - no need to extrapolate.
+    if remaining <= 0:
+        result.projected_date = last_date
+        return result
+
+    # Need at least two points to fit a trend line.
+    if read_count < 2:
+        return result
+
+    first_date = first_read_dates[0]
+    xs = [(d - first_date).days for d in first_read_dates]
+    ys = list(range(1, read_count + 1))
+
+    n = read_count
+    sum_x = sum(xs)
+    sum_y = sum(ys)
+    sum_xy = sum(x * y for x, y in zip(xs, ys))
+    sum_xx = sum(x * x for x in xs)
+
+    denom = n * sum_xx - sum_x * sum_x
+    if denom == 0:
+        return result
+
+    slope_per_day = (n * sum_xy - sum_x * sum_y) / denom
+    result.rate_per_year = slope_per_day * 365.25
+
+    if slope_per_day <= 0:
+        # Reading has stalled (or is going backwards) - can't project.
+        return result
+
+    days_needed = remaining / slope_per_day
+    projected_date = last_date + timedelta(days=round(days_needed))
+
+    result.projected_date = projected_date
+    result.projection = [
+        {"date": last_date.strftime("%Y-%m-%d"), "count": read_count},
+        {"date": projected_date.strftime("%Y-%m-%d"), "count": size},
+    ]
+    return result

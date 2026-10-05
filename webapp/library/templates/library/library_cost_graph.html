@@ -54,6 +54,20 @@
         </div>
       </div>
     </div>
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Projected Finish</h6>
+          {% if completion_projection.projected_date %}
+            <p class="card-text fs-4">{{ completion_projection.projected_date|date:"M Y" }}</p>
+            <p class="card-text text-muted small mb-0">at {{ completion_projection.rate_per_year|floatformat:1 }} books/year</p>
+          {% else %}
+            <p class="card-text fs-4">—</p>
+            <p class="card-text text-muted small mb-0">not enough data</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="row">
@@ -78,11 +92,27 @@
     </div>
   </div>
 
+  <div class="row mt-4">
+    <div class="col-6">
+      <h3>Books Bought per Year</h3>
+      <div id="chart-books-bought-per-year" style="width: 100%; min-height: 400px;"></div>
+    </div>
+    <div class="col-6">
+      <h3>Library Completion Projection</h3>
+      <div id="chart-completion-projection" style="width: 100%; min-height: 400px;"></div>
+    </div>
+  </div>
+
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
   {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
   {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
+  {{ yearly_purchase_chart_data|json_script:'c-library-yearly-purchase-vega-chart' }}
+  {{ completion_projection.history|json_script:'c-library-completion-history-vega-chart' }}
+  {{ completion_projection.projection|json_script:'c-library-completion-projection-vega-chart' }}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-yearly-purchase-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-completion-projection-vega-chart.js' %}"></script>
 {% endblock %}
