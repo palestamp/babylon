@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Babylon is a Django personal library manager (books, reviews, market items) with a `library` app and a `scraper` app under `webapp/`.
+Babylon is a Django personal library manager (books, reviews, market items) with a `library` app under `webapp/`.
 
 ## Commands
 
@@ -14,7 +14,7 @@ DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
 # Create superuser
 DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
 
-# Generate API token for scraper
+# Generate API token for the books JSON API
 DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin
 
 # Database reinitialization (from webapp/ directory)
