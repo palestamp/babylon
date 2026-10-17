@@ -224,7 +224,7 @@ def serve_cover(request, book_id):
 @require_GET
 def library_cost_graph(request):
     purchased_books = (
-        Book.objects.filter(purchase_date__isnull=False, purchase_price__isnull=False)
+        Book.objects.purchased().filter(purchase_price__isnull=False)
         .prefetch_related("reviews")
         .order_by("purchase_date")
     )

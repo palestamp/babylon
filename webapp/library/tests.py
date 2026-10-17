@@ -1878,3 +1878,20 @@ class TestBookSelling(TestCase):
         self.assertAlmostEqual(books[-1]["total_cost"], 3.0)
         self.assertEqual(response.context["unread_chart_data"][-1]["count"], 1)
         self.assertEqual(response.context["read_chart_data"][-1]["count"], 1)
+
+    def test_summary_pages_ignore_read_works_of_sold_books(self):
+        from library.services.library_stats import get_library_summary
+
+        kept = self._make_book("Kept", date(2023, 1, 1), 100, 100)
+        sold = self._make_book(
+            "Sold", date(2023, 1, 1), 100, 100,
+            sale_date=date(2023, 3, 1), sale_price=10,
+        )
+        kept.works.create(title="K", read=True, number_of_pages=20)
+        sold.works.create(title="S", read=True, number_of_pages=80)
+
+        summary = get_library_summary()
+
+        self.assertEqual(summary.total_pages, 100)
+        self.assertEqual(summary.read_pages, 20)
+        self.assertAlmostEqual(summary.read_percent_pages, 20.0)

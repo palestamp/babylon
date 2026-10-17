@@ -6,6 +6,8 @@ from functools import lru_cache
 
 from django.db.models import Q
 
+from ..ownership import owned_q, sold_q
+
 logger = logging.getLogger(__name__)
 
 
@@ -261,8 +263,8 @@ class BookSearch:
     # Cache for frequently used Q objects
     STATIC_FILTERS = {
         "#read": Q(reviews__isnull=False),
-        "#own": Q(purchase_date__isnull=False, sale_date__isnull=True),
-        "#sold": Q(sale_date__isnull=False),
+        "#own": owned_q(),
+        "#sold": sold_q(),
         "#works": Q(works_count__gt=0),
         "#en": Q(language_code="en"),
         "#ru": Q(language_code="ru"),

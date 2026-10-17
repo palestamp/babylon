@@ -13,6 +13,7 @@ from django.db.models import Case, When, CharField, Avg, Max, Count, Q
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Substr
 
+from .ownership import owned_q, purchased_q, sold_q
 from .images import get_most_frequent_border_color, rgb_to_hex
 from .services.book_search import BookSearch
 
@@ -32,6 +33,15 @@ class SearchBookQuerySet(models.QuerySet):
             works_count=Count("works"),
             non_read_works_count=Count("works", filter=Q(works__read=False))
         )
+
+    def purchased(self):
+        return self.filter(purchased_q())
+
+    def owned(self):
+        return self.filter(owned_q())
+
+    def sold(self):
+        return self.filter(sold_q())
 
     def with_works(self, non_read=False):
         if non_read:
