@@ -7,16 +7,32 @@ Set ``BROWSER_HEADED=1`` to watch the browser.
 
 import os
 import unittest
+from unittest import mock
 from collections.abc import Callable
+from datetime import date
 from typing import Any, TypeVar
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
-from playwright.sync_api import Browser, Page, Playwright, sync_playwright
+from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, sync_playwright
 
-from library.models import Book
+from library.models import Book, List, Review
+from library.services import lists
 
 T = TypeVar("T")
+
+VIEWPORTS = {
+    "mobile": {"width": 375, "height": 800},
+    "tablet": {"width": 768, "height": 900},
+    "laptop": {"width": 1050, "height": 900},
+    "desktop": {"width": 1440, "height": 900},
+}
+
+# 1x1 transparent PNG, served instead of external cover images.
+BLANK_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000d49444154789c6360000002000001e221bc330000000049454e44ae426082"
+)
 
 # Playwright's sync API runs an event loop that Django treats as an async context.
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
@@ -54,12 +70,42 @@ class BrowserTestCase(StaticLiveServerTestCase):
         super().tearDownClass()
 
     def setUp(self) -> None:
+        # Saving a book from a view would otherwise fetch its cover over the network.
+        for name in ("_save_thumbnail", "_extract_border_color"):
+            patcher = mock.patch.object(Book, name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         get_user_model().objects.create_user(self.username, password=self.password)
         self.page = self.browser.new_page()
+        self.js_errors: list[str] = []
+        self.page.on("pageerror", lambda e: self.js_errors.append(str(e)))
+        self.page.on("console", self._record_console_error)
+        # Cover fallbacks point at an external host; keep tests offline-safe.
+        self.page.route(
+            "**/pictures.abebooks.com/**",
+            lambda r: r.fulfill(status=200, content_type="image/png", body=BLANK_PNG),
+        )
         self.login()
 
     def tearDown(self) -> None:
         self.page.close()
+
+    def _record_console_error(self, message: ConsoleMessage) -> None:
+        if message.type == "error" and "Failed to load resource" not in message.text:
+            self.js_errors.append(message.text)
+
+    def assert_no_js_errors(self) -> None:
+        self.assertEqual(self.js_errors, [])
+
+    def set_viewport(self, name: str) -> None:
+        self.page.set_viewport_size(VIEWPORTS[name])  # type: ignore[arg-type]
+
+    def accept_dialogs(self) -> None:
+        """Accept native confirm() dialogs (hx-confirm)."""
+        self.page.on("dialog", lambda d: d.accept())
+
+    def dismiss_dialogs(self) -> None:
+        self.page.on("dialog", lambda d: d.dismiss())
 
     def url(self, path: str = "") -> str:
         return f"{self.live_server_url}{path}"
@@ -76,3 +122,13 @@ class BrowserTestCase(StaticLiveServerTestCase):
         book = Book(**kwargs)
         book.save(image_link_changed=False, generate_embedding=False)
         return book
+
+    def make_review(self, book: Book, **kwargs: Any) -> Review:
+        kwargs.setdefault("date_read", date(2024, 1, 15))
+        return Review.objects.create(book=book, **kwargs)
+
+    def make_list(self, name: str, books: list[Book] | None = None) -> List:
+        list_ = lists.create_list(name)
+        if books:
+            lists.add_books(list_, [b.id for b in books])
+        return list_
