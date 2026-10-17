@@ -33,9 +33,9 @@
         <h2>library</h2>
 
         <ul class="nav nav-tabs">
-          {% with view_name='library:book_list' %}
+          {% with view_name='library:book_list' url_name='book_list' %}
             <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">books</a>
+              <a class="nav-link {% if request.resolver_match.url_name == url_name %}active{% endif %}" href="{% url view_name %}">books</a>
             </li>
           {% endwith %}
 
@@ -43,15 +43,15 @@
             <a class="nav-link {% if request.resolver_match.url_name == 'list_index' or request.resolver_match.url_name == 'list_detail' %}active{% endif %}" href="{% url 'library:list_index' %}">lists</a>
           </li>
 
-          {% with view_name='library:book_new' %}
+          {% with view_name='library:book_new' url_name='book_new' %}
             <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">add</a>
+              <a class="nav-link {% if request.resolver_match.url_name == url_name %}active{% endif %}" href="{% url view_name %}">add</a>
             </li>
           {% endwith %}
 
-          {% with view_name='library:library_cost_graph' %}
+          {% with view_name='library:library_cost_graph' url_name='library_cost_graph' %}
             <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">graphs</a>
+              <a class="nav-link {% if request.resolver_match.url_name == url_name %}active{% endif %}" href="{% url view_name %}">graphs</a>
             </li>
           {% endwith %}
 
