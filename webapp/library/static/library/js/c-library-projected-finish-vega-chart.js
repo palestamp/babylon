@@ -41,7 +41,7 @@
             {
                 mark: { type: 'area', opacity: 0.2, color: '#2ca02c', interpolate: 'monotone' },
                 encoding: {
-                    y: { field: 'fast', type: 'temporal', title: 'Projected finish date' },
+                    y: { field: 'fast', type: 'temporal', title: 'Projected finish date', scale: { padding: 16 } },
                     y2: { field: 'slow' }
                 }
             },
@@ -49,7 +49,7 @@
             edgeLayer('fast'),
             {
                 data: { values: labels },
-                mark: { type: 'text', align: 'right', dy: -6, fontSize: 11, color: '#2ca02c' },
+                mark: { type: 'text', align: 'right', dy: 12, fontSize: 11, color: '#2ca02c' },
                 encoding: {
                     y: { field: 'value', type: 'temporal' },
                     text: { field: 'text', type: 'nominal' }
@@ -57,7 +57,7 @@
             },
             {
                 data: { values: rateLabels },
-                mark: { type: 'text', align: 'center', dy: 14, fontSize: 10, color: '#555' },
+                mark: { type: 'text', align: 'center', dy: -9, fontSize: 10, color: '#555' },
                 encoding: {
                     y: { field: 'value', type: 'temporal' },
                     text: { field: 'text', type: 'nominal' }

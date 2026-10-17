@@ -80,7 +80,10 @@
                 type: 'fit',
                 contains: 'padding'
             },
-            resolve: {
+            config: {
+            legend: { orient: 'bottom' }
+        },
+        resolve: {
                 scale: {
                     y: 'independent',
                     color: 'independent'
