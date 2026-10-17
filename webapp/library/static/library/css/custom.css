@@ -1,47 +1,56 @@
+/* Site styles on top of sourcehut.css (a Bootstrap 4 build pruned to what the templates use).
+   Sections: tokens, utilities, book listing, selection, lists pages, graphs, forms and widgets. */
+
+/* ---------- Tokens ---------- */
+:root {
+    --border-muted: #adb8c2;
+    --text-muted: #6c757d;
+    --backdrop: #dedddd;
+}
+
+/* ---------- Utilities ---------- */
+[x-cloak] {
+    display: none !important;
+}
+
 .cl-text-sm {
     line-height: 1.15;
     font-size: 90%;
     font-weight: 400;
 }
 
-.cl-sup-needs-info {
-    background-color: rgb(207, 219, 83);
-    color: rgb(72, 9, 87);
-    padding: 1px 2px;
+.min-h-204 {
+    min-height: 11em;
 }
 
-.cl-sup-needs-info::after {
-    content: "I";
+.description {
+    display: block;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    text-overflow: ellipsis;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
 }
 
-.cl-sup-needs-price-update {
-    background-color: rgb(10, 141, 110);
-    color: rgb(253, 253, 253);
-    padding: 1px 2px;
-}
-
-.cl-sup-needs-price-update::after {
-    content: "P";
-}
-
-.cl-sup-needs-purchase-info {
-    background-color: rgb(232, 183, 254);
-    color: rgb(20, 5, 5);
-    padding: 1px 2px;
-}
-
-.cl-sup-needs-purchase-info::after {
-    content: "O";
-}
-
-
+/* ---------- Book listing ---------- */
 .book-cards-grid {
     display: grid;
     gap: 1rem;
 }
 
+.book-cards-grid > .event {
+    position: relative;
+}
+
 .book-card-image {
     margin-bottom: 1rem !important;
+}
+
+/* keep long titles from running under the checkbox */
+.book-cards-grid > .event .book-card-data {
+    padding-right: 3.25rem;
+    overflow-wrap: anywhere;
 }
 
 @media (min-width: 600px) {
@@ -68,19 +77,9 @@
     }
 }
 
-.description {
-    display: block;
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    text-overflow: ellipsis;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-}
-
 .listing-image-backdrop {
     height: 100%;
-    background-color: #dedddd;
+    background-color: var(--backdrop);
     padding: 4px;
     font-size: 0;
 }
@@ -92,11 +91,96 @@
     font-size: 0;
 }
 
-.min-h-204 {
-    min-height: 11em;
+.recommendation-cover {
+    height: 140px;
+    object-fit: cover;
 }
-/* Lists pages: built from the same pieces as the main listing (.event cards,
-   grey image backdrop, 1rem gaps). */
+
+/* title ellipsizes, the sold badge never gets clipped */
+.book-cards-grid > .event .book-card-data h4 {
+    display: flex;
+    align-items: center;
+}
+
+.book-cards-grid > .event .book-card-data h4 > a {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.book-cards-grid > .event .book-card-data h4 > .sold-badge {
+    flex: none;
+}
+
+.sold-badge {
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: .35rem;
+    padding: .27rem .55rem .11rem;
+    border: 1px dashed var(--border-muted);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--text-muted);
+    font-size: .65rem;
+    font-weight: 600;
+    letter-spacing: .06em;
+    line-height: 1;
+    text-transform: uppercase;
+}
+
+/* ---------- Selection (bar, checkbox, toast) ---------- */
+/* input[type=checkbox] in sourcehut.css sets position: relative and has higher specificity than a bare class */
+.book-cards-grid > .event > .book-select {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    left: auto;
+    z-index: 2;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+.selection-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1.5rem;
+    background: #fff;
+    border-top: 1px solid var(--border-muted);
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.selection-bar select,
+.selection-bar input[type="text"] {
+    width: auto;
+    min-width: 12rem;
+}
+
+.selection-toast {
+    position: fixed;
+    bottom: 4.5rem;
+    right: 1.5rem;
+    z-index: 11;
+}
+
+.selection-toast:not(:empty) {
+    padding: 0.5rem 1rem;
+    background: #fff;
+    border: 1px solid var(--border-muted);
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+/* ---------- Lists pages ----------
+   Built from the same pieces as the main listing (.event cards, grey image backdrop, 1rem gaps). */
 .list-page {
     max-width: 56rem;
     margin: 1.5rem auto 4rem;
@@ -141,6 +225,10 @@
 
 .list-section-title {
     margin: 0 0 0.75rem;
+}
+
+.list-chips {
+    margin: 0 0 0.25rem;
 }
 
 .list-items {
@@ -223,78 +311,15 @@
 .list-empty {
     padding: 2rem 0;
     text-align: center;
-    color: #6c757d;
+    color: var(--text-muted);
 }
 
-.book-cards-grid > .event {
-    position: relative;
+/* ---------- Graphs page ---------- */
+.chart-box {
+    width: 100%;
+    min-height: 300px;
 }
 
-/* input[type=checkbox] in sourcehut.css sets position: relative and has higher specificity than a bare class */
-.book-cards-grid > .event > .book-select {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    left: auto;
-    z-index: 2;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    padding: 0;
-    cursor: pointer;
-}
-
-/* keep long titles from running under the checkbox */
-.book-cards-grid > .event .book-card-data {
-    padding-right: 3.25rem;
-    overflow-wrap: anywhere;
-}
-
-[x-cloak] {
-    display: none !important;
-}
-
-.selection-bar {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1.5rem;
-    background: #fff;
-    border-top: 1px solid #adb8c2;
-    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.selection-bar select,
-.selection-bar input[type="text"] {
-    width: auto;
-    min-width: 12rem;
-}
-
-.selection-toast {
-    position: fixed;
-    bottom: 4.5rem;
-    right: 1.5rem;
-    z-index: 11;
-}
-
-.selection-toast:not(:empty) {
-    padding: 0.5rem 1rem;
-    background: #fff;
-    border: 1px solid #adb8c2;
-    border-radius: 6px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
-.list-chips {
-  margin: 0 0 0.25rem;
-}
-
-/* Graphs page */
 .chart-card .chart-title {
     border: 0;
     padding: 0.6rem 0 0;
@@ -322,34 +347,22 @@
     color: #52514e;
 }
 
-/* title ellipsizes, the sold badge never gets clipped */
-.book-cards-grid > .event .book-card-data h4 {
-    display: flex;
-    align-items: center;
+/* ---------- Forms and widgets ---------- */
+.search-help {
+    cursor: help;
+    font-size: 14px;
+    background-color: transparent;
+    border: none;
 }
 
-.book-cards-grid > .event .book-card-data h4 > a {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.pages-input {
+    width: 5.5rem;
 }
 
-.book-cards-grid > .event .book-card-data h4 > .sold-badge {
-    flex: none;
+.scan-block {
+    margin-top: 10px;
 }
 
-.sold-badge {
-    display: inline-block;
-    vertical-align: middle;
-    margin-left: .35rem;
-    padding: .27rem .55rem .11rem;
-    border: 1px dashed #adb8c2;
-    border-radius: 999px;
-    background: #fff;
-    color: #6c757d;
-    font-size: .65rem;
-    font-weight: 600;
-    letter-spacing: .06em;
-    line-height: 1;
-    text-transform: uppercase;
+.progress-mark {
+    color: #5cb85c;
 }
