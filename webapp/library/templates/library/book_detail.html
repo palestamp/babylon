@@ -76,6 +76,9 @@
               Works {% if works %}
                 <small class="text-muted">({{ works|length }} work{{ works|length|pluralize }})</small>
               {% endif %}
+              {% if works_pages_percent is not None %}
+                <small class="text-muted ml-2"> {{ works_read_pages }} / {{ book.number_of_pages }} pages read ({{ works_pages_percent }}%)</small>
+              {% endif %}
             </h4>
           </div>
           <div class="card-body ml-2">

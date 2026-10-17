@@ -82,12 +82,20 @@ def book_get(request, book_id):
     recommendations = recommender.get_recommendations(book)
     highlight_work_id = request.GET.get("highlight_work_id")
 
+    works = list(book.works.all())
+    works_read_pages = sum(w.number_of_pages or 0 for w in works if w.read)
+    works_pages_percent = None
+    if book.number_of_pages and any(w.number_of_pages for w in works):
+        works_pages_percent = round(works_read_pages / book.number_of_pages * 100)
+
     return render(
         request,
         "library/book_detail.html",
         {
             "book": book,
-            "works": book.works.all(),
+            "works": works,
+            "works_read_pages": works_read_pages,
+            "works_pages_percent": works_pages_percent,
             "highlight_work_id": int(highlight_work_id) if highlight_work_id else None,
             "book_events": book_events,
             "recommendations": recommendations,

@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 from django.test import TestCase
 from django.db.models import Q
+from django.urls import reverse
 
 from library.services.book_search import (
     QueryToken,
@@ -1694,3 +1695,26 @@ class TestWorks(TestCase):
         work.refresh_from_db()
         self.assertFalse(work.read)
         self.assertIsNone(work.date_read)
+
+    def test_book_page_shows_works_pages_percent(self):
+        from django.contrib.auth.models import User
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        book = self._book()  # 100 pages
+        book.works.create(title="A", read=True, number_of_pages=25)
+        book.works.create(title="B", read=False, number_of_pages=50)
+
+        response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
+        self.assertContains(response, "25 / 100 pages read (25%)")
+
+    def test_book_page_hides_works_pages_without_page_counts(self):
+        from django.contrib.auth.models import User
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        book = self._book()
+        book.works.create(title="A", read=True)
+
+        response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
+        self.assertNotContains(response, "pages read (")
