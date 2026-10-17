@@ -1555,55 +1555,6 @@ class TestLibraryStats(TestCase):
         self.assertEqual(by_date["2023-03-31"], "2023-04-11")
 
 
-    def test_shelf_time_stats(self):
-        from datetime import date
-
-        from library.services.library_stats import (
-            get_longest_unread,
-            get_median_shelf_days,
-            get_yearly_shelf_time_stats,
-        )
-
-        a = self._make_book("A", purchase_date=date(2023, 1, 1), purchase_price=100)
-        b = self._make_book("B", purchase_date=date(2023, 1, 1), purchase_price=100)
-        c = self._make_book("C", purchase_date=date(2023, 6, 1), purchase_price=100)
-        self._make_book("Unread", purchase_date=date(2022, 1, 1), purchase_price=100)
-        self._add_review(a, date(2023, 1, 11))  # 10 days
-        self._add_review(a, date(2024, 1, 1))  # re-read, ignored
-        self._add_review(b, date(2024, 1, 1))  # 365 days
-        self._add_review(c, date(2023, 5, 1))  # read before purchase: excluded
-
-        self.assertEqual(get_median_shelf_days(), round((10 + 365) / 2))
-        self.assertEqual(
-            get_yearly_shelf_time_stats(),
-            [
-                {"year": 2023, "median_days": 10, "books": 1},
-                {"year": 2024, "median_days": 365, "books": 1},
-            ],
-        )
-        unread = get_longest_unread(today=date(2022, 1, 31))
-        self.assertEqual([(u["title"], u["days"]) for u in unread], [("Unread", 30)])
-
-    def test_rating_stats(self):
-        from datetime import date
-
-        from library.services.library_stats import (
-            get_rating_distribution,
-            get_yearly_average_rating,
-        )
-
-        book = self._make_book("A", purchase_date=date(2023, 1, 1), purchase_price=100)
-        self._add_review(book, date(2023, 2, 1), rating=4)
-        self._add_review(book, date(2023, 3, 1), rating=5)
-        self._add_review(book, date(2024, 3, 1), rating=None)
-
-        counts = {r["rating"]: r["count"] for r in get_rating_distribution()}
-        self.assertEqual(counts, {1: 0, 2: 0, 3: 0, 4: 1, 5: 1})
-        self.assertEqual(
-            get_yearly_average_rating(),
-            [{"year": 2023, "average": 4.5, "reviews": 2}],
-        )
-
     def test_monthly_backlog_flow(self):
         from datetime import date
 
@@ -1624,31 +1575,22 @@ class TestLibraryStats(TestCase):
             ],
         )
 
-    def test_breakdowns_and_unread_value(self):
+    def test_median_shelf_days_and_unread_value(self):
         from datetime import date
 
         from library.services.library_stats import (
-            get_language_breakdown,
             get_library_summary,
-            get_top_authors,
+            get_median_shelf_days,
         )
 
-        a = self._make_book("A", date(2023, 1, 1), 500, author="X", language_code="en")
-        self._make_book("B", date(2023, 1, 1), 250, author="X", language_code="en")
-        self._make_book("C", date(2023, 1, 1), 100, author="Y")
-        self._make_book("Not owned", author="X", language_code="en")
-        self._add_review(a, date(2023, 2, 1))
+        a = self._make_book("A", date(2023, 1, 1), 500)
+        b = self._make_book("B", date(2023, 1, 1), 100)
+        c = self._make_book("C", date(2023, 6, 1), 100)
+        self._make_book("Unread", date(2022, 1, 1), 250)
+        self._add_review(a, date(2023, 1, 11))  # 10 days
+        self._add_review(a, date(2024, 1, 1))  # re-read, ignored
+        self._add_review(b, date(2024, 1, 1))  # 365 days
+        self._add_review(c, date(2023, 5, 1))  # read before purchase: excluded
 
-        self.assertEqual(get_library_summary().unread_value, 3.5)
-        self.assertEqual(
-            get_language_breakdown(),
-            [
-                {"label": "en", "status": "Read", "count": 1},
-                {"label": "en", "status": "Unread", "count": 1},
-                {"label": "unknown", "status": "Unread", "count": 1},
-            ],
-        )
-        self.assertEqual(
-            [(r["label"], r["status"]) for r in get_top_authors(limit=1)],
-            [("X", "Read"), ("X", "Unread")],
-        )
+        self.assertEqual(get_median_shelf_days(), round((10 + 365) / 2))
+        self.assertEqual(get_library_summary().unread_value, 2.5)

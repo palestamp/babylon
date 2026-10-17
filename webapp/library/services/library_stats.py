@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from statistics import median
 import typing as t
 
-from django.db.models import Avg, Count, Exists, Min, OuterRef, Sum
+from django.db.models import Count, Exists, Min, OuterRef, Sum
 from django.db.models.functions import ExtractYear
 
 from ..models import Book, Review
@@ -343,55 +343,12 @@ def get_median_shelf_days() -> t.Optional[int]:
     return round(median(days)) if days else None
 
 
-def get_yearly_shelf_time_stats() -> list[dict]:
-    """Median days on shelf before the first read, by year of that first read."""
-    by_year: dict[int, list[int]] = {}
-    for first_read, days in _days_on_shelf():
-        by_year.setdefault(first_read.year, []).append(days)
-    return [
-        {"year": year, "median_days": round(median(days)), "books": len(days)}
-        for year, days in sorted(by_year.items())
-    ]
 
 
-def get_longest_unread(limit: int = 5, today: t.Optional[date] = None) -> list[dict]:
-    """Owned, never-read books that have waited the longest."""
-    today = today or date.today()
-    books = (
-        Book.objects.filter(purchase_date__isnull=False)
-        .exclude(reviews__isnull=False)
-        .order_by("purchase_date", "pk")[:limit]
-    )
-    return [
-        {"id": b.pk, "title": b.title, "days": (today - b.purchase_date).days}
-        for b in books
-    ]
 
 
-def get_rating_distribution() -> list[dict]:
-    """Number of reviews per rating (1-5); unrated reviews are ignored."""
-    counts = {
-        row["rating"]: row["count"]
-        for row in Review.objects.filter(rating__isnull=False)
-        .values("rating")
-        .annotate(count=Count("id"))
-    }
-    return [{"rating": r, "count": counts.get(r, 0)} for r in range(1, 6)]
 
 
-def get_yearly_average_rating() -> list[dict]:
-    """Average rating of reviews by the year they were read."""
-    rows = (
-        Review.objects.filter(rating__isnull=False)
-        .annotate(year=ExtractYear("date_read"))
-        .values("year")
-        .annotate(average=Avg("rating"), reviews=Count("id"))
-        .order_by("year")
-    )
-    return [
-        {"year": r["year"], "average": round(r["average"], 2), "reviews": r["reviews"]}
-        for r in rows
-    ]
 
 
 def get_monthly_backlog_flow(start_year: int) -> list[dict]:
@@ -423,46 +380,3 @@ def get_monthly_backlog_flow(start_year: int) -> list[dict]:
         row["month"] = f"{key}-01"
         result.append(row)
     return result
-
-
-def _read_unread_breakdown(field: str, limit: t.Optional[int] = None) -> list[dict]:
-    """Owned books grouped by `field`, split into Read / Unread.
-
-    Ordered by group size (biggest first); `limit` keeps only the top groups.
-    """
-    rows = (
-        Book.objects.filter(purchase_date__isnull=False)
-        .annotate(has_review=Exists(Review.objects.filter(book_id=OuterRef("pk"))))
-        .values(field, "has_review")
-        .annotate(count=Count("id"))
-    )
-    totals: dict[str, int] = {}
-    parts: list[dict] = []
-    for row in rows:
-        label = row[field] or "unknown"
-        totals[label] = totals.get(label, 0) + row["count"]
-        parts.append(
-            {
-                "label": label,
-                "status": "Read" if row["has_review"] else "Unread",
-                "count": row["count"],
-            }
-        )
-    ranked = sorted(totals, key=lambda k: (-totals[k], k))
-    if limit is not None:
-        ranked = ranked[:limit]
-    order = {label: i for i, label in enumerate(ranked)}
-    return sorted(
-        (p for p in parts if p["label"] in order),
-        key=lambda p: (order[p["label"]], p["status"]),
-    )
-
-
-def get_language_breakdown() -> list[dict]:
-    """Owned books per language_code, split into read / unread."""
-    return _read_unread_breakdown("language_code")
-
-
-def get_top_authors(limit: int = 10) -> list[dict]:
-    """Authors with the most owned books, split into read / unread."""
-    return _read_unread_breakdown("author", limit)

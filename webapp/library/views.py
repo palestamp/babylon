@@ -27,15 +27,9 @@ from .services.book_events import get_book_events
 from .services.book_search import BookSearch
 from .services.library_stats import (
     get_completion_projection,
-    get_language_breakdown,
     get_library_summary,
-    get_longest_unread,
     get_median_shelf_days,
     get_monthly_backlog_flow,
-    get_rating_distribution,
-    get_top_authors,
-    get_yearly_average_rating,
-    get_yearly_shelf_time_stats,
     get_projected_finish_history,
     get_yearly_purchase_stats,
     get_yearly_reading_stats,
@@ -296,17 +290,7 @@ def library_cost_graph(request):
             ],
             "completion_projection": get_completion_projection(),
             "median_shelf_days": get_median_shelf_days(),
-            "longest_unread": get_longest_unread(),
-            "shelf_time_chart_data": [
-                r for r in get_yearly_shelf_time_stats() if r["year"] >= start_year
-            ],
-            "rating_distribution_chart_data": get_rating_distribution(),
-            "average_rating_chart_data": [
-                r for r in get_yearly_average_rating() if r["year"] >= start_year
-            ],
             "backlog_flow_chart_data": get_monthly_backlog_flow(start_year),
-            "language_chart_data": get_language_breakdown(),
-            "authors_chart_data": get_top_authors(),
             "projected_finish_chart_data": [
                 r for r in get_projected_finish_history() if r["date"] >= start_date
             ],
