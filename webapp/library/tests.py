@@ -2314,3 +2314,87 @@ class TestBookUpdateFromKwargs(TestCase):
         self.assertEqual((stored.publisher, stored.description), ("New", "Fresh"))
         self.assertEqual(stored.title, "Title")
 
+
+class TestBookLifecycle(TestCase):
+    _make_book = TestLibraryStats._make_book
+    _add_review = TestLibraryStats._add_review
+
+    def _lifecycle(self, **kwargs):
+        from library.services.book_lifecycle import BookLifecycle
+
+        defaults = dict(
+            book_id=1, purchased=date(2023, 1, 1), purchase_price=100,
+            sold=None, sale_price=None, pages=None, reads=(),
+        )
+        return BookLifecycle(**{**defaults, **kwargs})
+
+    def test_unsold_unread_book_stays_in_backlog(self):
+        lc = self._lifecycle()
+        self.assertIsNone(lc.left_backlog_on)
+        self.assertTrue(lc.is_owned and not lc.is_read)
+        self.assertFalse(lc.unread_on(date(2022, 12, 31)))  # not bought yet
+        self.assertTrue(lc.unread_on(date(2030, 1, 1)))
+
+    def test_first_read_leaves_backlog_rereads_do_not(self):
+        lc = self._lifecycle(reads=(date(2023, 2, 1), date(2023, 6, 1)))
+        self.assertEqual(lc.left_backlog_on, date(2023, 2, 1))
+        self.assertTrue(lc.unread_on(date(2023, 1, 31)))
+        self.assertFalse(lc.unread_on(date(2023, 2, 1)))
+
+    def test_sale_before_read_leaves_backlog_by_sale(self):
+        lc = self._lifecycle(sold=date(2023, 2, 1), reads=(date(2023, 3, 1),))
+        self.assertTrue(lc.left_by_sale)
+        self.assertEqual(lc.left_backlog_on, date(2023, 2, 1))
+        self.assertTrue(lc.is_read and not lc.is_owned)  # still counts as read
+
+    def test_same_day_read_and_sale_counts_as_read(self):
+        lc = self._lifecycle(sold=date(2023, 2, 1), reads=(date(2023, 2, 1),))
+        self.assertFalse(lc.left_by_sale)
+        self.assertEqual(lc.left_backlog_on, date(2023, 2, 1))
+
+    def test_read_then_sold_leaves_by_read(self):
+        lc = self._lifecycle(sold=date(2023, 3, 1), reads=(date(2023, 2, 1),))
+        self.assertFalse(lc.left_by_sale)
+        self.assertEqual(lc.left_backlog_on, date(2023, 2, 1))
+
+    def test_load_lifecycles(self):
+        from library.services.book_lifecycle import load_lifecycles
+
+        a = self._make_book(
+            "A", date(2023, 1, 1), 1000, 120,
+            sale_date=date(2023, 6, 1), sale_price=300,
+        )
+        self._add_review(a, date(2023, 4, 1))
+        self._add_review(a, date(2023, 2, 1))
+        self._make_book("Not purchased")
+
+        with self.assertNumQueries(2):
+            lifecycles = load_lifecycles()
+
+        self.assertEqual(len(lifecycles), 1)
+        lc = lifecycles[0]
+        self.assertEqual(
+            (lc.book_id, lc.purchased, lc.purchase_price, lc.sold, lc.sale_price, lc.pages),
+            (a.pk, date(2023, 1, 1), 1000, date(2023, 6, 1), 300, 120),
+        )
+        self.assertEqual(lc.reads, (date(2023, 2, 1), date(2023, 4, 1)))  # oldest first
+
+    def test_stats_accept_preloaded_lifecycles_without_queries(self):
+        from library.services.book_lifecycle import load_lifecycles
+        from library.services.library_stats import (
+            get_library_timeline,
+            get_median_shelf_days,
+            get_monthly_backlog_flow,
+            get_yearly_purchase_stats,
+        )
+
+        a = self._make_book("A", date(2023, 1, 1), 100)
+        self._add_review(a, date(2023, 2, 1))
+        lifecycles = load_lifecycles()
+
+        with self.assertNumQueries(0):
+            get_library_timeline(lifecycles)
+            get_median_shelf_days(lifecycles)
+            get_monthly_backlog_flow(2023, lifecycles)
+            get_yearly_purchase_stats(lifecycles)
+
