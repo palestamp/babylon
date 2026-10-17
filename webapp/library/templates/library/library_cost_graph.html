@@ -9,11 +9,12 @@
   <script src="{% static 'library/js/vega@5.js' %}"></script>
   <script src="{% static 'library/js/vega-lite@5.js' %}"></script>
   <script src="{% static 'library/js/vega-embed@6.js' %}"></script>
+  <script src="{% static 'library/js/c-library-chart-theme.js' %}"></script>
 {% endblock %}
 
 {% block main %}
   <div class="row">
-    <div class="col-6 col-md-4 col-lg-2 mb-4">
+    <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
         <div class="card-body">
           <h6 class="card-title text-muted">Library Cost</h6>
@@ -21,7 +22,7 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-md-4 col-lg-2 mb-4">
+    <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
         <div class="card-body">
           <h6 class="card-title text-muted">Library Size</h6>
@@ -29,7 +30,7 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-md-4 col-lg-2 mb-4">
+    <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
         <div class="card-body">
           <h6 class="card-title text-muted">Books Read</h6>
@@ -37,7 +38,7 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-md-4 col-lg-2 mb-4">
+    <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
         <div class="card-body">
           <h6 class="card-title text-muted">% Read (books)</h6>
@@ -45,7 +46,7 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-md-4 col-lg-2 mb-4">
+    <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
         <div class="card-body">
           <h6 class="card-title text-muted">% Read (pages)</h6>
@@ -54,7 +55,7 @@
         </div>
       </div>
     </div>
-    <div class="col-6 col-md-4 col-lg-2 mb-4">
+    <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
         <div class="card-body">
           <h6 class="card-title text-muted">Projected Finish</h6>
@@ -68,38 +69,68 @@
         </div>
       </div>
     </div>
+    <div class="col-6 col-lg-3 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Unread Value</h6>
+          <p class="card-text fs-4">€{{ summary.unread_value|floatformat:2 }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Median Wait</h6>
+          {% if median_shelf_days is not None %}
+            <p class="card-text fs-4">{{ median_shelf_days }} days</p>
+            <p class="card-text text-muted small mb-0">from purchase to first read</p>
+          {% else %}
+            <p class="card-text fs-4">—</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="row">
-    <div class="col-6">
-      <h3>Library Cost Over Time</h3>
-      <div id="chart-library-total-cost" style="width: 100%; min-height: 400px;"></div>
+    <div class="col-12 col-lg-6 mb-4 chart-card">
+      <h3 class="chart-title">Library Cost Over Time</h3>
+      <p class="chart-subtitle">Cumulative purchase cost of owned books, €</p>
+      <div id="chart-library-total-cost" style="width: 100%; min-height: 300px;"></div>
     </div>
-    <div class="col-6">
-      <h3>Books Over Time</h3>
-      <div id="chart-library-total-books" style="width: 100%; min-height: 400px;"></div>
-    </div>
-  </div>
-
-  <div class="row mt-4">
-    <div class="col-6">
-      <h3>Books Read per Year</h3>
-      <div id="chart-books-per-year" style="width: 100%; min-height: 400px;"></div>
-    </div>
-    <div class="col-6">
-      <h3>Pages Read per Year</h3>
-      <div id="chart-pages-per-year" style="width: 100%; min-height: 400px;"></div>
+    <div class="col-12 col-lg-6 mb-4 chart-card">
+      <h3 class="chart-title">Books Over Time</h3>
+      <p class="chart-subtitle">Books owned, split into read and unread; share read below</p>
+      <div id="chart-library-total-books" style="width: 100%; min-height: 300px;"></div>
     </div>
   </div>
 
-  <div class="row mt-4">
-    <div class="col-6">
-      <h3>Books Bought per Year</h3>
-      <div id="chart-books-bought-per-year" style="width: 100%; min-height: 400px;"></div>
+  <div class="row">
+    <div class="col-12 col-lg-6 mb-4 chart-card">
+      <h3 class="chart-title">Books and Pages Read per Year</h3>
+      <p class="chart-subtitle">Books and pages read by year, since 2022</p>
+      <div id="chart-reading-per-year" style="width: 100%; min-height: 300px;"></div>
     </div>
-    <div class="col-6">
-      <h3>Library Completion Projection</h3>
-      <div id="chart-completion-projection" style="width: 100%; min-height: 400px;"></div>
+    <div class="col-12 col-lg-6 mb-4 chart-card">
+      <h3 class="chart-title">Books Bought per Year</h3>
+      <p class="chart-subtitle">Books purchased by year, since 2022</p>
+      <div id="chart-books-bought-per-year" style="width: 100%; min-height: 300px;"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-12 mb-4 chart-card">
+      <h3 class="chart-title">Projected Finish Date Over Time</h3>
+      <p class="chart-subtitle">When the whole library will have been read, projected each month at the last 12 months’ pace. Band: finishing at 50 (earliest) to 10 (latest) books a year; labels show the pace</p>
+      <div id="chart-projected-finish" style="width: 100%; min-height: 300px;"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-12 mb-4 chart-card">
+      <h3 class="chart-title">Unread Backlog Change per Month</h3>
+      <p class="chart-subtitle">Books bought minus books first read, per month since 2022</p>
+      <div id="chart-backlog-flow" style="width: 100%; min-height: 300px;"></div>
     </div>
   </div>
 
@@ -108,11 +139,12 @@
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
   {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
   {{ yearly_purchase_chart_data|json_script:'c-library-yearly-purchase-vega-chart' }}
-  {{ completion_projection.history|json_script:'c-library-completion-history-vega-chart' }}
-  {{ completion_projection.projection|json_script:'c-library-completion-projection-vega-chart' }}
+  {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
+  {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-purchase-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-completion-projection-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-projected-finish-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-backlog-flow-vega-chart.js' %}"></script>
 {% endblock %}

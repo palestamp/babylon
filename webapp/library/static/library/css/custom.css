@@ -292,3 +292,31 @@
 .list-chips {
   margin: 0 0 0.25rem;
 }
+
+/* Graphs page */
+.chart-card .chart-title {
+    border: 0;
+    padding: 0.6rem 0 0;
+    margin: 0 0 0.2rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1.25;
+    position: relative;
+}
+
+.chart-card .chart-title::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 36px;
+    height: 4px;
+    background: #c8102e;
+}
+
+.chart-card .chart-subtitle {
+    margin: 0 0 0.5rem;
+    font-size: 0.85rem;
+    line-height: 1.35;
+    color: #52514e;
+}

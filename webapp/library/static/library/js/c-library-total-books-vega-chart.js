@@ -2,170 +2,96 @@
     let booksValues = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent);
     let unreadValues = JSON.parse(document.getElementById('c-library-unread-books-vega-chart').textContent);
     let readValues = JSON.parse(document.getElementById('c-library-read-books-vega-chart').textContent);
-    // Handle empty data case
-    if (booksValues.length === 0 && unreadValues.length === 0) {
-        document.getElementById('chart-library-total-books').innerHTML = '<p class="text-muted">No data available to display chart.</p>';
-    } else {
-        // Combine data for multi-series chart
-        let combinedValues = [];
+    let c = libraryChart.colors;
 
-        // Add cumulative books data
-        for (let book of booksValues) {
-            combinedValues.push({
-                date: book.date,
-                value: book.count || 0,
-                series: 'Total Books'
-            });
+    let series = [];
+    let add = function (rows, name) {
+        for (let row of rows) {
+            series.push({ date: row.date, value: row.count || 0, series: name });
         }
+    };
+    add(booksValues, 'Total');
+    add(unreadValues, 'Unread');
+    add(readValues, 'Read');
+    series.sort((a, b) => new Date(a.date) - new Date(b.date));
 
-        // Add unread books data
-        for (let unread of unreadValues) {
-            combinedValues.push({
-                date: unread.date,
-                value: unread.count || 0,
-                series: 'Unread Books'
-            });
+    // Share of the library read as of each event.
+    let percentValues = [];
+    let total = 0;
+    let read = 0;
+    for (let row of series) {
+        if (row.series === 'Total') {
+            total = row.value;
+        } else if (row.series === 'Read') {
+            read = row.value;
+        } else {
+            continue;
         }
-
-        // Add read books data
-        for (let read of readValues) {
-            combinedValues.push({
-                date: read.date,
-                value: read.count || 0,
-                series: 'Read Books'
-            });
+        if (total > 0 && read > 0) {
+            percentValues.push({ date: row.date, value: (read / total) * 100 });
         }
+    }
 
+    let tooltip = [
+        { field: 'date', type: 'temporal', title: 'Date', format: '%d %b %Y' },
+        { field: 'series', type: 'nominal', title: 'Series' },
+        { field: 'value', type: 'quantitative', title: 'Books', format: ',d' }
+    ];
+    let xAxis = { format: '%b %Y', tickCount: 6 };
 
-        let sortedCombinedValues = combinedValues.sort(function (a, b) {
-            // Turn your strings into dates, and then subtract them
-            // to get a value that is either negative, positive, or zero.
-            return new Date(a.date) - new Date(b.date);
-        });
-
-        let percentageValues = [];
-        var currentReadCount = 0;
-        var currentTotalCount = 0;
-
-        // Calculate percentage read for each date
-        for (let book of sortedCombinedValues) {
-            if (book.series === 'Total Books') {
-                currentTotalCount = book.value;
-            } else if (book.series === 'Read Books') {
-                currentReadCount = book.value;
-            }
-
-            let percentage = currentTotalCount > 0 ? (currentReadCount / currentTotalCount) * 100 : 0;
-
-            percentageValues.push({
-                date: book.date,
-                value: percentage,
-                series: 'Percentage Read'
-            });
-        }
-
-
-        // Handle case where we have no valid data points
-        if (combinedValues.length === 0) {
-            document.getElementById('chart-library-total-books').innerHTML = '<p class="text-muted">No data available to display chart.</p>';
-            return;
-        }
-
-        var yourVlSpec = {
-            $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
-            description: 'Books over time with percentage read',
-            width: 'container',
-            height: 400,
-            autosize: {
-                type: 'fit',
-                contains: 'padding'
-            },
-            resolve: {
-                scale: {
-                    y: 'independent',
-                    color: 'independent'
-                }
-            },
-            layer: [
-                {
-                    data: {
-                        values: combinedValues
-                    },
-                    mark: {
-                        type: 'line',
-                        point: true,
-                        interpolate: 'monotone',
-                        tooltip: true
-                    },
-                    encoding: {
-                        x: {
-                            field: 'date',
-                            type: 'temporal',
-                            title: 'Date'
-                        },
-                        y: {
-                            field: 'value',
-                            type: 'quantitative',
-                            title: 'Number of Books',
-                            format: 'd'
-                        },
-                        color: {
-                            field: 'series',
-                            type: 'nominal',
-                            title: 'Series',
-                            scale: {
-                                range: ['#1f77b4', '#ff7f0e', '#ff3f1b']
-                            }
-                        }
+    libraryChart.embed('#chart-library-total-books', function (width) { return {
+        $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
+        description: 'Books over time and share read',
+        vconcat: [
+            {
+                width: width,
+                height: 230,
+                data: { values: series },
+                encoding: {
+                    x: { field: 'date', type: 'temporal', title: null, axis: { labels: false, domain: false } },
+                    y: { field: 'value', type: 'quantitative', title: null, axis: { format: ',d' } },
+                    color: {
+                        field: 'series',
+                        type: 'nominal',
+                        scale: { domain: ['Total', 'Unread', 'Read'], range: [c.blue, c.orange, c.aqua] }
                     }
                 },
-                {
-                    data: {
-                        values: percentageValues
-                    },
-                    mark: {
-                        type: 'line',
-                        point: false,
-                        interpolate: 'monotone',
-                        tooltip: true,
-                        strokeDash: [5, 5]
-                    },
-                    encoding: {
-                        x: {
-                            field: 'date',
-                            type: 'temporal'
-                        },
-                        y: {
-                            field: 'value',
-                            type: 'quantitative',
-                            title: 'Percentage Read (%)',
-                            format: '.1f',
-                            scale: {
-                                domain: [0, 100]
-                            }
-                        },
-                        color: {
-                            field: 'series',
-                            type: 'nominal',
-                            title: 'Percentages',
-                            scale: {
-                                range: ['#2ca02c']
-                            }
+                layer: [
+                    { mark: { type: 'line' } },
+                    {
+                        mark: Object.assign({ type: 'point' }, libraryChart.hoverPoints),
+                        encoding: { tooltip: tooltip }
+                    }
+                ]
+            },
+            {
+                width: width,
+                height: 70,
+                data: { values: percentValues },
+                encoding: {
+                    x: { field: 'date', type: 'temporal', title: null, axis: xAxis },
+                    y: {
+                        field: 'value',
+                        type: 'quantitative',
+                        title: '% read',
+                        axis: { format: '.0f', tickCount: 3 },
+                        scale: { domainMin: 0 }
+                    }
+                },
+                layer: [
+                    { mark: { type: 'line', color: c.secondary } },
+                    {
+                        mark: Object.assign({ type: 'point', color: c.secondary }, libraryChart.hoverPoints),
+                        encoding: {
+                            tooltip: [
+                                { field: 'date', type: 'temporal', title: 'Date', format: '%d %b %Y' },
+                                { field: 'value', type: 'quantitative', title: '% read', format: '.1f' }
+                            ]
                         }
                     }
-                }
-            ]
-        }
-
-        vegaEmbed('#chart-library-total-books', yourVlSpec, {
-            renderer: 'svg',
-            actions: false,
-            responsive: true
-        }).then(result => {
-            // Make chart responsive to window resizing
-            window.addEventListener('resize', () => {
-                result.view.resize();
-            });
-        });
-    }
+                ]
+            }
+        ],
+        spacing: 12
+    }; }, booksValues.length === 0 && unreadValues.length === 0);
 })();

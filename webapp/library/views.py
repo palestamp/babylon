@@ -28,6 +28,9 @@ from .services.book_search import BookSearch
 from .services.library_stats import (
     get_completion_projection,
     get_library_summary,
+    get_median_shelf_days,
+    get_monthly_backlog_flow,
+    get_projected_finish_history,
     get_yearly_purchase_stats,
     get_yearly_reading_stats,
 )
@@ -267,6 +270,10 @@ def library_cost_graph(request):
     earliest_date = datetime.today() - timedelta(days=2 * 365)
     after = lambda l: l["date"] >= earliest_date.strftime("%Y-%m-%d")
 
+    # The remaining graphs start at a fixed year rather than a rolling window.
+    start_year = 2022
+    start_date = f"{start_year}-01-01"
+
     return render(
         request,
         "library/library_cost_graph.html",
@@ -275,9 +282,18 @@ def library_cost_graph(request):
             "unread_chart_data": list(filter(after, unread_row)),
             "read_chart_data": list(filter(after, read_row)),
             "summary": get_library_summary(),
-            "yearly_chart_data": get_yearly_reading_stats(),
-            "yearly_purchase_chart_data": get_yearly_purchase_stats(),
+            "yearly_chart_data": [
+                r for r in get_yearly_reading_stats() if r["year"] >= start_year
+            ],
+            "yearly_purchase_chart_data": [
+                r for r in get_yearly_purchase_stats() if r["year"] >= start_year
+            ],
             "completion_projection": get_completion_projection(),
+            "median_shelf_days": get_median_shelf_days(),
+            "backlog_flow_chart_data": get_monthly_backlog_flow(start_year),
+            "projected_finish_chart_data": [
+                r for r in get_projected_finish_history() if r["date"] >= start_date
+            ],
         },
     )
 

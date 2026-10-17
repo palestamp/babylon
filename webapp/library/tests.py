@@ -1264,12 +1264,21 @@ class TestTagsToListsMigration(TestCase):
 
 
 class TestLibraryStats(TestCase):
-    def _make_book(self, title, purchase_date=None, purchase_price=None, number_of_pages=None):
+    def _make_book(
+        self,
+        title,
+        purchase_date=None,
+        purchase_price=None,
+        number_of_pages=None,
+        author="Author",
+        language_code=None,
+    ):
         from library.models import Book
 
         book = Book(
             title=title,
-            author="Author",
+            author=author,
+            language_code=language_code,
             description="",
             purchase_date=purchase_date,
             purchase_price=purchase_price,
@@ -1514,3 +1523,74 @@ class TestLibraryStats(TestCase):
         # Only one distinct first-read point: not enough to fit a trend line,
         # but the whole (1-book) library is already read.
         self.assertEqual(projection.projected_date, date(2023, 6, 1))
+
+    def test_get_projected_finish_history_empty(self):
+        from library.services.library_stats import get_projected_finish_history
+
+        self.assertEqual(get_projected_finish_history(), [])
+
+    def test_get_projected_finish_history_uses_only_data_known_at_the_time(self):
+        from datetime import date
+
+        from library.services.library_stats import get_projected_finish_history
+
+        # 2 books owned and read 100 days apart, then 4 more bought in March.
+        early = [
+            self._make_book(f"Early {i}", purchase_date=date(2023, 1, 1), purchase_price=100)
+            for i in range(2)
+        ]
+        for i in range(4):
+            self._make_book(f"Late {i}", purchase_date=date(2023, 3, 1), purchase_price=100)
+        self._add_review(early[0], date(2023, 1, 1))
+        self._add_review(early[1], date(2023, 1, 21))
+
+        history = get_projected_finish_history(today=date(2023, 3, 31))
+        by_date = {h["date"]: h["projected"] for h in history}
+
+        # End of January: library of 2 is fully read at that point.
+        self.assertEqual(by_date["2023-01-31"], "2023-01-31")
+        # End of February: still only 2 owned, still finished.
+        self.assertEqual(by_date["2023-02-28"], "2023-02-28")
+        # After the purchase, 4 books remain at 1 book / 20 days.
+        self.assertEqual(by_date["2023-03-31"], "2023-04-11")
+
+
+    def test_monthly_backlog_flow(self):
+        from datetime import date
+
+        from library.services.library_stats import get_monthly_backlog_flow
+
+        a = self._make_book("A", purchase_date=date(2021, 12, 1), purchase_price=100)
+        b = self._make_book("B", purchase_date=date(2022, 1, 5), purchase_price=100)
+        self._make_book("C", purchase_date=date(2022, 1, 20), purchase_price=100)
+        self._add_review(a, date(2022, 2, 3))
+        self._add_review(a, date(2022, 2, 20))  # re-read, not counted again
+        self._add_review(b, date(2022, 2, 10))
+
+        self.assertEqual(
+            get_monthly_backlog_flow(2022),
+            [
+                {"month": "2022-01-01", "bought": 2, "read": 0, "net": 2},
+                {"month": "2022-02-01", "bought": 0, "read": 2, "net": -2},
+            ],
+        )
+
+    def test_median_shelf_days_and_unread_value(self):
+        from datetime import date
+
+        from library.services.library_stats import (
+            get_library_summary,
+            get_median_shelf_days,
+        )
+
+        a = self._make_book("A", date(2023, 1, 1), 500)
+        b = self._make_book("B", date(2023, 1, 1), 100)
+        c = self._make_book("C", date(2023, 6, 1), 100)
+        self._make_book("Unread", date(2022, 1, 1), 250)
+        self._add_review(a, date(2023, 1, 11))  # 10 days
+        self._add_review(a, date(2024, 1, 1))  # re-read, ignored
+        self._add_review(b, date(2024, 1, 1))  # 365 days
+        self._add_review(c, date(2023, 5, 1))  # read before purchase: excluded
+
+        self.assertEqual(get_median_shelf_days(), round((10 + 365) / 2))
+        self.assertEqual(get_library_summary().unread_value, 2.5)
