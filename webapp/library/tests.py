@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import Mock, patch
 from django.test import TestCase
 from django.urls import reverse
@@ -1936,6 +1936,383 @@ class TestBookSelling(TestCase):
                 if q["count"] < p["count"]),
             3,
         )
+
+
+class TestBookEditView(TestCase):
+    """Characterisation tests for book_edit: they pin the behaviour of the
+    view (and of applying the form to the model), independent of how the
+    cleaned data is assigned."""
+
+    FORM_FIELDS = [
+        "isbn", "title", "description", "author", "publisher", "publish_year",
+        "first_publish_year", "language_code", "number_of_pages", "goodreads_id",
+        "image_link", "purchase_date", "purchase_price", "sale_date", "sale_price",
+    ]
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from library.models import Book, List, Review
+
+        patchers = [
+            patch.object(Book, "_save_thumbnail"),
+            patch.object(Book, "_extract_border_color"),
+            patch.object(Book, "_generate_embedding_async"),
+        ]
+        self.save_thumbnail, self.extract_border, self.embed = [
+            p.start() for p in patchers
+        ]
+        for p in patchers:
+            self.addCleanup(p.stop)
+
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.book = Book(
+            isbn="9780000000001", title="Old title", author="Old Author",
+            description="Old description", publisher="Old Pub", publish_year=2001,
+            first_publish_year=1999, language_code="en", number_of_pages=100,
+            goodreads_id="42", image_link="https://example.com/old.jpg",
+            image_border_color="aabbcc", purchase_date=date(2023, 1, 1),
+            purchase_price=1000, sale_date=date(2023, 6, 1), sale_price=400,
+        )
+        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.other = Book(title="Other", author="Someone", description="")
+        self.other.save(image_link_changed=False, generate_embedding=False)
+
+        Review.objects.create(book=self.book, date_read=date(2023, 2, 1), rating=4)
+        self.book.works.create(title="A work")
+        self.list = List.objects.create(name="Shelf")
+        self.list.books.add(self.book)
+        self.url = reverse("library:book_edit", args=(self.book.pk,))
+
+    def _data(self, **overrides):
+        """Full form payload mirroring the book's current values."""
+        data = {name: getattr(self.book, name) for name in self.FORM_FIELDS}
+        data.update(overrides)
+        return {
+            k: ("" if v is None else v.isoformat() if isinstance(v, date) else v)
+            for k, v in data.items()
+        }
+
+    def _post(self, **overrides):
+        return self.client.post(self.url, self._data(**overrides))
+
+    def _reload(self):
+        from library.models import Book
+
+        return Book.objects.get(pk=self.book.pk)
+
+    def _snapshot(self, book):
+        return {name: getattr(book, name) for name in self.FORM_FIELDS + ["image_border_color"]}
+
+    # -- access -------------------------------------------------------------
+
+    def test_login_required(self):
+        from django.test import Client
+
+        self.assertEqual(Client().get(self.url).status_code, 302)
+        self.assertEqual(Client().post(self.url, self._data()).status_code, 302)
+        self.assertEqual(self._reload().title, "Old title")
+
+    def test_unknown_book_is_404(self):
+        url = reverse("library:book_edit", args=(999999,))
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, self._data()).status_code, 404)
+
+    # -- GET ----------------------------------------------------------------
+
+    def test_get_prefills_every_field(self):
+        html = self.client.get(self.url).content.decode()
+
+        for needle in [
+            "Old title", "Old Author", "Old description", "Old Pub", "9780000000001",
+            'value="2001"', 'value="1999"', 'value="en"', 'value="100"', 'value="42"',
+            "https://example.com/old.jpg", 'value="2023-01-01"', 'value="1000"',
+            'value="2023-06-01"', 'value="400"',
+        ]:
+            self.assertIn(needle, html)
+
+    # -- POST: happy path ---------------------------------------------------
+
+    def test_post_updates_every_field_and_redirects(self):
+        new = dict(
+            isbn="9781111111111", title="New title", description="New description",
+            author="New Author", publisher="New Pub", publish_year=2020,
+            first_publish_year=2010, language_code="ru", number_of_pages=250,
+            goodreads_id="99", image_link="https://example.com/new.jpg",
+            purchase_date=date(2022, 2, 2), purchase_price=1500,
+            sale_date=date(2022, 9, 9), sale_price=700,
+        )
+
+        response = self._post(**new)
+
+        self.assertRedirects(
+            response, reverse("library:book_detail", args=(self.book.pk,)),
+            fetch_redirect_response=False,
+        )
+        saved = self._reload()
+        for name, value in new.items():
+            self.assertEqual(getattr(saved, name), value, name)
+
+    def test_post_keeps_identity_and_related_data(self):
+        from library.models import Book
+
+        before_updated = self._reload().updated_at
+        before_other = self._snapshot(Book.objects.get(pk=self.other.pk))
+
+        self._post(title="Changed")
+
+        saved = self._reload()
+        self.assertEqual(saved.pk, self.book.pk)
+        self.assertGreater(saved.updated_at, before_updated)
+        self.assertEqual(saved.reviews.count(), 1)
+        self.assertEqual(saved.works.count(), 1)
+        self.assertEqual(list(self.list.books.all()), [saved])
+        self.assertEqual(Book.objects.count(), 2)
+        self.assertEqual(self._snapshot(Book.objects.get(pk=self.other.pk)), before_other)
+
+    def test_post_strips_dashes_from_isbn(self):
+        self._post(isbn=" 978-0-11-111111-1 ")
+        self.assertEqual(self._reload().isbn, "9780111111111")
+
+    def test_post_ignores_fields_that_are_not_part_of_the_form(self):
+        from library.models import Book
+
+        data = self._data(title="Changed")
+        data.update(
+            {"id": "999999", "pk": "999999", "image_border_color": "ffffff",
+             "updated_at": "2001-01-01", "bogus": "x"}
+        )
+
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        saved = self._reload()
+        self.assertEqual(saved.title, "Changed")
+        self.assertEqual(saved.image_border_color, "aabbcc")
+        self.assertFalse(Book.objects.filter(pk=999999).exists())
+        self.assertFalse(hasattr(saved, "bogus"))
+
+    # -- POST: clearing values ----------------------------------------------
+
+    def test_blank_optional_fields_are_cleared(self):
+        self._post(
+            publish_year="", first_publish_year="", number_of_pages="",
+            purchase_price="", purchase_date="", sale_date="", sale_price="",
+            goodreads_id="", isbn="",
+        )
+
+        saved = self._reload()
+        for name in [
+            "publish_year", "first_publish_year", "number_of_pages",
+            "purchase_price", "purchase_date", "sale_date", "sale_price",
+        ]:
+            self.assertIsNone(getattr(saved, name), name)
+        self.assertEqual((saved.goodreads_id, saved.isbn), ("", ""))
+
+    def test_clearing_sale_fields_makes_book_owned_again(self):
+        self.assertFalse(self.book.is_owned())
+
+        self._post(sale_date="", sale_price="")
+
+        saved = self._reload()
+        self.assertTrue(saved.is_owned())
+        self.assertFalse(saved.is_sold())
+
+    def test_setting_sale_fields_sells_the_book(self):
+        self._post(sale_date="", sale_price="")
+        self._post(sale_date="2024-01-01", sale_price=250)
+
+        saved = self._reload()
+        self.assertTrue(saved.is_sold())
+        self.assertEqual((saved.sale_date, saved.sale_price), (date(2024, 1, 1), 250))
+
+    # -- POST: invalid input leaves the book untouched ----------------------
+
+    def test_invalid_post_changes_nothing_and_rerenders_with_errors(self):
+        before = self._snapshot(self._reload())
+
+        for bad in [
+            {"number_of_pages": 0},          # below min_value
+            {"purchase_price": -5},
+            {"publish_year": "not a year"},
+            {"purchase_date": "31/31/2023"},
+            {"image_link": "not a url"},
+            {"language_code": "english"},    # max_length=2
+        ]:
+            with self.subTest(bad=bad):
+                self.save_thumbnail.reset_mock()
+                response = self._post(title="Should not be saved", **bad)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "errorlist")
+                self.assertEqual(self._snapshot(self._reload()), before)
+
+    def test_inconsistent_sale_is_rejected_with_message(self):
+        before = self._snapshot(self._reload())
+
+        cases = {
+            "set together": {"sale_date": "", "sale_price": 5},
+            "purchased before": {"purchase_date": "", "purchase_price": ""},
+            "before the purchase": {"sale_date": "2022-01-01"},
+        }
+        for message, overrides in cases.items():
+            with self.subTest(message=message):
+                response = self._post(title="Should not be saved", **overrides)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, message)
+                self.assertEqual(self._snapshot(self._reload()), before)
+
+    # -- POST: image handling follows image_link ----------------------------
+
+    def test_unchanged_image_link_does_not_refetch_images(self):
+        self._post(title="Changed")
+
+        self.save_thumbnail.assert_not_called()
+        self.extract_border.assert_not_called()
+        self.assertEqual(self._reload().image_border_color, "aabbcc")
+
+    def test_changed_image_link_refetches_images(self):
+        self._post(image_link="https://example.com/new.jpg")
+
+        self.save_thumbnail.assert_called_once()
+        self.extract_border.assert_called_once()
+        self.assertEqual(self._reload().image_link, "https://example.com/new.jpg")
+
+    def test_every_valid_save_requests_an_embedding(self):
+        self._post(title="Changed")
+        self.embed.assert_called_once()
+
+    # -- property check against the form itself -----------------------------
+
+    def test_saved_book_matches_form_cleaned_data_for_random_payloads(self):
+        """For arbitrary payloads: invalid ones change nothing, valid ones
+        persist exactly what the form cleaned - for every field."""
+        import random
+
+        from library.forms import BookForm
+
+        rng = random.Random(20261017)
+        pick = rng.choice
+        valid_seen = invalid_seen = 0
+
+        faults = [
+            {"title": "x" * 501}, {"author": "x" * 201}, {"publish_year": "abc"},
+            {"number_of_pages": 0}, {"language_code": "eng"}, {"goodreads_id": "9" * 33},
+            {"image_link": "nope"}, {"purchase_date": "2023-13-01"},
+            {"purchase_price": -1}, {"sale_price": ""},      # price without date
+            {"sale_date": "", "sale_price": 5},              # price without date
+            {"purchase_date": "", "purchase_price": ""},     # sale without purchase
+            {"sale_date": "2000-01-01"},                     # sale before purchase
+        ]
+
+        for _ in range(200):
+            purchase = date(2020, 1, 1) + timedelta(days=rng.randrange(1000))
+            sold = pick([True, False])
+            overrides = dict(
+                isbn=pick(["", "978-1-23-456789-0", "9780000000002", " 12 "]),
+                title=pick(["", "T", "Ünïcode title", "x" * 500]),
+                description=pick(["", "d", "multi\nline"]),
+                author=pick(["", "A", "x" * 200]),
+                publisher=pick(["", "P"]),
+                publish_year=pick(["", 1999, 0]),
+                first_publish_year=pick(["", 1500]),
+                language_code=pick(["", "en", "ru"]),
+                number_of_pages=pick(["", 1, 999]),
+                goodreads_id=pick(["", "7"]),
+                image_link=pick(["", "https://example.com/a.jpg"]),
+                purchase_date=purchase,
+                purchase_price=pick([0, 1, 1200]),
+                sale_date=purchase + timedelta(days=rng.randrange(400)) if sold else "",
+                sale_price=pick([0, 300]) if sold else "",
+            )
+            if rng.random() < 0.35:
+                overrides.update(pick(faults))
+            data = self._data(**overrides)
+            form = BookForm(data)
+            before = self._snapshot(self._reload())
+
+            response = self.client.post(self.url, data)
+            saved = self._snapshot(self._reload())
+
+            if not form.is_valid():
+                invalid_seen += 1
+                self.assertEqual(response.status_code, 200, overrides)
+                self.assertEqual(saved, before, overrides)
+                continue
+
+            valid_seen += 1
+            self.assertEqual(response.status_code, 302, overrides)
+            for name in self.FORM_FIELDS:
+                self.assertEqual(saved[name], form.cleaned_data[name], (name, overrides))
+            self.assertEqual(saved["image_border_color"], "aabbcc")
+
+        # the generator must exercise both branches or the check proves little
+        self.assertGreater(valid_seen, 80)
+        self.assertGreater(invalid_seen, 40)
+
+
+class TestBookUpdateFromKwargs(TestCase):
+    def _book(self, **kwargs):
+        from library.models import Book
+
+        book = Book(title="Title", author="Author", description="", **kwargs)
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def test_sets_fields_without_saving(self):
+        from library.models import Book
+
+        book = self._book(publish_year=2000)
+
+        book.update_from_kwargs(title="New", publish_year=None, sale_date=date(2024, 1, 1))
+
+        self.assertEqual(
+            (book.title, book.publish_year, book.sale_date), ("New", None, date(2024, 1, 1))
+        )
+        stored = Book.objects.get(pk=book.pk)
+        self.assertEqual((stored.title, stored.publish_year, stored.sale_date), ("Title", 2000, None))
+
+    def test_ignores_keys_that_are_not_fields(self):
+        book = self._book()
+
+        book.update_from_kwargs(title="New", not_a_field="x", notification_channel_id="y")
+
+        self.assertEqual(book.title, "New")
+        self.assertFalse(hasattr(book, "not_a_field"))
+        self.assertFalse(hasattr(book, "notification_channel_id"))
+
+    def test_never_changes_the_primary_key(self):
+        from library.models import Book
+
+        book = self._book()
+        pk = book.pk
+        other = self._book()
+
+        book.update_from_kwargs(id=other.pk, pk=other.pk, title="New")
+        book.save(image_link_changed=False, generate_embedding=False)
+
+        self.assertEqual(book.pk, pk)
+        self.assertEqual(Book.objects.get(pk=pk).title, "New")
+        self.assertEqual(Book.objects.get(pk=other.pk).title, "Title")
+        self.assertEqual(Book.objects.count(), 2)
+
+    def test_empty_update_is_a_no_op(self):
+        book = self._book()
+        book.update_from_kwargs()
+        self.assertEqual(book.title, "Title")
+
+    def test_works_on_instances_with_deferred_fields(self):
+        from library.models import Book
+
+        book = self._book(publisher="Old")
+        partial = Book.objects.defer("publisher", "description").get(pk=book.pk)
+
+        partial.update_from_kwargs(publisher="New", description="Fresh")
+        partial.save(image_link_changed=False, generate_embedding=False)
+
+        stored = Book.objects.get(pk=book.pk)
+        self.assertEqual((stored.publisher, stored.description), ("New", "Fresh"))
+        self.assertEqual(stored.title, "Title")
 
 
 class TestBookLifecycle(TestCase):

@@ -140,8 +140,7 @@ def book_edit(request, book_id):
         book_form.cleaned_data["image_link"] != book.image_link_failover
     )
 
-    # TODO: I do not like this, maybe change to setattr?
-    book.__dict__.update(book_form.cleaned_data)
+    book.update_from_kwargs(**book_form.cleaned_data)
     book.save(image_link_changed=image_link_changed)
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 

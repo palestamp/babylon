@@ -152,6 +152,17 @@ class Book(models.Model):
         out = {k: v for k, v in kwargs.items() if k in valid_fields}
         return cls(**out)
 
+    def update_from_kwargs(self, **kwargs) -> None:
+        """Set the given fields on this instance without saving.
+
+        Like from_kwargs, keys that aren't model fields are ignored. The
+        primary key is never touched, so a stray `id` can't redirect a save.
+        """
+        editable = {f.name for f in self._meta.concrete_fields if not f.primary_key}
+        for name, value in kwargs.items():
+            if name in editable:
+                setattr(self, name, value)
+
     @property
     def thumbnail_url(self):
         if hasattr(self, "book_image"):
