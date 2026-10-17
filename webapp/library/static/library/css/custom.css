@@ -247,6 +247,7 @@
 /* keep long titles from running under the checkbox */
 .book-cards-grid > .event .book-card-data {
     padding-right: 2rem;
+    overflow-wrap: anywhere;
 }
 
 [x-cloak] {

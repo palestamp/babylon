@@ -103,6 +103,7 @@ def book_get(request, book_id):
     )
 
 
+@require_http_methods(["DELETE"])
 def book_delete(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
     book.delete()
@@ -156,7 +157,15 @@ def book_new(request):
 
     book_form = NewBookForm(request.POST)
     if not book_form.is_valid():
-        return render(request, "library/book_new.html", {"form": book_form})
+        return render(
+            request,
+            "library/book_new.html",
+            {
+                "form": book_form,
+                "notification_channel_id": book_form.data.get("notification_channel_id")
+                or uuid.uuid4().hex,
+            },
+        )
 
     clean_data = book_form.cleaned_data
     notification_channel_id =  book_form.cleaned_data["notification_channel_id"]
@@ -172,7 +181,11 @@ def book_new(request):
                 return render(
                     request,
                     "library/book_new.html",
-                    {"scraper_error": "failed to scrape book info"},
+                    {
+                        "form": book_form,
+                        "notification_channel_id": notification_channel_id,
+                        "scraper_error": "failed to scrape book info",
+                    },
                 )
 
             non_empty_form_data = {k: v for k, v in book_form.cleaned_data.items() if v}
