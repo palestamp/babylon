@@ -11,7 +11,7 @@ class ReviewSerializer(serializers.ModelSerializer):
 class WorkSerializer(serializers.ModelSerializer):
     class Meta:
         model = Work
-        fields = ['id', 'title', 'read']
+        fields = ['id', 'title', 'read', 'number_of_pages', 'date_read']
 
 
 class ListSerializer(serializers.ModelSerializer):

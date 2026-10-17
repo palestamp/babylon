@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 from django.test import TestCase
 from django.db.models import Q
+from django.urls import reverse
 
 from library.services.book_search import (
     QueryToken,
@@ -1292,6 +1293,55 @@ class TestLibraryStats(TestCase):
 
         return Review.objects.create(book=book, date_read=date_read, rating=rating)
 
+    def test_work_pages_count_only_for_unreviewed_owned_books(self):
+        from datetime import date
+
+        from library.services.library_stats import (
+            get_library_summary,
+            get_yearly_reading_stats,
+        )
+
+        unreviewed = self._make_book(
+            "Collection", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=300
+        )
+        unreviewed.works.create(title="A", read=True, number_of_pages=40, date_read=date(2024, 3, 1))
+        unreviewed.works.create(title="B", read=True, number_of_pages=10)  # no date_read
+        unreviewed.works.create(title="C", read=False, number_of_pages=99)  # unread
+
+        reviewed = self._make_book(
+            "Reviewed", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=200
+        )
+        reviewed.works.create(title="D", read=True, number_of_pages=77, date_read=date(2024, 5, 1))
+        self._add_review(reviewed, date(2024, 6, 1))
+
+        unowned = self._make_book("Unowned", number_of_pages=100)
+        unowned.works.create(title="E", read=True, number_of_pages=55, date_read=date(2024, 5, 1))
+
+        summary = get_library_summary()
+        self.assertEqual(summary.read_pages, 200 + 40 + 10)  # review + works A, B
+        self.assertEqual(summary.read_count, 1)
+
+        self.assertEqual(
+            get_yearly_reading_stats(),
+            [
+                {"year": 2024, "books": 1, "pages": 200 + 40},  # review + work A
+            ],
+        )
+
+    def test_yearly_stats_year_with_only_work_pages(self):
+        from datetime import date
+
+        from library.services.library_stats import get_yearly_reading_stats
+
+        book = self._make_book(
+            "Collection", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=300
+        )
+        book.works.create(title="A", read=True, number_of_pages=25, date_read=date(2022, 2, 2))
+
+        self.assertEqual(
+            get_yearly_reading_stats(), [{"year": 2022, "books": 0, "pages": 25}]
+        )
+
     def test_get_library_summary_empty_library(self):
         from library.services.library_stats import get_library_summary
 
@@ -1594,3 +1644,77 @@ class TestLibraryStats(TestCase):
 
         self.assertEqual(get_median_shelf_days(), round((10 + 365) / 2))
         self.assertEqual(get_library_summary().unread_value, 2.5)
+
+
+class TestWorks(TestCase):
+    def _book(self):
+        from library.models import Book
+
+        book = Book(title="Stories", author="Someone", language_code="en", description="",
+                    number_of_pages=100)
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def test_derive_page_counts(self):
+        from library.services.works_researcher import FoundWork, derive_page_counts
+
+        found = [
+            FoundWork(title="A", start_page=1),
+            FoundWork(title="B", start_page=31),
+            FoundWork(title="C", start_page=61),
+        ]
+        counts = [c.number_of_pages for c in derive_page_counts(found, 100)]
+        self.assertEqual(counts, [30, 30, 40])
+
+    def test_derive_page_counts_invalid(self):
+        from library.services.works_researcher import FoundWork, derive_page_counts
+
+        found = [
+            FoundWork(title="A", start_page=50),
+            FoundWork(title="B", start_page=10),  # not increasing
+            FoundWork(title="C", start_page=None),
+        ]
+        counts = [c.number_of_pages for c in derive_page_counts(found, 100)]
+        self.assertEqual(counts, [None, None, None])
+
+    def test_toggle_read_sets_and_clears_date(self):
+        from datetime import date
+
+        from django.contrib.auth.models import User
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        work = self._book().works.create(title="A")
+
+        self.client.patch(f"/library/works/{work.pk}/toggle-read")
+        work.refresh_from_db()
+        self.assertTrue(work.read)
+        self.assertEqual(work.date_read, date.today())
+
+        self.client.patch(f"/library/works/{work.pk}/toggle-read")
+        work.refresh_from_db()
+        self.assertFalse(work.read)
+        self.assertIsNone(work.date_read)
+
+    def test_book_page_shows_works_pages_percent(self):
+        from django.contrib.auth.models import User
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        book = self._book()  # 100 pages
+        book.works.create(title="A", read=True, number_of_pages=25)
+        book.works.create(title="B", read=False, number_of_pages=50)
+
+        response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
+        self.assertContains(response, "25 / 100 pages read (25%)")
+
+    def test_book_page_hides_works_pages_without_page_counts(self):
+        from django.contrib.auth.models import User
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        book = self._book()
+        book.works.create(title="A", read=True)
+
+        response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
+        self.assertNotContains(response, "pages read (")

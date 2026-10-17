@@ -76,9 +76,23 @@
               Works {% if works %}
                 <small class="text-muted">({{ works|length }} work{{ works|length|pluralize }})</small>
               {% endif %}
+              {% if works_pages_percent is not None %}
+                <small class="text-muted ml-2"> {{ works_read_pages }} / {{ book.number_of_pages }} pages read ({{ works_pages_percent }}%)</small>
+              {% endif %}
             </h4>
           </div>
           <div class="card-body ml-2">
+            <div class="mb-3">
+              <button class="btn btn-outline-secondary btn-sm"
+                      hx-post="{% url 'library:works_lookup' book.id %}"
+                      hx-target="#works-lookup"
+                      hx-swap="innerHTML"
+                      hx-indicator="#works-lookup-spinner">
+                Find works
+              </button>
+              <span id="works-lookup-spinner" class="htmx-indicator text-muted small ml-2">Looking up works, this can take a minute...</span>
+            </div>
+            <div id="works-lookup"></div>
             {% if works %}
               <div class="list-group">
                 {% for work in works %}

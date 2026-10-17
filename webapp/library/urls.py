@@ -76,6 +76,21 @@ urlpatterns = [
         name="work_delete",
     ),
     path(
+        "books/<int:book_id>/works/lookup",
+        views.works_lookup,
+        name="works_lookup",
+    ),
+    path(
+        "books/<int:book_id>/works/import",
+        views.works_import,
+        name="works_import",
+    ),
+    path(
+        "works/<int:work_id>/pages",
+        views.work_update_pages,
+        name="work_update_pages",
+    ),
+    path(
         "notifications/<str:stream_id>",
         views.notifications,
         name="notifications",

@@ -263,6 +263,17 @@ class WorkForm(forms.Form):
         ),
     )
 
+    number_of_pages = forms.IntegerField(
+        required=False,
+        min_value=1,
+        widget=forms.NumberInput(
+            attrs={
+                "class": "form-control form-control-sm",
+                "placeholder": "Pages",
+            }
+        ),
+    )
+
     read = forms.BooleanField(
         required=False,
         widget=forms.CheckboxInput(

@@ -1,11 +1,11 @@
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 import logging
 import uuid
 import random
 
 from django.db.models import Count, Prefetch
 from django.shortcuts import render, get_object_or_404
-from django.http import HttpResponseRedirect, HttpResponse, JsonResponse
+from django.http import HttpResponseRedirect, HttpResponse, JsonResponse, QueryDict
 from django.urls import reverse
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
@@ -37,7 +37,7 @@ from .services.library_stats import (
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
 from .services.book_events import BookPurchaseEvent, BookReadEvent
-from .services.works_researcher import get_book_works
+from .services.works_researcher import find_works
 from .services import lists as list_service
 from .services.notifications import NotificationWriter, NotificationReader
 from .serializers import BookSerializer
@@ -82,12 +82,20 @@ def book_get(request, book_id):
     recommendations = recommender.get_recommendations(book)
     highlight_work_id = request.GET.get("highlight_work_id")
 
+    works = list(book.works.all())
+    works_read_pages = sum(w.number_of_pages or 0 for w in works if w.read)
+    works_pages_percent = None
+    if book.number_of_pages and any(w.number_of_pages for w in works):
+        works_pages_percent = round(works_read_pages / book.number_of_pages * 100)
+
     return render(
         request,
         "library/book_detail.html",
         {
             "book": book,
-            "works": book.works.all(),
+            "works": works,
+            "works_read_pages": works_read_pages,
+            "works_pages_percent": works_pages_percent,
             "highlight_work_id": int(highlight_work_id) if highlight_work_id else None,
             "book_events": book_events,
             "recommendations": recommendations,
@@ -188,9 +196,11 @@ def book_new(request):
         
         if book_form.can_collect_works():
             notifications.write("Looking up works...")
-            works = get_book_works(book.title, book.author)
-            for work in works:
-                book.works.create(title=work)
+            candidates, _error = find_works(book)
+            for candidate in candidates:
+                book.works.create(
+                    title=candidate.title, number_of_pages=candidate.number_of_pages
+                )
 
         return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
@@ -440,6 +450,8 @@ def work_add(request, book_id):
             book=book,
             title=work_form.cleaned_data["title"],
             read=work_form.cleaned_data["read"],
+            number_of_pages=work_form.cleaned_data["number_of_pages"],
+            date_read=date.today() if work_form.cleaned_data["read"] else None,
         )
         work.save()
         
@@ -491,6 +503,7 @@ def work_delete(request, book_id, work_id):
 def work_toggle_read(request, work_id):
     work = get_object_or_404(Work, pk=work_id)
     work.read = not work.read
+    work.date_read = date.today() if work.read else None
     work.save()
     
     # Return updated work item
@@ -502,6 +515,63 @@ def work_toggle_read(request, work_id):
             "allow_modify": True
         },
     )
+
+
+@require_http_methods(["PATCH"])
+def work_update_pages(request, work_id):
+    work = get_object_or_404(Work, pk=work_id)
+    raw = QueryDict(request.body).get("number_of_pages", "").strip()
+    work.number_of_pages = int(raw) if raw.isdigit() and int(raw) > 0 else None
+    work.save()
+
+    return render(
+        request,
+        "library/partials/work_item.html",
+        {"work": work, "allow_modify": True},
+    )
+
+
+@require_http_methods(["POST"])
+def works_lookup(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    candidates, error = find_works(book)
+    existing = {title.lower() for title in book.works.values_list("title", flat=True)}
+
+    return render(
+        request,
+        "library/partials/works_lookup_preview.html",
+        {
+            "book": book,
+            "error": error,
+            "candidates": [
+                {"title": c.title, "number_of_pages": c.number_of_pages,
+                 "exists": c.title.lower() in existing}
+                for c in candidates
+            ],
+        },
+    )
+
+
+@require_http_methods(["POST"])
+def works_import(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    existing = {title.lower() for title in book.works.values_list("title", flat=True)}
+
+    titles = request.POST.getlist("title")
+    pages = request.POST.getlist("pages")
+    selected = set(request.POST.getlist("selected"))
+    for index, title in enumerate(titles):
+        title = title.strip()
+        if str(index) not in selected or not title or title.lower() in existing:
+            continue
+        raw = pages[index].strip() if index < len(pages) else ""
+        book.works.create(
+            title=title,
+            number_of_pages=int(raw) if raw.isdigit() and int(raw) > 0 else None,
+        )
+        existing.add(title.lower())
+
+    return HttpResponseClientRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
 @require_http_methods(["GET"])
