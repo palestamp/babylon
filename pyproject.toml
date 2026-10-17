@@ -11,17 +11,9 @@ dependencies = [
     "Pillow",
     "django-htmx",
     "openai",
-    "playwright",
     "djangorestframework",
     "django-lexorank",
     "openai-agents>=0.7.0",
-]
-
-[project.optional-dependencies]
-dev = [
-    "bpython",
-    "mypy",
-    "django-stubs[compatible-mypy]",
 ]
 
 [tool.uv]

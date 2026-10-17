@@ -1,22 +1,17 @@
-FROM python:3.12-bookworm
-# Install uv
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
-
-# Set uv environment variables
-ENV UV_COMPILE_BYTECODE=1
-ENV UV_LINK_MODE=copy
-
+# syntax=docker/dockerfile:1
+FROM python:3.12-slim-bookworm AS builder
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0
 WORKDIR /app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --frozen --no-dev --no-install-project
 
-# Copy uv configuration files
-COPY pyproject.toml uv.lock ./
-
-# Install dependencies with uv
-RUN uv sync --frozen --no-dev
-
-# Install Playwright browsers using uv run
-RUN uv run playwright install --with-deps chromium
-
+FROM python:3.12-slim-bookworm
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY --from=builder /app/.venv /app/.venv
 COPY ./webapp .
 
 EXPOSE 80
@@ -24,5 +19,4 @@ EXPOSE 80
 RUN mkdir -p /var/opt/babylon
 VOLUME /var/opt/babylon
 
-
-CMD ["sh", "-c", "uv run python manage.py migrate && uv run python manage.py runserver 0.0.0.0:80"]
+CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:80"]

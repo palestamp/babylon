@@ -67,12 +67,7 @@ class Command(BaseCommand):
         self.stdout.write("USAGE EXAMPLES")
         self.stdout.write("=" * 60)
         self.stdout.write("curl -H 'Authorization: Token " + token.key + "' \\")
-        self.stdout.write(
-            "     -X POST http://localhost:8000/scraper/api/execute-searches/"
-        )
-        self.stdout.write("")
-        self.stdout.write("curl -H 'Authorization: Token " + token.key + "' \\")
-        self.stdout.write("     http://localhost:8000/scraper/api/search-status/")
+        self.stdout.write("     http://localhost:8000/library/api/books.json")
         self.stdout.write("=" * 60)
 
         if created or regenerate:
