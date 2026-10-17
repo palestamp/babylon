@@ -68,6 +68,27 @@
         </div>
       </div>
     </div>
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Unread Value</h6>
+          <p class="card-text fs-4">€{{ summary.unread_value|floatformat:2 }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Median Wait</h6>
+          {% if median_shelf_days is not None %}
+            <p class="card-text fs-4">{{ median_shelf_days }} days</p>
+            <p class="card-text text-muted small mb-0">from purchase to first read</p>
+          {% else %}
+            <p class="card-text fs-4">—</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="row">
@@ -83,36 +104,92 @@
 
   <div class="row mt-4">
     <div class="col-6">
-      <h3>Books Read per Year</h3>
-      <div id="chart-books-per-year" style="width: 100%; min-height: 400px;"></div>
+      <h3>Books and Pages Read per Year</h3>
+      <div id="chart-reading-per-year" style="width: 100%; min-height: 400px;"></div>
     </div>
     <div class="col-6">
-      <h3>Pages Read per Year</h3>
-      <div id="chart-pages-per-year" style="width: 100%; min-height: 400px;"></div>
+      <h3>Books Bought per Year</h3>
+      <div id="chart-books-bought-per-year" style="width: 100%; min-height: 400px;"></div>
+    </div>
+  </div>
+
+  <div class="row mt-4">
+    <div class="col-12">
+      <h3>Projected Finish Date Over Time</h3>
+      <div id="chart-projected-finish" style="width: 100%; min-height: 400px;"></div>
     </div>
   </div>
 
   <div class="row mt-4">
     <div class="col-6">
-      <h3>Books Bought per Year</h3>
-      <div id="chart-books-bought-per-year" style="width: 100%; min-height: 400px;"></div>
+      <h3>Median Days on Shelf Before First Read</h3>
+      <div id="chart-shelf-time" style="width: 100%; min-height: 400px;"></div>
     </div>
     <div class="col-6">
-      <h3>Library Completion Projection</h3>
-      <div id="chart-completion-projection" style="width: 100%; min-height: 400px;"></div>
+      <h3>Unread Backlog Change per Month</h3>
+      <div id="chart-backlog-flow" style="width: 100%; min-height: 400px;"></div>
     </div>
   </div>
+
+  <div class="row mt-4">
+    <div class="col-6">
+      <h3>Rating Distribution</h3>
+      <div id="chart-rating-distribution" style="width: 100%; min-height: 400px;"></div>
+    </div>
+    <div class="col-6">
+      <h3>Average Rating per Year</h3>
+      <div id="chart-average-rating" style="width: 100%; min-height: 400px;"></div>
+    </div>
+  </div>
+
+  <div class="row mt-4">
+    <div class="col-6">
+      <h3>Books by Language</h3>
+      <div id="chart-language-breakdown" style="width: 100%; min-height: 400px;"></div>
+    </div>
+    <div class="col-6">
+      <h3>Top Authors</h3>
+      <div id="chart-top-authors" style="width: 100%; min-height: 400px;"></div>
+    </div>
+  </div>
+
+  {% if longest_unread %}
+    <div class="row mt-4">
+      <div class="col-12 col-lg-6">
+        <h3>Longest Waiting Unread Books</h3>
+        <table class="table table-sm">
+          <tbody>
+            {% for book in longest_unread %}
+              <tr>
+                <td><a href="{% url 'library:book_detail' book.id %}">{{ book.title }}</a></td>
+                <td class="text-end text-muted">{{ book.days }} days</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
 
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
   {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
   {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
   {{ yearly_purchase_chart_data|json_script:'c-library-yearly-purchase-vega-chart' }}
-  {{ completion_projection.history|json_script:'c-library-completion-history-vega-chart' }}
-  {{ completion_projection.projection|json_script:'c-library-completion-projection-vega-chart' }}
+  {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
+  {{ shelf_time_chart_data|json_script:'c-library-shelf-time-vega-chart' }}
+  {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
+  {{ rating_distribution_chart_data|json_script:'c-library-rating-distribution-vega-chart' }}
+  {{ average_rating_chart_data|json_script:'c-library-average-rating-vega-chart' }}
+  {{ language_chart_data|json_script:'c-library-language-vega-chart' }}
+  {{ authors_chart_data|json_script:'c-library-authors-vega-chart' }}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-purchase-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-completion-projection-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-projected-finish-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-shelf-time-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-backlog-flow-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-ratings-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-breakdown-vega-chart.js' %}"></script>
 {% endblock %}

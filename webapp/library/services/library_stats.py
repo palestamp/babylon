@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from bisect import bisect_right
 from datetime import date, timedelta
+from statistics import median
 import typing as t
 
-from django.db.models import Count, Exists, Min, OuterRef, Sum
+from django.db.models import Avg, Count, Exists, Min, OuterRef, Sum
 from django.db.models.functions import ExtractYear
 
 from ..models import Book, Review
@@ -13,6 +15,11 @@ from ..models import Book, Review
 # get_completion_projection(). Older reads still count towards read_count /
 # history, just not towards the trend line.
 PROJECTION_WINDOW_DAYS = 365
+
+# Bounds of the corridor drawn around the projected finish date: what it would
+# be if you read this many books per year from then on.
+CORRIDOR_SLOW_BOOKS_PER_YEAR = 10
+CORRIDOR_FAST_BOOKS_PER_YEAR = 50
 
 
 @dataclass
@@ -24,6 +31,7 @@ class LibrarySummary:
     total_pages: int
     read_pages: int
     read_percent_pages: float
+    unread_value: float = 0.0
 
 
 @dataclass
@@ -98,7 +106,13 @@ def get_library_summary() -> LibrarySummary:
     read_percent_books = (read_count / size * 100) if size else 0.0
     read_percent_pages = (read_pages / total_pages * 100) if total_pages else 0.0
 
+    unread_cents = (
+        owned_books.exclude(reviews__isnull=False).aggregate(v=Sum("purchase_price"))["v"]
+        or 0
+    )
+
     return LibrarySummary(
+        unread_value=unread_cents / 100.0,
         total_cost=total_cost,
         size=size,
         read_count=read_count,
@@ -107,6 +121,115 @@ def get_library_summary() -> LibrarySummary:
         read_pages=read_pages,
         read_percent_pages=read_percent_pages,
     )
+
+
+def _fit_slope_per_day(dates: list[date]) -> t.Optional[float]:
+    """Least-squares books-per-day slope through sorted first-read dates.
+
+    Returns None when there aren't enough points (or all share one day) to
+    fit a line.
+    """
+    n = len(dates)
+    if n < 2:
+        return None
+
+    first_date = dates[0]
+    xs = [(d - first_date).days for d in dates]
+    ys = list(range(1, n + 1))
+
+    sum_x = sum(xs)
+    sum_y = sum(ys)
+    sum_xy = sum(x * y for x, y in zip(xs, ys))
+    sum_xx = sum(x * x for x in xs)
+
+    denom = n * sum_xx - sum_x * sum_x
+    if denom == 0:
+        return None
+    return (n * sum_xy - sum_x * sum_y) / denom
+
+
+def _month_ends(start: date, end: date) -> list[date]:
+    """Last day of every month from start's month through end's month."""
+    result = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        nxt = date(year + month // 12, month % 12 + 1, 1)
+        result.append(nxt - timedelta(days=1))
+        year, month = nxt.year, nxt.month
+    return result
+
+
+def get_projected_finish_history(
+    today: t.Optional[date] = None,
+) -> list[dict]:
+    """How the projected finish date has moved over the library's history.
+
+    For every month-end (and today) since the first read, applies the same
+    method as get_completion_projection() using only what was known then:
+    books purchased by that date, books first-read by that date, and the
+    trend fitted over the preceding PROJECTION_WINDOW_DAYS. Months with no
+    usable trend (too few recent reads, or a stalled pace) have a null
+    `projected` but still carry the `slow`/`fast` corridor bounds.
+    """
+    today = today or date.today()
+
+    purchase_dates = sorted(
+        Book.objects.filter(purchase_date__isnull=False).values_list(
+            "purchase_date", flat=True
+        )
+    )
+    first_reads: list[date] = sorted(
+        Review.objects.filter(book__purchase_date__isnull=False)
+        .values("book_id")
+        .annotate(first_read=Min("date_read"))
+        .values_list("first_read", flat=True)
+    )
+    if not first_reads:
+        return []
+
+    checkpoints = [d for d in _month_ends(first_reads[0], today) if d < today]
+    checkpoints.append(today)
+
+    def finish_at(base: date, remaining: int, books_per_year: float) -> str:
+        days = round(remaining / books_per_year * 365.25)
+        return (base + timedelta(days=days)).isoformat()
+
+    history = []
+    for cp in checkpoints:
+        size = bisect_right(purchase_dates, cp)
+        read_dates = first_reads[: bisect_right(first_reads, cp)]
+        remaining = size - len(read_dates)
+
+        if remaining <= 0:
+            done = cp.isoformat()
+            history.append(
+                {"date": done, "projected": done, "slow": done, "fast": done}
+            )
+            continue
+
+        point: dict = {
+            "date": cp.isoformat(),
+            "projected": None,
+            "rate": None,
+            "slow": finish_at(
+                read_dates[-1], remaining, CORRIDOR_SLOW_BOOKS_PER_YEAR
+            ),
+            "fast": finish_at(
+                read_dates[-1], remaining, CORRIDOR_FAST_BOOKS_PER_YEAR
+            ),
+        }
+
+        window_start = cp - timedelta(days=PROJECTION_WINDOW_DAYS)
+        recent = [d for d in read_dates if d >= window_start]
+        slope = _fit_slope_per_day(recent)
+        if slope is not None:
+            point["rate"] = round(slope * 365.25, 1)
+        if slope is not None and slope > 0:
+            projected = read_dates[-1] + timedelta(days=round(remaining / slope))
+            point["projected"] = projected.isoformat()
+        history.append(point)
+
+    return history
 
 
 def get_completion_projection(today: t.Optional[date] = None) -> CompletionProjection:
@@ -165,21 +288,9 @@ def get_completion_projection(today: t.Optional[date] = None) -> CompletionProje
     if len(recent_dates) < 2:
         return result
 
-    first_date = recent_dates[0]
-    xs = [(d - first_date).days for d in recent_dates]
-    ys = list(range(1, len(recent_dates) + 1))
-
-    n = len(recent_dates)
-    sum_x = sum(xs)
-    sum_y = sum(ys)
-    sum_xy = sum(x * y for x, y in zip(xs, ys))
-    sum_xx = sum(x * x for x in xs)
-
-    denom = n * sum_xx - sum_x * sum_x
-    if denom == 0:
+    slope_per_day = _fit_slope_per_day(recent_dates)
+    if slope_per_day is None:
         return result
-
-    slope_per_day = (n * sum_xy - sum_x * sum_y) / denom
     result.rate_per_year = slope_per_day * 365.25
 
     if slope_per_day <= 0:
@@ -195,3 +306,163 @@ def get_completion_projection(today: t.Optional[date] = None) -> CompletionProje
         {"date": projected_date.strftime("%Y-%m-%d"), "count": size},
     ]
     return result
+
+
+def _first_reads_of_owned_books() -> dict[int, date]:
+    """book_id -> date of the first review, for owned books only."""
+    return dict(
+        Review.objects.filter(book__purchase_date__isnull=False)
+        .values("book_id")
+        .annotate(first_read=Min("date_read"))
+        .values_list("book_id", "first_read")
+    )
+
+
+def _days_on_shelf() -> list[tuple[date, int]]:
+    """(first_read, days from purchase to first read) per owned, read book.
+
+    Books first read before their purchase date are left out.
+    """
+    first_reads = _first_reads_of_owned_books()
+    purchases = dict(
+        Book.objects.filter(pk__in=first_reads, purchase_date__isnull=False).values_list(
+            "pk", "purchase_date"
+        )
+    )
+    rows = []
+    for book_id, first_read in first_reads.items():
+        days = (first_read - purchases[book_id]).days
+        if days >= 0:
+            rows.append((first_read, days))
+    return rows
+
+
+def get_median_shelf_days() -> t.Optional[int]:
+    """Median days between buying a book and first reading it."""
+    days = [d for _, d in _days_on_shelf()]
+    return round(median(days)) if days else None
+
+
+def get_yearly_shelf_time_stats() -> list[dict]:
+    """Median days on shelf before the first read, by year of that first read."""
+    by_year: dict[int, list[int]] = {}
+    for first_read, days in _days_on_shelf():
+        by_year.setdefault(first_read.year, []).append(days)
+    return [
+        {"year": year, "median_days": round(median(days)), "books": len(days)}
+        for year, days in sorted(by_year.items())
+    ]
+
+
+def get_longest_unread(limit: int = 5, today: t.Optional[date] = None) -> list[dict]:
+    """Owned, never-read books that have waited the longest."""
+    today = today or date.today()
+    books = (
+        Book.objects.filter(purchase_date__isnull=False)
+        .exclude(reviews__isnull=False)
+        .order_by("purchase_date", "pk")[:limit]
+    )
+    return [
+        {"id": b.pk, "title": b.title, "days": (today - b.purchase_date).days}
+        for b in books
+    ]
+
+
+def get_rating_distribution() -> list[dict]:
+    """Number of reviews per rating (1-5); unrated reviews are ignored."""
+    counts = {
+        row["rating"]: row["count"]
+        for row in Review.objects.filter(rating__isnull=False)
+        .values("rating")
+        .annotate(count=Count("id"))
+    }
+    return [{"rating": r, "count": counts.get(r, 0)} for r in range(1, 6)]
+
+
+def get_yearly_average_rating() -> list[dict]:
+    """Average rating of reviews by the year they were read."""
+    rows = (
+        Review.objects.filter(rating__isnull=False)
+        .annotate(year=ExtractYear("date_read"))
+        .values("year")
+        .annotate(average=Avg("rating"), reviews=Count("id"))
+        .order_by("year")
+    )
+    return [
+        {"year": r["year"], "average": round(r["average"], 2), "reviews": r["reviews"]}
+        for r in rows
+    ]
+
+
+def get_monthly_backlog_flow(start_year: int) -> list[dict]:
+    """Per month from start_year: books bought, books first read, and the net.
+
+    A positive net means the unread pile grew that month.
+    """
+    flow: dict[str, dict] = {}
+
+    def bucket(d: date) -> t.Optional[dict]:
+        if d.year < start_year:
+            return None
+        key = d.strftime("%Y-%m")
+        return flow.setdefault(key, {"month": key, "bought": 0, "read": 0})
+
+    for purchased in Book.objects.filter(purchase_date__isnull=False).values_list(
+        "purchase_date", flat=True
+    ):
+        if (b := bucket(purchased)) is not None:
+            b["bought"] += 1
+    for first_read in _first_reads_of_owned_books().values():
+        if (b := bucket(first_read)) is not None:
+            b["read"] += 1
+
+    result = []
+    for key in sorted(flow):
+        row = flow[key]
+        row["net"] = row["bought"] - row["read"]
+        row["month"] = f"{key}-01"
+        result.append(row)
+    return result
+
+
+def _read_unread_breakdown(field: str, limit: t.Optional[int] = None) -> list[dict]:
+    """Owned books grouped by `field`, split into Read / Unread.
+
+    Ordered by group size (biggest first); `limit` keeps only the top groups.
+    """
+    rows = (
+        Book.objects.filter(purchase_date__isnull=False)
+        .annotate(has_review=Exists(Review.objects.filter(book_id=OuterRef("pk"))))
+        .values(field, "has_review")
+        .annotate(count=Count("id"))
+    )
+    totals: dict[str, int] = {}
+    parts: list[dict] = []
+    for row in rows:
+        label = row[field] or "unknown"
+        totals[label] = totals.get(label, 0) + row["count"]
+        parts.append(
+            {
+                "label": label,
+                "status": "Read" if row["has_review"] else "Unread",
+                "count": row["count"],
+            }
+        )
+    ranked = sorted(totals, key=lambda k: (-totals[k], k))
+    if limit is not None:
+        ranked = ranked[:limit]
+    order = {label: i for i, label in enumerate(ranked)}
+    return sorted(
+        (p for p in parts if p["label"] in order),
+        key=lambda p: (order[p["label"]], p["status"]),
+    )
+
+
+def get_language_breakdown() -> list[dict]:
+    """Owned books per language_code, split into read / unread."""
+    return _read_unread_breakdown("language_code")
+
+
+def get_top_authors(limit: int = 10) -> list[dict]:
+    """Authors with the most owned books, split into read / unread."""
+    return _read_unread_breakdown("author", limit)
