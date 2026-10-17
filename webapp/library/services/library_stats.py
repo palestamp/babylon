@@ -10,6 +10,7 @@ from django.db.models import Count, Exists, Min, OuterRef, QuerySet, Sum
 from django.db.models.functions import ExtractYear
 
 from ..models import Book, Review, Work
+from ..ownership import owned_q, purchased_q
 
 # How far back to look when estimating the *current* reading pace for
 # get_completion_projection(). Older reads still count towards read_count /
@@ -46,19 +47,19 @@ class CompletionProjection:
     projection: list[dict] = field(default_factory=list)
 
 
-def _unreviewed_read_works() -> QuerySet[Work]:
-    """Read works of owned books that have no review yet.
+def _unreviewed_read_works(owned_only: bool = False) -> QuerySet[Work]:
+    """Read works of purchased books that have no review yet.
 
     Once a book is reviewed its full page count is counted through the
-    review, so its works stop contributing pages.
+    review, so its works stop contributing pages. With `owned_only`, works of
+    sold books are left out (for stats that describe the current shelf).
     """
-    return Work.objects.filter(
-        read=True, book__purchase_date__isnull=False
-    ).exclude(Exists(Review.objects.filter(book_id=OuterRef("book_id"))))
+    books = owned_q("book__") if owned_only else purchased_q("book__")
+    return Work.objects.filter(books, read=True).exclude(Exists(Review.objects.filter(book_id=OuterRef("book_id"))))
 
 
 def get_yearly_reading_stats() -> list[dict]:
-    """Books and pages read per year, counted from reviews of owned books.
+    """Books and pages read per year, counted from reviews of purchased books.
 
     Every review contributes one "read" in the year of its date_read, so a
     book read more than once counts (and contributes its pages) each time.
@@ -66,7 +67,7 @@ def get_yearly_reading_stats() -> list[dict]:
     work was read; works without a date_read are skipped here.
     """
     rows = (
-        Review.objects.filter(book__purchase_date__isnull=False)
+        Review.objects.filter(purchased_q("book__"))
         .annotate(year=ExtractYear("date_read"))
         .values("year")
         .annotate(books=Count("id"), pages=Sum("book__number_of_pages"))
@@ -100,7 +101,7 @@ def get_yearly_reading_stats() -> list[dict]:
 def get_yearly_purchase_stats() -> list[dict]:
     """Books bought per year, counted from the purchase_date of owned books."""
     rows = (
-        Book.objects.filter(purchase_date__isnull=False)
+        Book.objects.purchased()
         .annotate(year=ExtractYear("purchase_date"))
         .values("year")
         .annotate(books=Count("id"))
@@ -116,9 +117,9 @@ def get_library_summary() -> LibrarySummary:
     but they keep counting as read and their cost stays in total_cost (net of
     what they were sold for).
     """
-    purchased_books = Book.objects.filter(purchase_date__isnull=False)
-    owned_books = purchased_books.filter(sale_date__isnull=True)
-    sold_books = purchased_books.filter(sale_date__isnull=False)
+    purchased_books = Book.objects.purchased()
+    owned_books = Book.objects.owned()
+    sold_books = Book.objects.sold().purchased()
 
     totals = owned_books.aggregate(
         size=Count("id"),
@@ -143,7 +144,7 @@ def get_library_summary() -> LibrarySummary:
         read_pages=Sum("number_of_pages"),
     )
     read_pages = (owned_read_totals["read_pages"] or 0) + (
-        _unreviewed_read_works().aggregate(p=Sum("number_of_pages"))["p"] or 0
+        _unreviewed_read_works(owned_only=True).aggregate(p=Sum("number_of_pages"))["p"] or 0
     )
 
     read_percent_books = ((owned_read_totals["count"] or 0) / size * 100) if size else 0.0
@@ -226,9 +227,7 @@ def get_projected_finish_history(
     # (purchase_date, sale_date, first_read) per purchased book.
     books = [
         (purchased, sold, first_read_by_book.get(pk))
-        for pk, purchased, sold in Book.objects.filter(
-            purchase_date__isnull=False
-        ).values_list("pk", "purchase_date", "sale_date")
+        for pk, purchased, sold in Book.objects.purchased().values_list("pk", "purchase_date", "sale_date")
     ]
 
     checkpoints = [d for d in _month_ends(first_reads[0], today) if d < today]
@@ -296,9 +295,7 @@ def get_completion_projection(today: t.Optional[date] = None) -> CompletionProje
     current size" literally.
     """
     today = today or date.today()
-    owned_books = Book.objects.filter(
-        purchase_date__isnull=False, sale_date__isnull=True
-    )
+    owned_books = Book.objects.owned()
     size = owned_books.count()
     # Unread books still on the shelf; sold books can't be read any more.
     remaining = owned_books.exclude(reviews__isnull=False).count()
@@ -362,7 +359,7 @@ def get_completion_projection(today: t.Optional[date] = None) -> CompletionProje
 def _first_reads_of_purchased_books() -> dict[int, date]:
     """book_id -> date of the first review, for every purchased book (sold or not)."""
     return dict(
-        Review.objects.filter(book__purchase_date__isnull=False)
+        Review.objects.filter(purchased_q("book__"))
         .values("book_id")
         .annotate(first_read=Min("date_read"))
         .values_list("book_id", "first_read")
@@ -376,7 +373,7 @@ def _days_on_shelf() -> list[tuple[date, int]]:
     """
     first_reads = _first_reads_of_purchased_books()
     purchases = dict(
-        Book.objects.filter(pk__in=first_reads, purchase_date__isnull=False).values_list(
+        Book.objects.purchased().filter(pk__in=first_reads).values_list(
             "pk", "purchase_date"
         )
     )
@@ -418,9 +415,9 @@ def get_monthly_backlog_flow(start_year: int) -> list[dict]:
         )
 
     first_reads = _first_reads_of_purchased_books()
-    for pk, purchased, sold in Book.objects.filter(
-        purchase_date__isnull=False
-    ).values_list("pk", "purchase_date", "sale_date"):
+    for pk, purchased, sold in Book.objects.purchased().values_list(
+        "pk", "purchase_date", "sale_date"
+    ):
         if (b := bucket(purchased)) is not None:
             b["bought"] += 1
         # A book leaves the backlog once: by being read, or by being sold
