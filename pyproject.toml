@@ -10,10 +10,10 @@ dependencies = [
     "markdown",
     "Pillow",
     "django-htmx",
-    "openai",
+    "openai>=3",
     "djangorestframework",
     "django-lexorank",
-    "openai-agents>=0.7.0",
+    "openai-agents>=0.24.0",
 ]
 
 [tool.uv]
@@ -21,6 +21,7 @@ dev-dependencies = [
     "bpython",
     "mypy",
     "django-stubs[compatible-mypy]",
+    "types-requests",
 ]
 
 [tool.mypy]

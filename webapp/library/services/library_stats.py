@@ -6,10 +6,10 @@ from datetime import date, timedelta
 from statistics import median
 import typing as t
 
-from django.db.models import Count, Exists, Min, OuterRef, Sum
+from django.db.models import Count, Exists, Min, OuterRef, QuerySet, Sum
 from django.db.models.functions import ExtractYear
 
-from ..models import Book, Review
+from ..models import Book, Review, Work
 
 # How far back to look when estimating the *current* reading pace for
 # get_completion_projection(). Older reads still count towards read_count /
@@ -44,11 +44,24 @@ class CompletionProjection:
     projection: list[dict] = field(default_factory=list)
 
 
+def _unreviewed_read_works() -> QuerySet[Work]:
+    """Read works of owned books that have no review yet.
+
+    Once a book is reviewed its full page count is counted through the
+    review, so its works stop contributing pages.
+    """
+    return Work.objects.filter(
+        read=True, book__purchase_date__isnull=False
+    ).exclude(Exists(Review.objects.filter(book_id=OuterRef("book_id"))))
+
+
 def get_yearly_reading_stats() -> list[dict]:
     """Books and pages read per year, counted from reviews of owned books.
 
     Every review contributes one "read" in the year of its date_read, so a
     book read more than once counts (and contributes its pages) each time.
+    Pages of read works of not-yet-reviewed books are added to the year the
+    work was read; works without a date_read are skipped here.
     """
     rows = (
         Review.objects.filter(book__purchase_date__isnull=False)
@@ -57,14 +70,29 @@ def get_yearly_reading_stats() -> list[dict]:
         .annotate(books=Count("id"), pages=Sum("book__number_of_pages"))
         .order_by("year")
     )
-    return [
-        {
+    by_year = {
+        row["year"]: {
             "year": row["year"],
             "books": row["books"],
             "pages": row["pages"] or 0,
         }
         for row in rows
-    ]
+    }
+
+    work_rows = (
+        _unreviewed_read_works()
+        .filter(date_read__isnull=False)
+        .annotate(year=ExtractYear("date_read"))
+        .values("year")
+        .annotate(pages=Sum("number_of_pages"))
+    )
+    for row in work_rows:
+        entry = by_year.setdefault(
+            row["year"], {"year": row["year"], "books": 0, "pages": 0}
+        )
+        entry["pages"] += row["pages"] or 0
+
+    return [by_year[year] for year in sorted(by_year)]
 
 
 def get_yearly_purchase_stats() -> list[dict]:
@@ -101,7 +129,9 @@ def get_library_summary() -> LibrarySummary:
         read_pages=Sum("number_of_pages"),
     )
     read_count = read_totals["read_count"] or 0
-    read_pages = read_totals["read_pages"] or 0
+    read_pages = (read_totals["read_pages"] or 0) + (
+        _unreviewed_read_works().aggregate(p=Sum("number_of_pages"))["p"] or 0
+    )
 
     read_percent_books = (read_count / size * 100) if size else 0.0
     read_percent_pages = (read_pages / total_pages * 100) if total_pages else 0.0
