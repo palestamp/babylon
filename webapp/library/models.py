@@ -9,7 +9,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
 from django.core.validators import MinValueValidator, MaxValueValidator
-from django.db.models import Case, When, CharField, Avg, Max, Count, Q
+from django.db.models import Case, When, CharField, Avg, Max, Count
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Substr
 
@@ -30,8 +30,7 @@ class SearchBookQuerySet(models.QuerySet):
         return SearchBookQuerySet(self.model, using=self._db).annotate(
             avg_rating=Avg("reviews__rating"),
             latest_read=Max("reviews__date_read"),
-            works_count=Count("works"),
-            non_read_works_count=Count("works", filter=Q(works__read=False))
+            works_count=Count("works")
         )
 
     def purchased(self):
@@ -43,11 +42,6 @@ class SearchBookQuerySet(models.QuerySet):
     def sold(self):
         return self.filter(sold_q())
 
-    def with_works(self, non_read=False):
-        if non_read:
-            return self.get_queryset().filter(non_read_works_count__gte=1)
-        return self.get_queryset().filter(works_count__gte=1)
-    
     def search(self, q):
         query, order_by = self.search_service.query(q)
 

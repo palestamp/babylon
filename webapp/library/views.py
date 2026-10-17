@@ -1,7 +1,6 @@
 from datetime import date, datetime, timezone, timedelta
 import logging
 import uuid
-import random
 
 from django.db.models import Count, Prefetch
 from django.shortcuts import render, get_object_or_404
@@ -81,7 +80,6 @@ def book_get(request, book_id):
     # Get recommendations for this book
     recommender = SemanticRecommender()
     recommendations = recommender.get_recommendations(book)
-    highlight_work_id = request.GET.get("highlight_work_id")
 
     works = list(book.works.all())
     works_read_pages = sum(w.number_of_pages or 0 for w in works if w.read)
@@ -97,7 +95,6 @@ def book_get(request, book_id):
             "works": works,
             "works_read_pages": works_read_pages,
             "works_pages_percent": works_pages_percent,
-            "highlight_work_id": int(highlight_work_id) if highlight_work_id else None,
             "book_events": book_events,
             "recommendations": recommendations,
             "lists": List.objects.filter(books=book),
@@ -522,57 +519,6 @@ def works_import(request, book_id):
         existing.add(title.lower())
 
     return HttpResponseClientRedirect(reverse("library:book_detail", args=(book.pk,)))
-
-
-@require_http_methods(["GET"])
-def widgets(request):
-    """Display the widgets dashboard page."""
-    return render(request, "library/widgets.html")
-
-
-@require_http_methods(["GET"])
-def random_book(request):
-    """Redirect to a random book detail page, optionally filtered by search."""
-    try:
-        search_query = request.GET.get("search")
-        
-        # Use BookSearch to filter books if search query provided
-        book_ids = list(Book.objects.search(search_query).values_list('id', flat=True))
-        
-        if not book_ids:
-            return HttpResponseRedirect(reverse("library:book_list"))
-        
-        random_book_id = random.choice(book_ids)
-        return HttpResponseRedirect(reverse("library:book_detail", args=(random_book_id,)))
-    except Exception as e:
-        logger.error(f"Error fetching random book: {e}")
-        return HttpResponseRedirect(reverse("library:book_list"))
-
-
-@require_http_methods(["GET"])
-def random_work(request):
-    """Redirect to a random book detail page, optionally filtered by search."""
-    search_query = request.GET.get("search")
-    
-    # Use BookSearch to filter books if search query provided
-    books = (Book.objects
-        .search(search_query)
-        .with_works(non_read=True)
-        .values_list('id', flat=True))
-    
-    book_ids = list(books)
-    if not book_ids:
-        return HttpResponseRedirect(reverse("library:book_list"))
-    
-    random_book_id = random.choice(book_ids)
-
-    book = Book.objects.get(pk=random_book_id)
-    non_read_works_ids = book.works.filter(read=False).all().values_list('id', flat=True)
-    random_work_id = random.choice(non_read_works_ids)
-
-    return HttpResponseRedirect(reverse("library:book_detail",
-                                        args=(random_book_id,),
-                                        query={"highlight_work_id": random_work_id}))
 
 
 @api_view(['GET'])
