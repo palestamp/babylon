@@ -1,51 +1,24 @@
 (function () {
     let values = JSON.parse(document.getElementById('c-library-yearly-purchase-vega-chart').textContent);
-    let el = document.getElementById('chart-books-bought-per-year');
+    let c = libraryChart.colors;
 
-    if (values.length === 0) {
-        el.innerHTML = '<p class="text-muted">No data available to display chart.</p>';
-        return;
-    }
-
-    var yourVlSpec = {
+    libraryChart.embed('#chart-books-bought-per-year', {
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         description: 'Books bought per year',
         width: 'container',
-        height: 400,
-        autosize: {
-            type: 'fit',
-            contains: 'padding'
-        },
-        data: {
-            values: values
-        },
-        mark: {
-            type: 'bar',
-            tooltip: true,
-            color: '#9467bd'
-        },
+        height: 310,
+        autosize: { type: 'fit', contains: 'padding' },
+        data: { values: values },
         encoding: {
-            x: {
-                field: 'year',
-                type: 'ordinal',
-                title: 'Year'
-            },
-            y: {
-                field: 'books',
-                type: 'quantitative',
-                title: 'Books Bought',
-                format: 'd'
+            x: { field: 'year', type: 'ordinal', title: null, axis: { labelAngle: 0 } },
+            y: { field: 'books', type: 'quantitative', title: null, axis: { format: ',d' } }
+        },
+        layer: [
+            { mark: { type: 'bar', size: 24, color: c.blue, tooltip: true } },
+            {
+                mark: { type: 'text', dy: -7, color: c.ink, fontSize: 11 },
+                encoding: { text: { field: 'books', type: 'quantitative', format: ',d' } }
             }
-        }
-    };
-
-    vegaEmbed('#chart-books-bought-per-year', yourVlSpec, {
-        renderer: 'svg',
-        actions: false,
-        responsive: true
-    }).then(result => {
-        window.addEventListener('resize', () => {
-            result.view.resize();
-        });
-    });
+        ]
+    }, values.length === 0);
 })();

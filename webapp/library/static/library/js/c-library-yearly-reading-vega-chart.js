@@ -1,79 +1,47 @@
 (function () {
     let values = JSON.parse(document.getElementById('c-library-yearly-reading-vega-chart').textContent);
-    let el = document.getElementById('chart-reading-per-year');
+    let c = libraryChart.colors;
 
-    if (values.length === 0) {
-        el.innerHTML = '<p class="text-muted">No data available to display chart.</p>';
-        return;
-    }
-
-    var yourVlSpec = {
-        $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
-        description: 'Books and pages read per year',
-        width: 'container',
-        height: 400,
-        autosize: {
-            type: 'fit',
-            contains: 'padding'
-        },
-        data: {
-            values: values
-        },
-        encoding: {
-            x: {
-                field: 'year',
-                type: 'ordinal',
-                title: 'Year'
-            }
-        },
-        layer: [
-            {
-                mark: {
-                    type: 'bar',
-                    tooltip: true,
-                    color: '#1f77b4'
+    // One panel per measure, each on its own axis: books and pages are on very
+    // different scales, so they are stacked instead of sharing a dual axis.
+    let panel = function (width, field, label, color, showYears) {
+        return {
+            width: width,
+            height: 130,
+            data: { values: values },
+            encoding: {
+                x: {
+                    field: 'year',
+                    type: 'ordinal',
+                    title: null,
+                    axis: showYears ? { labelAngle: 0 } : { labels: false, domain: false }
                 },
-                encoding: {
-                    xOffset: { datum: 'Books' },
-                    y: {
-                        field: 'books',
-                        type: 'quantitative',
-                        title: 'Books Read',
-                        format: 'd',
-                        axis: { titleColor: '#1f77b4' }
-                    }
+                y: {
+                    field: field,
+                    type: 'quantitative',
+                    title: label,
+                    axis: { labelExpr: field === 'pages' ? libraryChart.compactLabel : 'datum.value', tickCount: 3 }
                 }
             },
-            {
-                mark: {
-                    type: 'bar',
-                    tooltip: true,
-                    color: '#ff7f0e'
+            layer: [
+                {
+                    mark: { type: 'bar', size: 24, color: color, tooltip: true }
                 },
-                encoding: {
-                    xOffset: { datum: 'Pages' },
-                    y: {
-                        field: 'pages',
-                        type: 'quantitative',
-                        title: 'Pages Read',
-                        format: 'd',
-                        axis: { titleColor: '#ff7f0e' }
-                    }
+                {
+                    mark: { type: 'text', dy: -7, color: c.ink, fontSize: 11 },
+                    encoding: { text: { field: field, type: 'quantitative', format: ',d' } }
                 }
-            }
-        ],
-        resolve: {
-            scale: { y: 'independent' }
-        }
+            ]
+        };
     };
 
-    vegaEmbed('#chart-reading-per-year', yourVlSpec, {
-        renderer: 'svg',
-        actions: false,
-        responsive: true
-    }).then(result => {
-        window.addEventListener('resize', () => {
-            result.view.resize();
-        });
-    });
+    libraryChart.embed('#chart-reading-per-year', function (width) { return {
+        $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
+        description: 'Books and pages read per year',
+        vconcat: [
+            panel(width, 'books', 'Books', c.blue, false),
+            panel(width, 'pages', 'Pages', c.orange, true)
+        ],
+        spacing: 16
+    }; }, values.length === 0);
 })();
