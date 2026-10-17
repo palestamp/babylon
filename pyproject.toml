@@ -22,6 +22,7 @@ dev-dependencies = [
     "mypy",
     "django-stubs[compatible-mypy]",
     "types-requests",
+    "playwright>=1.64.0",
 ]
 
 [tool.mypy]
