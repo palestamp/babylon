@@ -36,7 +36,7 @@ from .services.library_stats import (
 )
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
-from .services.book_events import BookPurchaseEvent, BookReadEvent
+from .services.book_events import BookPurchaseEvent, BookReadEvent, BookSoldEvent
 from .services.works_researcher import find_works
 from .services import lists as list_service
 from .services.notifications import NotificationWriter, NotificationReader
@@ -233,7 +233,10 @@ def library_cost_graph(request):
     for book in purchased_books:
         book_events.extend(get_book_events(book))
 
-    book_events.sort(key=lambda event: event.ts)
+    # Same-day order: purchase, then read, then sale - a book read and sold on
+    # the same day still counts as read.
+    order = {BookPurchaseEvent: 0, BookReadEvent: 1, BookSoldEvent: 2}
+    book_events.sort(key=lambda event: (event.ts, order[type(event)]))
 
     unread_count = 0
     unread_row = []
@@ -242,40 +245,37 @@ def library_cost_graph(request):
     purchase_count = 0
     total_cost = 0
     purchase_row = []
+    # Books that have left the unread pile, by being read or sold.
+    resolved: set[int] = set()
     for event in book_events:
+        date = event.ts.strftime("%Y-%m-%d")
         if isinstance(event, BookPurchaseEvent):
             purchase_count += 1
             total_cost += event.purchase_price / 100.0
             purchase_row.append(
-                {
-                    "date": event.ts.strftime("%Y-%m-%d"),
-                    "count": purchase_count,
-                    "total_cost": total_cost,
-                }
+                {"date": date, "count": purchase_count, "total_cost": total_cost}
             )
             unread_count += 1
-            unread_row.append(
-                {
-                    "date": event.ts.strftime("%Y-%m-%d"),
-                    "count": unread_count,
-                }
-            )
+            unread_row.append({"date": date, "count": unread_count})
         elif isinstance(event, BookReadEvent):
             read_count += 1
-            read_row.append(
-                {
-                    "date": event.ts.strftime("%Y-%m-%d"),
-                    "count": read_count,
-                }
-            )
+            read_row.append({"date": date, "count": read_count})
 
-            unread_count -= 1
-            unread_row.append(
-                {
-                    "date": event.ts.strftime("%Y-%m-%d"),
-                    "count": unread_count,
-                }
+            if event.book_id not in resolved:
+                resolved.add(event.book_id)
+                unread_count -= 1
+                unread_row.append({"date": date, "count": unread_count})
+        elif isinstance(event, BookSoldEvent):
+            # The graph tracks what is currently owned.
+            purchase_count -= 1
+            total_cost -= (event.purchase_price or 0) / 100.0
+            purchase_row.append(
+                {"date": date, "count": purchase_count, "total_cost": total_cost}
             )
+            if event.book_id not in resolved:
+                resolved.add(event.book_id)
+                unread_count -= 1
+                unread_row.append({"date": date, "count": unread_count})
 
     earliest_date = datetime.today() - timedelta(days=2 * 365)
     after = lambda l: l["date"] >= earliest_date.strftime("%Y-%m-%d")

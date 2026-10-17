@@ -1,6 +1,8 @@
 import unittest
+from datetime import date
 from unittest.mock import Mock, patch
 from django.test import TestCase
+from django.urls import reverse
 from django.db.models import Q
 from django.urls import reverse
 
@@ -272,8 +274,12 @@ class TestBookSearch(TestCase):
 
     def test_term_to_query_own_filter(self):
         query = self.book_search._term_to_query("#own")
-        expected = Q(purchase_date__isnull=False)
+        expected = Q(purchase_date__isnull=False, sale_date__isnull=True)
         self.assertEqual(query, expected)
+
+    def test_term_to_query_sold_filter(self):
+        query = self.book_search._term_to_query("#sold")
+        self.assertEqual(query, Q(sale_date__isnull=False))
 
     def test_term_to_query_en_filter(self):
         query = self.book_search._term_to_query("#en")
@@ -357,7 +363,7 @@ class TestBookSearch(TestCase):
         binary_node = BinaryOpNode(left_node, TokenType.AND, right_node)
 
         query = self.book_search._evaluate_expression(binary_node)
-        expected = Q(reviews__isnull=False) & Q(purchase_date__isnull=False)
+        expected = Q(reviews__isnull=False) & Q(purchase_date__isnull=False, sale_date__isnull=True)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_binary_or_node(self):
@@ -366,7 +372,7 @@ class TestBookSearch(TestCase):
         binary_node = BinaryOpNode(left_node, TokenType.OR, right_node)
 
         query = self.book_search._evaluate_expression(binary_node)
-        expected = Q(reviews__isnull=False) | Q(purchase_date__isnull=False)
+        expected = Q(reviews__isnull=False) | Q(purchase_date__isnull=False, sale_date__isnull=True)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_unary_not_node(self):
@@ -410,9 +416,7 @@ class TestBookSearch(TestCase):
 
     def test_query_parentheses_precedence(self):
         query, _ = self.book_search.query("(#en | #ru) & #own")
-        expected = (Q(language_code="en") | Q(language_code="ru")) & Q(
-            purchase_date__isnull=False
-        )
+        expected = (Q(language_code="en") | Q(language_code="ru")) & Q(purchase_date__isnull=False, sale_date__isnull=True)
         self.assertEqual(query, expected)
 
     def test_query_author_search(self):
@@ -1273,6 +1277,8 @@ class TestLibraryStats(TestCase):
         number_of_pages=None,
         author="Author",
         language_code=None,
+        sale_date=None,
+        sale_price=None,
     ):
         from library.models import Book
 
@@ -1284,6 +1290,8 @@ class TestLibraryStats(TestCase):
             purchase_date=purchase_date,
             purchase_price=purchase_price,
             number_of_pages=number_of_pages,
+            sale_date=sale_date,
+            sale_price=sale_price,
         )
         book.save(image_link_changed=False, generate_embedding=False)
         return book
@@ -1620,8 +1628,8 @@ class TestLibraryStats(TestCase):
         self.assertEqual(
             get_monthly_backlog_flow(2022),
             [
-                {"month": "2022-01-01", "bought": 2, "read": 0, "net": 2},
-                {"month": "2022-02-01", "bought": 0, "read": 2, "net": -2},
+                {"month": "2022-01-01", "bought": 2, "read": 0, "sold": 0, "net": 2},
+                {"month": "2022-02-01", "bought": 0, "read": 2, "sold": 0, "net": -2},
             ],
         )
 
@@ -1718,3 +1726,155 @@ class TestWorks(TestCase):
 
         response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
         self.assertNotContains(response, "pages read (")
+
+
+class TestBookSelling(TestCase):
+    _make_book = TestLibraryStats._make_book
+    _add_review = TestLibraryStats._add_review
+
+    def test_sold_book_is_not_owned_and_has_sold_event(self):
+        from library.services.book_events import BookSoldEvent, get_book_events
+
+        book = self._make_book(
+            "A", date(2023, 1, 1), 1000, sale_date=date(2023, 6, 1), sale_price=400
+        )
+
+        self.assertFalse(book.is_owned())
+        self.assertTrue(book.is_sold())
+        sold = [e for e in get_book_events(book) if isinstance(e, BookSoldEvent)]
+        self.assertEqual(len(sold), 1)
+        self.assertEqual(sold[0].sale_price, 400)
+
+    def test_form_sale_validation(self):
+        from library.forms import BookForm
+
+        def errors(**data):
+            form = BookForm(data)
+            form.is_valid()
+            return form.non_field_errors()
+
+        self.assertFalse(errors(purchase_date="2023-01-01", purchase_price=1))
+        self.assertTrue(errors(purchase_date="2023-01-01", sale_price=5))
+        self.assertTrue(errors(sale_date="2023-02-01", sale_price=5))
+        self.assertTrue(
+            errors(purchase_date="2023-03-01", sale_date="2023-02-01", sale_price=5)
+        )
+        self.assertFalse(
+            errors(purchase_date="2023-01-01", sale_date="2023-02-01", sale_price=5)
+        )
+
+    def test_sold_filter_and_own_filter(self):
+        from library.models import Book
+
+        kept = self._make_book("Kept", date(2023, 1, 1), 100)
+        sold = self._make_book(
+            "Sold", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=50
+        )
+
+        own = Book.objects.search("#own")
+        self.assertEqual(list(own), [kept])
+        self.assertEqual(list(Book.objects.search("#sold")), [sold])
+
+    def test_summary_counts_sold_books_as_read_but_not_owned(self):
+        from library.services.library_stats import get_library_summary
+
+        read_sold = self._make_book(
+            "ReadSold", date(2023, 1, 1), 1000, 100,
+            sale_date=date(2023, 3, 1), sale_price=400,
+        )
+        self._add_review(read_sold, date(2023, 2, 1))
+        self._make_book(
+            "UnreadSold", date(2023, 1, 1), 500, 100,
+            sale_date=date(2023, 3, 1), sale_price=100,
+        )
+        kept = self._make_book("Kept", date(2023, 1, 1), 300, 100)
+        self._add_review(kept, date(2023, 2, 2))
+        self._make_book("UnreadKept", date(2023, 1, 1), 200, 100)
+
+        summary = get_library_summary()
+
+        self.assertEqual(summary.size, 2)
+        self.assertEqual(summary.read_count, 2)
+        self.assertAlmostEqual(summary.total_cost, (2000 - 500) / 100)
+        self.assertAlmostEqual(summary.unread_value, 2.0)
+        self.assertEqual(summary.sold_count, 2)
+        self.assertAlmostEqual(summary.sale_proceeds, 5.0)
+        self.assertAlmostEqual(summary.read_percent_books, 50.0)
+
+    def test_completion_projection_ignores_sold_unread_books(self):
+        from library.services.library_stats import get_completion_projection
+
+        a = self._make_book("A", date(2023, 1, 1), 100)
+        b = self._make_book("B", date(2023, 1, 1), 100)
+        self._make_book(
+            "Gone", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=10
+        )
+        self._add_review(a, date(2023, 3, 1))
+        self._add_review(b, date(2023, 4, 1))
+
+        projection = get_completion_projection(today=date(2023, 5, 1))
+
+        self.assertEqual(projection.size, 2)
+        self.assertEqual(projection.read_count, 2)
+        self.assertEqual(projection.projected_date, date(2023, 4, 1))
+
+    def test_finish_history_drops_sold_unread_from_sale_date(self):
+        from library.services.library_stats import get_projected_finish_history
+
+        a = self._make_book("A", date(2023, 1, 1), 100)
+        self._make_book(
+            "Gone", date(2023, 1, 1), 100, sale_date=date(2023, 2, 15), sale_price=10
+        )
+        self._add_review(a, date(2023, 1, 20))
+
+        by_date = {
+            r["date"]: r
+            for r in get_projected_finish_history(today=date(2023, 3, 10))
+        }
+        # Jan 31: "Gone" is still on the shelf, unread -> not finished yet.
+        self.assertNotEqual(by_date["2023-01-31"]["projected"], "2023-01-31")
+        # Feb 28: sold, nothing unread left.
+        self.assertEqual(by_date["2023-02-28"]["projected"], "2023-02-28")
+
+    def test_monthly_backlog_flow_counts_unread_sale_once(self):
+        from library.services.library_stats import get_monthly_backlog_flow
+
+        self._make_book(
+            "A", date(2022, 1, 5), 100, sale_date=date(2022, 2, 1), sale_price=10
+        )
+        b = self._make_book(
+            "B", date(2022, 1, 5), 100, sale_date=date(2022, 3, 1), sale_price=10
+        )
+        self._add_review(b, date(2022, 2, 10))  # read, then sold: leaves by read
+
+        rows = {r["month"]: r for r in get_monthly_backlog_flow(2022)}
+        self.assertEqual(rows["2022-02-01"]["sold"], 1)
+        self.assertEqual(rows["2022-02-01"]["read"], 1)
+        self.assertNotIn("2022-03-01", rows)
+        self.assertEqual(rows["2022-02-01"]["net"], -2)
+
+    def test_cost_graph_subtracts_sales(self):
+        from datetime import datetime, timedelta
+
+        from django.contrib.auth.models import User
+
+        today = datetime.today().date()
+        d = lambda days: today - timedelta(days=days)
+
+        read_sold = self._make_book(
+            "ReadSold", d(30), 1000, sale_date=d(5), sale_price=400
+        )
+        self._add_review(read_sold, d(10))
+        self._make_book("UnreadSold", d(30), 500, sale_date=d(5), sale_price=100)
+        self._make_book("Kept", d(30), 300)
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        response = self.client.get(reverse("library:library_cost_graph"))
+        self.assertEqual(response.status_code, 200)
+
+        books = response.context["books_chart_data"]
+        self.assertEqual(books[-1]["count"], 1)
+        self.assertAlmostEqual(books[-1]["total_cost"], 3.0)
+        self.assertEqual(response.context["unread_chart_data"][-1]["count"], 1)
+        self.assertEqual(response.context["read_chart_data"][-1]["count"], 1)

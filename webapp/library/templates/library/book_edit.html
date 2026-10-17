@@ -5,6 +5,8 @@
     <form action="{% url 'library:book_edit' book.id %}" method="post">
       {% csrf_token %}
 
+      {{ form.non_field_errors }}
+
       <div class="form-group">
         {% for field in form %}
           <div class="form-group">{{ field.errors }}

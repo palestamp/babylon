@@ -216,7 +216,8 @@ class BookSearch:
 
     Filters:
       #read        - Books that have been read
-      #own         - Books that have been purchased
+      #own         - Books currently owned (purchased and not sold)
+      #sold        - Books that have been sold
       #works       - Books that have works within them
       #en, #ru     - English or russian language books
       #1s ... #5s  - Books ratings
@@ -249,6 +250,7 @@ class BookSearch:
         "#by:read": "latest_read",
         "#by:bought": "purchase_date",
         "#by:cost": "purchase_price",
+        "#by:sold": "sale_date",
         "#by:year": "first_publish_year",
         "#by:title": "title",
         "#by:pages": "number_of_pages",
@@ -259,7 +261,8 @@ class BookSearch:
     # Cache for frequently used Q objects
     STATIC_FILTERS = {
         "#read": Q(reviews__isnull=False),
-        "#own": Q(purchase_date__isnull=False),
+        "#own": Q(purchase_date__isnull=False, sale_date__isnull=True),
+        "#sold": Q(sale_date__isnull=False),
         "#works": Q(works_count__gt=0),
         "#en": Q(language_code="en"),
         "#ru": Q(language_code="ru"),

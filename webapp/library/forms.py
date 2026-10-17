@@ -36,6 +36,11 @@ class BookForm(forms.Form):
         "purchase_price",
     }
 
+    section_sale_fields = {
+        "sale_date",
+        "sale_price",
+    }
+
     isbn = forms.CharField(
         label="ISBN",
         max_length=100,
@@ -165,6 +170,41 @@ class BookForm(forms.Form):
             }
         ),
     )
+
+    sale_date = forms.DateField(
+        required=False,
+        widget=DateInput(
+            attrs={
+                "class": "form-control form-control-sm",
+            }
+        ),
+    )
+
+    sale_price = forms.IntegerField(
+        required=False,
+        min_value=0,
+        widget=forms.NumberInput(
+            attrs={
+                "class": "form-control form-control-sm",
+            }
+        ),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        sale_date = cleaned.get("sale_date")
+        sale_price = cleaned.get("sale_price")
+        purchase_date = cleaned.get("purchase_date")
+
+        if sale_date is None and sale_price is None:
+            return cleaned
+        if sale_date is None or sale_price is None:
+            raise forms.ValidationError("Sale date and sale price must be set together.")
+        if purchase_date is None:
+            raise forms.ValidationError("A book must be purchased before it can be sold.")
+        if sale_date < purchase_date:
+            raise forms.ValidationError("Sale date cannot be before the purchase date.")
+        return cleaned
 
 
 class NewBookForm(BookForm):

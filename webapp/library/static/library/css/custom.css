@@ -320,3 +320,19 @@
     line-height: 1.35;
     color: #52514e;
 }
+
+.sold-badge {
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: .35rem;
+    padding: .27rem .55rem .11rem;
+    border: 1px dashed #adb8c2;
+    border-radius: 999px;
+    background: #fff;
+    color: #6c757d;
+    font-size: .65rem;
+    font-weight: 600;
+    letter-spacing: .06em;
+    line-height: 1;
+    text-transform: uppercase;
+}
