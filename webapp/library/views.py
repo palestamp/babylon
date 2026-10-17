@@ -24,6 +24,7 @@ from .models import Book, ImageData, List, ListAssignment, Review, Work
 from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
 from .services.book_events import get_book_events
+from .services.book_lifecycle import load_lifecycles
 from .services.book_search import BookSearch
 from .services.library_stats import (
     get_completion_projection,
@@ -223,7 +224,8 @@ def serve_cover(request, book_id):
 
 @require_GET
 def library_cost_graph(request):
-    timeline = get_library_timeline()
+    lifecycles = load_lifecycles()
+    timeline = get_library_timeline(lifecycles)
 
     # The three timeline graphs show a rolling two-year window.
     cutoff = (datetime.today() - timedelta(days=2 * 365)).strftime("%Y-%m-%d")
@@ -240,18 +242,18 @@ def library_cost_graph(request):
             "books_chart_data": recent(timeline.purchases),
             "unread_chart_data": recent(timeline.unread),
             "read_chart_data": recent(timeline.read),
-            "summary": get_library_summary(),
+            "summary": get_library_summary(lifecycles),
             "yearly_chart_data": [
-                r for r in get_yearly_reading_stats() if r["year"] >= start_year
+                r for r in get_yearly_reading_stats(lifecycles) if r["year"] >= start_year
             ],
             "yearly_purchase_chart_data": [
-                r for r in get_yearly_purchase_stats() if r["year"] >= start_year
+                r for r in get_yearly_purchase_stats(lifecycles) if r["year"] >= start_year
             ],
-            "completion_projection": get_completion_projection(),
-            "median_shelf_days": get_median_shelf_days(),
-            "backlog_flow_chart_data": get_monthly_backlog_flow(start_year),
+            "completion_projection": get_completion_projection(lifecycles=lifecycles),
+            "median_shelf_days": get_median_shelf_days(lifecycles),
+            "backlog_flow_chart_data": get_monthly_backlog_flow(start_year, lifecycles),
             "projected_finish_chart_data": [
-                r for r in get_projected_finish_history() if r["date"] >= start_date
+                r for r in get_projected_finish_history(lifecycles=lifecycles) if r["date"] >= start_date
             ],
         },
     )
