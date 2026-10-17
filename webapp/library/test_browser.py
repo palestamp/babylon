@@ -888,6 +888,22 @@ class TestLayout(BrowserTestCase):
         assert box_after is not None
         self.assertEqual(round(box["y"]), round(box_after["y"]))
 
+    def test_sold_badge_clears_checkbox(self) -> None:
+        self.make_book(
+            title="The Software Architect Elevator",
+            purchase_date=date(2024, 1, 1),
+            sale_date=date(2024, 2, 1),
+            sale_price=100,
+        )
+        for viewport in ("mobile", "desktop"):
+            with self.subTest(viewport=viewport):
+                self.set_viewport(viewport)
+                self.page.goto(self.url(reverse("library:book_list")))
+                badge = self.page.locator(".sold-badge").bounding_box()
+                checkbox = self.page.locator(".book-select").bounding_box()
+                assert badge is not None and checkbox is not None
+                self.assertGreaterEqual(checkbox["x"] - (badge["x"] + badge["width"]), 12)
+
     def test_long_text_stays_inside_card(self) -> None:
         self.make_book(title="W" * 120, author="A" * 80, description="x" * 300)
         self.set_viewport("mobile")
