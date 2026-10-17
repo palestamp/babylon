@@ -28,6 +28,7 @@ from .services.book_search import BookSearch
 from .services.library_stats import (
     get_completion_projection,
     get_library_summary,
+    get_library_timeline,
     get_median_shelf_days,
     get_monthly_backlog_flow,
     get_projected_finish_history,
@@ -36,7 +37,6 @@ from .services.library_stats import (
 )
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
-from .services.book_events import BookPurchaseEvent, BookReadEvent, BookSoldEvent
 from .services.works_researcher import find_works
 from .services import lists as list_service
 from .services.notifications import NotificationWriter, NotificationReader
@@ -223,62 +223,11 @@ def serve_cover(request, book_id):
 
 @require_GET
 def library_cost_graph(request):
-    purchased_books = (
-        Book.objects.purchased().filter(purchase_price__isnull=False)
-        .prefetch_related("reviews")
-        .order_by("purchase_date")
-    )
+    timeline = get_library_timeline()
 
-    book_events = []
-    for book in purchased_books:
-        book_events.extend(get_book_events(book))
-
-    # Same-day order: purchase, then read, then sale - a book read and sold on
-    # the same day still counts as read.
-    order = {BookPurchaseEvent: 0, BookReadEvent: 1, BookSoldEvent: 2}
-    book_events.sort(key=lambda event: (event.ts, order[type(event)]))
-
-    unread_count = 0
-    unread_row = []
-    read_count = 0
-    read_row = []
-    purchase_count = 0
-    total_cost = 0
-    purchase_row = []
-    # Books that have left the unread pile, by being read or sold.
-    resolved: set[int] = set()
-    for event in book_events:
-        date = event.ts.strftime("%Y-%m-%d")
-        if isinstance(event, BookPurchaseEvent):
-            purchase_count += 1
-            total_cost += event.purchase_price / 100.0
-            purchase_row.append(
-                {"date": date, "count": purchase_count, "total_cost": total_cost}
-            )
-            unread_count += 1
-            unread_row.append({"date": date, "count": unread_count})
-        elif isinstance(event, BookReadEvent):
-            read_count += 1
-            read_row.append({"date": date, "count": read_count})
-
-            if event.book_id not in resolved:
-                resolved.add(event.book_id)
-                unread_count -= 1
-                unread_row.append({"date": date, "count": unread_count})
-        elif isinstance(event, BookSoldEvent):
-            # The graph tracks what is currently owned.
-            purchase_count -= 1
-            total_cost -= (event.purchase_price or 0) / 100.0
-            purchase_row.append(
-                {"date": date, "count": purchase_count, "total_cost": total_cost}
-            )
-            if event.book_id not in resolved:
-                resolved.add(event.book_id)
-                unread_count -= 1
-                unread_row.append({"date": date, "count": unread_count})
-
-    earliest_date = datetime.today() - timedelta(days=2 * 365)
-    after = lambda l: l["date"] >= earliest_date.strftime("%Y-%m-%d")
+    # The three timeline graphs show a rolling two-year window.
+    cutoff = (datetime.today() - timedelta(days=2 * 365)).strftime("%Y-%m-%d")
+    recent = lambda rows: [r for r in rows if r["date"] >= cutoff]
 
     # The remaining graphs start at a fixed year rather than a rolling window.
     start_year = 2022
@@ -288,9 +237,9 @@ def library_cost_graph(request):
         request,
         "library/library_cost_graph.html",
         {
-            "books_chart_data": list(filter(after, purchase_row)),
-            "unread_chart_data": list(filter(after, unread_row)),
-            "read_chart_data": list(filter(after, read_row)),
+            "books_chart_data": recent(timeline.purchases),
+            "unread_chart_data": recent(timeline.unread),
+            "read_chart_data": recent(timeline.read),
             "summary": get_library_summary(),
             "yearly_chart_data": [
                 r for r in get_yearly_reading_stats() if r["year"] >= start_year
