@@ -20,7 +20,7 @@
     <div class="col-md-9 col-sm-12 book-card-data">
       <h4 class="text-wrap mb-0">
         <a href="{% url 'library:book_detail' book.id %}" alt="{{ book.title }}">{{ book.title }}</a>
-        {% if book.is_sold %}<span class="badge bg-secondary fs-7">sold</span>{% endif %}
+        {% if book.is_sold %}<span class="sold-badge">sold</span>{% endif %}
 
       </h4>
       <p class="fs-7">
