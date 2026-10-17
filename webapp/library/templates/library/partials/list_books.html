@@ -18,6 +18,7 @@
             <div class="list-item-body">
               <h4 class="text-wrap mb-0">
                 <a href="{% url 'library:book_detail' book.id %}">{{ book.title }}</a>
+                {% if book.is_sold %}<span class="badge bg-secondary fs-7">sold</span>{% endif %}
               </h4>
               <p class="fs-7">
                 by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>

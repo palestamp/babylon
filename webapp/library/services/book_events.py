@@ -47,8 +47,24 @@ class BookReadEvent(BookEvent):
         return self.read_date
 
 
+@dataclass
+class BookSoldEvent(BookEvent):
+    book_id: int
+    sale_date: date
+    sale_price: int
+    purchase_price: t.Optional[int] = None
+
+    @property
+    def ts(self):
+        return self.sale_date
+
+    @property
+    def p(self):
+        return self.sale_price
+
+
 def get_book_events(book: Book):
-    book_events: t.List[BookPurchaseEvent | BookReadEvent] = []
+    book_events: t.List[BookPurchaseEvent | BookReadEvent | BookSoldEvent] = []
 
     if book.has_purchase_info():
         book_events.append(
@@ -69,6 +85,16 @@ def get_book_events(book: Book):
                 read_date=datetime.combine(review.date_read, time.min, timezone.utc),
                 rating=review.rating,
                 review_text=review.review,
+            )
+        )
+
+    if book.sale_date:
+        book_events.append(
+            BookSoldEvent(
+                book_id=book.pk,
+                sale_date=datetime.combine(book.sale_date, time.min, timezone.utc),
+                sale_price=book.sale_price or 0,
+                purchase_price=book.purchase_price,
             )
         )
 

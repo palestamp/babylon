@@ -77,6 +77,8 @@ class Book(models.Model):
 
     purchase_date = models.DateField(null=True)
     purchase_price = models.PositiveIntegerField(null=True)
+    sale_date = models.DateField(null=True, blank=True)
+    sale_price = models.PositiveIntegerField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = SearchBookQuerySet.as_manager()
@@ -175,7 +177,10 @@ class Book(models.Model):
         return self.reviews.exists()
 
     def is_owned(self):
-        return self.purchase_date is not None
+        return self.purchase_date is not None and self.sale_date is None
+
+    def is_sold(self):
+        return self.sale_date is not None
 
 
 class ImageData(models.Model):

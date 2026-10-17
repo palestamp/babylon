@@ -17,7 +17,7 @@
     <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
         <div class="card-body">
-          <h6 class="card-title text-muted">Library Cost</h6>
+          <h6 class="card-title text-muted">Total Spent (net)</h6>
           <p class="card-text fs-4">€{{ summary.total_cost|floatformat:2 }}</p>
         </div>
       </div>
@@ -74,6 +74,15 @@
         <div class="card-body">
           <h6 class="card-title text-muted">Unread Value</h6>
           <p class="card-text fs-4">€{{ summary.unread_value|floatformat:2 }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3 mb-4">
+      <div class="card h-100 text-center">
+        <div class="card-body">
+          <h6 class="card-title text-muted">Sold</h6>
+          <p class="card-text fs-4">{{ summary.sold_count }}</p>
+          <p class="card-text text-muted small mb-0">€{{ summary.sale_proceeds|floatformat:2 }} recouped</p>
         </div>
       </div>
     </div>

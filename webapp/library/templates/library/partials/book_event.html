@@ -27,5 +27,17 @@
         {% endif %}
       </div>
     </div>
+  {% elif book_event.type_name == 'BookSoldEvent' %}
+    <div class="row">
+      <div class="col-md-4">
+        <small><strong>Sold</strong></small>
+      </div>
+      <div class="col-md-4 text-end">
+        <small>{{ book_event.ts|date:'d/m/Y' }}</small>
+      </div>
+      <div class="col-md-4 text-end">
+        <small>{{ book_event.sale_price|money }}€</small>
+      </div>
+    </div>
   {% endif %}
 </div>

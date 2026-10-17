@@ -39,7 +39,7 @@ class BookSerializer(serializers.ModelSerializer):
             'id', 'isbn', 'title', 'description', 'author', 'publisher',
             'publish_year', 'first_publish_year', 'language_code', 'number_of_pages',
             'goodreads_id', 'image_link', 'image_border_color', 'purchase_date',
-            'purchase_price', 'updated_at', 'reviews', 'works',
+            'purchase_price', 'sale_date', 'sale_price', 'updated_at', 'reviews', 'works',
             'average_rating', 'is_read', 'latest_review_date',
             'lists', 'thumbnail_url', 'cover_url', 'image_link_failover'
         ]

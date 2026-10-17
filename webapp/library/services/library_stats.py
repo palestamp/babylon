@@ -32,6 +32,8 @@ class LibrarySummary:
     read_pages: int
     read_percent_pages: float
     unread_value: float = 0.0
+    sold_count: int = 0
+    sale_proceeds: float = 0.0
 
 
 @dataclass
@@ -108,32 +110,43 @@ def get_yearly_purchase_stats() -> list[dict]:
 
 
 def get_library_summary() -> LibrarySummary:
-    """Current-state numbers for the owned part of the library."""
-    owned_books = Book.objects.filter(purchase_date__isnull=False)
+    """Current-state numbers for the owned part of the library.
+
+    Sold books are no longer owned, so they leave size / pages / unread value,
+    but they keep counting as read and their cost stays in total_cost (net of
+    what they were sold for).
+    """
+    purchased_books = Book.objects.filter(purchase_date__isnull=False)
+    owned_books = purchased_books.filter(sale_date__isnull=True)
+    sold_books = purchased_books.filter(sale_date__isnull=False)
 
     totals = owned_books.aggregate(
-        total_cost=Sum("purchase_price"),
         size=Count("id"),
         total_pages=Sum("number_of_pages"),
     )
     size = totals["size"] or 0
-    total_cost = (totals["total_cost"] or 0) / 100.0
     total_pages = totals["total_pages"] or 0
 
-    read_books = owned_books.annotate(
-        has_review=Exists(Review.objects.filter(book_id=OuterRef("pk")))
-    ).filter(has_review=True)
+    spent_cents = purchased_books.aggregate(v=Sum("purchase_price"))["v"] or 0
+    sold_totals = sold_books.aggregate(count=Count("id"), proceeds=Sum("sale_price"))
+    sale_cents = sold_totals["proceeds"] or 0
+    total_cost = (spent_cents - sale_cents) / 100.0
 
-    read_totals = read_books.aggregate(
-        read_count=Count("id"),
+    has_review = Exists(Review.objects.filter(book_id=OuterRef("pk")))
+    read_count = (
+        purchased_books.annotate(has_review=has_review).filter(has_review=True).count()
+    )
+
+    owned_read = owned_books.annotate(has_review=has_review).filter(has_review=True)
+    owned_read_totals = owned_read.aggregate(
+        count=Count("id"),
         read_pages=Sum("number_of_pages"),
     )
-    read_count = read_totals["read_count"] or 0
-    read_pages = (read_totals["read_pages"] or 0) + (
+    read_pages = (owned_read_totals["read_pages"] or 0) + (
         _unreviewed_read_works().aggregate(p=Sum("number_of_pages"))["p"] or 0
     )
 
-    read_percent_books = (read_count / size * 100) if size else 0.0
+    read_percent_books = ((owned_read_totals["count"] or 0) / size * 100) if size else 0.0
     read_percent_pages = (read_pages / total_pages * 100) if total_pages else 0.0
 
     unread_cents = (
@@ -150,6 +163,8 @@ def get_library_summary() -> LibrarySummary:
         total_pages=total_pages,
         read_pages=read_pages,
         read_percent_pages=read_percent_pages,
+        sold_count=sold_totals["count"] or 0,
+        sale_proceeds=sale_cents / 100.0,
     )
 
 
@@ -203,19 +218,18 @@ def get_projected_finish_history(
     """
     today = today or date.today()
 
-    purchase_dates = sorted(
-        Book.objects.filter(purchase_date__isnull=False).values_list(
-            "purchase_date", flat=True
-        )
-    )
-    first_reads: list[date] = sorted(
-        Review.objects.filter(book__purchase_date__isnull=False)
-        .values("book_id")
-        .annotate(first_read=Min("date_read"))
-        .values_list("first_read", flat=True)
-    )
+    first_read_by_book = _first_reads_of_purchased_books()
+    first_reads: list[date] = sorted(first_read_by_book.values())
     if not first_reads:
         return []
+
+    # (purchase_date, sale_date, first_read) per purchased book.
+    books = [
+        (purchased, sold, first_read_by_book.get(pk))
+        for pk, purchased, sold in Book.objects.filter(
+            purchase_date__isnull=False
+        ).values_list("pk", "purchase_date", "sale_date")
+    ]
 
     checkpoints = [d for d in _month_ends(first_reads[0], today) if d < today]
     checkpoints.append(today)
@@ -226,9 +240,15 @@ def get_projected_finish_history(
 
     history = []
     for cp in checkpoints:
-        size = bisect_right(purchase_dates, cp)
         read_dates = first_reads[: bisect_right(first_reads, cp)]
-        remaining = size - len(read_dates)
+        # Unread books still on the shelf at the checkpoint.
+        remaining = sum(
+            1
+            for purchased, sold, first_read in books
+            if purchased <= cp
+            and (sold is None or sold > cp)
+            and (first_read is None or first_read > cp)
+        )
 
         if remaining <= 0:
             done = cp.isoformat()
@@ -276,13 +296,15 @@ def get_completion_projection(today: t.Optional[date] = None) -> CompletionProje
     current size" literally.
     """
     today = today or date.today()
-    size = Book.objects.filter(purchase_date__isnull=False).count()
+    owned_books = Book.objects.filter(
+        purchase_date__isnull=False, sale_date__isnull=True
+    )
+    size = owned_books.count()
+    # Unread books still on the shelf; sold books can't be read any more.
+    remaining = owned_books.exclude(reviews__isnull=False).count()
 
     first_read_dates: list[date] = sorted(
-        Review.objects.filter(book__purchase_date__isnull=False)
-        .values("book_id")
-        .annotate(first_read=Min("date_read"))
-        .values_list("first_read", flat=True)
+        _first_reads_of_purchased_books().values()
     )
     read_count = len(first_read_dates)
 
@@ -303,7 +325,6 @@ def get_completion_projection(today: t.Optional[date] = None) -> CompletionProje
         return result
 
     last_date = first_read_dates[-1]
-    remaining = size - read_count
 
     # Already read everything currently owned - no need to extrapolate.
     if remaining <= 0:
@@ -333,13 +354,13 @@ def get_completion_projection(today: t.Optional[date] = None) -> CompletionProje
     result.projected_date = projected_date
     result.projection = [
         {"date": last_date.strftime("%Y-%m-%d"), "count": read_count},
-        {"date": projected_date.strftime("%Y-%m-%d"), "count": size},
+        {"date": projected_date.strftime("%Y-%m-%d"), "count": read_count + remaining},
     ]
     return result
 
 
-def _first_reads_of_owned_books() -> dict[int, date]:
-    """book_id -> date of the first review, for owned books only."""
+def _first_reads_of_purchased_books() -> dict[int, date]:
+    """book_id -> date of the first review, for every purchased book (sold or not)."""
     return dict(
         Review.objects.filter(book__purchase_date__isnull=False)
         .values("book_id")
@@ -353,7 +374,7 @@ def _days_on_shelf() -> list[tuple[date, int]]:
 
     Books first read before their purchase date are left out.
     """
-    first_reads = _first_reads_of_owned_books()
+    first_reads = _first_reads_of_purchased_books()
     purchases = dict(
         Book.objects.filter(pk__in=first_reads, purchase_date__isnull=False).values_list(
             "pk", "purchase_date"
@@ -382,7 +403,7 @@ def get_median_shelf_days() -> t.Optional[int]:
 
 
 def get_monthly_backlog_flow(start_year: int) -> list[dict]:
-    """Per month from start_year: books bought, books first read, and the net.
+    """Per month from start_year: books bought, first read, sold unread, and the net.
 
     A positive net means the unread pile grew that month.
     """
@@ -392,21 +413,31 @@ def get_monthly_backlog_flow(start_year: int) -> list[dict]:
         if d.year < start_year:
             return None
         key = d.strftime("%Y-%m")
-        return flow.setdefault(key, {"month": key, "bought": 0, "read": 0})
+        return flow.setdefault(
+            key, {"month": key, "bought": 0, "read": 0, "sold": 0}
+        )
 
-    for purchased in Book.objects.filter(purchase_date__isnull=False).values_list(
-        "purchase_date", flat=True
-    ):
+    first_reads = _first_reads_of_purchased_books()
+    for pk, purchased, sold in Book.objects.filter(
+        purchase_date__isnull=False
+    ).values_list("pk", "purchase_date", "sale_date"):
         if (b := bucket(purchased)) is not None:
             b["bought"] += 1
-    for first_read in _first_reads_of_owned_books().values():
-        if (b := bucket(first_read)) is not None:
-            b["read"] += 1
+        # A book leaves the backlog once: by being read, or by being sold
+        # unread (a read after the sale no longer touches the backlog).
+        first_read = first_reads.get(pk)
+        left_by_sale = sold is not None and (first_read is None or first_read > sold)
+        if left_by_sale:
+            if (b := bucket(sold)) is not None:
+                b["sold"] += 1
+        elif first_read is not None:
+            if (b := bucket(first_read)) is not None:
+                b["read"] += 1
 
     result = []
     for key in sorted(flow):
         row = flow[key]
-        row["net"] = row["bought"] - row["read"]
+        row["net"] = row["bought"] - row["read"] - row["sold"]
         row["month"] = f"{key}-01"
         result.append(row)
     return result
