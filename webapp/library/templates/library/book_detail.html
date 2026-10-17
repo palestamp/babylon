@@ -25,7 +25,7 @@
         </div>
 
         <div class="col-md-7 p-0">
-          <h4 class="bf-content-header-book-title"><a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a></h4>
+          <h4 class="bf-content-header-book-title">{% if book.goodreads_id %}<a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a>{% else %}{{ book.title }}{% endif %}</h4>
 
           <div class="bf-content-header-book-author">
             <p>
@@ -34,7 +34,7 @@
           </div>
 
           <div class="mb-2">
-            <strong>ISBN:</strong> {{ book.isbn|default_if_none:'--' }}<br />
+            {% if book.isbn %}<strong>ISBN:</strong> {{ book.isbn }}<br />{% endif %}
             <strong>Publisher:</strong> {{ book.publisher|default_if_none:'--' }}<br />
             <strong>Year of edition:</strong> {{ book.publish_year|default_if_none:'--' }}<br />
             <strong>First published:</strong> {{ book.first_publish_year|default_if_none:'--' }}<br />
