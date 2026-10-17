@@ -96,7 +96,7 @@
             {% if works %}
               <div class="list-group">
                 {% for work in works %}
-                  {% include './partials/work_item.html' with work=work allow_modify=False highlight_work_id=highlight_work_id %}
+                  {% include './partials/work_item.html' with work=work allow_modify=False %}
                 {% endfor %}
               </div>
             {% else %}

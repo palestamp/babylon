@@ -55,12 +55,6 @@
             </li>
           {% endwith %}
 
-          {% with view_name='library:widgets' %}
-            <li class="nav-item">
-              <a class="nav-link {% if request.resolver_match.url_name == view_name %}active{% endif %}" href="{% url view_name %}">widgets</a>
-            </li>
-          {% endwith %}
-
           {% block subnav %}
 
           {% endblock %}

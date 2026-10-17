@@ -101,21 +101,6 @@ urlpatterns = [
         name="work_toggle_read",
     ),
     path(
-        "widgets/",
-        views.widgets,
-        name="widgets",
-    ),
-    path(
-        "widgets/random-book/",
-        views.random_book,
-        name="random_book",
-    ),
-    path(
-        "widgets/random-work/",
-        views.random_work,
-        name="random_work",
-    ),
-    path(
         "api/books.json",
         views.books_json_api,
         name="books_json_api",
