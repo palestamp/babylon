@@ -12,7 +12,7 @@
         <label class="form-check-label pr-2" for="flexCheckIndeterminate">{{ work.title }}</label>
         <small class="text-muted text-nowrap ml-auto mr-3" title="Date read">{% if work.date_read %}{{ work.date_read|date:"j M Y" }}{% endif %}</small>
         <input type="number" min="1" name="number_of_pages" value="{{ work.number_of_pages|default_if_none:'' }}"
-               class="form-control form-control-sm mr-2 my-1" style="width: 5.5rem" placeholder="pages"
+               class="form-control form-control-sm mr-2 my-1 pages-input" placeholder="pages"
                hx-patch="{% url 'library:work_update_pages' work.id %}"
                hx-trigger="change"
                hx-target="#work-{{ work.id }}"

@@ -8,7 +8,7 @@
                {% if not candidate.exists %}checked{% endif %} />
         <input type="text" name="title" value="{{ candidate.title }}" class="form-control form-control-sm mr-2" />
         <input type="number" min="1" name="pages" value="{{ candidate.number_of_pages|default_if_none:'' }}"
-               class="form-control form-control-sm mr-2" style="width: 5.5rem" placeholder="pages" />
+               class="form-control form-control-sm mr-2 pages-input" placeholder="pages" />
         {% if candidate.exists %}<small class="text-muted">already added</small>{% endif %}
       </div>
     {% endfor %}

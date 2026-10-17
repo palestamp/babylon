@@ -28,7 +28,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 
 - `library/models.py`: `Book`, `Review`, `Work`, `List`/`ListAssignment`, `BookEmbedding`, `BookRecommendation`, `ImageData`.
 - `library/services/`: business logic (`book_events`, `book_lifecycle`, `library_stats`, `book_search`, `semantic_recommender`, `lists`, ...). Keep views thin; put new logic here.
-- `library/views.py` + `urls.py`; templates in `library/templates/library/` (`partials/` for HTMX fragments); styles in `static/library/css/custom.css`.
+- `library/views.py` + `urls.py`; templates in `library/templates/library/` (`partials/` for HTMX fragments); styles in `static/library/css/site.css`.
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).
 
 ## Domain model
@@ -40,7 +40,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 
 ## Gotchas
 
-- Frontend is Bootstrap 4 (`static/library/css/sourcehut.css`), not 5: classes like `badge bg-secondary` do nothing.
+- Frontend is Bootstrap 4 (the base section of `static/library/css/site.css`), not 5: classes like `badge bg-secondary` do nothing. The base section is pruned to the classes templates use, so a valid Bootstrap 4 class that isn't used yet may need its rules restored.
 - Static files have no cache headers; hard-refresh when a CSS change doesn't show.
 - `Book.save` fetches images (thumbnail, border color) and generates an embedding (OpenAI). Without `OPENAI_API_KEY` the embedding error is only logged. In tests create books with `book.save(image_link_changed=False, generate_embedding=False)`.
 - `ALLOWED_HOSTS` doesn't include `localhost`; use `127.0.0.1` (or `HTTP_HOST="127.0.0.1"` with the test client in `manage.py shell`).
