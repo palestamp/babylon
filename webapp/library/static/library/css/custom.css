@@ -246,7 +246,7 @@
 
 /* keep long titles from running under the checkbox */
 .book-cards-grid > .event .book-card-data {
-    padding-right: 2rem;
+    padding-right: 3.25rem;
     overflow-wrap: anywhere;
 }
 
@@ -320,6 +320,22 @@
     font-size: 0.85rem;
     line-height: 1.35;
     color: #52514e;
+}
+
+/* title ellipsizes, the sold badge never gets clipped */
+.book-cards-grid > .event .book-card-data h4 {
+    display: flex;
+    align-items: center;
+}
+
+.book-cards-grid > .event .book-card-data h4 > a {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.book-cards-grid > .event .book-card-data h4 > .sold-badge {
+    flex: none;
 }
 
 .sold-badge {
