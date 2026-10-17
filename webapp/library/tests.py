@@ -1895,3 +1895,45 @@ class TestBookSelling(TestCase):
         self.assertEqual(summary.total_pages, 100)
         self.assertEqual(summary.read_pages, 20)
         self.assertAlmostEqual(summary.read_percent_pages, 20.0)
+
+    def test_library_timeline(self):
+        from library.services.library_stats import get_library_timeline
+
+        # Read and sold on the same day: counts as read, leaves unread once.
+        a = self._make_book(
+            "A", date(2023, 1, 1), 1000, sale_date=date(2023, 3, 1), sale_price=400
+        )
+        self._add_review(a, date(2023, 3, 1))
+        self._add_review(a, date(2023, 4, 1))  # re-read: unread must not drop again
+        self._make_book(
+            "B", date(2023, 1, 1), 500, sale_date=date(2023, 2, 1), sale_price=100
+        )
+        c = self._make_book("C", date(2023, 2, 1), 300)
+        self._add_review(c, date(2023, 5, 1))
+        self._make_book("D", date(2023, 2, 1), 200)
+
+        timeline = get_library_timeline()
+
+        self.assertEqual(
+            [(r["date"], r["count"]) for r in timeline.purchases],
+            [
+                ("2023-01-01", 1), ("2023-01-01", 2),
+                ("2023-02-01", 3), ("2023-02-01", 4),
+                ("2023-02-01", 3),  # B sold
+                ("2023-03-01", 2),  # A sold
+            ],
+        )
+        self.assertAlmostEqual(timeline.purchases[-1]["total_cost"], 3.0 + 2.0)
+        self.assertEqual(
+            [(r["date"], r["count"]) for r in timeline.read],
+            [("2023-03-01", 1), ("2023-04-01", 2), ("2023-05-01", 3)],
+        )
+        # A leaves unread by its first read (not again on sale or re-read),
+        # B by its sale, C by its read; D stays.
+        self.assertEqual(timeline.unread[-1]["count"], 1)
+        self.assertEqual(
+            sum(1 for p, q in zip(timeline.unread, timeline.unread[1:])
+                if q["count"] < p["count"]),
+            3,
+        )
+

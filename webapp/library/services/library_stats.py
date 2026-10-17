@@ -11,6 +11,7 @@ from django.db.models.functions import ExtractYear
 
 from ..models import Book, Review, Work
 from ..ownership import owned_q, purchased_q
+from .book_events import BookPurchaseEvent, BookReadEvent, BookSoldEvent, get_book_events
 
 # How far back to look when estimating the *current* reading pace for
 # get_completion_projection(). Older reads still count towards read_count /
@@ -56,6 +57,73 @@ def _unreviewed_read_works(owned_only: bool = False) -> QuerySet[Work]:
     """
     books = owned_q("book__") if owned_only else purchased_q("book__")
     return Work.objects.filter(books, read=True).exclude(Exists(Review.objects.filter(book_id=OuterRef("book_id"))))
+
+
+@dataclass
+class LibraryTimeline:
+    """Cumulative series over time, one row per change, oldest first.
+
+    purchases: books currently owned and the money tied up in them
+    unread:    owned books still waiting to be read
+    read:      reviews written (a re-read counts again)
+    """
+
+    purchases: list[dict] = field(default_factory=list)
+    unread: list[dict] = field(default_factory=list)
+    read: list[dict] = field(default_factory=list)
+
+
+def get_library_timeline() -> LibraryTimeline:
+    """Replay every purchase, read and sale in date order.
+
+    Same-day order is purchase, then read, then sale, so a book read and
+    sold on the same day still counts as read. A book leaves the unread pile
+    once - by its first read or by being sold, whichever comes first.
+    """
+    books = (
+        Book.objects.purchased()
+        .filter(purchase_price__isnull=False)
+        .prefetch_related("reviews")
+    )
+    events = [event for book in books for event in get_book_events(book)]
+    order = {BookPurchaseEvent: 0, BookReadEvent: 1, BookSoldEvent: 2}
+    events.sort(key=lambda event: (event.ts, order[type(event)]))
+
+    timeline = LibraryTimeline()
+    owned_count = unread_count = read_count = 0
+    cost = 0.0
+    resolved: set[int] = set()  # books that left the unread pile
+
+    def leave_unread(book_id: int, day: str) -> None:
+        nonlocal unread_count
+        if book_id not in resolved:
+            resolved.add(book_id)
+            unread_count -= 1
+            timeline.unread.append({"date": day, "count": unread_count})
+
+    for event in events:
+        day = event.ts.strftime("%Y-%m-%d")
+        if isinstance(event, BookPurchaseEvent):
+            owned_count += 1
+            cost += event.purchase_price / 100.0
+            timeline.purchases.append(
+                {"date": day, "count": owned_count, "total_cost": cost}
+            )
+            unread_count += 1
+            timeline.unread.append({"date": day, "count": unread_count})
+        elif isinstance(event, BookReadEvent):
+            read_count += 1
+            timeline.read.append({"date": day, "count": read_count})
+            leave_unread(event.book_id, day)
+        elif isinstance(event, BookSoldEvent):
+            owned_count -= 1
+            cost -= (event.purchase_price or 0) / 100.0
+            timeline.purchases.append(
+                {"date": day, "count": owned_count, "total_cost": cost}
+            )
+            leave_unread(event.book_id, day)
+
+    return timeline
 
 
 def get_yearly_reading_stats() -> list[dict]:
