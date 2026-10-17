@@ -3,12 +3,18 @@
 
 /* ---------- Tokens ---------- */
 :root {
+    --surface: #fff;
     --border-muted: #adb8c2;
-    --text-muted: #6c757d;
+    --text-faint: #999;
+    --text-subtle: #52514e;
+    --accent: #c8102e;
     --backdrop: #dedddd;
+    --shadow-bar: 0 -2px 8px rgba(0, 0, 0, 0.1);
+    --shadow-toast: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 /* ---------- Utilities ---------- */
+/* !important so the Alpine hidden state beats any display rule */
 [x-cloak] {
     display: none !important;
 }
@@ -43,8 +49,8 @@
     position: relative;
 }
 
-.book-card-image {
-    margin-bottom: 1rem !important;
+.event .book-card-image {
+    margin-bottom: 1rem;
 }
 
 /* keep long titles from running under the checkbox */
@@ -58,12 +64,12 @@
         grid-template-columns: repeat(2, 1fr);
     }
 
-    .book-card-data {
-        margin-top: 0 !important;
+    .event .book-card-data {
+        margin-top: 0;
     }
 
-    .book-card-image {
-        padding-right: 0 !important;
+    .event .book-card-image {
+        padding-right: 0;
     }
 }
 
@@ -72,8 +78,8 @@
         grid-template-columns: repeat(3, 1fr);
     }
 
-    .book-card-image {
-        margin-bottom: 0 !important;
+    .event .book-card-image {
+        margin-bottom: 0;
     }
 }
 
@@ -119,8 +125,8 @@
     padding: .27rem .55rem .11rem;
     border: 1px dashed var(--border-muted);
     border-radius: 999px;
-    background: #fff;
-    color: var(--text-muted);
+    background: var(--surface);
+    color: var(--secondary);
     font-size: .65rem;
     font-weight: 600;
     letter-spacing: .06em;
@@ -129,8 +135,8 @@
 }
 
 /* ---------- Selection (bar, checkbox, toast) ---------- */
-/* input[type=checkbox] in sourcehut.css sets position: relative and has higher specificity than a bare class */
-.book-cards-grid > .event > .book-select {
+/* input.book-select matches the specificity of sourcehut.css's input[type=checkbox]; this file loads later and wins */
+input.book-select {
     position: absolute;
     top: 8px;
     right: 8px;
@@ -153,9 +159,9 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.75rem 1.5rem;
-    background: #fff;
+    background: var(--surface);
     border-top: 1px solid var(--border-muted);
-    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow-bar);
 }
 
 .selection-bar select,
@@ -173,10 +179,10 @@
 
 .selection-toast:not(:empty) {
     padding: 0.5rem 1rem;
-    background: #fff;
+    background: var(--surface);
     border: 1px solid var(--border-muted);
     border-radius: 6px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-toast);
 }
 
 /* ---------- Lists pages ----------
@@ -276,7 +282,7 @@
 .drag-handle {
     align-self: center;
     cursor: grab;
-    color: #999;
+    color: var(--text-faint);
     padding: 0.25rem;
     user-select: none;
     letter-spacing: -2px;
@@ -311,7 +317,7 @@
 .list-empty {
     padding: 2rem 0;
     text-align: center;
-    color: var(--text-muted);
+    color: var(--secondary);
 }
 
 /* ---------- Graphs page ---------- */
@@ -337,14 +343,14 @@
     left: 0;
     width: 36px;
     height: 4px;
-    background: #c8102e;
+    background: var(--accent);
 }
 
 .chart-card .chart-subtitle {
     margin: 0 0 0.5rem;
     font-size: 0.85rem;
     line-height: 1.35;
-    color: #52514e;
+    color: var(--text-subtle);
 }
 
 /* ---------- Forms and widgets ---------- */

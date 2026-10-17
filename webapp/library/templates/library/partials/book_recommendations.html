@@ -8,7 +8,7 @@
         <div class="card">
           <div class="row g-0 justify-content-center">
             <div class="">
-              <img src="{{ recommendation.recommended_book.thumbnail_url }}" class="listing-image-backdrop recommendation-cover rounded-start" alt="{{ recommendation.recommended_book.title }}" style="background-color: #{{ recommendation.recommended_book.image_border_color }};" />
+              <img src="{{ recommendation.recommended_book.thumbnail_url }}" class="listing-image-backdrop recommendation-cover rounded-start" alt="{{ recommendation.recommended_book.title }}" {% if recommendation.recommended_book.image_border_color %}style="--backdrop: #{{ recommendation.recommended_book.image_border_color }}"{% endif %} />
             </div>
             <div class="">
               <div class="card-body p-2">

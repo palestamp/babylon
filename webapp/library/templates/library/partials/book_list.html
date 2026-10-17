@@ -12,7 +12,7 @@
          x-model="selected" aria-label="Select {{ book.title }}" />
   <div class="row h-100 light-grey">
     <div class="col-md-3 col-sm-12 text-centered book-card-image">
-      <div class="listing-image-backdrop" style="background-color: #{{ book.image_border_color }}">
+      <div class="listing-image-backdrop"{% if book.image_border_color %} style="--backdrop: #{{ book.image_border_color }}"{% endif %}>
         <span class="img-align-helper"></span>
         <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}" />
       </div>
