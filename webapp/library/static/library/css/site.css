@@ -2700,6 +2700,7 @@ summary {
 .book-cards-grid > .event .description {
     font-size: .8rem;
     line-height: 1.35;
+    color: var(--text-subtle);
     -webkit-line-clamp: 6;
     line-clamp: 6;
 }
