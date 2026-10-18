@@ -58,3 +58,30 @@ jobs:
       - run: uv run python manage.py test library.test_browser
         env:
           BROWSER_TESTS: "1"
+
+  release:
+    # Every green merge into main gets a patch release (tag + notes from merged PRs).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [mypy, tests, browser-tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    defaults:
+      run:
+        working-directory: .
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Create patch release
+        id: release
+        run: |
+          last=$(gh release view --json tagName --jq .tagName)
+          next="${last%.*}.$((${last##*.} + 1))"
+          gh release create "$next" --target "$GITHUB_SHA" --title "Release $next" \
+            --generate-notes --notes-start-tag "$last"
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+      # Releases created with GITHUB_TOKEN don't trigger other workflows, but workflow_dispatch does.
+      - name: Publish Docker image
+        run: gh workflow run docker-build-push.yaml --ref "${{ steps.release.outputs.tag }}"
