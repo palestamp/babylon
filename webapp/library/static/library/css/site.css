@@ -2554,3 +2554,102 @@ summary {
         font-size: 16px;
     }
 }
+
+/* ---------- Phones: book events stay on one line, listing becomes a cover grid ---------- */
+@media(max-width:767.98px) {
+    .event-row {
+        flex-wrap: nowrap;
+    }
+
+    .event-row > [class*="col-md-"] {
+        flex: 0 0 auto;
+        width: auto;
+        max-width: none;
+        padding: 0 .5rem;
+    }
+
+    .event-row > [class*="col-md-"]:first-child {
+        flex: 1 1 auto;
+    }
+
+    .book-detail .bf-content-header-img {
+        display: block;
+        max-height: 14rem;
+        max-width: 60%;
+        width: auto;
+        margin-left: auto;
+        margin-right: auto;
+    }
+}
+
+@media(max-width:599.98px) {
+    .book-cards-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: .75rem;
+        padding: 0 .75rem;
+    }
+
+    .book-count {
+        padding: 0 .75rem;
+    }
+
+    .book-cards-grid > .event {
+        min-height: 0;
+        padding: .4rem;
+    }
+
+    .book-cards-grid > .event .row {
+        margin: 0;
+    }
+
+    .book-cards-grid > .event .book-card-image,
+    .book-cards-grid > .event .book-card-data {
+        padding: 0;
+        margin: 0;
+    }
+
+    .book-cards-grid > .event .book-card-image {
+        margin-bottom: .4rem;
+    }
+
+    .book-cards-grid > .event .book-card-data {
+        padding-right: 0;
+    }
+
+    .book-cards-grid > .event .book-card-data h4 {
+        font-size: .95rem;
+        white-space: normal;
+        border: 0;
+    }
+
+    .book-cards-grid > .event .book-card-data h4 > a {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal;
+    }
+
+    .book-cards-grid > .event .book-card-data > p,
+    .book-cards-grid > .event .book-card-data .description {
+        display: none;
+    }
+
+    .book-cards-grid > .event .listing-image-backdrop {
+        box-shadow: none;
+        height: auto;
+        text-align: center;
+    }
+
+    .book-cards-grid > .event .img-align-helper {
+        display: none;
+    }
+
+    .book-cards-grid > .event .listing-image-backdrop img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 2 / 3;
+        object-fit: contain;
+    }
+}
