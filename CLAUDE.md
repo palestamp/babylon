@@ -19,7 +19,7 @@ uv run mypy . --config-file=mypy.ini   # clean (0 errors): keep it that way
 
 # Setup helpers
 DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
-DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token for the books JSON API
+DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token for the GraphQL API
 ./reinit.sh                                                              # reinitialize the DB
 uv run python manage.py runserver 0.0.0.0:8921                           # production-like
 ```
@@ -28,9 +28,27 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 
 - `library/models.py`: `Book`, `Review`, `Work`, `List`/`ListAssignment`, `BookEmbedding`, `BookRecommendation`, `ImageData`.
 - `library/services/`: business logic (`book_events`, `book_lifecycle`, `library_stats`, `book_search`, `semantic_recommender`, `lists`, ...). Keep views thin; put new logic here.
-- `library/graphql/`: read-only Strawberry API at `library/api/graphql/` (token or session auth; GraphiQL in dev). Resolvers prefetch so queries stay constant per request; filters on `books` go after `Book.objects.search`.
+- `library/graphql/`: read-only Strawberry API at `library/api/graphql/` (token or session auth; GraphiQL in dev; the only API, the old books JSON API is gone). Resolvers prefetch so queries stay constant per request; filters on `books` go after `Book.objects.search`.
 - `library/views.py` + `urls.py`; templates in `library/templates/library/` (`partials/` for HTMX fragments); styles in `static/library/css/site.css`.
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).
+
+## GraphQL API samples
+
+`POST /library/api/graphql/` with `Authorization: Token <token>` (see `generate_api_token`) or a session. Fields are camelCase; `books` takes `search` (library search syntax), `owned`, `sold`, `read`, `list` (slug), `limit`, `offset`.
+
+```bash
+curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
+  -d '{"query": "{ books(owned: true, limit: 5) { title author averageRating reviews { rating dateRead } lists { slug } } }"}' \
+  http://127.0.0.1:8000/library/api/graphql/
+```
+
+```graphql
+{ books(search: "#own @fiction") { id title isOwned isSold isRead } }   # search string
+{ book(id: 1) { title works { title numberOfPages } recommendations { similarityScore recommendedBook { title } } } }
+{ lists { name slug } }
+{ list(slug: "favourites") { name books { title } } }
+{ reviews(bookId: 1) { rating review dateRead } }
+```
 
 ## Domain model
 

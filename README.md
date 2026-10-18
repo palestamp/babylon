@@ -14,5 +14,26 @@
 
 ## Portfolio tracking
 
+# API
+
+Read-only GraphQL API at `POST /library/api/graphql/` (GraphiQL in dev mode). Authenticate with a token
+(`DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token <user>`) or a logged-in session.
+
+```bash
+curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
+  -d '{"query": "{ books(owned: true, limit: 5) { title author averageRating reviews { rating dateRead } lists { slug } } }"}' \
+  http://127.0.0.1:8000/library/api/graphql/
+```
+
+More queries:
+
+```graphql
+{ books(search: "#own @fiction") { id title isOwned isSold isRead } }
+{ book(id: 1) { title works { title numberOfPages } recommendations { similarityScore recommendedBook { title } } } }
+{ lists { name slug } }
+{ list(slug: "favourites") { name books { title } } }
+{ reviews(bookId: 1) { rating review dateRead } }
+```
+
 # Useful commands
 
