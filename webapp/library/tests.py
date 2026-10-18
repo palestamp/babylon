@@ -1960,6 +1960,23 @@ class TestBookSelling(TestCase):
         self.assertNotIn("2022-03-01", rows)
         self.assertEqual(rows["2022-02-01"]["net"], -2)
 
+    def test_monthly_spend_sums_purchases_and_ignores_sales(self):
+        from library.services.library_stats import get_monthly_spend
+
+        self._make_book("A", date(2022, 1, 5), 1000)
+        self._make_book(
+            "B", date(2022, 1, 20), 550, sale_date=date(2022, 2, 1), sale_price=300
+        )
+        self._make_book("C", date(2022, 3, 2), 200)
+
+        self.assertEqual(
+            get_monthly_spend(),
+            [
+                {"month": "2022-01-01", "spend": 15.5},
+                {"month": "2022-03-01", "spend": 2.0},
+            ],
+        )
+
     def test_cost_graph_subtracts_sales(self):
         from datetime import datetime, timedelta
 

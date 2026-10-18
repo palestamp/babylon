@@ -136,6 +136,19 @@ def get_library_timeline(
     return timeline
 
 
+def get_monthly_spend(
+    lifecycles: t.Optional[list[BookLifecycle]] = None,
+) -> list[dict]:
+    """Money spent on purchases per month, in €, oldest first (gross: sales don't offset it)."""
+    spend: dict[str, float] = {}
+    for lc in _resolve(lifecycles):
+        if lc.purchase_price is None:
+            continue
+        key = lc.purchased.strftime("%Y-%m-01")
+        spend[key] = spend.get(key, 0.0) + lc.purchase_price / 100.0
+    return [{"month": month, "spend": spend[month]} for month in sorted(spend)]
+
+
 def get_yearly_reading_stats(
     lifecycles: t.Optional[list[BookLifecycle]] = None,
 ) -> list[dict]:

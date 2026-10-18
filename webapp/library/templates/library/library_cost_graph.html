@@ -104,7 +104,7 @@
   <div class="row">
     <div class="col-12 col-lg-6 mb-4 chart-card">
       <h3 class="chart-title">Library Cost Over Time</h3>
-      <p class="chart-subtitle">Cumulative purchase cost of owned books, €</p>
+      <p class="chart-subtitle">Cumulative cost of owned books, €; monthly spend below</p>
       <div id="chart-library-total-cost" class="chart-box"></div>
     </div>
     <div class="col-12 col-lg-6 mb-4 chart-card">
@@ -144,6 +144,7 @@
   </div>
 
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
+  {{ monthly_spend_chart_data|json_script:'c-library-monthly-spend-vega-chart' }}
   {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
   {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}

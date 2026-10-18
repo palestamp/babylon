@@ -29,6 +29,7 @@ from .services.library_stats import (
     get_library_timeline,
     get_median_shelf_days,
     get_monthly_backlog_flow,
+    get_monthly_spend,
     get_projected_finish_history,
     get_yearly_purchase_stats,
     get_yearly_reading_stats,
@@ -251,6 +252,9 @@ def library_cost_graph(request):
             "books_chart_data": recent(timeline.purchases),
             "unread_chart_data": recent(timeline.unread),
             "read_chart_data": recent(timeline.read),
+            "monthly_spend_chart_data": [
+                r for r in get_monthly_spend(lifecycles) if r["month"] >= cutoff
+            ],
             "summary": get_library_summary(lifecycles),
             "yearly_chart_data": [
                 r for r in get_yearly_reading_stats(lifecycles) if r["year"] >= start_year
