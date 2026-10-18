@@ -7,8 +7,35 @@
           hx-indicator="#works-lookup-spinner">
     Find works
   </button>
+  <button type="button" class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('works-photos').click()">
+    Upload photos
+  </button>
+  <button type="button" class="btn btn-outline-secondary btn-sm" data-webcam="open" id="webcam-open" hidden>
+    Use webcam
+  </button>
+  <input type="file" id="works-photos" name="photos" accept="image/*" capture="environment" multiple hidden
+         hx-post="{% url 'library:works_scan' book.id %}"
+         hx-trigger="change"
+         hx-encoding="multipart/form-data"
+         hx-target="#works-lookup"
+         hx-swap="innerHTML"
+         hx-indicator="#works-lookup-spinner" />
   <span id="works-lookup-spinner" class="htmx-indicator text-muted small ml-2">Looking up works, this can take a minute...</span>
 </div>
+<div id="webcam-panel" class="mb-3" hidden>
+  <video id="webcam-video" class="w-100 mb-2 webcam-mirror" autoplay playsinline muted></video>
+  <div id="webcam-status" class="small webcam-error"></div>
+  <button type="button" class="btn btn-default btn-sm" data-webcam="snap">Take photo</button>
+  <button type="button" class="btn btn-primary btn-sm" id="webcam-send" data-webcam="send"
+          data-url="{% url 'library:works_scan' book.id %}" disabled>Read photos</button>
+  <button type="button" class="btn btn-default btn-sm" data-webcam="close">Cancel</button>
+  <small id="webcam-count" class="text-muted ml-2"></small>
+</div>
+<script>
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    document.getElementById("webcam-open").hidden = false;
+  }
+</script>
 <div id="works-lookup" class="mb-3"></div>
 
 <!-- Add Work Form -->

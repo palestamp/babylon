@@ -1,3 +1,4 @@
+import base64
 import logging
 import os
 import typing as t
@@ -43,6 +44,22 @@ book_refinery = Agent(
     ),
     model=WORKS_RESEARCH_MODEL,
     tools=[WebSearchTool(search_context_size="medium")],
+    output_type=WorksResult,
+    model_settings=ModelSettings(store=False, reasoning=Reasoning(effort="low")),
+)
+
+
+toc_reader = Agent(
+    name="TOC reader",
+    instructions=(
+        "You read photographs of a book's table of contents. List the stories "
+        "or chapters in the order they are printed, each with the page number "
+        "printed next to it as start_page. Transcribe titles exactly as "
+        "printed, without numbering. Several photos are consecutive pages of "
+        "the same table of contents. Never invent pages: leave start_page "
+        "empty if it is not printed."
+    ),
+    model=WORKS_RESEARCH_MODEL,
     output_type=WorksResult,
     model_settings=ModelSettings(store=False, reasoning=Reasoning(effort="low")),
 )
@@ -128,4 +145,43 @@ def find_works(book) -> tuple[list[WorkCandidate], t.Optional[str]]:
     )
     if not candidates:
         return [], "No works found for this book."
+    return candidates, None
+
+
+def scan_works(
+    book, images: list[tuple[bytes, str]]
+) -> tuple[list[WorkCandidate], t.Optional[str]]:
+    """Read works from photos of a table of contents; images are (bytes, content type)."""
+    content: list[t.Any] = [
+        {
+            "type": "input_text",
+            "text": f"Table of contents of this edition: {_describe_edition(book)}.",
+        }
+    ]
+    for data, content_type in images:
+        encoded = base64.b64encode(data).decode()
+        content.append(
+            {
+                "type": "input_image",
+                "image_url": f"data:{content_type};base64,{encoded}",
+                "detail": "high",
+            }
+        )
+    try:
+        result = Runner.run_sync(
+            toc_reader, input=[{"role": "user", "content": content}]
+        )
+        output: WorksResult = result.final_output
+    except Exception:
+        logger.exception("contents scan failed for book %s", book.pk)
+        return [], "Reading the photos failed. Please try again."
+
+    candidates = derive_page_counts(output.works, book.number_of_pages)
+    logger.info(
+        "contents scan for book %s: %d photos, %d works, %d with a page count",
+        book.pk, len(images), len(candidates),
+        sum(1 for c in candidates if c.number_of_pages),
+    )
+    if not candidates:
+        return [], "No works found in the photos."
     return candidates, None

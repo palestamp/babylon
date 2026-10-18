@@ -5,11 +5,11 @@
     {% for candidate in candidates %}
       <div class="d-flex align-items-center mb-1">
         <input type="checkbox" name="selected" value="{{ forloop.counter0 }}" class="mr-2"
-               {% if not candidate.exists %}checked{% endif %} />
+               {% if candidate.changes %}checked{% endif %} />
         <input type="text" name="title" value="{{ candidate.title }}" class="form-control form-control-sm mr-2" />
         <input type="number" min="1" name="pages" value="{{ candidate.number_of_pages|default_if_none:'' }}"
                class="form-control form-control-sm mr-2 pages-input" placeholder="pages" />
-        {% if candidate.exists %}<small class="text-muted">already added</small>{% endif %}
+        {% if candidate.exists %}<small class="text-muted">{% if candidate.changes %}will update pages{% else %}already added{% endif %}</small>{% endif %}
       </div>
     {% endfor %}
     <button type="submit" class="btn btn-primary btn-sm mt-2">Save selected</button>

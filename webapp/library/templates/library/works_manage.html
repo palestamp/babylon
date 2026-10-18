@@ -6,6 +6,10 @@
   Works - {{ book.title }}
 {% endblock %}
 
+{% block jsscripts %}
+  <script src="{% static 'library/js/works-webcam.js' %}" defer></script>
+{% endblock %}
+
 {% block main %}
   <div class="row col-md-8 offset-md-2 mt-3">
     <div class="col-md-12">

@@ -2511,3 +2511,12 @@ summary {
     background-color: #d32535;
     border-color: #dc3545;
 }
+
+.webcam-error {
+    color: #d9534f;
+}
+
+/* Mirror the preview only; captured frames stay unflipped so text remains readable. */
+.webcam-mirror {
+    transform: scaleX(-1);
+}

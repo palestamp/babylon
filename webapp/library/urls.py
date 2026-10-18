@@ -81,6 +81,11 @@ urlpatterns = [
         name="works_lookup",
     ),
     path(
+        "books/<int:book_id>/works/scan",
+        views.works_scan,
+        name="works_scan",
+    ),
+    path(
         "books/<int:book_id>/works/import",
         views.works_import,
         name="works_import",
