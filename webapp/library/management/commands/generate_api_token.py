@@ -68,6 +68,7 @@ class Command(BaseCommand):
         self.stdout.write("=" * 60)
         self.stdout.write("curl -H 'Authorization: Token " + token.key + "' \\")
         self.stdout.write("     http://localhost:8000/library/api/books.json")
+        self.stdout.write("GraphQL: POST http://localhost:8000/library/api/graphql/ with the same header")
         self.stdout.write("=" * 60)
 
         if created or regenerate:

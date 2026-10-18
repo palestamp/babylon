@@ -1,6 +1,7 @@
 import unittest
 from datetime import date, timedelta
 from unittest.mock import Mock, patch
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.db.models import Q
@@ -2563,3 +2564,82 @@ class BookListCountTests(TestCase):
         )
         self.assertContains(resp, "hx-swap-oob")
         self.assertContains(resp, "2 books found")
+
+class TestGraphQL(TestCase):
+    QUERY = "{ books(search: \"%s\") { title isOwned isSold averageRating reviews { rating } works { title } lists { slug } } }"
+
+    def setUp(self):
+        from library.models import Book, List, Review, Work
+
+        self.owned = Book(title="Owned", author="A", purchase_date=date(2020, 1, 1))
+        self.sold = Book(
+            title="Sold", author="B", purchase_date=date(2020, 1, 1),
+            sale_date=date(2021, 1, 1), sale_price=100,
+        )
+        for b in (self.owned, self.sold):
+            b.save(image_link_changed=False, generate_embedding=False)
+        Review.objects.create(book=self.owned, rating=4, date_read=date(2022, 1, 1))
+        Review.objects.create(book=self.owned, rating=2, date_read=date(2023, 1, 1))
+        Work.objects.create(book=self.owned, title="W")
+        lst = List.objects.create(name="Fav")
+        lst.assignments.create(book=self.owned)
+        self.user = get_user_model().objects.create_user("u", password="p")
+
+    def post(self, query, **extra):
+        import json
+
+        return self.client.post(
+            reverse("library:graphql"),
+            json.dumps({"query": query}),
+            content_type="application/json",
+            **extra,
+        )
+
+    def test_requires_authentication(self):
+        self.assertEqual(self.post(self.QUERY % "").status_code, 401)
+
+    def test_invalid_token_rejected(self):
+        resp = self.post(self.QUERY % "", HTTP_AUTHORIZATION="Token nope")
+        self.assertEqual(resp.status_code, 401)
+
+    def test_token_auth(self):
+        from rest_framework.authtoken.models import Token  # type: ignore[import-untyped]
+
+        token = Token.objects.create(user=self.user)
+        resp = self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()["data"]["books"]), 2)
+
+    def test_session_auth_nested_data(self):
+        self.client.force_login(self.user)
+        data = self.post(self.QUERY % "#own").json()["data"]["books"]
+        self.assertEqual([b["title"] for b in data], ["Owned"])
+        book = data[0]
+        self.assertTrue(book["isOwned"])
+        self.assertEqual(book["averageRating"], 3.0)
+        self.assertEqual(len(book["reviews"]), 2)
+        self.assertEqual(book["works"], [{"title": "W"}])
+        self.assertEqual(book["lists"], [{"slug": "fav"}])
+
+    def test_structured_filters(self):
+        self.client.force_login(self.user)
+        sold = self.post("{ books(sold: true) { title isSold } }").json()["data"]["books"]
+        self.assertEqual(sold, [{"title": "Sold", "isSold": True}])
+        unowned = self.post("{ books(owned: false) { title } }").json()["data"]["books"]
+        self.assertEqual(unowned, [{"title": "Sold"}])
+        read = self.post("{ books(read: true) { title } }").json()["data"]["books"]
+        self.assertEqual(read, [{"title": "Owned"}])
+        in_list = self.post('{ books(list: "fav") { title } }').json()["data"]["books"]
+        self.assertEqual(in_list, [{"title": "Owned"}])
+
+    def test_no_n_plus_one(self):
+        from library.models import Book, Review
+
+        self.client.force_login(self.user)
+        for i in range(5):
+            b = Book(title=f"B{i}", author="X")
+            b.save(image_link_changed=False, generate_embedding=False)
+            Review.objects.create(book=b, rating=3, date_read=date(2022, 1, 1))
+        with self.assertNumQueries(6):
+            resp = self.post(self.QUERY % "")
+        self.assertNotIn("errors", resp.json())
