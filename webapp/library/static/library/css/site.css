@@ -1951,6 +1951,9 @@ a.btn.btn-link:hover {
     background-color: var(--backdrop);
     padding: 4px;
     font-size: 0;
+    /* edge derived from the cover colour: a pale backdrop still reads against the card */
+    border: 1px solid color-mix(in srgb, var(--backdrop, #dedddd) 60%, var(--ink));
+    border-radius: 0;
 }
 
 .img-align-helper {
@@ -2263,7 +2266,7 @@ a:hover {
 }
 
 .event {
-    background: #f2f0eb;
+    background: #f8f9fa;
     border: 1px solid var(--ink);
 }
 
@@ -2340,11 +2343,6 @@ textarea {
     box-shadow: var(--shadow-hard);
 }
 
-.btn:hover {
-    box-shadow: 1px 1px 0 rgba(59, 58, 55, .3);
-    transform: translate(2px, 2px);
-}
-
 .btn:active {
     box-shadow: none;
     transform: translate(3px, 3px);
@@ -2376,11 +2374,6 @@ a.btn-default:hover {
 .selection-bar .btn,
 .selection-bar .form-control {
     box-shadow: none;
-}
-
-.event .btn:hover,
-.selection-bar .btn:hover {
-    transform: none;
 }
 
 /* text-style buttons are not objects: no shadow, no press effect */
@@ -2436,16 +2429,70 @@ form.d-flex > .btn-sm {
 .site-title span {
     display: inline-block;
     line-height: normal;
-    transform: scaleY(calc(1 + var(--i) * .06));
+    transform: scaleY(calc(1 + pow(var(--i) * 0.22, 2)));
     /* Space Mono baseline: ascent 1.12 of 1.481em content box */
     transform-origin: 50% 75.6%;
 }
 
 /* Space Mono glyphs share one advance but not one ink width: nudge each letter so the
    visible gaps are all .16em (measured ink extents of B A B Y L O N at 700) */
-.site-title span:nth-child(2) { margin-left: .013em; }
-.site-title span:nth-child(3) { margin-left: .019em; }
-.site-title span:nth-child(4) { margin-left: .019em; }
-.site-title span:nth-child(5) { margin-left: -.011em; }
-.site-title span:nth-child(6) { margin-left: -.048em; }
-.site-title span:nth-child(7) { margin-left: -.029em; }
+.site-title span:nth-child(2) { margin-left: -0.19em; }
+.site-title span:nth-child(3) { margin-left: -0.19em; }
+.site-title span:nth-child(4) { margin-left: -0.19em; }
+.site-title span:nth-child(5) { margin-left: -.19em; }
+.site-title span:nth-child(6) { margin-left: -.19em; }
+.site-title span:nth-child(7) { margin-left: -.1em; }
+
+/* ---------- Interaction states ----------
+   Every button: pointer cursor, lighter fill on hover (no movement); pressed only while clicked.
+   Disabled: not-allowed, no hover effect. */
+select,
+input[type=checkbox],
+summary {
+    cursor: pointer;
+}
+
+.btn-danger:hover,
+.btn-danger:focus {
+    background-color: #e04555;
+    border-color: #e04555;
+}
+
+.btn-outline-secondary:hover,
+.btn-outline-secondary:focus {
+    color: #fff;
+    background-color: var(--ink);
+    border-color: var(--ink);
+}
+
+.btn-outline-danger:hover,
+.btn-outline-danger:focus {
+    color: #fff;
+    background-color: #d32535;
+    border-color: #d32535;
+}
+
+.btn:disabled,
+.btn.disabled {
+    cursor: not-allowed;
+}
+
+.btn:disabled:active,
+.btn.disabled:active {
+    transform: none;
+    box-shadow: var(--shadow-hard);
+}
+
+.btn-default:disabled:hover {
+    background: #dcdad4;
+}
+
+.btn-primary:disabled:hover {
+    background-color: var(--ink);
+    border-color: var(--ink);
+}
+
+.btn-danger:disabled:hover {
+    background-color: #d32535;
+    border-color: #dc3545;
+}
