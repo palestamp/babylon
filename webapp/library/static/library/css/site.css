@@ -1772,12 +1772,12 @@ a.btn.btn-link:hover {
 .book-cards-grid {
     display: grid;
     gap: 1rem;
-    padding: 0 1rem;
+    padding: 0;
 }
 
 /* same side inset as the grid so the count lines up with the cards */
 .book-count {
-    padding: 0 1rem;
+    padding: 0;
     margin: 0 0 .75rem;
 }
 
@@ -2598,16 +2598,11 @@ summary {
     .book-cards-grid {
         grid-template-columns: repeat(2, 1fr);
         gap: .75rem;
-        padding: 0 .75rem;
-    }
-
-    .book-count {
-        padding: 0 .75rem;
     }
 
     .book-cards-grid > .event {
         min-height: 0;
-        padding: .4rem;
+        padding: .5rem;
     }
 
     .book-cards-grid > .event .row {
@@ -2621,7 +2616,7 @@ summary {
     }
 
     .book-cards-grid > .event .book-card-image {
-        margin-bottom: .4rem;
+        margin-bottom: .5rem;
     }
 
     /* clear the select checkbox */
@@ -2665,4 +2660,38 @@ summary {
         aspect-ratio: 2 / 3;
         object-fit: contain;
     }
+}
+
+.book-cards-grid > .event .book-card-data h4 > a {
+    font-weight: 700;
+}
+
+@media(min-width:600px) {
+    .book-cards-grid > .event {
+        padding: .75rem;
+    }
+
+    .book-cards-grid > .event .book-card-data {
+        padding-left: 1.25rem;
+    }
+
+}
+
+/* card text hierarchy: title > author line (tight under it, quieter) > tags > description */
+.book-cards-grid > .event .book-card-data h4 {
+    border: 0;
+    padding: 0;
+    margin-bottom: .125rem !important;
+    line-height: 1.3;
+}
+
+.book-cards-grid > .event .book-card-data > p {
+    margin-bottom: .75rem;
+    line-height: 1.3;
+    font-size: .85rem !important;
+    color: var(--text-subtle);
+}
+
+.book-cards-grid > .event .book-card-data > p a {
+    color: inherit;
 }
