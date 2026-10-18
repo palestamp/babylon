@@ -127,6 +127,11 @@ class QueryParser:
         """Peek at current token without consuming"""
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
 
+    def peek_is(self, token_type: TokenType) -> bool:
+        """Check whether the current token has the given type"""
+        token = self.peek()
+        return token is not None and token.type == token_type
+
     def consume(self) -> Optional[QueryToken]:
         """Consume and return current token"""
         if self.pos < len(self.tokens):
@@ -151,7 +156,7 @@ class QueryParser:
         if not left:
             return None
 
-        while self.peek() and self.peek().type == TokenType.OR:
+        while self.peek_is(TokenType.OR):
             self.consume()  # consume '|'
             right = self.parse_and()
             if right:
@@ -165,7 +170,7 @@ class QueryParser:
         if not left:
             return None
 
-        while self.peek() and self.peek().type == TokenType.AND:
+        while self.peek_is(TokenType.AND):
             self.consume()  # consume '&'
             right = self.parse_not()
             if right:
@@ -175,7 +180,7 @@ class QueryParser:
 
     def parse_not(self) -> Optional[ExpressionNode]:
         """Parse NOT expressions"""
-        if self.peek() and self.peek().type == TokenType.NOT:
+        if self.peek_is(TokenType.NOT):
             self.consume()  # consume '~'
             operand = self.parse_not()  # Allow chaining: ~~term
             if operand:
@@ -192,7 +197,7 @@ class QueryParser:
         if token.type == TokenType.LPAREN:
             self.consume()  # consume '('
             expr = self.parse_or()
-            if self.peek() and self.peek().type == TokenType.RPAREN:
+            if self.peek_is(TokenType.RPAREN):
                 self.consume()  # consume ')'
             return expr
         elif token.type == TokenType.TERM:
@@ -309,9 +314,12 @@ class BookSearch:
 
         # Find all modifiers in one pass
         modifiers = []
-        cleaned_qs = self.SORT_MODIFIERS_PATTERN.sub(
-            lambda m: (modifiers.append(m.group(0)), "")[1], qs
-        ).strip()
+
+        def collect(m: re.Match[str]) -> str:
+            modifiers.append(m.group(0))
+            return ""
+
+        cleaned_qs = self.SORT_MODIFIERS_PATTERN.sub(collect, qs).strip()
 
         # Process found modifiers
         for modifier in modifiers:

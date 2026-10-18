@@ -27,7 +27,7 @@ class SearchBookQuerySet(models.QuerySet):
     search_service = BookSearch()
 
     def get_queryset(self) -> models.QuerySet:
-        return SearchBookQuerySet(self.model, using=self._db).annotate(
+        return SearchBookQuerySet(self.model, using=self.db).annotate(
             avg_rating=Avg("reviews__rating"),
             latest_read=Max("reviews__date_read"),
             works_count=Count("works")
@@ -65,7 +65,7 @@ class SearchBookQuerySet(models.QuerySet):
         return queryset.order_by(order_by).distinct()
     
 
-class Book(models.Model):
+class Book(models.Model):  # type: ignore[django-manager-missing]
     isbn = models.CharField(max_length=20, null=True, blank=True)
     title = models.CharField(max_length=500, null=True, blank=True)
     description = models.TextField(null=True)
@@ -314,11 +314,11 @@ class NotificationMessage(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
-class List(models.Model):
+class List(models.Model):  # type: ignore[django-manager-missing]
     name = models.CharField(max_length=500, null=False, blank=False)
     slug = models.SlugField(max_length=500, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
-    books = models.ManyToManyField(Book, through='ListAssignment')
+    books = models.ManyToManyField(Book, through='ListAssignment')  # type: ignore[var-annotated]
 
     class Meta:
         ordering = ["name"]
@@ -350,8 +350,8 @@ class List(models.Model):
 
 
 class ListAssignment(RankedModel):
-    list = models.ForeignKey(List, on_delete=models.CASCADE, related_name="assignments")
-    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="list_assignments")
+    list = models.ForeignKey(List, on_delete=models.CASCADE, related_name="assignments")  # type: ignore[var-annotated]
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="list_assignments")  # type: ignore[var-annotated]
     order_with_respect_to = "list"
 
     class Meta(RankedModel.Meta):
