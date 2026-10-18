@@ -2728,3 +2728,12 @@ summary {
 .book-cards-grid > .event .description > p + p {
     margin-top: .35rem;
 }
+
+/* only the title row needs to clear the select checkbox; the rest of the text uses the full width */
+.book-cards-grid > .event .book-card-data {
+    padding-right: 0;
+}
+
+.book-cards-grid > .event .book-card-data h4 {
+    padding-right: 2rem;
+}
