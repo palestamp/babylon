@@ -1484,6 +1484,11 @@ a.text-danger:focus {
     color: #0056b3
 }
 
+.event-review-text {
+    font-size: 80%;
+    line-height: 1.25
+}
+
 .event .text-muted {
     color: #626363
 }
@@ -1906,6 +1911,12 @@ a.btn.btn-link:hover {
     display: grid;
     gap: 1rem;
     padding: 0 1rem;
+}
+
+/* same side inset as the grid so the count lines up with the cards */
+.book-count {
+    padding: 0 1rem;
+    margin: 0 0 .75rem;
 }
 
 .book-cards-grid > .event {
