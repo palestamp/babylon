@@ -2643,3 +2643,25 @@ class TestGraphQL(TestCase):
         with self.assertNumQueries(6):
             resp = self.post(self.QUERY % "")
         self.assertNotIn("errors", resp.json())
+
+
+class PublicPagesTests(TestCase):
+    def test_login_page_renders_form(self):
+        resp = self.client.get(reverse("login"))
+        self.assertContains(resp, "public-panel")
+        self.assertContains(resp, 'name="username"')
+
+    def test_login_failure_shows_error(self):
+        resp = self.client.post(reverse("login"), {"username": "x", "password": "y"})
+        self.assertContains(resp, "alert-danger")
+
+    def test_home_anonymous_redirects_to_login(self):
+        resp = self.client.get(reverse("home"))
+        self.assertRedirects(resp, f"{reverse('login')}?next=/")
+
+    def test_home_authenticated_links_to_library(self):
+        user = get_user_model().objects.create_user("reader", password="pw")
+        self.client.force_login(user)
+        resp = self.client.get(reverse("home"))
+        self.assertContains(resp, "Hi reader")
+        self.assertContains(resp, reverse("library:book_list"))

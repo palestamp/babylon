@@ -1,25 +1,15 @@
-<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <title>Babylon</title>
-  </head>
+{% extends 'public_base.html' %}
 
-  <body>
-    <main>
-      {% if user.is_authenticated %}
-        Hi {{ user.username }}!
-        <li>
-          <a href="{% url 'library:book_list' %}">library</a>
-        </li>
-        <form action="{% url 'logout' %}" method="post">
-          {% csrf_token %}
-          <button type="submit">Log Out</button>
-        </form>
-      {% else %}
-        <p>You are not logged in</p>
-        <a href="{% url 'login' %}">Log In</a>
-      {% endif %}
-    </main>
-  </body>
-</html>
+{% block content %}
+  <h2 class="public-heading">Hi {{ user.username }}</h2>
+  <nav class="public-links">
+    <a href="{% url 'library:book_list' %}">books</a>
+    <a href="{% url 'library:list_index' %}">lists</a>
+    <a href="{% url 'library:book_new' %}">add</a>
+    <a href="{% url 'library:library_cost_graph' %}">graphs</a>
+  </nav>
+  <form action="{% url 'logout' %}" method="post" class="mb-0">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-default btn-block">log out</button>
+  </form>
+{% endblock %}
