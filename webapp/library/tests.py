@@ -1704,6 +1704,28 @@ class TestWorks(TestCase):
         self.assertFalse(work.read)
         self.assertIsNone(work.date_read)
 
+    def test_update_date_read(self):
+        from datetime import date
+
+        from django.contrib.auth.models import User
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        work = self._book().works.create(title="A")
+        url = f"/library/works/{work.pk}/date-read"
+
+        self.client.patch(url, "date_read=2024-03-05")
+        work.refresh_from_db()
+        self.assertTrue(work.read)
+        self.assertEqual(work.date_read, date(2024, 3, 5))
+
+        self.assertEqual(self.client.patch(url, "date_read=nope").status_code, 400)
+
+        self.client.patch(url, "date_read=")
+        work.refresh_from_db()
+        self.assertFalse(work.read)
+        self.assertIsNone(work.date_read)
+
     def test_book_page_shows_works_pages_percent(self):
         from django.contrib.auth.models import User
 

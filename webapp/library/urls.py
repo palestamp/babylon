@@ -91,6 +91,11 @@ urlpatterns = [
         name="work_update_pages",
     ),
     path(
+        "works/<int:work_id>/date-read",
+        views.work_update_date_read,
+        name="work_update_date_read",
+    ),
+    path(
         "notifications/<str:stream_id>",
         views.notifications,
         name="notifications",

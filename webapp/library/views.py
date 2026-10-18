@@ -494,6 +494,25 @@ def work_update_pages(request, work_id):
     )
 
 
+@require_http_methods(["PATCH"])
+def work_update_date_read(request, work_id):
+    work = get_object_or_404(Work, pk=work_id)
+    raw = QueryDict(request.body).get("date_read", "").strip()
+    try:
+        parsed = date.fromisoformat(raw) if raw else None
+    except ValueError:
+        return HttpResponse("Invalid date", status=400)
+    work.date_read = parsed
+    work.read = parsed is not None
+    work.save()
+
+    return render(
+        request,
+        "library/partials/work_item.html",
+        {"work": work, "allow_modify": True},
+    )
+
+
 @require_http_methods(["POST"])
 def works_lookup(request, book_id):
     book = get_object_or_404(Book, pk=book_id)

@@ -2242,6 +2242,10 @@ input.book-select {
     width: 5.5rem;
 }
 
+.date-read-input {
+    width: 9.5rem;
+}
+
 .scan-block {
     margin-top: 10px;
 }
