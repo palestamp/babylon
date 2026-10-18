@@ -27,6 +27,9 @@
         {% endif %}
       </div>
     </div>
+    {% if book_event.review_text %}
+      <p class="event-review-text mt-2 mb-0">{{ book_event.review_text|linebreaksbr }}</p>
+    {% endif %}
   {% elif book_event.type_name == 'BookSoldEvent' %}
     <div class="row">
       <div class="col-md-4">

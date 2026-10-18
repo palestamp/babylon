@@ -2398,3 +2398,50 @@ class TestBookLifecycle(TestCase):
             get_monthly_backlog_flow(2023, lifecycles)
             get_yearly_purchase_stats(lifecycles)
 
+
+
+class BookEventReviewTextTests(TestCase):
+    def _render(self, review_text):
+        from django.template.loader import render_to_string
+        from library.services.book_events import BookReadEvent
+
+        event = BookReadEvent(
+            book_id=1, review_id=2, read_date=date(2011, 1, 1),
+            rating=4, review_text=review_text,
+        )
+        return render_to_string(
+            "library/partials/book_event.html",
+            {"book": Mock(id=1), "book_event": event},
+        )
+
+    def test_review_text_shown_in_event_box(self):
+        html = self._render("Loved it\nTwice")
+        self.assertIn("Loved it<br>Twice", html)
+
+    def test_no_review_text_no_paragraph(self):
+        self.assertNotIn("event-review-text", self._render(""))
+
+
+class BookListCountTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from library.models import Book
+
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        for title in ("Alpha", "Beta", "Alphabet"):
+            Book(title=title, author="A", description="").save(
+                image_link_changed=False, generate_embedding=False
+            )
+
+    def test_count_shown_on_full_page(self):
+        resp = self.client.get(reverse("library:book_list"), HTTP_HOST="127.0.0.1")
+        self.assertContains(resp, "3 books")
+        self.assertNotContains(resp, "hx-swap-oob")
+
+    def test_count_follows_search_via_oob(self):
+        resp = self.client.get(
+            reverse("library:book_list"), {"search": "Alpha"},
+            HTTP_HOST="127.0.0.1", HTTP_HX_REQUEST="true",
+        )
+        self.assertContains(resp, "hx-swap-oob")
+        self.assertContains(resp, "2 books found")

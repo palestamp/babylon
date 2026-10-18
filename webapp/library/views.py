@@ -57,13 +57,16 @@ def book_list(request):
             queryset=ListAssignment.objects.select_related("list").order_by("list__name"),
         )
     )
+    page = Paginator(books_list_query, 51).get_page(page_number)
     context = {
-        "page": Paginator(books_list_query, 51).get_page(page_number),
+        "page": page,
+        "total_count": page.paginator.count,
         "search_query": search_query,
         "search_help": BookSearch.__doc__,
     }
 
     if request.htmx:
+        context["count_oob"] = page.number == 1
         response = render(request, "library/partials/book_list.html", context)
         response = trigger_client_event(response, "partialListingLoaded", after="swap")
     else:

@@ -1,4 +1,5 @@
 {% load library_extras %}
+{% if count_oob %}<p id="book-count" class="book-count text-muted" hx-swap-oob="true"><small>{% include 'library/partials/book_count.html' %}</small></p>{% endif %}
 
 {% for book in page.object_list %}
 <div class="event min-h-204 {% if book.is_owned %}{% else %} book-not-owned {% endif %}"
