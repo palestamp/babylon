@@ -15,7 +15,7 @@ DJANGO_DEVELOPMENT=1 uv run python manage.py test library        # tests live in
 # Browser tests (Playwright/Chromium, skipped by default; one-time: uv run playwright install chromium)
 BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser   # BROWSER_HEADED=1 to watch
 
-uv run mypy . --config-file=mypy.ini   # 23 pre-existing errors: don't add new ones
+uv run mypy . --config-file=mypy.ini   # clean (0 errors): keep it that way
 
 # Setup helpers
 DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
