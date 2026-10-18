@@ -840,7 +840,7 @@ class TestLayout(BrowserTestCase):
 
     def test_book_grid_columns(self) -> None:
         self.seed()
-        cases = [(375, 1), (599, 1), (600, 2), (1049, 2), (1050, 3), (1440, 3)]
+        cases = [(375, 2), (599, 2), (600, 2), (1049, 2), (1050, 3), (1440, 3)]
         for width, columns in cases:
             with self.subTest(width=width):
                 self.page.set_viewport_size({"width": width, "height": 900})
@@ -1053,3 +1053,57 @@ class TestCrossCutting(BrowserTestCase):
         self.page.click("input[value=update]")
         self.page.wait_for_load_state()
         self.assertEqual(book.reviews.count(), 0)
+
+
+@browser_test
+class TestMobileLayout(BrowserTestCase):
+    def test_pages_do_not_overflow_horizontally(self) -> None:
+        book = self.make_book(title="A rather long book title that goes on and on", author="Some Author")
+        self.make_review(book, rating=4)
+        Work.objects.create(book=book, title="First story in a collection", number_of_pages=120)
+        lst = self.make_list("Shelf", [book])
+        self.set_viewport("mobile")
+        paths = [
+            reverse("library:book_list"),
+            reverse("library:book_detail", args=[book.id]),
+            reverse("library:book_edit", args=[book.id]),
+            reverse("library:book_new"),
+            reverse("library:list_index"),
+            reverse("library:list_detail", args=[lst.id]),
+            reverse("library:works_manage", args=[book.id]),
+            reverse("library:library_cost_graph"),
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                self.page.goto(self.url(path))
+                self.page.wait_for_load_state("networkidle")
+                widths = self.page.evaluate(
+                    "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+                )
+                self.assertEqual(widths[0], widths[1])
+
+    def test_long_work_title_keeps_input_sizes(self) -> None:
+        book = self.make_book()
+        Work.objects.create(book=book, title="Short")
+        Work.objects.create(book=book, title="The Importance of Being Earnest " * 8)
+        self.set_viewport("desktop")
+        self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
+        for selector in (".date-read-input", ".pages-input"):
+            widths = self.page.locator(selector).evaluate_all(
+                "els => els.map(e => Math.round(e.getBoundingClientRect().width))"
+            )
+            self.assertEqual(len(set(widths)), 1, selector)
+
+    def test_unknown_year_is_not_rendered_as_none(self) -> None:
+        self.make_book(title="No year", author="Someone")
+        self.page.goto(self.url(reverse("library:book_list")))
+        expect(self.page.locator(".book-cards-grid .event").first).not_to_contain_text("None")
+
+    def test_card_shows_only_first_description_paragraph(self) -> None:
+        book = self.make_book(title="Two paragraphs", description="First paragraph.\n\nSecond paragraph.")
+        self.make_list("shelf", [book])
+        self.set_viewport("desktop")
+        self.page.goto(self.url(reverse("library:book_list")))
+        card = self.page.locator(".book-cards-grid .event").first
+        expect(card.locator("p", has_text="First paragraph.")).to_be_visible()
+        expect(card.locator("p", has_text="Second paragraph.")).to_be_hidden()

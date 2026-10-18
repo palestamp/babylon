@@ -1719,144 +1719,6 @@ a.btn.btn-link:hover {
     float: right
 }
 
-@media(prefers-color-scheme:dark) {
-    .border-light {
-        border-color: #495057 !important
-    }
-
-    body {
-        background: #212529;
-        color: #f8f9fa
-    }
-
-    .event {
-        background: #131618;
-        color: #fff
-    }
-
-    .event a:not(.btn) {
-        color: #3395ff
-    }
-
-    a {
-        color: #3395ff
-    }
-
-    h3,
-    h4 {
-        border-bottom-color: #495057
-    }
-
-    code {
-        color: #fff
-    }
-
-    .text-danger {
-        color: #ff3e3e !important
-    }
-
-    .text-muted {
-        color: #ced4da !important
-    }
-
-    .header-tabbed .nav .nav-item:hover {
-        background: #212529;
-    }
-
-    .alert-warning {
-        background-color: #ffe9a4;
-        border-color: #ffe187;
-        color: #000
-    }
-
-    .alert-warning a:not(.btn),
-    .alert-warning a.btn.btn-link {
-        color: #0056b3
-    }
-
-    input[type=text],
-    input[type=password],
-    textarea,
-    textarea.form-control,
-    select.form-control:not([multiple]),
-    .form-control {
-        background: #131618;
-        color: #fff;
-    }
-
-    input[type=text]:active,
-    input[type=text]:focus,
-    input[type=password]:active,
-    input[type=password]:focus,
-    textarea:active,
-    textarea:focus,
-    textarea.form-control:active,
-    textarea.form-control:focus,
-    select.form-control:not([multiple]):active,
-    select.form-control:not([multiple]):focus,
-    .form-control:active,
-    .form-control:focus {
-        background: #131618;
-        color: #fff;
-    }
-
-    input[type=text][disabled],
-    input[type=password][disabled],
-    textarea[disabled],
-    textarea.form-control[disabled],
-    select.form-control:not([multiple])[disabled],
-    .form-control[disabled] {
-        background: #212529;
-        color: #ced4da
-    }
-
-    .btn.btn-default {
-        background: #212529;
-        color: #fff;
-        border-color: #495057
-    }
-
-    .btn.btn-default:hover {
-        background: #131618;
-        color: #fff
-    }
-
-    .btn.btn-link {
-        color: #3395ff
-    }
-
-    .btn.btn-primary,
-    .btn.btn-danger {
-        border-color: #131618
-    }
-
-    .table {
-        background: #343a40
-    }
-
-    
-    .navbar-light .navbar-text,
-    .navbar-light .navbar-text a,
-    .navbar-light .navbar-text a:hover,
-    .navbar-light .navbar-text a:focus {
-        color: #fff
-    }
-
-    .header-tabbed {
-        border-color: #131618
-    }
-
-    .header-tabbed .nav .nav-item .nav-link.active,
-    .header-tabbed .nav .nav-item .nav-link:hover {
-        color: #fff;
-        background: #131618;
-        border-color: #131618
-    }
-
-    .header-tabbed .nav .nav-link {
-        color: #ced4da
-    }
-}
 
 .text-end {
     text-align: right !important;
@@ -1910,12 +1772,12 @@ a.btn.btn-link:hover {
 .book-cards-grid {
     display: grid;
     gap: 1rem;
-    padding: 0 1rem;
+    padding: 0;
 }
 
 /* same side inset as the grid so the count lines up with the cards */
 .book-count {
-    padding: 0 1rem;
+    padding: 0;
     margin: 0 0 .75rem;
 }
 
@@ -1963,7 +1825,7 @@ a.btn.btn-link:hover {
     padding: 4px;
     font-size: 0;
     /* edge derived from the cover colour: a pale backdrop still reads against the card */
-    border: 1px solid color-mix(in srgb, var(--backdrop, #dedddd) 60%, var(--ink));
+    border: 1px solid color-mix(in srgb, var(--backdrop, #dedddd) 75%, var(--ink));
     border-radius: 0;
 }
 
@@ -2246,6 +2108,18 @@ input.book-select {
     width: 9.5rem;
 }
 
+/* a long title wraps inside its own space; the controls keep their size */
+.work-row .work-title {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.work-row .date-read-input,
+.work-row .pages-input,
+.work-row .btn-outline-danger {
+    flex: none;
+}
+
 .scan-block {
     margin-top: 10px;
 }
@@ -2282,12 +2156,12 @@ a:hover {
 
 .event {
     background: #f8f9fa;
-    border: 1px solid var(--ink);
+    border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--paper));
 }
 
 .event.book-not-owned {
     background: var(--paper);
-    border: 1px dashed var(--ink);
+    border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--paper));
 }
 
 .event a {
@@ -2592,4 +2466,279 @@ summary {
 
 .alert-danger {
     border-color: var(--accent);
+}
+
+/* ---------- Phones: one 15px gutter on every page, no iOS focus zoom ---------- */
+@media(max-width:767.98px) {
+    .list-page {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .col-lg-12 > .col-md-4 {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .book-detail,
+    .book-detail .row,
+    .works-page,
+    .works-page .row {
+        margin-left: 0;
+        margin-right: 0;
+    }
+
+    .book-detail,
+    .book-detail [class*="col-md-"],
+    .works-page,
+    .works-page [class*="col-md-"] {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .book-detail .border-top.p-3,
+    .works-page .border-top.p-3 {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    .works-page .card-body {
+        margin-left: 0 !important;
+        padding: .75rem;
+    }
+
+    .works-page .row > [class*="col-md-"] + [class*="col-md-"] {
+        margin-top: .5rem;
+    }
+
+    .works-page .card-body .btn-primary {
+        width: 100%;
+        margin: 0 !important;
+    }
+
+    .works-page .list-group-item {
+        padding: .6rem 0;
+        border-width: 0 0 1px;
+        border-style: solid;
+        border-color: var(--border-muted);
+        background: transparent;
+    }
+
+    .works-page .list-group-item:last-child {
+        border-bottom: 0;
+    }
+
+    /* title on its own line, then date / pages / delete */
+    .work-row {
+        flex-wrap: wrap;
+    }
+
+    .work-row .work-title {
+        flex: 1 1 calc(100% - 3rem);
+        min-width: 0;
+        margin: 0;
+    }
+
+    .work-row .date-read-input {
+        flex: 0 1 9rem;
+        min-width: 0;
+        width: auto;
+        margin: .25rem .5rem .25rem 0 !important;
+    }
+
+    .work-row .pages-input {
+        flex: 0 1 4.5rem;
+        min-width: 0;
+        width: auto;
+        margin: .25rem .5rem .25rem 0 !important;
+    }
+
+    .header-tabbed .nav .input-group {
+        width: auto;
+        margin: .25rem 1rem .5rem;
+    }
+
+    input:not([type=checkbox]):not([type=radio]),
+    select,
+    textarea,
+    .form-control,
+    .form-control-sm {
+        font-size: 16px;
+    }
+}
+
+/* ---------- Phones: book events stay on one line, listing becomes a cover grid ---------- */
+@media(max-width:767.98px) {
+    .event-row {
+        flex-wrap: nowrap;
+    }
+
+    .event-row > [class*="col-md-"] {
+        flex: 0 0 auto;
+        width: auto;
+        max-width: none;
+        padding: 0 .5rem;
+    }
+
+    .event-row > [class*="col-md-"]:first-child {
+        flex: 1 1 auto;
+    }
+
+    .book-detail .bf-content-header-img {
+        display: block;
+        max-height: 14rem;
+        max-width: 60%;
+        width: auto;
+        margin-left: auto;
+        margin-right: auto;
+    }
+}
+
+@media(max-width:599.98px) {
+    .book-cards-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: .75rem;
+    }
+
+    .book-cards-grid > .event {
+        min-height: 0;
+        padding: .5rem;
+    }
+
+    .book-cards-grid > .event .row {
+        margin: 0;
+    }
+
+    .book-cards-grid > .event .book-card-image,
+    .book-cards-grid > .event .book-card-data {
+        padding: 0;
+        margin: 0;
+    }
+
+    .book-cards-grid > .event .book-card-image {
+        margin-bottom: .5rem;
+    }
+
+    /* clear the select checkbox */
+    .book-cards-grid > .event .book-card-data {
+        padding-right: 2rem;
+    }
+
+    .book-cards-grid > .event .book-card-data h4 {
+        font-size: .95rem;
+        white-space: normal;
+        border: 0;
+    }
+
+    .book-cards-grid > .event .book-card-data h4 > a {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal;
+    }
+
+    .book-cards-grid > .event .book-card-data > p,
+    .book-cards-grid > .event .book-card-data .description {
+        display: none;
+    }
+
+    .book-cards-grid > .event .listing-image-backdrop {
+        box-shadow: none;
+        height: auto;
+        text-align: center;
+    }
+
+    .book-cards-grid > .event .img-align-helper {
+        display: none;
+    }
+
+    .book-cards-grid > .event .listing-image-backdrop img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 2 / 3;
+        object-fit: contain;
+    }
+}
+
+.book-cards-grid > .event .book-card-data h4 > a {
+    font-weight: 700;
+}
+
+@media(min-width:600px) {
+    /* the same 1rem on every side of the cover: card edge, and gap to the text */
+    .book-cards-grid > .event {
+        padding: 1rem;
+    }
+
+    .book-cards-grid > .event > .row {
+        margin: 0;
+    }
+
+    .book-cards-grid > .event .book-card-image {
+        padding: 0;
+    }
+
+    .book-cards-grid > .event .book-card-data {
+        padding-left: 1rem;
+    }
+
+}
+
+/* card text hierarchy: title > author line (tight under it, quieter) > tags > description */
+.book-cards-grid > .event .book-card-data h4 {
+    border: 0;
+    padding: 0;
+    margin-bottom: .125rem !important;
+    line-height: 1.3;
+}
+
+.book-cards-grid > .event .book-card-data > p {
+    margin-bottom: .75rem;
+    line-height: 1.3;
+    font-size: .85rem !important;
+    color: var(--text-subtle);
+}
+
+.book-cards-grid > .event .book-card-data > p a {
+    color: inherit;
+}
+
+/* card description: list chips run into the text, more lines in a smaller size */
+.book-cards-grid > .event .description {
+    font-size: .8rem;
+    line-height: 1.35;
+    color: var(--text-subtle);
+    -webkit-line-clamp: 6;
+    line-clamp: 6;
+}
+
+.book-cards-grid > .event .description .list-chips,
+.book-cards-grid > .event .description .list-chips + p,
+.book-cards-grid > .event .description > p:first-child {
+    display: inline;
+    margin: 0;
+}
+
+.book-cards-grid > .event .description .list-chips {
+    margin-right: .35rem;
+}
+
+.book-cards-grid > .event .description > p + p {
+    margin-top: .35rem;
+}
+
+/* only the title row needs to clear the select checkbox; the rest of the text uses the full width */
+.book-cards-grid > .event .book-card-data {
+    padding-right: 0;
+}
+
+.book-cards-grid > .event .book-card-data h4 {
+    padding-right: 2rem;
+}
+
+/* cards show only the first paragraph of the description */
+.book-cards-grid > .event .description > :not(.list-chips) ~ * {
+    display: none;
 }

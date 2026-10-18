@@ -2,7 +2,7 @@
 
 <div class="event event-m">
   {% if book_event.type_name == 'BookPurchaseEvent' %}
-    <div class="row">
+    <div class="row event-row">
       <div class="col-md-4">
         <small><strong>Purchased</strong></small>
       </div>
@@ -14,7 +14,7 @@
       </div>
     </div>
   {% elif book_event.type_name == 'BookReadEvent' %}
-    <div class="row">
+    <div class="row event-row">
       <div class="col-md-4">
         <small><strong><a href="{% url 'library:review_edit' book.id book_event.review_id %}">Review</a></strong></small>
       </div>
@@ -31,7 +31,7 @@
       <p class="event-review-text mt-2 mb-0">{{ book_event.review_text|linebreaksbr }}</p>
     {% endif %}
   {% elif book_event.type_name == 'BookSoldEvent' %}
-    <div class="row">
+    <div class="row event-row">
       <div class="col-md-4">
         <small><strong>Sold</strong></small>
       </div>
