@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "A Django-based personal library management application"
 requires-python = ">=3.12"
 dependencies = [
-    "Django>=5.1",
+    "Django>=6.1",
     "requests",
     "beautifulsoup4", # bs4 is the import name, but the package is beautifulsoup4
     "markdown",
@@ -17,8 +17,8 @@ dependencies = [
     "strawberry-graphql-django>=0.93.0",
 ]
 
-[tool.uv]
-dev-dependencies = [
+[dependency-groups]
+dev = [
     "bpython",
     "mypy",
     "django-stubs[compatible-mypy]",
@@ -29,7 +29,7 @@ dev-dependencies = [
 ]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 check_untyped_defs = true
 disallow_any_generics = true
 disallow_incomplete_defs = true

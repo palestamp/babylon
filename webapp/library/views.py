@@ -16,8 +16,6 @@ from django_htmx.http import (
 )
 from django.contrib.auth.decorators import login_not_required
 from django.views.decorators.cache import cache_control
-from rest_framework.decorators import api_view
-from rest_framework.response import Response
 
 from .models import Book, ImageData, List, ListAssignment, Review, Work
 from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
@@ -40,7 +38,6 @@ from .services.semantic_recommender import SemanticRecommender
 from .services.works_researcher import find_works, scan_works
 from .services import lists as list_service
 from .services.notifications import NotificationWriter, NotificationReader
-from .serializers import BookSerializer
 
 
 logger = logging.getLogger(__name__)
@@ -605,15 +602,6 @@ def works_import(request, book_id):
             work.save(update_fields=["position"])
 
     return HttpResponseClientRedirect(reverse("library:works_manage", args=(book.pk,)))
-
-
-@api_view(['GET'])
-@login_not_required
-def books_json_api(request):
-    """JSON API endpoint that returns all books with their reviews and works."""
-    books = Book.objects.prefetch_related('reviews', 'works', 'list_assignments__list').all()
-    serializer = BookSerializer(books, many=True)
-    return Response(serializer.data)
 
 
 @require_http_methods(["GET"])

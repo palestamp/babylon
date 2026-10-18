@@ -1171,18 +1171,6 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
             lists.add_books(self.sci_fi, [book.pk])
         self.assertEqual(list_queries(), before)
 
-    def test_api_exposes_lists_instead_of_tags(self):
-        response = self.client.get(reverse_api())
-        book = next(b for b in response.json() if b["title"] == "Alpha")
-        self.assertEqual(book["lists"], [{"id": self.horror.pk, "name": "Weird Horror", "slug": "weird-horror"}])
-        self.assertNotIn("tags", book)
-
-
-def reverse_api():
-    from django.urls import reverse
-
-    return reverse("library:books_json_api")
-
 
 class TestTagsToListsMigration(TestCase):
     def setUp(self):
@@ -2665,3 +2653,88 @@ class PublicPagesTests(TestCase):
         resp = self.client.get(reverse("home"))
         self.assertContains(resp, "Hi reader")
         self.assertContains(resp, reverse("library:book_list"))
+
+
+class TestGraphQLQueries(TestCase):
+    def setUp(self):
+        from library.models import Book, List, Review, Work
+
+        self.books = []
+        for i, title in enumerate(["Alpha", "Beta", "Gamma"]):
+            b = Book(title=title, author="Au", purchase_date=date(2020, 1, 1))
+            b.save(image_link_changed=False, generate_embedding=False)
+            self.books.append(b)
+        self.alpha = self.books[0]
+        self.review = Review.objects.create(book=self.alpha, rating=5, date_read=date(2022, 1, 1))
+        self.work = Work.objects.create(book=self.alpha, title="W1")
+        Work.objects.create(book=self.books[1], title="W2")
+        self.list = List.objects.create(name="Fav")
+        self.list.assignments.create(book=self.alpha)
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+    def run_query(self, query):
+        import json
+
+        resp = self.client.post(
+            reverse("library:graphql"),
+            json.dumps({"query": query}),
+            content_type="application/json",
+        )
+        body = resp.json()
+        self.assertNotIn("errors", body)
+        return body["data"]
+
+    def test_book_by_id(self):
+        data = self.run_query('{ book(id: %d) { title author isRead } }' % self.alpha.pk)
+        self.assertEqual(data["book"], {"title": "Alpha", "author": "Au", "isRead": True})
+
+    def test_book_missing_returns_null(self):
+        self.assertIsNone(self.run_query("{ book(id: 99999) { title } }")["book"])
+
+    def test_reviews_filtered_by_book(self):
+        data = self.run_query('{ reviews(bookId: %d) { rating book { title } } }' % self.alpha.pk)
+        self.assertEqual(data["reviews"], [{"rating": 5, "book": {"title": "Alpha"}}])
+        self.assertEqual(self.run_query("{ reviews(bookId: %d) { id } }" % self.books[1].pk)["reviews"], [])
+
+    def test_works_filtered_by_book(self):
+        self.assertEqual(len(self.run_query("{ works { id } }")["works"]), 2)
+        data = self.run_query("{ works(bookId: %d) { title } }" % self.alpha.pk)
+        self.assertEqual(data["works"], [{"title": "W1"}])
+
+    def test_lists_and_list_by_slug(self):
+        self.assertEqual(self.run_query("{ lists { slug } }")["lists"], [{"slug": "fav"}])
+        data = self.run_query('{ list(slug: "fav") { name books { title } } }')
+        self.assertEqual(data["list"], {"name": "Fav", "books": [{"title": "Alpha"}]})
+        self.assertIsNone(self.run_query('{ list(slug: "nope") { name } }')["list"])
+
+    def test_search_and_pagination(self):
+        data = self.run_query('{ books(search: "Beta") { title } }')
+        self.assertEqual(data["books"], [{"title": "Beta"}])
+        page = self.run_query("{ books(limit: 2, offset: 1) { id } }")["books"]
+        self.assertEqual(len(page), 2)
+        self.assertEqual(self.run_query("{ books(limit: 0) { id } }")["books"], [])
+
+    def test_read_filter_unread(self):
+        data = self.run_query("{ books(read: false) { title } }")
+        self.assertEqual({b["title"] for b in data["books"]}, {"Beta", "Gamma"})
+
+    def test_schema_is_read_only(self):
+        import json
+
+        resp = self.client.post(
+            reverse("library:graphql"),
+            json.dumps({"query": 'mutation { deleteBook(id: 1) { id } }'}),
+            content_type="application/json",
+        )
+        self.assertIn("errors", resp.json())
+        self.assertEqual(self.alpha.__class__.objects.count(), 3)
+
+    def test_invalid_query_reports_errors(self):
+        import json
+
+        resp = self.client.post(
+            reverse("library:graphql"),
+            json.dumps({"query": "{ books { nonexistent } }"}),
+            content_type="application/json",
+        )
+        self.assertIn("errors", resp.json())

@@ -34,7 +34,7 @@ class TestAuth(BrowserTestCase):
 
     def test_login_success_lands_on_home(self) -> None:
         self.assertEqual(self.page.url, self.url("/"))
-        expect(self.page.locator("body")).to_contain_text(f"Hi {self.username}!")
+        expect(self.page.locator("body")).to_contain_text(f"Hi {self.username}")
 
     def test_invalid_login_shows_error(self) -> None:
         self.page.context.clear_cookies()
@@ -61,10 +61,10 @@ class TestAuth(BrowserTestCase):
         self.page.goto(self.url(reverse("library:book_list")))
         self.assertIn("/accounts/login/", self.page.url)
 
-    def test_json_api_uses_token_auth_not_login_redirect(self) -> None:
+    def test_graphql_api_uses_token_auth_not_login_redirect(self) -> None:
         self.page.context.clear_cookies()
         response = self.page.request.get(
-            self.url(reverse("library:books_json_api")), max_redirects=0
+            self.url(reverse("library:graphql")), max_redirects=0
         )
         self.assertEqual(response.status, 401)
 

@@ -164,8 +164,8 @@ def get_yearly_reading_stats(
         .values("year")
         .annotate(pages=Sum("number_of_pages"))
     )
-    for row in work_rows:
-        entry(row["year"])["pages"] += row["pages"] or 0
+    for work_row in work_rows:
+        entry(work_row["year"])["pages"] += work_row["pages"] or 0
 
     return [by_year[year] for year in sorted(by_year)]
 

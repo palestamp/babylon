@@ -111,11 +111,6 @@ urlpatterns = [
         views.work_toggle_read,
         name="work_toggle_read",
     ),
-    path(
-        "api/books.json",
-        views.books_json_api,
-        name="books_json_api",
-    ),
     path("api/graphql/", graphql_view, name="graphql"),
     path("lists/", views.list_index, name="list_index"),
     path("lists/new", views.list_create, name="list_create"),
