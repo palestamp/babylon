@@ -1,6 +1,6 @@
 <div class="list-group-item"  id="work-{{ work.id }}">
   <div class="flex-grow-1">
-    <div class="d-flex align-items-baseline">
+    <div class="d-flex align-items-center">
       {% if allow_modify %}
         <button class="btn btn-link me-2" 
                 hx-patch="{% url 'library:work_toggle_read' work.id %}"

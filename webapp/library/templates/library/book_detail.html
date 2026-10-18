@@ -68,50 +68,32 @@
           {% endif %}
         </div>
       </div>
+      {% if works %}
       <div class="row col-md-12 pr-0">
         <!-- Works List -->
         <div class="card w-100">
           <div class="card-header">
             <h4 class="mb-3">
-              Works {% if works %}
-                <small class="text-muted">({{ works|length }} work{{ works|length|pluralize }})</small>
-              {% endif %}
+              Works <small class="text-muted">({{ works|length }} work{{ works|length|pluralize }})</small>
               {% if works_pages_percent is not None %}
                 <small class="text-muted ml-2"> {{ works_read_pages }} / {{ book.number_of_pages }} pages read ({{ works_pages_percent }}%)</small>
               {% endif %}
             </h4>
           </div>
           <div class="card-body ml-2">
-            <div class="mb-3">
-              <button class="btn btn-outline-secondary btn-sm"
-                      hx-post="{% url 'library:works_lookup' book.id %}"
-                      hx-target="#works-lookup"
-                      hx-swap="innerHTML"
-                      hx-indicator="#works-lookup-spinner">
-                Find works
-              </button>
-              <span id="works-lookup-spinner" class="htmx-indicator text-muted small ml-2">Looking up works, this can take a minute...</span>
+            <div class="list-group">
+              {% for work in works %}
+                {% include './partials/work_item.html' with work=work allow_modify=False %}
+              {% endfor %}
             </div>
-            <div id="works-lookup"></div>
-            {% if works %}
-              <div class="list-group">
-                {% for work in works %}
-                  {% include './partials/work_item.html' with work=work allow_modify=False %}
-                {% endfor %}
-              </div>
-            {% else %}
-              <div class="text-center text-muted py-4">
-                <p>No works added yet. Use the form above to add your first work.</p>
-              </div>
-            {% endif %}
           </div>
         </div>
-
       </div>
+      {% endif %}
     </div>
 
     <div class="col-md-5">
-      <h4>About the book</h4>
+  
       <div class="cl-text-sm">{% book_description book lists %}</div>
 
       <!-- Recommendations Section -->
