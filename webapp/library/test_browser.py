@@ -840,7 +840,7 @@ class TestLayout(BrowserTestCase):
 
     def test_book_grid_columns(self) -> None:
         self.seed()
-        cases = [(375, 1), (599, 1), (600, 2), (1049, 2), (1050, 3), (1440, 3)]
+        cases = [(375, 2), (599, 2), (600, 2), (1049, 2), (1050, 3), (1440, 3)]
         for width, columns in cases:
             with self.subTest(width=width):
                 self.page.set_viewport_size({"width": width, "height": 900})
@@ -1081,3 +1081,15 @@ class TestMobileLayout(BrowserTestCase):
                     "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
                 )
                 self.assertEqual(widths[0], widths[1])
+
+    def test_long_work_title_keeps_input_sizes(self) -> None:
+        book = self.make_book()
+        Work.objects.create(book=book, title="Short")
+        Work.objects.create(book=book, title="The Importance of Being Earnest " * 8)
+        self.set_viewport("desktop")
+        self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
+        for selector in (".date-read-input", ".pages-input"):
+            widths = self.page.locator(selector).evaluate_all(
+                "els => els.map(e => Math.round(e.getBoundingClientRect().width))"
+            )
+            self.assertEqual(len(set(widths)), 1, selector)

@@ -1825,7 +1825,7 @@ a.btn.btn-link:hover {
     padding: 4px;
     font-size: 0;
     /* edge derived from the cover colour: a pale backdrop still reads against the card */
-    border: 1px solid color-mix(in srgb, var(--backdrop, #dedddd) 60%, var(--ink));
+    border: 1px solid color-mix(in srgb, var(--backdrop, #dedddd) 75%, var(--ink));
     border-radius: 0;
 }
 
@@ -2108,6 +2108,18 @@ input.book-select {
     width: 9.5rem;
 }
 
+/* a long title wraps inside its own space; the controls keep their size */
+.work-row .work-title {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.work-row .date-read-input,
+.work-row .pages-input,
+.work-row .btn-outline-danger {
+    flex: none;
+}
+
 .scan-block {
     margin-top: 10px;
 }
@@ -2144,12 +2156,12 @@ a:hover {
 
 .event {
     background: #f8f9fa;
-    border: 1px solid var(--ink);
+    border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--paper));
 }
 
 .event.book-not-owned {
     background: var(--paper);
-    border: 1px dashed var(--ink);
+    border: 1px dashed color-mix(in srgb, var(--ink) 55%, var(--paper));
 }
 
 .event a {
@@ -2612,8 +2624,9 @@ summary {
         margin-bottom: .4rem;
     }
 
+    /* clear the select checkbox */
     .book-cards-grid > .event .book-card-data {
-        padding-right: 0;
+        padding-right: 2rem;
     }
 
     .book-cards-grid > .event .book-card-data h4 {
