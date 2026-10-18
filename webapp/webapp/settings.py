@@ -137,8 +137,6 @@ INTERNAL_IPS = [
 
 LANGUAGE_CODE = "en-us"
 DATE_FORMAT = "Y-m-d"
-# see https://stackoverflow.com/a/13034527
-USE_L10N = False
 
 
 TIME_ZONE = "Europe/Amsterdam"
