@@ -1,6 +1,24 @@
-<h2>Log In</h2>
-<form method="post">
-  {% csrf_token %}
-  {{ form }}
-  <button type="submit">Log In</button>
-</form>
+{% extends 'public_base.html' %}
+
+{% block title %}Log in · Babylon{% endblock %}
+
+{% block content %}
+  <h2 class="public-heading">Log in</h2>
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</div>
+    {% endif %}
+    {% for field in form %}
+      <div class="form-group">
+        <label for="{{ field.id_for_label }}">{{ field.label|lower }}</label>
+        {{ field }}
+        {% for error in field.errors %}
+          <small class="public-error">{{ error }}</small>
+        {% endfor %}
+      </div>
+    {% endfor %}
+    <input type="hidden" name="next" value="{{ next }}" />
+    <button type="submit" class="btn btn-primary btn-block">log in</button>
+  </form>
+{% endblock %}
