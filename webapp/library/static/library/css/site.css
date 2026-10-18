@@ -219,6 +219,25 @@ input[type=checkbox] {
     padding: 0;
     position: relative;
     top: 1px;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    vertical-align: middle;
+    border: 1px solid #adb8c2;
+    border-radius: 0;
+    background: #fff;
+}
+
+/* inside a button the inline baseline gap throws the box off-centre */
+.btn input[type=checkbox] {
+    display: block;
+    top: 0;
+}
+
+input[type=checkbox]:checked {
+    border-color: #0640e0;
+    background: #0640e0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2' d='M3.5 8.5l3 3 6-6.5'/%3E%3C/svg%3E") center / 100% no-repeat;
 }
 
 input[type=date],
@@ -515,7 +534,7 @@ mark,
     background-color: #fff;
     background-clip: padding-box;
     border: 1px solid #ced4da;
-    border-radius: .25rem;
+    border-radius: 0;
     transition: border-color .15s ease-in-out, box-shadow .15s ease-in-out
 }
 
@@ -561,7 +580,7 @@ select.form-control:focus::-ms-value {
     padding: .25rem .5rem;
     font-size: .875rem;
     line-height: 1.5;
-    border-radius: .2rem
+    border-radius: 0;
 }
 
 select.form-control-sm:not([size]):not([multiple]) {
@@ -578,9 +597,10 @@ select.form-control-sm:not([size]):not([multiple]) {
     padding-left: 1.25rem
 }
 
-.form-check-input {
+.form-check .form-check-input {
     position: absolute;
-    margin-top: .3rem;
+    top: .25rem;
+    margin-top: 0;
     margin-left: -1.25rem
 }
 
@@ -603,7 +623,7 @@ select.form-control-sm:not([size]):not([multiple]) {
     padding: .375rem .75rem;
     font-size: 1rem;
     line-height: 1.5;
-    border-radius: .25rem;
+    border-radius: 0;
     transition: color .15s ease-in-out, background-color .15s ease-in-out, border-color .15s ease-in-out, box-shadow .15s ease-in-out
 }
 
@@ -816,7 +836,7 @@ a.btn.disabled {
     padding: .25rem .5rem;
     font-size: .875rem;
     line-height: 1.5;
-    border-radius: .2rem
+    border-radius: 0;
 }
 
 .btn-block {
@@ -927,7 +947,7 @@ input[type=button].btn-block {
     white-space: nowrap;
     background-color: #e9ecef;
     border: 1px solid #ced4da;
-    border-radius: .25rem
+    border-radius: 0;
 }
 
 .input-group-text input[type=checkbox] {
@@ -1064,7 +1084,7 @@ input[type=button].btn-block {
     padding: .75rem 1.25rem;
     margin-bottom: 1rem;
     border: 1px solid transparent;
-    border-radius: .25rem
+    border-radius: 0;
 }
 
 .alert-warning {
@@ -1448,7 +1468,7 @@ a.text-danger:focus {
 
 .event.book-not-owned {
     border: 1px dashed #adb8c2;
-    border-radius: 6px;
+    border-radius: 0;
     background: #fff;
 }
 
@@ -1495,8 +1515,11 @@ a.text-danger:focus {
 
 a.nav-link,
 a.btn {
-    box-shadow: none !important;
     text-decoration: none
+}
+
+a.nav-link {
+    box-shadow: none !important
 }
 
 h1 a,
@@ -1846,7 +1869,7 @@ a.btn.btn-link:hover {
     --border-muted: #adb8c2;
     --text-faint: #999;
     --text-subtle: #52514e;
-    --accent: #c8102e;
+    --accent: #a6381f;
     --backdrop: #dedddd;
     --shadow-bar: 0 -2px 8px rgba(0, 0, 0, 0.1);
     --shadow-toast: 0 2px 8px rgba(0, 0, 0, 0.15);
@@ -1882,6 +1905,7 @@ a.btn.btn-link:hover {
 .book-cards-grid {
     display: grid;
     gap: 1rem;
+    padding: 0 1rem;
 }
 
 .book-cards-grid > .event {
@@ -1963,7 +1987,7 @@ a.btn.btn-link:hover {
     margin-left: .35rem;
     padding: .27rem .55rem .11rem;
     border: 1px dashed var(--border-muted);
-    border-radius: 999px;
+    border-radius: 0;
     background: var(--surface);
     color: var(--secondary);
     font-size: .65rem;
@@ -2020,7 +2044,7 @@ input.book-select {
     padding: 0.5rem 1rem;
     background: var(--surface);
     border: 1px solid var(--border-muted);
-    border-radius: 6px;
+    border-radius: 0;
     box-shadow: var(--shadow-toast);
 }
 
@@ -2115,7 +2139,7 @@ input.book-select {
 }
 
 .list-item-actions {
-    align-self: center;
+    align-self: flex-start;
 }
 
 .drag-handle {
@@ -2211,3 +2235,217 @@ input.book-select {
 .progress-mark {
     color: #5cb85c;
 }
+
+/* ---------- Theme: minimal brutalist ----------
+   Square corners everywhere, ink-black on paper, hard borders, one red accent. */
+:root {
+    --ink: #3b3a37;      /* weathered charcoal, not black */
+    --paper: #eeece8;    /* raw concrete */
+    --shadow-hard: 3px 3px 0 rgba(59, 58, 55, .3);
+    --border-muted: #6b6a66;
+    --text-subtle: #55534f;
+    --shadow-bar: none;
+    --shadow-toast: 4px 4px 0 var(--ink);
+}
+
+body {
+    color: var(--ink);
+    background-color: var(--paper);
+}
+
+a {
+    color: var(--ink);
+    text-decoration: underline;
+}
+
+a:hover {
+    color: var(--accent);
+}
+
+.event {
+    background: #f2f0eb;
+    border: 1px solid var(--ink);
+}
+
+.event.book-not-owned {
+    background: var(--paper);
+    border: 1px dashed var(--ink);
+}
+
+.event a {
+    color: var(--ink);
+}
+
+.event a:hover {
+    color: var(--accent);
+}
+
+.btn-primary,
+.btn-primary:hover,
+.btn-primary:focus {
+    color: #fff;
+    background-color: var(--ink);
+    border-color: var(--ink);
+}
+
+.btn-primary:hover {
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+.btn:focus,
+.btn.focus,
+.form-control:focus,
+button:focus {
+    box-shadow: var(--shadow-hard);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.form-control {
+    border: 1px solid var(--ink);
+}
+
+input[type=checkbox] {
+    border-color: var(--ink);
+}
+
+input[type=checkbox]:checked {
+    border-color: var(--ink);
+    background-color: var(--ink);
+}
+
+.sold-badge {
+    border: 1px solid var(--ink);
+    color: var(--ink);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+
+input:not([type=checkbox]):not([type=hidden]),
+select,
+textarea {
+    border: 1px solid var(--ink);
+    border-radius: 0;
+}
+
+/* Hard-edged offset shadows: defined, no blur */
+.btn,
+.listing-image-backdrop,
+.bf-content-header-img,
+.recommendation-cover,
+.event,
+.form-control,
+.selection-bar {
+    box-shadow: var(--shadow-hard);
+}
+
+.btn:hover {
+    box-shadow: 1px 1px 0 rgba(59, 58, 55, .3);
+    transform: translate(2px, 2px);
+}
+
+.btn:active {
+    box-shadow: none;
+    transform: translate(3px, 3px);
+}
+
+/* shadows would double up on a card's own image and inside input groups */
+.event .listing-image-backdrop {
+    box-shadow: none;
+}
+
+.btn-default,
+a.btn-default {
+    color: var(--ink);
+    background: #dcdad4;
+    border: 1px solid var(--ink);
+}
+
+.btn-default:hover,
+a.btn-default:hover {
+    color: var(--ink);
+    background: #e6e4df;
+}
+
+/* one shadow per object: nothing inside a shadowed container casts its own */
+.event .btn,
+.event .form-control,
+.event .listing-image-backdrop,
+.event .recommendation-cover,
+.selection-bar .btn,
+.selection-bar .form-control {
+    box-shadow: none;
+}
+
+.event .btn:hover,
+.selection-bar .btn:hover {
+    transform: none;
+}
+
+/* text-style buttons are not objects: no shadow, no press effect */
+.btn-link,
+.btn-link:hover,
+.btn-link:active {
+    box-shadow: none;
+    transform: none;
+}
+
+/* inline add-to-list style rows: controls share one height */
+form.d-flex > .form-control-sm,
+form.d-flex > select.form-control-sm:not([size]):not([multiple]),
+form.d-flex > .btn-sm {
+    height: 2.25rem !important;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+/* ---------- Site title ---------- */
+@font-face {
+    font-family: "Space Mono";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("../fonts/space-mono-700.woff2") format("woff2");
+}
+
+.header-tabbed h2 {
+    font-family: "Space Mono", monospace;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--ink);
+}
+
+/* same width, each letter a step taller than the last (stretched, not enlarged) */
+.site-title {
+    padding-top: .25em;
+}
+
+/* title letters sit on the bottom edge of the tab row */
+@media(min-width:768px) {
+    .header-tabbed .container-fluid {
+        align-items: flex-end;
+    }
+
+    .header-tabbed .site-title {
+        margin-bottom: -.41em; /* cancel the descender space under the letters */
+    }
+}
+
+.site-title span {
+    display: inline-block;
+    line-height: normal;
+    transform: scaleY(calc(1 + var(--i) * .06));
+    /* Space Mono baseline: ascent 1.12 of 1.481em content box */
+    transform-origin: 50% 75.6%;
+}
+
+/* Space Mono glyphs share one advance but not one ink width: nudge each letter so the
+   visible gaps are all .16em (measured ink extents of B A B Y L O N at 700) */
+.site-title span:nth-child(2) { margin-left: .013em; }
+.site-title span:nth-child(3) { margin-left: .019em; }
+.site-title span:nth-child(4) { margin-left: .019em; }
+.site-title span:nth-child(5) { margin-left: -.011em; }
+.site-title span:nth-child(6) { margin-left: -.048em; }
+.site-title span:nth-child(7) { margin-left: -.029em; }
