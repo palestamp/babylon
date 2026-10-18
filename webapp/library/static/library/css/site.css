@@ -2695,3 +2695,26 @@ summary {
 .book-cards-grid > .event .book-card-data > p a {
     color: inherit;
 }
+
+/* card description: list chips run into the text, more lines in a smaller size */
+.book-cards-grid > .event .description {
+    font-size: .8rem;
+    line-height: 1.35;
+    -webkit-line-clamp: 6;
+    line-clamp: 6;
+}
+
+.book-cards-grid > .event .description .list-chips,
+.book-cards-grid > .event .description .list-chips + p,
+.book-cards-grid > .event .description > p:first-child {
+    display: inline;
+    margin: 0;
+}
+
+.book-cards-grid > .event .description .list-chips {
+    margin-right: .35rem;
+}
+
+.book-cards-grid > .event .description > p + p {
+    margin-top: .35rem;
+}
