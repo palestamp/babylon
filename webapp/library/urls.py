@@ -81,6 +81,11 @@ urlpatterns = [
         name="works_lookup",
     ),
     path(
+        "books/<int:book_id>/works/scan",
+        views.works_scan,
+        name="works_scan",
+    ),
+    path(
         "books/<int:book_id>/works/import",
         views.works_import,
         name="works_import",
@@ -89,6 +94,11 @@ urlpatterns = [
         "works/<int:work_id>/pages",
         views.work_update_pages,
         name="work_update_pages",
+    ),
+    path(
+        "works/<int:work_id>/date-read",
+        views.work_update_date_read,
+        name="work_update_date_read",
     ),
     path(
         "notifications/<str:stream_id>",

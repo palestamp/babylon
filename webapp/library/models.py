@@ -255,6 +255,11 @@ class Work(models.Model):
     read = models.BooleanField(default=False, null=False)
     number_of_pages = models.PositiveIntegerField(null=True, blank=True)
     date_read = models.DateField(null=True, blank=True)
+    # Order within the book (table-of-contents order); ties fall back to id.
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
 
     def __str__(self):
         return f"{self.title}"

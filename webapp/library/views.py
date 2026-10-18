@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone, timedelta
 import logging
 import uuid
 
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Max, Prefetch
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, HttpResponse, JsonResponse, QueryDict
 from django.urls import reverse
@@ -37,7 +37,7 @@ from .services.library_stats import (
 )
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
-from .services.works_researcher import find_works
+from .services.works_researcher import find_works, scan_works
 from .services import lists as list_service
 from .services.notifications import NotificationWriter, NotificationReader
 from .serializers import BookSerializer
@@ -387,10 +387,14 @@ def generate_recommendations(request, book_id):
         )
 
 
+MAX_SCAN_PHOTOS = 6
+MAX_SCAN_PHOTO_BYTES = 8 * 1024 * 1024
+
+
 @require_http_methods(["GET"])
 def works_manage(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
-    works = book.works.all().order_by("id")
+    works = book.works.all()
     
     return render(
         request,
@@ -415,11 +419,14 @@ def work_add(request, book_id):
             read=work_form.cleaned_data["read"],
             number_of_pages=work_form.cleaned_data["number_of_pages"],
             date_read=date.today() if work_form.cleaned_data["read"] else None,
+            position=book.works.aggregate(Max("position"))["position__max"] + 1
+            if book.works.exists()
+            else 0,
         )
         work.save()
         
         # Return updated works list
-        works = book.works.all().order_by("id")
+        works = book.works.all()
         return render(
             request,
             "library/partials/works_list.html",
@@ -431,7 +438,7 @@ def work_add(request, book_id):
         )
     
     # Return form with errors
-    works = book.works.all().order_by("id")
+    works = book.works.all()
     return render(
         request,
         "library/partials/works_list.html",
@@ -450,7 +457,7 @@ def work_delete(request, book_id, work_id):
     work.delete()
     
     # Return updated works list
-    works = book.works.all().order_by("id")
+    works = book.works.all()
     return render(
         request,
         "library/partials/works_list.html",
@@ -494,11 +501,28 @@ def work_update_pages(request, work_id):
     )
 
 
-@require_http_methods(["POST"])
-def works_lookup(request, book_id):
-    book = get_object_or_404(Book, pk=book_id)
-    candidates, error = find_works(book)
-    existing = {title.lower() for title in book.works.values_list("title", flat=True)}
+@require_http_methods(["PATCH"])
+def work_update_date_read(request, work_id):
+    work = get_object_or_404(Work, pk=work_id)
+    raw = QueryDict(request.body).get("date_read", "").strip()
+    try:
+        parsed = date.fromisoformat(raw) if raw else None
+    except ValueError:
+        return HttpResponse("Invalid date", status=400)
+    work.date_read = parsed
+    work.read = parsed is not None
+    work.save()
+
+    return render(
+        request,
+        "library/partials/work_item.html",
+        {"work": work, "allow_modify": True},
+    )
+
+
+def _works_preview(request, book, candidates, error):
+    existing = dict(book.works.values_list("title", "number_of_pages"))
+    existing = {title.lower(): pages for title, pages in existing.items()}
 
     return render(
         request,
@@ -507,8 +531,16 @@ def works_lookup(request, book_id):
             "book": book,
             "error": error,
             "candidates": [
-                {"title": c.title, "number_of_pages": c.number_of_pages,
-                 "exists": c.title.lower() in existing}
+                {
+                    "title": c.title,
+                    "number_of_pages": c.number_of_pages,
+                    "exists": c.title.lower() in existing,
+                    "changes": c.title.lower() not in existing
+                    or (
+                        c.number_of_pages is not None
+                        and c.number_of_pages != existing[c.title.lower()]
+                    ),
+                }
                 for c in candidates
             ],
         },
@@ -516,23 +548,61 @@ def works_lookup(request, book_id):
 
 
 @require_http_methods(["POST"])
+def works_lookup(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    candidates, error = find_works(book)
+    return _works_preview(request, book, candidates, error)
+
+
+@require_http_methods(["POST"])
+def works_scan(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    files = request.FILES.getlist("photos")
+    if not 1 <= len(files) <= MAX_SCAN_PHOTOS:
+        error = f"Choose between 1 and {MAX_SCAN_PHOTOS} photos."
+    elif any(
+        not f.content_type.startswith("image/") or f.size > MAX_SCAN_PHOTO_BYTES
+        for f in files
+    ):
+        error = "Only images up to 8 MB are supported."
+    else:
+        candidates, error = scan_works(book, [(f.read(), f.content_type) for f in files])
+        return _works_preview(request, book, candidates, error)
+    return _works_preview(request, book, [], error)
+
+
+@require_http_methods(["POST"])
 def works_import(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
-    existing = {title.lower() for title in book.works.values_list("title", flat=True)}
+    existing = {work.title.lower(): work for work in book.works.all()}
 
     titles = request.POST.getlist("title")
     pages = request.POST.getlist("pages")
     selected = set(request.POST.getlist("selected"))
+    in_order: list[Work] = []
     for index, title in enumerate(titles):
         title = title.strip()
-        if str(index) not in selected or not title or title.lower() in existing:
+        if str(index) not in selected or not title:
             continue
         raw = pages[index].strip() if index < len(pages) else ""
-        book.works.create(
-            title=title,
-            number_of_pages=int(raw) if raw.isdigit() and int(raw) > 0 else None,
-        )
-        existing.add(title.lower())
+        number_of_pages = int(raw) if raw.isdigit() and int(raw) > 0 else None
+        work = existing.get(title.lower())
+        if work:
+            if number_of_pages is not None and work.number_of_pages != number_of_pages:
+                work.number_of_pages = number_of_pages
+                work.save(update_fields=["number_of_pages"])
+        else:
+            work = book.works.create(title=title, number_of_pages=number_of_pages)
+            existing[title.lower()] = work
+        if work not in in_order:
+            in_order.append(work)
+
+    # Saved works follow the order of the contents; the rest keep their order after them.
+    rest = [w for w in book.works.all() if w not in in_order]
+    for position, work in enumerate(in_order + rest):
+        if work.position != position:
+            work.position = position
+            work.save(update_fields=["position"])
 
     return HttpResponseClientRedirect(reverse("library:works_manage", args=(book.pk,)))
 

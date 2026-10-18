@@ -60,7 +60,9 @@ class BrowserTestCase(StaticLiveServerTestCase):
         super().setUpClass()
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch(
-            headless=os.environ.get("BROWSER_HEADED") != "1"
+            headless=os.environ.get("BROWSER_HEADED") != "1",
+            # Synthetic webcam so getUserMedia works without a prompt or device.
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
         )
 
     @classmethod

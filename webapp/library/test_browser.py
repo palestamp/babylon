@@ -4,9 +4,9 @@ from unittest import mock
 from urllib.parse import quote
 
 from django.urls import reverse
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import FilePayload, Locator, expect
 
-from library.browser import BrowserTestCase, browser_test
+from library.browser import BLANK_PNG, BrowserTestCase, browser_test
 from library.models import Book, List, Work
 from library.services.works_researcher import WorkCandidate
 
@@ -482,10 +482,10 @@ class TestWorks(BrowserTestCase):
         item = self.page.locator(f"#work-{work.id}")
         item.locator("button[title='Toggle read status']").click()
         expect(item.locator("input[type=checkbox]")).to_be_checked()
-        expect(item.locator("small[title='Date read']")).not_to_be_empty()
+        expect(item.locator("input[name=date_read]")).to_have_value(date.today().isoformat())
         item.locator("button[title='Toggle read status']").click()
         expect(item.locator("input[type=checkbox]")).not_to_be_checked()
-        expect(item.locator("small[title='Date read']")).to_be_empty()
+        expect(item.locator("input[name=date_read]")).to_have_value("")
 
     def test_update_pages_persists(self) -> None:
         book = self.make_book()
@@ -976,7 +976,7 @@ class TestCrossCutting(BrowserTestCase):
 
     def test_find_works_preview_and_import(self) -> None:
         book = self.make_book(title="Collected")
-        Work.objects.create(book=book, title="Existing")
+        Work.objects.create(book=book, title="Existing", number_of_pages=10)
         candidates = [WorkCandidate("Existing", 10), WorkCandidate("Fresh", 20)]
         with mock.patch("library.views.find_works", return_value=(candidates, None)):
             self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
@@ -988,6 +988,44 @@ class TestCrossCutting(BrowserTestCase):
             self.page.get_by_role("button", name="Save selected").click()
             expect(self.page.locator("#works-container")).to_contain_text("Fresh")
         self.assertEqual(sorted(book.works.values_list("title", flat=True)), ["Existing", "Fresh"])
+
+    def test_scan_contents_updates_pages_and_adds_works(self) -> None:
+        book = self.make_book(title="Collected")
+        read = Work.objects.create(book=book, title="Existing", read=True)
+        candidates = [WorkCandidate("Existing", 12), WorkCandidate("Fresh", 20)]
+        photo: FilePayload = {"name": "toc.png", "mimeType": "image/png", "buffer": BLANK_PNG}
+        with mock.patch("library.views.scan_works", return_value=(candidates, None)):
+            self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
+            with self.page.expect_file_chooser() as chooser:
+                self.page.get_by_role("button", name="Upload photos").click()
+            chooser.value.set_files(photo)
+            rows = self.page.locator("#works-lookup input[name=selected]")
+            expect(rows).to_have_count(2)
+            expect(rows.nth(0)).to_be_checked()
+            expect(self.page.locator("#works-lookup")).to_contain_text("will update pages")
+            self.page.get_by_role("button", name="Save selected").click()
+            expect(self.page.locator("#works-container")).to_contain_text("Fresh")
+        read.refresh_from_db()
+        self.assertEqual(read.number_of_pages, 12)
+        self.assertTrue(read.read)
+        self.assertEqual(book.works.get(title="Fresh").number_of_pages, 20)
+
+    def test_scan_contents_from_webcam(self) -> None:
+        book = self.make_book(title="Collected")
+        candidates = [WorkCandidate("Fresh", 20)]
+        with mock.patch("library.views.scan_works", return_value=(candidates, None)) as scan:
+            self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
+            self.page.get_by_role("button", name="Use webcam").click()
+            expect(self.page.locator("#webcam-send")).to_be_disabled()
+            self.page.wait_for_function("document.getElementById('webcam-video').videoWidth > 0")
+            self.page.get_by_role("button", name="Take photo").click()
+            expect(self.page.locator("#webcam-count")).to_contain_text("1 photo")
+            self.page.get_by_role("button", name="Read photos").click()
+            expect(self.page.locator("#works-lookup input[name=title]")).to_have_value("Fresh")
+            expect(self.page.locator("#webcam-panel")).to_be_hidden()
+        (_, images), _ = scan.call_args
+        self.assertEqual(len(images), 1)
+        self.assertEqual(images[0][1], "image/jpeg")
 
     def test_book_page_shows_works_section_only_when_there_are_works(self) -> None:
         book = self.make_book(title="Plain")
