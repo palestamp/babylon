@@ -1,6 +1,6 @@
 <div class="list-group-item"  id="work-{{ work.id }}">
   <div class="flex-grow-1">
-    <div class="d-flex align-items-center">
+    <div class="d-flex align-items-center{% if allow_modify %} work-row{% endif %}">
       {% if allow_modify %}
         <button class="btn btn-link me-2" 
                 hx-patch="{% url 'library:work_toggle_read' work.id %}"
@@ -9,7 +9,7 @@
                 title="Toggle read status">
             <input type="checkbox" {% if work.read %}checked{% endif %}/>
         </button>
-        <label class="form-check-label pr-2" for="flexCheckIndeterminate">{{ work.title }}</label>
+        <label class="form-check-label pr-2 work-title" for="flexCheckIndeterminate">{{ work.title }}</label>
         <input type="date" name="date_read" value="{{ work.date_read|date:'Y-m-d' }}"
                class="form-control form-control-sm ml-auto mr-3 my-1 date-read-input" title="Date read"
                hx-patch="{% url 'library:work_update_date_read' work.id %}"

@@ -1053,3 +1053,31 @@ class TestCrossCutting(BrowserTestCase):
         self.page.click("input[value=update]")
         self.page.wait_for_load_state()
         self.assertEqual(book.reviews.count(), 0)
+
+
+@browser_test
+class TestMobileLayout(BrowserTestCase):
+    def test_pages_do_not_overflow_horizontally(self) -> None:
+        book = self.make_book(title="A rather long book title that goes on and on", author="Some Author")
+        self.make_review(book, rating=4)
+        Work.objects.create(book=book, title="First story in a collection", number_of_pages=120)
+        lst = self.make_list("Shelf", [book])
+        self.set_viewport("mobile")
+        paths = [
+            reverse("library:book_list"),
+            reverse("library:book_detail", args=[book.id]),
+            reverse("library:book_edit", args=[book.id]),
+            reverse("library:book_new"),
+            reverse("library:list_index"),
+            reverse("library:list_detail", args=[lst.id]),
+            reverse("library:works_manage", args=[book.id]),
+            reverse("library:library_cost_graph"),
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                self.page.goto(self.url(path))
+                self.page.wait_for_load_state("networkidle")
+                widths = self.page.evaluate(
+                    "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+                )
+                self.assertEqual(widths[0], widths[1])
