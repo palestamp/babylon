@@ -1093,3 +1093,17 @@ class TestMobileLayout(BrowserTestCase):
                 "els => els.map(e => Math.round(e.getBoundingClientRect().width))"
             )
             self.assertEqual(len(set(widths)), 1, selector)
+
+    def test_unknown_year_is_not_rendered_as_none(self) -> None:
+        self.make_book(title="No year", author="Someone")
+        self.page.goto(self.url(reverse("library:book_list")))
+        expect(self.page.locator(".book-cards-grid .event").first).not_to_contain_text("None")
+
+    def test_card_shows_only_first_description_paragraph(self) -> None:
+        book = self.make_book(title="Two paragraphs", description="First paragraph.\n\nSecond paragraph.")
+        self.make_list("shelf", [book])
+        self.set_viewport("desktop")
+        self.page.goto(self.url(reverse("library:book_list")))
+        card = self.page.locator(".book-cards-grid .event").first
+        expect(card.locator("p", has_text="First paragraph.")).to_be_visible()
+        expect(card.locator("p", has_text="Second paragraph.")).to_be_hidden()

@@ -2161,7 +2161,7 @@ a:hover {
 
 .event.book-not-owned {
     background: var(--paper);
-    border: 1px dashed color-mix(in srgb, var(--ink) 55%, var(--paper));
+    border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--paper));
 }
 
 .event a {
@@ -2736,4 +2736,9 @@ summary {
 
 .book-cards-grid > .event .book-card-data h4 {
     padding-right: 2rem;
+}
+
+/* cards show only the first paragraph of the description */
+.book-cards-grid > .event .description > :not(.list-chips) ~ * {
+    display: none;
 }
