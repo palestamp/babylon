@@ -328,10 +328,8 @@ class TestBookDetail(BrowserTestCase):
         expect(self.page.locator("[aria-label='Remove from Shelf']")).to_have_count(0)
         self.assertEqual(lst.assignments.count(), 0)
 
-    def test_works_card_empty_and_progress(self) -> None:
+    def test_works_card_progress(self) -> None:
         book = self.make_book(number_of_pages=200)
-        self.open_book(book)
-        expect(self.page.locator("body")).to_contain_text("No works added yet")
         Work.objects.create(book=book, title="Part one", read=True, number_of_pages=50, date_read=date(2024, 1, 1))
         Work.objects.create(book=book, title="Part two", read=False, number_of_pages=150)
         self.open_book(book)
@@ -981,20 +979,31 @@ class TestCrossCutting(BrowserTestCase):
         Work.objects.create(book=book, title="Existing")
         candidates = [WorkCandidate("Existing", 10), WorkCandidate("Fresh", 20)]
         with mock.patch("library.views.find_works", return_value=(candidates, None)):
-            self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))
+            self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
             self.page.get_by_role("button", name="Find works").click()
             rows = self.page.locator("#works-lookup input[name=selected]")
             expect(rows).to_have_count(2)
             expect(rows.nth(0)).not_to_be_checked()
             expect(rows.nth(1)).to_be_checked()
             self.page.get_by_role("button", name="Save selected").click()
-            expect(self.page.locator("body")).to_contain_text("2 works")
+            expect(self.page.locator("#works-container")).to_contain_text("Fresh")
         self.assertEqual(sorted(book.works.values_list("title", flat=True)), ["Existing", "Fresh"])
+
+    def test_book_page_shows_works_section_only_when_there_are_works(self) -> None:
+        book = self.make_book(title="Plain")
+        url = self.url(reverse("library:book_detail", args=[book.id]))
+        self.page.goto(url)
+        expect(self.page.get_by_role("heading", name=re.compile("^Works"))).to_have_count(0)
+        expect(self.page.get_by_role("button", name="Find works")).to_have_count(0)
+        Work.objects.create(book=book, title="Essay")
+        self.page.goto(url)
+        expect(self.page.get_by_role("heading", name=re.compile("^Works"))).to_have_count(1)
+        expect(self.page.locator("body")).to_contain_text("Essay")
 
     def test_find_works_error_is_shown(self) -> None:
         book = self.make_book()
         with mock.patch("library.views.find_works", return_value=([], "lookup failed")):
-            self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))
+            self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
             self.page.get_by_role("button", name="Find works").click()
             expect(self.page.locator("#works-lookup .alert-warning")).to_contain_text("lookup failed")
 

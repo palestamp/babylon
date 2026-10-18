@@ -1,3 +1,16 @@
+<!-- Find works -->
+<div class="mb-3">
+  <button class="btn btn-outline-secondary btn-sm"
+          hx-post="{% url 'library:works_lookup' book.id %}"
+          hx-target="#works-lookup"
+          hx-swap="innerHTML"
+          hx-indicator="#works-lookup-spinner">
+    Find works
+  </button>
+  <span id="works-lookup-spinner" class="htmx-indicator text-muted small ml-2">Looking up works, this can take a minute...</span>
+</div>
+<div id="works-lookup" class="mb-3"></div>
+
 <!-- Add Work Form -->
 <div class="card mb-4">
   <div class="card-body">

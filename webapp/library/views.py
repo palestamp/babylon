@@ -531,7 +531,7 @@ def works_import(request, book_id):
         )
         existing.add(title.lower())
 
-    return HttpResponseClientRedirect(reverse("library:book_detail", args=(book.pk,)))
+    return HttpResponseClientRedirect(reverse("library:works_manage", args=(book.pk,)))
 
 
 @api_view(['GET'])
