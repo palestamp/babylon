@@ -8,8 +8,6 @@
 **/__pycache__
 **/*.sqlite3
 webapp/backup.sql
-claude-code-storage
-requirements
 *.md
 Dockerfile
 .dockerignore
