@@ -9,7 +9,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
 from django.core.validators import MinValueValidator, MaxValueValidator
-from django.db.models import Case, When, CharField, Avg, Max, Count
+from django.db.models import Case, When, CharField, FloatField, Avg, Max, Count, F
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Substr
 
@@ -46,6 +46,22 @@ class SearchBookQuerySet(models.QuerySet):
         query, order_by = self.search_service.query(q)
 
         queryset = self.get_queryset().filter(query)
+
+        match = self.search_service.text_match(q)
+        if match:
+            found = self.search_service.fts_results(match)
+            queryset = queryset.annotate(
+                search_rank=self.search_service.lookup_sql({pk: rank for pk, (rank, _) in found.items()}, FloatField()),
+                search_snippet=self.search_service.lookup_sql({pk: text for pk, (_, text) in found.items()}, CharField()),
+            )
+
+        if order_by == "relevance" and not match:
+            order_by = "random"  # nothing to rank by
+
+        if order_by == "relevance":
+            # bm25 is lower-is-better; books matched only through a filter have no rank
+            order_by = F("search_rank").asc(nulls_last=True)
+            return queryset.order_by(order_by, "title").distinct()
 
         if "random" in order_by:
             # generate random number based on today's date and book id

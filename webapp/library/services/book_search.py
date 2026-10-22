@@ -1,11 +1,14 @@
+import json
 import logging
 import re
 from datetime import date
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from enum import Enum
 from functools import lru_cache
 
-from django.db.models import Q
+from django.db import connection
+from django.db.models import CharField, Field, FloatField, Q
+from django.db.models.expressions import RawSQL
 
 from ..ownership import owned_q, sold_q
 
@@ -300,6 +303,7 @@ class BookSearch:
       #by:rating   - Sort by average rating (shows only rated books)
       #by:sold     - Sort by sale date
       #by:random   - Per-day stable random order (ignores #asc/#desc)
+      #by:relevance - Best text match first (the default when the search has plain words)
 
     Sort Direction: #asc #desc
 
@@ -321,7 +325,10 @@ class BookSearch:
       #bought>2025-06  - Bought after June 2025
       #read:2025       - Read in 2025 (also #sold:2025)
 
-    Text Search:
+    Text Search (ignores case and accents; plain words match the start of a word):
+      pratch         - Words starting with "pratch" in the title, author, works, lists,
+                       publisher, ISBN or description
+      "the road"     - Quotes: the exact phrase
       #author:"name" - Search by author (use quotes for names with spaces)
       #title:"words" - Search the title only (plain words also match descriptions)
 
@@ -367,7 +374,14 @@ class BookSearch:
         "#by:pages": "number_of_pages",
         "#by:rating": "avg_rating",
         "#by:random": "random",
+        "#by:relevance": "relevance",
     }
+
+    # bm25 weights in `book_fts` column order: title, author, works, lists, publisher, isbn, description, description_folded
+    # (the last two are the same text, so only one counts)
+    FTS_WEIGHTS = "10, 6, 4, 3, 2, 2, 1, 0"
+    FTS_DESCRIPTION_COLUMN = 6
+    ISBN_PATTERN = re.compile(r"^[\d-]{10,}$")
 
     # Cache for frequently used Q objects
     STATIC_FILTERS = {
@@ -406,7 +420,24 @@ class BookSearch:
         if additional_filter:
             query &= additional_filter
 
+        if "#by:" not in qs and self._text_terms(expr):
+            order_by = "relevance"
+
         return query, order_by
+
+    def text_match(self, qs) -> Optional[str]:
+        """FTS5 query of the search's text terms (those not negated), for ranking and snippets; None without any"""
+        _, cleaned_qs, _ = self._extract_sorting_modifiers_optimized(qs or "")
+        matches = self._text_terms(self.parser.parse_expression(cleaned_qs))
+        return " OR ".join(matches) or None
+
+    def _text_terms(self, node: Optional[ExpressionNode]) -> List[str]:
+        if isinstance(node, TermNode):
+            match = self._fts_term(node.value)
+            return [match] if match else []
+        if isinstance(node, BinaryOpNode):
+            return self._text_terms(node.left) + self._text_terms(node.right)
+        return []  # a negated term says what the book does not match: nothing to rank by
 
     def _extract_sorting_modifiers_optimized(
         self, qs: str, default_sort="random",
@@ -468,10 +499,7 @@ class BookSearch:
         match = self.VALUE_PATTERN.match(term)
         if not match:
             return ""
-        value = match.group(1)
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
-            value = value[1:-1]
-        return value.strip()
+        return self._unquote(match.group(1)).strip()
 
     def _evaluate_expression(self, node: ExpressionNode) -> Q:
         """Evaluate expression tree into Django Q object"""
@@ -503,20 +531,73 @@ class BookSearch:
 
         return Q(pk__in=ListAssignment.objects.filter(**list_lookup).values("book_id"))
 
+    @staticmethod
+    def _unquote(value: str) -> str:
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            return value[1:-1]
+        return value
+
+    @classmethod
+    def _fts_match(cls, text: str, column: Optional[str] = None, prefix: bool = True) -> Optional[str]:
+        """FTS5 query for `text` as one quoted phrase (so user input never becomes FTS syntax); None if there is nothing to look for"""
+        text = text.strip().replace("ё", "е").replace("Ё", "Е")  # the index folds ё too
+        if not any(c.isalnum() for c in text):
+            return None
+        if cls.ISBN_PATTERN.match(text):
+            text = text.replace("-", "")
+        match = '"' + text.replace('"', '""') + '"' + ("*" if prefix else "")
+        return f"{column} : {match}" if column else match
+
+    def _fts_term(self, term: str) -> Optional[str]:
+        """FTS5 query for a text term (plain words, a quoted phrase, #author:, #title:); None for filters and lists"""
+        if term.startswith("#author:"):
+            return self._fts_match(self._extract_author_name(term), "author")
+        if term.startswith("#title:"):
+            return self._fts_match(self._extract_value(term), "title")
+        if term in self.STATIC_FILTERS or term.startswith("@") or self._special_term_to_query(term) is not None:
+            return None
+        # a quoted phrase is matched as typed, plain words by prefix
+        return self._fts_match(self._unquote(term), prefix=term[0] not in ('"', "'"))
+
+    @staticmethod
+    def _fts_q(match: str) -> Q:
+        return Q(pk__in=RawSQL("SELECT rowid FROM book_fts WHERE book_fts MATCH %s", [match]))
+
+    @classmethod
+    def fts_results(cls, match: str) -> Dict[int, Tuple[float, str]]:
+        """{book id: (bm25 score, description snippet)} of the books matching; a lower score is a better match.
+
+        One query up front: ranking with a subquery per book would run the MATCH again for every row.
+        The snippet wraps hits in \\x02 \\x03 and has no markers if only other fields matched.
+        """
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT rowid, bm25(book_fts, {cls.FTS_WEIGHTS}), "
+                f"snippet(book_fts, {cls.FTS_DESCRIPTION_COLUMN}, char(2), char(3), '…', 24) "
+                "FROM book_fts WHERE book_fts MATCH %s",
+                [match],
+            )
+            return {book_id: (rank, snippet) for book_id, rank, snippet in cursor.fetchall()}
+
+    @staticmethod
+    def lookup_sql(values: Dict[int, Any], output_field: Field) -> RawSQL:
+        """The value for each book id from `values`; NULL for books not in it. One JSON parameter, parsed once by SQLite."""
+        return RawSQL(
+            "json_extract(%s, '$.\"' || library_book.id || '\"')",
+            [json.dumps(values)],
+            output_field=output_field,
+        )
+
     def _term_to_query(self, term: str) -> Q:
         """Convert a single term to a Django Q object"""
         # Check static filters first
         if term in self.STATIC_FILTERS:
             return self.STATIC_FILTERS[term]
 
-        # Handle author searches
-        if term.startswith("#author:"):
-            author_name = self._extract_author_name(term)
-            return Q(author__icontains=author_name) if author_name else Q()
-
-        if term.startswith("#title:"):
-            title = self._extract_value(term)
-            return Q(title__icontains=title) if title else Q()
+        # Text searches: #author:, #title: and plain words
+        if term.startswith(("#author:", "#title:")):
+            match = self._fts_term(term)
+            return self._fts_q(match) if match else Q()
 
         special = self._special_term_to_query(term)
         if special is not None:
@@ -527,13 +608,8 @@ class BookSearch:
             slug = term[1:].lower()
             return self._in_list(list__slug=slug) if slug else Q()
 
-        # Regular text search
-        return (
-            Q(title__icontains=term)
-            | Q(description__icontains=term)
-            | Q(author__icontains=term)
-            | self._in_list(list__name__icontains=term)
-        )
+        match = self._fts_term(term)
+        return self._fts_q(match) if match else Q()
 
     @staticmethod
     def _period(value: str) -> Optional[Tuple[date, date]]:
