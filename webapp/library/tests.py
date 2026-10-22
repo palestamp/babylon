@@ -2618,23 +2618,38 @@ class BookListPageTests(TestCase):
         return self.client.get(reverse("library:book_list"), params, HTTP_HOST="127.0.0.1")
 
     def test_quick_filters_render_and_mark_the_active_one(self):
-        resp = self._get(search="#own")
+        resp = self._get(search="#own & #unread")
         self.assertContains(resp, "filter-chip active")
-        self.assertContains(resp, 'aria-current="page">owned</a>')
+        self.assertContains(resp, 'aria-current="page">unread</a>')
         self.assertNotContains(resp, 'aria-current="page">all</a>')
 
-    def test_quick_filter_queries_select_the_expected_books(self):
-        from library.services.book_search import QUICK_FILTERS
+    def test_quick_filters_hide_list_chips_until_the_list_exists(self):
+        from library.models import List
+        from library.services.book_search import quick_filters
 
+        self.assertEqual([label for label, _ in quick_filters()], ["all", "unread", "read"])
+        List.objects.create(name="Next Reads")
+        List.objects.create(name="Sell")
+        self.assertEqual(
+            [label for label, _ in quick_filters()], ["all", "next reads", "unread", "read", "to sell"]
+        )
+
+    def test_quick_filter_queries_select_the_expected_books(self):
+        from library.models import List
+        from library.services import lists
+        from library.services.book_search import quick_filters
+
+        lists.add_books(List.objects.create(name="Next Reads"), [self.owned.pk, self.wish.pk])
+        lists.add_books(List.objects.create(name="Sell"), [self.owned.pk, self.sold.pk])
         titles = {
             label: sorted(b.title for b in self._get(search=query).context["page"].object_list)
-            for label, query in QUICK_FILTERS
+            for label, query in quick_filters()
         }
         self.assertEqual(titles["all"], ["Gone", "Kept", "Wish"])
-        self.assertEqual(titles["owned"], ["Kept"])
+        self.assertEqual(titles["next reads"], ["Kept"])
         self.assertEqual(titles["unread"], ["Kept"])
-        self.assertEqual(titles["sold"], ["Gone"])
         self.assertEqual(titles["read"], [])
+        self.assertEqual(titles["to sell"], ["Kept"])
 
     def test_sold_card_has_sold_class_and_wishlist_does_not(self):
         content = self._get().content.decode()
@@ -2648,6 +2663,103 @@ class BookListPageTests(TestCase):
 
     def test_results_have_no_empty_state(self):
         self.assertNotContains(self._get(), "no-results")
+
+
+class SearchGrammarTests(TestCase):
+    def setUp(self):
+        from library.models import Book, Review
+
+        def book(title, **fields):
+            b = Book(title=title, author=fields.pop("author", "Someone"), description="", **fields)
+            b.save(image_link_changed=False, generate_embedding=False)
+            return b
+
+        self.short = book("Short", number_of_pages=120, first_publish_year=1920, language_code="en",
+                          purchase_date=date(2026, 3, 5), isbn="1")
+        self.long = book("Long", number_of_pages=800, first_publish_year=1990, language_code="ru",
+                         purchase_date=date(2025, 12, 31), sale_date=date(2026, 1, 15), sale_price=1)
+        self.bare = book("Bare")
+        Review.objects.create(book=self.short, date_read=date(2025, 6, 1), rating=4, review="Lovely")
+        Review.objects.create(book=self.long, date_read=date(2024, 2, 29), rating=3, review="")
+
+    def titles(self, query):
+        from library.models import Book
+
+        return sorted(b.title for b in Book.objects.search(query))
+
+    def test_unread(self):
+        self.assertEqual(self.titles("#unread"), ["Bare"])
+
+    def test_pages_comparisons(self):
+        self.assertEqual(self.titles("#pages<250"), ["Short"])
+        self.assertEqual(self.titles("#pages>500"), ["Long"])
+        self.assertEqual(self.titles("#pages>=120"), ["Long", "Short"])
+        self.assertEqual(self.titles("#pages=120"), ["Short"])
+        self.assertEqual(self.titles("#pages:800"), ["Long"])
+
+    def test_year_comparisons(self):
+        self.assertEqual(self.titles("#year>=1950"), ["Long"])
+        self.assertEqual(self.titles("#year<1950"), ["Short"])
+
+    def test_bought_by_year_month_day_and_range(self):
+        self.assertEqual(self.titles("#bought:2026"), ["Short"])
+        self.assertEqual(self.titles("#bought:2026-03"), ["Short"])
+        self.assertEqual(self.titles("#bought:2026-03-05"), ["Short"])
+        self.assertEqual(self.titles("#bought:2026-04"), [])
+        self.assertEqual(self.titles("#bought>2025-06"), ["Long", "Short"])
+        self.assertEqual(self.titles("#bought>2025"), ["Short"])
+        self.assertEqual(self.titles("#bought<=2025"), ["Long"])
+        self.assertEqual(self.titles("#bought:2025-12"), ["Long"])
+
+    def test_read_and_sold_by_period(self):
+        self.assertEqual(self.titles("#read:2025"), ["Short"])
+        self.assertEqual(self.titles("#read<2025"), ["Long"])
+        self.assertEqual(self.titles("#read:2024-02-29"), ["Long"])
+        self.assertEqual(self.titles("#sold:2026"), ["Long"])
+
+    def test_malformed_values_fall_back_to_text_search(self):
+        for query in ("#pages<many", "#bought:soon", "#bought:2026-13", "#read:2025-02-30"):
+            with self.subTest(query=query):
+                self.assertEqual(self.titles(query), [])
+
+    def test_lang(self):
+        self.assertEqual(self.titles("#lang:ru"), ["Long"])
+        self.assertEqual(self.titles("#lang:EN"), ["Short"])
+
+    def test_title_only(self):
+        self.assertEqual(self.titles("#title:sho"), ["Short"])
+        self.assertEqual(self.titles('#title:"Long"'), ["Long"])
+
+    def test_reviewed_needs_review_text(self):
+        self.assertEqual(self.titles("#reviewed"), ["Short"])
+
+    def test_missing(self):
+        self.assertEqual(self.titles("#missing:isbn"), ["Bare", "Long"])
+        self.assertEqual(self.titles("#missing:pages"), ["Bare"])
+        self.assertEqual(self.titles("#missing:language"), ["Bare"])
+        self.assertEqual(self.titles("#missing:year"), ["Bare"])
+
+    def test_combines_with_operators(self):
+        self.assertEqual(self.titles("#read & #pages>500"), ["Long"])
+        self.assertEqual(self.titles("~#pages<250 & #read"), ["Long"])
+        self.assertEqual(self.titles("(#pages<250 | #pages>500) & #bought:2026"), ["Short"])
+
+
+class LanguageCodeMigrationTests(TestCase):
+    def test_stray_values_are_normalised(self):
+        from importlib import import_module
+        from django.apps import apps
+        from library.models import Book
+
+        for i, code in enumerate(["RU", "ру", "Dutch; Flemish", "Portuguese", "en", None]):
+            Book(title=f"B{i}", author="A", language_code=code).save(
+                image_link_changed=False, generate_embedding=False
+            )
+        import_module("library.migrations.0027_normalize_language_codes").normalize_language_codes(apps, None)
+        self.assertEqual(
+            list(Book.objects.order_by("title").values_list("language_code", flat=True)),
+            ["ru", "ru", "nl", "pt", "en", None],
+        )
 
 
 class BookListCountTests(TestCase):
