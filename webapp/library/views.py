@@ -23,7 +23,7 @@ from .populate import BookInfoProvider
 from .services.book_events import get_book_events
 from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
-from .services.book_search import QUICK_FILTERS, BookSearch
+from .services.book_search import BookSearch, quick_filters
 from .services.library_stats import (
     get_completion_projection,
     get_library_summary,
@@ -62,7 +62,7 @@ def book_list(request):
         "total_count": page.paginator.count,
         "search_query": search_query,
         "search_help": BookSearch.__doc__,
-        "quick_filters": QUICK_FILTERS,
+        "quick_filters": quick_filters(),
     }
 
     if request.htmx:
