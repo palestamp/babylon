@@ -161,6 +161,14 @@ class TestBookList(BrowserTestCase):
         expect(self.card("Dune")).to_have_count(0)
         expect(self.card("Emma")).to_have_count(1)
 
+    def test_search_shows_the_matching_part_of_the_description(self) -> None:
+        self.make_book(title="Moby", description="Call me Ishmael. " * 30 + "Then the narwhal surfaced.")
+        self.make_book(title="Emma", description="A novel of manners.")
+        self.open_list()
+        self.page.fill("#search-input", "narwhal")
+        expect(self.card("Emma")).to_have_count(0)
+        expect(self.card("Moby").locator(".search-snippet mark")).to_have_text("narwhal")
+
     def test_slash_focuses_search(self) -> None:
         self.make_book()
         self.open_list()

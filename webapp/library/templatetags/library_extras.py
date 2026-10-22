@@ -1,3 +1,4 @@
+import html
 import re
 
 import markdown
@@ -22,6 +23,14 @@ def bold_labels(value):
     return mark_safe(
         re.sub(r"<p>(Vibe|Good to know|Similar to):", r'<p><strong class="desc-label">\1:</strong>', value)
     )
+
+
+@register.filter
+def search_snippet(value):
+    """A description snippet from the search (hits between \\x02 and \\x03) as plain text with the hits in <mark>."""
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", value)  # markdown links keep their text
+    text = re.sub(r"[*_`]+|^[#>]+ ?", "", text, flags=re.MULTILINE)
+    return mark_safe(html.escape(text, quote=False).replace("\x02", "<mark>").replace("\x03", "</mark>"))
 
 
 @register.filter
@@ -50,4 +59,6 @@ def book_description(book, lists=None, chips=True):
     """
     if lists is None:
         lists = [a.list for a in book.list_assignments.all()]
-    return {"book": book, "lists": lists, "chips": chips}
+    # set by Book.objects.search; only worth showing when the description itself matched
+    snippet = getattr(book, "search_snippet", None)
+    return {"book": book, "lists": lists, "chips": chips, "snippet": snippet if snippet and "\x02" in snippet else None}

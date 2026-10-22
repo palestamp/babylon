@@ -2755,6 +2755,12 @@ summary {
     line-clamp: 4;
 }
 
+.description .search-snippet mark {
+    padding: 0 .1em;
+    color: inherit;
+    background: rgba(166, 56, 31, .18);
+}
+
 /* one row of chips; the ones that do not fit wrap below and are clipped whole */
 .book-cards-grid > .event .description .list-chips {
     display: flex;
