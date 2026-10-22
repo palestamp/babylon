@@ -244,6 +244,33 @@ class TestBookList(BrowserTestCase):
 
 
 @browser_test
+class TestMoreFilters(BrowserTestCase):
+    def test_more_panel_opens_and_filters(self) -> None:
+        self.make_book(title="Slim", number_of_pages=100, purchase_date=date(2024, 1, 1))
+        self.make_book(title="Brick", number_of_pages=900, purchase_date=date(2024, 1, 1))
+        self.page.goto(self.url(reverse("library:book_list")))
+        panel = self.page.locator(".more-filters-panel")
+        expect(panel).to_be_hidden()
+        self.page.get_by_role("button", name="more").click()
+        expect(panel).to_be_visible()
+        self.page.get_by_role("link", name="short unread").click()
+        self.page.wait_for_url("**search=*")
+        expect(self.page.locator(".book-cards-grid")).to_contain_text("Slim")
+        expect(self.page.locator(".book-cards-grid")).not_to_contain_text("Brick")
+        expect(self.page.get_by_role("button", name="short unread")).to_be_visible()
+
+    def test_more_panel_closes_on_escape_and_outside_click(self) -> None:
+        self.page.goto(self.url(reverse("library:book_list")))
+        panel = self.page.locator(".more-filters-panel")
+        self.page.get_by_role("button", name="more").click()
+        self.page.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+        self.page.get_by_role("button", name="more").click()
+        self.page.mouse.click(5, 400)
+        expect(panel).to_be_hidden()
+
+
+@browser_test
 class TestBookDetail(BrowserTestCase):
     def open_book(self, book: Book) -> None:
         self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))

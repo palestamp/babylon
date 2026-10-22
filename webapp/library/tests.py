@@ -2618,7 +2618,7 @@ class BookListPageTests(TestCase):
         return self.client.get(reverse("library:book_list"), params, HTTP_HOST="127.0.0.1")
 
     def test_quick_filters_render_and_mark_the_active_one(self):
-        resp = self._get(search="#own & #unread")
+        resp = self._get(search="#own & ~#read")
         self.assertContains(resp, "filter-chip active")
         self.assertContains(resp, 'aria-current="page">unread</a>')
         self.assertNotContains(resp, 'aria-current="page">all</a>')
@@ -2650,6 +2650,33 @@ class BookListPageTests(TestCase):
         self.assertEqual(titles["unread"], ["Kept"])
         self.assertEqual(titles["read"], [])
         self.assertEqual(titles["to sell"], ["Kept"])
+
+    def test_more_filters_are_grouped_and_use_the_current_year(self):
+        from library.models import List
+        from library.services.book_search import more_filters
+
+        year = date.today().year
+        groups = dict(more_filters())
+        self.assertEqual(list(groups), ["Reading", "Library", "Clean-up"])
+        self.assertIn((f"bought {year}", f"#bought:{year}"), groups["Library"])
+        self.assertNotIn("gifts", [label for label, _ in groups["Library"]])
+        List.objects.create(name="Gifts")
+        self.assertIn("gifts", [label for label, _ in dict(more_filters())["Library"]])
+
+    def test_every_more_filter_parses_and_runs(self):
+        from library.models import Book
+        from library.services.book_search import more_filters
+
+        for _, chips in more_filters():
+            for label, query in chips:
+                with self.subTest(label=label):
+                    list(Book.objects.search(query))
+
+    def test_more_chip_matching_the_search_is_marked_active(self):
+        resp = self._get(search="#own & ~#read & #pages<250")
+        self.assertEqual(resp.context["more_active"], "short unread")
+        self.assertContains(resp, "short unread &#9662;")
+        self.assertIsNone(self._get(search="#own & ~#read").context["more_active"])
 
     def test_sold_card_has_sold_class_and_wishlist_does_not(self):
         content = self._get().content.decode()
@@ -2687,8 +2714,13 @@ class SearchGrammarTests(TestCase):
 
         return sorted(b.title for b in Book.objects.search(query))
 
-    def test_unread(self):
-        self.assertEqual(self.titles("#unread"), ["Bare"])
+    def test_not_read(self):
+        self.assertEqual(self.titles("~#read"), ["Bare"])
+
+    def test_negation_after_a_term_means_and(self):
+        self.assertEqual(self.titles("#pages>100 ~#read"), [])
+        self.assertEqual(self.titles("#pages>100 ~#reviewed"), ["Long"])
+        self.assertEqual(self.titles("(#pages>100) ~#reviewed"), ["Long"])
 
     def test_pages_comparisons(self):
         self.assertEqual(self.titles("#pages<250"), ["Short"])

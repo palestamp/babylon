@@ -23,7 +23,7 @@ from .populate import BookInfoProvider
 from .services.book_events import get_book_events
 from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
-from .services.book_search import BookSearch, quick_filters
+from .services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from .services.library_stats import (
     get_completion_projection,
     get_library_summary,
@@ -57,12 +57,15 @@ def book_list(request):
         )
     )
     page = Paginator(books_list_query, 51).get_page(page_number)
+    more = more_filters()
     context = {
         "page": page,
         "total_count": page.paginator.count,
         "search_query": search_query,
         "search_help": BookSearch.__doc__,
         "quick_filters": quick_filters(),
+        "more_filters": more,
+        "more_active": active_more_label(more, search_query),
     }
 
     if request.htmx:
