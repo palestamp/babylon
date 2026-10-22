@@ -2602,6 +2602,54 @@ class BookStatusTests(TestCase):
         self.assertEqual(status.ownership, "sold")
 
 
+class BookListPageTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from library.models import Book
+
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.owned = Book(title="Kept", author="A", purchase_date=date(2020, 1, 1))
+        self.sold = Book(title="Gone", author="A", purchase_date=date(2020, 1, 1), sale_date=date(2021, 1, 1), sale_price=100)
+        self.wish = Book(title="Wish", author="A")
+        for book in (self.owned, self.sold, self.wish):
+            book.save(image_link_changed=False, generate_embedding=False)
+
+    def _get(self, **params):
+        return self.client.get(reverse("library:book_list"), params, HTTP_HOST="127.0.0.1")
+
+    def test_quick_filters_render_and_mark_the_active_one(self):
+        resp = self._get(search="#own")
+        self.assertContains(resp, "filter-chip active")
+        self.assertContains(resp, 'aria-current="page">owned</a>')
+        self.assertNotContains(resp, 'aria-current="page">all</a>')
+
+    def test_quick_filter_queries_select_the_expected_books(self):
+        from library.services.book_search import QUICK_FILTERS
+
+        titles = {
+            label: sorted(b.title for b in self._get(search=query).context["page"].object_list)
+            for label, query in QUICK_FILTERS
+        }
+        self.assertEqual(titles["all"], ["Gone", "Kept", "Wish"])
+        self.assertEqual(titles["owned"], ["Kept"])
+        self.assertEqual(titles["unread"], ["Kept"])
+        self.assertEqual(titles["sold"], ["Gone"])
+        self.assertEqual(titles["read"], [])
+
+    def test_sold_card_has_sold_class_and_wishlist_does_not(self):
+        content = self._get().content.decode()
+        self.assertEqual(content.count("book-sold"), 1)
+        self.assertEqual(content.count("book-not-owned"), 2)
+
+    def test_no_results_shows_empty_state_with_clear_link(self):
+        resp = self._get(search="nothing-matches-this")
+        self.assertContains(resp, 'id="no-results"')
+        self.assertContains(resp, "Clear search")
+
+    def test_results_have_no_empty_state(self):
+        self.assertNotContains(self._get(), "no-results")
+
+
 class BookListCountTests(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model

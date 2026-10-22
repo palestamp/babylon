@@ -2,7 +2,7 @@
 {% if count_oob %}<p id="book-count" class="book-count text-muted" hx-swap-oob="true"><small>{% include 'library/partials/book_count.html' %}</small></p>{% endif %}
 
 {% for book in page.object_list %}
-<div class="event min-h-204 {% if book.is_owned %}{% else %} book-not-owned {% endif %}"
+<div class="event min-h-204 {% if book.is_owned %}{% else %} book-not-owned {% endif %}{% if book.is_sold %} book-sold{% endif %}"
 {% if page.has_next and forloop.last %}
 
   hx-get="{% url 'library:book_list' %}{% querystring page=page.next_page_number search=search_query %}"
@@ -26,12 +26,21 @@
       </h4>
       <p class="fs-7">
           by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>
-          {% if book.first_publish_year %}<span><small>{{ book.first_publish_year }}</small></span>{% endif %}
-          <small>{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book.average_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
+          {% if book.first_publish_year %}<span class="card-year">{{ book.first_publish_year }}</span>{% endif %}
+          <span class="card-rating">{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book.average_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</span>
     </p>
       <small class="description">{% book_description book %}</small>
     </div>
   </div>
 </div>
 
+{% empty %}
+{% if page.number == 1 %}
+<div class="listing-note" id="no-results">
+  {% if search_query %}No books match <strong>{{ search_query }}</strong>. <a href="{% url 'library:book_list' %}">Clear search</a>{% else %}Your library is empty. <a href="{% url 'library:book_new' %}">Add a book</a>{% endif %}
+</div>
+{% endif %}
 {% endfor %}
+{% if page.object_list and not page.has_next and page.paginator.num_pages > 1 %}
+<div class="listing-note">end of the library</div>
+{% endif %}
