@@ -2781,11 +2781,17 @@ summary {
     padding: 0 1rem;
 }
 
-.book-cover {
+.book-side {
     grid-area: cover;
     align-self: start;
     position: sticky;
     top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.book-cover {
     margin: 0;
 }
 
@@ -2854,7 +2860,10 @@ summary {
 .book-actions {
     display: flex;
     gap: .5rem;
-    margin-bottom: 1.5rem;
+}
+
+.book-actions > .btn-primary {
+    flex: 1;
 }
 
 .book-menu {
@@ -2865,7 +2874,7 @@ summary {
     position: absolute;
     z-index: 10;
     top: calc(100% + .25rem);
-    left: 0;
+    right: 0;
     min-width: 9rem;
     display: flex;
     flex-direction: column;
@@ -2953,7 +2962,9 @@ summary {
 }
 
 .book-section {
-    margin-bottom: 1.5rem;
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border-muted);
 }
 
 .book-section-title {
@@ -3044,6 +3055,16 @@ summary {
     margin: 0;
 }
 
+.book-works .list-group {
+    margin-top: .75rem;
+    column-count: 2;
+    column-gap: 2rem;
+}
+
+.book-works .list-group-item {
+    break-inside: avoid;
+}
+
 .recommendation-strip {
     display: flex;
     gap: 1rem;
@@ -3064,13 +3085,26 @@ summary {
 @media(max-width:767.98px) {
     .book-page {
         grid-template-columns: 6.5rem minmax(0, 1fr);
-        grid-template-areas: "cover head" "body body";
+        grid-template-areas: "cover head" "actions actions" "body body";
         column-gap: 1rem;
         margin-top: 1rem;
     }
 
+    .book-side {
+        display: contents;
+    }
+
     .book-cover {
-        position: static;
+        grid-area: cover;
+    }
+
+    .book-actions {
+        grid-area: actions;
+        margin-top: 1rem;
+    }
+
+    .book-works .list-group {
+        column-count: 1;
     }
 
     .book-head h1 {

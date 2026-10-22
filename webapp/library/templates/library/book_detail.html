@@ -12,9 +12,24 @@
   {% endif %}
 
   <article class="book-page">
-    <figure class="book-cover">
-      <img class="bf-content-header-img" src="{{ book.cover_url }}" alt="{{ book.title }}" />
-    </figure>
+    <div class="book-side">
+      <figure class="book-cover">
+        <img class="bf-content-header-img" src="{{ book.cover_url }}" alt="{{ book.title }}" />
+      </figure>
+
+      <div class="book-actions">
+        <a class="btn btn-primary" role="button" href="{% url 'library:review_add' book.id %}">{% if status.is_read %}review again{% else %}write review{% endif %}</a>
+        <div class="book-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+          <button type="button" class="btn btn-default" aria-label="More actions" aria-haspopup="true"
+                  :aria-expanded="open" @click="open = !open">&#8943;</button>
+          <div class="book-menu-items" x-show="open" x-cloak>
+            <a href="{% url 'library:book_edit' book.id %}">edit</a>
+            <a href="{% url 'library:works_manage' book.id %}">works</a>
+            <button type="button" class="book-menu-danger" hx-delete="{% url 'library:book_delete' book.id %}" hx-confirm="Are you sure you want to delete this book?">delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <header class="book-head">
       <h1 class="bf-content-header-book-title">{% if book.goodreads_id %}<a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a>{% else %}{{ book.title }}{% endif %}</h1>
@@ -34,19 +49,6 @@
           <span class="status-pill status-unread">unread</span>
         {% endif %}
       </p>
-
-      <div class="book-actions">
-        <a class="btn btn-primary" role="button" href="{% url 'library:review_add' book.id %}">{% if status.is_read %}review again{% else %}write review{% endif %}</a>
-        <div class="book-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
-          <button type="button" class="btn btn-default" aria-label="More actions" aria-haspopup="true"
-                  :aria-expanded="open" @click="open = !open">&#8943;</button>
-          <div class="book-menu-items" x-show="open" x-cloak>
-            <a href="{% url 'library:book_edit' book.id %}">edit</a>
-            <a href="{% url 'library:works_manage' book.id %}">works</a>
-            <button type="button" class="book-menu-danger" hx-delete="{% url 'library:book_delete' book.id %}" hx-confirm="Are you sure you want to delete this book?">delete</button>
-          </div>
-        </div>
-      </div>
     </header>
 
     <div class="book-body">
