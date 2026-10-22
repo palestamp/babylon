@@ -1,46 +1,26 @@
 {% load library_extras %}
 
-<div class="event event-m">
+<li class="timeline-item">
   {% if book_event.type_name == 'BookPurchaseEvent' %}
-    <div class="row event-row">
-      <div class="col-md-4">
-        <small><strong>Purchased</strong></small>
-      </div>
-      <div class="col-md-4 text-end">
-        <small>{{ book_event.ts|date:'d/m/Y' }}</small>
-      </div>
-      <div class="col-md-4 text-end">
-        <small>{{ book_event.purchase_price|money }}€</small>
-      </div>
+    <div class="timeline-row">
+      <strong>Purchased</strong>
+      <span class="timeline-date">{{ book_event.ts|date:'d/m/Y' }}</span>
+      <span class="timeline-value">{{ book_event.purchase_price|money }}€</span>
     </div>
   {% elif book_event.type_name == 'BookReadEvent' %}
-    <div class="row event-row">
-      <div class="col-md-4">
-        <small><strong><a href="{% url 'library:review_edit' book.id book_event.review_id %}">Review</a></strong></small>
-      </div>
-      <div class="col-md-4 text-end">
-        <small>{{ book_event.ts|date:'d/m/Y' }}</small>
-      </div>
-      <div class="col-md-4 text-end">
-        {% if book_event.rating %}
-          <small>{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book_event.rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
-        {% endif %}
-      </div>
+    <div class="timeline-row">
+      <strong><a href="{% url 'library:review_edit' book.id book_event.review_id %}">Review</a></strong>
+      <span class="timeline-date">{{ book_event.ts|date:'d/m/Y' }}</span>
+      <span class="timeline-value">{% if book_event.rating %}{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book_event.rating %}⭑{% endif %}{% endfor %}{% endspaceless %}{% endif %}</span>
     </div>
     {% if book_event.review_text %}
-      <p class="event-review-text mt-2 mb-0">{{ book_event.review_text|linebreaksbr }}</p>
+      <p class="event-review-text">{{ book_event.review_text|linebreaksbr }}</p>
     {% endif %}
   {% elif book_event.type_name == 'BookSoldEvent' %}
-    <div class="row event-row">
-      <div class="col-md-4">
-        <small><strong>Sold</strong></small>
-      </div>
-      <div class="col-md-4 text-end">
-        <small>{{ book_event.ts|date:'d/m/Y' }}</small>
-      </div>
-      <div class="col-md-4 text-end">
-        <small>{{ book_event.sale_price|money }}€</small>
-      </div>
+    <div class="timeline-row">
+      <strong>Sold</strong>
+      <span class="timeline-date">{{ book_event.ts|date:'d/m/Y' }}</span>
+      <span class="timeline-value">{{ book_event.sale_price|money }}€</span>
     </div>
   {% endif %}
-</div>
+</li>

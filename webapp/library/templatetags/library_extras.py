@@ -34,12 +34,12 @@ class StrictHeadingExtension(Extension):
 
 
 @register.inclusion_tag("library/partials/book_description.html")
-def book_description(book, lists=None):
+def book_description(book, lists=None, chips=True):
     """Book description as markdown, preceded by `@list-slug` chips.
 
-    Pass `lists` explicitly (e.g. the detail view's queryset), otherwise they
+    Pass `chips=False` where the lists are shown elsewhere. Pass `lists` explicitly (e.g. the detail view's queryset), otherwise they
     come from `book.list_assignments` (prefetch it to avoid N+1 on listings).
     """
     if lists is None:
         lists = [a.list for a in book.list_assignments.all()]
-    return {"book": book, "lists": lists}
+    return {"book": book, "lists": lists, "chips": chips}

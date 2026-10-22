@@ -1148,15 +1148,15 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
         self.assertContains(response, "Gamma")
         self.assertNotContains(response, "Alpha")
 
-    def test_detail_shows_chips_before_description(self):
+    def test_detail_shows_lists_as_pills_not_description_chips(self):
         from django.urls import reverse
 
         self.horror_read.description = "A story."
         self.horror_read.save(image_link_changed=False, generate_embedding=False)
         response = self.client.get(reverse("library:book_detail", args=(self.horror_read.pk,)))
-        content = response.content.decode()
-        self.assertContains(response, ">@weird-horror</a>")
-        self.assertLess(content.index("@weird-horror</a>"), content.index("A story."))
+        self.assertContains(response, "A story.")
+        self.assertContains(response, "list-pill")
+        self.assertNotContains(response, "list-chips")
 
     def test_book_without_lists_has_no_chip_paragraph(self):
         from django.urls import reverse
@@ -2565,6 +2565,31 @@ class BookEventReviewTextTests(TestCase):
 
     def test_no_review_text_no_paragraph(self):
         self.assertNotIn("event-review-text", self._render(""))
+
+
+class BookStatusTests(TestCase):
+    def _status(self, **fields):
+        from library.models import Book, Review
+        from library.services.book_status import get_book_status
+
+        ratings = fields.pop("ratings", [])
+        book = Book(title="B", author="A", **fields)
+        book.save(image_link_changed=False, generate_embedding=False)
+        for rating in ratings:
+            Review.objects.create(book=book, rating=rating, date_read=date(2024, 1, 1))
+        return get_book_status(Book.objects.prefetch_related("reviews").get(pk=book.pk))
+
+    def test_not_owned_unread(self):
+        status = self._status()
+        self.assertEqual((status.ownership, status.is_read, status.rating), ("not owned", False, None))
+
+    def test_owned_read_rating_is_rounded_average(self):
+        status = self._status(purchase_date=date(2023, 1, 1), ratings=[4, 5])
+        self.assertEqual((status.ownership, status.is_read, status.rating), ("owned", True, 4))
+
+    def test_sold(self):
+        status = self._status(purchase_date=date(2023, 1, 1), sale_date=date(2024, 1, 1), sale_price=100)
+        self.assertEqual(status.ownership, "sold")
 
 
 class BookListCountTests(TestCase):

@@ -21,6 +21,7 @@ from .models import Book, ImageData, List, ListAssignment, Review, Work
 from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
 from .services.book_events import get_book_events
+from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
 from .services.book_search import BookSearch
 from .services.library_stats import (
@@ -97,6 +98,7 @@ def book_get(request, book_id):
             "works_read_pages": works_read_pages,
             "works_pages_percent": works_pages_percent,
             "book_events": book_events,
+            "status": get_book_status(book),
             "recommendations": recommendations,
             "lists": List.objects.filter(books=book),
             "available_lists": List.objects.exclude(books=book),
