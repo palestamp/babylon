@@ -1,16 +1,12 @@
-{% load static %}
-
 <!-- Recommendations Content -->
 {% if recommendations %}
-  <div class="row">
+  <div class="recommendation-strip">
     {% for recommendation in recommendations %}
-      <div class="col-md-4">
-        {% with book=recommendation.recommended_book %}
-          <a class="recommendation-link" href="{% url 'library:book_detail' book.id %}" title="{{ book.title }} by {{ book.author }}">
-            <img src="{{ book.thumbnail_url }}" class="listing-image-backdrop recommendation-cover" alt="{{ book.title }} by {{ book.author }}" {% if book.image_border_color %}style="--backdrop: #{{ book.image_border_color }}"{% endif %} />
-          </a>
-        {% endwith %}
-      </div>
+      {% with book=recommendation.recommended_book %}
+        <a class="recommendation-link" href="{% url 'library:book_detail' book.id %}" title="{{ book.title }} by {{ book.author }}">
+          <img src="{{ book.thumbnail_url }}" class="listing-image-backdrop recommendation-cover" alt="{{ book.title }} by {{ book.author }}" {% if book.image_border_color %}style="--backdrop: #{{ book.image_border_color }}"{% endif %} />
+        </a>
+      {% endwith %}
     {% endfor %}
   </div>
 {% endif %}
