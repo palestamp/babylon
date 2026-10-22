@@ -122,6 +122,7 @@ class QueryParser:
             (prev.type == TokenType.TERM and curr.type == TokenType.TERM)
             or (prev.type == TokenType.TERM and curr.type == TokenType.LPAREN)
             or (prev.type == TokenType.RPAREN and curr.type == TokenType.TERM)
+            or (prev.type in (TokenType.TERM, TokenType.RPAREN) and curr.type == TokenType.NOT)
         )
 
     def peek(self) -> Optional[QueryToken]:
@@ -212,18 +213,79 @@ class QueryParser:
 # A chip that needs a list is hidden while that list does not exist.
 QUICK_FILTERS = [
     ("all", "", None),
-    ("next reads", "@next-reads & #own & #unread", "next-reads"),
-    ("unread", "#own & #unread", None),
+    ("next reads", "@next-reads & #own & ~#read", "next-reads"),
+    ("unread", "#own & ~#read", None),
     ("read", "#read #by:read #desc", None),
     ("to sell", "@sell & #own", "sell"),
 ]
 
 
-def quick_filters() -> List[Tuple[str, str]]:
+# (group, label, search, required list slug) in the "more" panel; {year} is the current year.
+MORE_FILTERS = [
+    ("Reading", "short unread", "#own & ~#read & #pages<250", None),
+    ("Reading", "long unread", "#own & ~#read & #pages>500", None),
+    ("Reading", "oldest unread", "#own & ~#read #by:bought", None),
+    ("Reading", "unread in russian", "#ru & #own & ~#read", None),
+    ("Reading", "favourites", "(#4s | #5s) #by:rating #desc", None),
+    ("Library", "newest", "#by:bought #desc", None),
+    ("Library", "bought {year}", "#bought:{year}", None),
+    ("Library", "read {year}", "#read:{year}", None),  # one chip per year with reviews, see more_filters
+    ("Library", "reviewed", "#reviewed", None),
+    ("Library", "anthologies", "#works", None),
+    ("Library", "gifts", "@gifts", "gifts"),
+    ("Library", "sold", "#sold", None),
+    ("Clean-up", "no isbn", "#missing:isbn", None),
+    ("Clean-up", "no year", "#missing:year", None),
+    ("Clean-up", "no pages", "#missing:pages", None),
+    ("Clean-up", "no language", "#missing:language", None),
+    ("Clean-up", "no lists", "~(@fiction | @non-fiction)", None),
+]
+
+
+def _list_slugs() -> set:
     from library.models import List as BookList  # models imports this module
 
-    slugs = set(BookList.objects.values_list("slug", flat=True))
+    return set(BookList.objects.values_list("slug", flat=True))
+
+
+def quick_filters() -> List[Tuple[str, str]]:
+    slugs = _list_slugs()
     return [(label, query) for label, query, slug in QUICK_FILTERS if slug is None or slug in slugs]
+
+
+READ_YEAR_CHIPS = 4  # the most recent years with a review; older years can be typed: #read:2014
+
+
+def _read_years() -> List[int]:
+    from library.models import Review  # models imports this module
+
+    years = Review.objects.dates("date_read", "year", order="DESC")
+    return [d.year for d in years[:READ_YEAR_CHIPS]]
+
+
+def more_filters() -> List[Tuple[str, List[Tuple[str, str]]]]:
+    """The "more" panel as (group, [(label, search)]), in definition order"""
+    slugs = _list_slugs()
+    year = date.today().year
+    groups: dict = {}
+    for group, label, query, slug in MORE_FILTERS:
+        if slug is not None and slug not in slugs:
+            continue
+        chips = groups.setdefault(group, [])
+        if query == "#read:{year}":
+            chips.extend((f"read {y}", f"#read:{y}") for y in _read_years())
+        else:
+            chips.append((label.format(year=year), query.format(year=year)))
+    return list(groups.items())
+
+
+def active_more_label(more, search_query: Optional[str]) -> Optional[str]:
+    """Label of the "more" chip matching the current search, if any"""
+    for _, chips in more:
+        for label, query in chips:
+            if query == search_query:
+                return label
+    return None
 
 
 class BookSearch:
@@ -243,7 +305,6 @@ class BookSearch:
 
     Filters:
       #read        - Books that have been read
-      #unread      - Books that have not been read
       #reviewed    - Books with a written review
       #own         - Books currently owned (purchased and not sold)
       #sold        - Books that have been sold
@@ -279,8 +340,8 @@ class BookSearch:
       #read & #5s             - Read books rated 5 stars
       (#en | #ru) & #own      - Owned books in English or Russian
       #by:rating #desc        - Sort by rating, highest first
-      #own #unread #pages<250 - Short books still waiting on the shelf
-      #own #unread #by:bought - Backlog, oldest purchase first
+      #own & ~#read & #pages<250 - Short books still waiting on the shelf
+      #own ~#read #by:bought     - Backlog, oldest purchase first
     """
 
     # Pre-compiled patterns and static mappings
@@ -311,7 +372,6 @@ class BookSearch:
     # Cache for frequently used Q objects
     STATIC_FILTERS = {
         "#read": Q(reviews__isnull=False),
-        "#unread": ~Q(reviews__isnull=False),
         "#own": owned_q(),
         "#sold": sold_q(),
         "#works": Q(works_count__gt=0),
