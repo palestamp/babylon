@@ -2567,6 +2567,16 @@ class BookEventReviewTextTests(TestCase):
         self.assertNotIn("event-review-text", self._render(""))
 
 
+class BoldLabelsTests(TestCase):
+    def test_lead_ins_are_emphasised(self):
+        from library.templatetags.library_extras import bold_labels, render_markdown
+
+        html = bold_labels(render_markdown("Plot.\n\nVibe: calm\n\nGood to know: slow\n\nSimilar to: X"))
+        for label in ("Vibe:", "Good to know:", "Similar to:"):
+            self.assertIn(f'<strong class="desc-label">{label}</strong>', html)
+        self.assertIn("<p>Plot.</p>", html)
+
+
 class BookStatusTests(TestCase):
     def _status(self, **fields):
         from library.models import Book, Review

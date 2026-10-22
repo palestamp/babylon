@@ -17,6 +17,14 @@ def render_markdown(value):
 
 
 @register.filter
+def bold_labels(value):
+    """Emphasise the `Vibe:` / `Good to know:` / `Similar to:` lead-ins of generated descriptions."""
+    return mark_safe(
+        re.sub(r"<p>(Vibe|Good to know|Similar to):", r'<p><strong class="desc-label">\1:</strong>', value)
+    )
+
+
+@register.filter
 def money(value):
     return "{:.2f}".format(float(int(value)) / 100.0)
 

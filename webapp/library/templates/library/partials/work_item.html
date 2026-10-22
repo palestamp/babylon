@@ -31,12 +31,8 @@
         delete
         </button>
       {% else %}
-          <p class="cl-text-sm mb-1">
-          {% if work.read %}
-          ▨ {{ work.title }}
-          {% else %}
-          ▢ {{ work.title }}
-          {% endif %}
+          <p class="cl-text-sm mb-1{% if work.read %} work-read{% endif %}">
+          <span class="work-mark" aria-hidden="true">{% if work.read %}✓{% endif %}</span>{{ work.title }}
           {% if work.number_of_pages %}<small class="text-muted">· {{ work.number_of_pages }} p.</small>{% endif %}
           {% if work.read and work.date_read %}<small class="text-muted">· read {{ work.date_read|date:"j M Y" }}</small>{% endif %}
           </p>
