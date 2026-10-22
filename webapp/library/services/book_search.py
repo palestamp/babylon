@@ -229,7 +229,7 @@ MORE_FILTERS = [
     ("Reading", "favourites", "(#4s | #5s) #by:rating #desc", None),
     ("Library", "newest", "#by:bought #desc", None),
     ("Library", "bought {year}", "#bought:{year}", None),
-    ("Library", "read {year}", "#read:{year}", None),
+    ("Library", "read {year}", "#read:{year}", None),  # one chip per year with reviews, see more_filters
     ("Library", "reviewed", "#reviewed", None),
     ("Library", "anthologies", "#works", None),
     ("Library", "gifts", "@gifts", "gifts"),
@@ -253,14 +253,29 @@ def quick_filters() -> List[Tuple[str, str]]:
     return [(label, query) for label, query, slug in QUICK_FILTERS if slug is None or slug in slugs]
 
 
+READ_YEAR_CHIPS = 4  # the most recent years with a review; older years can be typed: #read:2014
+
+
+def _read_years() -> List[int]:
+    from library.models import Review  # models imports this module
+
+    years = Review.objects.dates("date_read", "year", order="DESC")
+    return [d.year for d in years[:READ_YEAR_CHIPS]]
+
+
 def more_filters() -> List[Tuple[str, List[Tuple[str, str]]]]:
     """The "more" panel as (group, [(label, search)]), in definition order"""
     slugs = _list_slugs()
     year = date.today().year
     groups: dict = {}
     for group, label, query, slug in MORE_FILTERS:
-        if slug is None or slug in slugs:
-            groups.setdefault(group, []).append((label.format(year=year), query.format(year=year)))
+        if slug is not None and slug not in slugs:
+            continue
+        chips = groups.setdefault(group, [])
+        if query == "#read:{year}":
+            chips.extend((f"read {y}", f"#read:{y}") for y in _read_years())
+        else:
+            chips.append((label.format(year=year), query.format(year=year)))
     return list(groups.items())
 
 

@@ -2663,6 +2663,17 @@ class BookListPageTests(TestCase):
         List.objects.create(name="Gifts")
         self.assertIn("gifts", [label for label, _ in dict(more_filters())["Library"]])
 
+    def test_read_year_chips_cover_years_with_reviews_most_recent_first(self):
+        from library.models import Review
+        from library.services.book_search import READ_YEAR_CHIPS, more_filters
+
+        for y in (2019, 2021, 2021, 2023, 2024, 2025):
+            Review.objects.create(book=self.owned, date_read=date(y, 5, 1))
+        labels = [label for label, _ in dict(more_filters())["Library"] if label.startswith("read ")]
+        self.assertEqual(labels, ["read 2025", "read 2024", "read 2023", "read 2021"])
+        self.assertEqual(len(labels), READ_YEAR_CHIPS)
+        self.assertIn(("read 2025", "#read:2025"), dict(more_filters())["Library"])
+
     def test_every_more_filter_parses_and_runs(self):
         from library.models import Book
         from library.services.book_search import more_filters
