@@ -1839,6 +1839,11 @@ a.btn.btn-link:hover {
     font-size: 0;
 }
 
+.recommendation-link {
+    display: inline-block;
+    margin-bottom: 1rem;
+}
+
 .recommendation-cover {
     height: 140px;
     object-fit: cover;
