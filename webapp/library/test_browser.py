@@ -244,18 +244,52 @@ class TestBookList(BrowserTestCase):
 
 
 @browser_test
+class TestMoreFilters(BrowserTestCase):
+    def test_more_panel_opens_and_filters(self) -> None:
+        self.make_book(title="Slim", number_of_pages=100, purchase_date=date(2024, 1, 1))
+        self.make_book(title="Brick", number_of_pages=900, purchase_date=date(2024, 1, 1))
+        self.page.goto(self.url(reverse("library:book_list")))
+        panel = self.page.locator(".more-filters-panel")
+        expect(panel).to_be_hidden()
+        self.page.get_by_role("button", name="more").click()
+        expect(panel).to_be_visible()
+        self.page.get_by_role("link", name="short unread").click()
+        self.page.wait_for_url("**search=*")
+        expect(self.page.locator(".book-cards-grid")).to_contain_text("Slim")
+        expect(self.page.locator(".book-cards-grid")).not_to_contain_text("Brick")
+        expect(self.page.get_by_role("button", name="short unread")).to_be_visible()
+
+    def test_more_panel_closes_on_escape_and_outside_click(self) -> None:
+        self.page.goto(self.url(reverse("library:book_list")))
+        panel = self.page.locator(".more-filters-panel")
+        self.page.get_by_role("button", name="more").click()
+        self.page.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+        self.page.get_by_role("button", name="more").click()
+        self.page.mouse.click(5, 400)
+        expect(panel).to_be_hidden()
+
+
+@browser_test
 class TestBookDetail(BrowserTestCase):
     def open_book(self, book: Book) -> None:
         self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))
+
+    def open_menu(self) -> None:
+        self.page.get_by_role("button", name="More actions").click()
+
+    def open_list_form(self) -> None:
+        self.page.get_by_role("button", name="+ list").click()
 
     def test_metadata_and_placeholders(self) -> None:
         book = self.make_book(title="Dune", author="Frank Herbert", publisher="Chilton")
         self.open_book(book)
         body = self.page.locator("body")
         expect(body).to_contain_text("Dune")
-        expect(body).to_contain_text("Publisher: Chilton")
-        expect(body).to_contain_text("Number of pages: --")
-        expect(body).not_to_contain_text("ISBN:")
+        expect(body).to_contain_text("Publisher")
+        expect(body).to_contain_text("Chilton")
+        expect(body).not_to_contain_text("ISBN")
+        expect(body).not_to_contain_text("--")
 
     def test_events_are_listed(self) -> None:
         book = self.make_book(
@@ -275,17 +309,20 @@ class TestBookDetail(BrowserTestCase):
     def test_action_links(self) -> None:
         book = self.make_book()
         self.open_book(book)
-        self.page.locator("a.btn", has_text="edit").click()
+        self.open_menu()
+        self.page.get_by_role("link", name="edit").click()
         self.assertTrue(self.page.url.endswith(f"/books/{book.id}/edit"))
         self.open_book(book)
-        self.page.locator("a.btn", has_text="works").click()
+        self.open_menu()
+        self.page.get_by_role("link", name="works").click()
         self.assertIn("/works", self.page.url)
 
     def test_delete_confirm_dismissed_keeps_book(self) -> None:
         book = self.make_book()
         self.dismiss_dialogs()
         self.open_book(book)
-        self.page.click("button.btn-danger")
+        self.open_menu()
+        self.page.get_by_role("button", name="delete").click()
         self.page.wait_for_timeout(300)
         self.assertTrue(Book.objects.filter(pk=book.pk).exists())
 
@@ -293,13 +330,15 @@ class TestBookDetail(BrowserTestCase):
         book = self.make_book(title="Doomed")
         self.accept_dialogs()
         self.open_book(book)
-        self.page.click("button.btn-danger")
+        self.open_menu()
+        self.page.get_by_role("button", name="delete").click()
         self.page.wait_for_url(self.url(reverse("library:book_list")))
         self.assertFalse(Book.objects.filter(pk=book.pk).exists())
 
     def test_add_to_new_list(self) -> None:
         book = self.make_book()
         self.open_book(book)
+        self.open_list_form()
         submit = self.page.get_by_role("button", name="add to list")
         expect(submit).to_be_disabled()
         self.page.fill("input[name=new_list_name]", "Fresh")
@@ -312,6 +351,7 @@ class TestBookDetail(BrowserTestCase):
         self.make_list("Has it", [book])
         self.make_list("Other")
         self.open_book(book)
+        self.open_list_form()
         options = self.page.locator("select[name=list_id] option").all_inner_texts()
         self.assertEqual(options, ["new list...", "Other"])
         self.page.select_option("select[name=list_id]", label="Other")
@@ -362,7 +402,7 @@ class TestBookEdit(BrowserTestCase):
         self.page.fill("#id_title", "Dune Messiah")
         self.page.click("input[value=update]")
         self.page.wait_for_url(self.url(reverse("library:book_detail", args=[book.id])))
-        expect(self.page.locator("h4.bf-content-header-book-title")).to_have_text("Dune Messiah")
+        expect(self.page.locator("h1.bf-content-header-book-title")).to_have_text("Dune Messiah")
 
     def test_validation_errors(self) -> None:
         book = self.make_book(title="Dune", purchase_date=date(2024, 5, 1))
@@ -953,6 +993,7 @@ class TestCrossCutting(BrowserTestCase):
         self.make_list("Shelf")
         self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))
         self.page.evaluate("document.body.setAttribute('hx-headers', '{}')")
+        self.page.get_by_role("button", name="+ list").click()
         self.page.fill("input[name=new_list_name]", "Nope")
         with self.page.expect_response("**/lists/add*") as response:
             self.page.get_by_role("button", name="add to list").click()

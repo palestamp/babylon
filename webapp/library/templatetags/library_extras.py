@@ -17,6 +17,14 @@ def render_markdown(value):
 
 
 @register.filter
+def bold_labels(value):
+    """Emphasise the `Vibe:` / `Good to know:` / `Similar to:` lead-ins of generated descriptions."""
+    return mark_safe(
+        re.sub(r"<p>(Vibe|Good to know|Similar to):", r'<p><strong class="desc-label">\1:</strong>', value)
+    )
+
+
+@register.filter
 def money(value):
     return "{:.2f}".format(float(int(value)) / 100.0)
 
@@ -34,12 +42,12 @@ class StrictHeadingExtension(Extension):
 
 
 @register.inclusion_tag("library/partials/book_description.html")
-def book_description(book, lists=None):
+def book_description(book, lists=None, chips=True):
     """Book description as markdown, preceded by `@list-slug` chips.
 
-    Pass `lists` explicitly (e.g. the detail view's queryset), otherwise they
+    Pass `chips=False` where the lists are shown elsewhere. Pass `lists` explicitly (e.g. the detail view's queryset), otherwise they
     come from `book.list_assignments` (prefetch it to avoid N+1 on listings).
     """
     if lists is None:
         lists = [a.list for a in book.list_assignments.all()]
-    return {"book": book, "lists": lists}
+    return {"book": book, "lists": lists, "chips": chips}

@@ -1421,11 +1421,11 @@ a.text-danger:focus {
 }
 
 .header-tabbed .nav .nav-item:hover {
-    background: #ddd
+    background: var(--backdrop, #ddd)
 }
 
 .header-tabbed .nav .nav-item:hover a {
-    color: #000
+    color: var(--ink, #000)
 }
 
 @media(max-width:767.98px) {
@@ -1435,8 +1435,11 @@ a.text-danger:focus {
 
     .header-tabbed .nav li {
         align-self: flex-start;
-        margin: 0 -1rem;
-        width: 100vw
+        margin: 0
+    }
+
+    .header-tabbed .nav li:has(.input-group) {
+        flex: 1 0 100%
     }
 }
 
@@ -1463,11 +1466,11 @@ a.text-danger:focus {
     text-overflow: ellipsis;
     overflow: hidden;
     padding: .5rem;
-    background: #f8f9fa
+    background: var(--surface)
 }
 
 .event.book-not-owned {
-    border: 1px dashed #adb8c2;
+    border: 1px dashed var(--border-muted);
     border-radius: 0;
     background: #fff;
 }
@@ -2199,6 +2202,13 @@ input.book-select {
     --shadow-hard: 3px 3px 0 rgba(59, 58, 55, .3);
     --border-muted: #6b6a66;
     --text-subtle: #55534f;
+    --text-faint: #6b6963;
+    --heading: #2a2926;
+    --secondary: #6b6963;
+    --surface: #f7f5f1;
+    --accent-strong: #8f2d16;
+    --danger: var(--accent);
+    --link: #2f5d7c;
     --shadow-bar: none;
     --shadow-toast: 4px 4px 0 var(--ink);
 }
@@ -2218,7 +2228,7 @@ a:hover {
 }
 
 .event {
-    background: #f8f9fa;
+    background: var(--surface);
     border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--paper));
 }
 
@@ -2406,8 +2416,8 @@ summary {
 
 .btn-danger:hover,
 .btn-danger:focus {
-    background-color: #e04555;
-    border-color: #e04555;
+    background-color: var(--accent-strong);
+    border-color: var(--accent-strong);
 }
 
 .btn-outline-secondary:hover,
@@ -2420,8 +2430,8 @@ summary {
 .btn-outline-danger:hover,
 .btn-outline-danger:focus {
     color: #fff;
-    background-color: #d32535;
-    border-color: #d32535;
+    background-color: var(--accent-strong);
+    border-color: var(--accent-strong);
 }
 
 .btn:disabled,
@@ -2445,12 +2455,12 @@ summary {
 }
 
 .btn-danger:disabled:hover {
-    background-color: #d32535;
-    border-color: #dc3545;
+    background-color: var(--accent-strong);
+    border-color: var(--accent-strong);
 }
 
 .webcam-error {
-    color: #d9534f;
+    color: var(--accent);
 }
 
 /* Mirror the preview only; captured frames stay unflipped so text remains readable. */
@@ -2477,7 +2487,7 @@ summary {
 }
 
 .public-panel {
-    background: #f8f9fa;
+    background: var(--surface);
     border: 1px solid var(--ink);
     box-shadow: var(--shadow-hard);
     padding: 1.5rem;
@@ -2543,23 +2553,18 @@ summary {
         padding-right: 0;
     }
 
-    .book-detail,
-    .book-detail .row,
     .works-page,
     .works-page .row {
         margin-left: 0;
         margin-right: 0;
     }
 
-    .book-detail,
-    .book-detail [class*="col-md-"],
     .works-page,
     .works-page [class*="col-md-"] {
         padding-left: 0;
         padding-right: 0;
     }
 
-    .book-detail .border-top.p-3,
     .works-page .border-top.p-3 {
         padding-left: 0 !important;
         padding-right: 0 !important;
@@ -2627,33 +2632,6 @@ summary {
     .form-control,
     .form-control-sm {
         font-size: 16px;
-    }
-}
-
-/* ---------- Phones: book events stay on one line, listing becomes a cover grid ---------- */
-@media(max-width:767.98px) {
-    .event-row {
-        flex-wrap: nowrap;
-    }
-
-    .event-row > [class*="col-md-"] {
-        flex: 0 0 auto;
-        width: auto;
-        max-width: none;
-        padding: 0 .5rem;
-    }
-
-    .event-row > [class*="col-md-"]:first-child {
-        flex: 1 1 auto;
-    }
-
-    .book-detail .bf-content-header-img {
-        display: block;
-        max-height: 14rem;
-        max-width: 60%;
-        width: auto;
-        margin-left: auto;
-        margin-right: auto;
     }
 }
 
@@ -2768,24 +2746,27 @@ summary {
     color: inherit;
 }
 
-/* card description: list chips run into the text, more lines in a smaller size */
+/* card description: list chips on their own line, then the first paragraph */
 .book-cards-grid > .event .description {
     font-size: .8rem;
     line-height: 1.35;
     color: var(--text-subtle);
-    -webkit-line-clamp: 6;
-    line-clamp: 6;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
 }
 
-.book-cards-grid > .event .description .list-chips,
-.book-cards-grid > .event .description .list-chips + p,
-.book-cards-grid > .event .description > p:first-child {
-    display: inline;
-    margin: 0;
-}
-
+/* one row of chips; the ones that do not fit wrap below and are clipped whole */
 .book-cards-grid > .event .description .list-chips {
-    margin-right: .35rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    height: 1.5rem;
+    margin: 0 0 .4rem;
+    overflow: hidden;
+}
+
+.book-cards-grid > .event .description > p:first-of-type {
+    margin: 0;
 }
 
 .book-cards-grid > .event .description > p + p {
@@ -2804,4 +2785,649 @@ summary {
 /* cards show only the first paragraph of the description */
 .book-cards-grid > .event .description > :not(.list-chips) ~ * {
     display: none;
+}
+
+/* ---------- Book page ---------- */
+.book-page {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-areas: "cover head" "cover body";
+    grid-template-rows: auto 1fr;
+    column-gap: 2rem;
+    max-width: 60rem;
+    margin: 1.5rem auto 4rem;
+    padding: 0 1rem;
+}
+
+.book-side {
+    grid-area: cover;
+    align-self: start;
+    position: sticky;
+    top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.book-cover {
+    margin: 0;
+}
+
+.book-cover img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.book-head {
+    grid-area: head;
+}
+
+.book-body {
+    grid-area: body;
+    max-width: 42rem;
+}
+
+.book-head h1 {
+    font-size: 2rem;
+    line-height: 1.2;
+    margin-bottom: .25rem;
+}
+
+.book-byline {
+    color: var(--text-subtle);
+    margin-bottom: .75rem;
+}
+
+.book-byline-fact::before {
+    content: "\00b7";
+    margin: 0 .4rem;
+}
+
+.book-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin-bottom: 1rem;
+}
+
+.status-pill {
+    padding: 0 .5rem;
+    font-size: .85rem;
+    line-height: 1.5rem;
+    border: 1px solid var(--border-muted);
+    background: var(--surface);
+}
+
+.status-owned,
+.status-read {
+    border-color: var(--text-subtle);
+}
+
+.status-sold {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.status-not-owned,
+.status-unread {
+    color: var(--text-subtle);
+    border-style: dashed;
+}
+
+.book-actions {
+    display: flex;
+    gap: .5rem;
+}
+
+.book-actions > .btn-primary {
+    flex: 1;
+}
+
+.book-menu {
+    position: relative;
+}
+
+.book-menu-items {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + .25rem);
+    right: 0;
+    min-width: 9rem;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border-muted);
+    box-shadow: var(--shadow-hard);
+}
+
+.book-menu-items a,
+.book-menu-items button {
+    padding: .4rem .75rem;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    font: inherit;
+}
+
+.book-menu-items a:hover,
+.book-menu-items button:hover {
+    background: var(--backdrop);
+    text-decoration: none;
+}
+
+.book-menu-items .book-menu-danger {
+    color: var(--danger);
+    border-top: 1px solid var(--border-muted);
+}
+
+.book-lists {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin-bottom: 1.25rem;
+}
+
+.book-lists-label {
+    color: var(--text-subtle);
+}
+
+.list-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: 0 .5rem;
+    line-height: 1.6rem;
+    font-size: .9rem;
+    background: var(--surface);
+    border: 1px solid var(--border-muted);
+}
+
+.list-pill button {
+    padding: 0;
+    color: var(--text-subtle);
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.list-pill button:hover {
+    color: var(--danger);
+}
+
+.list-pill-add {
+    color: var(--text-subtle);
+    border-style: dashed;
+    cursor: pointer;
+}
+
+.book-lists-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+}
+
+.book-lists-form .form-control {
+    width: auto;
+}
+
+.book-description {
+    max-width: 65ch;
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+}
+
+.book-section {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border-muted);
+}
+
+.book-section-title {
+    font-size: 1.1rem;
+    margin-bottom: .5rem;
+}
+
+.event-list {
+    max-width: 26rem;
+    list-style: none;
+    margin: 0 0 1rem;
+    padding: 0 0 0 1rem;
+    border-left: 2px solid var(--border-muted);
+}
+
+.timeline-item {
+    position: relative;
+    margin-bottom: .75rem;
+}
+
+.timeline-item::before {
+    content: "";
+    position: absolute;
+    left: calc(-1rem - 5px);
+    top: .55rem;
+    width: 8px;
+    height: 8px;
+    background: var(--text-subtle);
+}
+
+.timeline-row {
+    display: flex;
+    gap: 1rem;
+    align-items: baseline;
+}
+
+.timeline-date {
+    color: var(--text-subtle);
+}
+
+.timeline-value {
+    margin-left: auto;
+}
+
+.timeline-item .event-review-text {
+    font-size: 1rem;
+    line-height: 1.5;
+    margin: .25rem 0 0;
+}
+
+.book-details {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: .25rem 1.5rem;
+    margin: 0;
+}
+
+.book-details dt {
+    font-weight: 400;
+    color: var(--text-subtle);
+}
+
+.book-details dd {
+    margin: 0;
+}
+
+.book-works > summary {
+    display: flex;
+    align-items: baseline;
+    gap: .75rem;
+    list-style: none;
+    cursor: pointer;
+}
+
+.book-works > summary::-webkit-details-marker {
+    display: none;
+}
+
+.book-works > summary::before {
+    content: "\25B8";
+}
+
+.book-works[open] > summary::before {
+    content: "\25BE";
+}
+
+.book-works .book-section-title {
+    margin: 0;
+}
+
+.book-works .list-group {
+    margin-top: .75rem;
+    column-count: 2;
+    column-gap: 2rem;
+}
+
+.book-works .list-group-item {
+    break-inside: avoid;
+}
+
+.recommendation-strip {
+    display: flex;
+    gap: 1rem;
+    padding: 0 .25rem 1rem 0;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+}
+
+.recommendation-link {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+}
+
+.recommendation-link img {
+    display: block;
+}
+
+@media(max-width:767.98px) {
+    .book-page {
+        grid-template-columns: 6.5rem minmax(0, 1fr);
+        grid-template-areas: "cover head" "actions actions" "body body";
+        column-gap: 1rem;
+        margin-top: 1rem;
+    }
+
+    .book-side {
+        display: contents;
+    }
+
+    .book-cover {
+        grid-area: cover;
+    }
+
+    .book-actions {
+        grid-area: actions;
+        margin-top: 1rem;
+    }
+
+    .book-works .list-group {
+        column-count: 1;
+    }
+
+    .book-head h1 {
+        font-size: 1.5rem;
+    }
+
+    .book-actions {
+        margin-bottom: 1rem;
+    }
+
+    .book-body {
+        margin-top: .5rem;
+    }
+}
+
+/* ---------- Color hierarchy ----------
+   Value carries hierarchy (heading > body > metadata > hint), hue carries meaning:
+   rust = attention / irreversible (delete, sold, hover), steel = something you can follow. */
+h1, h2, h3, h4, h6 {
+    color: var(--heading);
+}
+
+.text-muted,
+.event .text-muted {
+    color: var(--text-subtle) !important;
+}
+
+::placeholder {
+    color: var(--text-faint);
+    opacity: 1;
+}
+
+.btn-danger {
+    color: #fff;
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+.btn-outline-danger {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.text-danger {
+    color: var(--accent) !important;
+}
+
+.btn-link {
+    color: var(--link);
+}
+
+.btn:focus,
+.btn.focus,
+.form-control:focus,
+button:focus {
+    outline-color: var(--link);
+}
+
+.book-page a,
+.list-page-back,
+.list-item-body p a,
+.list-item-other-lists a {
+    color: var(--link);
+}
+
+.book-page a:hover,
+.list-page-back:hover,
+.list-item-body p a:hover,
+.list-item-other-lists a:hover {
+    color: var(--accent);
+}
+
+.book-page h1 a,
+.book-page .list-pill a,
+.book-page .book-menu-items a {
+    color: var(--ink);
+}
+
+.book-page a.btn-primary,
+.book-page a.btn-primary:hover {
+    color: #fff;
+}
+
+/* status: a small marker says the state, colour only where it needs attention */
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    border-style: solid;
+    border-color: var(--border-muted);
+}
+
+.status-pill::before {
+    content: "";
+    flex: none;
+    width: .55rem;
+    height: .55rem;
+    background: var(--ink);
+}
+
+.status-sold {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.status-sold::before {
+    background: var(--accent);
+}
+
+.status-not-owned,
+.status-unread {
+    color: var(--text-subtle);
+}
+
+.status-not-owned::before,
+.status-unread::before {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--text-subtle);
+}
+
+.book-description .desc-label {
+    color: var(--heading);
+}
+
+/* a bigger hit area for the remove button without a bigger pill */
+.list-pill button {
+    padding: .6rem .6rem;
+    margin: -.6rem -.5rem -.6rem -.2rem;
+}
+
+.work-mark {
+    display: inline-block;
+    width: 1.1rem;
+    color: var(--ink);
+}
+
+.work-read {
+    color: var(--text-subtle);
+}
+
+/* the last cover fades out: there is more to scroll */
+.recommendation-strip {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+
+/* ---------- Library page ---------- */
+.btn-primary:disabled,
+.btn-primary.disabled {
+    background-color: var(--ink);
+    border-color: var(--ink);
+    opacity: .45;
+}
+
+.library-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    margin-bottom: .75rem;
+}
+
+.library-bar .book-count {
+    margin: 0;
+}
+
+.book-count small {
+    font-size: .9rem;
+    color: var(--text-subtle);
+}
+
+.quick-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+}
+
+.filter-chip {
+    padding: 0 .6rem;
+    line-height: 1.7rem;
+    font-size: .9rem;
+    text-decoration: none;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border-muted);
+}
+
+.filter-chip:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.filter-chip.active,
+.filter-chip.active:hover {
+    color: #fff;
+    background: var(--ink);
+    border-color: var(--ink);
+}
+
+/* card states: owned = surface, never owned = dashed, sold = solid with a rust badge */
+.book-cards-grid > .event.book-not-owned {
+    border-style: dashed;
+}
+
+.book-cards-grid > .event.book-sold {
+    border-style: solid;
+}
+
+.sold-badge {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+/* a selected card is visibly part of the batch */
+.book-cards-grid > .event:has(input.book-select:checked) {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--ink));
+}
+
+.card-year {
+    margin-left: .25rem;
+    font-size: .8rem;
+}
+
+.card-rating {
+    margin-left: .35rem;
+    font-size: .85rem;
+    letter-spacing: .05em;
+    color: var(--ink);
+}
+
+.book-cards-grid > .event .book-card-data > p a {
+    color: var(--link);
+}
+
+.book-cards-grid > .event .book-card-data > p a:hover {
+    color: var(--accent);
+}
+
+.list-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 1.5rem;
+    box-sizing: border-box;
+    padding: .1rem .5rem 0;
+    line-height: 1;
+    font-size: .75rem;
+    text-decoration: none;
+    color: var(--text-subtle);
+    background: var(--surface);
+    border: 1px solid var(--border-muted);
+}
+
+.list-chip:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.book-cards-grid > .event.htmx-request {
+    opacity: .6;
+    cursor: progress;
+}
+
+.book-cards-grid > .listing-note {
+    grid-column: 1 / -1;
+    padding: 2rem 0;
+    text-align: center;
+    color: var(--text-subtle);
+}
+
+/* ---------- "more" filters ---------- */
+button.filter-chip {
+    font: inherit;
+    font-size: .9rem;
+    line-height: 1.7rem;
+    cursor: pointer;
+}
+
+.more-filters {
+    position: relative;
+}
+
+.more-filters-panel {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + .4rem);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    width: 26rem;
+    max-width: calc(100vw - 2rem);
+    padding: .75rem;
+    background: var(--surface);
+    border: 1px solid var(--border-muted);
+    box-shadow: var(--shadow-hard);
+}
+
+.filter-group-label {
+    display: block;
+    margin-bottom: .25rem;
+    font-size: .75rem;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--text-subtle);
 }

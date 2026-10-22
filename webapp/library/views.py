@@ -21,8 +21,9 @@ from .models import Book, ImageData, List, ListAssignment, Review, Work
 from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
 from .services.book_events import get_book_events
+from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
-from .services.book_search import BookSearch
+from .services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from .services.library_stats import (
     get_completion_projection,
     get_library_summary,
@@ -56,11 +57,15 @@ def book_list(request):
         )
     )
     page = Paginator(books_list_query, 51).get_page(page_number)
+    more = more_filters()
     context = {
         "page": page,
         "total_count": page.paginator.count,
         "search_query": search_query,
         "search_help": BookSearch.__doc__,
+        "quick_filters": quick_filters(),
+        "more_filters": more,
+        "more_active": active_more_label(more, search_query),
     }
 
     if request.htmx:
@@ -97,6 +102,7 @@ def book_get(request, book_id):
             "works_read_pages": works_read_pages,
             "works_pages_percent": works_pages_percent,
             "book_events": book_events,
+            "status": get_book_status(book),
             "recommendations": recommendations,
             "lists": List.objects.filter(books=book),
             "available_lists": List.objects.exclude(books=book),

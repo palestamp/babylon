@@ -20,7 +20,29 @@
 
 {% block main %}
   <div x-data="{ selected: [], listId: '', newListName: '' }">
-    <p id="book-count" class="book-count text-muted"><small>{% include 'library/partials/book_count.html' %}</small></p>
+    <div class="library-bar">
+      <nav class="quick-filters" aria-label="Quick filters">
+        {% for label, query in quick_filters %}
+          <a class="filter-chip{% if search_query|default:'' == query %} active{% endif %}" href="{% url 'library:book_list' %}{% if query %}?search={{ query|urlencode }}{% endif %}"{% if search_query|default:'' == query %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+        <div class="more-filters" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+          <button type="button" class="filter-chip{% if more_active %} active{% endif %}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">{% if more_active %}{{ more_active }}{% else %}more{% endif %} &#9662;</button>
+          <div class="more-filters-panel" x-show="open" x-cloak>
+            {% for group, chips in more_filters %}
+              <div class="filter-group">
+                <span class="filter-group-label">{{ group }}</span>
+                <div class="quick-filters">
+                  {% for label, query in chips %}
+                    <a class="filter-chip{% if search_query|default:'' == query %} active{% endif %}" href="{% url 'library:book_list' %}?search={{ query|urlencode }}"{% if search_query|default:'' == query %} aria-current="page"{% endif %}>{{ label }}</a>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </nav>
+      <p id="book-count" class="book-count text-muted"><small>{% include 'library/partials/book_count.html' %}</small></p>
+    </div>
     <div class="book-cards-grid" id="listing-content">
       {% include 'library/partials/book_list.html' %}
     </div>

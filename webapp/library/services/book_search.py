@@ -1,5 +1,6 @@
 import logging
 import re
+from datetime import date
 from typing import List, Optional, Tuple
 from enum import Enum
 from functools import lru_cache
@@ -68,7 +69,7 @@ class UnaryOpNode(ExpressionNode):
 class QueryParser:
     TOKEN_PATTERN = re.compile(
         r"(\(|\)|&|\||~)|"  # Operators and parentheses
-        r'(#author:["\'][^"\']*["\'])|'  # #author with quotes
+        r'(#(?:author|title):["\'][^"\']*["\'])|'  # #author / #title with quotes
         r'(["\'][^"\']*["\'])|'  # Quoted strings
         r'([^\s\(\)&\|~"\']+)'  # Regular terms
     )
@@ -121,6 +122,7 @@ class QueryParser:
             (prev.type == TokenType.TERM and curr.type == TokenType.TERM)
             or (prev.type == TokenType.TERM and curr.type == TokenType.LPAREN)
             or (prev.type == TokenType.RPAREN and curr.type == TokenType.TERM)
+            or (prev.type in (TokenType.TERM, TokenType.RPAREN) and curr.type == TokenType.NOT)
         )
 
     def peek(self) -> Optional[QueryToken]:
@@ -207,6 +209,85 @@ class QueryParser:
         return None
 
 
+# (label, search, required list slug) behind the quick-filter chips on the library page.
+# A chip that needs a list is hidden while that list does not exist.
+QUICK_FILTERS = [
+    ("all", "", None),
+    ("next reads", "@next-reads & #own & ~#read", "next-reads"),
+    ("unread", "#own & ~#read", None),
+    ("read", "#read #by:read #desc", None),
+    ("to sell", "@sell & #own", "sell"),
+]
+
+
+# (group, label, search, required list slug) in the "more" panel; {year} is the current year.
+MORE_FILTERS = [
+    ("Reading", "short unread", "#own & ~#read & #pages<250", None),
+    ("Reading", "long unread", "#own & ~#read & #pages>500", None),
+    ("Reading", "oldest unread", "#own & ~#read #by:bought", None),
+    ("Reading", "unread in russian", "#ru & #own & ~#read", None),
+    ("Reading", "favourites", "(#4s | #5s) #by:rating #desc", None),
+    ("Library", "newest", "#by:bought #desc", None),
+    ("Library", "bought {year}", "#bought:{year}", None),
+    ("Library", "read {year}", "#read:{year}", None),  # one chip per year with reviews, see more_filters
+    ("Library", "reviewed", "#reviewed", None),
+    ("Library", "anthologies", "#works", None),
+    ("Library", "gifts", "@gifts", "gifts"),
+    ("Library", "sold", "#sold", None),
+    ("Clean-up", "no isbn", "#missing:isbn", None),
+    ("Clean-up", "no year", "#missing:year", None),
+    ("Clean-up", "no pages", "#missing:pages", None),
+    ("Clean-up", "no language", "#missing:language", None),
+    ("Clean-up", "no lists", "~(@fiction | @non-fiction)", None),
+]
+
+
+def _list_slugs() -> set:
+    from library.models import List as BookList  # models imports this module
+
+    return set(BookList.objects.values_list("slug", flat=True))
+
+
+def quick_filters() -> List[Tuple[str, str]]:
+    slugs = _list_slugs()
+    return [(label, query) for label, query, slug in QUICK_FILTERS if slug is None or slug in slugs]
+
+
+READ_YEAR_CHIPS = 4  # the most recent years with a review; older years can be typed: #read:2014
+
+
+def _read_years() -> List[int]:
+    from library.models import Review  # models imports this module
+
+    years = Review.objects.dates("date_read", "year", order="DESC")
+    return [d.year for d in years[:READ_YEAR_CHIPS]]
+
+
+def more_filters() -> List[Tuple[str, List[Tuple[str, str]]]]:
+    """The "more" panel as (group, [(label, search)]), in definition order"""
+    slugs = _list_slugs()
+    year = date.today().year
+    groups: dict = {}
+    for group, label, query, slug in MORE_FILTERS:
+        if slug is not None and slug not in slugs:
+            continue
+        chips = groups.setdefault(group, [])
+        if query == "#read:{year}":
+            chips.extend((f"read {y}", f"#read:{y}") for y in _read_years())
+        else:
+            chips.append((label.format(year=year), query.format(year=year)))
+    return list(groups.items())
+
+
+def active_more_label(more, search_query: Optional[str]) -> Optional[str]:
+    """Label of the "more" chip matching the current search, if any"""
+    for _, chips in more:
+        for label, query in chips:
+            if query == search_query:
+                return label
+    return None
+
+
 class BookSearch:
     """
     Sort Options:
@@ -217,20 +298,32 @@ class BookSearch:
       #by:title    - Sort by title (alphabetical)
       #by:pages    - Sort by number of pages
       #by:rating   - Sort by average rating (shows only rated books)
+      #by:sold     - Sort by sale date
       #by:random   - Per-day stable random order (ignores #asc/#desc)
 
     Sort Direction: #asc #desc
 
     Filters:
       #read        - Books that have been read
+      #reviewed    - Books with a written review
       #own         - Books currently owned (purchased and not sold)
       #sold        - Books that have been sold
       #works       - Books that have works within them
       #en, #ru     - English or russian language books
+      #lang:xx     - Books in any language code, e.g. #lang:nl
       #1s ... #5s  - Books ratings
+      #missing:X   - Books without isbn, year, pages, language or description
 
-    Author Search:
+    Numbers and dates (operators: : = < <= > >=):
+      #pages<250       - Shorter than 250 pages (also #pages>500)
+      #year>=1950      - First published in or after 1950
+      #bought:2026     - Bought in 2026 (YYYY, YYYY-MM or YYYY-MM-DD)
+      #bought>2025-06  - Bought after June 2025
+      #read:2025       - Read in 2025 (also #sold:2025)
+
+    Text Search:
       #author:"name" - Search by author (use quotes for names with spaces)
+      #title:"words" - Search the title only (plain words also match descriptions)
 
     Lists:
       @list-name   - Books in a list (slugified list name, e.g. @weird-fiction)
@@ -247,11 +340,22 @@ class BookSearch:
       #read & #5s             - Read books rated 5 stars
       (#en | #ru) & #own      - Owned books in English or Russian
       #by:rating #desc        - Sort by rating, highest first
+      #own & ~#read & #pages<250 - Short books still waiting on the shelf
+      #own ~#read #by:bought     - Backlog, oldest purchase first
     """
 
     # Pre-compiled patterns and static mappings
     SORT_MODIFIERS_PATTERN = re.compile(r"(#by:\w+|#asc|#desc)")
     AUTHOR_PATTERN = re.compile(r"#author:(.+)")
+    VALUE_PATTERN = re.compile(r"#\w+:(.+)")
+    COMPARISON_PATTERN = re.compile(r"^#(pages|year|bought|read|sold)(<=|>=|<|>|=|:)(.+)$")
+    DATE_PATTERN = re.compile(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$")
+
+    NUMBER_FIELDS = {"pages": "number_of_pages", "year": "first_publish_year"}
+    DATE_FIELDS = {"bought": "purchase_date", "sold": "sale_date"}
+    OPERATOR_LOOKUPS = {
+        ":": "exact", "=": "exact", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte",
+    }
 
     SORT_FIELD_MAP = {
         "#by:read": "latest_read",
@@ -358,6 +462,17 @@ class BookSearch:
 
         return author_part.strip()
 
+    @lru_cache(maxsize=256)
+    def _extract_value(self, term: str) -> str:
+        """Value of a `#field:value` term, without quotes"""
+        match = self.VALUE_PATTERN.match(term)
+        if not match:
+            return ""
+        value = match.group(1)
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            value = value[1:-1]
+        return value.strip()
+
     def _evaluate_expression(self, node: ExpressionNode) -> Q:
         """Evaluate expression tree into Django Q object"""
         if isinstance(node, TermNode):
@@ -399,6 +514,14 @@ class BookSearch:
             author_name = self._extract_author_name(term)
             return Q(author__icontains=author_name) if author_name else Q()
 
+        if term.startswith("#title:"):
+            title = self._extract_value(term)
+            return Q(title__icontains=title) if title else Q()
+
+        special = self._special_term_to_query(term)
+        if special is not None:
+            return special
+
         # List membership by slug: @list-name
         if term.startswith("@"):
             slug = term[1:].lower()
@@ -411,3 +534,69 @@ class BookSearch:
             | Q(author__icontains=term)
             | self._in_list(list__name__icontains=term)
         )
+
+    @staticmethod
+    def _period(value: str) -> Optional[Tuple[date, date]]:
+        """`YYYY`, `YYYY-MM` or `YYYY-MM-DD` as (first day, day after the last day)"""
+        match = BookSearch.DATE_PATTERN.match(value)
+        if not match:
+            return None
+        year = int(match.group(1))
+        month = int(match.group(2)) if match.group(2) else None
+        day = int(match.group(3)) if match.group(3) else None
+        try:
+            if month is None:
+                return date(year, 1, 1), date(year + 1, 1, 1)
+            if day is None:
+                end = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+                return date(year, month, 1), end
+            start = date(year, month, day)
+        except ValueError:
+            return None
+        return start, date.fromordinal(start.toordinal() + 1)
+
+    def _date_q(self, field: str, op: str, value: str) -> Optional[Q]:
+        period = self._period(value)
+        if period is None:
+            return None
+        start, end = period
+        if op in (":", "="):
+            return Q(**{f"{field}__gte": start, f"{field}__lt": end})
+        bound = {"<": ("lt", start), "<=": ("lt", end), ">": ("gte", end), ">=": ("gte", start)}[op]
+        return Q(**{f"{field}__{bound[0]}": bound[1]})
+
+    def _special_term_to_query(self, term: str) -> Optional[Q]:
+        """Terms with a value or a subquery; None when the term is not one of them (or is malformed)"""
+        from library.models import Review  # models imports this module
+
+        if term == "#reviewed":
+            reviewed = Review.objects.exclude(review__isnull=True).exclude(review="")
+            return Q(pk__in=reviewed.values("book_id"))
+
+        if term.startswith("#lang:"):
+            code = self._extract_value(term)
+            return Q(language_code__iexact=code) if code else None
+
+        if term.startswith("#missing:"):
+            missing = {
+                "isbn": Q(isbn__isnull=True) | Q(isbn=""),
+                "year": Q(first_publish_year__isnull=True),
+                "pages": Q(number_of_pages__isnull=True),
+                "language": Q(language_code__isnull=True) | Q(language_code=""),
+                "description": Q(description__isnull=True) | Q(description=""),
+            }
+            return missing.get(self._extract_value(term))
+
+        match = self.COMPARISON_PATTERN.match(term)
+        if not match:
+            return None
+        name, op, value = match.groups()
+        if name in self.NUMBER_FIELDS:
+            if not value.isdigit():
+                return None
+            return Q(**{f"{self.NUMBER_FIELDS[name]}__{self.OPERATOR_LOOKUPS[op]}": int(value)})
+        if name in self.DATE_FIELDS:
+            return self._date_q(self.DATE_FIELDS[name], op, value)
+        # #read:2025 - a review dated in the period (a book can have several)
+        in_period = self._date_q("date_read", op, value)
+        return None if in_period is None else Q(pk__in=Review.objects.filter(in_period).values("book_id"))
