@@ -1836,6 +1836,11 @@ a.btn.btn-link:hover {
     font-size: 0;
 }
 
+.recommendation-link {
+    display: inline-block;
+    margin-bottom: 1rem;
+}
+
 .recommendation-cover {
     height: 140px;
     object-fit: cover;
@@ -1986,6 +1991,64 @@ input.book-select {
     display: flex;
     align-items: stretch;
     gap: 0.75rem;
+}
+
+.list-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: 1rem;
+}
+
+.list-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.list-card {
+    container-type: inline-size;
+}
+
+/* Height is derived from the card width so four typical (~0.65 aspect) covers fill the row exactly (fewer sit centred, 0.25rem apart).
+   Covers that don't fit wrap onto a second row, which the clipped height hides;
+   each backdrop hugs its cover, so the margins around a cover are always the same 4px. */
+.list-card-covers {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: center;
+    gap: 0.25rem;
+    height: calc(((100cqw - 0.75rem) / 4 - 10px) / 0.65 + 10px);
+    overflow: hidden;
+}
+
+.list-card-covers .listing-image-backdrop {
+    flex: 0 0 auto;
+    display: block;
+    height: 100%;
+}
+
+.list-card-covers img {
+    display: block;
+    height: 100%;
+    width: auto;
+}
+
+.list-card-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--secondary);
+    background: var(--backdrop, #dedddd);
+}
+
+.list-card-body {
+    flex: 1;
+}
+
+.list-card-delete {
+    align-self: flex-start;
 }
 
 .list-item-image {

@@ -645,7 +645,7 @@ def list_index(request):
         request,
         "library/lists.html",
         {
-            "lists": List.objects.annotate(book_count=Count("assignments")),
+            "lists": list_service.lists_with_covers(),
             "form": ListForm(),
         },
     )
@@ -659,7 +659,7 @@ def list_create(request):
             request,
             "library/lists.html",
             {
-                "lists": List.objects.annotate(book_count=Count("assignments")),
+                "lists": list_service.lists_with_covers(),
                 "form": form,
             },
         )
