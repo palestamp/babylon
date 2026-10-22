@@ -231,8 +231,8 @@ class TestBookList(BrowserTestCase):
         expect(self.page.locator("#list-add-result")).to_contain_text("Added 2 books")
         expect(bar).to_be_hidden()
         self.page.goto(self.url(reverse("library:list_index")))
-        expect(self.page.locator(".list-item")).to_contain_text("Favourites")
-        expect(self.page.locator(".list-item")).to_contain_text("2 books")
+        expect(self.page.locator(".list-card")).to_contain_text("Favourites")
+        expect(self.page.locator(".list-card")).to_contain_text("2 books")
 
     def test_selection_clear(self) -> None:
         self.make_book(title="Dune")
@@ -540,7 +540,7 @@ class TestLists(BrowserTestCase):
         book = self.make_book()
         lst = self.make_list("Shelf", [book])
         self.page.goto(self.url(reverse("library:list_index")))
-        expect(self.page.locator(".list-item")).to_contain_text("1 book")
+        expect(self.page.locator(".list-card")).to_contain_text("1 book")
         self.dismiss_dialogs()
         self.page.click("button[title='Delete list']")
         self.page.wait_for_timeout(300)

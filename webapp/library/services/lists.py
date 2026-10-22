@@ -1,8 +1,30 @@
-from typing import Iterable
+from typing import Iterable, Sequence
 
 from django.db import transaction
+from django.db.models import Count, Prefetch
 
 from library.models import List, ListAssignment
+
+
+COVERS_PER_LIST = 4
+
+
+def lists_with_covers() -> Sequence[List]:
+    """All lists, biggest first, with `book_count` and `covers`: the first few books in list order."""
+    lists = list(
+        List.objects.annotate(book_count=Count("assignments"))
+        .order_by("-book_count", "name")
+        .prefetch_related(
+            Prefetch(
+                "assignments",
+                queryset=ListAssignment.objects.select_related("book", "book__book_image").order_by("rank"),
+                to_attr="cover_assignments",
+            )
+        )
+    )
+    for list_ in lists:
+        list_.covers = [a.book for a in list_.cover_assignments[:COVERS_PER_LIST]]  # type: ignore[attr-defined]
+    return lists
 
 
 def create_list(name: str) -> List:

@@ -586,6 +586,27 @@ class TestListViews(TestCase):
         self.assertContains(response, "Sci-fi")
         self.assertContains(response, "2 books")
 
+    def test_index_shows_book_covers_per_list(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        list_ = lists.create_list("Sci-fi")
+        lists.add_books(list_, self.ids)
+        response = self.client.get(reverse("library:list_index"))
+        covers = response.context["lists"][0].covers
+        self.assertEqual(len(covers), min(len(self.ids), lists.COVERS_PER_LIST))
+        self.assertContains(response, "list-card-covers")
+
+    def test_index_orders_lists_by_book_count_descending(self):
+        from django.urls import reverse
+        from library.services import lists
+
+        small, big, empty = lists.create_list("A small"), lists.create_list("B big"), lists.create_list("C empty")
+        lists.add_books(small, self.ids[:1])
+        lists.add_books(big, self.ids[:2])
+        response = self.client.get(reverse("library:list_index"))
+        self.assertEqual([x.pk for x in response.context["lists"]], [big.pk, small.pk, empty.pk])
+
     def test_create_list_redirects_to_detail(self):
         from django.urls import reverse
         from library.models import List

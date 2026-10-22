@@ -21,25 +21,32 @@
 
     <div class="list-section">
       {% if lists %}
-        <div class="list-items">
+        <div class="list-cards">
           {% for list in lists %}
-            <div class="event list-item">
-              <div class="list-item-body">
+            <div class="event list-card">
+              <a class="list-card-covers" href="{% url 'library:list_detail' list.id %}" aria-label="{{ list.name }}">
+                {% for book in list.covers %}
+                  <span class="listing-image-backdrop"{% if book.image_border_color %} style="--backdrop: #{{ book.image_border_color }}"{% endif %}>
+                    <img loading="lazy" src="{{ book.thumbnail_url }}" alt="" />
+                  </span>
+                {% empty %}
+                  <span class="list-card-empty">empty</span>
+                {% endfor %}
+              </a>
+              <div class="list-card-body">
                 <h4 class="text-wrap mb-0">
                   <a href="{% url 'library:list_detail' list.id %}">{{ list.name }}</a>
                 </h4>
-                <p class="fs-7 text-muted">
+                <p class="fs-7 text-muted mb-0">
                   {{ list.book_count }} book{{ list.book_count|pluralize }} · created {{ list.created_at|date:"Y-m-d" }}
                 </p>
               </div>
-              <div class="list-item-actions">
-                <button class="btn btn-outline-danger btn-sm"
-                        hx-post="{% url 'library:list_delete' list.id %}"
-                        hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library."
-                        title="Delete list">
-                  delete
-                </button>
-              </div>
+              <button class="btn btn-outline-danger btn-sm list-card-delete"
+                      hx-post="{% url 'library:list_delete' list.id %}"
+                      hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library."
+                      title="Delete list">
+                delete
+              </button>
             </div>
           {% endfor %}
         </div>
