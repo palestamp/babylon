@@ -1463,11 +1463,11 @@ a.text-danger:focus {
     text-overflow: ellipsis;
     overflow: hidden;
     padding: .5rem;
-    background: #f8f9fa
+    background: var(--surface)
 }
 
 .event.book-not-owned {
-    border: 1px dashed #adb8c2;
+    border: 1px dashed var(--border-muted);
     border-radius: 0;
     background: #fff;
 }
@@ -2194,6 +2194,13 @@ input.book-select {
     --shadow-hard: 3px 3px 0 rgba(59, 58, 55, .3);
     --border-muted: #6b6a66;
     --text-subtle: #55534f;
+    --text-faint: #6b6963;
+    --heading: #2a2926;
+    --secondary: #6b6963;
+    --surface: #f7f5f1;
+    --accent-strong: #8f2d16;
+    --danger: var(--accent);
+    --link: #2f5d7c;
     --shadow-bar: none;
     --shadow-toast: 4px 4px 0 var(--ink);
 }
@@ -2213,7 +2220,7 @@ a:hover {
 }
 
 .event {
-    background: #f8f9fa;
+    background: var(--surface);
     border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--paper));
 }
 
@@ -2401,8 +2408,8 @@ summary {
 
 .btn-danger:hover,
 .btn-danger:focus {
-    background-color: #e04555;
-    border-color: #e04555;
+    background-color: var(--accent-strong);
+    border-color: var(--accent-strong);
 }
 
 .btn-outline-secondary:hover,
@@ -2415,8 +2422,8 @@ summary {
 .btn-outline-danger:hover,
 .btn-outline-danger:focus {
     color: #fff;
-    background-color: #d32535;
-    border-color: #d32535;
+    background-color: var(--accent-strong);
+    border-color: var(--accent-strong);
 }
 
 .btn:disabled,
@@ -2440,12 +2447,12 @@ summary {
 }
 
 .btn-danger:disabled:hover {
-    background-color: #d32535;
-    border-color: #dc3545;
+    background-color: var(--accent-strong);
+    border-color: var(--accent-strong);
 }
 
 .webcam-error {
-    color: #d9534f;
+    color: var(--accent);
 }
 
 /* Mirror the preview only; captured frames stay unflipped so text remains readable. */
@@ -2472,7 +2479,7 @@ summary {
 }
 
 .public-panel {
-    background: #f8f9fa;
+    background: var(--surface);
     border: 1px solid var(--ink);
     box-shadow: var(--shadow-hard);
     padding: 1.5rem;
@@ -3118,4 +3125,135 @@ summary {
     .book-body {
         margin-top: .5rem;
     }
+}
+
+/* ---------- Color hierarchy ----------
+   Value carries hierarchy (heading > body > metadata > hint), hue carries meaning:
+   rust = attention / irreversible (delete, sold, hover), steel = something you can follow. */
+h1, h2, h3, h4, h6 {
+    color: var(--heading);
+}
+
+.text-muted,
+.event .text-muted {
+    color: var(--text-subtle) !important;
+}
+
+::placeholder {
+    color: var(--text-faint);
+    opacity: 1;
+}
+
+.btn-danger {
+    color: #fff;
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+.btn-outline-danger {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.text-danger {
+    color: var(--accent) !important;
+}
+
+.btn-link {
+    color: var(--link);
+}
+
+.btn:focus,
+.btn.focus,
+.form-control:focus,
+button:focus {
+    outline-color: var(--link);
+}
+
+.book-page a,
+.list-page-back,
+.list-item-body p a,
+.list-item-other-lists a {
+    color: var(--link);
+}
+
+.book-page a:hover,
+.list-page-back:hover,
+.list-item-body p a:hover,
+.list-item-other-lists a:hover {
+    color: var(--accent);
+}
+
+.book-page h1 a,
+.book-page .list-pill a,
+.book-page .book-menu-items a {
+    color: var(--ink);
+}
+
+.book-page a.btn-primary,
+.book-page a.btn-primary:hover {
+    color: #fff;
+}
+
+/* status: a small marker says the state, colour only where it needs attention */
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    border-style: solid;
+    border-color: var(--border-muted);
+}
+
+.status-pill::before {
+    content: "";
+    flex: none;
+    width: .55rem;
+    height: .55rem;
+    background: var(--ink);
+}
+
+.status-sold {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.status-sold::before {
+    background: var(--accent);
+}
+
+.status-not-owned,
+.status-unread {
+    color: var(--text-subtle);
+}
+
+.status-not-owned::before,
+.status-unread::before {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--text-subtle);
+}
+
+.book-description .desc-label {
+    color: var(--heading);
+}
+
+/* a bigger hit area for the remove button without a bigger pill */
+.list-pill button {
+    padding: .6rem .6rem;
+    margin: -.6rem -.5rem -.6rem -.2rem;
+}
+
+.work-mark {
+    display: inline-block;
+    width: 1.1rem;
+    color: var(--ink);
+}
+
+.work-read {
+    color: var(--text-subtle);
+}
+
+/* the last cover fades out: there is more to scroll */
+.recommendation-strip {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
 }
