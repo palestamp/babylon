@@ -207,6 +207,16 @@ class QueryParser:
         return None
 
 
+# (label, search) pairs behind the quick-filter chips on the library page
+QUICK_FILTERS = [
+    ("all", ""),
+    ("owned", "#own"),
+    ("unread", "#own & ~#read"),
+    ("read", "#read"),
+    ("sold", "#sold"),
+]
+
+
 class BookSearch:
     """
     Sort Options:
