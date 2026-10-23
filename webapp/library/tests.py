@@ -2010,6 +2010,27 @@ class TestBookSelling(TestCase):
         found = Book.objects.owned().search("")
         self.assertTrue(hasattr(found.get(), "avg_rating"))
 
+    def test_search_stats_not_inflated_by_reviews_and_works(self):
+        from library.models import Book, Work
+
+        book = self._make_book("Many", date(2023, 1, 1), 100)
+        for title in ("w1", "w2"):
+            Work.objects.create(book=book, title=title)
+        self._add_review(book, date(2023, 2, 1), 5)
+        self._add_review(book, date(2023, 3, 1), 4)
+        self._add_review(book, date(2023, 4, 1), 3)
+        self._make_book("Bare", date(2023, 1, 1), 100)
+
+        found = {b.title: b for b in Book.objects.search("")}
+        self.assertEqual(found["Many"].works_count, 2)
+        self.assertEqual(found["Many"].avg_rating, 4)
+        self.assertEqual(found["Many"].latest_read, date(2023, 4, 1))
+        self.assertEqual(found["Bare"].works_count, 0)
+        self.assertIsNone(found["Bare"].avg_rating)
+        self.assertIsNone(found["Bare"].latest_read)
+        self.assertEqual(list(Book.objects.search("#works")), [book])
+        self.assertEqual(list(Book.objects.search("#4s")), [book])
+
     def test_summary_counts_sold_books_as_read_but_not_owned(self):
         from library.services.library_stats import get_library_summary
 
