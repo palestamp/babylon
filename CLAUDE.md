@@ -30,7 +30,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - `library/models.py`: `Book`, `Review`, `Work`, `List`/`ListAssignment`, `BookEmbedding`, `BookRecommendation`, `ImageData`.
 - `library/services/`: business logic (`book_events`, `book_lifecycle`, `library_stats`, `book_search`, `semantic_recommender`, `lists`, ...). Keep views thin; put new logic here.
 - `library/graphql/`: read-only Strawberry API at `library/api/graphql/` (token or session auth; GraphiQL in dev; the only API, the old books JSON API is gone). Resolvers prefetch so queries stay constant per request.
-- `library/views.py` + `urls.py`; templates in `library/templates/library/` (`partials/` for HTMX fragments); styles in `static/library/css/site.css`.
+- `library/views/` (one module per area: books, works, lists, reviews, images, stats, notifications; names re-exported in `__init__`) + `urls.py`; forms are ModelForms with Bootstrap classes from `BootstrapFormMixin`; templates in `library/templates/library/` (`partials/` for HTMX fragments); styles in `static/library/css/site.css`.
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).
 
 ## GraphQL API samples
