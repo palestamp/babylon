@@ -26,11 +26,14 @@ THUMBNAIL_BOX = (200, 200)
 class SearchBookQuerySet(models.QuerySet):
     search_service = BookSearch()
 
-    def get_queryset(self) -> models.QuerySet:
-        return SearchBookQuerySet(self.model, using=self.db).annotate(
+    def with_stats(self):
+        """Annotate avg_rating, latest_read and works_count (once)."""
+        if "avg_rating" in self.query.annotations:
+            return self
+        return self.annotate(
             avg_rating=Avg("reviews__rating"),
             latest_read=Max("reviews__date_read"),
-            works_count=Count("works")
+            works_count=Count("works"),
         )
 
     def purchased(self):
@@ -45,7 +48,7 @@ class SearchBookQuerySet(models.QuerySet):
     def search(self, q):
         query, order_by = self.search_service.query(q)
 
-        queryset = self.get_queryset().filter(query)
+        queryset = self.with_stats().filter(query)
 
         match = self.search_service.text_match(q)
         if match:
