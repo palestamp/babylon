@@ -26,8 +26,9 @@ class HttpHelperTests(TestCase):
         offenders = [
             str(p.relative_to(root))
             for p in root.rglob("*.py")
-            if p.name not in ("http_client.py", "test_browser.py")
+            if p.name != "http_client.py"
             and "tests" not in p.parts
+            and "test_browser" not in p.parts
             and "migrations" not in p.parts
             and pattern.search(p.read_text())
         ]

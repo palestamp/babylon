@@ -157,3 +157,37 @@ class TestSemanticRecommender(TestCase):
             [sorted(b.title for b in c.args[0]) for c in generate.call_args_list],
             [["a", "b"], ["a"]],
         )
+
+
+class SimilarityGoldenTests(TestCase):
+    """Fixed vectors with hand-computed cosine scores (stored unit-length)."""
+
+    def test_scores_and_order_match_hand_computed_values(self) -> None:
+        from library.models import BookEmbedding
+        from library.services.semantic_recommender import SemanticRecommender
+
+        # cos with (1, 0, 0): 0.6 -> 0.6, (1, 1, 0) -> 1/sqrt(2), (0, 1, 0) -> 0, (-3, 4, 0) -> -0.6
+        vectors = {
+            "source": [1, 0, 0],
+            "near": [3, 4, 0],
+            "diagonal": [1, 1, 0],
+            "orthogonal": [0, 1, 0],
+            "opposite": [-3, 4, 0],
+        }
+        books = {}
+        for name, values in vectors.items():
+            books[name] = make_book(title=name)
+            emb = BookEmbedding(book=books[name], model_version="t")
+            emb.set_vector(values)
+            emb.save()
+
+        recommender = SemanticRecommender()
+        got = [(b.title, round(score, 4)) for b, score in recommender.similar_books(books["source"], limit=10)]
+        self.assertEqual(
+            got,
+            [("diagonal", 0.7071), ("near", 0.6), ("orthogonal", 0.0), ("opposite", -0.6)],
+        )
+
+        filtered = recommender.similar_books(books["source"], limit=10, min_similarity=0.5)
+        self.assertEqual([b.title for b, _ in filtered], ["diagonal", "near"])
+        self.assertEqual(len(recommender.similar_books(books["source"], limit=1)), 1)

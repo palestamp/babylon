@@ -1,4 +1,5 @@
 import logging
+import typing as t
 
 from django import forms
 from django.core.validators import RegexValidator
@@ -12,7 +13,7 @@ logger = logging.getLogger(__name__)
 class DateInput(forms.DateInput):
     input_type = "date"
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: t.Any) -> None:
         kwargs["format"] = "%Y-%m-%d"
         super().__init__(**kwargs)
 
@@ -56,8 +57,8 @@ class BookForm(forms.Form):
         ),
     )
 
-    def clean_isbn(self):
-        return self.cleaned_data.get("isbn", "").replace("-", "").strip()
+    def clean_isbn(self) -> str:
+        return str(self.cleaned_data.get("isbn", "")).replace("-", "").strip()
 
     title = forms.CharField(
         max_length=500,
@@ -195,7 +196,7 @@ class BookForm(forms.Form):
         ),
     )
 
-    def clean(self):
+    def clean(self) -> dict[str, t.Any]:
         cleaned = super().clean() or {}
         sale_date = cleaned.get("sale_date")
         sale_price = cleaned.get("sale_price")
@@ -250,15 +251,16 @@ class NewBookForm(BookForm):
         widget=forms.HiddenInput(), 
     )
 
-    def can_collect_missing_attributes(self):
-        return self.cleaned_data["collect_missing_attributes"] and (
-            self.cleaned_data["isbn"] or self.cleaned_data["goodreads_id"]
+    def can_collect_missing_attributes(self) -> bool:
+        return bool(
+            self.cleaned_data["collect_missing_attributes"]
+            and (self.cleaned_data["isbn"] or self.cleaned_data["goodreads_id"])
         )
     
-    def can_improve_description(self):
-        return self.cleaned_data["improve_description"]
+    def can_improve_description(self) -> bool:
+        return bool(self.cleaned_data["improve_description"])
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
         super().__init__(*args, **kwargs)
         if not ai_enabled():
             field = self.fields["improve_description"]
@@ -266,8 +268,8 @@ class NewBookForm(BookForm):
             field.disabled = True
             field.label = "Improve description (needs OPENAI_API_KEY)"
     
-    def can_collect_works(self):
-        return self.cleaned_data["collect_works"]
+    def can_collect_works(self) -> bool:
+        return bool(self.cleaned_data["collect_works"])
 
 
 class ReviewForm(forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
@@ -329,5 +331,5 @@ class ListForm(forms.Form):
         ),
     )
 
-    def clean_name(self):
-        return self.cleaned_data["name"].strip()
+    def clean_name(self) -> str:
+        return str(self.cleaned_data["name"]).strip()

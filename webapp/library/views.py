@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
 from django.views.decorators.http import require_GET, require_http_methods
+from django_htmx.middleware import HtmxDetails
 from django_htmx.http import (
     HttpResponseClientRedirect,
     HttpResponseClientRefresh,
@@ -26,6 +27,7 @@ from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
 from .services.book_embedder import embedded_values, refresh_embedding
 from .services.book_events import get_book_events
 from .services.book_images import refresh_cover
+from .services.works_researcher import WorkCandidate
 from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
 from .services.book_search import BookSearch, active_more_label, more_filters, quick_filters
@@ -52,8 +54,12 @@ from .services.notifications import NotificationWriter, NotificationReader
 logger = logging.getLogger(__name__)
 
 
+class HtmxHttpRequest(HttpRequest):
+    htmx: HtmxDetails
+
+
 @require_http_methods(["GET"])
-def book_list(request):
+def book_list(request: HtmxHttpRequest) -> HttpResponse:
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
@@ -86,7 +92,7 @@ def book_list(request):
     return response
 
 
-def book_get(request, book_id):
+def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book.objects.with_cover().prefetch_related("reviews", "works"), pk=book_id)
     book_events = get_book_events(book)
 
@@ -118,13 +124,13 @@ def book_get(request, book_id):
 
 
 @require_http_methods(["DELETE"])
-def book_delete(request, book_id):
+def book_delete(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     book.delete()
     return HttpResponseClientRedirect(reverse("library:book_list"))
 
 
-def book_edit(request, book_id):
+def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
 
     if request.method == "GET":
@@ -163,7 +169,7 @@ def book_edit(request, book_id):
 
 
 @require_http_methods(["GET", "POST"])
-def book_new(request):
+def book_new(request: HttpRequest) -> HttpResponse:
     if request.method == "GET":
         notification_channel_id = uuid.uuid4().hex
         return render(request, "library/book_new.html", {
@@ -194,7 +200,7 @@ def book_new(request):
 
 # Covers are only shown inside the (login-protected) library, and book ids are
 # sequential, so the image endpoints require login like every other view.
-def _image_response(request, book_id, field):
+def _image_response(request: HttpRequest, book_id: int, field: str) -> HttpResponse:
     image = get_object_or_404(ImageData.objects.only(field, "updated_at"), book_id=book_id)
     stamp = int(image.updated_at.timestamp())
     etag = f'"{stamp}"'
@@ -213,17 +219,17 @@ def _image_response(request, book_id, field):
 
 
 @require_GET
-def serve_thumbnail(request, book_id):
+def serve_thumbnail(request: HttpRequest, book_id: int) -> HttpResponse:
     return _image_response(request, book_id, "thumbnail_image_blob")
 
 
 @require_GET
-def serve_cover(request, book_id):
+def serve_cover(request: HttpRequest, book_id: int) -> HttpResponse:
     return _image_response(request, book_id, "original_image_blob")
 
 
 @require_GET
-def library_cost_graph(request):
+def library_cost_graph(request: HttpRequest) -> HttpResponse:
     lifecycles = load_lifecycles()
     timeline = get_library_timeline(lifecycles)
 
@@ -264,7 +270,7 @@ def library_cost_graph(request):
 
 
 @require_http_methods(["GET", "POST"])
-def review_save(request, book_id, review_id=None):
+def review_save(request: HttpRequest, book_id: int, review_id: int | None = None) -> HttpResponse:
     """Add a review (no review_id) or edit one; re-render with errors if invalid."""
     book = get_object_or_404(Book, pk=book_id)
     editing = review_id is not None
@@ -298,7 +304,7 @@ def review_save(request, book_id, review_id=None):
 
 
 @require_http_methods(["GET"])
-def book_recommendations(request, book_id):
+def book_recommendations(request: HttpRequest, book_id: int) -> HttpResponse:
     """HTMX endpoint to load recommendations for a book."""
     book = get_object_or_404(Book, pk=book_id)
     recommender = SemanticRecommender()
@@ -315,7 +321,7 @@ def book_recommendations(request, book_id):
 
 
 @require_http_methods(["POST"])
-def generate_recommendations(request, book_id):
+def generate_recommendations(request: HttpRequest, book_id: int) -> HttpResponse:
     """HTMX endpoint to generate new recommendations for a book."""
     book = get_object_or_404(Book, pk=book_id)
     recommender = SemanticRecommender()
@@ -353,7 +359,7 @@ MAX_SCAN_PHOTO_BYTES = 8 * 1024 * 1024
 
 
 @require_http_methods(["GET"])
-def works_manage(request, book_id):
+def works_manage(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book.objects.with_cover(), pk=book_id)
     works = book.works.all()
 
@@ -369,7 +375,7 @@ def works_manage(request, book_id):
 
 
 @require_http_methods(["POST"])
-def work_add(request, book_id):
+def work_add(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     work_form = WorkForm(request.POST)
     
@@ -411,7 +417,7 @@ def work_add(request, book_id):
 
 
 @require_http_methods(["DELETE"])
-def work_delete(request, book_id, work_id):
+def work_delete(request: HttpRequest, book_id: int, work_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     work = get_object_or_404(Work, pk=work_id, book=book)
     work.delete()
@@ -430,7 +436,7 @@ def work_delete(request, book_id, work_id):
 
 
 @require_http_methods(["PATCH"])
-def work_toggle_read(request, work_id):
+def work_toggle_read(request: HttpRequest, work_id: int) -> HttpResponse:
     work = get_object_or_404(Work, pk=work_id)
     work.read = not work.read
     work.date_read = date.today() if work.read else None
@@ -448,7 +454,7 @@ def work_toggle_read(request, work_id):
 
 
 @require_http_methods(["PATCH"])
-def work_update_pages(request, work_id):
+def work_update_pages(request: HttpRequest, work_id: int) -> HttpResponse:
     work = get_object_or_404(Work, pk=work_id)
     raw = QueryDict(request.body).get("number_of_pages", "").strip()
     work.number_of_pages = int(raw) if raw.isdigit() and int(raw) > 0 else None
@@ -462,7 +468,7 @@ def work_update_pages(request, work_id):
 
 
 @require_http_methods(["PATCH"])
-def work_update_date_read(request, work_id):
+def work_update_date_read(request: HttpRequest, work_id: int) -> HttpResponse:
     work = get_object_or_404(Work, pk=work_id)
     raw = QueryDict(request.body).get("date_read", "").strip()
     try:
@@ -480,7 +486,7 @@ def work_update_date_read(request, work_id):
     )
 
 
-def _works_preview(request, book, candidates, error):
+def _works_preview(request: HttpRequest, book: Book, candidates: list[WorkCandidate], error: str | None) -> HttpResponse:
     existing = dict(book.works.values_list("title", "number_of_pages"))
     existing = {title.lower(): pages for title, pages in existing.items()}
 
@@ -508,20 +514,20 @@ def _works_preview(request, book, candidates, error):
 
 
 @require_http_methods(["POST"])
-def works_lookup(request, book_id):
+def works_lookup(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     candidates, error = find_works(book)
     return _works_preview(request, book, candidates, error)
 
 
 @require_http_methods(["POST"])
-def works_scan(request, book_id):
+def works_scan(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     files = request.FILES.getlist("photos")
     error: str | None
     if not 1 <= len(files) <= MAX_SCAN_PHOTOS:
         error = f"Choose between 1 and {MAX_SCAN_PHOTOS} photos."
-    elif any(f.size > MAX_SCAN_PHOTO_BYTES for f in files):
+    elif any((f.size or 0) > MAX_SCAN_PHOTO_BYTES for f in files):
         error = "Only images up to 8 MB are supported."
     else:
         try:
@@ -535,7 +541,7 @@ def works_scan(request, book_id):
 
 
 @require_http_methods(["POST"])
-def works_import(request, book_id):
+def works_import(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     titles = request.POST.getlist("title")
     pages = request.POST.getlist("pages")
@@ -578,7 +584,7 @@ def works_import(request, book_id):
 
 
 @require_http_methods(["GET"])
-def notifications(request, stream_id):
+def notifications(request: HttpRequest, stream_id: str) -> HttpResponse:
     reader = NotificationReader(stream_id=stream_id)
     notifications = reader.read()
 
@@ -609,7 +615,7 @@ def _render_list_books(request: HttpRequest, list_: List) -> HttpResponse:
 
 
 @require_http_methods(["GET"])
-def list_index(request):
+def list_index(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "library/lists.html",
@@ -621,7 +627,7 @@ def list_index(request):
 
 
 @require_http_methods(["POST"])
-def list_create(request):
+def list_create(request: HttpRequest) -> HttpResponse:
     form = ListForm(request.POST)
     if not form.is_valid():
         return render(
@@ -638,13 +644,13 @@ def list_create(request):
 
 
 @require_http_methods(["GET"])
-def list_detail(request, list_id):
+def list_detail(request: HttpRequest, list_id: int) -> HttpResponse:
     list_ = get_object_or_404(List, pk=list_id)
     return render(request, "library/list_detail.html", _list_detail_context(list_))
 
 
 @require_http_methods(["POST"])
-def list_rename(request, list_id):
+def list_rename(request: HttpRequest, list_id: int) -> HttpResponse:
     list_ = get_object_or_404(List, pk=list_id)
     form = ListForm(request.POST)
     if not form.is_valid():
@@ -660,19 +666,19 @@ def list_rename(request, list_id):
 
 
 @require_http_methods(["POST"])
-def list_delete(request, list_id):
+def list_delete(request: HttpRequest, list_id: int) -> HttpResponse:
     # Books are untouched: only the list and its assignments are deleted.
     get_object_or_404(List, pk=list_id).delete()
     return HttpResponseClientRedirect(reverse("library:list_index"))
 
 
 @require_http_methods(["POST"])
-def list_add_books(request, list_id=None):
+def list_add_books(request: HttpRequest, list_id: int | None = None) -> HttpResponse:
     """Add books to an existing list (from the URL or POST `list_id`), or to a
     new list when `new_list_name` is posted."""
     on_detail_page = list_id is not None
     if list_id is None and request.POST.get("list_id"):
-        list_id = request.POST["list_id"]
+        list_id = int(request.POST["list_id"])
 
     if list_id is not None:
         list_ = get_object_or_404(List, pk=list_id)
@@ -697,14 +703,14 @@ def list_add_books(request, list_id=None):
 
 
 @require_http_methods(["POST"])
-def list_remove_book(request, list_id, book_id):
+def list_remove_book(request: HttpRequest, list_id: int, book_id: int) -> HttpResponse:
     list_ = get_object_or_404(List, pk=list_id)
     list_service.remove_book(list_, book_id)
     return _render_list_books(request, list_)
 
 
 @require_http_methods(["POST"])
-def book_add_to_list(request, book_id):
+def book_add_to_list(request: HttpRequest, book_id: int) -> HttpResponse:
     """Add a book to an existing list (POST `list_id`) or to a new list
     (POST `new_list_name`) from the book page."""
     book = get_object_or_404(Book, pk=book_id)
@@ -724,7 +730,7 @@ def book_add_to_list(request, book_id):
 
 
 @require_http_methods(["POST"])
-def book_remove_from_list(request, book_id, list_id):
+def book_remove_from_list(request: HttpRequest, book_id: int, list_id: int) -> HttpResponse:
     """Remove a book from a list from the book page; refreshes the page so
     every place showing the book's lists updates."""
     list_ = get_object_or_404(List, pk=list_id)
@@ -733,7 +739,7 @@ def book_remove_from_list(request, book_id, list_id):
 
 
 @require_http_methods(["POST"])
-def list_move_book(request, list_id, book_id):
+def list_move_book(request: HttpRequest, list_id: int, book_id: int) -> HttpResponse:
     """Move a book next to a neighbour; expects exactly one of `before`/`after`."""
     list_ = get_object_or_404(List, pk=list_id)
     before, after = request.POST.get("before"), request.POST.get("after")
@@ -750,7 +756,7 @@ def list_move_book(request, list_id, book_id):
 
 
 @require_http_methods(["GET"])
-def list_book_search(request, list_id):
+def list_book_search(request: HttpRequest, list_id: int) -> HttpResponse:
     list_ = get_object_or_404(List, pk=list_id)
     query = (request.GET.get("q") or "").strip()
     books: Iterable[Book] = []

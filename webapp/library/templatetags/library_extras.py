@@ -1,6 +1,9 @@
 import html
 import re
 import threading
+import typing as t
+from collections.abc import Iterable
+from xml.etree.ElementTree import Element
 from urllib.parse import urlsplit
 
 import markdown
@@ -11,12 +14,14 @@ from django import template
 from django.template.defaultfilters import stringfilter
 from django.utils.safestring import mark_safe
 
+from ..models import Book, List
+
 register = template.Library()
 
 
 @register.filter
 @stringfilter
-def render_markdown(value):
+def render_markdown(value: str) -> str:
     # Markdown instances are not thread-safe: one per thread, reset between conversions
     md = getattr(_local, "md", None)
     if md is None:
@@ -26,7 +31,7 @@ def render_markdown(value):
 
 
 @register.filter
-def bold_labels(value):
+def bold_labels(value: str) -> str:
     """Emphasise the `Vibe:` / `Good to know:` / `Similar to:` lead-ins of generated descriptions."""
     return mark_safe(
         re.sub(r"<p>(Vibe|Good to know|Similar to):", r'<p><strong class="desc-label">\1:</strong>', value)
@@ -34,7 +39,7 @@ def bold_labels(value):
 
 
 @register.filter
-def search_snippet(value):
+def search_snippet(value: str) -> str:
     """A description snippet from the search (hits between \\x02 and \\x03) as plain text with the hits in <mark>."""
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", value)  # markdown links keep their text
     text = re.sub(r"[*_`]+|^[#>]+ ?", "", text, flags=re.MULTILINE)
@@ -42,7 +47,7 @@ def search_snippet(value):
 
 
 @register.filter
-def money(value):
+def money(value: int | str) -> str:
     return "{:.2f}".format(float(int(value)) / 100.0)
 
 
@@ -58,7 +63,7 @@ class StrictHeadingProcessor(HashHeaderProcessor):
 class SafeUrlTreeprocessor(Treeprocessor):
     """Drops link and image targets whose scheme is not http, https or mailto (relative URLs are kept)."""
 
-    def run(self, root):
+    def run(self, root: Element) -> None:
         for el in root.iter():
             for attr in ("href", "src"):
                 url = el.get(attr)
@@ -66,7 +71,7 @@ class SafeUrlTreeprocessor(Treeprocessor):
                     del el.attrib[attr]
 
     @staticmethod
-    def _is_safe(url):
+    def _is_safe(url: str) -> bool:
         # browsers ignore whitespace and control characters inside the scheme
         url = re.sub(r"[\x00-\x20\x7f]+", "", html.unescape(url))
         try:
@@ -79,7 +84,7 @@ class SafeUrlTreeprocessor(Treeprocessor):
 class SafeMarkdownExtension(Extension):
     """Escapes raw HTML (blocks and inline), restricts URL schemes and requires a space after `#` in headings."""
 
-    def extendMarkdown(self, md):
+    def extendMarkdown(self, md: markdown.Markdown) -> None:
         md.preprocessors.deregister("html_block")
         md.inlinePatterns.deregister("html")
         md.parser.blockprocessors.register(StrictHeadingProcessor(md.parser), "hashheader", 70)
@@ -87,7 +92,7 @@ class SafeMarkdownExtension(Extension):
 
 
 @register.inclusion_tag("library/partials/book_description.html")
-def book_description(book, lists=None, chips=True):
+def book_description(book: Book, lists: Iterable[List] | None = None, chips: bool = True) -> dict[str, t.Any]:
     """Book description as markdown, preceded by `@list-slug` chips.
 
     Pass `chips=False` where the lists are shown elsewhere. Pass `lists` explicitly (e.g. the detail view's queryset), otherwise they

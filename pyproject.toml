@@ -27,6 +27,7 @@ dev = [
     "types-requests",
     "playwright>=1.64.0",
     "types-markdown>=3.10.2.20261007",
+    "coverage>=7.17.0",
 ]
 
 [tool.mypy]
@@ -48,14 +49,23 @@ strict_equality = true
 module = ["django_lexorank.*"]
 ignore_missing_imports = true
 
-# Modules migrated to full annotations: an unannotated function fails CI.
-# Remaining (see the checklist in issue #74): views, forms, models, populate,
-# management commands, images, webapp.*, migrations, tests.
+# Everything except migrations and tests is fully annotated: an unannotated
+# function fails CI.
 [[tool.mypy.overrides]]
 module = [
     "library.ownership",
     "library.graphql.*",
     "library.services.*",
+    "library.views",
+    "library.forms",
+    "library.models",
+    "library.populate.*",
+    "library.management.*",
+    "library.images.*",
+    "library.templatetags.*",
+    "library.admin",
+    "library.browser",
+    "webapp.*",
 ]
 disallow_untyped_defs = true
 
@@ -66,3 +76,13 @@ disable_error_code = ["type-arg"]
 
 [tool.django-stubs]
 django_settings_module = "webapp.settings"
+
+[tool.coverage.run]
+branch = true
+source = ["library"]
+omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py"]
+
+[tool.coverage.report]
+# Unit tests only (browser tests are skipped without BROWSER_TESTS=1). Raise as gaps close.
+fail_under = 90
+skip_empty = true
