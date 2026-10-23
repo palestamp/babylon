@@ -9,6 +9,7 @@ TRACKING_ISSUE=105
 BLOCKED_LABEL=claude-blocked
 TIMEOUT=5400  # seconds
 MAX_TURNS=150
+GATE_FIX_ATTEMPTS=3  # Claude fix rounds after a failing gate before giving up
 ALLOWED_TOOLS="Read Edit Write Glob Grep Bash(uv run:*) Bash(git add:*) Bash(git commit:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(gh issue view:*)"
 
 DRY_RUN=0 LIMIT=0 ONLY=""
@@ -82,6 +83,26 @@ gate() {  # gate <worktree>; local checks, since CI runs browser tests only afte
     fi )
 }
 
+gate_with_fixes() {  # gate_with_fixes <worktree> <issue> <log>; run the gate, on failure let Claude fix it, repeat
+  local wt=$1 n=$2 log=$3 attempt out session_id before after
+  out=$(mktemp)
+  for (( attempt = 0; attempt <= GATE_FIX_ATTEMPTS; attempt++ )); do
+    if gate "$wt" >"$out" 2>&1; then cat "$out" >>"$log"; rm -f "$out"; return 0; fi
+    cat "$out" >>"$log"
+    (( attempt == GATE_FIX_ATTEMPTS )) && break
+    echo "  gate failed; fix attempt $((attempt + 1))/$GATE_FIX_ATTEMPTS"
+    before=$(git -C "$wt" rev-parse HEAD)$(git -C "$wt" status --porcelain)
+    session_id=$(grep -o '"session_id":"[^"]*"' "$log" | tail -1 | cut -d'"' -f4)
+    ( cd "$wt" && $TIMEOUT_CMD "$TIMEOUT" claude -p "The local checks (mypy, tests) failed on your branch for issue #$n. Fix the failures, then commit (no push). Output tail:"$'\n'"$(tail -150 "$out")" \
+        ${session_id:+--resume "$session_id"} --permission-mode acceptEdits --allowedTools "$ALLOWED_TOOLS" \
+        --max-turns 60 --output-format stream-json --verbose ) >>"$log" 2>&1
+    after=$(git -C "$wt" rev-parse HEAD)$(git -C "$wt" status --porcelain)
+    [[ $before == "$after" ]] && { echo "  Claude changed nothing; giving up"; break; }
+  done
+  rm -f "$out"
+  return 1
+}
+
 work_issue() {  # work_issue <issue>; echoes nothing, sets RESULT_STATUS / RESULT_URL
   local n=$1 wt=$WT_ROOT/issue-$n log=$RUN_DIR/issue-$n.log
   RESULT_STATUS=failed RESULT_URL=-
@@ -111,7 +132,7 @@ work_issue() {  # work_issue <issue>; echoes nothing, sets RESULT_STATUS / RESUL
 
   if [[ $status == blocked ]]; then block "$n" "$summary"; RESULT_STATUS=blocked; cleanup_worktree "$wt" "$n"; return; fi
   if [[ -z $(git -C "$wt" log origin/main..HEAD --oneline) ]]; then block "$n" "no commits were produced"; RESULT_STATUS=blocked; cleanup_worktree "$wt" "$n"; return; fi
-  if ! gate "$wt" >>"$log" 2>&1; then block "$n" "local gate (mypy/tests) failed on the branch"; RESULT_STATUS=gate-failed; cleanup_worktree "$wt" "$n"; return; fi
+  if ! gate_with_fixes "$wt" "$n" "$log"; then block "$n" "local gate (mypy/tests) still failing after $GATE_FIX_ATTEMPTS fix attempts"; RESULT_STATUS=gate-failed; cleanup_worktree "$wt" "$n"; return; fi
 
   local closes="Closes #$n"
   [[ $status == partial ]] && closes="Part of #$n"
@@ -128,7 +149,7 @@ work_issue() {  # work_issue <issue>; echoes nothing, sets RESULT_STATUS / RESUL
     ( cd "$wt" && $TIMEOUT_CMD "$TIMEOUT" claude -p "CI failed on the PR for issue #$n. Fix it, commit (no push). Failed log tail:"$'\n'"$failed" \
         ${session_id:+--resume "$session_id"} --permission-mode acceptEdits --allowedTools "$ALLOWED_TOOLS" \
         --max-turns 60 --output-format stream-json --verbose ) >>"$log" 2>&1
-    if ! gate "$wt" >>"$log" 2>&1 || ! git -C "$wt" push -q; then
+    if ! gate_with_fixes "$wt" "$n" "$log" || ! git -C "$wt" push -q; then
       block "$n" "CI failed and the automatic fix did not pass; PR left open: $RESULT_URL"; RESULT_STATUS=ci-failed; return
     fi
     sleep 15
