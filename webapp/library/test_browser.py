@@ -706,8 +706,16 @@ class TestBookNew(BrowserTestCase):
         for name in ("collect_missing_attributes", "improve_description", "collect_works"):
             self.page.uncheck(f"input[name={name}]")
 
+    def test_improve_description_disabled_without_api_key(self) -> None:
+        with mock.patch.dict("os.environ", {}, clear=True):
+            self.open_new()
+            self.page.click("summary")
+            expect(self.page.locator("input[name=improve_description]")).to_be_disabled()
+            expect(self.page.locator("input[name=improve_description]")).not_to_be_checked()
+
     def test_layout_and_defaults(self) -> None:
-        self.open_new()
+        with mock.patch.dict("os.environ", {"OPENAI_API_KEY": "test"}):
+            self.open_new()
         expect(self.page.locator("details")).not_to_have_attribute("open", re.compile(".*"))
         expect(self.page.locator("#id_title")).to_be_hidden()
         self.page.click("summary")
@@ -735,7 +743,7 @@ class TestBookNew(BrowserTestCase):
     def test_form_values_win_over_scraped(self) -> None:
         info = mock.Mock()
         info.as_dict.return_value = {"title": "Scraped", "author": "Scraped Author"}
-        with mock.patch("library.views.BookInfoProvider") as provider:
+        with mock.patch("library.services.book_creation.BookInfoProvider") as provider:
             provider.return_value.get_book_info.return_value = info
             self.open_new()
             self.page.uncheck("input[name=improve_description]")
@@ -759,7 +767,7 @@ class TestBookNew(BrowserTestCase):
         self.assertEqual(Book.objects.count(), 0)
 
     def test_scraper_failure_shows_error(self) -> None:
-        with mock.patch("library.views.BookInfoProvider") as provider:
+        with mock.patch("library.services.book_creation.BookInfoProvider") as provider:
             provider.return_value.get_book_info.return_value = None
             self.open_new()
             self.page.uncheck("input[name=improve_description]")

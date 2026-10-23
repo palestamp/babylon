@@ -4002,3 +4002,77 @@ class UntrustedImageTests(TestCase):
             self.assertEqual(img.size[0], 2000)
         with self.assertRaises(ImageRejected):
             prepare_scan_photo(b"hello")
+
+
+class TestBookCreation(TestCase):
+    PATCH = "library.services.book_creation."
+
+    def _create(self, data, **options):
+        from library.services.book_creation import CreationOptions, create_book
+
+        notifier = Mock()
+        with patch("library.models.Book.save", autospec=True, side_effect=self._save):
+            return create_book(data, CreationOptions(**options), notifier)
+
+    @staticmethod
+    def _save(book, *args, **kwargs):
+        from django.db.models import Model
+
+        Model.save(book)
+
+    def test_without_api_key_saves_book_with_warning(self):
+        with patch.dict("os.environ", {}, clear=True):
+            result = self._create({"title": "T", "author": "A"}, improve_description=True)
+        self.assertIsNotNone(result.book.pk)
+        self.assertTrue(any("OPENAI_API_KEY" in w for w in result.warnings))
+
+    def test_every_external_call_failing_still_saves(self):
+        from library.models import Book
+
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "x"}), \
+                patch(self.PATCH + "BookInfoProvider") as provider, \
+                patch(self.PATCH + "DescriptionImprover") as improver, \
+                patch(self.PATCH + "find_works", return_value=([], "Works lookup failed.")):
+            provider.return_value.get_book_info.side_effect = KeyError("x")
+            improver.return_value.improve_description.side_effect = RuntimeError("boom")
+            result = self._create(
+                {"title": "T", "author": "A", "isbn": "9780306406157"},
+                collect_missing_attributes=True,
+                improve_description=True,
+                collect_works=True,
+            )
+        self.assertTrue(Book.objects.filter(pk=result.book.pk).exists())
+        self.assertEqual(len(result.warnings), 3)
+
+    def test_scrape_failure_without_title_raises(self):
+        from library.services.book_creation import BookInfoNotFound
+
+        with patch(self.PATCH + "BookInfoProvider") as provider:
+            provider.return_value.get_book_info.return_value = None
+            with self.assertRaises(BookInfoNotFound):
+                self._create({"isbn": "9780306406157"}, collect_missing_attributes=True)
+
+    def test_form_values_win_over_scraped_and_works_bulk_created(self):
+        info = Mock()
+        info.as_dict.return_value = {"title": "Scraped", "author": "Scraped Author"}
+        candidate = Mock(number_of_pages=10)
+        candidate.title = "Story"
+        with patch(self.PATCH + "BookInfoProvider") as provider, \
+                patch(self.PATCH + "find_works", return_value=([candidate], None)):
+            provider.return_value.get_book_info.return_value = info
+            result = self._create(
+                {"title": "Mine", "isbn": "9780306406157"},
+                collect_missing_attributes=True,
+                collect_works=True,
+            )
+        self.assertEqual((result.book.title, result.book.author), ("Mine", "Scraped Author"))
+        self.assertEqual(list(result.book.works.values_list("title", "number_of_pages")), [("Story", 10)])
+
+    def test_view_rejects_other_methods_and_disables_improve_without_key(self):
+        from library.forms import NewBookForm
+
+        get_user_model().objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        self.assertEqual(self.client.put(reverse("library:book_new")).status_code, 405)
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertTrue(NewBookForm().fields["improve_description"].disabled)

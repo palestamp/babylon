@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone, timedelta
 import logging
 import uuid
 
+from django.contrib import messages
 from django.db.models import Count, Max, Prefetch
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, HttpResponse, JsonResponse, QueryDict
@@ -19,7 +20,6 @@ from django.utils.http import http_date
 
 from .models import Book, ImageData, sniff_image_content_type, List, ListAssignment, Review, Work
 from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
-from .populate import BookInfoProvider
 from .services.book_events import get_book_events
 from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
@@ -36,7 +36,7 @@ from .services.library_stats import (
     get_yearly_purchase_stats,
     get_yearly_reading_stats,
 )
-from .services.description_improver import DescriptionImprover
+from .services.book_creation import BookInfoNotFound, CreationOptions, create_book
 from .services.semantic_recommender import SemanticRecommender
 from .images.fetch import ImageRejected, prepare_scan_photo
 from .services.works_researcher import find_works, scan_works
@@ -152,76 +152,34 @@ def book_edit(request, book_id):
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
+@require_http_methods(["GET", "POST"])
 def book_new(request):
     if request.method == "GET":
         notification_channel_id = uuid.uuid4().hex
         return render(request, "library/book_new.html", {
             "notification_channel_id": notification_channel_id,
-            "form": NewBookForm(
-                initial={
-                    "notification_channel_id": notification_channel_id
-                }
-            )
+            "form": NewBookForm(initial={"notification_channel_id": notification_channel_id}),
         })
 
-    book_form = NewBookForm(request.POST)
-    if not book_form.is_valid():
-        return render(
-            request,
-            "library/book_new.html",
-            {
-                "form": book_form,
-                "notification_channel_id": book_form.data.get("notification_channel_id")
-                or uuid.uuid4().hex,
-            },
-        )
+    form = NewBookForm(request.POST)
+    channel_id = form.data.get("notification_channel_id") or uuid.uuid4().hex
+    context = {"form": form, "notification_channel_id": channel_id}
+    if not form.is_valid():
+        return render(request, "library/book_new.html", context)
 
-    clean_data = book_form.cleaned_data
-    notification_channel_id =  book_form.cleaned_data["notification_channel_id"]
-    with NotificationWriter(stream_id=notification_channel_id) as notifications:
-        if book_form.can_collect_missing_attributes():
-            logger.info("collecting missing book attributes from external providers")
-            book_enrichment_info = BookInfoProvider(notifications).get_book_info(
-                isbn=book_form.cleaned_data["isbn"],
-                goodreads_id=book_form.cleaned_data.get("goodreads_id"),
-            )
-
-            if not book_enrichment_info:
-                return render(
-                    request,
-                    "library/book_new.html",
-                    {
-                        "form": book_form,
-                        "notification_channel_id": notification_channel_id,
-                        "scraper_error": "failed to scrape book info",
-                    },
-                )
-
-            non_empty_form_data = {k: v for k, v in book_form.cleaned_data.items() if v}
-            clean_data.update(book_enrichment_info.as_dict() | non_empty_form_data)
-
-        book = Book.from_kwargs(**clean_data)
-        improver = None
-        if book_form.can_improve_description():
-            notifications.write("Improving description...")
-            improver = DescriptionImprover()
-            book = improver.improve_description(book)
-        
-        book.save()
-
-        if improver and book.author and book.title:
-            for list_ in improver.suggest_lists(book.title, book.author):
-                list_service.add_books(list_, [book.pk])
-        
-        if book_form.can_collect_works():
-            notifications.write("Looking up works...")
-            candidates, _error = find_works(book)
-            for candidate in candidates:
-                book.works.create(
-                    title=candidate.title, number_of_pages=candidate.number_of_pages
-                )
-
-        return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
+    options = CreationOptions(
+        collect_missing_attributes=bool(form.can_collect_missing_attributes()),
+        improve_description=form.can_improve_description(),
+        collect_works=form.can_collect_works(),
+    )
+    with NotificationWriter(stream_id=channel_id) as notifications:
+        try:
+            result = create_book(form.cleaned_data, options, notifications)
+        except BookInfoNotFound as e:
+            return render(request, "library/book_new.html", {**context, "scraper_error": str(e)})
+    for warning in result.warnings:
+        messages.warning(request, warning)
+    return HttpResponseRedirect(reverse("library:book_detail", args=(result.book.pk,)))
 
 
 # Covers are only shown inside the (login-protected) library, and book ids are
