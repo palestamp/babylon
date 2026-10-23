@@ -5,7 +5,7 @@ import numpy as np
 import numpy.typing as npt
 from django.db import transaction
 
-from ..models import Book, BookEmbedding, BookRecommendation
+from ..models import Book, BookEmbedding, BookRecommendation, defer_cover_blobs
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +131,8 @@ class SemanticRecommender:
         """Stored recommendations for a book. Never writes or computes similarity."""
         return list(
             BookRecommendation.objects.filter(source_book=source_book)
-            .select_related("recommended_book")
+            .select_related("recommended_book", "recommended_book__book_image")
+            .defer(*defer_cover_blobs("recommended_book__book_image"))
             .order_by("-similarity_score")
         )
 

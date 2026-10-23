@@ -4,7 +4,7 @@ from typing import Iterable, Sequence
 from django.db import transaction
 from django.db.models import Count, Prefetch
 
-from library.models import Book, List, ListAssignment
+from library.models import Book, List, ListAssignment, defer_cover_blobs
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,9 @@ def lists_with_covers() -> Sequence[List]:
         .prefetch_related(
             Prefetch(
                 "assignments",
-                queryset=ListAssignment.objects.select_related("book", "book__book_image").order_by("rank"),
+                queryset=ListAssignment.objects.select_related("book", "book__book_image")
+                .defer(*defer_cover_blobs("book__book_image"))
+                .order_by("rank"),
                 to_attr="cover_assignments",
             )
         )

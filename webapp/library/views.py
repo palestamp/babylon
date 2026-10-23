@@ -52,7 +52,7 @@ def book_list(request):
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
-    books_list_query = Book.objects.search(search_query).prefetch_related(
+    books_list_query = Book.objects.search(search_query).with_cover().prefetch_related(
         Prefetch(
             "list_assignments",
             queryset=ListAssignment.objects.select_related("list").order_by("list__name"),
@@ -82,7 +82,7 @@ def book_list(request):
 
 
 def book_get(request, book_id):
-    book = get_object_or_404(Book.objects.prefetch_related("reviews", "works"), pk=book_id)
+    book = get_object_or_404(Book.objects.with_cover().prefetch_related("reviews", "works"), pk=book_id)
     book_events = get_book_events(book)
 
     # Get recommendations for this book
@@ -344,9 +344,9 @@ MAX_SCAN_PHOTO_BYTES = 8 * 1024 * 1024
 
 @require_http_methods(["GET"])
 def works_manage(request, book_id):
-    book = get_object_or_404(Book, pk=book_id)
+    book = get_object_or_404(Book.objects.with_cover(), pk=book_id)
     works = book.works.all()
-    
+
     return render(
         request,
         "library/works_manage.html",

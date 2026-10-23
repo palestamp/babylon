@@ -28,6 +28,12 @@ logger = logging.getLogger(__name__)
 
 
 THUMBNAIL_BOX = (200, 200)
+IMAGE_BLOB_FIELDS = ("original_image_blob", "thumbnail_image_blob")
+
+
+def defer_cover_blobs(prefix: str) -> list[str]:
+    """`defer()` arguments for the image blobs reached through `prefix` (e.g. "book__book_image")."""
+    return [f"{prefix}__{f}" for f in IMAGE_BLOB_FIELDS]
 
 
 class SearchBookQuerySet(models.QuerySet):
@@ -58,6 +64,14 @@ class SearchBookQuerySet(models.QuerySet):
                 0,
             ),
         )
+
+    def with_cover(self):
+        """Join the cover's ImageData row without its blobs.
+
+        `thumbnail_url` / `cover_url` only need `updated_at`; without this each
+        book costs an extra query that loads both full images.
+        """
+        return self.select_related("book_image").defer(*defer_cover_blobs("book_image"))
 
     def purchased(self):
         return self.filter(purchased_q())
@@ -453,6 +467,7 @@ class List(models.Model):  # type: ignore[django-manager-missing]
     def ordered_assignments(self):
         return (
             self.assignments.select_related("book", "book__book_image")
+            .defer(*defer_cover_blobs("book__book_image"))
             .annotate(avg_rating=Avg("book__reviews__rating"))
             .order_by("rank")
         )
