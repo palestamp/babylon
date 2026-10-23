@@ -1,6 +1,7 @@
 import logging
 
 from django import forms
+from django.core.validators import RegexValidator
 
 from .models import Review
 
@@ -117,6 +118,7 @@ class BookForm(forms.Form):
     language_code = forms.CharField(
         max_length=2,
         required=False,
+        validators=[RegexValidator(r"^[a-z]{2}$", "Use a two-letter lowercase ISO 639-1 code.")],
         widget=forms.TextInput(
             attrs={
                 "class": "form-control form-control-sm",

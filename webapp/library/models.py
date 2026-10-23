@@ -7,11 +7,12 @@ from PIL import Image
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
-from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator, RegexValidator
 from django.db.models import Case, When, CharField, FloatField, Avg, Max, Count, F
 from django.db.models.expressions import RawSQL
 from django.db.models import OuterRef, Subquery
-from django.db.models.functions import Coalesce, Substr
+from django.db.models.lookups import Exact
+from django.db.models.functions import Coalesce, Length, Lower, Substr
 
 from . import http_client
 from .ownership import owned_q, purchased_q, sold_q
@@ -109,7 +110,12 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
     publisher = models.CharField(max_length=200, null=True, blank=True)
     publish_year = models.IntegerField(null=True, blank=True)
     first_publish_year = models.IntegerField(null=True, blank=True)
-    language_code = models.CharField(max_length=2, null=True, blank=True)
+    language_code = models.CharField(
+        max_length=2,
+        null=True,
+        blank=True,
+        validators=[RegexValidator(r"^[a-z]{2}$", "Use a two-letter lowercase ISO 639-1 code.")],
+    )
     number_of_pages = models.PositiveIntegerField(null=True, blank=True)
     goodreads_id = models.CharField(max_length=32, null=True, blank=True)
     image_link = models.CharField(max_length=1000, null=True, blank=True)
@@ -122,6 +128,18 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = SearchBookQuerySet.as_manager()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(language_code__isnull=True)
+                    | models.Q(language_code="")
+                    | (models.Q(language_code=Lower("language_code")) & models.Q(Exact(Length("language_code"), 2)))
+                ),
+                name="book_language_code_two_lowercase",
+            ),
+        ]
 
     def save(self, *args, image_link_changed=True, generate_embedding=True, **kwargs):
         if image_link_changed:
