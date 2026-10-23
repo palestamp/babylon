@@ -56,6 +56,10 @@ class SearchBookQuerySet(models.QuerySet):
                 reviews.annotate(v=Max("date_read")).values("v"),
                 output_field=models.DateField(),
             ),
+            image_updated_at=Subquery(
+                ImageData.objects.filter(book=OuterRef("pk")).values("updated_at")[:1],
+                output_field=models.DateTimeField(),
+            ),
             works_count=Coalesce(
                 Subquery(
                     works.annotate(v=Count("pk")).values("v"),
@@ -242,21 +246,31 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
 
     @property
     def thumbnail_url(self):
-        if hasattr(self, "book_image"):
-            return self._image_url("library:book_thumbnail")
-        return self.image_link_failover
+        return self._image_url("library:book_thumbnail")
 
     @property
     def cover_url(self):
+        return self._image_url("library:book_cover")
+
+    def _image_updated_at(self):
+        """When the stored image was last replaced, or None without one.
+
+        Uses the `image_updated_at` annotation (see `with_stats`) when there
+        is one, so listing books never loads the image row's blobs.
+        """
+        if "image_updated_at" in self.__dict__:
+            return self.__dict__["image_updated_at"]
         if hasattr(self, "book_image"):
-            return self._image_url("library:book_cover")
-        return self.image_link_failover
+            return self.book_image.updated_at
+        return None
 
     def _image_url(self, name: str) -> str:
+        updated_at = self._image_updated_at()
+        if updated_at is None:
+            return self.image_link_failover
         # ?v= changes whenever the image is replaced, so browsers can cache
         # the response forever and still pick up a new cover.
-        version = int(self.book_image.updated_at.timestamp())
-        return f"{reverse(name, args=(self.book_image.book_id,))}?v={version}"
+        return f"{reverse(name, args=(self.pk,))}?v={int(updated_at.timestamp())}"
 
     @property
     def image_link_failover(self) -> str:

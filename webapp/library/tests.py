@@ -4187,6 +4187,54 @@ class DatabaseBackupTests(unittest.TestCase):
             call_command("check_database", stdout=StringIO())
 
 
+class TestBookListQueryBudget(TestCase):
+    """The listing runs a constant number of queries and never loads image blobs."""
+
+    def setUp(self):
+        import io
+        from PIL import Image
+        from library.models import Book, ImageData, Review
+
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        buf = io.BytesIO()
+        Image.new("RGB", (4, 4), "red").save(buf, "PNG")
+        for i in range(12):
+            book = Book(title=f"Book {i}", author="A", isbn=str(i), purchase_date=date(2020, 1, 1))
+            book.save(image_link_changed=False, generate_embedding=False)
+            if i % 2:
+                ImageData.objects.create(book=book, original_image_blob=buf.getvalue())
+            if i % 3 == 0:
+                Review.objects.create(book=book, rating=4, date_read=date(2021, 1, 1))
+                Review.objects.create(book=book, rating=5, date_read=date(2022, 1, 1))
+
+    def _queries(self, url):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return response, [q["sql"] for q in ctx]
+
+    def test_listing_query_count_is_small_and_constant(self):
+        from library.models import Book
+
+        _, queries = self._queries(reverse("library:book_list"))
+        # session + user, count, books, list-assignment prefetch (5 for the books)
+        # and the filter chips / list menu (4 constant page-chrome queries)
+        self.assertLessEqual(len(queries), 9, queries)
+        for i in range(12, 20):
+            Book(title=f"Book {i}", author="A").save(image_link_changed=False, generate_embedding=False)
+        _, more = self._queries(reverse("library:book_list"))
+        self.assertEqual(len(queries), len(more))
+
+    def test_listing_loads_no_image_blobs(self):
+        response, queries = self._queries(reverse("library:book_list"))
+        self.assertFalse([q for q in queries if "original_image_blob" in q or "thumbnail_image_blob" in q])
+        self.assertContains(response, "/thumbnail?v=")
+        self.assertContains(response, "⭑⭑⭑⭑")
+
+
 class TestSemanticRecommender(TestCase):
     def setUp(self):
         from library.models import Book
