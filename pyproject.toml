@@ -15,6 +15,8 @@ dependencies = [
     "django-lexorank",
     "openai-agents>=0.24.0",
     "strawberry-graphql-django>=0.93.0",
+    "whitenoise>=6.12.0",
+    "gunicorn>=26.2.0",
 ]
 
 [dependency-groups]

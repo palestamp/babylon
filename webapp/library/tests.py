@@ -3797,3 +3797,19 @@ class DeploymentSettingsTests(unittest.TestCase):
             result = self._manage("check", "--deploy", **env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("no issues", result.stdout + result.stderr)
+
+
+class HealthCheckTests(TestCase):
+    def test_healthz_needs_no_login_and_ignores_host(self):
+        response = self.client.get("/healthz", HTTP_HOST="unknown.example")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"ok")
+
+    def test_healthz_reports_unavailable_database(self):
+        with patch("webapp.middleware.connection.cursor", side_effect=Exception("down")):
+            response = self.client.get("/healthz")
+        self.assertEqual(response.status_code, 503)
+
+    def test_other_pages_still_require_login(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 302)

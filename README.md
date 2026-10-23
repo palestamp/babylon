@@ -48,7 +48,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
-| `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic` |
+| `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
+| `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
 | `DJANGO_BEHIND_PROXY` | off | Trust `X-Forwarded-Proto` from a reverse proxy that sets it (needed for HTTPS redirect behind a TLS-terminating proxy) |
 | `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SESSION_COOKIE_SECURE`, `DJANGO_CSRF_COOKIE_SECURE` | on | Set to `0` to serve plain HTTP (e.g. on a LAN) |
@@ -60,11 +61,16 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
 
 ```bash
-docker run -p 8921:80 -v babylon-data:/var/opt/babylon \
+docker run -p 8921:8000 -v babylon-data:/var/opt/babylon \
   -e DJANGO_SECRET_KEY=... -e DJANGO_ALLOWED_HOSTS=library.example.com \
   -e DJANGO_CSRF_TRUSTED_ORIGINS=https://library.example.com -e DJANGO_BEHIND_PROXY=1 \
   babylon
 ```
+
+The image runs gunicorn as the non-root user `babylon`; the entrypoint starts as root only to `chown` `/var/opt/babylon` (bind mounts are usually root-owned) and then drops privileges. Static files are collected
+at build time and served by WhiteNoise. The entrypoint runs `migrate` and then starts gunicorn, so run a single
+replica per database. `GET /healthz` (no login, any host, no HTTPS redirect) returns 200 when the database
+answers; the image's `HEALTHCHECK` uses it.
 
 The committed secret key of earlier versions is no longer used: any deployment must set a new `DJANGO_SECRET_KEY`
 (existing sessions are invalidated once).
