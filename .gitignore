@@ -4,3 +4,6 @@ webapp/db.sqlite3
 webapp/staticfiles/
 **/.mypy_cache
 .claude-run/
+*.sql
+*.sqlite3
+backup*

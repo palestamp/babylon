@@ -18,9 +18,9 @@ BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_b
 DJANGO_DEVELOPMENT=1 uv run mypy . --config-file=mypy.ini   # clean (0 errors): keep it that way
 
 # Setup helpers
-DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
+DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@example.com --username admin
 DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token for the GraphQL API
-./reinit.sh                                                              # reinitialize the DB
+./dev-reset.sh   # delete the dev DB, migrate, create admin/admin (run from webapp/)
 uv run python manage.py runserver 0.0.0.0:8921                           # production-like
 ```
 
