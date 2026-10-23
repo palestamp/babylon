@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import median
 import typing as t
@@ -23,6 +23,10 @@ PROJECTION_WINDOW_DAYS = 365
 # be if you read this many books per year from then on.
 CORRIDOR_SLOW_BOOKS_PER_YEAR = 10
 CORRIDOR_FAST_BOOKS_PER_YEAR = 50
+
+# Slowest reading pace assumed when spreading a finished book's pages over the
+# days before it was finished (see get_monthly_pages_read()).
+MIN_PAGES_PER_DAY = 20
 
 
 @dataclass
@@ -157,18 +161,20 @@ def get_yearly_reading_stats(
     Every review contributes one "read" in the year of its date_read, so a
     book read more than once counts (and contributes its pages) each time.
     Pages of read works of not-yet-reviewed books are added to the year the
-    work was read; works without a date_read are skipped here.
+    work was read; works without a date_read are skipped here. `book_ids` are
+    the books read that year (each once, even when re-read).
     """
     by_year: dict[int, dict] = {}
 
     def entry(year: int) -> dict:
-        return by_year.setdefault(year, {"year": year, "books": 0, "pages": 0})
+        return by_year.setdefault(year, {"year": year, "books": 0, "pages": 0, "book_ids": set()})
 
     for lc in _resolve(lifecycles):
         for read in lc.reads:
             row = entry(read.year)
             row["books"] += 1
             row["pages"] += lc.pages or 0
+            row["book_ids"].add(lc.book_id)
 
     work_rows = (
         _unreviewed_read_works()
@@ -180,15 +186,93 @@ def get_yearly_reading_stats(
     for work_row in work_rows:
         entry(work_row["year"])["pages"] += work_row["pages"] or 0
 
-    return [by_year[year] for year in sorted(by_year)]
+    return [{**by_year[year], "book_ids": sorted(by_year[year]["book_ids"])} for year in sorted(by_year)]
+
+
+def get_monthly_pages_read(
+    start_year: int,
+    lifecycles: t.Optional[list[BookLifecycle]] = None,
+    today: t.Optional[date] = None,
+) -> list[dict]:
+    """Pages read per calendar month from start_year through the current month.
+
+    Only the day a book was finished is known, so its pages are spread over
+    the days leading up to it: at least MIN_PAGES_PER_DAY a day, and never
+    further back than the previous finished book (reads on the same day share
+    that limit). Reads are the same as in get_yearly_reading_stats(); reads
+    without a page count are skipped. Every month is returned, zeros included,
+    with `items`: the books (or works of them) behind its pages, biggest first.
+    """
+    today = today or date.today()
+    lifecycles = _resolve(lifecycles)
+
+    # day -> [(book id, title, pages)] of everything finished that day
+    finished: dict[date, list[tuple[int, str, int]]] = defaultdict(list)
+    for lc in lifecycles:
+        if lc.pages:
+            for read in lc.reads:
+                finished[read].append((lc.book_id, lc.title, lc.pages))
+    work_rows = (
+        _unreviewed_read_works()
+        .filter(date_read__isnull=False, number_of_pages__gt=0)
+        .values_list("date_read", "book_id", "book__title", "number_of_pages")
+    )
+    for work_read, book_id, book_title, work_pages in work_rows:
+        if work_read and work_pages:
+            finished[work_read].append((book_id, book_title or "", work_pages))
+
+    books_per_month: Counter[tuple[int, int]] = Counter(
+        (read.year, read.month) for lc in lifecycles if lc.pages for read in lc.reads
+    )
+    # month -> (book id, title) -> pages
+    pages_per_month: defaultdict[tuple[int, int], defaultdict[tuple[int, str], float]] = defaultdict(
+        lambda: defaultdict(float)
+    )
+    previous: t.Optional[date] = None
+    for day in sorted(finished):
+        items = finished[day]
+        span = max(1, sum(pages for _, _, pages in items) // MIN_PAGES_PER_DAY)
+        if previous is not None:
+            span = max(1, min(span, (day - previous).days))
+        for offset in range(span):
+            spread = day - timedelta(days=offset)
+            month_pages = pages_per_month[(spread.year, spread.month)]
+            for book_id, title, pages in items:
+                month_pages[(book_id, title)] += pages / span
+        previous = day
+
+    rows = []
+    for year in range(start_year, today.year + 1):
+        for month in range(1, (today.month if year == today.year else 12) + 1):
+            by_book = pages_per_month[(year, month)] if (year, month) in pages_per_month else {}
+            rows.append(
+                {
+                    "month": f"{year}-{month:02d}-01",
+                    "year": year,
+                    "month_num": month,
+                    "pages": round(sum(by_book.values())),
+                    "books": books_per_month[(year, month)],
+                    "items": [
+                        {"id": book_id, "title": title, "pages": round(pages)}
+                        for (book_id, title), pages in sorted(by_book.items(), key=lambda kv: -kv[1])
+                        if round(pages) > 0
+                    ],
+                }
+            )
+    return rows
 
 
 def get_yearly_purchase_stats(
     lifecycles: t.Optional[list[BookLifecycle]] = None,
 ) -> list[dict]:
     """Books bought per year, counted from the purchase_date of every purchased book."""
-    per_year = Counter(lc.purchased.year for lc in _resolve(lifecycles))
-    return [{"year": year, "books": per_year[year]} for year in sorted(per_year)]
+    ids_by_year: dict[int, list[int]] = defaultdict(list)
+    for lc in _resolve(lifecycles):
+        ids_by_year[lc.purchased.year].append(lc.book_id)
+    return [
+        {"year": year, "books": len(ids_by_year[year]), "book_ids": sorted(ids_by_year[year])}
+        for year in sorted(ids_by_year)
+    ]
 
 
 def get_library_summary(
@@ -431,7 +515,8 @@ def get_monthly_backlog_flow(
 ) -> list[dict]:
     """Per month from start_year: books bought, first read, sold unread, and the net.
 
-    A positive net means the unread pile grew that month.
+    A positive net means the unread pile grew that month. `book_ids` are the
+    books behind the month: bought, first read or sold unread in it.
     """
     flow: dict[str, dict] = {}
 
@@ -440,20 +525,23 @@ def get_monthly_backlog_flow(
             return None
         key = d.strftime("%Y-%m")
         return flow.setdefault(
-            key, {"month": key, "bought": 0, "read": 0, "sold": 0}
+            key, {"month": key, "bought": 0, "read": 0, "sold": 0, "book_ids": set()}
         )
 
     for lc in _resolve(lifecycles):
         if (b := bucket(lc.purchased)) is not None:
             b["bought"] += 1
+            b["book_ids"].add(lc.book_id)
         # A book leaves the backlog once: by being read, or by being sold unread.
         if lc.left_backlog_on and (b := bucket(lc.left_backlog_on)) is not None:
             b["sold" if lc.left_by_sale else "read"] += 1
+            b["book_ids"].add(lc.book_id)
 
     result = []
     for key in sorted(flow):
         row = flow[key]
         row["net"] = row["bought"] - row["read"] - row["sold"]
         row["month"] = f"{key}-01"
+        row["book_ids"] = sorted(row["book_ids"])
         result.append(row)
     return result

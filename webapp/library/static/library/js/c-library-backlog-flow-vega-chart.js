@@ -3,7 +3,10 @@
     let c = libraryChart.colors;
 
     let data = values.map(function (row) {
-        return Object.assign({ direction: row.net > 0 ? 'Backlog grew' : 'Backlog shrank' }, row);
+        return Object.assign({
+            direction: row.net > 0 ? 'Backlog grew' : 'Backlog shrank',
+            url: libraryChart.booksUrl(row.book_ids)
+        }, row);
     });
 
     let tooltip = [
@@ -25,7 +28,8 @@
                     type: 'nominal',
                     scale: { domain: ['Backlog grew', 'Backlog shrank'], range: [c.orange, c.blue] }
                 },
-                tooltip: tooltip
+                tooltip: tooltip,
+                href: { field: 'url', type: 'nominal' }
             }
         };
     };

@@ -1,7 +1,7 @@
 import re
 from datetime import date, timedelta
 from unittest import mock
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from django.urls import reverse
 from playwright.sync_api import FilePayload, Locator, expect
@@ -784,6 +784,7 @@ class TestGraphs(BrowserTestCase):
         "chart-library-total-books",
         "chart-reading-per-year",
         "chart-books-bought-per-year",
+        "chart-monthly-pages",
         "chart-projected-finish",
         "chart-backlog-flow",
     ]
@@ -840,6 +841,24 @@ class TestGraphs(BrowserTestCase):
                 self.assertGreater(box["width"], 50)
                 self.assertGreater(box["height"], 50)
         self.assert_no_js_errors()
+
+    def test_marks_open_their_books(self) -> None:
+        self.seed()
+        marks = {
+            "chart-reading-per-year": 'path[aria-roledescription="bar"]',
+            "chart-books-bought-per-year": 'path[aria-roledescription="bar"]',
+            "chart-backlog-flow": 'path[aria-roledescription="bar"]',
+            "chart-monthly-pages": 'path[aria-roledescription="rect mark"][aria-label*="Pages: "]:not([aria-label*="Pages: 0;"])',
+        }
+        for chart, selector in marks.items():
+            with self.subTest(chart=chart):
+                self.open_graphs()
+                bars = self.page.locator(f"#{chart} svg {selector}")
+                # the books panel comes first in the yearly chart; the pages panel isn't linked
+                (bars.first if chart == "chart-reading-per-year" else bars.last).click()
+                self.page.wait_for_url(re.compile(r"/library/\?search="))
+                self.assertRegex(unquote(self.page.url), r"search=#id:\d+(,\d+)* #by:title")
+                expect(self.page.locator("body")).to_contain_text(re.compile("Read|Sold"))
 
     def test_empty_library(self) -> None:
         self.open_graphs()

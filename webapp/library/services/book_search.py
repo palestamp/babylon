@@ -317,6 +317,7 @@ class BookSearch:
       #lang:xx     - Books in any language code, e.g. #lang:nl
       #1s ... #5s  - Books ratings
       #missing:X   - Books without isbn, year, pages, language or description
+      #id:1,2,3    - Books with these ids (shown on the book page URL)
 
     Numbers and dates (operators: : = < <= > >=):
       #pages<250       - Shorter than 250 pages (also #pages>500)
@@ -648,6 +649,10 @@ class BookSearch:
         if term == "#reviewed":
             reviewed = Review.objects.exclude(review__isnull=True).exclude(review="")
             return Q(pk__in=reviewed.values("book_id"))
+
+        if term.startswith("#id:"):
+            ids = [part for part in self._extract_value(term).split(",") if part]
+            return Q(pk__in=[int(part) for part in ids]) if ids and all(part.isdigit() for part in ids) else None
 
         if term.startswith("#lang:"):
             code = self._extract_value(term)

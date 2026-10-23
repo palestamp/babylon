@@ -25,6 +25,7 @@ class BookLifecycle:
     sale_price: t.Optional[int]  # cents
     pages: t.Optional[int]
     reads: tuple[date, ...] = ()  # every review date, oldest first
+    title: str = ""
 
     @property
     def is_owned(self) -> bool:
@@ -77,6 +78,7 @@ def load_lifecycles() -> list[BookLifecycle]:
 
     return [
         BookLifecycle(
+            title=title,
             book_id=pk,
             purchased=purchased,
             purchase_price=price,
@@ -85,10 +87,11 @@ def load_lifecycles() -> list[BookLifecycle]:
             pages=pages,
             reads=tuple(reads.get(pk, ())),
         )
-        for pk, purchased, price, sold, sale_price, pages in Book.objects.purchased()
+        for pk, title, purchased, price, sold, sale_price, pages in Book.objects.purchased()
         .order_by("purchase_date", "pk")
         .values_list(
             "pk",
+            "title",
             "purchase_date",
             "purchase_price",
             "sale_date",

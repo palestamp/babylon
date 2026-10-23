@@ -117,13 +117,21 @@
   <div class="row">
     <div class="col-12 col-lg-6 mb-4 chart-card">
       <h3 class="chart-title">Books and Pages Read per Year</h3>
-      <p class="chart-subtitle">Books and pages read by year, since 2022</p>
+      <p class="chart-subtitle">Books and pages read by year, since 2022; click a books bar to open them</p>
       <div id="chart-reading-per-year" class="chart-box"></div>
     </div>
     <div class="col-12 col-lg-6 mb-4 chart-card">
       <h3 class="chart-title">Books Bought per Year</h3>
-      <p class="chart-subtitle">Books purchased by year, since 2022</p>
+      <p class="chart-subtitle">Books purchased by year, since 2022; click a bar to open them</p>
       <div id="chart-books-bought-per-year" class="chart-box"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-12 mb-4 chart-card">
+      <h3 class="chart-title">Pages Read per Month</h3>
+      <p class="chart-subtitle">Each book's pages spread over the days before it was finished: at least 20 a day, and never further back than the previous book; since 2022. Click a month to open its books</p>
+      <div id="chart-monthly-pages" class="chart-box"></div>
     </div>
   </div>
 
@@ -138,23 +146,27 @@
   <div class="row">
     <div class="col-12 mb-4 chart-card">
       <h3 class="chart-title">Unread Backlog Change per Month</h3>
-      <p class="chart-subtitle">Books bought minus books first read, per month since 2022</p>
+      <p class="chart-subtitle">Books bought minus books first read, per month since 2022; click a bar to open the books bought, read or sold that month</p>
       <div id="chart-backlog-flow" class="chart-box"></div>
     </div>
   </div>
 
+  {% url 'library:book_list' as books_url %}
+  {{ books_url|json_script:'c-library-books-url' }}
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
   {{ monthly_spend_chart_data|json_script:'c-library-monthly-spend-vega-chart' }}
   {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
   {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
   {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
   {{ yearly_purchase_chart_data|json_script:'c-library-yearly-purchase-vega-chart' }}
+  {{ monthly_pages_chart_data|json_script:'c-library-monthly-pages-vega-chart' }}
   {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
   {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-purchase-vega-chart.js' %}"></script>
+  <script src="{% static 'library/js/c-library-monthly-pages-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-projected-finish-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-backlog-flow-vega-chart.js' %}"></script>
 {% endblock %}

@@ -1,0 +1,89 @@
+(function () {
+    let values = JSON.parse(document.getElementById('c-library-monthly-pages-vega-chart').textContent);
+    let c = libraryChart.colors;
+    let MAX_LISTED = 6;
+    // What the month is made of, one book per line (a plain string: the tooltip
+    // shows it with line breaks, see #vg-tooltip-element in site.css).
+    values.forEach(function (row) {
+        let lines = row.items.slice(0, MAX_LISTED).map(function (item) {
+            return item.title + ' \u2013 ' + item.pages + ' p';
+        });
+        if (row.items.length > MAX_LISTED) {
+            lines.push('+' + (row.items.length - MAX_LISTED) + ' more');
+        }
+        row.details = lines.length ? lines.join('\n') : 'Nothing read';
+    });
+    // A month links to the library page filtered to the books behind it.
+    values.forEach(function (row) {
+        row.url = libraryChart.booksUrl(row.items.map(function (item) { return item.id; }));
+    });
+    let years = new Set(values.map(function (row) { return row.year; })).size;
+
+    let monthLabel = "['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][datum.value - 1]";
+    let bands = { paddingInner: 0.12, paddingOuter: 0 };
+
+    // Months run top to bottom, years left to right, like a contribution graph.
+    // Squares stay square: the cell size follows the available width (capped),
+    // so the spec is a function of the plot width.
+    libraryChart.embed('#chart-monthly-pages', function (plotWidth) {
+        let cell = Math.max(18, Math.min(44, Math.floor((plotWidth - 40) / Math.max(years, 1))));
+        return {
+            $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
+            description: 'Pages read per month',
+            width: cell * years,
+            height: cell * 12,
+            data: { values: values },
+            encoding: {
+                x: {
+                    field: 'year',
+                    type: 'ordinal',
+                    title: null,
+                    scale: bands,
+                    axis: { orient: 'top', labelAngle: 0, labelPadding: 6, domain: false }
+                },
+                y: {
+                    field: 'month_num',
+                    type: 'ordinal',
+                    title: null,
+                    scale: bands,
+                    axis: { labelExpr: monthLabel, grid: false }
+                },
+                tooltip: [
+                    { field: 'month', type: 'temporal', timeUnit: 'yearmonth', title: 'Month', format: '%B %Y' },
+                    { field: 'pages', type: 'quantitative', title: 'Pages', format: ',d' },
+                    { field: 'books', type: 'quantitative', title: 'Books finished' },
+                    { field: 'details', type: 'nominal', title: 'Reading' }
+                ]
+            },
+            layer: [
+                {
+                    mark: { type: 'rect', cornerRadius: 4, tooltip: true },
+                    encoding: {
+                        color: {
+                            // Empty months stay a quiet neutral, like the empty squares of a contribution graph.
+                            condition: { test: 'datum.pages === 0', value: '#e9e8e1' },
+                            field: 'pages',
+                            type: 'quantitative',
+                            scale: { range: ['#cddcf0', c.blue], interpolate: 'lab' },
+                            legend: {
+                                title: null,
+                                orient: 'top',
+                                direction: 'horizontal',
+                                gradientLength: 160,
+                                gradientThickness: 10,
+                                format: ',d',
+                                tickCount: 3
+                            }
+                        }
+                    }
+                },
+                {
+                    // Invisible links over the months that have books.
+                    transform: [{ filter: 'datum.pages > 0' }],
+                    mark: { type: 'rect', opacity: 0, tooltip: true },
+                    encoding: { href: { field: 'url', type: 'nominal' } }
+                }
+            ]
+        };
+    }, values.length === 0);
+})();
