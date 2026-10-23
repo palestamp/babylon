@@ -275,7 +275,7 @@ class TestBookUpdateFromKwargs(TestCase):
         from library.models import Book
 
         book = Book(title="Title", author="Author", description="", **kwargs)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_sets_fields_without_saving(self):
@@ -308,7 +308,7 @@ class TestBookUpdateFromKwargs(TestCase):
         other = self._book()
 
         book.update_from_kwargs(id=other.pk, pk=other.pk, title="New")
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
 
         self.assertEqual(book.pk, pk)
         self.assertEqual(Book.objects.get(pk=pk).title, "New")
@@ -327,7 +327,7 @@ class TestBookUpdateFromKwargs(TestCase):
         partial = Book.objects.defer("publisher", "description").get(pk=book.pk)
 
         partial.update_from_kwargs(publisher="New", description="Fresh")
-        partial.save(image_link_changed=False, generate_embedding=False)
+        partial.save()
 
         stored = Book.objects.get(pk=book.pk)
         self.assertEqual((stored.publisher, stored.description), ("New", "Fresh"))
@@ -406,3 +406,49 @@ class TestBookCreation(TestCase):
         self.assertEqual(self.client.put(reverse("library:book_new")).status_code, 405)
         with patch.dict("os.environ", {}, clear=True):
             self.assertTrue(NewBookForm().fields["improve_description"].disabled)
+
+
+class TestBookSaveHasNoSideEffects(TestCase):
+    """Saving a book never touches the network; cover and embedding work is explicit."""
+
+    def test_plain_save_makes_no_network_calls(self):
+        from library.models import Book
+
+        book = Book(title="T", author="A", image_link="https://example.com/c.jpg")
+        with patch("requests.get") as get, patch("library.images.fetch.fetch_image") as fetch, \
+                patch("library.services.book_embedder.BookEmbedder") as embedder:
+            book.save()
+            book.title = "T2"
+            book.save()
+        get.assert_not_called()
+        fetch.assert_not_called()
+        embedder.assert_not_called()
+
+    def test_refresh_cover_downloads_once_for_thumbnail_and_border_color(self):
+        import io
+
+        from PIL import Image
+
+        from library.models import Book, ImageData
+        from library.services.book_images import refresh_cover
+
+        buf = io.BytesIO()
+        Image.new("RGB", (20, 20), (255, 0, 0)).save(buf, format="PNG")
+        book = Book(title="T", author="A", image_link="https://example.com/c.png")
+        book.save()
+        with patch("library.services.book_images.fetch_image", return_value=buf.getvalue()) as fetch:
+            self.assertTrue(refresh_cover(book))
+        fetch.assert_called_once()
+        self.assertTrue(ImageData.objects.filter(book=book).exists())
+        self.assertEqual(Book.objects.get(pk=book.pk).image_border_color, "ff0000")
+
+    def test_refresh_cover_failure_is_logged_not_raised(self):
+        from library.models import Book, ImageData
+        from library.services.book_images import refresh_cover
+
+        book = Book(title="T", author="A", image_link="https://example.com/c.png")
+        book.save()
+        with patch("library.services.book_images.fetch_image", side_effect=OSError("down")):
+            with self.assertLogs("library.services.book_images", "ERROR"):
+                self.assertFalse(refresh_cover(book))
+        self.assertFalse(ImageData.objects.filter(book=book).exists())

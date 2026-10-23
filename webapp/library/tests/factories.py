@@ -8,7 +8,7 @@ def make_book(title="Title", author="Author", **fields):
     from library.models import Book
 
     book = Book(title=title, author=author, **fields)
-    book.save(image_link_changed=False, generate_embedding=False)
+    book.save()
     return book
 
 
@@ -53,7 +53,7 @@ class BookFactoryMixin:
             sale_date=sale_date,
             sale_price=sale_price,
         )
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def _add_review(self, book, date_read, rating=None):

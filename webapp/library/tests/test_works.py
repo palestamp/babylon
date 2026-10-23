@@ -10,7 +10,7 @@ class TestWorks(TestCase):
 
         book = Book(title="Stories", author="Someone", language_code="en", description="",
                     number_of_pages=100)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_derive_page_counts(self):

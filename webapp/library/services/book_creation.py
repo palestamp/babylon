@@ -9,6 +9,8 @@ from ..models import Book, Work
 from ..populate import BookInfoProvider
 from ..populate.models import BookInfo
 from . import lists as list_service
+from .book_embedder import refresh_embedding
+from .book_images import refresh_cover
 from .description_improver import DescriptionImprover
 from .notifications import NotificationWriter
 from .works_researcher import find_works
@@ -75,6 +77,9 @@ def create_book(
 
     with transaction.atomic():
         book.save()
+
+    refresh_cover(book)
+    refresh_embedding(book)
 
     if improver and book.author and book.title:
         _add_suggested_lists(improver, book, warnings)

@@ -431,7 +431,7 @@ class SearchGrammarTests(TestCase):
 
         def book(title, **fields):
             b = Book(title=title, author=fields.pop("author", "Someone"), description="", **fields)
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
             return b
 
         self.short = book("Short", number_of_pages=120, first_publish_year=1920, language_code="en",

@@ -16,7 +16,7 @@ class TestSemanticRecommender(TestCase):
         self.books = {}
         for name in "abcd":
             book = Book(title=name, author="X")
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             self.books[name] = book
 
     def embed(self, name, values):
@@ -103,7 +103,7 @@ class TestSemanticRecommender(TestCase):
         # Editing an unrelated book does not make it stale
         other = self.books["c"]
         other.title = "changed"
-        other.save(image_link_changed=False, generate_embedding=False)
+        other.save()
         self.assertFalse(rec.needs_recommendation_update(self.books["a"]))
         # Its own embedding changing does
         emb = self.books["a"].embedding

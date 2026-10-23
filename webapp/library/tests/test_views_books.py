@@ -14,7 +14,7 @@ class BookListPageTests(TestCase):
         self.sold = Book(title="Gone", author="A", purchase_date=date(2020, 1, 1), sale_date=date(2021, 1, 1), sale_price=100)
         self.wish = Book(title="Wish", author="A")
         for book in (self.owned, self.sold, self.wish):
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
 
     def _get(self, **params):
         return self.client.get(reverse("library:book_list"), params, HTTP_HOST="127.0.0.1")
@@ -112,9 +112,7 @@ class BookListCountTests(TestCase):
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         for title in ("Alpha", "Beta", "Alphabet"):
-            Book(title=title, author="A", description="").save(
-                image_link_changed=False, generate_embedding=False
-            )
+            Book(title=title, author="A", description="").save()
 
     def test_count_shown_on_full_page(self):
         resp = self.client.get(reverse("library:book_list"), HTTP_HOST="127.0.0.1")
@@ -136,9 +134,9 @@ class TestReviewViews(TestCase):
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         self.book = Book(title="Dune", author="Herbert", description="")
-        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.book.save()
         self.other = Book(title="Emma", author="Austen", description="")
-        self.other.save(image_link_changed=False, generate_embedding=False)
+        self.other.save()
         self.add_url = reverse("library:review_add", args=[self.book.id])
         self.detail_url = reverse("library:book_detail", args=[self.book.id])
 
@@ -217,7 +215,7 @@ class TestBookListQueryBudget(TestCase):
         Image.new("RGB", (4, 4), "red").save(buf, "PNG")
         for i in range(12):
             book = Book(title=f"Book {i}", author="A", isbn=str(i), purchase_date=date(2020, 1, 1))
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             if i % 2:
                 ImageData.objects.create(book=book, original_image_blob=buf.getvalue())
             if i % 3 == 0:
@@ -241,7 +239,7 @@ class TestBookListQueryBudget(TestCase):
         # and the filter chips / list menu (4 constant page-chrome queries)
         self.assertLessEqual(len(queries), 9, queries)
         for i in range(12, 20):
-            Book(title=f"Book {i}", author="A").save(image_link_changed=False, generate_embedding=False)
+            Book(title=f"Book {i}", author="A").save()
         _, more = self._queries(reverse("library:book_list"))
         self.assertEqual(len(queries), len(more))
 

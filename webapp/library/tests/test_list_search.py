@@ -19,7 +19,7 @@ class ListsInSearchAndRenderingMixin:
 
         def make(title, description=""):
             book = Book(title=title, author="Author", description=description)
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             return book
 
         self.make = make
@@ -126,7 +126,7 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
         from django.urls import reverse
 
         self.horror_read.description = "A story."
-        self.horror_read.save(image_link_changed=False, generate_embedding=False)
+        self.horror_read.save()
         response = self.client.get(reverse("library:book_detail", args=(self.horror_read.pk,)))
         self.assertContains(response, "A story.")
         self.assertContains(response, "list-pill")
@@ -142,7 +142,7 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
         from django.urls import reverse
 
         self.none.description = "Read this #fiction book"
-        self.none.save(image_link_changed=False, generate_embedding=False)
+        self.none.save()
         response = self.client.get(reverse("library:book_detail", args=(self.none.pk,)))
         self.assertContains(response, "Read this #fiction book")
         self.assertNotContains(response, "<h1>")

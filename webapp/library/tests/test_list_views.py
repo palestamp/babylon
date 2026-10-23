@@ -15,7 +15,7 @@ class TestListViews(TestCase):
         self.books = []
         for i in range(3):
             book = Book(title=f"Book {i}", author="Author", description="")
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             self.books.append(book)
         self.ids = [b.id for b in self.books]
 

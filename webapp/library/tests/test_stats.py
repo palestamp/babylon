@@ -570,7 +570,7 @@ class BookStatusTests(TestCase):
 
         ratings = fields.pop("ratings", [])
         book = Book(title="B", author="A", **fields)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         for rating in ratings:
             Review.objects.create(book=book, rating=rating, date_read=date(2024, 1, 1))
         return get_book_status(Book.objects.prefetch_related("reviews").get(pk=book.pk))

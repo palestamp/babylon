@@ -23,11 +23,10 @@ class TestBookEditView(TestCase):
         from library.models import Book, List, Review
 
         patchers = [
-            patch.object(Book, "_save_thumbnail"),
-            patch.object(Book, "_extract_border_color"),
-            patch.object(Book, "_generate_embedding_async"),
+            patch("library.views.refresh_cover"),
+            patch("library.views.refresh_embedding"),
         ]
-        self.save_thumbnail, self.extract_border, self.embed = [
+        self.refresh_cover, self.embed = [
             p.start() for p in patchers
         ]
         for p in patchers:
@@ -42,9 +41,9 @@ class TestBookEditView(TestCase):
             image_border_color="aabbcc", purchase_date=date(2023, 1, 1),
             purchase_price=1000, sale_date=date(2023, 6, 1), sale_price=400,
         )
-        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.book.save()
         self.other = Book(title="Other", author="Someone", description="")
-        self.other.save(image_link_changed=False, generate_embedding=False)
+        self.other.save()
 
         Review.objects.create(book=self.book, date_read=date(2023, 2, 1), rating=4)
         self.book.works.create(title="A work")
@@ -209,7 +208,7 @@ class TestBookEditView(TestCase):
         ]
         for bad in bad_inputs:
             with self.subTest(bad=bad):
-                self.save_thumbnail.reset_mock()
+                self.refresh_cover.reset_mock()
                 response = self._post(title="Should not be saved", **bad)
 
                 self.assertEqual(response.status_code, 200)
@@ -237,20 +236,22 @@ class TestBookEditView(TestCase):
     def test_unchanged_image_link_does_not_refetch_images(self):
         self._post(title="Changed")
 
-        self.save_thumbnail.assert_not_called()
-        self.extract_border.assert_not_called()
+        self.refresh_cover.assert_not_called()
         self.assertEqual(self._reload().image_border_color, "aabbcc")
 
     def test_changed_image_link_refetches_images(self):
         self._post(image_link="https://example.com/new.jpg")
 
-        self.save_thumbnail.assert_called_once()
-        self.extract_border.assert_called_once()
+        self.refresh_cover.assert_called_once()
         self.assertEqual(self._reload().image_link, "https://example.com/new.jpg")
 
-    def test_every_valid_save_requests_an_embedding(self):
+    def test_changed_embedded_field_requests_an_embedding(self):
         self._post(title="Changed")
         self.embed.assert_called_once()
+
+    def test_unchanged_text_does_not_request_an_embedding(self):
+        self._post(purchase_price=2000)
+        self.embed.assert_not_called()
 
     # -- property check against the form itself -----------------------------
 

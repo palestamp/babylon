@@ -21,7 +21,7 @@ class TestGraphQL(TestCase):
             sale_date=date(2021, 1, 1), sale_price=100,
         )
         for b in (self.owned, self.sold):
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
         Review.objects.create(book=self.owned, rating=4, date_read=date(2022, 1, 1))
         Review.objects.create(book=self.owned, rating=2, date_read=date(2023, 1, 1))
         Work.objects.create(book=self.owned, title="W")
@@ -104,7 +104,7 @@ class TestGraphQL(TestCase):
         self.client.force_login(self.user)
         for i in range(5):
             b = Book(title=f"B{i}", author="X")
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
             Review.objects.create(book=b, rating=3, date_read=date(2022, 1, 1))
         with self.assertNumQueries(6):
             resp = self.post(self.QUERY % "")
@@ -118,7 +118,7 @@ class TestGraphQLQueries(TestCase):
         self.books = []
         for i, title in enumerate(["Alpha", "Beta", "Gamma"]):
             b = Book(title=title, author="Au", purchase_date=date(2020, 1, 1))
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
             self.books.append(b)
         self.alpha = self.books[0]
         self.review = Review.objects.create(book=self.alpha, rating=5, date_read=date(2022, 1, 1))

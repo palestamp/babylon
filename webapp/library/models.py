@@ -20,8 +20,6 @@ from django.db.models.lookups import Exact
 from django.db.models.functions import Coalesce, Length, Lower, Substr
 
 from .ownership import owned_q, purchased_q, sold_q
-from .images import get_most_frequent_border_color, rgb_to_hex
-from .images.fetch import fetch_image
 from .services.book_search import BookSearch
 
 logger = logging.getLogger(__name__)
@@ -167,66 +165,6 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
                 name="book_language_code_two_lowercase",
             ),
         ]
-
-    _cover_blob: bytes | None = None
-
-    def save(self, *args, image_link_changed=True, generate_embedding=True, **kwargs):
-        self._cover_blob = None
-        try:
-            if image_link_changed:
-                self._extract_border_color()
-
-            super().save(*args, **kwargs)
-
-            if image_link_changed:
-                self._save_thumbnail()
-        finally:
-            self._cover_blob = None
-
-        if generate_embedding:
-            self._generate_embedding_async()
-
-    def _fetch_cover(self) -> bytes:
-        """The cover image bytes, downloaded once per save."""
-        if self._cover_blob is None:
-            self._cover_blob = fetch_image(self.image_link_failover)
-        return self._cover_blob
-
-    def _save_thumbnail(self):
-        logger.info(f"Saving thumbnail for {self.image_link_failover}")
-        try:
-            img_data = ImageData(book=self, original_image_blob=self._fetch_cover())
-            img_data.save()
-            return img_data
-        except Exception as e:
-            logger.exception("failed to save thumbnail", stack_info=True, stacklevel=2)
-
-    def _extract_border_color(self):
-        logger.info(f"Extracting border color for {self.image_link_failover}")
-        try:
-            with Image.open(io.BytesIO(self._fetch_cover())) as image:
-                r, g, b = get_most_frequent_border_color(image)
-            self.image_border_color = rgb_to_hex(r, g, b)
-        except Exception as e:
-            logger.exception("failed to get band color", stack_info=True, stacklevel=2)
-
-    def _generate_embedding_async(self):
-        """Generate embedding for this book asynchronously."""
-        # Import here to avoid circular imports
-        from .services.book_embedder import BookEmbedder
-
-        # Only generate if book has sufficient content
-        if not (self.title and self.author):
-            logger.debug(
-                f"Skipping embedding generation for book {self.id}: insufficient content"
-            )
-            return
-
-        try:
-            embedder = BookEmbedder()
-            embedder.generate_embedding(self)
-        except Exception as e:
-            logger.error(f"Failed to generate embedding for book {self.id}: {e}")
 
     def __str__(self):
         return f"{self.title} by {self.author}"

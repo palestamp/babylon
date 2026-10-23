@@ -10,11 +10,35 @@ from .semantic_recommender import SemanticRecommender
 
 logger = logging.getLogger(__name__)
 
+# Book fields that go into the embedded text (lists are the other input).
+EMBEDDED_FIELDS = (
+    "title", "author", "description", "publisher", "first_publish_year", "language_code",
+)
+
+
+def embedded_values(book: Book) -> tuple[object, ...]:
+    return tuple(getattr(book, name) for name in EMBEDDED_FIELDS)
+
+
+def refresh_embedding(book: Book) -> None:
+    """Re-embed a saved book after its embedded fields changed.
+
+    Call it outside any transaction (it makes a network call). Failures are
+    logged, not raised; an unchanged embedded text is skipped by the embedder.
+    """
+    if not (book.title and book.author):
+        logger.debug(f"Skipping embedding for book {book.id}: insufficient content")
+        return
+    try:
+        BookEmbedder().generate_embedding(book)
+    except Exception:
+        logger.exception(f"Failed to generate embedding for book {book.id}")
+
 
 class BookEmbedder:
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        self.client = OpenAI(api_key=self.api_key)
+        self.client = OpenAI(api_key=self.api_key, timeout=30.0)
         self.model_version = "text-embedding-3-large"
 
     def generate_embedding(self, book: Book) -> Optional[BookEmbedding]:

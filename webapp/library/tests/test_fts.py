@@ -11,7 +11,7 @@ class FullTextSearchTests(TestCase):
 
     def book(self, title, author="Someone", description="", **fields):
         b = self.Book(title=title, author=author, description=description, **fields)
-        b.save(image_link_changed=False, generate_embedding=False)
+        b.save()
         return b
 
     def titles(self, query):

@@ -92,7 +92,7 @@ class ImageEndpointTests(TestCase):
 
         self.user = get_user_model().objects.create_user("reader", password="pw")
         self.book = Book(title="T", author="A", isbn="1")
-        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.book.save()
         buf = io.BytesIO()
         Image.new("RGB", (20, 20), "red").save(buf, format="PNG")
         self.image = ImageData(book=self.book, original_image_blob=buf.getvalue())

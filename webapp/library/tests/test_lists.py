@@ -18,7 +18,7 @@ class TestLists(TestCase):
         from library.models import Book
 
         book = Book(title=title, author="Author", description="")
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def _order(self, list_):
@@ -179,7 +179,7 @@ class TestTagsToListsMigration(TestCase):
         from library.models import Book
 
         book = Book(title=title, author="A", description=description)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_forward_creates_lists_for_shared_tags_only_and_strips_descriptions(self):
@@ -237,7 +237,7 @@ class TestBulkWrites(TestCase):
         from library.models import Book
 
         book = Book(title=title, author="Author", description="")
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_add_books_query_count_is_constant(self):

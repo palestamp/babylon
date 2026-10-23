@@ -26,9 +26,9 @@ class LanguageConstraintTests(TestCase):
 
         for bad in ["EN", "eng", "e"]:
             with self.subTest(bad=bad), self.assertRaises(IntegrityError), transaction.atomic():
-                Book(title="B", author="A", language_code=bad).save(image_link_changed=False, generate_embedding=False)
+                Book(title="B", author="A", language_code=bad).save()
         for ok in [None, "", "en"]:
-            Book(title="B", author="A", language_code=ok).save(image_link_changed=False, generate_embedding=False)
+            Book(title="B", author="A", language_code=ok).save()
 
     def test_model_validation_rejects_non_iso_codes(self):
         from django.core.exceptions import ValidationError
