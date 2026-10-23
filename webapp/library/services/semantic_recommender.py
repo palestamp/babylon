@@ -136,7 +136,11 @@ class SemanticRecommender:
 
         return list(
             BookRecommendation.objects.filter(source_book=source_book)
-            .select_related("recommended_book")
+            .select_related("recommended_book", "recommended_book__book_image")
+            .defer(
+                "recommended_book__book_image__original_image_blob",
+                "recommended_book__book_image__thumbnail_image_blob",
+            )
             .order_by("-similarity_score")
         )
 

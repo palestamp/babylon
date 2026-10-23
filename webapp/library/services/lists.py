@@ -3,7 +3,7 @@ from typing import Iterable, Sequence
 from django.db import transaction
 from django.db.models import Count, Prefetch
 
-from library.models import List, ListAssignment
+from library.models import IMAGE_BLOBS, List, ListAssignment
 
 
 COVERS_PER_LIST = 4
@@ -17,7 +17,7 @@ def lists_with_covers() -> Sequence[List]:
         .prefetch_related(
             Prefetch(
                 "assignments",
-                queryset=ListAssignment.objects.select_related("book", "book__book_image").order_by("rank"),
+                queryset=ListAssignment.objects.select_related("book", "book__book_image").defer(*IMAGE_BLOBS).order_by("rank"),
                 to_attr="cover_assignments",
             )
         )
