@@ -1,0 +1,88 @@
+name: Release
+
+# The only way to release: Actions -> Release -> Run workflow (or `gh workflow run release.yaml -f bump=auto`).
+# Bumps `version` in pyproject.toml, tags that commit, creates the GitHub release (notes from merged PRs)
+# and publishes the Docker image tagged with the version and `latest`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "auto = major for breaking commits (`!`), minor for `feat`, else patch"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+
+      - name: Require green CI on this commit
+        run: |
+          ok=$(gh run list --workflow ci.yaml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          [ "$ok" -gt 0 ] || { echo "CI has not passed on $GITHUB_SHA"; exit 1; }
+
+      - name: Work out the next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          last=$(git describe --tags --abbrev=0 --match '[0-9]*' 2>/dev/null || true)
+          if [ -z "$last" ]; then
+            last=$(uv version --short)
+            range=HEAD
+          else
+            range="$last..HEAD"
+          fi
+          [ -z "$(git log --format=%H -n1 "$range")" ] && { echo "Nothing to release since $last"; exit 1; }
+          if [ "$BUMP" = auto ]; then
+            subjects=$(git log --format=%s%n%b "$range")
+            if echo "$subjects" | grep -qE '^[a-z]+(\([^)]*\))?!:|^BREAKING CHANGE'; then BUMP=major
+            elif echo "$subjects" | grep -qE '^feat(\([^)]*\))?:'; then BUMP=minor
+            else BUMP=patch; fi
+          fi
+          IFS=. read -r major minor patch <<< "$last"
+          case "$BUMP" in
+            major) next="$((major + 1)).0.0" ;;
+            minor) next="$major.$((minor + 1)).0" ;;
+            patch) next="$major.$minor.$((patch + 1))" ;;
+          esac
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "$last -> $next ($BUMP)"
+
+      - name: Bump the version, tag and release
+        env:
+          LAST: ${{ steps.version.outputs.last }}
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          uv version "$NEXT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: release $NEXT"
+          git push origin HEAD:main
+          notes_start=()
+          git rev-parse -q --verify "refs/tags/$LAST" > /dev/null && notes_start=(--notes-start-tag "$LAST")
+          gh release create "$NEXT" --target "$(git rev-parse HEAD)" --title "Release $NEXT" \
+            --generate-notes "${notes_start[@]}"
+          # Releases created with GITHUB_TOKEN don't trigger other workflows, but workflow_dispatch does.
+          gh workflow run docker-build-push.yaml --ref "$NEXT"

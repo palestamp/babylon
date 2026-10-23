@@ -165,9 +165,7 @@ class TestLayout(BrowserTestCase):
             with self.subTest(width=width):
                 self.page.set_viewport_size({"width": width, "height": 900})
                 self.page.goto(self.url(reverse("library:library_cost_graph")))
-                first, second = (
-                    self.page.locator(".chart-card").nth(i).bounding_box() for i in (0, 1)
-                )
+                first, second = (self.page.locator(".chart-card").nth(i).bounding_box() for i in (0, 1))
                 assert first is not None and second is not None
                 self.assertEqual(abs(first["y"] - second["y"]) < 5, side_by_side)
 
@@ -271,9 +269,7 @@ class TestCrossCutting(BrowserTestCase):
     def test_checkboxes_and_inputs_are_labelled(self) -> None:
         self.make_book(title="Dune")
         self.page.goto(self.url(reverse("library:book_list")))
-        unlabelled = self.page.locator(
-            "input:not([type=hidden]):not([aria-label]):not([placeholder]):not([id])"
-        )
+        unlabelled = self.page.locator("input:not([type=hidden]):not([aria-label]):not([placeholder]):not([id])")
         expect(unlabelled).to_have_count(0)
 
     def test_find_works_preview_and_import(self) -> None:

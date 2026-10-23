@@ -42,10 +42,23 @@ class Recommendation:
 @strawberry_django.type(
     models.Book,
     fields=[
-        "id", "isbn", "title", "description", "author", "publisher",
-        "publish_year", "first_publish_year", "language_code", "number_of_pages",
-        "goodreads_id", "image_link", "purchase_date", "purchase_price",
-        "sale_date", "sale_price", "updated_at",
+        "id",
+        "isbn",
+        "title",
+        "description",
+        "author",
+        "publisher",
+        "publish_year",
+        "first_publish_year",
+        "language_code",
+        "number_of_pages",
+        "goodreads_id",
+        "image_link",
+        "purchase_date",
+        "purchase_price",
+        "sale_date",
+        "sale_price",
+        "updated_at",
     ],
 )
 class Book:
@@ -73,12 +86,12 @@ class Book:
         )
 
     @strawberry_django.field(prefetch_related=["reviews"])
-    def average_rating(root: models.Book) -> t.Optional[float]:
+    def average_rating(root: models.Book) -> float | None:
         ratings = [r.rating for r in root.reviews.all() if r.rating is not None]
         return sum(ratings) / len(ratings) if ratings else None
 
     @strawberry_django.field(prefetch_related=["reviews"])
-    def latest_review_date(root: models.Book) -> t.Optional[dt.date]:
+    def latest_review_date(root: models.Book) -> dt.date | None:
         dates = [r.date_read for r in root.reviews.all() if r.date_read]
         return max(dates) if dates else None
 

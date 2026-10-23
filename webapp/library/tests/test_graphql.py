@@ -1,24 +1,26 @@
-from datetime import date
-from datetime import timedelta
+from datetime import date, timedelta
+
 from django.contrib.auth import get_user_model
-from django.test import Client
-from django.test import TestCase
-from django.test import override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+
 from library.models import ApiToken
 
 
 class TestGraphQL(TestCase):
-    QUERY = "{ books(search: \"%s\") { title isOwned isSold averageRating reviews { rating } works { title } lists { slug } } }"
+    QUERY = '{ books(search: "%s") { title isOwned isSold averageRating reviews { rating } works { title } lists { slug } } }'
 
     def setUp(self):
         from library.models import Book, List, Review, Work
 
         self.owned = Book(title="Owned", author="A", purchase_date=date(2020, 1, 1))
         self.sold = Book(
-            title="Sold", author="B", purchase_date=date(2020, 1, 1),
-            sale_date=date(2021, 1, 1), sale_price=100,
+            title="Sold",
+            author="B",
+            purchase_date=date(2020, 1, 1),
+            sale_date=date(2021, 1, 1),
+            sale_price=100,
         )
         for b in (self.owned, self.sold):
             b.save()
@@ -71,7 +73,7 @@ class TestGraphQL(TestCase):
 
         out = StringIO()
         call_command("generate_api_token", "u", "--expires-in-days", "30", stdout=out)
-        key = next(l for l in out.getvalue().splitlines() if l.startswith("Token: "))[7:]
+        key = next(line for line in out.getvalue().splitlines() if line.startswith("Token: "))[7:]
         self.assertIsNotNone(ApiToken.authenticate(key))
         call_command("generate_api_token", "u", "--revoke-existing", stdout=StringIO())
         self.assertIsNone(ApiToken.authenticate(key))
@@ -98,12 +100,13 @@ class TestGraphQL(TestCase):
         in_list = self.post('{ books(list: "fav") { title } }').json()["data"]["books"]
         self.assertEqual(in_list, [{"title": "Owned"}])
 
+
 class TestGraphQLQueries(TestCase):
     def setUp(self):
         from library.models import Book, List, Review, Work
 
         self.books = []
-        for i, title in enumerate(["Alpha", "Beta", "Gamma"]):
+        for title in ["Alpha", "Beta", "Gamma"]:
             b = Book(title=title, author="Au", purchase_date=date(2020, 1, 1))
             b.save()
             self.books.append(b)
@@ -128,20 +131,20 @@ class TestGraphQLQueries(TestCase):
         return body["data"]
 
     def test_book_by_id(self):
-        data = self.run_query('{ book(id: %d) { title author isRead } }' % self.alpha.pk)
+        data = self.run_query(f"{{ book(id: {self.alpha.pk}) {{ title author isRead }} }}")
         self.assertEqual(data["book"], {"title": "Alpha", "author": "Au", "isRead": True})
 
     def test_book_missing_returns_null(self):
         self.assertIsNone(self.run_query("{ book(id: 99999) { title } }")["book"])
 
     def test_reviews_filtered_by_book(self):
-        data = self.run_query('{ reviews(bookId: %d) { rating book { title } } }' % self.alpha.pk)
+        data = self.run_query(f"{{ reviews(bookId: {self.alpha.pk}) {{ rating book {{ title }} }} }}")
         self.assertEqual(data["reviews"], [{"rating": 5, "book": {"title": "Alpha"}}])
-        self.assertEqual(self.run_query("{ reviews(bookId: %d) { id } }" % self.books[1].pk)["reviews"], [])
+        self.assertEqual(self.run_query(f"{{ reviews(bookId: {self.books[1].pk}) {{ id }} }}")["reviews"], [])
 
     def test_works_filtered_by_book(self):
         self.assertEqual(len(self.run_query("{ works { id } }")["works"]), 2)
-        data = self.run_query("{ works(bookId: %d) { title } }" % self.alpha.pk)
+        data = self.run_query(f"{{ works(bookId: {self.alpha.pk}) {{ title }} }}")
         self.assertEqual(data["works"], [{"title": "W1"}])
 
     def test_lists_and_list_by_slug(self):
@@ -166,7 +169,7 @@ class TestGraphQLQueries(TestCase):
 
         resp = self.client.post(
             reverse("library:graphql"),
-            json.dumps({"query": 'mutation { deleteBook(id: 1) { id } }'}),
+            json.dumps({"query": "mutation { deleteBook(id: 1) { id } }"}),
             content_type="application/json",
         )
         self.assertIn("errors", resp.json())
@@ -203,7 +206,7 @@ class TestGraphQLQueries(TestCase):
 
     def test_list_fields_are_paginated(self):
         for field in ("reviews", "works", "lists"):
-            self.assertEqual(self.run_query("{ %s(limit: 0) { id } }" % field)[field], [])
+            self.assertEqual(self.run_query(f"{{ {field}(limit: 0) {{ id }} }}")[field], [])
         self.assertEqual(len(self.run_query("{ works(limit: 1) { id } }")["works"]), 1)
         self.assertEqual(len(self.run_query("{ works(limit: 5, offset: 1) { id } }")["works"]), 1)
 
@@ -221,23 +224,24 @@ class TestGraphQLQueries(TestCase):
         self.assertTrue(result.errors)
 
     def test_session_post_requires_csrf_when_not_debug(self):
-        from django.test import Client
 
         client = Client(enforce_csrf_checks=True)
         client.force_login(get_user_model().objects.get(username="u"))
         with override_settings(DEBUG=False):
             resp = client.post(
-                reverse("library:graphql"), '{"query": "{ lists { slug } }"}',
+                reverse("library:graphql"),
+                '{"query": "{ lists { slug } }"}',
                 content_type="application/json",
             )
         self.assertEqual(resp.status_code, 403)
 
     def test_token_post_skips_csrf(self):
-        from django.test import Client
         _, key = ApiToken.issue(get_user_model().objects.get(username="u"))
         with override_settings(DEBUG=False):
             resp = Client(enforce_csrf_checks=True).post(
-                reverse("library:graphql"), '{"query": "{ lists { slug } }"}',
-                content_type="application/json", HTTP_AUTHORIZATION=f"Token {key}",
+                reverse("library:graphql"),
+                '{"query": "{ lists { slug } }"}',
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Token {key}",
             )
         self.assertEqual(resp.status_code, 200)

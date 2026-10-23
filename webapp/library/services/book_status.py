@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Optional
 
 from ..models import Book
 
@@ -10,7 +9,7 @@ class BookStatus:
 
     ownership: str  # "owned" | "sold" | "not owned"
     is_read: bool
-    rating: Optional[int]  # average of the rated reviews, rounded to whole stars
+    rating: int | None  # average of the rated reviews, rounded to whole stars
 
 
 def get_book_status(book: Book) -> BookStatus:

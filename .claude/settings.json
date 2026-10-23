@@ -31,7 +31,6 @@
             "Bash(rg:*)",
             "WebFetch(domain:cortexjs.io)",
             "Bash(git commit:*)",
-            "Bash(./release.sh:*)",
             "Bash(php artisan:*)",
             "mcp__gitlab__get_issue",
             "mcp__gitlab__update_issue",

@@ -1,16 +1,17 @@
 import unittest
+
 from django.test import override_settings
 
 
 class DeploymentSettingsTests(unittest.TestCase):
     """Settings are read from the environment; run in a subprocess since they load once."""
 
-    PROD_ENV = dict(
-        DJANGO_SECRET_KEY="prod-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ",
-        DJANGO_ALLOWED_HOSTS="example.com, www.example.com",
-        DJANGO_CSRF_TRUSTED_ORIGINS="https://example.com",
-        DJANGO_BEHIND_PROXY="1",
-    )
+    PROD_ENV = {
+        "DJANGO_SECRET_KEY": "prod-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ",
+        "DJANGO_ALLOWED_HOSTS": "example.com, www.example.com",
+        "DJANGO_CSRF_TRUSTED_ORIGINS": "https://example.com",
+        "DJANGO_BEHIND_PROXY": "1",
+    }
 
     def _manage(self, *args, **env):
         import os
@@ -23,6 +24,7 @@ class DeploymentSettingsTests(unittest.TestCase):
             [sys.executable, "manage.py", *args],
             cwd=Path(__file__).resolve().parent.parent.parent,
             env={**base, **env},
+            check=False,
             capture_output=True,
             text=True,
         )
@@ -55,7 +57,7 @@ class DeploymentSettingsTests(unittest.TestCase):
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
-            env = dict(DJANGO_DEVELOPMENT="1", DATABASE_PATH=f"{tmp}/db.sqlite3")
+            env = {"DJANGO_DEVELOPMENT": "1", "DATABASE_PATH": f"{tmp}/db.sqlite3"}
             code = (
                 "from django.db import connection as c; cur = c.cursor(); "
                 "print(cur.execute('PRAGMA journal_mode').fetchone()[0], "

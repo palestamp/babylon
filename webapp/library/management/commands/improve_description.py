@@ -2,6 +2,7 @@ import typing as t
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
+
 from library.models import Book
 from library.services import lists as list_service
 from library.services.ai import AIUnavailable
@@ -13,9 +14,7 @@ class Command(BaseCommand):
     help = "Improve book description using OpenAI API"
 
     def add_arguments(self, parser: CommandParser) -> None:
-        parser.add_argument(
-            "book_id", type=int, help="Book ID to improve description for"
-        )
+        parser.add_argument("book_id", type=int, help="Book ID to improve description for")
         parser.add_argument(
             "--dry-run",
             action="store_true",
@@ -28,15 +27,13 @@ class Command(BaseCommand):
 
         try:
             book = Book.objects.get(id=book_id)
-        except Book.DoesNotExist:
-            raise CommandError(f"Book with ID {book_id} does not exist")
+        except Book.DoesNotExist as exc:
+            raise CommandError(f"Book with ID {book_id} does not exist") from exc
 
         if not book.description:
             raise CommandError(f"Book {book_id} has no description to improve")
 
-        self.stdout.write(
-            self.style.SUCCESS(f'Found book: "{book.title}" by {book.author}')
-        )
+        self.stdout.write(self.style.SUCCESS(f'Found book: "{book.title}" by {book.author}'))
         self.stdout.write(f"Original description: {book.description[:100]}...")
 
         improver = DescriptionImprover()
@@ -50,7 +47,7 @@ class Command(BaseCommand):
                 book_author=book.author or "",
             )
         except AIUnavailable as e:
-            raise CommandError(f"AI unavailable: {e}")
+            raise CommandError(f"AI unavailable: {e}") from e
 
         if not improved_description:
             raise CommandError("Failed to improve description")
@@ -59,9 +56,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("DRY RUN - No changes made"))
             self.stdout.write("Improved description would be:")
             self.stdout.write(improved_description)
-            self.stdout.write(
-                "Would add to lists: " + ", ".join(l.name for l in suggested_lists)
-            )
+            self.stdout.write("Would add to lists: " + ", ".join(book_list.name for book_list in suggested_lists))
         else:
             with transaction.atomic():
                 book.description = improved_description
@@ -70,10 +65,6 @@ class Command(BaseCommand):
                     list_service.add_books(list_, [book.pk])
             refresh_embedding(book)
 
-            self.stdout.write(
-                self.style.SUCCESS(
-                    f"Successfully improved description for book {book_id}"
-                )
-            )
+            self.stdout.write(self.style.SUCCESS(f"Successfully improved description for book {book_id}"))
             self.stdout.write("New description:")
             self.stdout.write(improved_description)

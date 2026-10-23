@@ -7,10 +7,10 @@ Set ``BROWSER_HEADED=1`` to watch the browser.
 
 import os
 import unittest
-from unittest import mock
 from collections.abc import Callable
 from datetime import date
 from typing import Any, TypeVar
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -39,9 +39,7 @@ os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
 
 
 def browser_test(cls: type[T]) -> type[T] | Callable[..., Any]:
-    return unittest.skipUnless(
-        os.environ.get("BROWSER_TESTS") == "1", "set BROWSER_TESTS=1 to run browser tests"
-    )(cls)
+    return unittest.skipUnless(os.environ.get("BROWSER_TESTS") == "1", "set BROWSER_TESTS=1 to run browser tests")(cls)
 
 
 class BrowserTestCase(StaticLiveServerTestCase):

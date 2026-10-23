@@ -1,13 +1,17 @@
 from datetime import date
+
 from django.db.models import Q
 from django.test import TestCase
-from library.services.book_search import BinaryOpNode
-from library.services.book_search import BookSearch
-from library.services.book_search import QueryParser
-from library.services.book_search import QueryToken
-from library.services.book_search import TermNode
-from library.services.book_search import TokenType
-from library.services.book_search import UnaryOpNode
+
+from library.services.book_search import (
+    BinaryOpNode,
+    BookSearch,
+    QueryParser,
+    QueryToken,
+    TermNode,
+    TokenType,
+    UnaryOpNode,
+)
 
 
 class TestQueryToken(TestCase):
@@ -106,9 +110,7 @@ class TestQueryParser(TestCase):
         self.assertEqual(tokens[2].value, "#read")
 
     def test_tokenize_mixed_quotes_and_operators(self):
-        tokens = self.parser.tokenize(
-            '(#author:"Stephen King" | #author:"George Orwell") & #en'
-        )
+        tokens = self.parser.tokenize('(#author:"Stephen King" | #author:"George Orwell") & #en')
         expected_values = [
             "(",
             '#author:"Stephen King"',
@@ -208,9 +210,7 @@ def _q_shape(node):
 class TestBookSearch(TestCase):
     def setUp(self):
         self.book_search = BookSearch()
-        self.addTypeEqualityFunc(
-            Q, lambda a, b, msg=None: self.assertEqual(_q_shape(a), _q_shape(b), msg)
-        )
+        self.addTypeEqualityFunc(Q, lambda a, b, msg=None: self.assertEqual(_q_shape(a), _q_shape(b), msg))
 
     def _extract(self, query):
         return self.book_search._extract_sorting_modifiers_optimized(query)
@@ -398,7 +398,9 @@ class TestBookSearch(TestCase):
 
     def test_query_parentheses_precedence(self):
         query, _ = self.book_search.query("(#en | #ru) & #own")
-        expected = (Q(language_code="en") | Q(language_code="ru")) & Q(purchase_date__isnull=False, sale_date__isnull=True)
+        expected = (Q(language_code="en") | Q(language_code="ru")) & Q(
+            purchase_date__isnull=False, sale_date__isnull=True
+        )
         self.assertEqual(query, expected)
 
     def test_query_author_search(self):
@@ -409,9 +411,7 @@ class TestBookSearch(TestCase):
 
     def test_query_author_search_with_logical_operators(self):
         query, _ = self.book_search.query('#author:"Stephen King" & #read')
-        self.assertEqual(
-            query, self.book_search._fts_q('author : "Stephen King"*') & Q(reviews__isnull=False)
-        )
+        self.assertEqual(query, self.book_search._fts_q('author : "Stephen King"*') & Q(reviews__isnull=False))
 
     def test_query_author_search_with_regular_text(self):
         query, _ = self.book_search.query("#author:King horror")
@@ -434,10 +434,23 @@ class SearchGrammarTests(TestCase):
             b.save()
             return b
 
-        self.short = book("Short", number_of_pages=120, first_publish_year=1920, language_code="en",
-                          purchase_date=date(2026, 3, 5), isbn="1")
-        self.long = book("Long", number_of_pages=800, first_publish_year=1990, language_code="ru",
-                         purchase_date=date(2025, 12, 31), sale_date=date(2026, 1, 15), sale_price=1)
+        self.short = book(
+            "Short",
+            number_of_pages=120,
+            first_publish_year=1920,
+            language_code="en",
+            purchase_date=date(2026, 3, 5),
+            isbn="1",
+        )
+        self.long = book(
+            "Long",
+            number_of_pages=800,
+            first_publish_year=1990,
+            language_code="ru",
+            purchase_date=date(2025, 12, 31),
+            sale_date=date(2026, 1, 15),
+            sale_price=1,
+        )
         self.bare = book("Bare")
         Review.objects.create(book=self.short, date_read=date(2025, 6, 1), rating=4, review="Lovely")
         Review.objects.create(book=self.long, date_read=date(2024, 2, 29), rating=3, review="")

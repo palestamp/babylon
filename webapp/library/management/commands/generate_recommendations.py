@@ -3,7 +3,7 @@ import typing as t
 from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
 
-from library.models import Book
+from library.models import Book, BookEmbedding
 from library.services.semantic_recommender import SemanticRecommender
 
 
@@ -11,9 +11,7 @@ class Command(BaseCommand):
     help = "Generate recommendations for books using semantic similarity"
 
     def add_arguments(self, parser: CommandParser) -> None:
-        parser.add_argument(
-            "--book-id", type=int, help="Generate recommendations for specific book ID"
-        )
+        parser.add_argument("--book-id", type=int, help="Generate recommendations for specific book ID")
         parser.add_argument(
             "--force",
             action="store_true",
@@ -45,43 +43,29 @@ class Command(BaseCommand):
                 book = Book.objects.get(id=book_id)
                 self._process_single_book(book, recommender, force, dry_run)
             except Book.DoesNotExist:
-                self.stdout.write(
-                    self.style.ERROR(f"Book with ID {book_id} does not exist")
-                )
+                self.stdout.write(self.style.ERROR(f"Book with ID {book_id} does not exist"))
                 return
         else:
             # Process all books with embeddings
             self._process_all_books(recommender, force, batch_size, dry_run)
 
-    def _process_single_book(
-        self, book: Book, recommender: SemanticRecommender, force: bool, dry_run: bool
-    ) -> None:
+    def _process_single_book(self, book: Book, recommender: SemanticRecommender, force: bool, dry_run: bool) -> None:
         """Process a single book."""
         try:
-            embedding = book.embedding
-        except:
-            self.stdout.write(
-                self.style.WARNING(
-                    f"Book {book.id} ({book.title}) has no embedding - skipping"
-                )
-            )
+            book.embedding  # noqa: B018 - raises when the book has no embedding
+        except BookEmbedding.DoesNotExist:
+            self.stdout.write(self.style.WARNING(f"Book {book.id} ({book.title}) has no embedding - skipping"))
             return
 
         needs_update = force or recommender.needs_recommendation_update(book)
 
         if not needs_update:
             existing_count = len(recommender.get_recommendations(book))
-            self.stdout.write(
-                f"Book {book.id} ({book.title}) already has {existing_count} recommendations"
-            )
+            self.stdout.write(f"Book {book.id} ({book.title}) already has {existing_count} recommendations")
             return
 
         if dry_run:
-            self.stdout.write(
-                self.style.WARNING(
-                    f"DRY RUN: Would generate recommendations for {book.title}"
-                )
-            )
+            self.stdout.write(self.style.WARNING(f"DRY RUN: Would generate recommendations for {book.title}"))
             return
 
         self.stdout.write(f"Generating recommendations for: {book.title}")
@@ -90,15 +74,9 @@ class Command(BaseCommand):
             recommendations = recommender.generate_recommendations(book)
 
         if recommendations:
-            self.stdout.write(
-                self.style.SUCCESS(
-                    f"Generated {len(recommendations)} recommendations for {book.title}"
-                )
-            )
+            self.stdout.write(self.style.SUCCESS(f"Generated {len(recommendations)} recommendations for {book.title}"))
         else:
-            self.stdout.write(
-                self.style.WARNING(f"No recommendations generated for {book.title}")
-            )
+            self.stdout.write(self.style.WARNING(f"No recommendations generated for {book.title}"))
 
     def _process_all_books(
         self,
@@ -116,9 +94,7 @@ class Command(BaseCommand):
             self.stdout.write("Processing all books with embeddings (force mode)")
         else:
             # Get books without recommendations
-            books_without_recommendations = books_with_embeddings.filter(
-                generated_recommendations__isnull=True
-            )
+            books_without_recommendations = books_with_embeddings.filter(generated_recommendations__isnull=True)
             books_query = books_without_recommendations.distinct()
             self.stdout.write("Processing books without recommendations")
 
@@ -128,19 +104,13 @@ class Command(BaseCommand):
             if force:
                 self.stdout.write(self.style.WARNING("No books with embeddings found"))
             else:
-                self.stdout.write(
-                    self.style.SUCCESS(
-                        "All books with embeddings already have recommendations"
-                    )
-                )
+                self.stdout.write(self.style.SUCCESS("All books with embeddings already have recommendations"))
             return
 
         self.stdout.write(f"Found {total_books} books to process")
 
         if dry_run:
-            self.stdout.write(
-                self.style.WARNING(f"DRY RUN: Would process {total_books} books")
-            )
+            self.stdout.write(self.style.WARNING(f"DRY RUN: Would process {total_books} books"))
             for book in books_query[:10]:  # Show first 10 as preview
                 self.stdout.write(f"  - {book.title}")
             if total_books > 10:
@@ -154,9 +124,7 @@ class Command(BaseCommand):
         for i in range(0, total_books, batch_size):
             batch = list(books_query[i : i + batch_size])
 
-            self.stdout.write(
-                f"Processing batch {i//batch_size + 1} ({len(batch)} books)"
-            )
+            self.stdout.write(f"Processing batch {i // batch_size + 1} ({len(batch)} books)")
 
             with transaction.atomic():
                 batch_success = recommender.generate_recommendations_batch(batch)
@@ -164,12 +132,9 @@ class Command(BaseCommand):
                 processed += len(batch)
 
             self.stdout.write(
-                f"Batch complete: {batch_success}/{len(batch)} successful. "
-                f"Total: {processed}/{total_books} processed"
+                f"Batch complete: {batch_success}/{len(batch)} successful. Total: {processed}/{total_books} processed"
             )
 
         self.stdout.write(
-            self.style.SUCCESS(
-                f"Recommendation generation complete: {success_count}/{total_books} successful"
-            )
+            self.style.SUCCESS(f"Recommendation generation complete: {success_count}/{total_books} successful")
         )

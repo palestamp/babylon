@@ -1,7 +1,8 @@
-from datetime import date
-from datetime import timedelta
-from django.test import TestCase
+from datetime import date, timedelta
 from unittest.mock import Mock
+
+from django.test import TestCase
+
 from library.tests.factories import BookFactoryMixin
 
 
@@ -105,9 +106,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         unreviewed.works.create(title="B", read=True, number_of_pages=10)  # no date_read
         unreviewed.works.create(title="C", read=False, number_of_pages=99)  # unread
 
-        reviewed = self._make_book(
-            "Reviewed", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=200
-        )
+        reviewed = self._make_book("Reviewed", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=200)
         reviewed.works.create(title="D", read=True, number_of_pages=77, date_read=date(2024, 5, 1))
         self._add_review(reviewed, date(2024, 6, 1))
 
@@ -122,9 +121,14 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
             get_yearly_reading_stats(),
             [
                 {
-                    "year": 2024, "books": 1, "pages": 200 + 40, "book_ids": [reviewed.pk],  # review + work A
+                    "year": 2024,
+                    "books": 1,
+                    "pages": 200 + 40,
+                    "book_ids": [reviewed.pk],  # review + work A
                     # ... plus work E of the book that was never purchased
-                    "all_books": 1, "all_pages": 200 + 40 + 55, "all_book_ids": [reviewed.pk],
+                    "all_books": 1,
+                    "all_pages": 200 + 40 + 55,
+                    "all_book_ids": [reviewed.pk],
                 },
             ],
         )
@@ -134,14 +138,22 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
 
         from library.services.library_stats import get_yearly_reading_stats
 
-        book = self._make_book(
-            "Collection", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=300
-        )
+        book = self._make_book("Collection", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=300)
         book.works.create(title="A", read=True, number_of_pages=25, date_read=date(2022, 2, 2))
 
         self.assertEqual(
-            get_yearly_reading_stats(), [{"year": 2022, "books": 0, "pages": 25, "book_ids": [],
-              "all_books": 0, "all_pages": 25, "all_book_ids": []}]
+            get_yearly_reading_stats(),
+            [
+                {
+                    "year": 2022,
+                    "books": 0,
+                    "pages": 25,
+                    "book_ids": [],
+                    "all_books": 0,
+                    "all_pages": 25,
+                    "all_book_ids": [],
+                }
+            ],
         )
 
     def test_get_library_summary_empty_library(self):
@@ -170,14 +182,10 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self._add_review(read_book, date(2024, 6, 1))  # re-read
 
         # Owned, unread, has pages.
-        unread_book = self._make_book(
-            "Unread Book", purchase_date=date(2023, 1, 1), purchase_price=500, number_of_pages=200
-        )
+        self._make_book("Unread Book", purchase_date=date(2023, 1, 1), purchase_price=500, number_of_pages=200)
 
         # Owned, read, no page count.
-        no_pages_book = self._make_book(
-            "No Pages Book", purchase_date=date(2023, 1, 1), purchase_price=750
-        )
+        no_pages_book = self._make_book("No Pages Book", purchase_date=date(2023, 1, 1), purchase_price=750)
         self._add_review(no_pages_book, date(2023, 7, 1))
 
         # Not owned (no purchase_date): should be excluded entirely.
@@ -204,12 +212,8 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
 
         from library.services.library_stats import get_yearly_reading_stats
 
-        book_a = self._make_book(
-            "Book A", purchase_date=date(2022, 1, 1), purchase_price=100, number_of_pages=200
-        )
-        book_b = self._make_book(
-            "Book B", purchase_date=date(2022, 1, 1), purchase_price=100, number_of_pages=100
-        )
+        book_a = self._make_book("Book A", purchase_date=date(2022, 1, 1), purchase_price=100, number_of_pages=200)
+        book_b = self._make_book("Book B", purchase_date=date(2022, 1, 1), purchase_price=100, number_of_pages=100)
         unowned_book = self._make_book("Unowned", number_of_pages=9999)
 
         # Two reads of book_a in 2023 (re-read), one read of book_b in 2023.
@@ -230,13 +234,24 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
             [
                 # 200 + 200 + 100; the re-read counts twice but links to book A once
                 {
-                    "year": 2023, "books": 3, "pages": 500, "book_ids": sorted([book_a.pk, book_b.pk]),
+                    "year": 2023,
+                    "books": 3,
+                    "pages": 500,
+                    "book_ids": sorted([book_a.pk, book_b.pk]),
                     # the review of the book that was never purchased counts in the totals
-                    "all_books": 4, "all_pages": 500 + 9999,
+                    "all_books": 4,
+                    "all_pages": 500 + 9999,
                     "all_book_ids": sorted([book_a.pk, book_b.pk, unowned_book.pk]),
                 },
-                {"year": 2024, "books": 1, "pages": 100, "book_ids": [book_b.pk],
-                 "all_books": 1, "all_pages": 100, "all_book_ids": [book_b.pk]},
+                {
+                    "year": 2024,
+                    "books": 1,
+                    "pages": 100,
+                    "book_ids": [book_b.pk],
+                    "all_books": 1,
+                    "all_pages": 100,
+                    "all_book_ids": [book_b.pk],
+                },
             ],
         )
 
@@ -251,8 +266,11 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         from library.services.library_stats import get_yearly_purchase_stats
 
         a = self._make_book(
-            "Book A", purchase_date=date(2022, 3, 1), purchase_price=100,
-            sale_date=date(2023, 2, 1), sale_price=50,
+            "Book A",
+            purchase_date=date(2022, 3, 1),
+            purchase_price=100,
+            sale_date=date(2023, 2, 1),
+            sale_price=50,
         )
         b = self._make_book("Book B", purchase_date=date(2022, 6, 1), purchase_price=100)
         c = self._make_book("Book C", purchase_date=date(2023, 1, 1), purchase_price=100)
@@ -296,16 +314,13 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self.assertEqual(projection.projection, [])
 
     def test_get_completion_projection_steady_pace(self):
-        from datetime import date, timedelta
+        from datetime import date
 
         from library.services.library_stats import get_completion_projection
 
         # 4 owned books, read one every 100 days starting 2023-01-01, all
         # within the one-year window ending on `today` below.
-        books = [
-            self._make_book(f"Book {i}", purchase_date=date(2023, 1, 1), purchase_price=100)
-            for i in range(4)
-        ]
+        books = [self._make_book(f"Book {i}", purchase_date=date(2023, 1, 1), purchase_price=100) for i in range(4)]
         self._add_review(books[0], date(2023, 1, 1))
         self._add_review(books[1], date(2023, 4, 11))  # +100 days
         # Re-read of books[1]: must not shift its first-read date.
@@ -329,10 +344,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
 
         # 6 owned books: 5 read (so there's still 1 remaining to project
         # towards), 1 left unread.
-        books = [
-            self._make_book(f"Book {i}", purchase_date=date(2020, 1, 1), purchase_price=100)
-            for i in range(6)
-        ]
+        books = [self._make_book(f"Book {i}", purchase_date=date(2020, 1, 1), purchase_price=100) for i in range(6)]
         # Fast old pace, more than a year before `today`: must be excluded
         # from the rate calculation.
         self._add_review(books[0], date(2020, 1, 1))
@@ -354,10 +366,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
 
         from library.services.library_stats import get_completion_projection
 
-        books = [
-            self._make_book(f"Book {i}", purchase_date=date(2020, 1, 1), purchase_price=100)
-            for i in range(3)
-        ]
+        books = [self._make_book(f"Book {i}", purchase_date=date(2020, 1, 1), purchase_price=100) for i in range(3)]
         self._add_review(books[0], date(2020, 1, 1))
         self._add_review(books[1], date(2020, 2, 1))
 
@@ -397,10 +406,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         from library.services.library_stats import get_projected_finish_history
 
         # 2 books owned and read 100 days apart, then 4 more bought in March.
-        early = [
-            self._make_book(f"Early {i}", purchase_date=date(2023, 1, 1), purchase_price=100)
-            for i in range(2)
-        ]
+        early = [self._make_book(f"Early {i}", purchase_date=date(2023, 1, 1), purchase_price=100) for i in range(2)]
         for i in range(4):
             self._make_book(f"Late {i}", purchase_date=date(2023, 3, 1), purchase_price=100)
         self._add_review(early[0], date(2023, 1, 1))
@@ -415,7 +421,6 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self.assertEqual(by_date["2023-02-28"], "2023-02-28")
         # After the purchase, 4 books remain at 1 book / 20 days.
         self.assertEqual(by_date["2023-03-31"], "2023-04-11")
-
 
     def test_monthly_backlog_flow(self):
         from datetime import date
@@ -432,10 +437,8 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self.assertEqual(
             get_monthly_backlog_flow(2022),
             [
-                {"month": "2022-01-01", "bought": 2, "read": 0, "sold": 0, "net": 2,
-                 "book_ids": sorted([b.pk, c.pk])},
-                {"month": "2022-02-01", "bought": 0, "read": 2, "sold": 0, "net": -2,
-                 "book_ids": sorted([a.pk, b.pk])},
+                {"month": "2022-01-01", "bought": 2, "read": 0, "sold": 0, "net": 2, "book_ids": sorted([b.pk, c.pk])},
+                {"month": "2022-02-01", "bought": 0, "read": 2, "sold": 0, "net": -2, "book_ids": sorted([a.pk, b.pk])},
             ],
         )
 
@@ -464,10 +467,15 @@ class TestBookLifecycle(BookFactoryMixin, TestCase):
     def _lifecycle(self, **kwargs):
         from library.services.book_lifecycle import BookLifecycle
 
-        defaults = dict(
-            book_id=1, purchased=date(2023, 1, 1), purchase_price=100,
-            sold=None, sale_price=None, pages=None, reads=(),
-        )
+        defaults = {
+            "book_id": 1,
+            "purchased": date(2023, 1, 1),
+            "purchase_price": 100,
+            "sold": None,
+            "sale_price": None,
+            "pages": None,
+            "reads": (),
+        }
         return BookLifecycle(**{**defaults, **kwargs})
 
     def test_unsold_unread_book_stays_in_backlog(self):
@@ -503,8 +511,12 @@ class TestBookLifecycle(BookFactoryMixin, TestCase):
         from library.services.book_lifecycle import load_lifecycles
 
         a = self._make_book(
-            "A", date(2023, 1, 1), 1000, 120,
-            sale_date=date(2023, 6, 1), sale_price=300,
+            "A",
+            date(2023, 1, 1),
+            1000,
+            120,
+            sale_date=date(2023, 6, 1),
+            sale_price=300,
         )
         self._add_review(a, date(2023, 4, 1))
         self._add_review(a, date(2023, 2, 1))
@@ -544,11 +556,15 @@ class TestBookLifecycle(BookFactoryMixin, TestCase):
 class BookEventReviewTextTests(TestCase):
     def _render(self, review_text):
         from django.template.loader import render_to_string
+
         from library.services.book_events import BookReadEvent
 
         event = BookReadEvent(
-            book_id=1, review_id=2, read_date=date(2011, 1, 1),
-            rating=4, review_text=review_text,
+            book_id=1,
+            review_id=2,
+            read_date=date(2011, 1, 1),
+            rating=4,
+            review_text=review_text,
         )
         return render_to_string(
             "library/partials/book_event.html",

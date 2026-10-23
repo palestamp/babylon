@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-import typing as t
 from datetime import date
 
 from ..models import Book, Review
@@ -20,10 +19,10 @@ from ..ownership import purchased_q
 class BookLifecycle:
     book_id: int
     purchased: date
-    purchase_price: t.Optional[int]  # cents
-    sold: t.Optional[date]
-    sale_price: t.Optional[int]  # cents
-    pages: t.Optional[int]
+    purchase_price: int | None  # cents
+    sold: date | None
+    sale_price: int | None  # cents
+    pages: int | None
     reads: tuple[date, ...] = ()  # every review date, oldest first
     title: str = ""
 
@@ -36,18 +35,16 @@ class BookLifecycle:
         return bool(self.reads)
 
     @property
-    def first_read(self) -> t.Optional[date]:
+    def first_read(self) -> date | None:
         return self.reads[0] if self.reads else None
 
     @property
     def left_by_sale(self) -> bool:
         """Sold before it was ever read (a same-day read counts as read)."""
-        return self.sold is not None and (
-            self.first_read is None or self.first_read > self.sold
-        )
+        return self.sold is not None and (self.first_read is None or self.first_read > self.sold)
 
     @property
-    def left_backlog_on(self) -> t.Optional[date]:
+    def left_backlog_on(self) -> date | None:
         """The day the book stopped being "unread and on the shelf".
 
         That is its first read or its sale, whichever came first; a read
@@ -68,11 +65,7 @@ class BookLifecycle:
 def load_lifecycles() -> list[BookLifecycle]:
     """One BookLifecycle per purchased book (sold or not), in two queries."""
     reads: dict[int, list[date]] = defaultdict(list)
-    review_rows = (
-        Review.objects.filter(purchased_q("book__"))
-        .order_by("date_read")
-        .values_list("book_id", "date_read")
-    )
+    review_rows = Review.objects.filter(purchased_q("book__")).order_by("date_read").values_list("book_id", "date_read")
     for book_id, date_read in review_rows:
         reads[book_id].append(date_read)
 

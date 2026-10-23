@@ -1,6 +1,7 @@
-import requests as _requests
 from pathlib import Path as _Path
 from unittest.mock import patch
+
+import requests as _requests
 
 
 def make_book(title="Title", author="Author", **fields):
@@ -78,10 +79,7 @@ def _response(status=200, text="", url="https://example.com"):
 
 
 def _goodreads_html(next_data):
-    return (
-        '<html><body><script id="__NEXT_DATA__" type="application/json">'
-        f"{next_data}</script></body></html>"
-    )
+    return f'<html><body><script id="__NEXT_DATA__" type="application/json">{next_data}</script></body></html>'
 
 
 class FakeSession:

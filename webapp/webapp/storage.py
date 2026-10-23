@@ -9,5 +9,7 @@ class StaticFilesStorage(CompressedManifestStaticFilesStorage):
     """
 
     patterns = tuple(
-        (extension, patterns) for extension, patterns in CompressedManifestStaticFilesStorage.patterns if extension == "*.css"
+        (extension, patterns)
+        for extension, patterns in CompressedManifestStaticFilesStorage.patterns
+        if extension == "*.css"
     )

@@ -1,6 +1,5 @@
 import logging
 import re
-from typing import Optional
 
 from django.utils.text import slugify
 
@@ -22,19 +21,18 @@ class DescriptionImprover:
                 book.description = description
         return book
 
-    def generate_description(
-        self, book_title: str = "", book_author: str = ""
-    ) -> Optional[str]:
-        return complete(
-            SYSTEM_DESCRIPTION,
-            book_reference(book_title, book_author),
-            max_tokens=800,
-            temperature=0.7,
-        ) or None
+    def generate_description(self, book_title: str = "", book_author: str = "") -> str | None:
+        return (
+            complete(
+                SYSTEM_DESCRIPTION,
+                book_reference(book_title, book_author),
+                max_tokens=800,
+                temperature=0.7,
+            )
+            or None
+        )
 
-    def suggest_lists(
-        self, book_title: str = "", book_author: str = ""
-    ) -> list[List]:
+    def suggest_lists(self, book_title: str = "", book_author: str = "") -> list[List]:
         """Ask the model for categories and return only the matching existing
         lists. Never creates lists."""
         content = complete(

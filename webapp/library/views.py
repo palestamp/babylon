@@ -1,37 +1,40 @@
-from datetime import date, datetime, timezone, timedelta
-from collections.abc import Iterable
 import logging
-from typing import Any
 import uuid
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
+from typing import Any
 
 from django.contrib import messages
-from django.db import transaction
-from django.db.models import Count, Max, Prefetch
-from django.shortcuts import render, get_object_or_404
-from django.http import HttpRequest, HttpResponseRedirect, HttpResponse, JsonResponse, QueryDict
-from django.urls import reverse
 from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Max, Prefetch
 from django.forms.models import model_to_dict
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils.cache import get_conditional_response, patch_cache_control
+from django.utils.http import http_date
 from django.views.decorators.http import require_GET, require_http_methods
-from django_htmx.middleware import HtmxDetails
 from django_htmx.http import (
     HttpResponseClientRedirect,
     HttpResponseClientRefresh,
     trigger_client_event,
 )
-from django.utils.cache import get_conditional_response, patch_cache_control
-from django.utils.http import http_date
+from django_htmx.middleware import HtmxDetails
 
-from .models import Book, ImageData, sniff_image_content_type, List, ListAssignment, Review, Work
-from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
+from .forms import BookForm, ListForm, NewBookForm, ReviewForm, WorkForm
+from .images.fetch import ImageRejected, prepare_scan_photo
+from .models import Book, ImageData, List, ListAssignment, Review, Work, sniff_image_content_type
+from .services import lists as list_service
+from .services.book_creation import BookInfoNotFound, CreationOptions, create_book
 from .services.book_embedder import embedded_values, refresh_embedding
 from .services.book_events import get_book_events
 from .services.book_images import refresh_cover
-from .services.works_researcher import WorkCandidate
-from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
 from .services.book_search import BookSearch, active_more_label, more_filters, quick_filters
+from .services.book_status import get_book_status
 from .services.library_stats import (
+    CountPoint,
     get_completion_projection,
     get_library_summary,
     get_library_timeline,
@@ -43,13 +46,9 @@ from .services.library_stats import (
     get_yearly_purchase_stats,
     get_yearly_reading_stats,
 )
-from .services.book_creation import BookInfoNotFound, CreationOptions, create_book
+from .services.notifications import NotificationReader, NotificationWriter
 from .services.semantic_recommender import SemanticRecommender
-from .images.fetch import ImageRejected, prepare_scan_photo
-from .services.works_researcher import find_works, scan_works
-from .services import lists as list_service
-from .services.notifications import NotificationWriter, NotificationReader
-
+from .services.works_researcher import WorkCandidate, find_works, scan_works
 
 logger = logging.getLogger(__name__)
 
@@ -63,10 +62,14 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
-    books_list_query = Book.objects.search(search_query).with_cover().prefetch_related(
-        Prefetch(
-            "list_assignments",
-            queryset=ListAssignment.objects.select_related("list").order_by("list__name"),
+    books_list_query = (
+        Book.objects.search(search_query)
+        .with_cover()
+        .prefetch_related(
+            Prefetch(
+                "list_assignments",
+                queryset=ListAssignment.objects.select_related("list").order_by("list__name"),
+            )
         )
     )
     page = Paginator(books_list_query, 51).get_page(page_number)
@@ -154,9 +157,7 @@ def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
             },
         )
 
-    image_link_changed = (
-        book_form.cleaned_data["image_link"] != book.image_link_failover
-    )
+    image_link_changed = book_form.cleaned_data["image_link"] != book.image_link_failover
 
     embedded_before = embedded_values(book)
     book.update_from_kwargs(**book_form.cleaned_data)
@@ -172,10 +173,14 @@ def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
 def book_new(request: HttpRequest) -> HttpResponse:
     if request.method == "GET":
         notification_channel_id = uuid.uuid4().hex
-        return render(request, "library/book_new.html", {
-            "notification_channel_id": notification_channel_id,
-            "form": NewBookForm(initial={"notification_channel_id": notification_channel_id}),
-        })
+        return render(
+            request,
+            "library/book_new.html",
+            {
+                "notification_channel_id": notification_channel_id,
+                "form": NewBookForm(initial={"notification_channel_id": notification_channel_id}),
+            },
+        )
 
     form = NewBookForm(request.POST)
     channel_id = form.data.get("notification_channel_id") or uuid.uuid4().hex
@@ -235,7 +240,9 @@ def library_cost_graph(request: HttpRequest) -> HttpResponse:
 
     # The three timeline graphs show a rolling two-year window.
     cutoff = (datetime.today() - timedelta(days=2 * 365)).strftime("%Y-%m-%d")
-    recent = lambda rows: [r for r in rows if r["date"] >= cutoff]
+
+    def recent[P: CountPoint](rows: list[P]) -> list[P]:
+        return [r for r in rows if r["date"] >= cutoff]
 
     # The remaining graphs start at a fixed year rather than a rolling window.
     start_year = 2022
@@ -248,16 +255,10 @@ def library_cost_graph(request: HttpRequest) -> HttpResponse:
             "books_chart_data": recent(timeline.purchases),
             "unread_chart_data": recent(timeline.unread),
             "read_chart_data": recent(timeline.read),
-            "monthly_spend_chart_data": [
-                r for r in get_monthly_spend(lifecycles) if r["month"] >= cutoff
-            ],
+            "monthly_spend_chart_data": [r for r in get_monthly_spend(lifecycles) if r["month"] >= cutoff],
             "summary": get_library_summary(lifecycles),
-            "yearly_chart_data": [
-                r for r in get_yearly_reading_stats(lifecycles) if r["year"] >= start_year
-            ],
-            "yearly_purchase_chart_data": [
-                r for r in get_yearly_purchase_stats(lifecycles) if r["year"] >= start_year
-            ],
+            "yearly_chart_data": [r for r in get_yearly_reading_stats(lifecycles) if r["year"] >= start_year],
+            "yearly_purchase_chart_data": [r for r in get_yearly_purchase_stats(lifecycles) if r["year"] >= start_year],
             "monthly_pages_chart_data": get_monthly_pages_read(start_year),
             "completion_projection": get_completion_projection(lifecycles=lifecycles),
             "median_shelf_days": get_median_shelf_days(lifecycles),
@@ -274,11 +275,7 @@ def review_save(request: HttpRequest, book_id: int, review_id: int | None = None
     """Add a review (no review_id) or edit one; re-render with errors if invalid."""
     book = get_object_or_404(Book, pk=book_id)
     editing = review_id is not None
-    review = (
-        get_object_or_404(Review, pk=review_id, book=book)
-        if editing
-        else Review(book=book)
-    )
+    review = get_object_or_404(Review, pk=review_id, book=book) if editing else Review(book=book)
     posted = request.method == "POST"
     form = ReviewForm(request.POST if posted else None, instance=review)
     if posted and form.is_valid():
@@ -328,9 +325,7 @@ def generate_recommendations(request: HttpRequest, book_id: int) -> HttpResponse
 
     try:
         recommendations = recommender.generate_recommendations(book)
-        logger.info(
-            f"Generated {len(recommendations)} recommendations for {book.title}"
-        )
+        logger.info(f"Generated {len(recommendations)} recommendations for {book.title}")
 
         return render(
             request,
@@ -378,7 +373,7 @@ def works_manage(request: HttpRequest, book_id: int) -> HttpResponse:
 def work_add(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     work_form = WorkForm(request.POST)
-    
+
     if work_form.is_valid():
         last_position = book.works.aggregate(last=Max("position"))["last"]
         work = Work(
@@ -390,7 +385,7 @@ def work_add(request: HttpRequest, book_id: int) -> HttpResponse:
             position=0 if last_position is None else last_position + 1,
         )
         work.save()
-        
+
         # Return updated works list
         works = book.works.all()
         return render(
@@ -402,7 +397,7 @@ def work_add(request: HttpRequest, book_id: int) -> HttpResponse:
                 "form": WorkForm(),  # Fresh form
             },
         )
-    
+
     # Return form with errors
     works = book.works.all()
     return render(
@@ -421,7 +416,7 @@ def work_delete(request: HttpRequest, book_id: int, work_id: int) -> HttpRespons
     book = get_object_or_404(Book, pk=book_id)
     work = get_object_or_404(Work, pk=work_id, book=book)
     work.delete()
-    
+
     # Return updated works list
     works = book.works.all()
     return render(
@@ -441,15 +436,12 @@ def work_toggle_read(request: HttpRequest, work_id: int) -> HttpResponse:
     work.read = not work.read
     work.date_read = date.today() if work.read else None
     work.save()
-    
+
     # Return updated work item
     return render(
         request,
         "library/partials/work_item.html",
-        {
-            "work": work,
-            "allow_modify": True
-        },
+        {"work": work, "allow_modify": True},
     )
 
 
@@ -486,7 +478,9 @@ def work_update_date_read(request: HttpRequest, work_id: int) -> HttpResponse:
     )
 
 
-def _works_preview(request: HttpRequest, book: Book, candidates: list[WorkCandidate], error: str | None) -> HttpResponse:
+def _works_preview(
+    request: HttpRequest, book: Book, candidates: list[WorkCandidate], error: str | None
+) -> HttpResponse:
     existing = dict(book.works.values_list("title", "number_of_pages"))
     existing = {title.lower(): pages for title, pages in existing.items()}
 
@@ -502,10 +496,7 @@ def _works_preview(request: HttpRequest, book: Book, candidates: list[WorkCandid
                     "number_of_pages": c.number_of_pages,
                     "exists": c.title.lower() in existing,
                     "changes": c.title.lower() not in existing
-                    or (
-                        c.number_of_pages is not None
-                        and c.number_of_pages != existing[c.title.lower()]
-                    ),
+                    or (c.number_of_pages is not None and c.number_of_pages != existing[c.title.lower()]),
                 }
                 for c in candidates
             ],
@@ -553,8 +544,8 @@ def works_import(request: HttpRequest, book_id: int) -> HttpResponse:
         in_order: dict[int, Work] = {}  # keyed by id(), insertion-ordered
         created: list[Work] = []
         updated: dict[int, Work] = {}
-        for index, title in enumerate(titles):
-            title = title.strip()
+        for index, raw_title in enumerate(titles):
+            title = raw_title.strip()
             if str(index) not in selected or not title:
                 continue
             raw = pages[index].strip() if index < len(pages) else ""
@@ -596,6 +587,7 @@ def notifications(request: HttpRequest, stream_id: str) -> HttpResponse:
             "notification_channel_id": stream_id,
         },
     )
+
 
 def _list_detail_context(list_: List, **extra: Any) -> dict[str, Any]:
     return {

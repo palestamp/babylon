@@ -87,18 +87,16 @@ def create_book(
     return CreationResult(book=book, warnings=warnings)
 
 
-def _scrape(data: dict[str, t.Any], progress: NotificationWriter) -> t.Optional[BookInfo]:
+def _scrape(data: dict[str, t.Any], progress: NotificationWriter) -> BookInfo | None:
     logger.info("collecting missing book attributes from external providers")
     try:
-        return BookInfoProvider(progress).get_book_info(
-            isbn=data.get("isbn"), goodreads_id=data.get("goodreads_id")
-        )
+        return BookInfoProvider(progress).get_book_info(isbn=data.get("isbn"), goodreads_id=data.get("goodreads_id"))
     except Exception:
         logger.exception("book info lookup failed")
         return None
 
 
-def _make_improver(warnings: list[str]) -> t.Optional[DescriptionImprover]:
+def _make_improver(warnings: list[str]) -> DescriptionImprover | None:
     if not ai_enabled():
         warnings.append("Description not improved: OPENAI_API_KEY is not configured.")
         return None
@@ -126,10 +124,7 @@ def _add_works(book: Book, warnings: list[str]) -> None:
     if error:
         warnings.append(error)
     try:
-        Work.objects.bulk_create(
-            Work(book=book, title=c.title, number_of_pages=c.number_of_pages)
-            for c in candidates
-        )
+        Work.objects.bulk_create(Work(book=book, title=c.title, number_of_pages=c.number_of_pages) for c in candidates)
     except Exception:
         logger.exception("saving works failed for book %s", book.pk)
         warnings.append("Could not save the works.")

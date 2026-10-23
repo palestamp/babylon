@@ -60,9 +60,7 @@ class TestAuth(BrowserTestCase):
 
     def test_graphql_api_uses_token_auth_not_login_redirect(self) -> None:
         self.page.context.clear_cookies()
-        response = self.page.request.get(
-            self.url(reverse("library:graphql")), max_redirects=0
-        )
+        response = self.page.request.get(self.url(reverse("library:graphql")), max_redirects=0)
         self.assertEqual(response.status, 401)
 
 
@@ -188,7 +186,7 @@ class TestBookList(BrowserTestCase):
             "#ru": {"Wish"},
             '#author:"Ann Lee"': {"Owned", "Gone"},
             "Wish | Gone": {"Wish", "Gone"},
-            "#author:\"Ann Lee\" & ~#sold": {"Owned"},
+            '#author:"Ann Lee" & ~#sold': {"Owned"},
         }
         for query, expected in cases.items():
             with self.subTest(query=query):

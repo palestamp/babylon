@@ -1,5 +1,5 @@
 import logging
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import numpy as np
 import numpy.typing as npt
@@ -34,9 +34,7 @@ class SemanticRecommender:
         self.min_similarity = min_similarity
         self.max_recommendations = max_recommendations
 
-    def _similarities(
-        self, source_book: Book
-    ) -> Optional[Tuple[npt.NDArray[np.int64], npt.NDArray[np.float32]]]:
+    def _similarities(self, source_book: Book) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.float32]] | None:
         """(book ids, scores) of every other embedded book, or None if the book has no embedding."""
         try:
             source = source_book.embedding
@@ -46,9 +44,7 @@ class SemanticRecommender:
         source_blob = bytes(source.vector)
         rows = [
             (book_id, bytes(blob))
-            for book_id, blob in BookEmbedding.objects.exclude(
-                book_id=source_book.id
-            ).values_list("book_id", "vector")
+            for book_id, blob in BookEmbedding.objects.exclude(book_id=source_book.id).values_list("book_id", "vector")
         ]
         # A different embedding model gives a different dimension: not comparable
         rows = [(book_id, blob) for book_id, blob in rows if len(blob) == len(source_blob)]
@@ -56,14 +52,10 @@ class SemanticRecommender:
             return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float32)
 
         ids = np.fromiter((book_id for book_id, _ in rows), dtype=np.int64, count=len(rows))
-        matrix = np.frombuffer(b"".join(blob for _, blob in rows), dtype=np.float32).reshape(
-            len(rows), -1
-        )
+        matrix = np.frombuffer(b"".join(blob for _, blob in rows), dtype=np.float32).reshape(len(rows), -1)
         return ids, matrix @ np.frombuffer(source_blob, dtype=np.float32)
 
-    def similar_books(
-        self, book: Book, limit: int, min_similarity: Optional[float] = None
-    ) -> List[Tuple[Book, float]]:
+    def similar_books(self, book: Book, limit: int, min_similarity: float | None = None) -> list[tuple[Book, float]]:
         """The `limit` most similar books with their scores, best first. Read-only."""
         result = self._similarities(book)
         if result is None:
@@ -74,23 +66,15 @@ class SemanticRecommender:
             ids, scores = ids[keep], scores[keep]
         order = np.argsort(-scores, kind="stable")[:limit]
         books = Book.objects.in_bulk([int(ids[i]) for i in order])
-        return [
-            (books[int(ids[i])], float(np.clip(scores[i], -1.0, 1.0)))
-            for i in order
-            if int(ids[i]) in books
-        ]
+        return [(books[int(ids[i])], float(np.clip(scores[i], -1.0, 1.0))) for i in order if int(ids[i]) in books]
 
-    def generate_recommendations(self, source_book: Book) -> List[BookRecommendation]:
+    def generate_recommendations(self, source_book: Book) -> list[BookRecommendation]:
         """Recompute and store the recommendations for a book."""
         if not BookEmbedding.objects.filter(book=source_book).exists():
-            logger.warning(
-                f"No embedding found for book {source_book.id}: {source_book.title}"
-            )
+            logger.warning(f"No embedding found for book {source_book.id}: {source_book.title}")
             return []
 
-        top = self.similar_books(
-            source_book, self.max_recommendations, self.min_similarity
-        )
+        top = self.similar_books(source_book, self.max_recommendations, self.min_similarity)
         with transaction.atomic():
             BookRecommendation.objects.filter(source_book=source_book).delete()
             recommendations = BookRecommendation.objects.bulk_create(
@@ -103,12 +87,10 @@ class SemanticRecommender:
                 for recommended_book, score in top
             )
 
-        logger.info(
-            f"Generated {len(recommendations)} recommendations for {source_book.title}"
-        )
+        logger.info(f"Generated {len(recommendations)} recommendations for {source_book.title}")
         return recommendations
 
-    def generate_recommendations_batch(self, books: List[Book]) -> int:
+    def generate_recommendations_batch(self, books: list[Book]) -> int:
         """Generate recommendations for multiple books. Returns count of successful generations."""
         success_count = 0
 
@@ -122,12 +104,10 @@ class SemanticRecommender:
         logger.info(f"Generated recommendations for {success_count}/{len(books)} books")
         return success_count
 
-    def calculate_cosine_similarity(
-        self, vector1: Sequence[float], vector2: Sequence[float]
-    ) -> float:
+    def calculate_cosine_similarity(self, vector1: Sequence[float], vector2: Sequence[float]) -> float:
         return cosine_similarity(vector1, vector2)
 
-    def get_recommendations(self, source_book: Book) -> List[BookRecommendation]:
+    def get_recommendations(self, source_book: Book) -> list[BookRecommendation]:
         """Stored recommendations for a book. Never writes or computes similarity."""
         return list(
             BookRecommendation.objects.filter(source_book=source_book)
@@ -136,9 +116,7 @@ class SemanticRecommender:
             .order_by("-similarity_score")
         )
 
-    def find_similar_books(
-        self, book: Book, limit: int = 10
-    ) -> List[Tuple[Book, float]]:
+    def find_similar_books(self, book: Book, limit: int = 10) -> list[tuple[Book, float]]:
         """Find similar books without storing recommendations."""
         return self.similar_books(book, limit)
 

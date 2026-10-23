@@ -18,18 +18,18 @@ logger = logging.getLogger(__name__)
 
 class FoundWork(BaseModel):
     title: str
-    start_page: t.Optional[int] = None
+    start_page: int | None = None
 
 
 class WorksResult(BaseModel):
     works: list[FoundWork]
-    source_url: t.Optional[str] = None
+    source_url: str | None = None
 
 
 @dataclass
 class WorkCandidate:
     title: str
-    number_of_pages: t.Optional[int] = None
+    number_of_pages: int | None = None
 
 
 def _agent(name: str, instructions: str, *, search: bool) -> Agent:
@@ -55,9 +55,7 @@ def _run(agent: Agent, input: t.Any) -> WorksResult:
     return output
 
 
-def derive_page_counts(
-    found: list[FoundWork], total_pages: t.Optional[int]
-) -> list[WorkCandidate]:
+def derive_page_counts(found: list[FoundWork], total_pages: int | None) -> list[WorkCandidate]:
     """Turn start pages into per-work page counts.
 
     A work spans from its start page up to the next work's start page; the last
@@ -81,9 +79,7 @@ def derive_page_counts(
         else:
             reason = "last work and the book has no page count"
 
-        if pages is not None and start is not None and (
-            pages <= 0 or (total_pages and start > total_pages)
-        ):
+        if pages is not None and start is not None and (pages <= 0 or (total_pages and start > total_pages)):
             reason = f"start pages not usable (start={start}, pages={pages}, book pages={total_pages})"
             pages = None
 
@@ -108,7 +104,7 @@ def _describe_edition(book: Book) -> str:
     return ", ".join(parts)
 
 
-def find_works(book: Book) -> tuple[list[WorkCandidate], t.Optional[str]]:
+def find_works(book: Book) -> tuple[list[WorkCandidate], str | None]:
     """Look up the works of a book; returns (candidates, error message)."""
     prompt = (
         f"I have this edition: {_describe_edition(book)}. List the stories / "
@@ -116,9 +112,7 @@ def find_works(book: Book) -> tuple[list[WorkCandidate], t.Optional[str]]:
         "one starts on in this edition if available."
     )
     try:
-        output = _run(
-            _agent("Book refinery", WORKS_RESEARCHER_INSTRUCTIONS, search=True), prompt
-        )
+        output = _run(_agent("Book refinery", WORKS_RESEARCHER_INSTRUCTIONS, search=True), prompt)
     except AIUnavailable:
         logger.warning("works lookup unavailable for book %s", book.pk, exc_info=True)
         return [], "Works lookup needs OPENAI_API_KEY."
@@ -129,22 +123,26 @@ def find_works(book: Book) -> tuple[list[WorkCandidate], t.Optional[str]]:
     with_start = sum(1 for w in output.works if w.start_page is not None)
     logger.info(
         "works lookup for book %s (%s) with %s: %d works, %d with a start page, source: %s",
-        book.pk, book.title, settings.AI_WORKS_MODEL,
-        len(output.works), with_start, output.source_url,
+        book.pk,
+        book.title,
+        settings.AI_WORKS_MODEL,
+        len(output.works),
+        with_start,
+        output.source_url,
     )
     candidates = derive_page_counts(output.works, book.number_of_pages)
     logger.info(
         "works lookup for book %s: %d of %d works got a page count",
-        book.pk, sum(1 for c in candidates if c.number_of_pages), len(candidates),
+        book.pk,
+        sum(1 for c in candidates if c.number_of_pages),
+        len(candidates),
     )
     if not candidates:
         return [], "No works found for this book."
     return candidates, None
 
 
-def scan_works(
-    book: Book, images: list[tuple[bytes, str]]
-) -> tuple[list[WorkCandidate], t.Optional[str]]:
+def scan_works(book: Book, images: list[tuple[bytes, str]]) -> tuple[list[WorkCandidate], str | None]:
     """Read works from photos of a table of contents; images are (bytes, content type)."""
     content: list[t.Any] = [
         {
@@ -176,7 +174,9 @@ def scan_works(
     candidates = derive_page_counts(output.works, book.number_of_pages)
     logger.info(
         "contents scan for book %s: %d photos, %d works, %d with a page count",
-        book.pk, len(images), len(candidates),
+        book.pk,
+        len(images),
+        len(candidates),
         sum(1 for c in candidates if c.number_of_pages),
     )
     if not candidates:

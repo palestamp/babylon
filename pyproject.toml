@@ -1,6 +1,6 @@
 [project]
 name = "babylon"
-version = "1.0.0"
+version = "0.0.79"
 description = "A Django-based personal library management application"
 requires-python = ">=3.12"
 dependencies = [
@@ -28,6 +28,8 @@ dev = [
     "playwright>=1.64.0",
     "types-markdown>=3.10.2.20261007",
     "coverage>=7.17.0",
+    "ruff>=0.17.2",
+    "pre-commit>=4.7.0",
 ]
 
 [tool.mypy]
@@ -86,3 +88,28 @@ omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py"]
 # Unit tests only (browser tests are skipped without BROWSER_TESTS=1). Raise as gaps close.
 fail_under = 90
 skip_empty = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C4", "DJ", "PERF", "RET", "PL"]
+ignore = [
+    "PLR2004",  # magic values
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915",  # size/complexity limits
+    "E501",     # the formatter owns line length
+    "PLR0917",  # too many positional arguments
+    "UP047",    # PEP 695 generics: not worth churn on two helpers
+    "DJ001",    # nullable string fields are deliberate (language_code, ...) and need data migrations to change
+    "DJ008",    # __str__ on the remaining models: not wanted
+]
+
+[tool.ruff.lint.per-file-ignores]
+"manage.py" = ["PLC0415"]  # Django boilerplate
+"**/tests/*" = ["PLC0415", "PLR6301", "B018"]
+"**/test_browser/*" = ["PLC0415"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["library", "webapp"]

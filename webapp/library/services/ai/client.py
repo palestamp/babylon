@@ -45,16 +45,12 @@ def embed(texts: list[str]) -> list[list[float]]:
     """Embed several texts in one request; vectors come back in input order."""
     client = get_client()
     try:
-        response = client.embeddings.create(
-            model=settings.AI_EMBEDDING_MODEL, input=texts
-        )
+        response = client.embeddings.create(model=settings.AI_EMBEDDING_MODEL, input=texts)
     except OpenAIError as e:
         raise AIUnavailable(f"embedding request failed: {e}") from e
     vectors = [item.embedding for item in sorted(response.data, key=lambda d: d.index)]
     if len(vectors) != len(texts):
-        raise AIUnavailable(
-            f"expected {len(texts)} embeddings, got {len(vectors)}"
-        )
+        raise AIUnavailable(f"expected {len(texts)} embeddings, got {len(vectors)}")
     return vectors
 
 

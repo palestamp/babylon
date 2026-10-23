@@ -1,5 +1,5 @@
 import logging
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from django.db import transaction
 from django.db.models import Count, Prefetch
@@ -43,12 +43,10 @@ def refresh_embeddings(book_ids: Iterable[int]) -> None:
     Books whose embedded text is unchanged are skipped by the embedder; failures
     are logged and never block the list edit.
     """
-    from library.services.book_embedder import BookEmbedder
+    from library.services.book_embedder import BookEmbedder  # noqa: PLC0415 - avoids a services import cycle
 
     try:
-        BookEmbedder().generate_embeddings_batch(
-            list(Book.objects.filter(pk__in=list(book_ids)))
-        )
+        BookEmbedder().generate_embeddings_batch(list(Book.objects.filter(pk__in=list(book_ids))))
     except Exception:
         logger.exception("failed to refresh embeddings after a list change")
 
@@ -122,4 +120,3 @@ def assignments_with_other_lists(list_: List) -> list[ListAssignment]:
     for assignment in assignments:
         assignment.other_lists = others.get(assignment.book_id, [])
     return assignments
-
