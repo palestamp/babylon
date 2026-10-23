@@ -1300,6 +1300,90 @@ class TestLibraryStats(TestCase):
 
         return Review.objects.create(book=book, date_read=date_read, rating=rating)
 
+    def _monthly_pages(self, start_year=2023, today=date(2023, 12, 15)):
+        from library.services.library_stats import get_monthly_pages_read
+
+        return {r["month"][:7]: r for r in get_monthly_pages_read(start_year, today=today)}
+
+    def test_monthly_pages_spread_over_twenty_pages_a_day(self):
+        a = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=20)
+        self._add_review(a, date(2023, 3, 1))
+        b = self._make_book("B", date(2023, 1, 1), 100, number_of_pages=400)
+        self._add_review(b, date(2023, 6, 1))  # 92 days later: 400 / 20 = 20 days
+
+        rows = self._monthly_pages()
+
+        self.assertEqual(rows["2023-03"]["pages"], 20)
+        self.assertEqual(rows["2023-05"]["pages"], 20 * 19)  # May 13-31
+        self.assertEqual(rows["2023-06"]["pages"], 20)  # Jun 1
+        self.assertEqual(rows["2023-05"]["books"], 0)
+        self.assertEqual(rows["2023-06"]["books"], 1)
+
+    def test_monthly_pages_list_the_books_behind_each_month(self):
+        a = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=20)
+        self._add_review(a, date(2023, 3, 1))
+        b = self._make_book("B", date(2023, 1, 1), 100, number_of_pages=400)
+        self._add_review(b, date(2023, 6, 1))
+
+        rows = self._monthly_pages()
+
+        self.assertEqual(rows["2023-03"]["items"], [{"id": a.pk, "title": "A", "pages": 20}])
+        self.assertEqual(rows["2023-05"]["items"], [{"id": b.pk, "title": "B", "pages": 380}])
+        self.assertEqual(rows["2023-04"]["items"], [])
+
+    def test_monthly_pages_never_reach_past_the_previous_read(self):
+        a = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=20)
+        self._add_review(a, date(2023, 3, 28))
+        b = self._make_book("B", date(2023, 1, 1), 100, number_of_pages=400)
+        self._add_review(b, date(2023, 4, 2))  # 5 days after A: 80 pages a day
+
+        rows = self._monthly_pages()
+
+        self.assertEqual(rows["2023-03"]["pages"], 20 + 80 * 3)  # Mar 29-31
+        self.assertEqual(rows["2023-04"]["pages"], 80 * 2)  # Apr 1-2
+
+    def test_monthly_pages_same_day_reads_share_the_gap(self):
+        a = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=20)
+        self._add_review(a, date(2023, 5, 1))
+        b = self._make_book("B", date(2023, 1, 1), 100, number_of_pages=200)
+        c = self._make_book("C", date(2023, 1, 1), 200, number_of_pages=200)
+        self._add_review(b, date(2023, 5, 3))
+        self._add_review(c, date(2023, 5, 3))  # together 400 pages over 2 days
+
+        self.assertEqual(self._monthly_pages()["2023-05"]["pages"], 20 + 400)
+
+    def test_monthly_pages_lists_every_month_up_to_today_and_skips_other_years(self):
+        a = self._make_book("A", date(2022, 1, 1), 100, number_of_pages=100)
+        self._add_review(a, date(2023, 1, 3))  # spills into December 2022
+
+        rows = self._monthly_pages(start_year=2023)
+
+        self.assertEqual(sorted(rows), [f"2023-{m:02d}" for m in range(1, 13)])
+        self.assertEqual(rows["2023-01"]["pages"], 60)  # Jan 1-3 of 5 days
+        self.assertEqual(rows["2023-12"]["pages"], 0)
+
+    def test_monthly_pages_include_books_never_purchased(self):
+        borrowed = self._make_book("Borrowed", number_of_pages=20)  # no purchase date
+        self._add_review(borrowed, date(2023, 3, 1))
+
+        row = self._monthly_pages()["2023-03"]
+
+        self.assertEqual((row["pages"], row["books"]), (20, 1))
+        self.assertEqual(row["items"], [{"id": borrowed.pk, "title": "Borrowed", "pages": 20}])
+
+    def test_monthly_pages_include_unreviewed_works_and_skip_pageless_books(self):
+        from library.models import Work
+
+        book = self._make_book("A", date(2023, 1, 1), 100)
+        Work.objects.create(book=book, title="W", number_of_pages=40, read=True, date_read=date(2023, 2, 10))
+        no_pages = self._make_book("B", date(2023, 1, 1), 100)
+        self._add_review(no_pages, date(2023, 2, 12))
+
+        rows = self._monthly_pages()
+
+        self.assertEqual(rows["2023-02"]["pages"], 40)
+        self.assertEqual(rows["2023-02"]["books"], 0)
+
     def test_work_pages_count_only_for_unreviewed_owned_books(self):
         from datetime import date
 
@@ -1331,7 +1415,11 @@ class TestLibraryStats(TestCase):
         self.assertEqual(
             get_yearly_reading_stats(),
             [
-                {"year": 2024, "books": 1, "pages": 200 + 40},  # review + work A
+                {
+                    "year": 2024, "books": 1, "pages": 200 + 40, "book_ids": [reviewed.pk],  # review + work A
+                    # ... plus work E of the book that was never purchased
+                    "all_books": 1, "all_pages": 200 + 40 + 55, "all_book_ids": [reviewed.pk],
+                },
             ],
         )
 
@@ -1346,7 +1434,8 @@ class TestLibraryStats(TestCase):
         book.works.create(title="A", read=True, number_of_pages=25, date_read=date(2022, 2, 2))
 
         self.assertEqual(
-            get_yearly_reading_stats(), [{"year": 2022, "books": 0, "pages": 25}]
+            get_yearly_reading_stats(), [{"year": 2022, "books": 0, "pages": 25, "book_ids": [],
+              "all_books": 0, "all_pages": 25, "all_book_ids": []}]
         )
 
     def test_get_library_summary_empty_library(self):
@@ -1433,8 +1522,15 @@ class TestLibraryStats(TestCase):
         self.assertEqual(
             stats,
             [
-                {"year": 2023, "books": 3, "pages": 500},  # 200 + 200 + 100
-                {"year": 2024, "books": 1, "pages": 100},
+                # 200 + 200 + 100; the re-read counts twice but links to book A once
+                {
+                    "year": 2023, "books": 3, "pages": 500, "book_ids": sorted([book_a.pk, book_b.pk]),
+                    # the review of the book that was never purchased counts in the totals
+                    "all_books": 4, "all_pages": 500 + 9999,
+                    "all_book_ids": sorted([book_a.pk, book_b.pk, unowned_book.pk]),
+                },
+                {"year": 2024, "books": 1, "pages": 100, "book_ids": [book_b.pk],
+                 "all_books": 1, "all_pages": 100, "all_book_ids": [book_b.pk]},
             ],
         )
 
@@ -1448,9 +1544,12 @@ class TestLibraryStats(TestCase):
 
         from library.services.library_stats import get_yearly_purchase_stats
 
-        self._make_book("Book A", purchase_date=date(2022, 3, 1), purchase_price=100)
-        self._make_book("Book B", purchase_date=date(2022, 6, 1), purchase_price=100)
-        self._make_book("Book C", purchase_date=date(2023, 1, 1), purchase_price=100)
+        a = self._make_book(
+            "Book A", purchase_date=date(2022, 3, 1), purchase_price=100,
+            sale_date=date(2023, 2, 1), sale_price=50,
+        )
+        b = self._make_book("Book B", purchase_date=date(2022, 6, 1), purchase_price=100)
+        c = self._make_book("Book C", purchase_date=date(2023, 1, 1), purchase_price=100)
         self._make_book("Not Owned")  # excluded: no purchase_date
 
         stats = get_yearly_purchase_stats()
@@ -1458,8 +1557,8 @@ class TestLibraryStats(TestCase):
         self.assertEqual(
             stats,
             [
-                {"year": 2022, "books": 2},
-                {"year": 2023, "books": 1},
+                {"year": 2022, "books": 2, "book_ids": [a.pk, b.pk], "sold": 0, "sold_book_ids": []},
+                {"year": 2023, "books": 1, "book_ids": [c.pk], "sold": 1, "sold_book_ids": [a.pk]},
             ],
         )
 
@@ -1619,7 +1718,7 @@ class TestLibraryStats(TestCase):
 
         a = self._make_book("A", purchase_date=date(2021, 12, 1), purchase_price=100)
         b = self._make_book("B", purchase_date=date(2022, 1, 5), purchase_price=100)
-        self._make_book("C", purchase_date=date(2022, 1, 20), purchase_price=100)
+        c = self._make_book("C", purchase_date=date(2022, 1, 20), purchase_price=100)
         self._add_review(a, date(2022, 2, 3))
         self._add_review(a, date(2022, 2, 20))  # re-read, not counted again
         self._add_review(b, date(2022, 2, 10))
@@ -1627,8 +1726,10 @@ class TestLibraryStats(TestCase):
         self.assertEqual(
             get_monthly_backlog_flow(2022),
             [
-                {"month": "2022-01-01", "bought": 2, "read": 0, "sold": 0, "net": 2},
-                {"month": "2022-02-01", "bought": 0, "read": 2, "sold": 0, "net": -2},
+                {"month": "2022-01-01", "bought": 2, "read": 0, "sold": 0, "net": 2,
+                 "book_ids": sorted([b.pk, c.pk])},
+                {"month": "2022-02-01", "bought": 0, "read": 2, "sold": 0, "net": -2,
+                 "book_ids": sorted([a.pk, b.pk])},
             ],
         )
 
@@ -2764,6 +2865,14 @@ class SearchGrammarTests(TestCase):
 
     def test_reviewed_needs_review_text(self):
         self.assertEqual(self.titles("#reviewed"), ["Short"])
+
+    def test_id(self):
+        self.assertEqual(self.titles(f"#id:{self.short.pk}"), ["Short"])
+        self.assertEqual(self.titles(f"#id:{self.short.pk},{self.bare.pk}"), ["Bare", "Short"])
+        self.assertEqual(self.titles(f"#id:{self.short.pk},{self.long.pk} & #read:2025"), ["Short"])
+        for query in ("#id:", "#id:x", "#id:1,x"):
+            with self.subTest(query=query):
+                self.assertEqual(self.titles(query), [])
 
     def test_missing(self):
         self.assertEqual(self.titles("#missing:isbn"), ["Bare", "Long"])

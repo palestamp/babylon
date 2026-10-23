@@ -30,6 +30,7 @@ from .services.library_stats import (
     get_library_timeline,
     get_median_shelf_days,
     get_monthly_backlog_flow,
+    get_monthly_pages_read,
     get_monthly_spend,
     get_projected_finish_history,
     get_yearly_purchase_stats,
@@ -268,6 +269,7 @@ def library_cost_graph(request):
             "yearly_purchase_chart_data": [
                 r for r in get_yearly_purchase_stats(lifecycles) if r["year"] >= start_year
             ],
+            "monthly_pages_chart_data": get_monthly_pages_read(start_year),
             "completion_projection": get_completion_projection(lifecycles=lifecycles),
             "median_shelf_days": get_median_shelf_days(lifecycles),
             "backlog_flow_chart_data": get_monthly_backlog_flow(start_year, lifecycles),

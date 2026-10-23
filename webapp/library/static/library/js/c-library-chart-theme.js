@@ -92,6 +92,12 @@
             });
         },
 
+        // Library page listing these books; charts link their marks there (href encoding).
+        booksUrl: function (ids) {
+            let base = JSON.parse(document.getElementById('c-library-books-url').textContent);
+            return base + '?search=' + encodeURIComponent('#id:' + ids.join(',') + ' #by:title');
+        },
+
         // Axis label expressions.
         signedLabel: "datum.value > 0 ? '+' + datum.value : datum.value",
         compactLabel: "datum.value >= 1000 ? (datum.value / 1000) + 'k' : datum.value",

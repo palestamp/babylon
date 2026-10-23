@@ -2131,6 +2131,12 @@ input.book-select {
     min-height: 300px;
 }
 
+/* Tooltips list one item per line (monthly pages chart). */
+#vg-tooltip-element td.value {
+    white-space: pre-line;
+    max-width: 320px;
+}
+
 .chart-card .chart-title {
     border: 0;
     padding: 0.6rem 0 0;
