@@ -3228,6 +3228,27 @@ class ImageEndpointTests(TestCase):
         new_url = Book.objects.select_related("book_image").get(pk=self.book.pk).cover_url
         self.assertNotEqual(old_url, new_url)
 
+    def test_with_cover_builds_urls_without_loading_blobs(self):
+        from library.models import Book
+
+        book = Book.objects.with_cover().get(pk=self.book.pk)
+        with self.assertNumQueries(0):
+            self.assertIn("?v=", book.thumbnail_url)
+            self.assertIn("?v=", book.cover_url)
+        loaded = book.book_image.get_deferred_fields()
+        self.assertEqual(loaded, {"original_image_blob", "thumbnail_image_blob"})
+
+    def test_book_list_and_detail_never_load_image_blobs(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.client.force_login(self.user)
+        for url in (reverse("library:book_list"), reverse("library:book_detail", args=(self.book.pk,))):
+            with CaptureQueriesContext(connection) as ctx:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            selects = [q["sql"] for q in ctx.captured_queries if "library_imagedata" in q["sql"]]
+            self.assertFalse(any("original_image_blob" in s or "thumbnail_image_blob" in s for s in selects), url)
+
     def test_versioned_url_is_cached_long_unversioned_revalidates(self):
         self.client.force_login(self.user)
         self.assertIn("immutable", self.client.get(self.cover + "?v=1")["Cache-Control"])
@@ -3869,6 +3890,24 @@ class DeploymentSettingsTests(unittest.TestCase):
         env = dict(self.PROD_ENV, DATABASE_PATH="/tmp/x.sqlite3")
         self.assertEqual(self._setting("DATABASES['default']['NAME']", **env), "'/tmp/x.sqlite3'")
 
+    def test_database_uses_wal_with_busy_timeout(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(DJANGO_DEVELOPMENT="1", DATABASE_PATH=f"{tmp}/db.sqlite3")
+            code = (
+                "from django.db import connection as c; cur = c.cursor(); "
+                "print(cur.execute('PRAGMA journal_mode').fetchone()[0], "
+                "cur.execute('PRAGMA busy_timeout').fetchone()[0], "
+                "cur.execute('PRAGMA synchronous').fetchone()[0])"
+            )
+            result = self._manage("shell", "-c", code, **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "wal 5000 1")
+        self.assertEqual(
+            self._setting("DATABASES['default']['OPTIONS']['transaction_mode']", **self.PROD_ENV), "'IMMEDIATE'"
+        )
+
     def test_development_defaults(self):
         self.assertEqual(self._setting("DEBUG", DJANGO_DEVELOPMENT="1"), "True")
         self.assertEqual(self._setting("SESSION_COOKIE_SECURE", DJANGO_DEVELOPMENT="1"), "False")
@@ -4076,6 +4115,343 @@ class TestBookCreation(TestCase):
         self.assertEqual(self.client.put(reverse("library:book_new")).status_code, 405)
         with patch.dict("os.environ", {}, clear=True):
             self.assertTrue(NewBookForm().fields["improve_description"].disabled)
+
+
+class DatabaseBackupTests(unittest.TestCase):
+    def setUp(self):
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.src = self.tmp / "db.sqlite3"
+        conn = sqlite3.connect(self.src)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)")
+        conn.executemany("INSERT INTO t (v) VALUES (?)", [("a",), ("b",), ("c",)])
+        conn.commit()
+        conn.close()
+
+    def test_backup_restore_roundtrip_passes_integrity_check(self):
+        import sqlite3
+
+        from library.services import database_backup as db
+
+        backup = db.create_backup(self.src, self.tmp / "backups")
+        self.assertEqual(db.integrity_check(backup), [])
+        self.src.write_bytes(b"garbage" * 100)  # simulate a corrupted database
+        self.assertNotEqual(db.integrity_check(self.src), [])
+        moved = db.restore_backup(backup, self.src)
+        assert moved is not None
+        self.assertEqual(moved.name, "db.sqlite3.before-restore")
+        self.assertEqual(db.integrity_check(self.src), [])
+        conn = sqlite3.connect(self.src)
+        self.assertEqual(conn.execute("SELECT count(*) FROM t").fetchone()[0], 3)
+        conn.close()
+
+    def test_prunes_old_backups(self):
+        from library.services import database_backup as db
+
+        backups = self.tmp / "b"
+        backups.mkdir()
+        for name in ("db-20200101-000000.sqlite3", "db-20200102-000000.sqlite3"):
+            (backups / name).write_bytes(b"x")
+        new = db.create_backup(self.src, backups, keep=2)
+        self.assertEqual(db.list_backups(backups)[-1].name, new.name)
+        self.assertEqual(len(db.list_backups(backups)), 2)
+
+    def test_restore_rejects_corrupt_backup_and_keeps_database(self):
+        from library.services import database_backup as db
+
+        bad = self.tmp / "bad.sqlite3"
+        bad.write_bytes(b"not a database" * 100)
+        with self.assertRaises(db.BackupError):
+            db.restore_backup(bad, self.src)
+        self.assertEqual(db.integrity_check(self.src), [])
+
+    def test_commands(self):
+        from io import StringIO
+
+        from django.core.management import CommandError, call_command
+
+        conf = {"DATABASE_PATH": str(self.src), "BACKUP_DIR": str(self.tmp / "b"), "BACKUP_KEEP": 3}
+        with override_settings(**conf):
+            call_command("backup_database", stdout=StringIO())
+            backup = next((self.tmp / "b").glob("db-*.sqlite3"))
+            call_command("check_database", str(backup), stdout=StringIO())
+            with self.assertRaises(CommandError):
+                call_command("restore_database", str(backup))  # needs --yes
+            call_command("restore_database", str(backup), "--yes", stdout=StringIO())
+            call_command("check_database", stdout=StringIO())
+
+
+class TestSemanticRecommender(TestCase):
+    def setUp(self):
+        from library.models import Book
+
+        self.user = get_user_model().objects.create_user("rec", password="x")
+        self.client.force_login(self.user)
+        self.books = {}
+        for name in "abcd":
+            book = Book(title=name, author="X")
+            book.save(image_link_changed=False, generate_embedding=False)
+            self.books[name] = book
+
+    def embed(self, name, values):
+        from library.models import BookEmbedding
+
+        emb = BookEmbedding(book=self.books[name], model_version="t")
+        emb.set_vector(values)
+        emb.save()
+        return emb
+
+    def embed_all(self):
+        self.embed("a", [1, 0, 0])
+        self.embed("b", [0.9, 0.1, 0])
+        self.embed("c", [0, 1, 0])
+        self.embed("d", [-1, 0, 0])
+
+    def test_cosine_similarity_edge_cases(self):
+        from library.services.semantic_recommender import cosine_similarity
+
+        self.assertAlmostEqual(cosine_similarity([1, 2, 3], [2, 4, 6]), 1.0)
+        self.assertAlmostEqual(cosine_similarity([1, 0], [0, 1]), 0.0)
+        self.assertAlmostEqual(cosine_similarity([1, 0], [-1, 0]), -1.0)
+        self.assertEqual(cosine_similarity([0, 0], [1, 1]), 0.0)
+        self.assertEqual(cosine_similarity([0, 0], [0, 0]), 0.0)
+        with self.assertRaises(ValueError):
+            cosine_similarity([1], [1, 2])
+
+    def test_vectors_are_stored_normalised_float32(self):
+        from library.models import BookEmbedding
+
+        emb = self.embed("a", [3, 4])
+        emb.refresh_from_db()
+        self.assertEqual(len(bytes(emb.vector)), 8)
+        self.assertAlmostEqual(float(sum(emb.embedding_vector**2)), 1.0, places=5)
+        zero = BookEmbedding(book=self.books["b"], model_version="t")
+        zero.set_vector([0, 0])
+        self.assertEqual(list(zero.embedding_vector), [0.0, 0.0])
+
+    def test_similar_books_ranked_and_excludes_self(self):
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed_all()
+        found = SemanticRecommender().find_similar_books(self.books["a"], limit=2)
+        self.assertEqual([b.title for b, _ in found], ["b", "c"])
+        self.assertGreater(found[0][1], 0.99)
+
+    def test_book_without_embedding_has_no_similar_books(self):
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed("b", [1, 0])
+        rec = SemanticRecommender()
+        self.assertEqual(rec.find_similar_books(self.books["a"]), [])
+        self.assertEqual(rec.generate_recommendations(self.books["a"]), [])
+
+    def test_mismatched_dimensions_are_skipped(self):
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed("a", [1, 0, 0])
+        self.embed("b", [1, 0])
+        self.assertEqual(SemanticRecommender().find_similar_books(self.books["a"]), [])
+
+    def test_generate_stores_recommendations_above_threshold(self):
+        from library.models import BookRecommendation
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed_all()
+        rec = SemanticRecommender()
+        rec.generate_recommendations(self.books["a"])
+        rec.generate_recommendations(self.books["a"])  # replaces, no duplicates
+        stored = BookRecommendation.objects.filter(source_book=self.books["a"])
+        self.assertEqual([r.recommended_book.title for r in stored.order_by("-similarity_score")], ["b"])
+        self.assertEqual(stored.first().recommendation_type, BookRecommendation.Type.SEMANTIC)
+
+    def test_stale_detection_ignores_other_books(self):
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed_all()
+        rec = SemanticRecommender()
+        self.assertTrue(rec.needs_recommendation_update(self.books["a"]))
+        rec.generate_recommendations(self.books["a"])
+        self.assertFalse(rec.needs_recommendation_update(self.books["a"]))
+        # Editing an unrelated book does not make it stale
+        other = self.books["c"]
+        other.title = "changed"
+        other.save(image_link_changed=False, generate_embedding=False)
+        self.assertFalse(rec.needs_recommendation_update(self.books["a"]))
+        # Its own embedding changing does
+        emb = self.books["a"].embedding
+        emb.set_vector([0, 0, 1])
+        emb.save()
+        self.assertTrue(rec.needs_recommendation_update(self.books["a"]))
+        # No embedding: nothing to do
+        self.assertFalse(rec.needs_recommendation_update(Book_without_embedding()))
+
+    def test_book_page_does_no_writes_and_no_similarity_computation(self):
+        from library.models import BookRecommendation
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed_all()
+        with patch.object(SemanticRecommender, "_similarities") as sim:
+            for url in (
+                reverse("library:book_detail", args=(self.books["a"].pk,)),
+                reverse("library:book_recommendations", args=(self.books["a"].pk,)),
+            ):
+                self.assertEqual(self.client.get(url).status_code, 200)
+            sim.assert_not_called()
+        self.assertEqual(BookRecommendation.objects.count(), 0)
+
+    def test_embedding_change_regenerates_recommendations(self):
+        from library.models import BookRecommendation
+        from library.services.book_embedder import BookEmbedder
+
+        self.embed("b", [1, 0, 0])
+        embedder = BookEmbedder(api_key="k")
+        embedder.client = Mock()
+        embedder.client.embeddings.create.return_value.data = [Mock(embedding=[0.9, 0.1, 0])]
+        embedder.generate_embedding(self.books["a"])
+        self.assertEqual(embedder.client.embeddings.create.call_count, 1)
+        self.assertEqual(
+            list(BookRecommendation.objects.filter(source_book=self.books["a"]).values_list("recommended_book__title", flat=True)),
+            ["b"],
+        )
+        # Same embedded text: no new API call
+        embedder.generate_embedding(self.books["a"])
+        self.assertEqual(embedder.client.embeddings.create.call_count, 1)
+
+    def test_list_change_refreshes_embedding(self):
+        from library.services import lists
+
+        lst = lists.create_list("Fantasy")
+        with patch("library.services.book_embedder.BookEmbedder") as embedder_cls:
+            lists.add_books(lst, [self.books["a"].pk, self.books["b"].pk])
+            lists.remove_book(lst, self.books["a"].pk)
+        generate = embedder_cls.return_value.generate_embedding
+        self.assertEqual([c.args[0].title for c in generate.call_args_list], ["a", "b", "a"])
+
+
+def Book_without_embedding():
+    from library.models import Book
+
+    book = Book(title="n", author="n")
+    book.save(image_link_changed=False, generate_embedding=False)
+    return book
+
+
+class TestBulkWrites(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user("bw", password="p"))
+
+    def _book(self, title="Book"):
+        from library.models import Book
+
+        book = Book(title=title, author="Author", description="")
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def test_add_books_query_count_is_constant(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from library.services import lists
+
+        def run(n):
+            list_ = lists.create_list(f"L{n}")
+            ids = [self._book(f"B{n}-{i}").id for i in range(n)]
+            with CaptureQueriesContext(connection) as ctx:
+                with patch.object(lists, "refresh_embeddings"):
+                    lists.add_books(list_, ids)
+            return len(ctx), [a.book_id for a in list_.ordered_assignments()], ids
+
+        small, order_small, ids_small = run(2)
+        big, order_big, ids_big = run(12)
+        self.assertEqual(small, big)
+        self.assertLessEqual(big, 5)
+        self.assertEqual(order_small, ids_small)
+        self.assertEqual(order_big, ids_big)
+
+    def test_add_books_ignores_duplicate_ids(self):
+        from library.services import lists
+
+        list_ = lists.create_list("Dups")
+        book = self._book()
+        with patch.object(lists, "refresh_embeddings"):
+            self.assertEqual(lists.add_books(list_, [book.id, book.id]), 1)
+
+    def test_works_import_orders_updates_and_is_constant_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from library.models import Work
+
+        book = self._book()
+        old = Work.objects.create(book=book, title="Old", position=0)
+        keep = Work.objects.create(book=book, title="Keep", position=1, number_of_pages=5)
+        titles = ["Keep", "New A", "New B", "keep", "New C", "New D"]
+        data = {
+            "title": titles,
+            "pages": ["10", "1", "2", "", "3", "4"],
+            "selected": [str(i) for i in range(len(titles))],
+        }
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.post(reverse("library:works_import", args=(book.pk,)), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertLessEqual(len(ctx), 12)
+        works = list(book.works.all())
+        self.assertEqual(
+            [w.title for w in works], ["Keep", "New A", "New B", "New C", "New D", "Old"]
+        )
+        self.assertEqual([w.position for w in works], list(range(6)))
+        keep.refresh_from_db()
+        self.assertEqual(keep.number_of_pages, 10)
+        old.refresh_from_db()
+        self.assertEqual(old.position, 5)
+
+    def test_works_import_is_atomic(self):
+        from library.models import Work
+
+        book = self._book()
+        Work.objects.create(book=book, title="Old")
+        data = {"title": ["New"], "pages": [""], "selected": ["0"]}
+        with patch("library.views.Work.objects.bulk_update", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(reverse("library:works_import", args=(book.pk,)), data)
+        self.assertEqual([w.title for w in book.works.all()], ["Old"])
+
+    def test_work_add_positions_after_last(self):
+        book = self._book()
+        url = reverse("library:work_add", args=(book.pk,))
+        for title in ("A", "B"):
+            self.client.post(url, {"title": title})
+        self.assertEqual([(w.title, w.position) for w in book.works.all()], [("A", 0), ("B", 1)])
+
+    def test_generate_embeddings_cursor_visits_each_book_once(self):
+        from django.core.management import call_command
+
+        books = [self._book(f"E{i}") for i in range(5)]
+        seen = []
+
+        class FakeEmbedder:
+            model_version = "m"
+
+            def __init__(self, api_key=None):
+                pass
+
+            def generate_embeddings_batch(self, batch):
+                from library.models import BookEmbedding
+
+                for book in batch:
+                    seen.append(book.pk)
+                    emb = BookEmbedding(book=book, model_version="m")
+                    emb.set_vector([1.0, 0.0])
+                    emb.save()
+                return len(batch)
+
+        with patch("library.management.commands.generate_embeddings.BookEmbedder", FakeEmbedder):
+            call_command("generate_embeddings", batch_size=2, stdout=Mock())
+        self.assertEqual(seen, sorted(b.pk for b in books))
 
 
 class NoRemoteScriptsTests(unittest.TestCase):

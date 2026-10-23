@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import os
 from typing import Optional, List
@@ -5,6 +6,7 @@ from typing import Optional, List
 from openai import OpenAI
 
 from ..models import Book, BookEmbedding
+from .semantic_recommender import SemanticRecommender
 
 logger = logging.getLogger(__name__)
 
@@ -28,26 +30,32 @@ class BookEmbedder:
             logger.warning(f"No text content for book {book.id}: {book.title}")
             return None
 
+        input_hash = hashlib.sha256(text_representation.encode()).hexdigest()
+        existing = BookEmbedding.objects.filter(book=book).first()
+        if (
+            existing
+            and existing.input_hash == input_hash
+            and existing.model_version == self.model_version
+        ):
+            return existing  # embedded text unchanged: nothing to recompute
+
         try:
             # Generate embedding using OpenAI
             response = self.client.embeddings.create(
                 model=self.model_version, input=text_representation
             )
 
-            embedding_vector = response.data[0].embedding
-
-            # Create or update BookEmbedding
-            book_embedding, created = BookEmbedding.objects.update_or_create(
-                book=book,
-                defaults={
-                    "embedding_vector": embedding_vector,
-                    "model_version": self.model_version,
-                },
-            )
+            book_embedding = existing or BookEmbedding(book=book)
+            book_embedding.set_vector(response.data[0].embedding)
+            book_embedding.model_version = self.model_version
+            book_embedding.input_hash = input_hash
+            book_embedding.save()
 
             logger.info(
-                f"{'Created' if created else 'Updated'} embedding for book {book.id}: {book.title}"
+                f"{'Updated' if existing else 'Created'} embedding for book {book.id}: {book.title}"
             )
+            # The embedding changed, so this book's recommendations are stale
+            SemanticRecommender().generate_recommendations(book)
             return book_embedding
 
         except Exception as e:

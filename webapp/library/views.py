@@ -3,6 +3,7 @@ import logging
 import uuid
 
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Count, Max, Prefetch
 from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponseRedirect, HttpResponse, JsonResponse, QueryDict
@@ -52,7 +53,7 @@ def book_list(request):
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
-    books_list_query = Book.objects.search(search_query).prefetch_related(
+    books_list_query = Book.objects.search(search_query).with_cover().prefetch_related(
         Prefetch(
             "list_assignments",
             queryset=ListAssignment.objects.select_related("list").order_by("list__name"),
@@ -82,7 +83,7 @@ def book_list(request):
 
 
 def book_get(request, book_id):
-    book = get_object_or_404(Book.objects.prefetch_related("reviews", "works"), pk=book_id)
+    book = get_object_or_404(Book.objects.with_cover().prefetch_related("reviews", "works"), pk=book_id)
     book_events = get_book_events(book)
 
     # Get recommendations for this book
@@ -311,7 +312,7 @@ def generate_recommendations(request, book_id):
     recommender = SemanticRecommender()
 
     try:
-        recommendations = recommender.generate_recommendations(book, force_refresh=True)
+        recommendations = recommender.generate_recommendations(book)
         logger.info(
             f"Generated {len(recommendations)} recommendations for {book.title}"
         )
@@ -344,9 +345,9 @@ MAX_SCAN_PHOTO_BYTES = 8 * 1024 * 1024
 
 @require_http_methods(["GET"])
 def works_manage(request, book_id):
-    book = get_object_or_404(Book, pk=book_id)
+    book = get_object_or_404(Book.objects.with_cover(), pk=book_id)
     works = book.works.all()
-    
+
     return render(
         request,
         "library/works_manage.html",
@@ -364,15 +365,14 @@ def work_add(request, book_id):
     work_form = WorkForm(request.POST)
     
     if work_form.is_valid():
+        last_position = book.works.aggregate(last=Max("position"))["last"]
         work = Work(
             book=book,
             title=work_form.cleaned_data["title"],
             read=work_form.cleaned_data["read"],
             number_of_pages=work_form.cleaned_data["number_of_pages"],
             date_read=date.today() if work_form.cleaned_data["read"] else None,
-            position=book.works.aggregate(Max("position"))["position__max"] + 1
-            if book.works.exists()
-            else 0,
+            position=0 if last_position is None else last_position + 1,
         )
         work.save()
         
@@ -527,35 +527,42 @@ def works_scan(request, book_id):
 @require_http_methods(["POST"])
 def works_import(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
-    existing = {work.title.lower(): work for work in book.works.all()}
-
     titles = request.POST.getlist("title")
     pages = request.POST.getlist("pages")
     selected = set(request.POST.getlist("selected"))
-    in_order: list[Work] = []
-    for index, title in enumerate(titles):
-        title = title.strip()
-        if str(index) not in selected or not title:
-            continue
-        raw = pages[index].strip() if index < len(pages) else ""
-        number_of_pages = int(raw) if raw.isdigit() and int(raw) > 0 else None
-        work = existing.get(title.lower())
-        if work:
-            if number_of_pages is not None and work.number_of_pages != number_of_pages:
-                work.number_of_pages = number_of_pages
-                work.save(update_fields=["number_of_pages"])
-        else:
-            work = book.works.create(title=title, number_of_pages=number_of_pages)
-            existing[title.lower()] = work
-        if work not in in_order:
-            in_order.append(work)
 
-    # Saved works follow the order of the contents; the rest keep their order after them.
-    rest = [w for w in book.works.all() if w not in in_order]
-    for position, work in enumerate(in_order + rest):
-        if work.position != position:
-            work.position = position
-            work.save(update_fields=["position"])
+    with transaction.atomic():
+        saved = list(book.works.all())
+        existing = {work.title.lower(): work for work in saved}
+        in_order: dict[int, Work] = {}  # keyed by id(), insertion-ordered
+        created: list[Work] = []
+        updated: dict[int, Work] = {}
+        for index, title in enumerate(titles):
+            title = title.strip()
+            if str(index) not in selected or not title:
+                continue
+            raw = pages[index].strip() if index < len(pages) else ""
+            number_of_pages = int(raw) if raw.isdigit() and int(raw) > 0 else None
+            work = existing.get(title.lower())
+            if work:
+                if number_of_pages is not None and work.number_of_pages != number_of_pages:
+                    work.number_of_pages = number_of_pages
+                    updated[id(work)] = work
+            else:
+                work = Work(book=book, title=title, number_of_pages=number_of_pages)
+                existing[title.lower()] = work
+                created.append(work)
+            in_order.setdefault(id(work), work)
+
+        # Saved works follow the order of the contents; the rest keep their order after them.
+        rest = [w for w in saved if id(w) not in in_order]
+        for position, work in enumerate([*in_order.values(), *rest]):
+            if work.position != position:
+                work.position = position
+                if work.pk:
+                    updated[id(work)] = work
+        Work.objects.bulk_create(created)
+        Work.objects.bulk_update(updated.values(), ["number_of_pages", "position"])
 
     return HttpResponseClientRedirect(reverse("library:works_manage", args=(book.pk,)))
 

@@ -6,6 +6,7 @@ import secrets
 import typing as t
 import logging
 import io
+import numpy as np
 from PIL import Image
 from django.db import models
 from django.urls import reverse
@@ -27,6 +28,12 @@ logger = logging.getLogger(__name__)
 
 
 THUMBNAIL_BOX = (200, 200)
+IMAGE_BLOB_FIELDS = ("original_image_blob", "thumbnail_image_blob")
+
+
+def defer_cover_blobs(prefix: str) -> list[str]:
+    """`defer()` arguments for the image blobs reached through `prefix` (e.g. "book__book_image")."""
+    return [f"{prefix}__{f}" for f in IMAGE_BLOB_FIELDS]
 
 
 class SearchBookQuerySet(models.QuerySet):
@@ -57,6 +64,14 @@ class SearchBookQuerySet(models.QuerySet):
                 0,
             ),
         )
+
+    def with_cover(self):
+        """Join the cover's ImageData row without its blobs.
+
+        `thumbnail_url` / `cover_url` only need `updated_at`; without this each
+        book costs an extra query that loads both full images.
+        """
+        return self.select_related("book_image").defer(*defer_cover_blobs("book_image"))
 
     def purchased(self):
         return self.filter(purchased_q())
@@ -349,12 +364,24 @@ class Work(models.Model):
         return f"{self.title}"
 
 
+def unit_vector_bytes(values: t.Iterable[float]) -> bytes:
+    """Float32 bytes of `values` scaled to unit length (a zero vector stays zero)."""
+    vector = np.asarray(list(values), dtype=np.float32)
+    norm = float(np.linalg.norm(vector))
+    if norm > 0:
+        vector = vector / norm
+    return vector.astype(np.float32).tobytes()
+
+
 class BookEmbedding(models.Model):
     book = models.OneToOneField(
         Book, on_delete=models.CASCADE, related_name="embedding"
     )
-    embedding_vector = models.JSONField()  # Store X-dim array
+    # Unit-length float32 array, so cosine similarity is a plain dot product
+    vector = models.BinaryField(default=b"")
     model_version = models.CharField(max_length=50)  # Track embedding model used
+    # Hash of the embedded text: unchanged text needs no new embedding
+    input_hash = models.CharField(max_length=64, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -364,11 +391,23 @@ class BookEmbedding(models.Model):
             models.Index(fields=["model_version"]),
         ]
 
+    def set_vector(self, values: t.Iterable[float]) -> None:
+        self.vector = unit_vector_bytes(values)
+
+    @property
+    def embedding_vector(self) -> np.ndarray:  # type: ignore[type-arg]
+        return np.frombuffer(bytes(self.vector), dtype=np.float32)
+
     def __str__(self):
         return f"Embedding for {self.book.title}"
 
 
 class BookRecommendation(models.Model):
+    class Type(models.TextChoices):
+        SEMANTIC = "semantic", "Semantic"
+        AUTHOR = "author", "Author"
+        GENRE = "genre", "Genre"
+
     source_book = models.ForeignKey(
         Book, on_delete=models.CASCADE, related_name="generated_recommendations"
     )
@@ -377,8 +416,8 @@ class BookRecommendation(models.Model):
     )
     similarity_score = models.FloatField()
     recommendation_type = models.CharField(
-        max_length=50
-    )  # 'semantic', 'author', 'genre'
+        max_length=50, choices=Type.choices, default=Type.SEMANTIC
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -428,6 +467,7 @@ class List(models.Model):  # type: ignore[django-manager-missing]
     def ordered_assignments(self):
         return (
             self.assignments.select_related("book", "book__book_image")
+            .defer(*defer_cover_blobs("book__book_image"))
             .annotate(avg_rating=Avg("book__reviews__rating"))
             .order_by("rank")
         )

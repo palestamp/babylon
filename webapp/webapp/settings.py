@@ -111,15 +111,35 @@ WSGI_APPLICATION = "webapp.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases
 
+DATABASE_PATH: str = os.environ.get(
+    "DATABASE_PATH",
+    str(BASE_DIR / "db.sqlite3") if DEVELOPMENT else "/var/opt/babylon/db.sqlite3",
+)
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": os.environ.get(
-            "DATABASE_PATH",
-            str(BASE_DIR / "db.sqlite3") if DEVELOPMENT else "/var/opt/babylon/db.sqlite3",
-        ),
+        "NAME": DATABASE_PATH,
+        "OPTIONS": {
+            # Take the write lock up front so concurrent writers queue on busy_timeout instead of failing
+            # with "database is locked" halfway through a transaction.
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 5,  # seconds; sqlite3's busy timeout
+            "init_command": (
+                "PRAGMA journal_mode=WAL;"
+                "PRAGMA synchronous=NORMAL;"
+                "PRAGMA busy_timeout=5000;"
+                "PRAGMA foreign_keys=ON;"
+                "PRAGMA cache_size=-20000;"  # 20 MB
+                "PRAGMA temp_store=MEMORY;"
+            ),
+        },
     }
 }
+
+
+BACKUP_DIR = os.environ.get("BACKUP_DIR") or str(Path(DATABASE_PATH).parent / "backups")
+BACKUP_KEEP = int(os.environ.get("BACKUP_KEEP", "14"))
 
 
 # Password validation
