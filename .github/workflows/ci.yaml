@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 5 * * *"  # nightly: browser tests and the dependency audit catch drift without a PR
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -20,11 +22,23 @@ defaults:
     working-directory: webapp
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+      - run: uv python install
+      - run: uv sync --locked
+      - run: uv run ruff check --output-format=github .
+      - run: uv run ruff format --check .
+
   mypy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           enable-cache: true
       - run: uv python install
@@ -32,16 +46,45 @@ jobs:
       - run: uv run mypy . --config-file=../pyproject.toml
 
   tests:
+    # 3.12 is the declared floor (requires-python), 3.14 is what ships.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run coverage run --rcfile=../pyproject.toml manage.py test library --durations=10
+      - run: uv run coverage report --rcfile=../pyproject.toml
+
+  migrations:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           enable-cache: true
       - run: uv python install
       - run: uv sync --locked
-      - run: uv run coverage run --rcfile=../pyproject.toml manage.py test library
-      - run: uv run coverage report --rcfile=../pyproject.toml
+      - run: uv lock --check
+        working-directory: .
+      - name: No model changes without a migration
+        run: uv run python manage.py makemigrations --check --dry-run
+
+  audit:
+    # Known-vulnerable runtime dependencies (the lock file is the source of truth).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - run: uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+        working-directory: .
+      - run: uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes
 
   deploy-check:
     runs-on: ubuntu-latest
@@ -53,8 +96,8 @@ jobs:
       DJANGO_BEHIND_PROXY: "1"
       DATABASE_PATH: /tmp/ci-db.sqlite3
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           enable-cache: true
       - run: uv python install
@@ -62,12 +105,13 @@ jobs:
       - run: uv run python manage.py check --deploy --fail-level WARNING
 
   docker:
+    # Build-only on PRs (the image is published by the Release workflow), so a broken Dockerfile fails the PR.
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: .
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: docker build -t babylon:ci .
       - name: Container runs as non-root, is healthy and serves static files
         run: |
@@ -86,46 +130,49 @@ jobs:
           css=$(curl -s http://127.0.0.1:8000/accounts/login/ | grep -o '/static/[^"]*\.css' | head -1)
           curl -sf -o /dev/null "http://127.0.0.1:8000$css"
 
+  ui-changes:
+    # Browser tests are slow: on PRs only when something they exercise changed.
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        working-directory: .
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" \
+              | grep -E '^(webapp/library/(templates|static|views\.py|urls\.py|forms\.py|browser\.py|test_browser/)|webapp/static/|uv\.lock$|\.github/workflows/ci\.yaml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   browser-tests:
-    # Slow; only after a merge into main.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [mypy, tests]
+    needs: ui-changes
+    if: needs.ui-changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           enable-cache: true
       - run: uv python install
       - run: uv sync --locked
-      - run: uv run playwright install --with-deps chromium
-      - run: uv run python manage.py test library.test_browser
+      - id: playwright-version
+        run: echo "version=$(uv run playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: uv run playwright install --with-deps chromium
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: uv run playwright install-deps chromium
+      - run: uv run python manage.py test library.test_browser --durations=10
         env:
           BROWSER_TESTS: "1"
-
-  release:
-    # Every green merge into main gets a patch release (tag + notes from merged PRs).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [mypy, tests, browser-tests]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: write
-    defaults:
-      run:
-        working-directory: .
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: Create patch release
-        id: release
-        run: |
-          last=$(gh release view --json tagName --jq .tagName)
-          next="${last%.*}.$((${last##*.} + 1))"
-          gh release create "$next" --target "$GITHUB_SHA" --title "Release $next" \
-            --generate-notes --notes-start-tag "$last"
-          echo "tag=$next" >> "$GITHUB_OUTPUT"
-      # Releases created with GITHUB_TOKEN don't trigger other workflows, but workflow_dispatch does.
-      - name: Publish Docker image
-        run: gh workflow run docker-build-push.yaml --ref "${{ steps.release.outputs.tag }}"
