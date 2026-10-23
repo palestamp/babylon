@@ -14,9 +14,9 @@ from django.db.models import OuterRef, Subquery
 from django.db.models.lookups import Exact
 from django.db.models.functions import Coalesce, Length, Lower, Substr
 
-from . import http_client
 from .ownership import owned_q, purchased_q, sold_q
 from .images import get_most_frequent_border_color, rgb_to_hex
+from .images.fetch import fetch_image
 from .services.book_search import BookSearch
 
 logger = logging.getLogger(__name__)
@@ -141,23 +141,34 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
             ),
         ]
 
+    _cover_blob: bytes | None = None
+
     def save(self, *args, image_link_changed=True, generate_embedding=True, **kwargs):
-        if image_link_changed:
-            self._extract_border_color()
+        self._cover_blob = None
+        try:
+            if image_link_changed:
+                self._extract_border_color()
 
-        super().save(*args, **kwargs)
+            super().save(*args, **kwargs)
 
-        if image_link_changed:
-            self._save_thumbnail()
+            if image_link_changed:
+                self._save_thumbnail()
+        finally:
+            self._cover_blob = None
 
         if generate_embedding:
             self._generate_embedding_async()
 
+    def _fetch_cover(self) -> bytes:
+        """The cover image bytes, downloaded once per save."""
+        if self._cover_blob is None:
+            self._cover_blob = fetch_image(self.image_link_failover)
+        return self._cover_blob
+
     def _save_thumbnail(self):
         logger.info(f"Saving thumbnail for {self.image_link_failover}")
         try:
-            response = http_client.get(self.image_link_failover, stream=True)
-            img_data = ImageData(book=self, original_image_blob=response.content)
+            img_data = ImageData(book=self, original_image_blob=self._fetch_cover())
             img_data.save()
             return img_data
         except Exception as e:
@@ -166,9 +177,8 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
     def _extract_border_color(self):
         logger.info(f"Extracting border color for {self.image_link_failover}")
         try:
-            response = http_client.get(self.image_link_failover, stream=True)
-            image = Image.open(response.raw)
-            r, g, b = get_most_frequent_border_color(image)
+            with Image.open(io.BytesIO(self._fetch_cover())) as image:
+                r, g, b = get_most_frequent_border_color(image)
             self.image_border_color = rgb_to_hex(r, g, b)
         except Exception as e:
             logger.exception("failed to get band color", stack_info=True, stacklevel=2)
