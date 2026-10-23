@@ -1,0 +1,14 @@
+{"props": {"pageProps": {"apolloState": {
+  "Book:kca://book/amzn1.gr.book.v1.x": {
+    "legacyId": 12345,
+    "title": "Dune",
+    "description": "Spice.",
+    "imageUrl": "https://example.com/dune.jpg",
+    "primaryContributorEdge": {"node": {"__ref": "Contributor:1"}},
+    "work": {"__ref": "Work:1"},
+    "details": {"numPages": 412, "publisher": "Ace", "isbn13": "9780441172719",
+                "language": {"name": "English"}, "publicationTime": 1119830400000}
+  },
+  "Contributor:1": {"name": "Frank Herbert"},
+  "Work:1": {"details": {"publicationTime": -157766400000}}
+}}}}

@@ -179,3 +179,7 @@ LOGGING = {
         },
     },
 }
+
+
+# Contact address sent in the User-Agent to Open Library (API users are asked to identify themselves)
+BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
