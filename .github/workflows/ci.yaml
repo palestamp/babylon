@@ -60,6 +60,31 @@ jobs:
       - run: uv sync --locked
       - run: uv run python manage.py check --deploy --fail-level WARNING
 
+  docker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t babylon:ci .
+      - name: Container runs as non-root, is healthy and serves static files
+        run: |
+          mkdir /tmp/babylon-data  # root-owned, like a Runtipi bind mount
+          docker run -d --name babylon -v /tmp/babylon-data:/var/opt/babylon -e DJANGO_SECRET_KEY=ci-dummy -e DJANGO_ALLOWED_HOSTS=127.0.0.1 \
+            -e DJANGO_SECURE_SSL_REDIRECT=0 -p 8000:8000 babylon:ci
+          for i in $(seq 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' babylon)" = healthy ] && break
+            sleep 2
+          done
+          docker logs babylon
+          test "$(docker inspect -f '{{.State.Health.Status}}' babylon)" = healthy
+          test "$(docker exec babylon awk '/^Uid:/ {print $2}' /proc/1/status)" != 0
+          curl -sf -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/accounts/login/)" = 200
+          css=$(curl -s http://127.0.0.1:8000/accounts/login/ | grep -o '/static/[^"]*\.css' | head -1)
+          curl -sf -o /dev/null "http://127.0.0.1:8000$css"
+
   browser-tests:
     # Slow; only after a merge into main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -14,9 +14,17 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY ./webapp .
 
-EXPOSE 80
+# Hashed and compressed static files for WhiteNoise; the key is a build-time placeholder only.
+RUN DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput
 
-RUN mkdir -p /var/opt/babylon
+RUN useradd --system --uid 10001 --home-dir /app babylon \
+    && mkdir -p /var/opt/babylon \
+    && chown babylon /var/opt/babylon
 VOLUME /var/opt/babylon
+# Starts as root only to chown a bind-mounted data directory; the entrypoint then drops to `babylon`.
 
-CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver --insecure 0.0.0.0:80"]
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+
+ENTRYPOINT ["./docker-entrypoint.sh"]
