@@ -137,8 +137,11 @@ work_issue() {  # work_issue <issue>; echoes nothing, sets RESULT_STATUS / RESUL
     fi
   fi
 
-  if gh pr merge "$RESULT_URL" --squash --delete-branch >>"$log" 2>&1; then
+  # No --delete-branch: gh would try to delete the local branch while the worktree has it checked out.
+  gh pr merge "$RESULT_URL" --squash >>"$log" 2>&1
+  if [[ $(gh pr view "$RESULT_URL" --json state --jq .state) == MERGED ]]; then
     RESULT_STATUS=merged-$status
+    git push -q origin --delete "claude/issue-$n" >>"$log" 2>&1 || true
   else
     RESULT_STATUS=merge-failed
   fi
