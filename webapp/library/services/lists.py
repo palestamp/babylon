@@ -29,7 +29,7 @@ def lists_with_covers() -> Sequence[List]:
         )
     )
     for list_ in lists:
-        list_.covers = [a.book for a in list_.cover_assignments[:COVERS_PER_LIST]]  # type: ignore[attr-defined]
+        list_.covers = [a.book for a in list_.cover_assignments[:COVERS_PER_LIST]]
     return lists
 
 
@@ -120,6 +120,6 @@ def assignments_with_other_lists(list_: List) -> list[ListAssignment]:
         others.setdefault(membership.book_id, []).append(membership.list)
 
     for assignment in assignments:
-        assignment.other_lists = others.get(assignment.book_id, [])  # type: ignore[attr-defined]
+        assignment.other_lists = others.get(assignment.book_id, [])
     return assignments
 

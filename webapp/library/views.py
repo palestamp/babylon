@@ -1,12 +1,14 @@
 from datetime import date, datetime, timezone, timedelta
+from collections.abc import Iterable
 import logging
+from typing import Any
 import uuid
 
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count, Max, Prefetch
 from django.shortcuts import render, get_object_or_404
-from django.http import HttpResponseRedirect, HttpResponse, JsonResponse, QueryDict
+from django.http import HttpRequest, HttpResponseRedirect, HttpResponse, JsonResponse, QueryDict
 from django.urls import reverse
 from django.core.paginator import Paginator
 from django.forms.models import model_to_dict
@@ -509,6 +511,7 @@ def works_lookup(request, book_id):
 def works_scan(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
     files = request.FILES.getlist("photos")
+    error: str | None
     if not 1 <= len(files) <= MAX_SCAN_PHOTOS:
         error = f"Choose between 1 and {MAX_SCAN_PHOTOS} photos."
     elif any(f.size > MAX_SCAN_PHOTO_BYTES for f in files):
@@ -581,7 +584,7 @@ def notifications(request, stream_id):
         },
     )
 
-def _list_detail_context(list_: List, **extra):
+def _list_detail_context(list_: List, **extra: Any) -> dict[str, Any]:
     return {
         "list": list_,
         "assignments": list_service.assignments_with_other_lists(list_),
@@ -590,7 +593,7 @@ def _list_detail_context(list_: List, **extra):
     }
 
 
-def _render_list_books(request, list_: List):
+def _render_list_books(request: HttpRequest, list_: List) -> HttpResponse:
     return render(
         request,
         "library/partials/list_books.html",
@@ -743,7 +746,7 @@ def list_move_book(request, list_id, book_id):
 def list_book_search(request, list_id):
     list_ = get_object_or_404(List, pk=list_id)
     query = (request.GET.get("q") or "").strip()
-    books = []
+    books: Iterable[Book] = []
     if query:
         in_list = list_.assignments.values_list("book_id", flat=True)
         books = Book.objects.search(query).exclude(pk__in=in_list)[:10]

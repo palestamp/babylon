@@ -5,7 +5,7 @@ import typing as t
 
 def get_most_frequent_border_color(
     im: Image,
-    band_width_percent=0.07,
+    band_width_percent: float = 0.07,
 ) -> tuple[int, int, int]:
     im = im.convert("RGB")
     width = im.size[0]

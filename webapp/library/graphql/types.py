@@ -6,6 +6,10 @@ from django.db.models import Prefetch
 
 from .. import models
 
+# Resolvers receive the Django model instance as `root` and return model
+# instances for fields declared as the strawberry types below; `t.cast` bridges
+# the two (strawberry_django maps them at runtime).
+
 
 @strawberry_django.type(models.Review, fields=["id", "date_read", "rating", "review", "created_at", "updated_at"])
 class Review:
@@ -22,9 +26,9 @@ class List:
     @strawberry_django.field(
         prefetch_related=[Prefetch("assignments", models.ListAssignment.objects.select_related("book"))]
     )
-    def books(self) -> list["Book"]:
+    def books(root: models.List) -> list["Book"]:
         # `assignments` is rank-ordered, so list order is preserved.
-        return [a.book for a in self.ordered_assignments()]  # type: ignore[attr-defined]
+        return t.cast("list[Book]", [a.book for a in root.ordered_assignments()])
 
 
 @strawberry_django.type(
@@ -51,8 +55,8 @@ class Book:
     @strawberry_django.field(
         prefetch_related=[Prefetch("list_assignments", models.ListAssignment.objects.select_related("list"))]
     )
-    def lists(self) -> list[List]:
-        return [a.list for a in self.list_assignments.all()]  # type: ignore[attr-defined]
+    def lists(root: models.Book) -> list[List]:
+        return t.cast("list[List]", [a.list for a in root.list_assignments.all()])
 
     @strawberry_django.field(
         prefetch_related=[
@@ -62,34 +66,34 @@ class Book:
             )
         ]
     )
-    def recommendations(self) -> list[Recommendation]:
-        return sorted(
-            self.generated_recommendations.all(),  # type: ignore[attr-defined]
-            key=lambda r: -r.similarity_score,  # type: ignore[attr-defined]
+    def recommendations(root: models.Book) -> list[Recommendation]:
+        return t.cast(
+            "list[Recommendation]",
+            sorted(root.generated_recommendations.all(), key=lambda r: -r.similarity_score),
         )
 
     @strawberry_django.field(prefetch_related=["reviews"])
-    def average_rating(self) -> t.Optional[float]:
-        ratings = [r.rating for r in self.reviews.all() if r.rating is not None]  # type: ignore[attr-defined]
+    def average_rating(root: models.Book) -> t.Optional[float]:
+        ratings = [r.rating for r in root.reviews.all() if r.rating is not None]
         return sum(ratings) / len(ratings) if ratings else None
 
     @strawberry_django.field(prefetch_related=["reviews"])
-    def latest_review_date(self) -> t.Optional[dt.date]:
-        dates = [r.date_read for r in self.reviews.all() if r.date_read]  # type: ignore[attr-defined]
+    def latest_review_date(root: models.Book) -> t.Optional[dt.date]:
+        dates = [r.date_read for r in root.reviews.all() if r.date_read]
         return max(dates) if dates else None
 
     @strawberry_django.field(prefetch_related=["reviews"])
-    def is_read(self) -> bool:
-        return len(self.reviews.all()) > 0  # type: ignore[attr-defined]
+    def is_read(root: models.Book) -> bool:
+        return len(root.reviews.all()) > 0
 
     @strawberry_django.field(only=["purchase_date", "sale_date"])
-    def is_owned(self) -> bool:
-        return self.is_owned()  # type: ignore[attr-defined,operator]
+    def is_owned(root: models.Book) -> bool:
+        return root.is_owned()
 
     @strawberry_django.field(only=["sale_date"])
-    def is_sold(self) -> bool:
-        return self.is_sold()  # type: ignore[attr-defined,operator]
+    def is_sold(root: models.Book) -> bool:
+        return root.is_sold()
 
     @strawberry_django.field(only=["image_link", "isbn"])
-    def image_url(self) -> str:
-        return self.image_link_failover  # type: ignore[attr-defined]
+    def image_url(root: models.Book) -> str:
+        return root.image_link_failover

@@ -53,7 +53,7 @@ class Command(BaseCommand):
 
     def _process_single_book(
         self, book: Book, recommender: SemanticRecommender, force: bool, dry_run: bool
-    ):
+    ) -> None:
         """Process a single book."""
         try:
             embedding = book.embedding
@@ -104,7 +104,7 @@ class Command(BaseCommand):
         force: bool,
         batch_size: int,
         dry_run: bool,
-    ):
+    ) -> None:
         """Process all books with embeddings in batches."""
         # Get books that have embeddings and need recommendations
         books_with_embeddings = Book.objects.filter(embedding__isnull=False)

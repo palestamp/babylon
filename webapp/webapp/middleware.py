@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from django.db import connection
 from django.http import HttpRequest, HttpResponse
 
@@ -11,7 +13,7 @@ class HealthCheckMiddleware:
     the HTTPS redirect and login. Returns 200 if the database answers, 503 otherwise.
     """
 
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:

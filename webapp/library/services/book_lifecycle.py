@@ -78,7 +78,7 @@ def load_lifecycles() -> list[BookLifecycle]:
 
     return [
         BookLifecycle(
-            title=title,
+            title=title or "",
             book_id=pk,
             purchased=purchased,
             purchase_price=price,
@@ -98,4 +98,5 @@ def load_lifecycles() -> list[BookLifecycle]:
             "sale_price",
             "number_of_pages",
         )
+        if purchased is not None  # always true: purchased() filters on purchase_date
     ]

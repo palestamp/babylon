@@ -7,7 +7,7 @@ from django.db import migrations
 TAG_RE = r"#([12345])s"
 
 
-def parse_tags(text: str):
+def parse_tags(text: str) -> int | None:
     match = re.search(TAG_RE, text)
     if match:
         return int(match.group(1))

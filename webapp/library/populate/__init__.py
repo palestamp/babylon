@@ -12,19 +12,21 @@ class BookInfoProvider:
         self.goodreads = GoodreadsClient()
         self.notifier = notifier
 
-    def get_book_info(self, isbn, goodreads_id=None) -> t.Optional[BookInfo]:
-        infos = []
+    def get_book_info(
+        self, isbn: t.Optional[str], goodreads_id: str | int | None = None
+    ) -> t.Optional[BookInfo]:
+        infos: list[t.Optional[BookInfo]] = []
 
         if isbn:
             self.notifier.write("Searching Open Library...")
             infos.append(self.openlibrary.get_book_info(isbn))
 
-        goodreads_id = next(
-            filter(None, [goodreads_id] + [e.goodreads_id for e in infos if e]), None
-        )
-        if goodreads_id:
+        candidate_ids: list[str | int | None] = [goodreads_id]
+        candidate_ids.extend(e.goodreads_id for e in infos if e)
+        found_id = next((i for i in candidate_ids if i), None)
+        if found_id:
             self.notifier.write("Looking up goodreads...")
-            infos.insert(0, self.goodreads.get_book_info(goodreads_id))
+            infos.insert(0, self.goodreads.get_book_info(found_id))
 
         out: t.Optional[BookInfo] = None
         for bi in filter(None, infos):
