@@ -73,8 +73,13 @@ class BrowserTestCase(StaticLiveServerTestCase):
 
     def setUp(self) -> None:
         # Saving a book from a view would otherwise fetch its cover over the network.
-        for name in ("_save_thumbnail", "_extract_border_color"):
-            patcher = mock.patch.object(Book, name)
+        for target in (
+            "library.views.refresh_cover",
+            "library.views.refresh_embedding",
+            "library.services.book_creation.refresh_cover",
+            "library.services.book_creation.refresh_embedding",
+        ):
+            patcher = mock.patch(target)
             patcher.start()
             self.addCleanup(patcher.stop)
         get_user_model().objects.create_user(self.username, password=self.password)
@@ -122,7 +127,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
     def make_book(self, **kwargs: Any) -> Book:
         kwargs.setdefault("title", "Test Book")
         book = Book(**kwargs)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def make_review(self, book: Book, **kwargs: Any) -> Review:

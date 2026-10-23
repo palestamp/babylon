@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from library.models import Book
 from library.services import lists as list_service
+from library.services.book_embedder import refresh_embedding
 from library.services.description_improver import DescriptionImprover
 
 
@@ -68,6 +69,7 @@ class Command(BaseCommand):
                 book.save()
                 for list_ in suggested_lists:
                     list_service.add_books(list_, [book.pk])
+            refresh_embedding(book)
 
             self.stdout.write(
                 self.style.SUCCESS(

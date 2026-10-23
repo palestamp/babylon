@@ -21,7 +21,9 @@ from django.utils.http import http_date
 
 from .models import Book, ImageData, sniff_image_content_type, List, ListAssignment, Review, Work
 from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
+from .services.book_embedder import embedded_values, refresh_embedding
 from .services.book_events import get_book_events
+from .services.book_images import refresh_cover
 from .services.book_status import get_book_status
 from .services.book_lifecycle import load_lifecycles
 from .services.book_search import BookSearch, active_more_label, more_filters, quick_filters
@@ -148,8 +150,13 @@ def book_edit(request, book_id):
         book_form.cleaned_data["image_link"] != book.image_link_failover
     )
 
+    embedded_before = embedded_values(book)
     book.update_from_kwargs(**book_form.cleaned_data)
-    book.save(image_link_changed=image_link_changed)
+    book.save()
+    if image_link_changed:
+        refresh_cover(book)
+    if embedded_values(book) != embedded_before:
+        refresh_embedding(book)
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 

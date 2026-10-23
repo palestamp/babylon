@@ -452,7 +452,7 @@ class TestLists(TestCase):
         from library.models import Book
 
         book = Book(title=title, author="Author", description="")
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def _order(self, list_):
@@ -552,7 +552,7 @@ class TestListViews(TestCase):
         self.books = []
         for i in range(3):
             book = Book(title=f"Book {i}", author="Author", description="")
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             self.books.append(book)
         self.ids = [b.id for b in self.books]
 
@@ -1036,7 +1036,7 @@ class ListsInSearchAndRenderingMixin:
 
         def make(title, description=""):
             book = Book(title=title, author="Author", description=description)
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             return book
 
         self.make = make
@@ -1143,7 +1143,7 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
         from django.urls import reverse
 
         self.horror_read.description = "A story."
-        self.horror_read.save(image_link_changed=False, generate_embedding=False)
+        self.horror_read.save()
         response = self.client.get(reverse("library:book_detail", args=(self.horror_read.pk,)))
         self.assertContains(response, "A story.")
         self.assertContains(response, "list-pill")
@@ -1159,7 +1159,7 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
         from django.urls import reverse
 
         self.none.description = "Read this #fiction book"
-        self.none.save(image_link_changed=False, generate_embedding=False)
+        self.none.save()
         response = self.client.get(reverse("library:book_detail", args=(self.none.pk,)))
         self.assertContains(response, "Read this #fiction book")
         self.assertNotContains(response, "<h1>")
@@ -1219,7 +1219,7 @@ class TestTagsToListsMigration(TestCase):
         from library.models import Book
 
         book = Book(title=title, author="A", description=description)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_forward_creates_lists_for_shared_tags_only_and_strips_descriptions(self):
@@ -1294,7 +1294,7 @@ class TestLibraryStats(TestCase):
             sale_date=sale_date,
             sale_price=sale_price,
         )
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def _add_review(self, book, date_read, rating=None):
@@ -1762,7 +1762,7 @@ class TestWorks(TestCase):
 
         book = Book(title="Stories", author="Someone", language_code="en", description="",
                     number_of_pages=100)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_derive_page_counts(self):
@@ -2229,13 +2229,10 @@ class TestBookEditView(TestCase):
         from library.models import Book, List, Review
 
         patchers = [
-            patch.object(Book, "_save_thumbnail"),
-            patch.object(Book, "_extract_border_color"),
-            patch.object(Book, "_generate_embedding_async"),
+            patch("library.views.refresh_cover"),
+            patch("library.views.refresh_embedding"),
         ]
-        self.save_thumbnail, self.extract_border, self.embed = [
-            p.start() for p in patchers
-        ]
+        self.refresh_cover, self.embed = [p.start() for p in patchers]
         for p in patchers:
             self.addCleanup(p.stop)
 
@@ -2248,9 +2245,9 @@ class TestBookEditView(TestCase):
             image_border_color="aabbcc", purchase_date=date(2023, 1, 1),
             purchase_price=1000, sale_date=date(2023, 6, 1), sale_price=400,
         )
-        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.book.save()
         self.other = Book(title="Other", author="Someone", description="")
-        self.other.save(image_link_changed=False, generate_embedding=False)
+        self.other.save()
 
         Review.objects.create(book=self.book, date_read=date(2023, 2, 1), rating=4)
         self.book.works.create(title="A work")
@@ -2414,7 +2411,7 @@ class TestBookEditView(TestCase):
             {"language_code": "english"},    # max_length=2
         ]:
             with self.subTest(bad=bad):
-                self.save_thumbnail.reset_mock()
+                self.refresh_cover.reset_mock()
                 response = self._post(title="Should not be saved", **bad)
 
                 self.assertEqual(response.status_code, 200)
@@ -2442,20 +2439,22 @@ class TestBookEditView(TestCase):
     def test_unchanged_image_link_does_not_refetch_images(self):
         self._post(title="Changed")
 
-        self.save_thumbnail.assert_not_called()
-        self.extract_border.assert_not_called()
+        self.refresh_cover.assert_not_called()
         self.assertEqual(self._reload().image_border_color, "aabbcc")
 
     def test_changed_image_link_refetches_images(self):
         self._post(image_link="https://example.com/new.jpg")
 
-        self.save_thumbnail.assert_called_once()
-        self.extract_border.assert_called_once()
+        self.refresh_cover.assert_called_once()
         self.assertEqual(self._reload().image_link, "https://example.com/new.jpg")
 
-    def test_every_valid_save_requests_an_embedding(self):
+    def test_changed_embedded_field_requests_an_embedding(self):
         self._post(title="Changed")
         self.embed.assert_called_once()
+
+    def test_unchanged_text_does_not_request_an_embedding(self):
+        self._post(purchase_price=2000)
+        self.embed.assert_not_called()
 
     # -- property check against the form itself -----------------------------
 
@@ -2531,7 +2530,7 @@ class TestBookUpdateFromKwargs(TestCase):
         from library.models import Book
 
         book = Book(title="Title", author="Author", description="", **kwargs)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_sets_fields_without_saving(self):
@@ -2564,7 +2563,7 @@ class TestBookUpdateFromKwargs(TestCase):
         other = self._book()
 
         book.update_from_kwargs(id=other.pk, pk=other.pk, title="New")
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
 
         self.assertEqual(book.pk, pk)
         self.assertEqual(Book.objects.get(pk=pk).title, "New")
@@ -2583,7 +2582,7 @@ class TestBookUpdateFromKwargs(TestCase):
         partial = Book.objects.defer("publisher", "description").get(pk=book.pk)
 
         partial.update_from_kwargs(publisher="New", description="Fresh")
-        partial.save(image_link_changed=False, generate_embedding=False)
+        partial.save()
 
         stored = Book.objects.get(pk=book.pk)
         self.assertEqual((stored.publisher, stored.description), ("New", "Fresh"))
@@ -2760,7 +2759,7 @@ class BookStatusTests(TestCase):
 
         ratings = fields.pop("ratings", [])
         book = Book(title="B", author="A", **fields)
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         for rating in ratings:
             Review.objects.create(book=book, rating=rating, date_read=date(2024, 1, 1))
         return get_book_status(Book.objects.prefetch_related("reviews").get(pk=book.pk))
@@ -2788,7 +2787,7 @@ class BookListPageTests(TestCase):
         self.sold = Book(title="Gone", author="A", purchase_date=date(2020, 1, 1), sale_date=date(2021, 1, 1), sale_price=100)
         self.wish = Book(title="Wish", author="A")
         for book in (self.owned, self.sold, self.wish):
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
 
     def _get(self, **params):
         return self.client.get(reverse("library:book_list"), params, HTTP_HOST="127.0.0.1")
@@ -2885,7 +2884,7 @@ class SearchGrammarTests(TestCase):
 
         def book(title, **fields):
             b = Book(title=title, author=fields.pop("author", "Someone"), description="", **fields)
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
             return b
 
         self.short = book("Short", number_of_pages=120, first_publish_year=1920, language_code="en",
@@ -2996,9 +2995,9 @@ class LanguageConstraintTests(TestCase):
 
         for bad in ["EN", "eng", "e"]:
             with self.subTest(bad=bad), self.assertRaises(IntegrityError), transaction.atomic():
-                Book(title="B", author="A", language_code=bad).save(image_link_changed=False, generate_embedding=False)
+                Book(title="B", author="A", language_code=bad).save()
         for ok in [None, "", "en"]:
-            Book(title="B", author="A", language_code=ok).save(image_link_changed=False, generate_embedding=False)
+            Book(title="B", author="A", language_code=ok).save()
 
     def test_model_validation_rejects_non_iso_codes(self):
         from django.core.exceptions import ValidationError
@@ -3037,9 +3036,7 @@ class BookListCountTests(TestCase):
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         for title in ("Alpha", "Beta", "Alphabet"):
-            Book(title=title, author="A", description="").save(
-                image_link_changed=False, generate_embedding=False
-            )
+            Book(title=title, author="A", description="").save()
 
     def test_count_shown_on_full_page(self):
         resp = self.client.get(reverse("library:book_list"), HTTP_HOST="127.0.0.1")
@@ -3066,7 +3063,7 @@ class TestGraphQL(TestCase):
             sale_date=date(2021, 1, 1), sale_price=100,
         )
         for b in (self.owned, self.sold):
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
         Review.objects.create(book=self.owned, rating=4, date_read=date(2022, 1, 1))
         Review.objects.create(book=self.owned, rating=2, date_read=date(2023, 1, 1))
         Work.objects.create(book=self.owned, title="W")
@@ -3149,7 +3146,7 @@ class TestGraphQL(TestCase):
         self.client.force_login(self.user)
         for i in range(5):
             b = Book(title=f"B{i}", author="X")
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
             Review.objects.create(book=b, rating=3, date_read=date(2022, 1, 1))
         with self.assertNumQueries(6):
             resp = self.post(self.QUERY % "")
@@ -3186,7 +3183,7 @@ class ImageEndpointTests(TestCase):
 
         self.user = get_user_model().objects.create_user("reader", password="pw")
         self.book = Book(title="T", author="A", isbn="1")
-        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.book.save()
         buf = io.BytesIO()
         Image.new("RGB", (20, 20), "red").save(buf, format="PNG")
         self.image = ImageData(book=self.book, original_image_blob=buf.getvalue())
@@ -3262,7 +3259,7 @@ class TestGraphQLQueries(TestCase):
         self.books = []
         for i, title in enumerate(["Alpha", "Beta", "Gamma"]):
             b = Book(title=title, author="Au", purchase_date=date(2020, 1, 1))
-            b.save(image_link_changed=False, generate_embedding=False)
+            b.save()
             self.books.append(b)
         self.alpha = self.books[0]
         self.review = Review.objects.create(book=self.alpha, rating=5, date_read=date(2022, 1, 1))
@@ -3408,7 +3405,7 @@ class FullTextSearchTests(TestCase):
 
     def book(self, title, author="Someone", description="", **fields):
         b = self.Book(title=title, author=author, description=description, **fields)
-        b.save(image_link_changed=False, generate_embedding=False)
+        b.save()
         return b
 
     def titles(self, query):
@@ -3546,9 +3543,9 @@ class TestReviewViews(TestCase):
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         self.book = Book(title="Dune", author="Herbert", description="")
-        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.book.save()
         self.other = Book(title="Emma", author="Austen", description="")
-        self.other.save(image_link_changed=False, generate_embedding=False)
+        self.other.save()
         self.add_url = reverse("library:review_add", args=[self.book.id])
         self.detail_url = reverse("library:book_detail", args=[self.book.id])
 
@@ -4200,7 +4197,7 @@ class TestBookListQueryBudget(TestCase):
         Image.new("RGB", (4, 4), "red").save(buf, "PNG")
         for i in range(12):
             book = Book(title=f"Book {i}", author="A", isbn=str(i), purchase_date=date(2020, 1, 1))
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             if i % 2:
                 ImageData.objects.create(book=book, original_image_blob=buf.getvalue())
             if i % 3 == 0:
@@ -4224,7 +4221,7 @@ class TestBookListQueryBudget(TestCase):
         # and the filter chips / list menu (4 constant page-chrome queries)
         self.assertLessEqual(len(queries), 9, queries)
         for i in range(12, 20):
-            Book(title=f"Book {i}", author="A").save(image_link_changed=False, generate_embedding=False)
+            Book(title=f"Book {i}", author="A").save()
         _, more = self._queries(reverse("library:book_list"))
         self.assertEqual(len(queries), len(more))
 
@@ -4244,7 +4241,7 @@ class TestSemanticRecommender(TestCase):
         self.books = {}
         for name in "abcd":
             book = Book(title=name, author="X")
-            book.save(image_link_changed=False, generate_embedding=False)
+            book.save()
             self.books[name] = book
 
     def embed(self, name, values):
@@ -4329,7 +4326,7 @@ class TestSemanticRecommender(TestCase):
         # Editing an unrelated book does not make it stale
         other = self.books["c"]
         other.title = "changed"
-        other.save(image_link_changed=False, generate_embedding=False)
+        other.save()
         self.assertFalse(rec.needs_recommendation_update(self.books["a"]))
         # Its own embedding changing does
         emb = self.books["a"].embedding
@@ -4386,7 +4383,7 @@ def Book_without_embedding():
     from library.models import Book
 
     book = Book(title="n", author="n")
-    book.save(image_link_changed=False, generate_embedding=False)
+    book.save()
     return book
 
 
@@ -4398,7 +4395,7 @@ class TestBulkWrites(TestCase):
         from library.models import Book
 
         book = Book(title=title, author="Author", description="")
-        book.save(image_link_changed=False, generate_embedding=False)
+        book.save()
         return book
 
     def test_add_books_query_count_is_constant(self):
@@ -4525,3 +4522,49 @@ class BookNewPageAssetsTests(TestCase):
         self.client.login(username="u", password="p")
         response = self.client.get(reverse("library:book_new"))
         self.assertContains(response, "library/js/zxing-library.min.js")
+
+
+class TestBookSaveHasNoSideEffects(TestCase):
+    """Saving a book never touches the network; cover and embedding work is explicit."""
+
+    def test_plain_save_makes_no_network_calls(self):
+        from library.models import Book
+
+        book = Book(title="T", author="A", image_link="https://example.com/c.jpg")
+        with patch("requests.get") as get, patch("library.images.fetch.fetch_image") as fetch, \
+                patch("library.services.book_embedder.BookEmbedder") as embedder:
+            book.save()
+            book.title = "T2"
+            book.save()
+        get.assert_not_called()
+        fetch.assert_not_called()
+        embedder.assert_not_called()
+
+    def test_refresh_cover_downloads_once_for_thumbnail_and_border_color(self):
+        import io
+
+        from PIL import Image
+
+        from library.models import Book, ImageData
+        from library.services.book_images import refresh_cover
+
+        buf = io.BytesIO()
+        Image.new("RGB", (20, 20), (255, 0, 0)).save(buf, format="PNG")
+        book = Book(title="T", author="A", image_link="https://example.com/c.png")
+        book.save()
+        with patch("library.services.book_images.fetch_image", return_value=buf.getvalue()) as fetch:
+            self.assertTrue(refresh_cover(book))
+        fetch.assert_called_once()
+        self.assertTrue(ImageData.objects.filter(book=book).exists())
+        self.assertEqual(Book.objects.get(pk=book.pk).image_border_color, "ff0000")
+
+    def test_refresh_cover_failure_is_logged_not_raised(self):
+        from library.models import Book, ImageData
+        from library.services.book_images import refresh_cover
+
+        book = Book(title="T", author="A", image_link="https://example.com/c.png")
+        book.save()
+        with patch("library.services.book_images.fetch_image", side_effect=OSError("down")):
+            with self.assertLogs("library.services.book_images", "ERROR"):
+                self.assertFalse(refresh_cover(book))
+        self.assertFalse(ImageData.objects.filter(book=book).exists())
