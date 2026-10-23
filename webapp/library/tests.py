@@ -3228,6 +3228,27 @@ class ImageEndpointTests(TestCase):
         new_url = Book.objects.select_related("book_image").get(pk=self.book.pk).cover_url
         self.assertNotEqual(old_url, new_url)
 
+    def test_with_cover_builds_urls_without_loading_blobs(self):
+        from library.models import Book
+
+        book = Book.objects.with_cover().get(pk=self.book.pk)
+        with self.assertNumQueries(0):
+            self.assertIn("?v=", book.thumbnail_url)
+            self.assertIn("?v=", book.cover_url)
+        loaded = book.book_image.get_deferred_fields()
+        self.assertEqual(loaded, {"original_image_blob", "thumbnail_image_blob"})
+
+    def test_book_list_and_detail_never_load_image_blobs(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.client.force_login(self.user)
+        for url in (reverse("library:book_list"), reverse("library:book_detail", args=(self.book.pk,))):
+            with CaptureQueriesContext(connection) as ctx:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            selects = [q["sql"] for q in ctx.captured_queries if "library_imagedata" in q["sql"]]
+            self.assertFalse(any("original_image_blob" in s or "thumbnail_image_blob" in s for s in selects), url)
+
     def test_versioned_url_is_cached_long_unversioned_revalidates(self):
         self.client.force_login(self.user)
         self.assertIn("immutable", self.client.get(self.cover + "?v=1")["Cache-Control"])
