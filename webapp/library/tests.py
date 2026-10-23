@@ -2,10 +2,11 @@ import unittest
 from datetime import date, timedelta
 from unittest.mock import Mock, patch
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 from django.urls import reverse
 from django.db.models import Q
+from django.http import HttpResponseRedirect
 from django.urls import reverse
 
 from library.models import ApiToken
@@ -134,42 +135,42 @@ class TestQueryParser(TestCase):
 
     def test_parse_single_term(self):
         expr = self.parser.parse_expression("django")
-        self.assertIsInstance(expr, TermNode)
+        assert isinstance(expr, TermNode)  # narrows for mypy
         self.assertEqual(expr.value, "django")
 
     def test_parse_and_expression(self):
         expr = self.parser.parse_expression("django & python")
-        self.assertIsInstance(expr, BinaryOpNode)
+        assert isinstance(expr, BinaryOpNode)
         self.assertEqual(expr.operator, TokenType.AND)
-        self.assertIsInstance(expr.left, TermNode)
-        self.assertIsInstance(expr.right, TermNode)
+        assert isinstance(expr.left, TermNode)
+        assert isinstance(expr.right, TermNode)
         self.assertEqual(expr.left.value, "django")
         self.assertEqual(expr.right.value, "python")
 
     def test_parse_or_expression(self):
         expr = self.parser.parse_expression("django | python")
-        self.assertIsInstance(expr, BinaryOpNode)
+        assert isinstance(expr, BinaryOpNode)
         self.assertEqual(expr.operator, TokenType.OR)
-        self.assertIsInstance(expr.left, TermNode)
-        self.assertIsInstance(expr.right, TermNode)
+        assert isinstance(expr.left, TermNode)
+        assert isinstance(expr.right, TermNode)
         self.assertEqual(expr.left.value, "django")
         self.assertEqual(expr.right.value, "python")
 
     def test_parse_not_expression(self):
         expr = self.parser.parse_expression("~django")
-        self.assertIsInstance(expr, UnaryOpNode)
+        assert isinstance(expr, UnaryOpNode)
         self.assertEqual(expr.operator, TokenType.NOT)
-        self.assertIsInstance(expr.operand, TermNode)
+        assert isinstance(expr.operand, TermNode)
         self.assertEqual(expr.operand.value, "django")
 
     def test_parse_parentheses_expression(self):
         expr = self.parser.parse_expression("(django | python)")
-        self.assertIsInstance(expr, BinaryOpNode)
+        assert isinstance(expr, BinaryOpNode)
         self.assertEqual(expr.operator, TokenType.OR)
 
     def test_parse_complex_expression(self):
         expr = self.parser.parse_expression("(django | python) & ~javascript")
-        self.assertIsInstance(expr, BinaryOpNode)
+        assert isinstance(expr, BinaryOpNode)
         self.assertEqual(expr.operator, TokenType.AND)
         self.assertIsInstance(expr.left, BinaryOpNode)
         self.assertIsInstance(expr.right, UnaryOpNode)
@@ -180,9 +181,9 @@ class TestQueryParser(TestCase):
 
     def test_parse_chained_not(self):
         expr = self.parser.parse_expression("~~django")
-        self.assertIsInstance(expr, UnaryOpNode)
+        assert isinstance(expr, UnaryOpNode)
         self.assertEqual(expr.operator, TokenType.NOT)
-        self.assertIsInstance(expr.operand, UnaryOpNode)
+        assert isinstance(expr.operand, UnaryOpNode)
         self.assertEqual(expr.operand.operator, TokenType.NOT)
 
     def test_peek_and_consume(self):
@@ -191,13 +192,13 @@ class TestQueryParser(TestCase):
 
         # Test peek
         token = self.parser.peek()
-        self.assertIsNotNone(token)
+        assert token is not None
         self.assertEqual(token.value, "django")
         self.assertEqual(self.parser.pos, 0)  # Position unchanged
 
         # Test consume
         token = self.parser.consume()
-        self.assertIsNotNone(token)
+        assert token is not None
         self.assertEqual(token.value, "django")
         self.assertEqual(self.parser.pos, 1)  # Position advanced
 
@@ -565,6 +566,7 @@ class TestListViews(TestCase):
 
         response = Client().get(reverse("library:list_index"))
         self.assertEqual(response.status_code, 302)
+        assert isinstance(response, HttpResponseRedirect)
         self.assertIn("login", response.url)
 
     def test_index_lists_names_and_counts(self):
@@ -1026,6 +1028,8 @@ class TestListSlugs(TestCase):
 
 
 class ListsInSearchAndRenderingMixin:
+    client: Client
+
     def setUp(self):
         from django.contrib.auth import get_user_model
         from library.models import Book, Review
@@ -1121,7 +1125,7 @@ class TestListSearch(ListsInSearchAndRenderingMixin, TestCase):
     def test_search_help_documents_list_syntax(self):
         from library.services.book_search import BookSearch
 
-        self.assertIn("@list-name", BookSearch.__doc__)
+        self.assertIn("@list-name", BookSearch.__doc__ or "")
 
 
 class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
@@ -1269,7 +1273,7 @@ class TestTagsToListsMigration(TestCase):
         self.assertEqual(book.description, "#alpha #zeta\nText")
 
 
-class TestLibraryStats(TestCase):
+class BookFactoryMixin:
     def _make_book(
         self,
         title,
@@ -1302,6 +1306,8 @@ class TestLibraryStats(TestCase):
 
         return Review.objects.create(book=book, date_read=date_read, rating=rating)
 
+
+class TestLibraryStats(BookFactoryMixin, TestCase):
     def _monthly_pages(self, start_year=2023, today=date(2023, 12, 15)):
         from library.services.library_stats import get_monthly_pages_read
 
@@ -1948,10 +1954,7 @@ class TestWorks(TestCase):
         self.assertNotContains(response, "pages read (")
 
 
-class TestBookSelling(TestCase):
-    _make_book = TestLibraryStats._make_book
-    _add_review = TestLibraryStats._add_review
-
+class TestBookSelling(BookFactoryMixin, TestCase):
     def test_sold_book_is_not_owned_and_has_sold_event(self):
         from library.services.book_events import BookSoldEvent, get_book_events
 
@@ -2405,14 +2408,15 @@ class TestBookEditView(TestCase):
     def test_invalid_post_changes_nothing_and_rerenders_with_errors(self):
         before = self._snapshot(self._reload())
 
-        for bad in [
+        bad_inputs: list[dict[str, object]] = [
             {"number_of_pages": 0},          # below min_value
             {"purchase_price": -5},
             {"publish_year": "not a year"},
             {"purchase_date": "31/31/2023"},
             {"image_link": "not a url"},
             {"language_code": "english"},    # max_length=2
-        ]:
+        ]
+        for bad in bad_inputs:
             with self.subTest(bad=bad):
                 self.save_thumbnail.reset_mock()
                 response = self._post(title="Should not be saved", **bad)
@@ -2424,7 +2428,7 @@ class TestBookEditView(TestCase):
     def test_inconsistent_sale_is_rejected_with_message(self):
         before = self._snapshot(self._reload())
 
-        cases = {
+        cases: dict[str, dict[str, object]] = {
             "set together": {"sale_date": "", "sale_price": 5},
             "purchased before": {"purchase_date": "", "purchase_price": ""},
             "before the purchase": {"sale_date": "2022-01-01"},
@@ -2470,7 +2474,7 @@ class TestBookEditView(TestCase):
         pick = rng.choice
         valid_seen = invalid_seen = 0
 
-        faults = [
+        faults: list[dict[str, object]] = [
             {"title": "x" * 501}, {"author": "x" * 201}, {"publish_year": "abc"},
             {"number_of_pages": 0}, {"language_code": "eng"}, {"goodreads_id": "9" * 33},
             {"image_link": "nope"}, {"purchase_date": "2023-13-01"},
@@ -2483,7 +2487,7 @@ class TestBookEditView(TestCase):
         for _ in range(200):
             purchase = date(2020, 1, 1) + timedelta(days=rng.randrange(1000))
             sold = pick([True, False])
-            overrides = dict(
+            overrides: dict[str, object] = dict(
                 isbn=pick(["", "978-1-23-456789-0", "9780000000002", " 12 "]),
                 title=pick(["", "T", "Ünïcode title", "x" * 500]),
                 description=pick(["", "d", "multi\nline"]),
@@ -2590,10 +2594,7 @@ class TestBookUpdateFromKwargs(TestCase):
         self.assertEqual(stored.title, "Title")
 
 
-class TestBookLifecycle(TestCase):
-    _make_book = TestLibraryStats._make_book
-    _add_review = TestLibraryStats._add_review
-
+class TestBookLifecycle(BookFactoryMixin, TestCase):
     def _lifecycle(self, **kwargs):
         from library.services.book_lifecycle import BookLifecycle
 
@@ -2978,7 +2979,7 @@ class LanguageCodeMigrationTests(TestCase):
 
         # The CheckConstraint rejects such rows now, so feed the migration a stub.
         rows = [Mock(pk=i, language_code=code) for i, code in enumerate(["RU", "ру", "Dutch; Flemish", "Portuguese", "en"])]
-        updated = {}
+        updated: dict[int, str | None] = {}
         book_model = Mock()
         book_model.objects.exclude.return_value.exclude.return_value = rows
         book_model.objects.filter.side_effect = lambda pk: Mock(
@@ -3942,7 +3943,7 @@ class UntrustedImageTests(TestCase):
     """fetch_image / prepare_scan_photo reject hostile URLs and files."""
 
     @staticmethod
-    def _png(size=(4, 4)) -> bytes:
+    def _png(size: tuple[int, int] = (4, 4)) -> bytes:
         import io
         from PIL import Image
 
@@ -4268,7 +4269,9 @@ class TestSemanticRecommender(TestCase):
         rec.generate_recommendations(self.books["a"])  # replaces, no duplicates
         stored = BookRecommendation.objects.filter(source_book=self.books["a"])
         self.assertEqual([r.recommended_book.title for r in stored.order_by("-similarity_score")], ["b"])
-        self.assertEqual(stored.first().recommendation_type, BookRecommendation.Type.SEMANTIC)
+        first = stored.first()
+        assert first is not None
+        self.assertEqual(first.recommendation_type, BookRecommendation.Type.SEMANTIC)
 
     def test_stale_detection_ignores_other_books(self):
         from library.services.semantic_recommender import SemanticRecommender

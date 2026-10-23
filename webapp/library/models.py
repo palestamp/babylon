@@ -36,10 +36,13 @@ def defer_cover_blobs(prefix: str) -> list[str]:
     return [f"{prefix}__{f}" for f in IMAGE_BLOB_FIELDS]
 
 
-class SearchBookQuerySet(models.QuerySet):
+class SearchBookQuerySet(models.QuerySet["Book"]):
     search_service = BookSearch()
 
-    def with_stats(self):
+    # with_stats() and search() return t.Any: they add annotations (avg_rating,
+    # search_snippet, ...) that SearchBookQuerySet can't declare, and typing the
+    # result as SearchBookQuerySet would make mypy reject reading them.
+    def with_stats(self) -> t.Any:
         """Annotate avg_rating, latest_read and works_count (once)."""
         if "avg_rating" in self.query.annotations:
             return self
@@ -65,7 +68,7 @@ class SearchBookQuerySet(models.QuerySet):
             ),
         )
 
-    def with_cover(self):
+    def with_cover(self) -> "SearchBookQuerySet":
         """Join the cover's ImageData row without its blobs.
 
         `thumbnail_url` / `cover_url` only need `updated_at`; without this each
@@ -73,16 +76,16 @@ class SearchBookQuerySet(models.QuerySet):
         """
         return self.select_related("book_image").defer(*defer_cover_blobs("book_image"))
 
-    def purchased(self):
+    def purchased(self) -> "SearchBookQuerySet":
         return self.filter(purchased_q())
 
-    def owned(self):
+    def owned(self) -> "SearchBookQuerySet":
         return self.filter(owned_q())
 
-    def sold(self):
+    def sold(self) -> "SearchBookQuerySet":
         return self.filter(sold_q())
 
-    def search(self, q):
+    def search(self, q: str | None) -> t.Any:
         query, order_by = self.search_service.query(q)
 
         queryset = self.with_stats().filter(query)
@@ -100,14 +103,15 @@ class SearchBookQuerySet(models.QuerySet):
 
         if order_by == "relevance":
             # bm25 is lower-is-better; books matched only through a filter have no rank
-            order_by = F("search_rank").asc(nulls_last=True)
-            return queryset.order_by(order_by, "title").distinct()
+            return queryset.order_by(F("search_rank").asc(nulls_last=True), "title").distinct()
 
         if "random" in order_by:
             # generate random number based on today's date and book id
             # This should produce stable random sorting that changes daily
             day = "(CAST(strftime('%%s', 'now', 'start of day') AS INTEGER) / 86400)"
-            order_by = RawSQL(f'((("library_book"."id" + {day}) * 2654435761) %% 4294967296)', ())
+            return queryset.order_by(
+                RawSQL(f'((("library_book"."id" + {day}) * 2654435761) %% 4294967296)', ())
+            ).distinct()
         elif order_by == "title" or order_by == "-title":
             ob = Case(
                 When(title__iregex=r'^[Tt][Hh][Ee] ', then=Substr('title', 5)),
@@ -116,7 +120,7 @@ class SearchBookQuerySet(models.QuerySet):
                 default='title',
                 output_field=CharField()
             )
-            order_by = ob.desc() if order_by[0] == '-' else ob.asc()
+            return queryset.order_by(ob.desc() if order_by[0] == '-' else ob.asc()).distinct()
 
         return queryset.order_by(order_by).distinct()
     
@@ -224,12 +228,12 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
         return f"{self.title} by {self.author}"
 
     @classmethod
-    def from_kwargs(cls, **kwargs) -> t.Self:
+    def from_kwargs(cls, **kwargs: t.Any) -> t.Self:
         valid_fields = {f.name for f in cls._meta.fields}
         out = {k: v for k, v in kwargs.items() if k in valid_fields}
         return cls(**out)
 
-    def update_from_kwargs(self, **kwargs) -> None:
+    def update_from_kwargs(self, **kwargs: t.Any) -> None:
         """Set the given fields on this instance without saving.
 
         Like from_kwargs, keys that aren't model fields are ignored. The
@@ -275,15 +279,15 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
         reviews_with_rating = self.reviews.filter(rating__isnull=False)
         if not reviews_with_rating.exists():
             return None
-        return sum(r.rating for r in reviews_with_rating) / reviews_with_rating.count()
+        return sum(r.rating or 0 for r in reviews_with_rating) / reviews_with_rating.count()
 
-    def is_read(self):
+    def is_read(self) -> bool:
         return self.reviews.exists()
 
-    def is_owned(self):
+    def is_owned(self) -> bool:
         return self.purchase_date is not None and self.sale_date is None
 
-    def is_sold(self):
+    def is_sold(self) -> bool:
         return self.sale_date is not None
 
 
@@ -313,13 +317,13 @@ class ImageData(models.Model):
         super().save(*args, **kwargs)
 
     def generate_thumbnail(self):
-        img = Image.open(io.BytesIO(self.original_image_blob))
-        img.thumbnail(THUMBNAIL_BOX)
-        img = img.convert("RGBA")
+        source = Image.open(io.BytesIO(self.original_image_blob))
+        source.thumbnail(THUMBNAIL_BOX)
+        rgba = source.convert("RGBA")
 
-        background = Image.new("RGBA", img.size, (255, 255, 255))
+        background = Image.new("RGBA", rgba.size, (255, 255, 255))
 
-        alpha_composite = Image.alpha_composite(background, img)
+        alpha_composite = Image.alpha_composite(background, rgba)
         img = alpha_composite.convert("RGB")
 
         thumb_io = io.BytesIO()
@@ -395,7 +399,7 @@ class BookEmbedding(models.Model):
         self.vector = unit_vector_bytes(values)
 
     @property
-    def embedding_vector(self) -> np.ndarray:  # type: ignore[type-arg]
+    def embedding_vector(self) -> np.ndarray:
         return np.frombuffer(bytes(self.vector), dtype=np.float32)
 
     def __str__(self):
@@ -441,7 +445,10 @@ class List(models.Model):  # type: ignore[django-manager-missing]
     name = models.CharField(max_length=500, null=False, blank=False)
     slug = models.SlugField(max_length=500, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
-    books = models.ManyToManyField(Book, through='ListAssignment')  # type: ignore[var-annotated]
+    books = models.ManyToManyField(Book, through='ListAssignment')
+
+    # Set by services.lists.lists_with_covers (`book_count` and `cover_assignments` come from the plugin)
+    covers: t.List[Book]
 
     class Meta:
         ordering = ["name"]
@@ -474,9 +481,12 @@ class List(models.Model):  # type: ignore[django-manager-missing]
 
 
 class ListAssignment(RankedModel):
-    list = models.ForeignKey(List, on_delete=models.CASCADE, related_name="assignments")  # type: ignore[var-annotated]
-    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="list_assignments")  # type: ignore[var-annotated]
+    list = models.ForeignKey(List, on_delete=models.CASCADE, related_name="assignments")
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="list_assignments")
     order_with_respect_to = "list"
+
+    # Set by services.lists.assignments_with_other_lists
+    other_lists: t.List[List]
 
     class Meta(RankedModel.Meta):
         unique_together = ["list", "book"]

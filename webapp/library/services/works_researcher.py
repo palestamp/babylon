@@ -8,6 +8,8 @@ from agents import Agent, ModelSettings, Runner, WebSearchTool
 from openai.types.shared import Reasoning
 from pydantic import BaseModel
 
+from ..models import Book
+
 logger = logging.getLogger(__name__)
 
 
@@ -105,7 +107,7 @@ def derive_page_counts(
     return [c for c in candidates if c.title]
 
 
-def _describe_edition(book) -> str:
+def _describe_edition(book: Book) -> str:
     parts = [f"{book.title} by {book.author}"]
     for label, value in (
         ("ISBN", book.isbn),
@@ -118,7 +120,7 @@ def _describe_edition(book) -> str:
     return ", ".join(parts)
 
 
-def find_works(book) -> tuple[list[WorkCandidate], t.Optional[str]]:
+def find_works(book: Book) -> tuple[list[WorkCandidate], t.Optional[str]]:
     """Look up the works of a book; returns (candidates, error message)."""
     prompt = (
         f"I have this edition: {_describe_edition(book)}. List the stories / "
@@ -149,7 +151,7 @@ def find_works(book) -> tuple[list[WorkCandidate], t.Optional[str]]:
 
 
 def scan_works(
-    book, images: list[tuple[bytes, str]]
+    book: Book, images: list[tuple[bytes, str]]
 ) -> tuple[list[WorkCandidate], t.Optional[str]]:
     """Read works from photos of a table of contents; images are (bytes, content type)."""
     content: list[t.Any] = [

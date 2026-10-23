@@ -29,6 +29,70 @@ CORRIDOR_FAST_BOOKS_PER_YEAR = 50
 MIN_PAGES_PER_DAY = 20
 
 
+class CountPoint(t.TypedDict):
+    date: str
+    count: int
+
+
+class PurchasePoint(CountPoint):
+    total_cost: float
+
+
+class FinishHistoryPoint(t.TypedDict):
+    date: str
+    projected: t.Optional[str]
+    slow: str
+    fast: str
+    rate: t.NotRequired[t.Optional[float]]
+
+
+class MonthlySpendRow(t.TypedDict):
+    month: str
+    spend: float
+
+
+class YearlyReadingRow(t.TypedDict):
+    year: int
+    books: int
+    pages: int
+    book_ids: list[int]
+    all_books: int
+    all_pages: int
+    all_book_ids: list[int]
+
+
+class PagesItem(t.TypedDict):
+    id: int
+    title: str
+    pages: int
+
+
+class MonthlyPagesRow(t.TypedDict):
+    month: str
+    year: int
+    month_num: int
+    pages: int
+    books: int
+    items: list[PagesItem]
+
+
+class YearlyPurchaseRow(t.TypedDict):
+    year: int
+    books: int
+    book_ids: list[int]
+    sold: int
+    sold_book_ids: list[int]
+
+
+class BacklogFlowRow(t.TypedDict):
+    month: str
+    bought: int
+    read: int
+    sold: int
+    book_ids: list[int]
+    net: int
+
+
 @dataclass
 class LibrarySummary:
     total_cost: float
@@ -49,8 +113,8 @@ class CompletionProjection:
     read_count: int
     rate_per_year: float
     projected_date: t.Optional[date]
-    history: list[dict] = field(default_factory=list)
-    projection: list[dict] = field(default_factory=list)
+    history: list[CountPoint] = field(default_factory=list)
+    projection: list[CountPoint] = field(default_factory=list)
 
 
 def _unreviewed_read_works(owned_only: bool = False, any_book: bool = False) -> QuerySet[Work]:
@@ -76,9 +140,9 @@ class LibraryTimeline:
     read:      reviews written (a re-read counts again)
     """
 
-    purchases: list[dict] = field(default_factory=list)
-    unread: list[dict] = field(default_factory=list)
-    read: list[dict] = field(default_factory=list)
+    purchases: list[PurchasePoint] = field(default_factory=list)
+    unread: list[CountPoint] = field(default_factory=list)
+    read: list[CountPoint] = field(default_factory=list)
 
 
 def _resolve(lifecycles: t.Optional[list[BookLifecycle]]) -> list[BookLifecycle]:
@@ -123,29 +187,29 @@ def get_library_timeline(
             owned_count += 1
             cost += (lc.purchase_price or 0) / 100.0
             timeline.purchases.append(
-                {"date": label, "count": owned_count, "total_cost": cost}
+                PurchasePoint(date=label, count=owned_count, total_cost=cost)
             )
             unread_count += 1
-            timeline.unread.append({"date": label, "count": unread_count})
+            timeline.unread.append(CountPoint(date=label, count=unread_count))
         elif kind == "read":
             read_count += 1
-            timeline.read.append({"date": label, "count": read_count})
+            timeline.read.append(CountPoint(date=label, count=read_count))
         elif kind == "sell":
             owned_count -= 1
             cost -= (lc.purchase_price or 0) / 100.0
             timeline.purchases.append(
-                {"date": label, "count": owned_count, "total_cost": cost}
+                PurchasePoint(date=label, count=owned_count, total_cost=cost)
             )
         else:  # leave
             unread_count -= 1
-            timeline.unread.append({"date": label, "count": unread_count})
+            timeline.unread.append(CountPoint(date=label, count=unread_count))
 
     return timeline
 
 
 def get_monthly_spend(
     lifecycles: t.Optional[list[BookLifecycle]] = None,
-) -> list[dict]:
+) -> list[MonthlySpendRow]:
     """Money spent on purchases per month, in €, oldest first (gross: sales don't offset it)."""
     spend: dict[str, float] = {}
     for lc in _resolve(lifecycles):
@@ -153,12 +217,12 @@ def get_monthly_spend(
             continue
         key = lc.purchased.strftime("%Y-%m-01")
         spend[key] = spend.get(key, 0.0) + lc.purchase_price / 100.0
-    return [{"month": month, "spend": spend[month]} for month in sorted(spend)]
+    return [MonthlySpendRow(month=month, spend=spend[month]) for month in sorted(spend)]
 
 
 def get_yearly_reading_stats(
     lifecycles: t.Optional[list[BookLifecycle]] = None,
-) -> list[dict]:
+) -> list[YearlyReadingRow]:
     """Books and pages read per year, counted from reviews of purchased books.
 
     Every review contributes one "read" in the year of its date_read, so a
@@ -170,9 +234,9 @@ def get_yearly_reading_stats(
     `all_books`, `all_pages` and `all_book_ids` are the same numbers over every
     book, including ones never purchased (borrowed, from a library, ...).
     """
-    by_year: dict[int, dict] = {}
+    by_year: dict[int, dict[str, t.Any]] = {}
 
-    def entry(year: int) -> dict:
+    def entry(year: int) -> dict[str, t.Any]:
         return by_year.setdefault(
             year,
             {"year": year, "books": 0, "pages": 0, "book_ids": set(),
@@ -210,7 +274,15 @@ def get_yearly_reading_stats(
         entry(work_row["year"])["all_pages"] += work_row["pages"] or 0
 
     return [
-        {**row, "book_ids": sorted(row["book_ids"]), "all_book_ids": sorted(row["all_book_ids"])}
+        YearlyReadingRow(
+            year=row["year"],
+            books=row["books"],
+            pages=row["pages"],
+            book_ids=sorted(row["book_ids"]),
+            all_books=row["all_books"],
+            all_pages=row["all_pages"],
+            all_book_ids=sorted(row["all_book_ids"]),
+        )
         for _, row in sorted(by_year.items())
     ]
 
@@ -218,7 +290,7 @@ def get_yearly_reading_stats(
 def get_monthly_pages_read(
     start_year: int,
     today: t.Optional[date] = None,
-) -> list[dict]:
+) -> list[MonthlyPagesRow]:
     """Pages read per calendar month from start_year through the current month.
 
     Only the day a book was finished is known, so its pages are spread over
@@ -266,30 +338,30 @@ def get_monthly_pages_read(
                 month_pages[(book_id, title)] += pages / span
         previous = day
 
-    rows = []
+    rows: list[MonthlyPagesRow] = []
     for year in range(start_year, today.year + 1):
         for month in range(1, (today.month if year == today.year else 12) + 1):
             by_book = pages_per_month[(year, month)] if (year, month) in pages_per_month else {}
             rows.append(
-                {
-                    "month": f"{year}-{month:02d}-01",
-                    "year": year,
-                    "month_num": month,
-                    "pages": round(sum(by_book.values())),
-                    "books": books_per_month[(year, month)],
-                    "items": [
-                        {"id": book_id, "title": title, "pages": round(pages)}
+                MonthlyPagesRow(
+                    month=f"{year}-{month:02d}-01",
+                    year=year,
+                    month_num=month,
+                    pages=round(sum(by_book.values())),
+                    books=books_per_month[(year, month)],
+                    items=[
+                        PagesItem(id=book_id, title=title, pages=round(pages))
                         for (book_id, title), pages in sorted(by_book.items(), key=lambda kv: -kv[1])
                         if round(pages) > 0
                     ],
-                }
+                )
             )
     return rows
 
 
 def get_yearly_purchase_stats(
     lifecycles: t.Optional[list[BookLifecycle]] = None,
-) -> list[dict]:
+) -> list[YearlyPurchaseRow]:
     """Books bought and books sold per year.
 
     Bought is counted from the purchase_date of every purchased book, sold
@@ -303,13 +375,13 @@ def get_yearly_purchase_stats(
         if lc.sold:
             sold[lc.sold.year].append(lc.book_id)
     return [
-        {
-            "year": year,
-            "books": len(bought[year]),
-            "book_ids": sorted(bought[year]),
-            "sold": len(sold[year]),
-            "sold_book_ids": sorted(sold[year]),
-        }
+        YearlyPurchaseRow(
+            year=year,
+            books=len(bought[year]),
+            book_ids=sorted(bought[year]),
+            sold=len(sold[year]),
+            sold_book_ids=sorted(sold[year]),
+        )
         for year in sorted(bought.keys() | sold.keys())
     ]
 
@@ -391,7 +463,7 @@ def _month_ends(start: date, end: date) -> list[date]:
 def get_projected_finish_history(
     today: t.Optional[date] = None,
     lifecycles: t.Optional[list[BookLifecycle]] = None,
-) -> list[dict]:
+) -> list[FinishHistoryPoint]:
     """How the projected finish date has moved over the library's history.
 
     For every month-end (and today) since the first read, applies the same
@@ -417,7 +489,7 @@ def get_projected_finish_history(
         days = round(remaining / books_per_year * 365.25)
         return (base + timedelta(days=days)).isoformat()
 
-    history = []
+    history: list[FinishHistoryPoint] = []
     for cp in checkpoints:
         read_dates = first_reads[: bisect_right(first_reads, cp)]
         remaining = sum(lc.unread_on(cp) for lc in lifecycles)
@@ -429,7 +501,7 @@ def get_projected_finish_history(
             )
             continue
 
-        point: dict = {
+        point: FinishHistoryPoint = {
             "date": cp.isoformat(),
             "projected": None,
             "rate": None,
@@ -483,7 +555,7 @@ def get_completion_projection(
     read_count = len(first_read_dates)
 
     history = [
-        {"date": d.strftime("%Y-%m-%d"), "count": i}
+        CountPoint(date=d.strftime("%Y-%m-%d"), count=i)
         for i, d in enumerate(first_read_dates, start=1)
     ]
 
@@ -527,8 +599,8 @@ def get_completion_projection(
 
     result.projected_date = projected_date
     result.projection = [
-        {"date": last_date.strftime("%Y-%m-%d"), "count": read_count},
-        {"date": projected_date.strftime("%Y-%m-%d"), "count": read_count + remaining},
+        CountPoint(date=last_date.strftime("%Y-%m-%d"), count=read_count),
+        CountPoint(date=projected_date.strftime("%Y-%m-%d"), count=read_count + remaining),
     ]
     return result
 
@@ -551,15 +623,15 @@ def get_median_shelf_days(
 def get_monthly_backlog_flow(
     start_year: int,
     lifecycles: t.Optional[list[BookLifecycle]] = None,
-) -> list[dict]:
+) -> list[BacklogFlowRow]:
     """Per month from start_year: books bought, first read, sold unread, and the net.
 
     A positive net means the unread pile grew that month. `book_ids` are the
     books behind the month: bought, first read or sold unread in it.
     """
-    flow: dict[str, dict] = {}
+    flow: dict[str, dict[str, t.Any]] = {}
 
-    def bucket(d: date) -> t.Optional[dict]:
+    def bucket(d: date) -> t.Optional[dict[str, t.Any]]:
         if d.year < start_year:
             return None
         key = d.strftime("%Y-%m")
@@ -576,11 +648,14 @@ def get_monthly_backlog_flow(
             b["sold" if lc.left_by_sale else "read"] += 1
             b["book_ids"].add(lc.book_id)
 
-    result = []
-    for key in sorted(flow):
-        row = flow[key]
-        row["net"] = row["bought"] - row["read"] - row["sold"]
-        row["month"] = f"{key}-01"
-        row["book_ids"] = sorted(row["book_ids"])
-        result.append(row)
-    return result
+    return [
+        BacklogFlowRow(
+            month=f"{key}-01",
+            bought=flow[key]["bought"],
+            read=flow[key]["read"],
+            sold=flow[key]["sold"],
+            book_ids=sorted(flow[key]["book_ids"]),
+            net=flow[key]["bought"] - flow[key]["read"] - flow[key]["sold"],
+        )
+        for key in sorted(flow)
+    ]

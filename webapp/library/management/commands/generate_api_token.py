@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from typing import Any
+
 from django.contrib.auth.models import User
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from library.models import ApiToken
 
@@ -9,7 +11,7 @@ from library.models import ApiToken
 class Command(BaseCommand):
     help = "Create a GraphQL API token for a user (shown once; only its hash is stored)"
 
-    def add_arguments(self, parser) -> None:
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("username", type=str, help="Username to create a token for")
         parser.add_argument(
             "--expires-in-days",
@@ -23,7 +25,7 @@ class Command(BaseCommand):
             help="Delete the user's existing tokens first (rotation)",
         )
 
-    def handle(self, *args, **options) -> None:
+    def handle(self, *args: Any, **options: Any) -> None:
         username = options["username"]
         days = options["expires_in_days"]
         if days is not None and days < 1:

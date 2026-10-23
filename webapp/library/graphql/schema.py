@@ -3,6 +3,7 @@ import typing as t
 import strawberry
 import strawberry_django
 from django.conf import settings
+from django.db.models import Model, QuerySet
 from strawberry.extensions import (
     DisableIntrospection,
     MaxAliasesLimiter,
@@ -16,6 +17,8 @@ from ..ownership import owned_q, sold_q
 from .types import Book, List, Review, Work
 
 
+_M = t.TypeVar("_M", bound=Model)
+
 MAX_PAGE_SIZE = 500
 DEFAULT_PAGE_SIZE = 100
 MAX_QUERY_DEPTH = 7
@@ -23,7 +26,7 @@ MAX_QUERY_ALIASES = 15
 MAX_QUERY_TOKENS = 2000
 
 
-def paginate(qs: t.Any, limit: int, offset: int) -> t.Any:
+def paginate(qs: QuerySet[_M], limit: int, offset: int) -> QuerySet[_M]:
     """Slice a queryset to a page; `limit` is clamped to [0, MAX_PAGE_SIZE]."""
     offset = max(0, offset)
     return qs[offset : offset + max(0, min(limit, MAX_PAGE_SIZE))]
@@ -55,11 +58,11 @@ class Query:
             qs = qs.filter(reviews__isnull=not read)
         if list:
             qs = qs.filter(list_assignments__list__slug=list)
-        return paginate(qs.distinct(), limit, offset)
+        return t.cast(t.List[Book], paginate(qs.distinct(), limit, offset))
 
     @strawberry_django.field
     def book(self, id: strawberry.ID) -> t.Optional[Book]:
-        return models.Book.objects.filter(pk=id).first()  # type: ignore[return-value]
+        return t.cast(t.Optional[Book], models.Book.objects.filter(pk=id).first())
 
     @strawberry_django.field
     def reviews(
@@ -71,7 +74,7 @@ class Query:
         qs = models.Review.objects.order_by("pk")
         if book_id is not None:
             qs = qs.filter(book_id=book_id)
-        return paginate(qs, limit, offset)
+        return t.cast(t.List[Review], paginate(qs, limit, offset))
 
     @strawberry_django.field
     def works(
@@ -83,15 +86,15 @@ class Query:
         qs = models.Work.objects.order_by("pk")
         if book_id is not None:
             qs = qs.filter(book_id=book_id)
-        return paginate(qs, limit, offset)
+        return t.cast(t.List[Work], paginate(qs, limit, offset))
 
     @strawberry_django.field
     def lists(self, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0) -> t.List[List]:
-        return paginate(models.List.objects.order_by("pk"), limit, offset)
+        return t.cast(t.List[List], paginate(models.List.objects.order_by("pk"), limit, offset))
 
     @strawberry_django.field
     def list(self, slug: str) -> t.Optional[List]:
-        return models.List.objects.filter(slug=slug).first()  # type: ignore[return-value]
+        return t.cast(t.Optional[List], models.List.objects.filter(slug=slug).first())
 
 
 extensions: list[t.Any] = [

@@ -6,6 +6,7 @@ the reverse is best-effort: it re-prepends `#<slug>` for each list a book is in.
 """
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 
 from django.db import migrations
 from django.utils.text import slugify
@@ -28,7 +29,7 @@ def strip_tags(text: str) -> str:
     return TAG_RE.sub("", text).lstrip()
 
 
-def collect_tags(books) -> dict[str, set[int]]:
+def collect_tags(books: Iterable[tuple[int, str | None]]) -> dict[str, set[int]]:
     tags: dict[str, set[int]] = defaultdict(set)
     for book_id, description in books:
         for tag in TAG_RE.findall(description or ""):

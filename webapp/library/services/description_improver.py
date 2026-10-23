@@ -12,11 +12,11 @@ logger = logging.getLogger(__name__)
 
 
 class DescriptionImprover:
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: Optional[str] = None) -> None:
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.client = OpenAI(api_key=api_key)
 
-    def improve_description(self, book: Book):
+    def improve_description(self, book: Book) -> Book:
         if book.author and book.title:
             new_description = self._improve_description(
                 original_description=book.description or "",

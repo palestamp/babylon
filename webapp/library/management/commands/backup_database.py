@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from typing import Any
+
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from library.services import database_backup
 
@@ -9,7 +11,7 @@ from library.services import database_backup
 class Command(BaseCommand):
     help = "Back up the SQLite database (online, integrity-checked) and prune old backups"
 
-    def add_arguments(self, parser) -> None:
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--dir",
             default=None,
@@ -17,7 +19,7 @@ class Command(BaseCommand):
         )
         parser.add_argument("--keep", type=int, default=None, help="Backups to keep (default: BACKUP_KEEP or 14)")
 
-    def handle(self, *args, **options) -> None:
+    def handle(self, *args: Any, **options: Any) -> None:
         try:
             path = database_backup.create_backup(
                 settings.DATABASE_PATH,
