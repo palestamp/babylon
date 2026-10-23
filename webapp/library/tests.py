@@ -2705,6 +2705,52 @@ class BoldLabelsTests(TestCase):
         self.assertIn("<p>Plot.</p>", html)
 
 
+class RenderMarkdownSafetyTests(TestCase):
+    def render(self, text):
+        from library.templatetags.library_extras import render_markdown
+
+        return render_markdown(text)
+
+    def test_raw_html_is_escaped(self):
+        out = self.render("Hello <script>alert(1)</script> <img src=x onerror=alert(2)>")
+        self.assertNotIn("<script", out)
+        self.assertNotIn("<img", out)
+        self.assertIn("&lt;script&gt;", out)
+
+    def test_raw_html_block_is_escaped(self):
+        out = self.render('<div onclick="x()">hi</div>\n\n<iframe src="//evil"></iframe>')
+        self.assertNotIn("<div", out)
+        self.assertNotIn("<iframe", out)
+
+    def test_unsafe_url_schemes_are_dropped(self):
+        for url in ("javascript:alert(3)", "JaVaScRiPt:alert(3)", "java&#x73;cript:alert(3)", "data:text/html,x", "vbscript:x"):
+            out = self.render(f"[x]({url})")
+            self.assertNotIn("href", out, url)
+        self.assertNotIn("src=", self.render("![x](javascript:alert(1))"))
+
+    def test_safe_links_are_kept(self):
+        for url in ("http://a.com/x", "https://a.com", "mailto:a@b.com", "/library/books/1/"):
+            self.assertIn(f'href="{url}"', self.render(f"[x]({url})"))
+
+    def test_normal_markdown_still_renders(self):
+        out = self.render("Para *em* **strong**\n\n- a\n- b\n\n# Title\n\n#hashtag")
+        self.assertIn("<em>em</em>", out)
+        self.assertIn("<strong>strong</strong>", out)
+        self.assertIn("<li>a</li>", out)
+        self.assertIn("<h1>Title</h1>", out)
+        self.assertIn("<p>#hashtag</p>", out)
+
+    def test_repeated_calls_do_not_leak_state(self):
+        self.assertEqual(self.render("[a][r]\n\n[r]: http://x.com"), self.render("[a][r]\n\n[r]: http://x.com"))
+        self.assertNotIn("href", self.render("[a][r]"))
+
+    def test_no_global_patching(self):
+        from markdown.blockprocessors import HashHeaderProcessor
+
+        self.render("x")
+        self.assertNotIn("(?P<level>#{1,6}) ", HashHeaderProcessor.RE.pattern.replace("\n", ""))
+
+
 class BookStatusTests(TestCase):
     def _status(self, **fields):
         from library.models import Book, Review
