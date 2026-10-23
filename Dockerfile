@@ -19,4 +19,4 @@ EXPOSE 80
 RUN mkdir -p /var/opt/babylon
 VOLUME /var/opt/babylon
 
-CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:80"]
+CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver --insecure 0.0.0.0:80"]

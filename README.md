@@ -35,5 +35,39 @@ More queries:
 { reviews(bookId: 1) { rating review dateRead } }
 ```
 
+# Configuration
+
+Settings come from environment variables. With `DJANGO_DEVELOPMENT=1` (local development) everything has a
+default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTTPS hardening. Without it
+(production) `DJANGO_SECRET_KEY` is required, the app refuses to start without it.
+
+| Variable | Default (production) | Meaning |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | required | Secret key; generate with `python -c "import secrets; print(secrets.token_urlsafe(64))"` |
+| `DJANGO_ALLOWED_HOSTS` | empty | Comma-separated host names |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
+| `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
+| `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
+| `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic` |
+| `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
+| `DJANGO_BEHIND_PROXY` | off | Trust `X-Forwarded-Proto` from a reverse proxy that sets it (needed for HTTPS redirect behind a TLS-terminating proxy) |
+| `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SESSION_COOKIE_SECURE`, `DJANGO_CSRF_COOKIE_SECURE` | on | Set to `0` to serve plain HTTP (e.g. on a LAN) |
+| `DJANGO_SECURE_HSTS_SECONDS` | `31536000` | HSTS max-age (`0` disables) |
+| `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | on when HSTS is on | |
+| `DJANGO_SECURE_HSTS_PRELOAD` | off | Deliberate opt-in; the preload check (W021) is silenced otherwise |
+| `BABYLON_CONTACT_EMAIL` | empty | Contact address for the Open Library User-Agent |
+
+`manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
+
+```bash
+docker run -p 8921:80 -v babylon-data:/var/opt/babylon \
+  -e DJANGO_SECRET_KEY=... -e DJANGO_ALLOWED_HOSTS=library.example.com \
+  -e DJANGO_CSRF_TRUSTED_ORIGINS=https://library.example.com -e DJANGO_BEHIND_PROXY=1 \
+  babylon
+```
+
+The committed secret key of earlier versions is no longer used: any deployment must set a new `DJANGO_SECRET_KEY`
+(existing sessions are invalidated once).
+
 # Useful commands
 
