@@ -29,9 +29,9 @@ def get_most_frequent_border_color(
     return most_common_border_color
 
 
-def clamp(x):
+def clamp(x: int) -> int:
     return max(0, min(x, 255))
 
 
-def rgb_to_hex(r, g, b):
+def rgb_to_hex(r: int, g: int, b: int) -> str:
     return "{0:02x}{1:02x}{2:02x}".format(clamp(r), clamp(g), clamp(b))

@@ -1,4 +1,6 @@
-from django.core.management.base import BaseCommand
+import typing as t
+
+from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
 
 from library.models import Book
@@ -8,7 +10,7 @@ from library.services.semantic_recommender import SemanticRecommender
 class Command(BaseCommand):
     help = "Generate recommendations for books using semantic similarity"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--book-id", type=int, help="Generate recommendations for specific book ID"
         )
@@ -29,7 +31,7 @@ class Command(BaseCommand):
             help="Show what would be processed without making changes",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: t.Any, **options: t.Any) -> None:
         book_id = options.get("book_id")
         force = options["force"]
         batch_size = options["batch_size"]

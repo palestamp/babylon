@@ -40,7 +40,8 @@ jobs:
           enable-cache: true
       - run: uv python install
       - run: uv sync --locked
-      - run: uv run python manage.py test library
+      - run: uv run coverage run --rcfile=../pyproject.toml manage.py test library
+      - run: uv run coverage report --rcfile=../pyproject.toml
 
   deploy-check:
     runs-on: ubuntu-latest

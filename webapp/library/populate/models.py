@@ -30,7 +30,7 @@ class BookInfo:
 
         return self.__class__(**s)
 
-    def as_dict(self):
+    def as_dict(self) -> dict[str, t.Any]:
         return dataclasses.asdict(self)
 
 

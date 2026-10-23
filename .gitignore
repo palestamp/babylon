@@ -9,3 +9,4 @@ webapp/staticfiles/
 backup*
 !webapp/library/management/commands/backup_database.py
 node_modules/
+.coverage

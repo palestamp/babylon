@@ -1,4 +1,6 @@
-from django.core.management.base import BaseCommand, CommandError
+import typing as t
+
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db.models import Q
 
 from library.models import Book
@@ -9,7 +11,7 @@ from library.services.book_embedder import BookEmbedder
 class Command(BaseCommand):
     help = "Generate embeddings for books using OpenAI API"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--book-id", type=int, help="Generate embedding for specific book ID"
         )
@@ -30,7 +32,7 @@ class Command(BaseCommand):
             help="Show what would be processed without making changes",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: t.Any, **options: t.Any) -> None:
         book_id = options.get("book_id")
         force = options["force"]
         batch_size = options["batch_size"]

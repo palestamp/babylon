@@ -1,4 +1,6 @@
-from django.core.management.base import BaseCommand, CommandError
+import typing as t
+
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from library.models import Book
 from library.services import lists as list_service
@@ -10,7 +12,7 @@ from library.services.description_improver import DescriptionImprover
 class Command(BaseCommand):
     help = "Improve book description using OpenAI API"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "book_id", type=int, help="Book ID to improve description for"
         )
@@ -20,7 +22,7 @@ class Command(BaseCommand):
             help="Show what would be changed without making changes",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: t.Any, **options: t.Any) -> None:
         book_id = options["book_id"]
         dry_run = options["dry_run"]
 

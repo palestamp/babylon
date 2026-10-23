@@ -127,7 +127,7 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
         return queryset.order_by(order_by).distinct()
     
 
-class Book(models.Model):  # type: ignore[django-manager-missing]
+class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin
     isbn = models.CharField(max_length=20, null=True, blank=True)
     title = models.CharField(max_length=500, null=True, blank=True)
     description = models.TextField(null=True)
@@ -166,7 +166,7 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
             ),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.title} by {self.author}"
 
     @classmethod
@@ -187,21 +187,22 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
                 setattr(self, name, value)
 
     @property
-    def thumbnail_url(self):
+    def thumbnail_url(self) -> str:
         return self._image_url("library:book_thumbnail")
 
     @property
-    def cover_url(self):
+    def cover_url(self) -> str:
         return self._image_url("library:book_cover")
 
-    def _image_updated_at(self):
+    def _image_updated_at(self) -> dt.datetime | None:
         """When the stored image was last replaced, or None without one.
 
         Uses the `image_updated_at` annotation (see `with_stats`) when there
         is one, so listing books never loads the image row's blobs.
         """
         if "image_updated_at" in self.__dict__:
-            return self.__dict__["image_updated_at"]
+            updated_at: dt.datetime | None = self.__dict__["image_updated_at"]
+            return updated_at
         if hasattr(self, "book_image"):
             return self.book_image.updated_at
         return None
@@ -223,11 +224,11 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
     def has_purchase_info(self) -> bool:
         return bool(self.purchase_date and self.purchase_price)
 
-    def latest_review_date(self):
+    def latest_review_date(self) -> dt.date | None:
         latest_review = self.reviews.first()  # First because of ordering by -date_read
         return latest_review.date_read if latest_review else None
 
-    def average_rating(self):
+    def average_rating(self) -> float | None:
         reviews_with_rating = self.reviews.filter(rating__isnull=False)
         if not reviews_with_rating.exists():
             return None
@@ -264,11 +265,11 @@ class ImageData(models.Model):
     thumbnail_image_blob = models.BinaryField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: t.Any, **kwargs: t.Any) -> None:
         self.generate_thumbnail()
         super().save(*args, **kwargs)
 
-    def generate_thumbnail(self):
+    def generate_thumbnail(self) -> None:
         source = Image.open(io.BytesIO(self.original_image_blob))
         source.thumbnail(THUMBNAIL_BOX)
         rgba = source.convert("RGBA")
@@ -300,7 +301,7 @@ class Review(models.Model):
             models.Index(fields=["date_read"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.book.title} - {self.date_read}"
 
 
@@ -316,7 +317,7 @@ class Work(models.Model):
     class Meta:
         ordering = ["position", "id"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.title}"
 
 
@@ -354,7 +355,7 @@ class BookEmbedding(models.Model):
     def embedding_vector(self) -> np.ndarray:
         return np.frombuffer(bytes(self.vector), dtype=np.float32)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"Embedding for {self.book.title}"
 
 
@@ -383,7 +384,7 @@ class BookRecommendation(models.Model):
             models.Index(fields=["recommended_book"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.source_book.title} -> {self.recommended_book.title} ({self.similarity_score:.3f})"
 
 
@@ -393,7 +394,7 @@ class NotificationMessage(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
-class List(models.Model):  # type: ignore[django-manager-missing]
+class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin
     name = models.CharField(max_length=500, null=False, blank=False)
     slug = models.SlugField(max_length=500, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -405,10 +406,10 @@ class List(models.Model):  # type: ignore[django-manager-missing]
     class Meta:
         ordering = ["name"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: t.Any, **kwargs: t.Any) -> None:
         self.slug = self._unique_slug()
         if kwargs.get("update_fields") is not None:
             kwargs["update_fields"] = {*kwargs["update_fields"], "slug"}
@@ -423,13 +424,14 @@ class List(models.Model):  # type: ignore[django-manager-missing]
             candidate = f"{base}-{n}"
         return candidate
 
-    def ordered_assignments(self):
-        return (
+    def ordered_assignments(self) -> models.QuerySet[ListAssignment]:
+        qs: models.QuerySet[ListAssignment] = (
             self.assignments.select_related("book", "book__book_image")
             .defer(*defer_cover_blobs("book__book_image"))
             .annotate(avg_rating=Avg("book__reviews__rating"))
             .order_by("rank")
         )
+        return qs
 
 
 class ListAssignment(RankedModel):
