@@ -62,6 +62,7 @@ curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
 - Frontend is Bootstrap 4 (the base section of `static/library/css/site.css`), not 5: classes like `badge bg-secondary` do nothing. The base section is pruned to the classes templates use, so a valid Bootstrap 4 class that isn't used yet may need its rules restored.
 - Static files have no cache headers; hard-refresh when a CSS change doesn't show.
 - `Book.save` fetches images (thumbnail, border color) and generates an embedding (OpenAI). Without `OPENAI_API_KEY` the embedding error is only logged. In tests create books with `book.save(image_link_changed=False, generate_embedding=False)`.
+- Outbound HTTP goes through `library/http_client.get` (timeout, retries, `raise_for_status`); never call `requests.get` directly (a test greps for it). Set `BABYLON_CONTACT_EMAIL` for the Open Library User-Agent.
 - `ALLOWED_HOSTS` doesn't include `localhost`; use `127.0.0.1` (or `HTTP_HOST="127.0.0.1"` with the test client in `manage.py shell`).
 - Text search runs on `book_fts`, a raw SQLite FTS5 table (migration 0028) that SQL triggers keep in sync with books, works, list names and list assignments. Django doesn't know the table: making another field searchable needs a migration that recreates the triggers and reindexes. `ё` is folded to `е` in the index (and in `BookSearch._fts_match`) because the tokenizer doesn't.
 - Migrations are numbered per branch: after merging or pulling `main`, check for two `00NN` files with the same number and renumber yours (update its `dependencies`).
