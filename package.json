@@ -1,0 +1,14 @@
+{
+  "name": "babylon-frontend-deps",
+  "private": true,
+  "description": "Vendored front-end libraries. Update with npm, then run scripts/vendor-js.sh to copy the dist files into webapp/library/static/library/js.",
+  "dependencies": {
+    "@zxing/library": "0.23.0",
+    "alpinejs": "3.17.5",
+    "htmx.org": "2.0.11",
+    "sortablejs": "1.15.7",
+    "vega": "6.4.0",
+    "vega-embed": "7.3.0",
+    "vega-lite": "6.5.0"
+  }
+}

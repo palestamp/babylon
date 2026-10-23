@@ -4076,3 +4076,28 @@ class TestBookCreation(TestCase):
         self.assertEqual(self.client.put(reverse("library:book_new")).status_code, 405)
         with patch.dict("os.environ", {}, clear=True):
             self.assertTrue(NewBookForm().fields["improve_description"].disabled)
+
+
+class NoRemoteScriptsTests(unittest.TestCase):
+    """Front-end libraries are vendored (see static/library/js/VERSIONS.md), never loaded from a CDN."""
+
+    def test_templates_load_no_remote_scripts(self):
+        import re
+        from pathlib import Path
+
+        templates = Path(__file__).parent / "templates"
+        remote = re.compile(r"<(?:script|link)\b[^>]*\b(?:src|href)=[\"']?(?:https?:)?//", re.I)
+        offenders = [
+            str(path.relative_to(templates))
+            for path in templates.rglob("*.html")
+            if remote.search(path.read_text())
+        ]
+        self.assertEqual(offenders, [])
+
+
+class BookNewPageAssetsTests(TestCase):
+    def test_add_page_renders_with_vendored_scanner(self):
+        get_user_model().objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        response = self.client.get(reverse("library:book_new"))
+        self.assertContains(response, "library/js/zxing-library.min.js")
