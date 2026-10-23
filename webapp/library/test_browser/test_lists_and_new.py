@@ -1,4 +1,5 @@
 import re
+import threading
 from datetime import date
 from unittest import mock
 
@@ -223,8 +224,31 @@ class TestBookNew(BrowserTestCase):
             self.page.uncheck("input[name=improve_description]")
             self.page.fill("#id_isbn", "9780306406157")
             self.page.click("input[value=submit]")
-            expect(self.page.locator(".alert-warning")).to_contain_text("failed to scrape")
+            expect(self.page.locator("#job-error")).to_contain_text("failed to scrape")
         self.assertEqual(Book.objects.count(), 0)
+
+    def test_long_job_shows_progress_then_redirects(self) -> None:
+        release = threading.Event()
+        info = mock.Mock()
+        info.as_dict.return_value = {"title": "Slow Book", "author": "Patient"}
+
+        def slow_lookup(*args: object, **kwargs: object) -> mock.Mock:
+            release.wait(timeout=20)
+            return info
+
+        with mock.patch("library.services.book_creation.BookInfoProvider") as provider:
+            provider.return_value.get_book_info.side_effect = slow_lookup
+            self.open_new()
+            self.page.uncheck("input[name=improve_description]")
+            self.page.fill("#id_isbn", "9780306406157")
+            self.page.click("input[value=submit]")
+            # The POST has returned while the job is still running.
+            self.page.wait_for_url(re.compile(r"/library/jobs/[0-9a-f]+$"))
+            expect(self.page.locator("#job-progress")).to_contain_text("Working")
+            self.assertEqual(Book.objects.count(), 0)
+            release.set()
+            self.page.wait_for_url(re.compile(r"/library/books/\d+$"))
+        self.assertEqual(Book.objects.get().title, "Slow Book")
 
     def test_scanner_reports_camera_error(self) -> None:
         self.open_new()

@@ -1,0 +1,17 @@
+<div id="job-progress"
+  {% if job.is_active %}hx-get="{% url 'library:job_status' job.pk %}" hx-trigger="load delay:1s" hx-swap="outerHTML"{% endif %}>
+  {% for message in job.messages %}
+    <div class="event event-m">
+      <small class="{% if not forloop.last or not job.is_active %}progress-mark{% endif %}">{% if forloop.last and job.is_active %}▢{% else %}▨{% endif %}</small>
+      <small>{{ message }}</small>
+    </div>
+  {% empty %}
+    {% if job.is_active %}<div class="event event-m"><small>Working...</small></div>{% endif %}
+  {% endfor %}
+  {% if job.status == 'failed' %}
+    <div class="alert alert-danger" role="alert" id="job-error">{{ job.error }}</div>
+    <a href="{% url 'library:book_new' %}">back to the form</a>
+  {% elif job.status == 'done' %}
+    <small>Done.</small>
+  {% endif %}
+</div>

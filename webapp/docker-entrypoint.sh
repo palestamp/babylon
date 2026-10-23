@@ -16,6 +16,7 @@ if [ "${BACKUP_INTERVAL_HOURS:-24}" != "0" ]; then
         while true; do
             python manage.py clearsessions || echo "clearsessions failed" >&2
             python manage.py backup_database || echo "backup_database failed" >&2
+            python manage.py purge_jobs || echo "purge_jobs failed" >&2
             sleep "$(( ${BACKUP_INTERVAL_HOURS:-24} * 3600 ))"
         done
     ) &

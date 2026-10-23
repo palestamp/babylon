@@ -1,0 +1,13 @@
+{% extends './base.html' %}
+
+{% block main %}
+  <div class="row">
+    <div class="col-md-4 offset-md-4">
+      {% if job %}
+        {% include 'library/partials/job_progress.html' %}
+      {% else %}
+        <div class="alert alert-warning" role="alert">This job no longer exists.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

@@ -2,24 +2,15 @@
 {% load static %}
 
 {% block main %}
-  {% if scraper_error %}
-    <div class="alert alert-warning" role="alert">{{ scraper_error }}</div>
-  {% endif %}
   <div class="row">
-    <div class="col-md-2 offset-md-2">
-      <div id="notification-container">
-        <div id="notification-poll"></div>
-      </div>
-    </div>
-    <div class="col-md-4">
-      <form id="book-form" action="{% url 'library:book_new' %}" method="post"
-        hx-on:submit="setTimeout(function () { htmx.ajax('GET', '{% url 'library:notifications' notification_channel_id %}', {target: '#notification-poll', swap: 'outerHTML'}) }, 1000)">
+    <div class="col-md-4 offset-md-4">
+      <form id="book-form" action="{% url 'library:book_new' %}" method="post">
         {% csrf_token %}
 
         {% for field in form %}
           {% if field.name in form.section_id_fields %}
             <div class="form-group">{{ field.errors }}
-              {{ field.label_tag }} 
+              {{ field.label_tag }}
               {% if field.name == 'isbn' %}
                 <div class="input-group">
                   {{ field }}
@@ -61,11 +52,9 @@
           {% endfor %}
         </div>
 
-        {{ form.notification_channel_id.as_hidden }}
-
         <input type="submit" class="btn btn-primary pull-right" value="submit" />
       </form>
-      
+
       <!-- Video element for camera stream -->
       <video id="video" class="scan-block" width="300" height="200" style="display: none;"></video>
       <div id="scan-result" class="scan-block"></div>
@@ -74,29 +63,29 @@
 
   <!-- ZXing-js library -->
   <script src="{% static 'library/js/zxing-library.min.js' %}"></script>
-  
+
   <script>
     let codeReader = null;
     let stream = null;
-    
+
     document.getElementById('scan-isbn-btn').addEventListener('click', function() {
       const video = document.getElementById('video');
       const scanResult = document.getElementById('scan-result');
-      
+
       if (video.style.display === 'none') {
         startScanning();
       } else {
         stopScanning();
       }
     });
-    
+
     function startScanning() {
       const video = document.getElementById('video');
       const scanResult = document.getElementById('scan-result');
       const button = document.getElementById('scan-isbn-btn');
-      
+
       codeReader = new ZXing.BrowserMultiFormatReader();
-      
+
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
         .then(function(mediaStream) {
           stream = mediaStream;
@@ -105,7 +94,7 @@
           video.play();
           button.textContent = 'stop scanning';
           scanResult.textContent = 'Point camera at ISBN barcode...';
-          
+
           codeReader.decodeFromVideoDevice(undefined, video, (result, err) => {
             if (result) {
               const isbn = result.text.replace(/\D/g, ''); // Remove all non-numeric characters
@@ -121,22 +110,22 @@
           scanResult.textContent = 'Error accessing camera: ' + err.message;
         });
     }
-    
+
     function stopScanning() {
       const video = document.getElementById('video');
       const button = document.getElementById('scan-isbn-btn');
       const scanResult = document.getElementById('scan-result');
-      
+
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
         stream = null;
       }
-      
+
       if (codeReader) {
         codeReader.reset();
         codeReader = null;
       }
-      
+
       video.style.display = 'none';
       button.textContent = 'scan isbn';
       scanResult.textContent = '';

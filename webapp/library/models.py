@@ -7,8 +7,10 @@ import io
 import logging
 import secrets
 import typing as t
+import uuid
 
 import numpy as np
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Avg, Case, CharField, Count, F, FloatField, Max, OuterRef, Subquery, When
@@ -384,10 +386,36 @@ class BookRecommendation(models.Model):
         return f"{self.source_book.title} -> {self.recommended_book.title} ({self.similarity_score:.3f})"
 
 
-class NotificationMessage(models.Model):
-    stream_id = models.CharField(max_length=32, null=False, blank=False)
-    text = models.CharField(max_length=500, null=True, blank=True)
+def new_job_id() -> str:
+    return uuid.uuid4().hex
+
+
+class Job(models.Model):
+    """A unit of background work with persisted status and progress messages (see services/jobs.py)."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        RUNNING = "running"
+        DONE = "done"
+        FAILED = "failed"
+
+    id = models.CharField(primary_key=True, max_length=32, default=new_job_id, editable=False)
+    kind = models.CharField(max_length=50)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE, related_name="jobs")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    messages = models.JSONField(default=list)
+    warnings = models.JSONField(default=list)
+    error = models.CharField(max_length=500, blank=True)
+    redirect_url = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "updated_at"])]
+
+    @property
+    def is_active(self) -> bool:
+        return self.status in (self.Status.PENDING, self.Status.RUNNING)
 
 
 class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin
