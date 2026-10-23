@@ -41,3 +41,7 @@ def to_language_code(s: str | None) -> str | None:
         return "ru"
 
     return s
+
+
+class ParseError(Exception):
+    """A remote response did not have the shape we expected."""

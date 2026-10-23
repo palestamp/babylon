@@ -4,7 +4,6 @@ import typing as t
 import logging
 import io
 from PIL import Image
-import requests
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
@@ -14,6 +13,7 @@ from django.db.models.expressions import RawSQL
 from django.db.models import OuterRef, Subquery
 from django.db.models.functions import Coalesce, Substr
 
+from . import http_client
 from .ownership import owned_q, purchased_q, sold_q
 from .images import get_most_frequent_border_color, rgb_to_hex
 from .services.book_search import BookSearch
@@ -138,7 +138,7 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
     def _save_thumbnail(self):
         logger.info(f"Saving thumbnail for {self.image_link_failover}")
         try:
-            response = requests.get(self.image_link_failover, stream=True)
+            response = http_client.get(self.image_link_failover, stream=True)
             img_data = ImageData(book=self, original_image_blob=response.content)
             img_data.save()
             return img_data
@@ -148,7 +148,7 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
     def _extract_border_color(self):
         logger.info(f"Extracting border color for {self.image_link_failover}")
         try:
-            response = requests.get(self.image_link_failover, stream=True)
+            response = http_client.get(self.image_link_failover, stream=True)
             image = Image.open(response.raw)
             r, g, b = get_most_frequent_border_color(image)
             self.image_border_color = rgb_to_hex(r, g, b)
