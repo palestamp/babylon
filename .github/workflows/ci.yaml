@@ -42,6 +42,24 @@ jobs:
       - run: uv sync --locked
       - run: uv run python manage.py test library
 
+  deploy-check:
+    runs-on: ubuntu-latest
+    env:
+      DJANGO_DEVELOPMENT: "0"
+      DJANGO_SECRET_KEY: ci-dummy-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGH
+      DJANGO_ALLOWED_HOSTS: example.com
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://example.com
+      DJANGO_BEHIND_PROXY: "1"
+      DATABASE_PATH: /tmp/ci-db.sqlite3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv python install
+      - run: uv sync --locked
+      - run: uv run python manage.py check --deploy --fail-level WARNING
+
   browser-tests:
     # Slow; only after a merge into main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

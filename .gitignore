@@ -1,5 +1,6 @@
 .venv
 __pycache__
 webapp/db.sqlite3
+webapp/staticfiles/
 **/.mypy_cache
 .claude-run/

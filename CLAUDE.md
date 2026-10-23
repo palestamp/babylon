@@ -15,7 +15,7 @@ DJANGO_DEVELOPMENT=1 uv run python manage.py test library        # tests live in
 # Browser tests (Playwright/Chromium, skipped by default; one-time: uv run playwright install chromium)
 BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser   # BROWSER_HEADED=1 to watch
 
-uv run mypy . --config-file=mypy.ini   # clean (0 errors): keep it that way
+DJANGO_DEVELOPMENT=1 uv run mypy . --config-file=mypy.ini   # clean (0 errors): keep it that way
 
 # Setup helpers
 DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@gmail.com --username admin
@@ -58,6 +58,8 @@ curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
 - Book "events" (purchase, read, sold) are synthetic: `services/book_events.py` builds them from model fields and `partials/book_event.html` renders them. A new event type needs both.
 
 ## Gotchas
+
+- Settings come from env vars (table in README "Configuration"). Without `DJANGO_DEVELOPMENT=1` `DJANGO_SECRET_KEY` is required and `DEBUG` is off; CI runs `check --deploy` with a dummy production env, keep it warning-free.
 
 - Frontend is Bootstrap 4 (the base section of `static/library/css/site.css`), not 5: classes like `badge bg-secondary` do nothing. The base section is pruned to the classes templates use, so a valid Bootstrap 4 class that isn't used yet may need its rules restored.
 - Static files have no cache headers; hard-refresh when a CSS change doesn't show.

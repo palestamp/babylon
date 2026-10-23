@@ -3734,3 +3734,66 @@ class OpenLibraryClientTests(TestCase):
         self.assertEqual(get_year("June 2005"), 2005)
         self.assertIsNone(get_year("n.d."))
         self.assertIsNone(get_year(None))
+
+
+class DeploymentSettingsTests(unittest.TestCase):
+    """Settings are read from the environment; run in a subprocess since they load once."""
+
+    PROD_ENV = dict(
+        DJANGO_SECRET_KEY="prod-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ",
+        DJANGO_ALLOWED_HOSTS="example.com, www.example.com",
+        DJANGO_CSRF_TRUSTED_ORIGINS="https://example.com",
+        DJANGO_BEHIND_PROXY="1",
+    )
+
+    def _manage(self, *args, **env):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "DATABASE_PATH"))}
+        return subprocess.run(
+            [sys.executable, "manage.py", *args],
+            cwd=Path(__file__).resolve().parent.parent,
+            env={**base, **env},
+            capture_output=True,
+            text=True,
+        )
+
+    def _setting(self, expression, **env):
+        code = f"from django.conf import settings; print(repr(settings.{expression}))"
+        result = self._manage("shell", "-c", code, **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip().splitlines()[-1]
+
+    def test_production_requires_secret_key(self):
+        result = self._manage("check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DJANGO_SECRET_KEY", result.stderr)
+
+    def test_production_defaults_are_safe(self):
+        self.assertEqual(self._setting("DEBUG", **self.PROD_ENV), "False")
+        self.assertEqual(self._setting("ALLOWED_HOSTS", **self.PROD_ENV), "['example.com', 'www.example.com']")
+        self.assertEqual(self._setting("CSRF_TRUSTED_ORIGINS", **self.PROD_ENV), "['https://example.com']")
+        self.assertEqual(self._setting("SESSION_COOKIE_SECURE", **self.PROD_ENV), "True")
+        self.assertEqual(
+            self._setting("DATABASES['default']['NAME']", **self.PROD_ENV), "'/var/opt/babylon/db.sqlite3'"
+        )
+
+    def test_database_path_from_env(self):
+        env = dict(self.PROD_ENV, DATABASE_PATH="/tmp/x.sqlite3")
+        self.assertEqual(self._setting("DATABASES['default']['NAME']", **env), "'/tmp/x.sqlite3'")
+
+    def test_development_defaults(self):
+        self.assertEqual(self._setting("DEBUG", DJANGO_DEVELOPMENT="1"), "True")
+        self.assertEqual(self._setting("SESSION_COOKIE_SECURE", DJANGO_DEVELOPMENT="1"), "False")
+
+    def test_check_deploy_is_clean_in_production(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(self.PROD_ENV, DATABASE_PATH=f"{tmp}/db.sqlite3")
+            result = self._manage("check", "--deploy", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("no issues", result.stdout + result.stderr)
