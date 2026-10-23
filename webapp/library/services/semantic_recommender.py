@@ -1,84 +1,107 @@
 import logging
-import math
-from typing import List, Tuple, Optional, Dict
-from collections import defaultdict
+from typing import List, Optional, Sequence, Tuple
 
-from django.db import transaction, models
-from django.core.cache import cache
+import numpy as np
+import numpy.typing as npt
+from django.db import transaction
 
-from ..models import Book, BookEmbedding, BookRecommendation
+from ..models import Book, BookEmbedding, BookRecommendation, defer_cover_blobs
 
 logger = logging.getLogger(__name__)
 
 
+def cosine_similarity(vector1: Sequence[float], vector2: Sequence[float]) -> float:
+    """Cosine similarity of two vectors, clamped to [-1, 1]; 0.0 if either is all zeros."""
+    if len(vector1) != len(vector2):
+        raise ValueError("Vectors must have the same length")
+    a = np.asarray(vector1, dtype=np.float64)
+    b = np.asarray(vector2, dtype=np.float64)
+    norm = float(np.linalg.norm(a) * np.linalg.norm(b))
+    if norm == 0:
+        return 0.0
+    return max(-1.0, min(1.0, float(a @ b) / norm))
+
+
 class SemanticRecommender:
+    """Recommendations by embedding similarity.
+
+    Embeddings are stored unit-length, so similarity against the whole library
+    is one matrix-vector product. Reading recommendations never writes: they are
+    regenerated when a book's embedding changes, or on demand.
+    """
+
     def __init__(self, min_similarity: float = 0.5, max_recommendations: int = 6):
         self.min_similarity = min_similarity
         self.max_recommendations = max_recommendations
 
-    def generate_recommendations(
-        self, source_book: Book, force_refresh: bool = False
-    ) -> List[BookRecommendation]:
-        """Generate recommendations for a single book."""
-        cache_key = f"recommendations_{source_book.id}"
-
-        if not force_refresh:
-            cached_recommendations = cache.get(cache_key)
-            if cached_recommendations is not None:
-                return cached_recommendations
-
+    def _similarities(
+        self, source_book: Book
+    ) -> Optional[Tuple[npt.NDArray[np.int64], npt.NDArray[np.float32]]]:
+        """(book ids, scores) of every other embedded book, or None if the book has no embedding."""
         try:
-            source_embedding = source_book.embedding
+            source = source_book.embedding
         except BookEmbedding.DoesNotExist:
+            return None
+
+        source_blob = bytes(source.vector)
+        rows = [
+            (book_id, bytes(blob))
+            for book_id, blob in BookEmbedding.objects.exclude(
+                book_id=source_book.id
+            ).values_list("book_id", "vector")
+        ]
+        # A different embedding model gives a different dimension: not comparable
+        rows = [(book_id, blob) for book_id, blob in rows if len(blob) == len(source_blob)]
+        if not rows or not source_blob:
+            return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float32)
+
+        ids = np.fromiter((book_id for book_id, _ in rows), dtype=np.int64, count=len(rows))
+        matrix = np.frombuffer(b"".join(blob for _, blob in rows), dtype=np.float32).reshape(
+            len(rows), -1
+        )
+        return ids, matrix @ np.frombuffer(source_blob, dtype=np.float32)
+
+    def similar_books(
+        self, book: Book, limit: int, min_similarity: Optional[float] = None
+    ) -> List[Tuple[Book, float]]:
+        """The `limit` most similar books with their scores, best first. Read-only."""
+        result = self._similarities(book)
+        if result is None:
+            return []
+        ids, scores = result
+        if min_similarity is not None:
+            keep = scores >= min_similarity
+            ids, scores = ids[keep], scores[keep]
+        order = np.argsort(-scores, kind="stable")[:limit]
+        books = Book.objects.in_bulk([int(ids[i]) for i in order])
+        return [
+            (books[int(ids[i])], float(np.clip(scores[i], -1.0, 1.0)))
+            for i in order
+            if int(ids[i]) in books
+        ]
+
+    def generate_recommendations(self, source_book: Book) -> List[BookRecommendation]:
+        """Recompute and store the recommendations for a book."""
+        if not BookEmbedding.objects.filter(book=source_book).exists():
             logger.warning(
                 f"No embedding found for book {source_book.id}: {source_book.title}"
             )
             return []
 
-        # Get all other books with embeddings
-        other_books = (
-            Book.objects.filter(embedding__isnull=False)
-            .exclude(id=source_book.id)
-            .select_related("embedding")
+        top = self.similar_books(
+            source_book, self.max_recommendations, self.min_similarity
         )
-
-        if not other_books.exists():
-            logger.info("No other books with embeddings found")
-            return []
-
-        # Calculate similarities
-        similarities = []
-        for book in other_books:
-            similarity = self.calculate_cosine_similarity(
-                source_embedding.embedding_vector, book.embedding.embedding_vector
-            )
-
-            if similarity >= self.min_similarity:
-                similarities.append((book, similarity))
-
-        # Sort by similarity and take top recommendations
-        similarities.sort(key=lambda x: x[1], reverse=True)
-        top_similarities = similarities[: self.max_recommendations]
-
-        # Create or update recommendation records
-        recommendations = []
-
         with transaction.atomic():
-            # Clear existing recommendations for this book
             BookRecommendation.objects.filter(source_book=source_book).delete()
-
-            # Create new recommendations
-            for recommended_book, similarity_score in top_similarities:
-                recommendation = BookRecommendation.objects.create(
+            recommendations = BookRecommendation.objects.bulk_create(
+                BookRecommendation(
                     source_book=source_book,
                     recommended_book=recommended_book,
-                    similarity_score=similarity_score,
-                    recommendation_type="semantic",
+                    similarity_score=score,
+                    recommendation_type=BookRecommendation.Type.SEMANTIC,
                 )
-                recommendations.append(recommendation)
-
-        # Cache the results for 1 hour
-        cache.set(cache_key, recommendations, 3600)
+                for recommended_book, score in top
+            )
 
         logger.info(
             f"Generated {len(recommendations)} recommendations for {source_book.title}"
@@ -91,14 +114,8 @@ class SemanticRecommender:
 
         for book in books:
             try:
-                recommendations = self.generate_recommendations(
-                    book, force_refresh=True
-                )
-                if recommendations:
+                if self.generate_recommendations(book):
                     success_count += 1
-                    logger.info(
-                        f"Generated {len(recommendations)} recommendations for {book.title}"
-                    )
             except Exception as e:
                 logger.error(f"Failed to generate recommendations for {book.id}: {e}")
 
@@ -106,109 +123,39 @@ class SemanticRecommender:
         return success_count
 
     def calculate_cosine_similarity(
-        self, vector1: List[float], vector2: List[float]
+        self, vector1: Sequence[float], vector2: Sequence[float]
     ) -> float:
-        """Calculate cosine similarity between two embedding vectors."""
-        if len(vector1) != len(vector2):
-            raise ValueError("Vectors must have the same length")
-
-        # Calculate dot product
-        dot_product = sum(a * b for a, b in zip(vector1, vector2))
-
-        # Calculate magnitudes
-        magnitude1 = math.sqrt(sum(a * a for a in vector1))
-        magnitude2 = math.sqrt(sum(a * a for a in vector2))
-
-        # Handle zero magnitude vectors
-        if magnitude1 == 0 or magnitude2 == 0:
-            return 0.0
-
-        # Calculate cosine similarity
-        cosine_similarity = dot_product / (magnitude1 * magnitude2)
-
-        # Clamp to [-1, 1] to handle floating point precision issues
-        return max(-1.0, min(1.0, cosine_similarity))
+        return cosine_similarity(vector1, vector2)
 
     def get_recommendations(self, source_book: Book) -> List[BookRecommendation]:
-        """Get existing recommendations for a book."""
-        if self.needs_recommendation_update(source_book):
-            self.generate_recommendations(source_book, force_refresh=True)
-
+        """Stored recommendations for a book. Never writes or computes similarity."""
         return list(
             BookRecommendation.objects.filter(source_book=source_book)
             .select_related("recommended_book", "recommended_book__book_image")
-            .defer(
-                "recommended_book__book_image__original_image_blob",
-                "recommended_book__book_image__thumbnail_image_blob",
-            )
+            .defer(*defer_cover_blobs("recommended_book__book_image"))
             .order_by("-similarity_score")
         )
 
     def find_similar_books(
         self, book: Book, limit: int = 10
     ) -> List[Tuple[Book, float]]:
-        """Find similar books without storing recommendations. Useful for one-off queries."""
-        try:
-            source_embedding = book.embedding
-        except BookEmbedding.DoesNotExist:
-            return []
-
-        other_books = (
-            Book.objects.filter(embedding__isnull=False)
-            .exclude(id=book.id)
-            .select_related("embedding")
-        )
-
-        similarities = []
-        for other_book in other_books:
-            similarity = self.calculate_cosine_similarity(
-                source_embedding.embedding_vector, other_book.embedding.embedding_vector
-            )
-            similarities.append((other_book, similarity))
-
-        # Sort by similarity and return top results
-        similarities.sort(key=lambda x: x[1], reverse=True)
-        return similarities[:limit]
-
-    def clear_cache(self, book_id: Optional[int] = None):
-        """Clear recommendation cache."""
-        if book_id:
-            cache_key = f"recommendations_{book_id}"
-            cache.delete(cache_key)
-        else:
-            # Clear all recommendation caches (this is a simple approach)
-            # In production, you might want a more sophisticated cache invalidation strategy
-            cache.clear()
-
-        logger.info(
-            f"Cleared recommendation cache for book {book_id if book_id else 'all books'}"
-        )
+        """Find similar books without storing recommendations."""
+        return self.similar_books(book, limit)
 
     def needs_recommendation_update(self, book: Book) -> bool:
-        """Check if book needs recommendation generation or update."""
-        # Check if book has an embedding
+        """True if the book has an embedding but no recommendations newer than it.
+
+        Depends only on this book's own embedding, not on edits to other books.
+        """
         try:
             embedding = book.embedding
         except BookEmbedding.DoesNotExist:
             return False  # Can't generate recommendations without embedding
 
-        # Check if recommendations exist
-        existing_recommendations = BookRecommendation.objects.filter(source_book=book)
-        if not existing_recommendations.exists():
-            return True
-
-        # Get the most recent book update across ALL books
-        latest_book_update = Book.objects.aggregate(latest=models.Max("updated_at"))[
-            "latest"
-        ]
-
-        if latest_book_update is None:
-            return False  # No books have been updated yet
-
-        # Get the oldest recommendation for this book
-        oldest_recommendation = existing_recommendations.aggregate(
-            oldest=models.Min("created_at")
-        )["oldest"]
-
-        # Need update if any book was updated after the oldest recommendation
-        return latest_book_update > oldest_recommendation
+        oldest = (
+            BookRecommendation.objects.filter(source_book=book)
+            .order_by("created_at")
+            .values_list("created_at", flat=True)
+            .first()
+        )
+        return oldest is None or oldest < embedding.updated_at

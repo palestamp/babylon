@@ -1,4 +1,5 @@
 {% extends './base.html' %}
+{% load static %}
 
 {% block main %}
   {% if scraper_error %}
@@ -7,15 +8,12 @@
   <div class="row">
     <div class="col-md-2 offset-md-2">
       <div id="notification-container">
-        <div hx-get="{% url 'library:notifications' notification_channel_id %}"
-          hx-trigger="submit from:form delay:1s"
-          hx-target="this"
-          hx-swap="outerHTML">
-        </div>
+        <div id="notification-poll"></div>
       </div>
     </div>
     <div class="col-md-4">
-      <form id="book-form" action="{% url 'library:book_new' %}" method="post">
+      <form id="book-form" action="{% url 'library:book_new' %}" method="post"
+        hx-on:submit="setTimeout(function () { htmx.ajax('GET', '{% url 'library:notifications' notification_channel_id %}', {target: '#notification-poll', swap: 'outerHTML'}) }, 1000)">
         {% csrf_token %}
 
         {% for field in form %}
@@ -75,7 +73,7 @@
   </div>
 
   <!-- ZXing-js library -->
-  <script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
+  <script src="{% static 'library/js/zxing-library.min.js' %}"></script>
   
   <script>
     let codeReader = null;
