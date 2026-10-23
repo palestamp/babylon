@@ -2,6 +2,8 @@ import logging
 
 from django import forms
 
+from .models import Review
+
 logger = logging.getLogger(__name__)
 
 
@@ -257,38 +259,19 @@ class NewBookForm(BookForm):
         return self.cleaned_data["collect_works"]
 
 
-class ReviewForm(forms.Form):
-    date_read = forms.DateField(
-        required=True,
-        widget=DateInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    rating = forms.IntegerField(
-        required=False,
-        min_value=1,
-        max_value=5,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-                "min": "1",
-                "max": "5",
-            }
-        ),
-    )
-
-    review = forms.CharField(
-        required=False,
-        widget=forms.Textarea(
-            attrs={
-                "class": "form-control form-control-sm",
-                "rows": "3",
-            }
-        ),
-    )
+class ReviewForm(forms.ModelForm):
+    class Meta:
+        model = Review
+        fields = ["date_read", "rating", "review"]
+        widgets = {
+            "date_read": DateInput(attrs={"class": "form-control form-control-sm"}),
+            "rating": forms.NumberInput(
+                attrs={"class": "form-control form-control-sm", "min": "1", "max": "5"}
+            ),
+            "review": forms.Textarea(
+                attrs={"class": "form-control form-control-sm", "rows": "3"}
+            ),
+        }
 
 
 class WorkForm(forms.Form):

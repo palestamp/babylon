@@ -3290,3 +3290,77 @@ class FullTextSearchTests(TestCase):
         self.assertContains(page, 'class="search-snippet"')
         plain = self.client.get(reverse("library:book_list"), {"search": "whale"})
         self.assertNotContains(plain, "search-snippet")
+
+
+class TestReviewViews(TestCase):
+    def setUp(self):
+        from library.models import Book
+
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.book = Book(title="Dune", author="Herbert", description="")
+        self.book.save(image_link_changed=False, generate_embedding=False)
+        self.other = Book(title="Emma", author="Austen", description="")
+        self.other.save(image_link_changed=False, generate_embedding=False)
+        self.add_url = reverse("library:review_add", args=[self.book.id])
+        self.detail_url = reverse("library:book_detail", args=[self.book.id])
+
+    def _review(self, book=None, **kwargs):
+        from library.models import Review
+
+        return Review.objects.create(
+            book=book or self.book, date_read=date(2024, 1, 2), **kwargs
+        )
+
+    def test_add_valid_redirects_and_creates(self):
+        response = self.client.post(
+            self.add_url, {"date_read": "2024-03-04", "rating": "4", "review": "Good"}
+        )
+        self.assertRedirects(response, self.detail_url, fetch_redirect_response=False)
+        review = self.book.reviews.get()
+        self.assertEqual((review.rating, review.review), (4, "Good"))
+
+    def test_add_invalid_rerenders_with_errors_and_input(self):
+        response = self.client.post(
+            self.add_url, {"date_read": "not-a-date", "rating": "9", "review": "Typed"}
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.book.reviews.count(), 0)
+        form = response.context["form"]
+        self.assertIn("date_read", form.errors)
+        self.assertIn("rating", form.errors)
+        self.assertContains(response, "Typed", status_code=422)
+        self.assertContains(response, "not-a-date", status_code=422)
+
+    def test_get_forms(self):
+        self.assertEqual(self.client.get(self.add_url).status_code, 200)
+        review = self._review(rating=3, review="Okay")
+        url = reverse("library:review_edit", args=[self.book.id, review.id])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Okay")
+
+    def test_edit_valid_updates(self):
+        review = self._review(rating=3)
+        url = reverse("library:review_edit", args=[self.book.id, review.id])
+        response = self.client.post(url, {"date_read": "2024-05-06", "rating": "5"})
+        self.assertRedirects(response, self.detail_url, fetch_redirect_response=False)
+        review.refresh_from_db()
+        self.assertEqual((review.date_read, review.rating), (date(2024, 5, 6), 5))
+
+    def test_edit_invalid_keeps_review_unchanged(self):
+        review = self._review(rating=3)
+        url = reverse("library:review_edit", args=[self.book.id, review.id])
+        response = self.client.post(url, {"date_read": "2024-05-06", "rating": "0"})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("rating", response.context["form"].errors)
+        review.refresh_from_db()
+        self.assertEqual((review.date_read, review.rating), (date(2024, 1, 2), 3))
+
+    def test_edit_review_of_other_book_404(self):
+        review = self._review(book=self.other)
+        url = reverse("library:review_edit", args=[self.book.id, review.id])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        response = self.client.post(url, {"date_read": "2024-05-06"})
+        self.assertEqual(response.status_code, 404)
+        review.refresh_from_db()
+        self.assertEqual(review.date_read, date(2024, 1, 2))

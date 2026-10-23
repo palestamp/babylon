@@ -281,68 +281,37 @@ def library_cost_graph(request):
 
 
 @require_http_methods(["GET", "POST"])
-def review_add(request, book_id):
+def review_save(request, book_id, review_id=None):
+    """Add a review (no review_id) or edit one; re-render with errors if invalid."""
     book = get_object_or_404(Book, pk=book_id)
+    editing = review_id is not None
+    review = (
+        get_object_or_404(Review, pk=review_id, book=book)
+        if editing
+        else Review(book=book)
+    )
+    posted = request.method == "POST"
+    form = ReviewForm(request.POST if posted else None, instance=review)
+    if posted and form.is_valid():
+        form.save()
+        return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
-    if request.method == "GET":
-        return render(
-            request,
-            "library/review_form.html",
-            {
-                "form": ReviewForm(),
-                "book": book,
-                "page_title": "Add Review",
-                "form_action": reverse("library:review_add", args=(book.pk,)),
-                "submit_text": "Add Review",
-            },
-        )
-
-    review_form = ReviewForm(request.POST)
-    if review_form.is_valid():
-        review = Review(
-            book=book,
-            date_read=review_form.cleaned_data["date_read"],
-            rating=review_form.cleaned_data["rating"],
-            review=review_form.cleaned_data["review"],
-        )
-        review.save()
-
-    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
-
-
-@require_http_methods(["GET", "POST"])
-def review_edit(request, book_id, review_id):
-    book = get_object_or_404(Book, pk=book_id)
-    review = get_object_or_404(Review, pk=review_id, book=book)
-
-    if request.method == "GET":
-        initial_data = {
-            "date_read": review.date_read,
-            "rating": review.rating,
-            "review": review.review,
-        }
-        return render(
-            request,
-            "library/review_form.html",
-            {
-                "form": ReviewForm(initial=initial_data),
-                "book": book,
-                "page_title": "Edit Review",
-                "form_action": reverse(
-                    "library:review_edit", args=(book.pk, review.pk)
-                ),
-                "submit_text": "Update Review",
-            },
-        )
-
-    review_form = ReviewForm(request.POST)
-    if review_form.is_valid():
-        review.date_read = review_form.cleaned_data["date_read"]
-        review.rating = review_form.cleaned_data["rating"]
-        review.review = review_form.cleaned_data["review"]
-        review.save()
-
-    return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
+    return render(
+        request,
+        "library/review_form.html",
+        {
+            "form": form,
+            "book": book,
+            "page_title": "Edit Review" if editing else "Add Review",
+            "form_action": (
+                reverse("library:review_edit", args=(book.pk, review_id))
+                if editing
+                else reverse("library:review_add", args=(book.pk,))
+            ),
+            "submit_text": "Update Review" if editing else "Add Review",
+        },
+        status=422 if posted else 200,
+    )
 
 
 @require_http_methods(["GET"])
