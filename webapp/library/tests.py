@@ -1362,6 +1362,15 @@ class TestLibraryStats(TestCase):
         self.assertEqual(rows["2023-01"]["pages"], 60)  # Jan 1-3 of 5 days
         self.assertEqual(rows["2023-12"]["pages"], 0)
 
+    def test_monthly_pages_include_books_never_purchased(self):
+        borrowed = self._make_book("Borrowed", number_of_pages=20)  # no purchase date
+        self._add_review(borrowed, date(2023, 3, 1))
+
+        row = self._monthly_pages()["2023-03"]
+
+        self.assertEqual((row["pages"], row["books"]), (20, 1))
+        self.assertEqual(row["items"], [{"id": borrowed.pk, "title": "Borrowed", "pages": 20}])
+
     def test_monthly_pages_include_unreviewed_works_and_skip_pageless_books(self):
         from library.models import Work
 
@@ -1406,7 +1415,11 @@ class TestLibraryStats(TestCase):
         self.assertEqual(
             get_yearly_reading_stats(),
             [
-                {"year": 2024, "books": 1, "pages": 200 + 40, "book_ids": [reviewed.pk]},  # review + work A
+                {
+                    "year": 2024, "books": 1, "pages": 200 + 40, "book_ids": [reviewed.pk],  # review + work A
+                    # ... plus work E of the book that was never purchased
+                    "all_books": 1, "all_pages": 200 + 40 + 55, "all_book_ids": [reviewed.pk],
+                },
             ],
         )
 
@@ -1421,7 +1434,8 @@ class TestLibraryStats(TestCase):
         book.works.create(title="A", read=True, number_of_pages=25, date_read=date(2022, 2, 2))
 
         self.assertEqual(
-            get_yearly_reading_stats(), [{"year": 2022, "books": 0, "pages": 25, "book_ids": []}]
+            get_yearly_reading_stats(), [{"year": 2022, "books": 0, "pages": 25, "book_ids": [],
+              "all_books": 0, "all_pages": 25, "all_book_ids": []}]
         )
 
     def test_get_library_summary_empty_library(self):
@@ -1509,8 +1523,14 @@ class TestLibraryStats(TestCase):
             stats,
             [
                 # 200 + 200 + 100; the re-read counts twice but links to book A once
-                {"year": 2023, "books": 3, "pages": 500, "book_ids": sorted([book_a.pk, book_b.pk])},
-                {"year": 2024, "books": 1, "pages": 100, "book_ids": [book_b.pk]},
+                {
+                    "year": 2023, "books": 3, "pages": 500, "book_ids": sorted([book_a.pk, book_b.pk]),
+                    # the review of the book that was never purchased counts in the totals
+                    "all_books": 4, "all_pages": 500 + 9999,
+                    "all_book_ids": sorted([book_a.pk, book_b.pk, unowned_book.pk]),
+                },
+                {"year": 2024, "books": 1, "pages": 100, "book_ids": [book_b.pk],
+                 "all_books": 1, "all_pages": 100, "all_book_ids": [book_b.pk]},
             ],
         )
 
@@ -1524,7 +1544,10 @@ class TestLibraryStats(TestCase):
 
         from library.services.library_stats import get_yearly_purchase_stats
 
-        a = self._make_book("Book A", purchase_date=date(2022, 3, 1), purchase_price=100)
+        a = self._make_book(
+            "Book A", purchase_date=date(2022, 3, 1), purchase_price=100,
+            sale_date=date(2023, 2, 1), sale_price=50,
+        )
         b = self._make_book("Book B", purchase_date=date(2022, 6, 1), purchase_price=100)
         c = self._make_book("Book C", purchase_date=date(2023, 1, 1), purchase_price=100)
         self._make_book("Not Owned")  # excluded: no purchase_date
@@ -1534,8 +1557,8 @@ class TestLibraryStats(TestCase):
         self.assertEqual(
             stats,
             [
-                {"year": 2022, "books": 2, "book_ids": [a.pk, b.pk]},
-                {"year": 2023, "books": 1, "book_ids": [c.pk]},
+                {"year": 2022, "books": 2, "book_ids": [a.pk, b.pk], "sold": 0, "sold_book_ids": []},
+                {"year": 2023, "books": 1, "book_ids": [c.pk], "sold": 1, "sold_book_ids": [a.pk]},
             ],
         )
 

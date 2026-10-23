@@ -53,15 +53,18 @@ class CompletionProjection:
     projection: list[dict] = field(default_factory=list)
 
 
-def _unreviewed_read_works(owned_only: bool = False) -> QuerySet[Work]:
+def _unreviewed_read_works(owned_only: bool = False, any_book: bool = False) -> QuerySet[Work]:
     """Read works of purchased books that have no review yet.
 
     Once a book is reviewed its full page count is counted through the
     review, so its works stop contributing pages. With `owned_only`, works of
-    sold books are left out (for stats that describe the current shelf).
+    sold books are left out (for stats that describe the current shelf); with
+    `any_book`, works of books that were never purchased count too.
     """
-    books = owned_q("book__") if owned_only else purchased_q("book__")
-    return Work.objects.filter(books, read=True).exclude(Exists(Review.objects.filter(book_id=OuterRef("book_id"))))
+    works = Work.objects.filter(read=True)
+    if not any_book:
+        works = works.filter(owned_q("book__") if owned_only else purchased_q("book__"))
+    return works.exclude(Exists(Review.objects.filter(book_id=OuterRef("book_id"))))
 
 
 @dataclass
@@ -163,11 +166,18 @@ def get_yearly_reading_stats(
     Pages of read works of not-yet-reviewed books are added to the year the
     work was read; works without a date_read are skipped here. `book_ids` are
     the books read that year (each once, even when re-read).
+
+    `all_books`, `all_pages` and `all_book_ids` are the same numbers over every
+    book, including ones never purchased (borrowed, from a library, ...).
     """
     by_year: dict[int, dict] = {}
 
     def entry(year: int) -> dict:
-        return by_year.setdefault(year, {"year": year, "books": 0, "pages": 0, "book_ids": set()})
+        return by_year.setdefault(
+            year,
+            {"year": year, "books": 0, "pages": 0, "book_ids": set(),
+             "all_books": 0, "all_pages": 0, "all_book_ids": set()},
+        )
 
     for lc in _resolve(lifecycles):
         for read in lc.reads:
@@ -176,22 +186,37 @@ def get_yearly_reading_stats(
             row["pages"] += lc.pages or 0
             row["book_ids"].add(lc.book_id)
 
-    work_rows = (
+    for work_row in (
         _unreviewed_read_works()
         .filter(date_read__isnull=False)
         .annotate(year=ExtractYear("date_read"))
         .values("year")
         .annotate(pages=Sum("number_of_pages"))
-    )
-    for work_row in work_rows:
+    ):
         entry(work_row["year"])["pages"] += work_row["pages"] or 0
 
-    return [{**by_year[year], "book_ids": sorted(by_year[year]["book_ids"])} for year in sorted(by_year)]
+    for book_id, date_read, pages in Review.objects.values_list("book_id", "date_read", "book__number_of_pages"):
+        row = entry(date_read.year)
+        row["all_books"] += 1
+        row["all_pages"] += pages or 0
+        row["all_book_ids"].add(book_id)
+    for work_row in (
+        _unreviewed_read_works(any_book=True)
+        .filter(date_read__isnull=False)
+        .annotate(year=ExtractYear("date_read"))
+        .values("year")
+        .annotate(pages=Sum("number_of_pages"))
+    ):
+        entry(work_row["year"])["all_pages"] += work_row["pages"] or 0
+
+    return [
+        {**row, "book_ids": sorted(row["book_ids"]), "all_book_ids": sorted(row["all_book_ids"])}
+        for _, row in sorted(by_year.items())
+    ]
 
 
 def get_monthly_pages_read(
     start_year: int,
-    lifecycles: t.Optional[list[BookLifecycle]] = None,
     today: t.Optional[date] = None,
 ) -> list[dict]:
     """Pages read per calendar month from start_year through the current month.
@@ -199,21 +224,24 @@ def get_monthly_pages_read(
     Only the day a book was finished is known, so its pages are spread over
     the days leading up to it: at least MIN_PAGES_PER_DAY a day, and never
     further back than the previous finished book (reads on the same day share
-    that limit). Reads are the same as in get_yearly_reading_stats(); reads
-    without a page count are skipped. Every month is returned, zeros included,
+    that limit). Counts everything read, including books never purchased (the
+    `all_*` numbers of get_yearly_reading_stats()); reads without a page count
+    are skipped. Every month is returned, zeros included,
     with `items`: the books (or works of them) behind its pages, biggest first.
     """
     today = today or date.today()
-    lifecycles = _resolve(lifecycles)
 
     # day -> [(book id, title, pages)] of everything finished that day
     finished: dict[date, list[tuple[int, str, int]]] = defaultdict(list)
-    for lc in lifecycles:
-        if lc.pages:
-            for read in lc.reads:
-                finished[read].append((lc.book_id, lc.title, lc.pages))
+    books_per_month: Counter[tuple[int, int]] = Counter()
+    review_rows = Review.objects.filter(book__number_of_pages__gt=0).values_list(
+        "date_read", "book_id", "book__title", "book__number_of_pages"
+    )
+    for read, book_id, book_title, book_pages in review_rows:
+        finished[read].append((book_id, book_title or "", book_pages or 0))
+        books_per_month[(read.year, read.month)] += 1
     work_rows = (
-        _unreviewed_read_works()
+        _unreviewed_read_works(any_book=True)
         .filter(date_read__isnull=False, number_of_pages__gt=0)
         .values_list("date_read", "book_id", "book__title", "number_of_pages")
     )
@@ -221,9 +249,6 @@ def get_monthly_pages_read(
         if work_read and work_pages:
             finished[work_read].append((book_id, book_title or "", work_pages))
 
-    books_per_month: Counter[tuple[int, int]] = Counter(
-        (read.year, read.month) for lc in lifecycles if lc.pages for read in lc.reads
-    )
     # month -> (book id, title) -> pages
     pages_per_month: defaultdict[tuple[int, int], defaultdict[tuple[int, str], float]] = defaultdict(
         lambda: defaultdict(float)
@@ -265,13 +290,27 @@ def get_monthly_pages_read(
 def get_yearly_purchase_stats(
     lifecycles: t.Optional[list[BookLifecycle]] = None,
 ) -> list[dict]:
-    """Books bought per year, counted from the purchase_date of every purchased book."""
-    ids_by_year: dict[int, list[int]] = defaultdict(list)
+    """Books bought and books sold per year.
+
+    Bought is counted from the purchase_date of every purchased book, sold
+    from the sale_date of the ones that left the library. `book_ids` and
+    `sold_book_ids` are the books behind each count.
+    """
+    bought: dict[int, list[int]] = defaultdict(list)
+    sold: dict[int, list[int]] = defaultdict(list)
     for lc in _resolve(lifecycles):
-        ids_by_year[lc.purchased.year].append(lc.book_id)
+        bought[lc.purchased.year].append(lc.book_id)
+        if lc.sold:
+            sold[lc.sold.year].append(lc.book_id)
     return [
-        {"year": year, "books": len(ids_by_year[year]), "book_ids": sorted(ids_by_year[year])}
-        for year in sorted(ids_by_year)
+        {
+            "year": year,
+            "books": len(bought[year]),
+            "book_ids": sorted(bought[year]),
+            "sold": len(sold[year]),
+            "sold_book_ids": sorted(sold[year]),
+        }
+        for year in sorted(bought.keys() | sold.keys())
     ]
 
 
