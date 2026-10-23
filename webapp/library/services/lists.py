@@ -3,6 +3,7 @@ from typing import Iterable, Sequence
 
 from django.db import transaction
 from django.db.models import Count, Prefetch
+from django_lexorank.lexorank import LexoRank
 
 from library.models import Book, List, ListAssignment, defer_cover_blobs
 
@@ -58,14 +59,23 @@ def add_books(list_: List, book_ids: Iterable[int]) -> int:
     Returns the number of books actually added.
     """
     with transaction.atomic():
-        existing = set(list_.assignments.values_list("book_id", flat=True))
-        added_ids = []
-        for book_id in book_ids:
+        ranked = list(list_.assignments.order_by("rank").values_list("book_id", "rank"))
+        existing = {book_id for book_id, _ in ranked}
+        last_rank = ranked[-1][1] if ranked else None
+        added_ids: list[int] = []
+        new_assignments = []
+        for book_id in dict.fromkeys(book_ids):
             if book_id in existing:
                 continue
-            ListAssignment.objects.add_to_bottom(list=list_, book_id=book_id)
-            existing.add(book_id)
+            # The rank add_to_bottom would give, chained in memory
+            last_rank = LexoRank.get_lexorank_in_between(
+                previous_rank=last_rank,
+                next_rank=None,
+                objects_count=len(ranked) + len(added_ids),
+            )
+            new_assignments.append(ListAssignment(list=list_, book_id=book_id, rank=last_rank))
             added_ids.append(book_id)
+        ListAssignment.objects.bulk_create(new_assignments)
     refresh_embeddings(added_ids)
     return len(added_ids)
 

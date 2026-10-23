@@ -4340,3 +4340,115 @@ def Book_without_embedding():
     book = Book(title="n", author="n")
     book.save(image_link_changed=False, generate_embedding=False)
     return book
+
+
+class TestBulkWrites(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user("bw", password="p"))
+
+    def _book(self, title="Book"):
+        from library.models import Book
+
+        book = Book(title=title, author="Author", description="")
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def test_add_books_query_count_is_constant(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from library.services import lists
+
+        def run(n):
+            list_ = lists.create_list(f"L{n}")
+            ids = [self._book(f"B{n}-{i}").id for i in range(n)]
+            with CaptureQueriesContext(connection) as ctx:
+                with patch.object(lists, "refresh_embeddings"):
+                    lists.add_books(list_, ids)
+            return len(ctx), [a.book_id for a in list_.ordered_assignments()], ids
+
+        small, order_small, ids_small = run(2)
+        big, order_big, ids_big = run(12)
+        self.assertEqual(small, big)
+        self.assertLessEqual(big, 5)
+        self.assertEqual(order_small, ids_small)
+        self.assertEqual(order_big, ids_big)
+
+    def test_add_books_ignores_duplicate_ids(self):
+        from library.services import lists
+
+        list_ = lists.create_list("Dups")
+        book = self._book()
+        with patch.object(lists, "refresh_embeddings"):
+            self.assertEqual(lists.add_books(list_, [book.id, book.id]), 1)
+
+    def test_works_import_orders_updates_and_is_constant_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from library.models import Work
+
+        book = self._book()
+        old = Work.objects.create(book=book, title="Old", position=0)
+        keep = Work.objects.create(book=book, title="Keep", position=1, number_of_pages=5)
+        titles = ["Keep", "New A", "New B", "keep", "New C", "New D"]
+        data = {
+            "title": titles,
+            "pages": ["10", "1", "2", "", "3", "4"],
+            "selected": [str(i) for i in range(len(titles))],
+        }
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.post(reverse("library:works_import", args=(book.pk,)), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertLessEqual(len(ctx), 12)
+        works = list(book.works.all())
+        self.assertEqual(
+            [w.title for w in works], ["Keep", "New A", "New B", "New C", "New D", "Old"]
+        )
+        self.assertEqual([w.position for w in works], list(range(6)))
+        keep.refresh_from_db()
+        self.assertEqual(keep.number_of_pages, 10)
+        old.refresh_from_db()
+        self.assertEqual(old.position, 5)
+
+    def test_works_import_is_atomic(self):
+        from library.models import Work
+
+        book = self._book()
+        Work.objects.create(book=book, title="Old")
+        data = {"title": ["New"], "pages": [""], "selected": ["0"]}
+        with patch("library.views.Work.objects.bulk_update", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(reverse("library:works_import", args=(book.pk,)), data)
+        self.assertEqual([w.title for w in book.works.all()], ["Old"])
+
+    def test_work_add_positions_after_last(self):
+        book = self._book()
+        url = reverse("library:work_add", args=(book.pk,))
+        for title in ("A", "B"):
+            self.client.post(url, {"title": title})
+        self.assertEqual([(w.title, w.position) for w in book.works.all()], [("A", 0), ("B", 1)])
+
+    def test_generate_embeddings_cursor_visits_each_book_once(self):
+        from django.core.management import call_command
+
+        books = [self._book(f"E{i}") for i in range(5)]
+        seen = []
+
+        class FakeEmbedder:
+            model_version = "m"
+
+            def __init__(self, api_key=None):
+                pass
+
+            def generate_embeddings_batch(self, batch):
+                from library.models import BookEmbedding
+
+                for book in batch:
+                    seen.append(book.pk)
+                    emb = BookEmbedding(book=book, model_version="m")
+                    emb.set_vector([1.0, 0.0])
+                    emb.save()
+                return len(batch)
+
+        with patch("library.management.commands.generate_embeddings.BookEmbedder", FakeEmbedder):
+            call_command("generate_embeddings", batch_size=2, stdout=Mock())
+        self.assertEqual(seen, sorted(b.pk for b in books))
