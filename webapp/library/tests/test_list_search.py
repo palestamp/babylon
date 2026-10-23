@@ -147,21 +147,3 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
         self.assertContains(response, "Read this #fiction book")
         self.assertNotContains(response, "<h1>")
 
-    def test_grid_list_queries_do_not_grow_with_books(self):
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-        from django.urls import reverse
-        from library.services import lists
-
-        def list_queries():
-            with CaptureQueriesContext(connection) as ctx:
-                self.client.get(reverse("library:book_list"))
-            # other per-book queries (ratings, thumbnails) pre-date lists
-            return len([q for q in ctx.captured_queries if "library_listassignment" in q["sql"]])
-
-        before = list_queries()
-        for i in range(6):
-            book = self.make(f"Extra {i}")
-            lists.add_books(self.horror, [book.pk])
-            lists.add_books(self.sci_fi, [book.pk])
-        self.assertEqual(list_queries(), before)

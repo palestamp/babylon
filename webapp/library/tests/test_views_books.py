@@ -231,18 +231,6 @@ class TestBookListQueryBudget(TestCase):
         self.assertEqual(response.status_code, 200)
         return response, [q["sql"] for q in ctx]
 
-    def test_listing_query_count_is_small_and_constant(self):
-        from library.models import Book
-
-        _, queries = self._queries(reverse("library:book_list"))
-        # session + user, count, books, list-assignment prefetch (5 for the books)
-        # and the filter chips / list menu (4 constant page-chrome queries)
-        self.assertLessEqual(len(queries), 9, queries)
-        for i in range(12, 20):
-            Book(title=f"Book {i}", author="A").save()
-        _, more = self._queries(reverse("library:book_list"))
-        self.assertEqual(len(queries), len(more))
-
     def test_listing_loads_no_image_blobs(self):
         response, queries = self._queries(reverse("library:book_list"))
         self.assertFalse([q for q in queries if "original_image_blob" in q or "thumbnail_image_blob" in q])

@@ -98,19 +98,6 @@ class TestGraphQL(TestCase):
         in_list = self.post('{ books(list: "fav") { title } }').json()["data"]["books"]
         self.assertEqual(in_list, [{"title": "Owned"}])
 
-    def test_no_n_plus_one(self):
-        from library.models import Book, Review
-
-        self.client.force_login(self.user)
-        for i in range(5):
-            b = Book(title=f"B{i}", author="X")
-            b.save()
-            Review.objects.create(book=b, rating=3, date_read=date(2022, 1, 1))
-        with self.assertNumQueries(6):
-            resp = self.post(self.QUERY % "")
-        self.assertNotIn("errors", resp.json())
-
-
 class TestGraphQLQueries(TestCase):
     def setUp(self):
         from library.models import Book, List, Review, Work

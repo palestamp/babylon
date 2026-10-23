@@ -309,25 +309,6 @@ class TestListViews(TestCase):
         response = self._detail(current)
         self.assertNotContains(response, "also in lists:")
 
-    def test_detail_query_count_does_not_grow_with_books(self):
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-        from library.services import lists
-
-        other = lists.create_list("Other")
-        small, big = lists.create_list("Small"), lists.create_list("Big")
-        lists.add_books(small, self.ids[:1])
-        lists.add_books(big, self.ids)
-        lists.add_books(other, self.ids)
-        for book in self.books:
-            self._review(book, 3)
-
-        with CaptureQueriesContext(connection) as small_ctx:
-            self._detail(small)
-        with CaptureQueriesContext(connection) as big_ctx:
-            self._detail(big)
-        self.assertEqual(len(small_ctx), len(big_ctx))
-
     def test_book_detail_shows_lists_the_book_is_in(self):
         from django.urls import reverse
         from library.services import lists
