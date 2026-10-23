@@ -3067,6 +3067,62 @@ class PublicPagesTests(TestCase):
         self.assertContains(resp, reverse("library:book_list"))
 
 
+class ImageEndpointTests(TestCase):
+    def setUp(self):
+        import io
+        from PIL import Image
+        from library.models import Book, ImageData
+
+        self.user = get_user_model().objects.create_user("reader", password="pw")
+        self.book = Book(title="T", author="A", isbn="1")
+        self.book.save(image_link_changed=False, generate_embedding=False)
+        buf = io.BytesIO()
+        Image.new("RGB", (20, 20), "red").save(buf, format="PNG")
+        self.image = ImageData(book=self.book, original_image_blob=buf.getvalue())
+        self.image.save()
+        self.cover = reverse("library:book_cover", args=(self.book.pk,))
+        self.thumb = reverse("library:book_thumbnail", args=(self.book.pk,))
+
+    def test_anonymous_is_redirected_to_login(self):
+        for url in (self.cover, self.thumb):
+            self.assertEqual(self.client.get(url).status_code, 302)
+
+    def test_unknown_book_is_404(self):
+        self.client.force_login(self.user)
+        for name in ("library:book_cover", "library:book_thumbnail"):
+            self.assertEqual(self.client.get(reverse(name, args=(9999,))).status_code, 404)
+
+    def test_content_types_match_the_data(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.cover)["Content-Type"], "image/png")
+        self.assertEqual(self.client.get(self.thumb)["Content-Type"], "image/jpeg")
+
+    def test_conditional_get_returns_304(self):
+        self.client.force_login(self.user)
+        etag = self.client.get(self.cover)["ETag"]
+        resp = self.client.get(self.cover, HTTP_IF_NONE_MATCH=etag)
+        self.assertEqual(resp.status_code, 304)
+
+    def test_changing_image_changes_etag_and_url_version(self):
+        from datetime import datetime, timezone
+        from library.models import Book, ImageData
+
+        self.client.force_login(self.user)
+        old_etag = self.client.get(self.cover)["ETag"]
+        old_url = Book.objects.select_related("book_image").get(pk=self.book.pk).cover_url
+        ImageData.objects.filter(pk=self.book.pk).update(
+            updated_at=datetime(2030, 1, 1, tzinfo=timezone.utc)
+        )
+        self.assertNotEqual(self.client.get(self.cover)["ETag"], old_etag)
+        new_url = Book.objects.select_related("book_image").get(pk=self.book.pk).cover_url
+        self.assertNotEqual(old_url, new_url)
+
+    def test_versioned_url_is_cached_long_unversioned_revalidates(self):
+        self.client.force_login(self.user)
+        self.assertIn("immutable", self.client.get(self.cover + "?v=1")["Cache-Control"])
+        self.assertIn("no-cache", self.client.get(self.cover)["Cache-Control"])
+
+
 class TestGraphQLQueries(TestCase):
     def setUp(self):
         from library.models import Book, List, Review, Work
