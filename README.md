@@ -59,6 +59,9 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | on when HSTS is on | |
 | `DJANGO_SECURE_HSTS_PRELOAD` | off | Deliberate opt-in; the preload check (W021) is silenced otherwise |
 | `BABYLON_CONTACT_EMAIL` | empty | Contact address for the Open Library User-Agent |
+| `OPENAI_API_KEY` | empty | Enables the AI features (embeddings and recommendations, description improvement, works lookup); without it they are off and everything else works |
+| `OPENAI_BASE_URL`, `OPENAI_TIMEOUT`, `OPENAI_MAX_RETRIES` | empty, `30`, `2` | OpenAI-compatible endpoint, request timeout in seconds, client retries |
+| `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |
 
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
 

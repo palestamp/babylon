@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from unittest.mock import Mock
 from unittest.mock import patch
@@ -127,23 +127,23 @@ class TestSemanticRecommender(TestCase):
             sim.assert_not_called()
         self.assertEqual(BookRecommendation.objects.count(), 0)
 
+    @override_settings(OPENAI_API_KEY="k")
     def test_embedding_change_regenerates_recommendations(self):
         from library.models import BookRecommendation
         from library.services.book_embedder import BookEmbedder
 
         self.embed("b", [1, 0, 0])
-        embedder = BookEmbedder(api_key="k")
-        embedder.client = Mock()
-        embedder.client.embeddings.create.return_value.data = [Mock(embedding=[0.9, 0.1, 0])]
-        embedder.generate_embedding(self.books["a"])
-        self.assertEqual(embedder.client.embeddings.create.call_count, 1)
-        self.assertEqual(
-            list(BookRecommendation.objects.filter(source_book=self.books["a"]).values_list("recommended_book__title", flat=True)),
-            ["b"],
-        )
-        # Same embedded text: no new API call
-        embedder.generate_embedding(self.books["a"])
-        self.assertEqual(embedder.client.embeddings.create.call_count, 1)
+        embedder = BookEmbedder()
+        with patch("library.services.book_embedder.embed", return_value=[[0.9, 0.1, 0]]) as embed:
+            embedder.generate_embedding(self.books["a"])
+            self.assertEqual(embed.call_count, 1)
+            self.assertEqual(
+                list(BookRecommendation.objects.filter(source_book=self.books["a"]).values_list("recommended_book__title", flat=True)),
+                ["b"],
+            )
+            # Same embedded text: no new API call
+            embedder.generate_embedding(self.books["a"])
+            self.assertEqual(embed.call_count, 1)
 
     def test_list_change_refreshes_embedding(self):
         from library.services import lists
@@ -152,5 +152,8 @@ class TestSemanticRecommender(TestCase):
         with patch("library.services.book_embedder.BookEmbedder") as embedder_cls:
             lists.add_books(lst, [self.books["a"].pk, self.books["b"].pk])
             lists.remove_book(lst, self.books["a"].pk)
-        generate = embedder_cls.return_value.generate_embedding
-        self.assertEqual([c.args[0].title for c in generate.call_args_list], ["a", "b", "a"])
+        generate = embedder_cls.return_value.generate_embeddings_batch
+        self.assertEqual(
+            [sorted(b.title for b in c.args[0]) for c in generate.call_args_list],
+            [["a", "b"], ["a"]],
+        )

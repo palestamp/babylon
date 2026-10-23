@@ -1,10 +1,10 @@
-import os
 import logging
 
 from django import forms
 from django.core.validators import RegexValidator
 
 from .models import Review
+from .services.ai import ai_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -260,7 +260,7 @@ class NewBookForm(BookForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if not os.getenv("OPENAI_API_KEY"):
+        if not ai_enabled():
             field = self.fields["improve_description"]
             field.initial = False
             field.disabled = True

@@ -1,11 +1,13 @@
 import hashlib
 import logging
-import os
-from typing import Optional, List
+from dataclasses import dataclass
+from typing import Optional, Sequence
 
-from openai import OpenAI
+from django.conf import settings
+from django.db.models import prefetch_related_objects
 
 from ..models import Book, BookEmbedding
+from .ai import AIUnavailable, ai_enabled, embed
 from .semantic_recommender import SemanticRecommender
 
 logger = logging.getLogger(__name__)
@@ -26,6 +28,9 @@ def refresh_embedding(book: Book) -> None:
     Call it outside any transaction (it makes a network call). Failures are
     logged, not raised; an unchanged embedded text is skipped by the embedder.
     """
+    if not ai_enabled():
+        logger.debug("Skipping embedding for book %s: AI is not configured", book.id)
+        return
     if not (book.title and book.author):
         logger.debug(f"Skipping embedding for book {book.id}: insufficient content")
         return
@@ -35,67 +40,110 @@ def refresh_embedding(book: Book) -> None:
         logger.exception(f"Failed to generate embedding for book {book.id}")
 
 
+@dataclass
+class EmbeddingBatchResult:
+    """Outcome of embedding several books; `up_to_date` ones needed no request."""
+
+    embedded: int = 0
+    up_to_date: int = 0
+    failed: int = 0
+
+    @property
+    def succeeded(self) -> int:
+        return self.embedded + self.up_to_date
+
+
 class BookEmbedder:
-    def __init__(self, api_key: Optional[str] = None):
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        self.client = OpenAI(api_key=self.api_key, timeout=30.0)
-        self.model_version = "text-embedding-3-large"
+    def __init__(self) -> None:
+        self.model_version: str = settings.AI_EMBEDDING_MODEL
 
     def generate_embedding(self, book: Book) -> Optional[BookEmbedding]:
-        """Generate embedding for a single book."""
-        if not self.api_key:
+        """Generate the embedding for a single book (None if it couldn't be made)."""
+        self.generate_embeddings_batch([book])
+        return BookEmbedding.objects.filter(book=book).first() or None
+
+    def generate_embeddings_batch(self, books: Sequence[Book]) -> EmbeddingBatchResult:
+        """Embed books with one request per `AI_EMBEDDING_BATCH_SIZE` books.
+
+        Books whose embedded text is unchanged are skipped. Call it outside any
+        transaction: each chunk is one network call followed by short writes.
+        """
+        result = EmbeddingBatchResult()
+        if not books:
+            return result
+        if not ai_enabled():
             logger.error("OpenAI API key not found")
-            return None
+            result.failed = len(books)
+            return result
 
-        # Create rich text representation
-        text_representation = self._create_text_representation(book)
-
-        if not text_representation:
-            logger.warning(f"No text content for book {book.id}: {book.title}")
-            return None
-
-        input_hash = hashlib.sha256(text_representation.encode()).hexdigest()
-        existing = BookEmbedding.objects.filter(book=book).first()
-        if (
-            existing
-            and existing.input_hash == input_hash
-            and existing.model_version == self.model_version
-        ):
-            return existing  # embedded text unchanged: nothing to recompute
-
-        try:
-            # Generate embedding using OpenAI
-            response = self.client.embeddings.create(
-                model=self.model_version, input=text_representation
-            )
-
-            book_embedding = existing or BookEmbedding(book=book)
-            book_embedding.set_vector(response.data[0].embedding)
-            book_embedding.model_version = self.model_version
-            book_embedding.input_hash = input_hash
-            book_embedding.save()
-
-            logger.info(
-                f"{'Updated' if existing else 'Created'} embedding for book {book.id}: {book.title}"
-            )
-            # The embedding changed, so this book's recommendations are stale
-            SemanticRecommender().generate_recommendations(book)
-            return book_embedding
-
-        except Exception as e:
-            logger.error(f"Failed to generate embedding for book {book.id}: {e}")
-            return None
-
-    def generate_embeddings_batch(self, books: List[Book]) -> int:
-        """Generate embeddings for multiple books. Returns count of successful embeddings."""
-        success_count = 0
-
+        prefetch_related_objects(books, "list_assignments__list")
+        existing = {
+            e.book_id: e for e in BookEmbedding.objects.filter(book__in=books)
+        }
+        pending: list[tuple[Book, str, str]] = []  # (book, text, input_hash)
         for book in books:
-            if self.generate_embedding(book):
-                success_count += 1
+            text = self._create_text_representation(book)
+            if not text:
+                logger.warning(f"No text content for book {book.id}: {book.title}")
+                result.failed += 1
+                continue
+            input_hash = hashlib.sha256(text.encode()).hexdigest()
+            current = existing.get(book.pk)
+            if (
+                current
+                and current.input_hash == input_hash
+                and current.model_version == self.model_version
+            ):
+                result.up_to_date += 1  # embedded text unchanged: nothing to recompute
+                continue
+            pending.append((book, text, input_hash))
 
-        logger.info(f"Generated embeddings for {success_count}/{len(books)} books")
-        return success_count
+        size = max(1, settings.AI_EMBEDDING_BATCH_SIZE)
+        for start in range(0, len(pending), size):
+            chunk = pending[start : start + size]
+            try:
+                vectors = embed([text for _, text, _ in chunk])
+            except AIUnavailable as e:
+                logger.error(f"Failed to generate embeddings for {len(chunk)} books: {e}")
+                result.failed += len(chunk)
+                continue
+            self._store(chunk, vectors, existing)
+            result.embedded += len(chunk)
+
+        logger.info(
+            f"Embeddings: {result.embedded} created/updated, "
+            f"{result.up_to_date} up to date, {result.failed} failed of {len(books)} books"
+        )
+        return result
+
+    def _store(
+        self,
+        chunk: list[tuple[Book, str, str]],
+        vectors: list[list[float]],
+        existing: dict[int, BookEmbedding],
+    ) -> None:
+        new, changed = [], []
+        for (book, _, input_hash), vector in zip(chunk, vectors):
+            embedding = existing.get(book.pk)
+            if embedding is None:
+                embedding = BookEmbedding(book=book)
+                new.append(embedding)
+            else:
+                changed.append(embedding)
+            embedding.set_vector(vector)
+            embedding.model_version = self.model_version
+            embedding.input_hash = input_hash
+        BookEmbedding.objects.bulk_create(new)
+        BookEmbedding.objects.bulk_update(
+            changed, ["vector", "model_version", "input_hash", "updated_at"]
+        )
+        # The embeddings changed, so these books' recommendations are stale
+        recommender = SemanticRecommender()
+        for book, _, _ in chunk:
+            try:
+                recommender.generate_recommendations(book)
+            except Exception:
+                logger.exception(f"Failed to generate recommendations for book {book.id}")
 
     def _create_text_representation(self, book: Book) -> str:
         """Create rich text representation combining book metadata."""
@@ -112,7 +160,7 @@ class BookEmbedder:
             if description:
                 parts.append(f"Description: {description}")
 
-        list_names = [a.list.name for a in book.list_assignments.select_related("list")]
+        list_names = [a.list.name for a in book.list_assignments.all()]
         if list_names:
             parts.append(f"Categories: {', '.join(list_names)}")
 

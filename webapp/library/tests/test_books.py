@@ -1,7 +1,7 @@
 from datetime import date
 from datetime import timedelta
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from unittest.mock import Mock
 from unittest.mock import patch
@@ -351,7 +351,7 @@ class TestBookCreation(TestCase):
         Model.save(book)
 
     def test_without_api_key_saves_book_with_warning(self):
-        with patch.dict("os.environ", {}, clear=True):
+        with override_settings(OPENAI_API_KEY=""):
             result = self._create({"title": "T", "author": "A"}, improve_description=True)
         self.assertIsNotNone(result.book.pk)
         self.assertTrue(any("OPENAI_API_KEY" in w for w in result.warnings))
@@ -359,7 +359,7 @@ class TestBookCreation(TestCase):
     def test_every_external_call_failing_still_saves(self):
         from library.models import Book
 
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "x"}), \
+        with override_settings(OPENAI_API_KEY="x"), \
                 patch(self.PATCH + "BookInfoProvider") as provider, \
                 patch(self.PATCH + "DescriptionImprover") as improver, \
                 patch(self.PATCH + "find_works", return_value=([], "Works lookup failed.")):

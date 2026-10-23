@@ -1,7 +1,8 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 
 from library.models import Book
+from library.services.ai import ai_enabled
 from library.services.book_embedder import BookEmbedder
 
 
@@ -24,11 +25,6 @@ class Command(BaseCommand):
             help="Number of books to process in each batch (default: 10)",
         )
         parser.add_argument(
-            "--api-key",
-            type=str,
-            help="OpenAI API key (overrides OPENAI_API_KEY env var)",
-        )
-        parser.add_argument(
             "--dry-run",
             action="store_true",
             help="Show what would be processed without making changes",
@@ -38,10 +34,12 @@ class Command(BaseCommand):
         book_id = options.get("book_id")
         force = options["force"]
         batch_size = options["batch_size"]
-        api_key = options.get("api_key")
         dry_run = options["dry_run"]
 
-        embedder = BookEmbedder(api_key=api_key)
+        if not ai_enabled():
+            raise CommandError("OPENAI_API_KEY is not configured")
+
+        embedder = BookEmbedder()
 
         if book_id:
             # Process single book
@@ -145,7 +143,7 @@ class Command(BaseCommand):
 
             self.stdout.write(f"Processing batch {batch_number} ({len(batch)} books)")
 
-            batch_success = embedder.generate_embeddings_batch(batch)
+            batch_success = embedder.generate_embeddings_batch(batch).succeeded
             success_count += batch_success
             processed += len(batch)
 

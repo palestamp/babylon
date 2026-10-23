@@ -43,12 +43,12 @@ def refresh_embeddings(book_ids: Iterable[int]) -> None:
     Books whose embedded text is unchanged are skipped by the embedder; failures
     are logged and never block the list edit.
     """
-    from library.services.book_embedder import BookEmbedder  # imports the OpenAI client
+    from library.services.book_embedder import BookEmbedder
 
     try:
-        embedder = BookEmbedder()
-        for book in Book.objects.filter(pk__in=list(book_ids)):
-            embedder.generate_embedding(book)
+        BookEmbedder().generate_embeddings_batch(
+            list(Book.objects.filter(pk__in=list(book_ids)))
+        )
     except Exception:
         logger.exception("failed to refresh embeddings after a list change")
 

@@ -1,6 +1,6 @@
 import unittest
 from datetime import date
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 
@@ -60,6 +60,7 @@ class TestWorks(TestCase):
         User.objects.create_user("u", password="p")
         self.client.login(username="u", password="p")
 
+    @override_settings(OPENAI_API_KEY="k")
     def test_scan_works_returns_candidates(self):
         from unittest import mock
 
@@ -80,6 +81,7 @@ class TestWorks(TestCase):
         self.assertIsNone(error)
         self.assertEqual([c.number_of_pages for c in candidates], [30, 70])
 
+    @override_settings(OPENAI_API_KEY="k")
     def test_scan_works_failure_returns_error(self):
         from unittest import mock
 
@@ -91,6 +93,15 @@ class TestWorks(TestCase):
             candidates, error = scan_works(self._book(), [(b"x", "image/png")])
         self.assertEqual(candidates, [])
         self.assertTrue(error)
+
+    @override_settings(OPENAI_API_KEY="")
+    def test_works_need_an_api_key(self):
+        from library.services.works_researcher import find_works, scan_works
+
+        candidates, error = scan_works(self._book(), [(b"x", "image/png")])
+        self.assertEqual((candidates, error), ([], "Reading the photos needs OPENAI_API_KEY."))
+        candidates, error = find_works(self._book())
+        self.assertEqual((candidates, error), ([], "Works lookup needs OPENAI_API_KEY."))
 
     def test_works_scan_view_validates_photos(self):
         from unittest import mock

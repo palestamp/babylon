@@ -1,5 +1,4 @@
 import logging
-import os
 import typing as t
 from dataclasses import dataclass, field
 
@@ -9,6 +8,7 @@ from ..models import Book, Work
 from ..populate import BookInfoProvider
 from ..populate.models import BookInfo
 from . import lists as list_service
+from .ai import ai_enabled
 from .book_embedder import refresh_embedding
 from .book_images import refresh_cover
 from .description_improver import DescriptionImprover
@@ -33,10 +33,6 @@ class CreationOptions:
 class CreationResult:
     book: Book
     warnings: list[str] = field(default_factory=list)
-
-
-def description_improver_available() -> bool:
-    return bool(os.getenv("OPENAI_API_KEY"))
 
 
 def create_book(
@@ -103,7 +99,7 @@ def _scrape(data: dict[str, t.Any], progress: NotificationWriter) -> t.Optional[
 
 
 def _make_improver(warnings: list[str]) -> t.Optional[DescriptionImprover]:
-    if not description_improver_available():
+    if not ai_enabled():
         warnings.append("Description not improved: OPENAI_API_KEY is not configured.")
         return None
     try:

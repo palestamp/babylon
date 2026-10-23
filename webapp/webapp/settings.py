@@ -227,3 +227,16 @@ LOGGING = {
 
 # Contact address sent in the User-Agent to Open Library (API users are asked to identify themselves)
 BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
+
+
+# OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")
+OPENAI_TIMEOUT = float(os.environ.get("OPENAI_TIMEOUT", "30"))
+OPENAI_MAX_RETRIES = int(os.environ.get("OPENAI_MAX_RETRIES", "2"))
+AI_EMBEDDING_MODEL = os.environ.get("AI_EMBEDDING_MODEL", "text-embedding-3-large")
+AI_EMBEDDING_BATCH_SIZE = int(os.environ.get("AI_EMBEDDING_BATCH_SIZE", "100"))
+AI_CHAT_MODEL = os.environ.get("AI_CHAT_MODEL", "gpt-4o-mini")
+# Finding a table of contents is search-grounded extraction, not deep reasoning,
+# so a small model is enough (the user reviews the result); raise it to trade cost for accuracy.
+AI_WORKS_MODEL = os.environ.get("WORKS_RESEARCH_MODEL", "gpt-6-luna")

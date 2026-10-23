@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import patch
 
@@ -323,9 +324,6 @@ class TestBulkWrites(TestCase):
         class FakeEmbedder:
             model_version = "m"
 
-            def __init__(self, api_key=None):
-                pass
-
             def generate_embeddings_batch(self, batch):
                 from library.models import BookEmbedding
 
@@ -334,8 +332,10 @@ class TestBulkWrites(TestCase):
                     emb = BookEmbedding(book=book, model_version="m")
                     emb.set_vector([1.0, 0.0])
                     emb.save()
-                return len(batch)
+                return SimpleNamespace(succeeded=len(batch))
 
-        with patch("library.management.commands.generate_embeddings.BookEmbedder", FakeEmbedder):
+        with override_settings(OPENAI_API_KEY="k"), patch(
+            "library.management.commands.generate_embeddings.BookEmbedder", FakeEmbedder
+        ):
             call_command("generate_embeddings", batch_size=2, stdout=Mock())
         self.assertEqual(seen, sorted(b.pk for b in books))
