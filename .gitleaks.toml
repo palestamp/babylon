@@ -8,3 +8,9 @@ useDefault = true
 [[allowlists]]
 description = "Removed webapp/backup.sql, still in history"
 paths = ['''webapp/backup\.sql''']
+
+# Dummy production-like keys used by deployment-settings tests and CI.
+[[allowlists]]
+description = "Dummy DJANGO_SECRET_KEY values in tests"
+regexTarget = "match"
+regexes = ['''DJANGO_SECRET_KEY="prod-dummy-key-[\w-]+"''']

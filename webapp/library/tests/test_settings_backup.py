@@ -6,7 +6,7 @@ class DeploymentSettingsTests(unittest.TestCase):
     """Settings are read from the environment; run in a subprocess since they load once."""
 
     PROD_ENV = dict(
-        DJANGO_SECRET_KEY="prod-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ",  # gitleaks:allow
+        DJANGO_SECRET_KEY="prod-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ",
         DJANGO_ALLOWED_HOSTS="example.com, www.example.com",
         DJANGO_CSRF_TRUSTED_ORIGINS="https://example.com",
         DJANGO_BEHIND_PROXY="1",

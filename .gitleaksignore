@@ -1,2 +1,0 @@
-# Dummy production-like key in a settings test (moved from tests.py in this commit)
-a028737a0e43ddde53c3957d16d4c5ac13f06beb:webapp/library/tests/test_settings_backup.py:generic-api-key:9
