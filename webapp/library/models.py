@@ -11,7 +11,8 @@ from django.utils.text import slugify
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db.models import Case, When, CharField, FloatField, Avg, Max, Count, F
 from django.db.models.expressions import RawSQL
-from django.db.models.functions import Substr
+from django.db.models import OuterRef, Subquery
+from django.db.models.functions import Coalesce, Substr
 
 from .ownership import owned_q, purchased_q, sold_q
 from .images import get_most_frequent_border_color, rgb_to_hex
@@ -30,10 +31,26 @@ class SearchBookQuerySet(models.QuerySet):
         """Annotate avg_rating, latest_read and works_count (once)."""
         if "avg_rating" in self.query.annotations:
             return self
+        # Correlated subqueries so the reviews and works joins cannot multiply
+        # each other's rows.
+        reviews = Review.objects.filter(book=OuterRef("pk")).order_by().values("book")
+        works = Work.objects.filter(book=OuterRef("pk")).order_by().values("book")
         return self.annotate(
-            avg_rating=Avg("reviews__rating"),
-            latest_read=Max("reviews__date_read"),
-            works_count=Count("works"),
+            avg_rating=Subquery(
+                reviews.annotate(v=Avg("rating")).values("v"),
+                output_field=FloatField(),
+            ),
+            latest_read=Subquery(
+                reviews.annotate(v=Max("date_read")).values("v"),
+                output_field=models.DateField(),
+            ),
+            works_count=Coalesce(
+                Subquery(
+                    works.annotate(v=Count("pk")).values("v"),
+                    output_field=models.IntegerField(),
+                ),
+                0,
+            ),
         )
 
     def purchased(self):
