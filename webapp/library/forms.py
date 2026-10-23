@@ -196,7 +196,7 @@ class BookForm(forms.Form):
     )
 
     def clean(self):
-        cleaned = super().clean()
+        cleaned = super().clean() or {}
         sale_date = cleaned.get("sale_date")
         sale_price = cleaned.get("sale_price")
         purchase_date = cleaned.get("purchase_date")
@@ -270,7 +270,7 @@ class NewBookForm(BookForm):
         return self.cleaned_data["collect_works"]
 
 
-class ReviewForm(forms.ModelForm):
+class ReviewForm(forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
     class Meta:
         model = Review
         fields = ["date_read", "rating", "review"]

@@ -6,7 +6,7 @@ You are working autonomously on GitHub issue #{{NUMBER}} of the Babylon repo, in
 
 # Rules
 
-- Read `CLAUDE.md` first and follow it (all manage.py commands run from `webapp/` with `DJANGO_DEVELOPMENT=1 uv run ...`; services layer; ownership helpers; in tests create books with `book.save(image_link_changed=False, generate_embedding=False)`).
+- Read `CLAUDE.md` first and follow it (all manage.py commands run from `webapp/` with `DJANGO_DEVELOPMENT=1 uv run ...`; services layer; ownership helpers).
 - Stay within this issue. Do not touch other issues or unrelated code.
 - If the issue is too large for one reviewable PR, do a coherent first slice, set status `partial`, and list what remains in `summary`.
 - If requirements are ambiguous or the change would be destructive or irreversible (deleting data, moving stored files), take the conservative option, or set status `blocked` and put the question in `summary`.

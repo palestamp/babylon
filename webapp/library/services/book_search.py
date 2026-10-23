@@ -33,7 +33,7 @@ class QueryToken:
         self.type = type_
         self.value = value
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Token({self.type.name}, {self.value!r})"
 
 
@@ -86,7 +86,7 @@ class QueryParser:
         "~": (TokenType.NOT, "~"),
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.tokens: List[QueryToken] = []
         self.pos = 0
 
@@ -245,7 +245,7 @@ MORE_FILTERS = [
 ]
 
 
-def _list_slugs() -> set:
+def _list_slugs() -> set[str]:
     from library.models import List as BookList  # models imports this module
 
     return set(BookList.objects.values_list("slug", flat=True))
@@ -270,7 +270,7 @@ def more_filters() -> List[Tuple[str, List[Tuple[str, str]]]]:
     """The "more" panel as (group, [(label, search)]), in definition order"""
     slugs = _list_slugs()
     year = date.today().year
-    groups: dict = {}
+    groups: dict[str, List[Tuple[str, str]]] = {}
     for group, label, query, slug in MORE_FILTERS:
         if slug is not None and slug not in slugs:
             continue
@@ -282,7 +282,7 @@ def more_filters() -> List[Tuple[str, List[Tuple[str, str]]]]:
     return list(groups.items())
 
 
-def active_more_label(more, search_query: Optional[str]) -> Optional[str]:
+def active_more_label(more: List[Tuple[str, List[Tuple[str, str]]]], search_query: Optional[str]) -> Optional[str]:
     """Label of the "more" chip matching the current search, if any"""
     for _, chips in more:
         for label, query in chips:
@@ -399,15 +399,15 @@ class BookSearch:
         "#1s": Q(avg_rating__gte=1, avg_rating__lt=2),
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.parser = QueryParser()
 
-    def query(self, qs):
+    def query(self, qs: Optional[str]) -> Tuple[Q, str]:
         """Main query method"""
         qs = qs or ""
         return self._parse_logical_query(qs)
 
-    def _parse_logical_query(self, qs: str):
+    def _parse_logical_query(self, qs: str) -> Tuple[Q, str]:
         """Parse and execute logical query"""
         # Extract sorting modifiers first
         order_by, cleaned_qs, additional_filter = (
@@ -426,7 +426,7 @@ class BookSearch:
 
         return query, order_by
 
-    def text_match(self, qs) -> Optional[str]:
+    def text_match(self, qs: Optional[str]) ->Optional[str]:
         """FTS5 query of the search's text terms (those not negated), for ranking and snippets; None without any"""
         _, cleaned_qs, _ = self._extract_sorting_modifiers_optimized(qs or "")
         matches = self._text_terms(self.parser.parse_expression(cleaned_qs))
@@ -441,7 +441,7 @@ class BookSearch:
         return []  # a negated term says what the book does not match: nothing to rank by
 
     def _extract_sorting_modifiers_optimized(
-        self, qs: str, default_sort="random",
+        self, qs: str, default_sort: str = "random",
     ) -> Tuple[str, str, Optional[Q]]:
         """Optimized extraction of sorting modifiers using regex"""
         sort_field = default_sort
@@ -521,7 +521,7 @@ class BookSearch:
         return Q()
 
     @staticmethod
-    def _in_list(**list_lookup) -> Q:
+    def _in_list(**list_lookup: Any) -> Q:
         """Books with a list assignment matching the lookup.
 
         A subquery, not a join: conditions on a multi-valued relation inside
@@ -581,7 +581,7 @@ class BookSearch:
             return {book_id: (rank, snippet) for book_id, rank, snippet in cursor.fetchall()}
 
     @staticmethod
-    def lookup_sql(values: Dict[int, Any], output_field: Field) -> RawSQL:
+    def lookup_sql(values: Dict[int, Any], output_field: "Field[Any, Any]") -> RawSQL:
         """The value for each book id from `values`; NULL for books not in it. One JSON parameter, parsed once by SQLite."""
         return RawSQL(
             "json_extract(%s, '$.\"' || library_book.id || '\"')",

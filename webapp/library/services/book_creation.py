@@ -7,6 +7,7 @@ from django.db import transaction
 
 from ..models import Book, Work
 from ..populate import BookInfoProvider
+from ..populate.models import BookInfo
 from . import lists as list_service
 from .book_embedder import refresh_embedding
 from .book_images import refresh_cover
@@ -90,7 +91,7 @@ def create_book(
     return CreationResult(book=book, warnings=warnings)
 
 
-def _scrape(data, progress):
+def _scrape(data: dict[str, t.Any], progress: NotificationWriter) -> t.Optional[BookInfo]:
     logger.info("collecting missing book attributes from external providers")
     try:
         return BookInfoProvider(progress).get_book_info(
@@ -101,7 +102,7 @@ def _scrape(data, progress):
         return None
 
 
-def _make_improver(warnings):
+def _make_improver(warnings: list[str]) -> t.Optional[DescriptionImprover]:
     if not description_improver_available():
         warnings.append("Description not improved: OPENAI_API_KEY is not configured.")
         return None
@@ -113,9 +114,9 @@ def _make_improver(warnings):
         return None
 
 
-def _add_suggested_lists(improver, book, warnings):
+def _add_suggested_lists(improver: DescriptionImprover, book: Book, warnings: list[str]) -> None:
     try:
-        suggested = improver.suggest_lists(book.title, book.author)
+        suggested = improver.suggest_lists(book.title or "", book.author or "")
         with transaction.atomic():
             for list_ in suggested:
                 list_service.add_books(list_, [book.pk])
@@ -124,7 +125,7 @@ def _add_suggested_lists(improver, book, warnings):
         warnings.append("Could not suggest lists.")
 
 
-def _add_works(book, warnings):
+def _add_works(book: Book, warnings: list[str]) -> None:
     candidates, error = find_works(book)
     if error:
         warnings.append(error)

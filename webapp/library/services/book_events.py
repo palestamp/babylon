@@ -7,16 +7,12 @@ from ..models import Book
 
 class BookEvent:
     @property
-    def type_name(self):
+    def type_name(self) -> str:
         return self.__class__.__name__
 
     @property
-    def ts(self):
-        return self.timestamp
-
-    @property
-    def p(self):
-        return self.min_price
+    def ts(self) -> date:
+        raise NotImplementedError
 
 
 @dataclass
@@ -26,12 +22,8 @@ class BookPurchaseEvent(BookEvent):
     purchase_price: int
 
     @property
-    def ts(self):
+    def ts(self) -> date:
         return self.purchase_date
-
-    @property
-    def p(self):
-        return self.purchase_price
 
 
 @dataclass
@@ -43,7 +35,7 @@ class BookReadEvent(BookEvent):
     review_text: t.Optional[str] = None
 
     @property
-    def ts(self):
+    def ts(self) -> date:
         return self.read_date
 
 
@@ -55,25 +47,20 @@ class BookSoldEvent(BookEvent):
     purchase_price: t.Optional[int] = None
 
     @property
-    def ts(self):
+    def ts(self) -> date:
         return self.sale_date
 
-    @property
-    def p(self):
-        return self.sale_price
 
-
-def get_book_events(book: Book):
+def get_book_events(book: Book) -> t.List[BookPurchaseEvent | BookReadEvent | BookSoldEvent]:
     book_events: t.List[BookPurchaseEvent | BookReadEvent | BookSoldEvent] = []
 
-    if book.has_purchase_info():
+    purchase_date, purchase_price = book.purchase_date, book.purchase_price
+    if purchase_date and purchase_price:
         book_events.append(
             BookPurchaseEvent(
                 book_id=book.pk,
-                purchase_date=datetime.combine(
-                    book.purchase_date, time.min, timezone.utc  # type: ignore
-                ),
-                purchase_price=book.purchase_price,  # type: ignore
+                purchase_date=datetime.combine(purchase_date, time.min, timezone.utc),
+                purchase_price=purchase_price,
             )
         )
 

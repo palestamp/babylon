@@ -59,7 +59,7 @@ class Command(BaseCommand):
 
     def _process_single_book(
         self, book: Book, embedder: BookEmbedder, force: bool, dry_run: bool
-    ):
+    ) -> None:
         """Process a single book."""
         needs_update = force or embedder.needs_embedding_update(book)
 
@@ -93,7 +93,7 @@ class Command(BaseCommand):
 
     def _process_all_books(
         self, embedder: BookEmbedder, force: bool, batch_size: int, dry_run: bool
-    ):
+    ) -> None:
         """Process all books in batches."""
         # Get books that need embedding generation
         if force:

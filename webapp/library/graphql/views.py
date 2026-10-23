@@ -1,4 +1,5 @@
 import os
+import typing as t
 
 from django.contrib.auth.decorators import login_not_required
 from django.http import HttpRequest, JsonResponse
@@ -19,7 +20,7 @@ class AuthenticatedGraphQLView(GraphQLView):
     session requests are checked against CSRF here instead.
     """
 
-    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:  # type: ignore[override]
+    def dispatch(self, request: HttpRequest, *args: t.Any, **kwargs: t.Any) -> HttpResponseBase:
         header = request.META.get("HTTP_AUTHORIZATION", "")
         scheme, _, key = header.partition(" ")
         if scheme.lower() == "token":

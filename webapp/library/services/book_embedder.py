@@ -16,7 +16,7 @@ EMBEDDED_FIELDS = (
 )
 
 
-def embedded_values(book: Book) -> tuple:
+def embedded_values(book: Book) -> tuple[object, ...]:
     return tuple(getattr(book, name) for name in EMBEDDED_FIELDS)
 
 

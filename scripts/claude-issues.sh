@@ -76,7 +76,7 @@ gate() {  # gate <worktree>; local checks, since CI runs browser tests only afte
   local wt=$1
   ( cd "$wt/webapp" || exit 1
     export DJANGO_DEVELOPMENT=1
-    uv run mypy . --config-file=mypy.ini || exit 1
+    uv run mypy . --config-file=../pyproject.toml || exit 1
     uv run python manage.py test library || exit 1
     if git diff --name-only origin/main...HEAD | grep -qE '(templates/|static/|test_browser)'; then
       BROWSER_TESTS=1 uv run python manage.py test library.test_browser || exit 1
