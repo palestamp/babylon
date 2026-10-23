@@ -20,6 +20,16 @@ def add_work(book: Book, *, title: str, number_of_pages: int | None, read: bool)
     )
 
 
+def works_progress(book: Book, works: Iterable[Work]) -> tuple[int, int | None]:
+    """Pages read across the works, and that as a percent of the book's pages (None if unknown)."""
+    works = list(works)
+    read_pages = sum(w.number_of_pages or 0 for w in works if w.read)
+    percent = None
+    if book.number_of_pages and any(w.number_of_pages for w in works):
+        percent = round(read_pages / book.number_of_pages * 100)
+    return read_pages, percent
+
+
 def toggle_read(work: Work) -> None:
     work.read = not work.read
     work.date_read = date.today() if work.read else None

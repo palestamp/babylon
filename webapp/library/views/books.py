@@ -3,7 +3,7 @@ import uuid
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Prefetch
+from django.db import DatabaseError
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -14,18 +14,22 @@ from django_htmx.http import (
 )
 
 from ..forms import BookForm, NewBookForm
-from ..models import Book, List, ListAssignment
+from ..models import Book, List
 from ..services.book_creation import BookInfoNotFound, CreationOptions, create_book
 from ..services.book_embedder import embedded_values
 from ..services.book_events import get_book_events
+from ..services.book_listing import listing_queryset
 from ..services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from ..services.book_status import get_book_status
 from ..services.book_updates import update_book
 from ..services.notifications import NotificationWriter
 from ..services.semantic_recommender import SemanticRecommender
+from ..services.works import works_progress
 from ._helpers import HtmxHttpRequest
 
 logger = logging.getLogger(__name__)
+
+BOOKS_PER_PAGE = 51
 
 
 @require_http_methods(["GET"])
@@ -33,17 +37,7 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
-    books_list_query = (
-        Book.objects.search(search_query)
-        .with_cover()
-        .prefetch_related(
-            Prefetch(
-                "list_assignments",
-                queryset=ListAssignment.objects.select_related("list").order_by("list__name"),
-            )
-        )
-    )
-    page = Paginator(books_list_query, 51).get_page(page_number)
+    page = Paginator(listing_queryset(search_query), BOOKS_PER_PAGE).get_page(page_number)
     more = more_filters()
     context = {
         "page": page,
@@ -76,10 +70,7 @@ def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
     recommendations = recommender.get_recommendations(book)
 
     works = list(book.works.all())
-    works_read_pages = sum(w.number_of_pages or 0 for w in works if w.read)
-    works_pages_percent = None
-    if book.number_of_pages and any(w.number_of_pages for w in works):
-        works_pages_percent = round(works_read_pages / book.number_of_pages * 100)
+    works_read_pages, works_pages_percent = works_progress(book, works)
 
     return render(
         request,
@@ -110,14 +101,7 @@ def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
 
     if request.method == "GET":
-        return render(
-            request,
-            "library/book_edit.html",
-            {
-                "form": BookForm(instance=book),
-                "book": book,
-            },
-        )
+        return render(request, "library/book_edit.html", {"form": BookForm(instance=book), "book": book})
 
     image_link_before = book.image_link_failover
     embedded_before = embedded_values(book)
@@ -173,10 +157,7 @@ def book_recommendations(request: HttpRequest, book_id: int) -> HttpResponse:
     return render(
         request,
         "library/partials/book_recommendations.html",
-        {
-            "book": book,
-            "recommendations": recommendations,
-        },
+        {"book": book, "recommendations": recommendations},
     )
 
 
@@ -186,27 +167,18 @@ def generate_recommendations(request: HttpRequest, book_id: int) -> HttpResponse
     book = get_object_or_404(Book, pk=book_id)
     recommender = SemanticRecommender()
 
+    context: dict[str, object] = {"book": book}
     try:
         recommendations = recommender.generate_recommendations(book)
-        logger.info(f"Generated {len(recommendations)} recommendations for {book.title}")
-
-        return render(
-            request,
-            "library/partials/book_recommendations.html",
-            {
-                "book": book,
-                "recommendations": recommendations,
-                "success_message": f"Generated {len(recommendations)} new recommendations",
-            },
-        )
-    except Exception as e:
-        logger.error(f"Failed to generate recommendations for book {book_id}: {e}")
-        return render(
-            request,
-            "library/partials/book_recommendations.html",
-            {
-                "book": book,
-                "recommendations": [],
-                "error_message": "Failed to generate recommendations. Please try again.",
-            },
-        )
+    except DatabaseError:
+        logger.exception("Failed to generate recommendations for book %s", book_id)
+        context |= {
+            "recommendations": [],
+            "error_message": "Failed to generate recommendations. Please try again.",
+        }
+    else:
+        context |= {
+            "recommendations": recommendations,
+            "success_message": f"Generated {len(recommendations)} new recommendations",
+        }
+    return render(request, "library/partials/book_recommendations.html", context)
