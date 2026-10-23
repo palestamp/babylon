@@ -22,7 +22,7 @@ class Command(BaseCommand):
         try:
             moved = database_backup.restore_backup(options["backup"], target)
         except database_backup.BackupError as exc:
-            raise CommandError(str(exc))
+            raise CommandError(str(exc)) from exc
         if moved:
             self.stdout.write(f"Previous database kept as {moved}")
         self.stdout.write(self.style.SUCCESS(f"Restored {target}"))

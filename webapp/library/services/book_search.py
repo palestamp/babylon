@@ -2,12 +2,12 @@ import json
 import logging
 import re
 from datetime import date
-from typing import Any, Dict, List, Optional, Tuple
 from enum import Enum
 from functools import lru_cache
+from typing import Any
 
 from django.db import connection
-from django.db.models import CharField, Field, FloatField, Q
+from django.db.models import Field, Q
 from django.db.models.expressions import RawSQL
 
 from ..ownership import owned_q, sold_q
@@ -53,9 +53,7 @@ class TermNode(ExpressionNode):
 class BinaryOpNode(ExpressionNode):
     __slots__ = ("left", "operator", "right")
 
-    def __init__(
-        self, left: ExpressionNode, operator: TokenType, right: ExpressionNode
-    ):
+    def __init__(self, left: ExpressionNode, operator: TokenType, right: ExpressionNode):
         self.left = left
         self.operator = operator
         self.right = right
@@ -87,10 +85,10 @@ class QueryParser:
     }
 
     def __init__(self) -> None:
-        self.tokens: List[QueryToken] = []
+        self.tokens: list[QueryToken] = []
         self.pos = 0
 
-    def tokenize(self, query: str) -> List[QueryToken]:
+    def tokenize(self, query: str) -> list[QueryToken]:
         """Optimized tokenization with single-pass implicit AND insertion"""
         if not query:
             return []
@@ -128,7 +126,7 @@ class QueryParser:
             or (prev.type in (TokenType.TERM, TokenType.RPAREN) and curr.type == TokenType.NOT)
         )
 
-    def peek(self) -> Optional[QueryToken]:
+    def peek(self) -> QueryToken | None:
         """Peek at current token without consuming"""
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
 
@@ -137,7 +135,7 @@ class QueryParser:
         token = self.peek()
         return token is not None and token.type == token_type
 
-    def consume(self) -> Optional[QueryToken]:
+    def consume(self) -> QueryToken | None:
         """Consume and return current token"""
         if self.pos < len(self.tokens):
             token = self.tokens[self.pos]
@@ -145,7 +143,7 @@ class QueryParser:
             return token
         return None
 
-    def parse_expression(self, query: str) -> Optional[ExpressionNode]:
+    def parse_expression(self, query: str) -> ExpressionNode | None:
         """Parse query string into expression tree"""
         self.tokens = self.tokenize(query)
         self.pos = 0
@@ -155,7 +153,7 @@ class QueryParser:
 
         return self.parse_or()
 
-    def parse_or(self) -> Optional[ExpressionNode]:
+    def parse_or(self) -> ExpressionNode | None:
         """Parse OR expressions"""
         left = self.parse_and()
         if not left:
@@ -169,7 +167,7 @@ class QueryParser:
 
         return left
 
-    def parse_and(self) -> Optional[ExpressionNode]:
+    def parse_and(self) -> ExpressionNode | None:
         """Parse AND expressions"""
         left = self.parse_not()
         if not left:
@@ -183,7 +181,7 @@ class QueryParser:
 
         return left
 
-    def parse_not(self) -> Optional[ExpressionNode]:
+    def parse_not(self) -> ExpressionNode | None:
         """Parse NOT expressions"""
         if self.peek_is(TokenType.NOT):
             self.consume()  # consume '~'
@@ -193,7 +191,7 @@ class QueryParser:
 
         return self.parse_primary()
 
-    def parse_primary(self) -> Optional[ExpressionNode]:
+    def parse_primary(self) -> ExpressionNode | None:
         """Parse primary expressions (terms and parenthesized expressions)"""
         token = self.peek()
         if not token:
@@ -205,7 +203,7 @@ class QueryParser:
             if self.peek_is(TokenType.RPAREN):
                 self.consume()  # consume ')'
             return expr
-        elif token.type == TokenType.TERM:
+        if token.type == TokenType.TERM:
             self.consume()
             return TermNode(token.value)
 
@@ -246,12 +244,12 @@ MORE_FILTERS = [
 
 
 def _list_slugs() -> set[str]:
-    from library.models import List as BookList  # models imports this module
+    from library.models import List as BookList  # noqa: PLC0415 - models imports this module
 
     return set(BookList.objects.values_list("slug", flat=True))
 
 
-def quick_filters() -> List[Tuple[str, str]]:
+def quick_filters() -> list[tuple[str, str]]:
     slugs = _list_slugs()
     return [(label, query) for label, query, slug in QUICK_FILTERS if slug is None or slug in slugs]
 
@@ -259,18 +257,18 @@ def quick_filters() -> List[Tuple[str, str]]:
 READ_YEAR_CHIPS = 4  # the most recent years with a review; older years can be typed: #read:2014
 
 
-def _read_years() -> List[int]:
-    from library.models import Review  # models imports this module
+def _read_years() -> list[int]:
+    from library.models import Review  # noqa: PLC0415 - models imports this module
 
     years = Review.objects.dates("date_read", "year", order="DESC")
     return [d.year for d in years[:READ_YEAR_CHIPS]]
 
 
-def more_filters() -> List[Tuple[str, List[Tuple[str, str]]]]:
+def more_filters() -> list[tuple[str, list[tuple[str, str]]]]:
     """The "more" panel as (group, [(label, search)]), in definition order"""
     slugs = _list_slugs()
     year = date.today().year
-    groups: dict[str, List[Tuple[str, str]]] = {}
+    groups: dict[str, list[tuple[str, str]]] = {}
     for group, label, query, slug in MORE_FILTERS:
         if slug is not None and slug not in slugs:
             continue
@@ -282,7 +280,7 @@ def more_filters() -> List[Tuple[str, List[Tuple[str, str]]]]:
     return list(groups.items())
 
 
-def active_more_label(more: List[Tuple[str, List[Tuple[str, str]]]], search_query: Optional[str]) -> Optional[str]:
+def active_more_label(more: list[tuple[str, list[tuple[str, str]]]], search_query: str | None) -> str | None:
     """Label of the "more" chip matching the current search, if any"""
     for _, chips in more:
         for label, query in chips:
@@ -362,7 +360,12 @@ class BookSearch:
     NUMBER_FIELDS = {"pages": "number_of_pages", "year": "first_publish_year"}
     DATE_FIELDS = {"bought": "purchase_date", "sold": "sale_date"}
     OPERATOR_LOOKUPS = {
-        ":": "exact", "=": "exact", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte",
+        ":": "exact",
+        "=": "exact",
+        "<": "lt",
+        "<=": "lte",
+        ">": "gt",
+        ">=": "gte",
     }
 
     SORT_FIELD_MAP = {
@@ -402,17 +405,15 @@ class BookSearch:
     def __init__(self) -> None:
         self.parser = QueryParser()
 
-    def query(self, qs: Optional[str]) -> Tuple[Q, str]:
+    def query(self, qs: str | None) -> tuple[Q, str]:
         """Main query method"""
         qs = qs or ""
         return self._parse_logical_query(qs)
 
-    def _parse_logical_query(self, qs: str) -> Tuple[Q, str]:
+    def _parse_logical_query(self, qs: str) -> tuple[Q, str]:
         """Parse and execute logical query"""
         # Extract sorting modifiers first
-        order_by, cleaned_qs, additional_filter = (
-            self._extract_sorting_modifiers_optimized(qs)
-        )
+        order_by, cleaned_qs, additional_filter = self._extract_sorting_modifiers_optimized(qs)
 
         # Parse the logical expression
         expr = self.parser.parse_expression(cleaned_qs)
@@ -426,13 +427,13 @@ class BookSearch:
 
         return query, order_by
 
-    def text_match(self, qs: Optional[str]) ->Optional[str]:
+    def text_match(self, qs: str | None) -> str | None:
         """FTS5 query of the search's text terms (those not negated), for ranking and snippets; None without any"""
         _, cleaned_qs, _ = self._extract_sorting_modifiers_optimized(qs or "")
         matches = self._text_terms(self.parser.parse_expression(cleaned_qs))
         return " OR ".join(matches) or None
 
-    def _text_terms(self, node: Optional[ExpressionNode]) -> List[str]:
+    def _text_terms(self, node: ExpressionNode | None) -> list[str]:
         if isinstance(node, TermNode):
             match = self._fts_term(node.value)
             return [match] if match else []
@@ -441,8 +442,10 @@ class BookSearch:
         return []  # a negated term says what the book does not match: nothing to rank by
 
     def _extract_sorting_modifiers_optimized(
-        self, qs: str, default_sort: str = "random",
-    ) -> Tuple[str, str, Optional[Q]]:
+        self,
+        qs: str,
+        default_sort: str = "random",
+    ) -> tuple[str, str, Q | None]:
         """Optimized extraction of sorting modifiers using regex"""
         sort_field = default_sort
         sort_direction = "asc"
@@ -467,52 +470,46 @@ class BookSearch:
                     additional_filter = Q(avg_rating__isnull=False)
             elif modifier in ("#asc", "#desc"):
                 sort_direction = modifier[1:]
-        
-        order_by = (
-            f"-{sort_field}"
-            if sort_direction == "desc"
-            else sort_field
-        )
+
+        order_by = f"-{sort_field}" if sort_direction == "desc" else sort_field
         return order_by, cleaned_qs, additional_filter
 
+    @staticmethod
     @lru_cache(maxsize=256)
-    def _extract_author_name(self, term: str) -> str:
+    def _extract_author_name(term: str) -> str:
         """Extract and cache author name from #author:{author_name} syntax"""
-        match = self.AUTHOR_PATTERN.match(term)
+        match = BookSearch.AUTHOR_PATTERN.match(term)
         if not match:
             return ""
 
         author_part = match.group(1)
 
         # Remove quotes if present
-        if (
-            len(author_part) >= 2
-            and author_part[0] == author_part[-1]
-            and author_part[0] in ('"', "'")
-        ):
+        if len(author_part) >= 2 and author_part[0] == author_part[-1] and author_part[0] in ('"', "'"):
             author_part = author_part[1:-1]
 
         return author_part.strip()
 
+    @staticmethod
     @lru_cache(maxsize=256)
-    def _extract_value(self, term: str) -> str:
+    def _extract_value(term: str) -> str:
         """Value of a `#field:value` term, without quotes"""
-        match = self.VALUE_PATTERN.match(term)
+        match = BookSearch.VALUE_PATTERN.match(term)
         if not match:
             return ""
-        return self._unquote(match.group(1)).strip()
+        return BookSearch._unquote(match.group(1)).strip()
 
     def _evaluate_expression(self, node: ExpressionNode) -> Q:
         """Evaluate expression tree into Django Q object"""
         if isinstance(node, TermNode):
             return self._term_to_query(node.value)
-        elif isinstance(node, BinaryOpNode):
+        if isinstance(node, BinaryOpNode):
             left_q = self._evaluate_expression(node.left)
             right_q = self._evaluate_expression(node.right)
 
             if node.operator == TokenType.AND:
                 return left_q & right_q
-            elif node.operator == TokenType.OR:
+            if node.operator == TokenType.OR:
                 return left_q | right_q
         elif isinstance(node, UnaryOpNode):
             if node.operator == TokenType.NOT:
@@ -528,7 +525,7 @@ class BookSearch:
         one filter() bind to a single joined row, so `@a & @b` would require
         one row to be in both lists and never match.
         """
-        from library.models import ListAssignment  # models imports this module
+        from library.models import ListAssignment  # noqa: PLC0415 - models imports this module
 
         return Q(pk__in=ListAssignment.objects.filter(**list_lookup).values("book_id"))
 
@@ -539,7 +536,7 @@ class BookSearch:
         return value
 
     @classmethod
-    def _fts_match(cls, text: str, column: Optional[str] = None, prefix: bool = True) -> Optional[str]:
+    def _fts_match(cls, text: str, column: str | None = None, prefix: bool = True) -> str | None:
         """FTS5 query for `text` as one quoted phrase (so user input never becomes FTS syntax); None if there is nothing to look for"""
         text = text.strip().replace("ё", "е").replace("Ё", "Е")  # the index folds ё too
         if not any(c.isalnum() for c in text):
@@ -549,7 +546,7 @@ class BookSearch:
         match = '"' + text.replace('"', '""') + '"' + ("*" if prefix else "")
         return f"{column} : {match}" if column else match
 
-    def _fts_term(self, term: str) -> Optional[str]:
+    def _fts_term(self, term: str) -> str | None:
         """FTS5 query for a text term (plain words, a quoted phrase, #author:, #title:); None for filters and lists"""
         if term.startswith("#author:"):
             return self._fts_match(self._extract_author_name(term), "author")
@@ -565,7 +562,7 @@ class BookSearch:
         return Q(pk__in=RawSQL("SELECT rowid FROM book_fts WHERE book_fts MATCH %s", [match]))
 
     @classmethod
-    def fts_results(cls, match: str) -> Dict[int, Tuple[float, str]]:
+    def fts_results(cls, match: str) -> dict[int, tuple[float, str]]:
         """{book id: (bm25 score, description snippet)} of the books matching; a lower score is a better match.
 
         One query up front: ranking with a subquery per book would run the MATCH again for every row.
@@ -581,7 +578,7 @@ class BookSearch:
             return {book_id: (rank, snippet) for book_id, rank, snippet in cursor.fetchall()}
 
     @staticmethod
-    def lookup_sql(values: Dict[int, Any], output_field: "Field[Any, Any]") -> RawSQL:
+    def lookup_sql(values: dict[int, Any], output_field: "Field[Any, Any]") -> RawSQL:
         """The value for each book id from `values`; NULL for books not in it. One JSON parameter, parsed once by SQLite."""
         return RawSQL(
             "json_extract(%s, '$.\"' || library_book.id || '\"')",
@@ -613,7 +610,7 @@ class BookSearch:
         return self._fts_q(match) if match else Q()
 
     @staticmethod
-    def _period(value: str) -> Optional[Tuple[date, date]]:
+    def _period(value: str) -> tuple[date, date] | None:
         """`YYYY`, `YYYY-MM` or `YYYY-MM-DD` as (first day, day after the last day)"""
         match = BookSearch.DATE_PATTERN.match(value)
         if not match:
@@ -632,7 +629,7 @@ class BookSearch:
             return None
         return start, date.fromordinal(start.toordinal() + 1)
 
-    def _date_q(self, field: str, op: str, value: str) -> Optional[Q]:
+    def _date_q(self, field: str, op: str, value: str) -> Q | None:
         period = self._period(value)
         if period is None:
             return None
@@ -642,9 +639,9 @@ class BookSearch:
         bound = {"<": ("lt", start), "<=": ("lt", end), ">": ("gte", end), ">=": ("gte", start)}[op]
         return Q(**{f"{field}__{bound[0]}": bound[1]})
 
-    def _special_term_to_query(self, term: str) -> Optional[Q]:
+    def _special_term_to_query(self, term: str) -> Q | None:
         """Terms with a value or a subquery; None when the term is not one of them (or is malformed)"""
-        from library.models import Review  # models imports this module
+        from library.models import Review  # noqa: PLC0415 - models imports this module
 
         if term == "#reviewed":
             reviewed = Review.objects.exclude(review__isnull=True).exclude(review="")

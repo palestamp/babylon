@@ -41,9 +41,7 @@ class FakeOpenAITestCase(TestCase):
 
 
 class ClientTests(FakeOpenAITestCase):
-    @override_settings(
-        OPENAI_BASE_URL="http://proxy/v1", OPENAI_TIMEOUT=7.5, OPENAI_MAX_RETRIES=4
-    )
+    @override_settings(OPENAI_BASE_URL="http://proxy/v1", OPENAI_TIMEOUT=7.5, OPENAI_MAX_RETRIES=4)
     def test_client_is_configured_from_settings(self):
         get_client()
         self.openai_cls.assert_called_once_with(
@@ -174,9 +172,7 @@ class BookEmbedderTests(FakeOpenAITestCase):
     @override_settings(AI_EMBEDDING_BATCH_SIZE=2)
     def test_batch_uses_ceil_n_over_batch_size_requests(self):
         books = [make_book(f"Book {i}") for i in range(5)]
-        self.openai.embeddings.create.side_effect = lambda model, input: _embedding_response(
-            *[[1.0, 0.0]] * len(input)
-        )
+        self.openai.embeddings.create.side_effect = lambda model, input: _embedding_response(*[[1.0, 0.0]] * len(input))
         result = self.embedder.generate_embeddings_batch(books)
         self.assertEqual(self.openai.embeddings.create.call_count, 3)  # ceil(5 / 2)
         self.assertEqual((result.embedded, result.failed, result.succeeded), (5, 0, 5))
@@ -256,9 +252,7 @@ class DescriptionImproverTests(FakeOpenAITestCase):
 
     def test_suggest_lists_returns_only_existing_lists_and_never_creates(self):
         existing = make_list("Fantasy")
-        self.openai.chat.completions.create.return_value = _chat_response(
-            "#fiction #fantasy #Epic-Fantasy"
-        )
+        self.openai.chat.completions.create.return_value = _chat_response("#fiction #fantasy #Epic-Fantasy")
         self.assertEqual(self.improver.suggest_lists("LOTR", "Tolkien"), [existing])
         self.assertEqual(List.objects.count(), 1)
 

@@ -1,8 +1,8 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from unittest.mock import Mock
-from unittest.mock import patch
 
 from library.tests.factories import make_book
 
@@ -138,7 +138,11 @@ class TestSemanticRecommender(TestCase):
             embedder.generate_embedding(self.books["a"])
             self.assertEqual(embed.call_count, 1)
             self.assertEqual(
-                list(BookRecommendation.objects.filter(source_book=self.books["a"]).values_list("recommended_book__title", flat=True)),
+                list(
+                    BookRecommendation.objects.filter(source_book=self.books["a"]).values_list(
+                        "recommended_book__title", flat=True
+                    )
+                ),
                 ["b"],
             )
             # Same embedded text: no new API call

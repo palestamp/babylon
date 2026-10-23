@@ -1,6 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone, date, time
-import typing as t
+from datetime import UTC, date, datetime, time
 
 from ..models import Book
 
@@ -31,8 +30,8 @@ class BookReadEvent(BookEvent):
     book_id: int
     review_id: int
     read_date: date
-    rating: t.Optional[int] = None
-    review_text: t.Optional[str] = None
+    rating: int | None = None
+    review_text: str | None = None
 
     @property
     def ts(self) -> date:
@@ -44,42 +43,42 @@ class BookSoldEvent(BookEvent):
     book_id: int
     sale_date: date
     sale_price: int
-    purchase_price: t.Optional[int] = None
+    purchase_price: int | None = None
 
     @property
     def ts(self) -> date:
         return self.sale_date
 
 
-def get_book_events(book: Book) -> t.List[BookPurchaseEvent | BookReadEvent | BookSoldEvent]:
-    book_events: t.List[BookPurchaseEvent | BookReadEvent | BookSoldEvent] = []
+def get_book_events(book: Book) -> list[BookPurchaseEvent | BookReadEvent | BookSoldEvent]:
+    book_events: list[BookPurchaseEvent | BookReadEvent | BookSoldEvent] = []
 
     purchase_date, purchase_price = book.purchase_date, book.purchase_price
     if purchase_date and purchase_price:
         book_events.append(
             BookPurchaseEvent(
                 book_id=book.pk,
-                purchase_date=datetime.combine(purchase_date, time.min, timezone.utc),
+                purchase_date=datetime.combine(purchase_date, time.min, UTC),
                 purchase_price=purchase_price,
             )
         )
 
-    for review in book.reviews.all():
-        book_events.append(
-            BookReadEvent(
-                book_id=book.pk,
-                review_id=review.pk,
-                read_date=datetime.combine(review.date_read, time.min, timezone.utc),
-                rating=review.rating,
-                review_text=review.review,
-            )
+    book_events.extend(
+        BookReadEvent(
+            book_id=book.pk,
+            review_id=review.pk,
+            read_date=datetime.combine(review.date_read, time.min, UTC),
+            rating=review.rating,
+            review_text=review.review,
         )
+        for review in book.reviews.all()
+    )
 
     if book.sale_date:
         book_events.append(
             BookSoldEvent(
                 book_id=book.pk,
-                sale_date=datetime.combine(book.sale_date, time.min, timezone.utc),
+                sale_date=datetime.combine(book.sale_date, time.min, UTC),
                 sale_price=book.sale_price or 0,
                 purchase_price=book.purchase_price,
             )

@@ -1,23 +1,25 @@
 from __future__ import annotations
-from django_lexorank.models import RankedModel
+
+import builtins
 import datetime as dt
 import hashlib
+import io
+import logging
 import secrets
 import typing as t
-import logging
-import io
+
 import numpy as np
-from PIL import Image
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
+from django.db.models import Avg, Case, CharField, Count, F, FloatField, Max, OuterRef, Subquery, When
+from django.db.models.expressions import RawSQL
+from django.db.models.functions import Coalesce, Length, Lower, Substr
+from django.db.models.lookups import Exact
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
-from django.core.validators import MinValueValidator, MaxValueValidator, RegexValidator
-from django.db.models import Case, When, CharField, FloatField, Avg, Max, Count, F
-from django.db.models.expressions import RawSQL
-from django.db.models import OuterRef, Subquery
-from django.db.models.lookups import Exact
-from django.db.models.functions import Coalesce, Length, Lower, Substr
+from django_lexorank.models import RankedModel
+from PIL import Image
 
 from .ownership import owned_q, purchased_q, sold_q
 from .services.book_search import BookSearch
@@ -70,7 +72,7 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
             ),
         )
 
-    def with_cover(self) -> "SearchBookQuerySet":
+    def with_cover(self) -> SearchBookQuerySet:
         """Join the cover's ImageData row without its blobs.
 
         `thumbnail_url` / `cover_url` only need `updated_at`; without this each
@@ -78,13 +80,13 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
         """
         return self.select_related("book_image").defer(*defer_cover_blobs("book_image"))
 
-    def purchased(self) -> "SearchBookQuerySet":
+    def purchased(self) -> SearchBookQuerySet:
         return self.filter(purchased_q())
 
-    def owned(self) -> "SearchBookQuerySet":
+    def owned(self) -> SearchBookQuerySet:
         return self.filter(owned_q())
 
-    def sold(self) -> "SearchBookQuerySet":
+    def sold(self) -> SearchBookQuerySet:
         return self.filter(sold_q())
 
     def search(self, q: str | None) -> t.Any:
@@ -97,7 +99,9 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
             found = self.search_service.fts_results(match)
             queryset = queryset.annotate(
                 search_rank=self.search_service.lookup_sql({pk: rank for pk, (rank, _) in found.items()}, FloatField()),
-                search_snippet=self.search_service.lookup_sql({pk: text for pk, (_, text) in found.items()}, CharField()),
+                search_snippet=self.search_service.lookup_sql(
+                    {pk: text for pk, (_, text) in found.items()}, CharField()
+                ),
             )
 
         if order_by == "relevance" and not match:
@@ -114,18 +118,18 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
             return queryset.order_by(
                 RawSQL(f'((("library_book"."id" + {day}) * 2654435761) %% 4294967296)', ())
             ).distinct()
-        elif order_by == "title" or order_by == "-title":
+        if order_by in {"title", "-title"}:
             ob = Case(
-                When(title__iregex=r'^[Tt][Hh][Ee] ', then=Substr('title', 5)),
-                When(title__iregex=r'^[Aa] ', then=Substr('title', 3)),
-                When(title__iregex=r'^[Aa][Nn] ', then=Substr('title', 4)),
-                default='title',
-                output_field=CharField()
+                When(title__iregex=r"^[Tt][Hh][Ee] ", then=Substr("title", 5)),
+                When(title__iregex=r"^[Aa] ", then=Substr("title", 3)),
+                When(title__iregex=r"^[Aa][Nn] ", then=Substr("title", 4)),
+                default="title",
+                output_field=CharField(),
             )
-            return queryset.order_by(ob.desc() if order_by[0] == '-' else ob.asc()).distinct()
+            return queryset.order_by(ob.desc() if order_by[0] == "-" else ob.asc()).distinct()
 
         return queryset.order_by(order_by).distinct()
-    
+
 
 class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin
     isbn = models.CharField(max_length=20, null=True, blank=True)
@@ -219,7 +223,7 @@ class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
     def image_link_failover(self) -> str:
         if self.image_link:
             return self.image_link
-        return f"https://pictures.abebooks.com/isbn/{ self.isbn }-nl-300.jpg"
+        return f"https://pictures.abebooks.com/isbn/{self.isbn}-nl-300.jpg"
 
     def has_purchase_info(self) -> bool:
         return bool(self.purchase_date and self.purchase_price)
@@ -331,9 +335,7 @@ def unit_vector_bytes(values: t.Iterable[float]) -> bytes:
 
 
 class BookEmbedding(models.Model):
-    book = models.OneToOneField(
-        Book, on_delete=models.CASCADE, related_name="embedding"
-    )
+    book = models.OneToOneField(Book, on_delete=models.CASCADE, related_name="embedding")
     # Unit-length float32 array, so cosine similarity is a plain dot product
     vector = models.BinaryField(default=b"")
     model_version = models.CharField(max_length=50)  # Track embedding model used
@@ -348,15 +350,15 @@ class BookEmbedding(models.Model):
             models.Index(fields=["model_version"]),
         ]
 
+    def __str__(self) -> str:
+        return f"Embedding for {self.book.title}"
+
     def set_vector(self, values: t.Iterable[float]) -> None:
         self.vector = unit_vector_bytes(values)
 
     @property
     def embedding_vector(self) -> np.ndarray:
         return np.frombuffer(bytes(self.vector), dtype=np.float32)
-
-    def __str__(self) -> str:
-        return f"Embedding for {self.book.title}"
 
 
 class BookRecommendation(models.Model):
@@ -365,16 +367,10 @@ class BookRecommendation(models.Model):
         AUTHOR = "author", "Author"
         GENRE = "genre", "Genre"
 
-    source_book = models.ForeignKey(
-        Book, on_delete=models.CASCADE, related_name="generated_recommendations"
-    )
-    recommended_book = models.ForeignKey(
-        Book, on_delete=models.CASCADE, related_name="recommendations"
-    )
+    source_book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="generated_recommendations")
+    recommended_book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="recommendations")
     similarity_score = models.FloatField()
-    recommendation_type = models.CharField(
-        max_length=50, choices=Type.choices, default=Type.SEMANTIC
-    )
+    recommendation_type = models.CharField(max_length=50, choices=Type.choices, default=Type.SEMANTIC)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -398,10 +394,10 @@ class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
     name = models.CharField(max_length=500, null=False, blank=False)
     slug = models.SlugField(max_length=500, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
-    books = models.ManyToManyField(Book, through='ListAssignment')
+    books = models.ManyToManyField(Book, through="ListAssignment")
 
     # Set by services.lists.lists_with_covers (`book_count` and `cover_assignments` come from the plugin)
-    covers: t.List[Book]
+    covers: list[Book]
 
     class Meta:
         ordering = ["name"]
@@ -440,7 +436,7 @@ class ListAssignment(RankedModel):
     order_with_respect_to = "list"
 
     # Set by services.lists.assignments_with_other_lists
-    other_lists: t.List[List]
+    other_lists: builtins.list[List]
 
     class Meta(RankedModel.Meta):
         unique_together = ["list", "book"]
@@ -454,19 +450,22 @@ class ApiToken(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(null=True, blank=True)
 
+    def __str__(self) -> str:
+        return f"token for {self.user_id}"
+
     @staticmethod
     def hash_key(key: str) -> str:
         return hashlib.sha256(key.encode()).hexdigest()
 
     @classmethod
-    def issue(cls, user: t.Any, expires_in_days: t.Optional[int] = None) -> tuple["ApiToken", str]:
+    def issue(cls, user: t.Any, expires_in_days: int | None = None) -> tuple[ApiToken, str]:
         """Create a token for `user` ; returns it with the raw key."""
         key = secrets.token_hex(20)
         expires_at = timezone.now() + dt.timedelta(days=expires_in_days) if expires_in_days else None
         return cls.objects.create(user=user, key_hash=cls.hash_key(key), expires_at=expires_at), key
 
     @classmethod
-    def authenticate(cls, key: str) -> t.Optional[t.Any]:
+    def authenticate(cls, key: str) -> t.Any | None:
         """The active user owning `key`, or None if unknown, expired or the user is inactive."""
         token = cls.objects.select_related("user").filter(key_hash=cls.hash_key(key)).first()
         if token is None or not token.user.is_active:
@@ -474,6 +473,3 @@ class ApiToken(models.Model):
         if token.expires_at is not None and token.expires_at <= timezone.now():
             return None
         return token.user
-
-    def __str__(self) -> str:
-        return f"token for {self.user_id}"

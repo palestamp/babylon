@@ -132,7 +132,12 @@ class TestLists(BrowserTestCase):
         rows.nth(2).locator(".drag-handle").drag_to(rows.nth(0))
         self.page.wait_for_timeout(500)
         self.page.reload()
-        order = [int(i) for i in self.page.locator("#list-books [data-book-id]").evaluate_all("els => els.map(e => e.dataset.bookId)")]
+        order = [
+            int(i)
+            for i in self.page.locator("#list-books [data-book-id]").evaluate_all(
+                "els => els.map(e => e.dataset.bookId)"
+            )
+        ]
         self.assertEqual(order[0], books[2].id)
 
     def test_back_link(self) -> None:
@@ -223,8 +228,6 @@ class TestBookNew(BrowserTestCase):
 
     def test_scanner_reports_camera_error(self) -> None:
         self.open_new()
-        self.page.evaluate(
-            "() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('denied')); }"
-        )
+        self.page.evaluate("() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('denied')); }")
         self.page.click("#scan-isbn-btn")
         expect(self.page.locator("#scan-result")).to_contain_text("Error accessing camera")

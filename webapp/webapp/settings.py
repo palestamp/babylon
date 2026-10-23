@@ -6,8 +6,8 @@ Set DJANGO_DEVELOPMENT=1 for local development: DEBUG on, a throwaway secret key
 and a database in the project directory.
 """
 
-from pathlib import Path
 import os
+from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 

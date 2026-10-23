@@ -1,18 +1,15 @@
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from types import SimpleNamespace
-from unittest.mock import Mock
-from unittest.mock import patch
 
 
 class TestLists(TestCase):
     def setUp(self):
-        from library.models import Book
 
-        self.books = [
-            self._make_book(f"Book {i}") for i in range(4)
-        ]
+        self.books = [self._make_book(f"Book {i}") for i in range(4)]
         self.ids = [b.id for b in self.books]
 
     def _make_book(self, title):
@@ -213,9 +210,7 @@ class TestTagsToListsMigration(TestCase):
         self._run()
 
         self.assertEqual(List.objects.count(), 1)
-        self.assertEqual(
-            [x.book_id for x in existing.ordered_assignments()], [first.pk, a.pk, b.pk]
-        )
+        self.assertEqual([x.book_id for x in existing.ordered_assignments()], [first.pk, a.pk, b.pk])
 
     def test_reverse_prepends_list_slugs(self):
         from library.services import lists
@@ -267,6 +262,7 @@ class TestBulkWrites(TestCase):
     def test_works_import_orders_updates_and_is_constant_queries(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
+
         from library.models import Work
 
         book = self._book()
@@ -283,9 +279,7 @@ class TestBulkWrites(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertLessEqual(len(ctx), 12)
         works = list(book.works.all())
-        self.assertEqual(
-            [w.title for w in works], ["Keep", "New A", "New B", "New C", "New D", "Old"]
-        )
+        self.assertEqual([w.title for w in works], ["Keep", "New A", "New B", "New C", "New D", "Old"])
         self.assertEqual([w.position for w in works], list(range(6)))
         keep.refresh_from_db()
         self.assertEqual(keep.number_of_pages, 10)
@@ -298,9 +292,11 @@ class TestBulkWrites(TestCase):
         book = self._book()
         Work.objects.create(book=book, title="Old")
         data = {"title": ["New"], "pages": [""], "selected": ["0"]}
-        with patch("library.views.Work.objects.bulk_update", side_effect=RuntimeError("boom")):
-            with self.assertRaises(RuntimeError):
-                self.client.post(reverse("library:works_import", args=(book.pk,)), data)
+        with (
+            patch("library.views.Work.objects.bulk_update", side_effect=RuntimeError("boom")),
+            self.assertRaises(RuntimeError),
+        ):
+            self.client.post(reverse("library:works_import", args=(book.pk,)), data)
         self.assertEqual([w.title for w in book.works.all()], ["Old"])
 
     def test_work_add_positions_after_last(self):
@@ -329,8 +325,9 @@ class TestBulkWrites(TestCase):
                     emb.save()
                 return SimpleNamespace(succeeded=len(batch))
 
-        with override_settings(OPENAI_API_KEY="k"), patch(
-            "library.management.commands.generate_embeddings.BookEmbedder", FakeEmbedder
+        with (
+            override_settings(OPENAI_API_KEY="k"),
+            patch("library.management.commands.generate_embeddings.BookEmbedder", FakeEmbedder),
         ):
             call_command("generate_embeddings", batch_size=2, stdout=Mock())
         self.assertEqual(seen, sorted(b.pk for b in books))

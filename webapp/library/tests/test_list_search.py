@@ -1,8 +1,7 @@
-from datetime import date
 from django.contrib.auth import get_user_model
-from django.test import Client
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
+
 from library.services.book_search import BookSearch
 
 
@@ -10,10 +9,10 @@ class ListsInSearchAndRenderingMixin:
     client: Client
 
     def setUp(self):
-        from django.contrib.auth import get_user_model
+        import datetime
+
         from library.models import Book, Review
         from library.services import lists
-        import datetime
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
 
@@ -102,28 +101,24 @@ class TestListSearch(ListsInSearchAndRenderingMixin, TestCase):
         self.assertEqual(self._titles("horror"), ["Alpha", "Beta"])
 
     def test_search_help_documents_list_syntax(self):
-        from library.services.book_search import BookSearch
 
         self.assertIn("@list-name", BookSearch.__doc__ or "")
 
 
 class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
     def test_grid_shows_chips_linking_to_search(self):
-        from django.urls import reverse
 
         response = self.client.get(reverse("library:book_list"))
         self.assertContains(response, 'href="/library/?search=%40weird-horror">@weird-horror</a>', count=2)
         self.assertContains(response, ">@sci-fi</a>", count=1)
 
     def test_chip_href_actually_filters_the_grid(self):
-        from django.urls import reverse
 
         response = self.client.get(reverse("library:book_list"), {"search": "@sci-fi"})
         self.assertContains(response, "Gamma")
         self.assertNotContains(response, "Alpha")
 
     def test_detail_shows_lists_as_pills_not_description_chips(self):
-        from django.urls import reverse
 
         self.horror_read.description = "A story."
         self.horror_read.save()
@@ -133,17 +128,14 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
         self.assertNotContains(response, "list-chips")
 
     def test_book_without_lists_has_no_chip_paragraph(self):
-        from django.urls import reverse
 
         response = self.client.get(reverse("library:book_detail", args=(self.none.pk,)))
         self.assertNotContains(response, "list-chips")
 
     def test_stray_hash_word_in_description_is_not_a_heading_or_link(self):
-        from django.urls import reverse
 
         self.none.description = "Read this #fiction book"
         self.none.save()
         response = self.client.get(reverse("library:book_detail", args=(self.none.pk,)))
         self.assertContains(response, "Read this #fiction book")
         self.assertNotContains(response, "<h1>")
-

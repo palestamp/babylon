@@ -1,4 +1,5 @@
 from datetime import date
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -7,11 +8,14 @@ from django.urls import reverse
 class BookListPageTests(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
+
         from library.models import Book
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         self.owned = Book(title="Kept", author="A", purchase_date=date(2020, 1, 1))
-        self.sold = Book(title="Gone", author="A", purchase_date=date(2020, 1, 1), sale_date=date(2021, 1, 1), sale_price=100)
+        self.sold = Book(
+            title="Gone", author="A", purchase_date=date(2020, 1, 1), sale_date=date(2021, 1, 1), sale_price=100
+        )
         self.wish = Book(title="Wish", author="A")
         for book in (self.owned, self.sold, self.wish):
             book.save()
@@ -32,9 +36,7 @@ class BookListPageTests(TestCase):
         self.assertEqual([label for label, _ in quick_filters()], ["all", "unread", "read"])
         List.objects.create(name="Next Reads")
         List.objects.create(name="Sell")
-        self.assertEqual(
-            [label for label, _ in quick_filters()], ["all", "next reads", "unread", "read", "to sell"]
-        )
+        self.assertEqual([label for label, _ in quick_filters()], ["all", "next reads", "unread", "read", "to sell"])
 
     def test_quick_filter_queries_select_the_expected_books(self):
         from library.models import List
@@ -108,6 +110,7 @@ class BookListPageTests(TestCase):
 class BookListCountTests(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
+
         from library.models import Book
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
@@ -121,8 +124,10 @@ class BookListCountTests(TestCase):
 
     def test_count_follows_search_via_oob(self):
         resp = self.client.get(
-            reverse("library:book_list"), {"search": "Alpha"},
-            HTTP_HOST="127.0.0.1", HTTP_HX_REQUEST="true",
+            reverse("library:book_list"),
+            {"search": "Alpha"},
+            HTTP_HOST="127.0.0.1",
+            HTTP_HX_REQUEST="true",
         )
         self.assertContains(resp, "hx-swap-oob")
         self.assertContains(resp, "2 books found")
@@ -143,22 +148,16 @@ class TestReviewViews(TestCase):
     def _review(self, book=None, **kwargs):
         from library.models import Review
 
-        return Review.objects.create(
-            book=book or self.book, date_read=date(2024, 1, 2), **kwargs
-        )
+        return Review.objects.create(book=book or self.book, date_read=date(2024, 1, 2), **kwargs)
 
     def test_add_valid_redirects_and_creates(self):
-        response = self.client.post(
-            self.add_url, {"date_read": "2024-03-04", "rating": "4", "review": "Good"}
-        )
+        response = self.client.post(self.add_url, {"date_read": "2024-03-04", "rating": "4", "review": "Good"})
         self.assertRedirects(response, self.detail_url, fetch_redirect_response=False)
         review = self.book.reviews.get()
         self.assertEqual((review.rating, review.review), (4, "Good"))
 
     def test_add_invalid_rerenders_with_errors_and_input(self):
-        response = self.client.post(
-            self.add_url, {"date_read": "not-a-date", "rating": "9", "review": "Typed"}
-        )
+        response = self.client.post(self.add_url, {"date_read": "not-a-date", "rating": "9", "review": "Typed"})
         self.assertEqual(response.status_code, 422)
         self.assertEqual(self.book.reviews.count(), 0)
         form = response.context["form"]
@@ -207,7 +206,9 @@ class TestBookListQueryBudget(TestCase):
 
     def setUp(self):
         import io
+
         from PIL import Image
+
         from library.models import Book, ImageData, Review
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))

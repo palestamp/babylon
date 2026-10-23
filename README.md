@@ -7,7 +7,6 @@
 * Page: lists of books (which acts as tags)
 * AUX: make logging functionality clean in scraping modules
 * AUX: organise complex queries
-* AUX: integrate https://docs.astral.sh/ruff/ linter
 * AUX: use maintainable version of bootstrap
 
 ## Portfolio tracking
@@ -107,3 +106,17 @@ The committed secret key of earlier versions is no longer used: any deployment m
 
 # Useful commands
 
+```bash
+# Lint and format (ruff; config in pyproject.toml). One-time: uv run pre-commit install
+cd webapp
+uv run ruff check . && uv run ruff format --check .
+uv run ruff check --fix . && uv run ruff format .
+```
+
+## Releasing
+
+Merging to `main` does not release. Run the `Release` workflow (Actions tab, or
+`gh workflow run release.yaml -f bump=auto`) from `main` once CI is green. It derives the next
+version from the last tag (`auto`: breaking `!` commits bump major, `feat` bumps minor, anything else
+patch), commits the new `version` to `pyproject.toml`, tags that commit, creates the GitHub release and
+publishes `palestamp/babylon:<version>` and `:latest`.

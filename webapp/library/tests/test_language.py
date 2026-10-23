@@ -1,5 +1,6 @@
-from django.test import TestCase
 from unittest.mock import Mock
+
+from django.test import TestCase
 
 
 class LanguageCodeMigrationTests(TestCase):
@@ -7,7 +8,9 @@ class LanguageCodeMigrationTests(TestCase):
         from importlib import import_module
 
         # The CheckConstraint rejects such rows now, so feed the migration a stub.
-        rows = [Mock(pk=i, language_code=code) for i, code in enumerate(["RU", "ру", "Dutch; Flemish", "Portuguese", "en"])]
+        rows = [
+            Mock(pk=i, language_code=code) for i, code in enumerate(["RU", "ру", "Dutch; Flemish", "Portuguese", "en"])
+        ]
         updated: dict[int, str | None] = {}
         book_model = Mock()
         book_model.objects.exclude.return_value.exclude.return_value = rows
@@ -22,6 +25,7 @@ class LanguageCodeMigrationTests(TestCase):
 class LanguageConstraintTests(TestCase):
     def test_db_rejects_raw_language_values(self):
         from django.db import IntegrityError, transaction
+
         from library.models import Book
 
         for bad in ["EN", "eng", "e"]:
@@ -32,6 +36,7 @@ class LanguageConstraintTests(TestCase):
 
     def test_model_validation_rejects_non_iso_codes(self):
         from django.core.exceptions import ValidationError
+
         from library.models import Book
 
         for bad in ["EN", "/l", "eng"]:
@@ -44,10 +49,25 @@ class ToLanguageCodeTests(TestCase):
         from library.populate.models import to_language_code
 
         cases = {
-            "Armenian": "hy", "Bengali": "bn", "Slovenian": "sl", "Belarusian": "be",
-            "/languages/fre": "fr", "German": "de", "Dutch": "nl", "English": "en", "Russian": "ru",
-            "/languages/eng": "en", "/languages/rus": "ru", "rus": "ru", "EN": "en", " fr ": "fr",
-            "Klingon": None, "": None, None: None, "Renglish": None, "/languages/xxx": None,
+            "Armenian": "hy",
+            "Bengali": "bn",
+            "Slovenian": "sl",
+            "Belarusian": "be",
+            "/languages/fre": "fr",
+            "German": "de",
+            "Dutch": "nl",
+            "English": "en",
+            "Russian": "ru",
+            "/languages/eng": "en",
+            "/languages/rus": "ru",
+            "rus": "ru",
+            "EN": "en",
+            " fr ": "fr",
+            "Klingon": None,
+            "": None,
+            None: None,
+            "Renglish": None,
+            "/languages/xxx": None,
         }
         for raw, expected in cases.items():
             with self.subTest(raw=raw):

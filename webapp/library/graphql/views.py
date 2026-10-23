@@ -1,10 +1,10 @@
 import os
 import typing as t
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.http import HttpRequest, JsonResponse
 from django.http.response import HttpResponseBase
-from django.conf import settings
 from django.middleware.csrf import CsrfViewMiddleware
 from django.views.decorators.csrf import csrf_exempt
 from strawberry.django.views import GraphQLView
@@ -36,9 +36,7 @@ class AuthenticatedGraphQLView(GraphQLView):
             if denied is not None:
                 return denied
         if not request.user.is_authenticated:
-            return JsonResponse(
-                {"errors": [{"message": "Authentication required"}]}, status=401
-            )
+            return JsonResponse({"errors": [{"message": "Authentication required"}]}, status=401)
         return super().dispatch(request, *args, **kwargs)
 
 

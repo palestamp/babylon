@@ -132,12 +132,11 @@ class FullTextSearchTests(TestCase):
         self.assertEqual(rendered, "Bold &lt;script&gt;x&lt;/script&gt; a <mark>link</mark>")
 
     def test_listing_shows_the_matching_part_of_the_description(self):
-        from django.contrib.auth import get_user_model
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         self.book("Whale", description="Intro. " * 40 + "Then a great narwhal appears.")
         page = self.client.get(reverse("library:book_list"), {"search": "narwhal"})
-        self.assertContains(page, '<mark>narwhal</mark>')
+        self.assertContains(page, "<mark>narwhal</mark>")
         self.assertContains(page, 'class="search-snippet"')
         plain = self.client.get(reverse("library:book_list"), {"search": "whale"})
         self.assertNotContains(plain, "search-snippet")

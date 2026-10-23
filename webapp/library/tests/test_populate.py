@@ -1,14 +1,15 @@
 import json as _json
 import re as _re
-import requests as _requests
-from django.test import TestCase
-from library import http_client as _http_client
-from library.populate.goodreads import GoodreadsClient
-from library.populate.open_library_client import OpenLibraryClient
-from library.populate.open_library_client import get_year
 from pathlib import Path as _Path
 from unittest.mock import patch
-from library.tests.factories import _fixture, _response, _goodreads_html, FakeSession
+
+import requests as _requests
+from django.test import TestCase
+
+from library import http_client as _http_client
+from library.populate.goodreads import GoodreadsClient
+from library.populate.open_library_client import OpenLibraryClient, get_year
+from library.tests.factories import FakeSession, _fixture, _goodreads_html, _response
 
 
 class HttpHelperTests(TestCase):
@@ -133,9 +134,7 @@ class OpenLibraryClientTests(TestCase):
     def test_missing_works_does_not_request_none(self):
         edition = _json.loads(_fixture("open_library_edition.json"))
         del edition["works"]
-        client, session = self._client(
-            self._routes(**{"/isbn/": _response(200, _json.dumps(edition))})
-        )
+        client, session = self._client(self._routes(**{"/isbn/": _response(200, _json.dumps(edition))}))
         info = client.get_book_info("1")
         assert info is not None
         self.assertEqual(info.title, "Dune")

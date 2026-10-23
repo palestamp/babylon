@@ -1,5 +1,5 @@
-import unittest
 from datetime import date
+
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -8,8 +8,7 @@ class TestWorks(TestCase):
     def _book(self):
         from library.models import Book
 
-        book = Book(title="Stories", author="Someone", language_code="en", description="",
-                    number_of_pages=100)
+        book = Book(title="Stories", author="Someone", language_code="en", description="", number_of_pages=100)
         book.save()
         return book
 
@@ -36,7 +35,6 @@ class TestWorks(TestCase):
         self.assertEqual(counts, [None, None, None])
 
     def test_toggle_read_sets_and_clears_date(self):
-        from datetime import date
 
         from django.contrib.auth.models import User
 
@@ -70,9 +68,7 @@ class TestWorks(TestCase):
             scan_works,
         )
 
-        output = WorksResult(
-            works=[FoundWork(title="A", start_page=1), FoundWork(title="B", start_page=31)]
-        )
+        output = WorksResult(works=[FoundWork(title="A", start_page=1), FoundWork(title="B", start_page=31)])
         with mock.patch(
             "library.services.works_researcher.Runner.run_sync",
             return_value=mock.Mock(final_output=output),
@@ -87,9 +83,7 @@ class TestWorks(TestCase):
 
         from library.services.works_researcher import scan_works
 
-        with mock.patch(
-            "library.services.works_researcher.Runner.run_sync", side_effect=RuntimeError
-        ):
+        with mock.patch("library.services.works_researcher.Runner.run_sync", side_effect=RuntimeError):
             candidates, error = scan_works(self._book(), [(b"x", "image/png")])
         self.assertEqual(candidates, [])
         self.assertTrue(error)
@@ -113,20 +107,15 @@ class TestWorks(TestCase):
         with mock.patch("library.views.scan_works") as scan:
             response = self.client.post(url)
             self.assertContains(response, "Choose between 1 and")
-            response = self.client.post(
-                url, {"photos": SimpleUploadedFile("a.txt", b"x", "text/plain")}
-            )
+            response = self.client.post(url, {"photos": SimpleUploadedFile("a.txt", b"x", "text/plain")})
             self.assertContains(response, "Only images")
             scan.assert_not_called()
 
     def test_works_import_updates_pages_of_existing_work(self):
-        from datetime import date
 
         self._login()
         book = self._book()
-        old = book.works.create(
-            title="Old", read=True, date_read=date(2024, 1, 2), number_of_pages=5
-        )
+        old = book.works.create(title="Old", read=True, date_read=date(2024, 1, 2), number_of_pages=5)
         response = self.client.post(
             f"/library/books/{book.pk}/works/import",
             {
@@ -157,12 +146,9 @@ class TestWorks(TestCase):
             },
             HTTP_HX_REQUEST="true",
         )
-        self.assertEqual(
-            [w.title for w in book.works.all()], ["First", "Second", "Third", "Extra"]
-        )
+        self.assertEqual([w.title for w in book.works.all()], ["First", "Second", "Third", "Extra"])
 
     def test_update_date_read(self):
-        from datetime import date
 
         from django.contrib.auth.models import User
 

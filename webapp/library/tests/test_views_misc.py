@@ -1,9 +1,10 @@
 import unittest
+from datetime import UTC
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-from django.utils import timezone
-from unittest.mock import patch
 
 
 class BoldLabelsTests(TestCase):
@@ -34,7 +35,13 @@ class RenderMarkdownSafetyTests(TestCase):
         self.assertNotIn("<iframe", out)
 
     def test_unsafe_url_schemes_are_dropped(self):
-        for url in ("javascript:alert(3)", "JaVaScRiPt:alert(3)", "java&#x73;cript:alert(3)", "data:text/html,x", "vbscript:x"):
+        for url in (
+            "javascript:alert(3)",
+            "JaVaScRiPt:alert(3)",
+            "java&#x73;cript:alert(3)",
+            "data:text/html,x",
+            "vbscript:x",
+        ):
             out = self.render(f"[x]({url})")
             self.assertNotIn("href", out, url)
         self.assertNotIn("src=", self.render("![x](javascript:alert(1))"))
@@ -87,7 +94,9 @@ class PublicPagesTests(TestCase):
 class ImageEndpointTests(TestCase):
     def setUp(self):
         import io
+
         from PIL import Image
+
         from library.models import Book, ImageData
 
         self.user = get_user_model().objects.create_user("reader", password="pw")
@@ -121,15 +130,14 @@ class ImageEndpointTests(TestCase):
         self.assertEqual(resp.status_code, 304)
 
     def test_changing_image_changes_etag_and_url_version(self):
-        from datetime import datetime, timezone
+        from datetime import datetime
+
         from library.models import Book, ImageData
 
         self.client.force_login(self.user)
         old_etag = self.client.get(self.cover)["ETag"]
         old_url = Book.objects.select_related("book_image").get(pk=self.book.pk).cover_url
-        ImageData.objects.filter(pk=self.book.pk).update(
-            updated_at=datetime(2030, 1, 1, tzinfo=timezone.utc)
-        )
+        ImageData.objects.filter(pk=self.book.pk).update(updated_at=datetime(2030, 1, 1, tzinfo=UTC))
         self.assertNotEqual(self.client.get(self.cover)["ETag"], old_etag)
         new_url = Book.objects.select_related("book_image").get(pk=self.book.pk).cover_url
         self.assertNotEqual(old_url, new_url)
@@ -187,9 +195,7 @@ class NoRemoteScriptsTests(unittest.TestCase):
         templates = Path(__file__).resolve().parent.parent / "templates"
         remote = re.compile(r"<(?:script|link)\b[^>]*\b(?:src|href)=[\"']?(?:https?:)?//", re.I)
         offenders = [
-            str(path.relative_to(templates))
-            for path in templates.rglob("*.html")
-            if remote.search(path.read_text())
+            str(path.relative_to(templates)) for path in templates.rglob("*.html") if remote.search(path.read_text())
         ]
         self.assertEqual(offenders, [])
 

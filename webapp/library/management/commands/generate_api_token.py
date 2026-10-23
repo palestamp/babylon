@@ -32,8 +32,8 @@ class Command(BaseCommand):
             raise CommandError("--expires-in-days must be at least 1")
         try:
             user = User.objects.get(username=username)
-        except User.DoesNotExist:
-            raise CommandError(f"User '{username}' does not exist")
+        except User.DoesNotExist as exc:
+            raise CommandError(f"User '{username}' does not exist") from exc
 
         if options["revoke_existing"]:
             revoked, _ = user.api_tokens.all().delete()
@@ -46,8 +46,6 @@ class Command(BaseCommand):
         self.stdout.write("\nExample:")
         self.stdout.write(f"curl -H 'Authorization: Token {key}' \\")
         self.stdout.write("     -H 'Content-Type: application/json' \\")
-        self.stdout.write("     -d '{\"query\": \"{ books(limit: 5) { title author } }\"}' \\")
+        self.stdout.write('     -d \'{"query": "{ books(limit: 5) { title author } }"}\' \\')
         self.stdout.write("     http://127.0.0.1:8000/library/api/graphql/")
-        self.stdout.write(
-            self.style.WARNING("\n⚠ Store this token securely! It won't be shown again.")
-        )
+        self.stdout.write(self.style.WARNING("\n⚠ Store this token securely! It won't be shown again."))

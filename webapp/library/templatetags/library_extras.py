@@ -3,16 +3,16 @@ import re
 import threading
 import typing as t
 from collections.abc import Iterable
-from xml.etree.ElementTree import Element
 from urllib.parse import urlsplit
+from xml.etree.ElementTree import Element
 
 import markdown
-from markdown.blockprocessors import HashHeaderProcessor
-from markdown.extensions import Extension
-from markdown.treeprocessors import Treeprocessor
 from django import template
 from django.template.defaultfilters import stringfilter
 from django.utils.safestring import mark_safe
+from markdown.blockprocessors import HashHeaderProcessor
+from markdown.extensions import Extension
+from markdown.treeprocessors import Treeprocessor
 
 from ..models import Book, List
 
@@ -48,7 +48,7 @@ def search_snippet(value: str) -> str:
 
 @register.filter
 def money(value: int | str) -> str:
-    return "{:.2f}".format(float(int(value)) / 100.0)
+    return f"{float(int(value)) / 100.0:.2f}"
 
 
 _local = threading.local()
@@ -57,7 +57,7 @@ _SAFE_SCHEMES = {"http", "https", "mailto"}
 
 class StrictHeadingProcessor(HashHeaderProcessor):
     # requires a space after the hash symbol so a stray `#word` is not turned into a heading
-    RE = re.compile(r'(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)')
+    RE = re.compile(r"(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)")
 
 
 class SafeUrlTreeprocessor(Treeprocessor):

@@ -1,7 +1,7 @@
 import hashlib
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Optional, Sequence
 
 from django.conf import settings
 from django.db.models import prefetch_related_objects
@@ -14,7 +14,12 @@ logger = logging.getLogger(__name__)
 
 # Book fields that go into the embedded text (lists are the other input).
 EMBEDDED_FIELDS = (
-    "title", "author", "description", "publisher", "first_publish_year", "language_code",
+    "title",
+    "author",
+    "description",
+    "publisher",
+    "first_publish_year",
+    "language_code",
 )
 
 
@@ -57,7 +62,7 @@ class BookEmbedder:
     def __init__(self) -> None:
         self.model_version: str = settings.AI_EMBEDDING_MODEL
 
-    def generate_embedding(self, book: Book) -> Optional[BookEmbedding]:
+    def generate_embedding(self, book: Book) -> BookEmbedding | None:
         """Generate the embedding for a single book (None if it couldn't be made)."""
         self.generate_embeddings_batch([book])
         return BookEmbedding.objects.filter(book=book).first() or None
@@ -77,9 +82,7 @@ class BookEmbedder:
             return result
 
         prefetch_related_objects(books, "list_assignments__list")
-        existing = {
-            e.book_id: e for e in BookEmbedding.objects.filter(book__in=books)
-        }
+        existing = {e.book_id: e for e in BookEmbedding.objects.filter(book__in=books)}
         pending: list[tuple[Book, str, str]] = []  # (book, text, input_hash)
         for book in books:
             text = self._create_text_representation(book)
@@ -89,11 +92,7 @@ class BookEmbedder:
                 continue
             input_hash = hashlib.sha256(text.encode()).hexdigest()
             current = existing.get(book.pk)
-            if (
-                current
-                and current.input_hash == input_hash
-                and current.model_version == self.model_version
-            ):
+            if current and current.input_hash == input_hash and current.model_version == self.model_version:
                 result.up_to_date += 1  # embedded text unchanged: nothing to recompute
                 continue
             pending.append((book, text, input_hash))
@@ -123,7 +122,7 @@ class BookEmbedder:
         existing: dict[int, BookEmbedding],
     ) -> None:
         new, changed = [], []
-        for (book, _, input_hash), vector in zip(chunk, vectors):
+        for (book, _, input_hash), vector in zip(chunk, vectors, strict=True):
             embedding = existing.get(book.pk)
             if embedding is None:
                 embedding = BookEmbedding(book=book)
@@ -134,9 +133,7 @@ class BookEmbedder:
             embedding.model_version = self.model_version
             embedding.input_hash = input_hash
         BookEmbedding.objects.bulk_create(new)
-        BookEmbedding.objects.bulk_update(
-            changed, ["vector", "model_version", "input_hash", "updated_at"]
-        )
+        BookEmbedding.objects.bulk_update(changed, ["vector", "model_version", "input_hash", "updated_at"])
         # The embeddings changed, so these books' recommendations are stale
         recommender = SemanticRecommender()
         for book, _, _ in chunk:

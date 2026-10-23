@@ -23,7 +23,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from library.models import Book, ImageData, Review, Work
+from library.models import Book, ImageData, Work
 from library.services import lists
 
 from .factories import make_book, make_list, make_review
@@ -91,14 +91,10 @@ class ViewQueryBudgets(QueryBudgetTestCase):
 
     def test_book_list_htmx(self) -> None:
         # the fragment skips the page chrome, so it is never more than the full page
-        self.assert_budget(
-            lambda: self.client.get(reverse("library:book_list"), HTTP_HX_REQUEST="true"), 8
-        )
+        self.assert_budget(lambda: self.client.get(reverse("library:book_list"), HTTP_HX_REQUEST="true"), 8)
 
     def test_book_list_search(self) -> None:
-        self.assert_budget(
-            lambda: self.client.get(reverse("library:book_list"), {"q": "#own book"}), 9
-        )
+        self.assert_budget(lambda: self.client.get(reverse("library:book_list"), {"q": "#own book"}), 9)
 
     def test_book_detail(self) -> None:
         book = Book.objects.first()
@@ -110,9 +106,7 @@ class ViewQueryBudgets(QueryBudgetTestCase):
         self.assert_budget(lambda: self.client.get(reverse("library:list_index")), 4)
 
     def test_list_detail(self) -> None:
-        self.assert_budget(
-            lambda: self.client.get(reverse("library:list_detail", args=(self.list.pk,))), 5
-        )
+        self.assert_budget(lambda: self.client.get(reverse("library:list_detail", args=(self.list.pk,))), 5)
 
     def test_cost_graph(self) -> None:
         self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 10)
@@ -142,9 +136,8 @@ class ServiceQueryBudgets(TestCase):
         def run(count: int) -> int:
             list_ = make_list(f"L{count}")
             ids = [make_book(f"B{count}-{i}").pk for i in range(count)]
-            with CaptureQueriesContext(connection) as ctx:
-                with patch.object(lists, "refresh_embeddings"):
-                    lists.add_books(list_, ids)
+            with CaptureQueriesContext(connection) as ctx, patch.object(lists, "refresh_embeddings"):
+                lists.add_books(list_, ids)
             return len(ctx)
 
         small, big = run(2), run(12)

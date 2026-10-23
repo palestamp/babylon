@@ -1,9 +1,7 @@
-import typing as t
-
-from .open_library_client import OpenLibraryClient
+from ..services.notifications import NotificationWriter
 from .goodreads import GoodreadsClient
 from .models import BookInfo
-from ..services.notifications import NotificationWriter
+from .open_library_client import OpenLibraryClient
 
 
 class BookInfoProvider:
@@ -12,10 +10,8 @@ class BookInfoProvider:
         self.goodreads = GoodreadsClient()
         self.notifier = notifier
 
-    def get_book_info(
-        self, isbn: t.Optional[str], goodreads_id: str | int | None = None
-    ) -> t.Optional[BookInfo]:
-        infos: list[t.Optional[BookInfo]] = []
+    def get_book_info(self, isbn: str | None, goodreads_id: str | int | None = None) -> BookInfo | None:
+        infos: list[BookInfo | None] = []
 
         if isbn:
             self.notifier.write("Searching Open Library...")
@@ -28,11 +24,8 @@ class BookInfoProvider:
             self.notifier.write("Looking up goodreads...")
             infos.insert(0, self.goodreads.get_book_info(found_id))
 
-        out: t.Optional[BookInfo] = None
+        out: BookInfo | None = None
         for bi in filter(None, infos):
-            if not out:
-                out = bi
-            else:
-                out = out.merge_fields_if_none(bi)
+            out = bi if not out else out.merge_fields_if_none(bi)
 
         return out

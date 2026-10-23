@@ -35,7 +35,7 @@ class OpenLibraryClient:
             raise ParseError(f"{key}: expected a JSON object")
         return data
 
-    def get_book_info(self, isbn: str) -> t.Optional[BookInfo]:
+    def get_book_info(self, isbn: str) -> BookInfo | None:
         try:
             return self._get_book_info(isbn)
         except requests.RequestException as e:
@@ -52,11 +52,7 @@ class OpenLibraryClient:
             raise ParseError("edition has no title")
 
         work_key = next(
-            (
-                el["key"]
-                for el in book_info.get("works") or []
-                if isinstance(el, dict) and el.get("key")
-            ),
+            (el["key"] for el in book_info.get("works") or [] if isinstance(el, dict) and el.get("key")),
             None,
         )
         work_info: JSON = {}
@@ -79,7 +75,7 @@ class OpenLibraryClient:
             goodreads_id=self.parse_goodreads_id(book_info=book_info),
         )
 
-    def get_author(self, work_info: JSON) -> t.Optional[str]:
+    def get_author(self, work_info: JSON) -> str | None:
         author_key = next(
             (
                 el["author"]["key"]
@@ -101,7 +97,7 @@ class OpenLibraryClient:
             return None
 
     @staticmethod
-    def parse_description(work_info: JSON) -> t.Optional[str]:
+    def parse_description(work_info: JSON) -> str | None:
         description = work_info.get("description", None)
         if isinstance(description, dict):
             description = description.get("value", None)
@@ -111,7 +107,7 @@ class OpenLibraryClient:
         return None
 
     @staticmethod
-    def parse_goodreads_id(book_info: JSON) -> t.Optional[str]:
+    def parse_goodreads_id(book_info: JSON) -> str | None:
         goodreads_id = (book_info.get("identifiers") or {}).get("goodreads")
 
         if isinstance(goodreads_id, list):
@@ -120,19 +116,15 @@ class OpenLibraryClient:
         return goodreads_id
 
     @staticmethod
-    def parse_language_code(book_info: JSON) -> t.Optional[str]:
+    def parse_language_code(book_info: JSON) -> str | None:
         language = next(
-            (
-                el["key"]
-                for el in book_info.get("languages") or []
-                if isinstance(el, dict) and el.get("key")
-            ),
+            (el["key"] for el in book_info.get("languages") or [] if isinstance(el, dict) and el.get("key")),
             None,
         )
         return to_language_code(language) if language else None
 
 
-def get_year(s: t.Optional[str]) -> t.Optional[int]:
+def get_year(s: str | None) -> int | None:
     if not s:
         return None
     res = re.findall(r"[12][0-9]{3}", s)

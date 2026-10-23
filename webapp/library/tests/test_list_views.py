@@ -1,14 +1,13 @@
 from datetime import date
+
 from django.contrib.auth import get_user_model
 from django.http import HttpResponseRedirect
-from django.test import Client
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 
 class TestListViews(TestCase):
     def setUp(self):
-        from django.contrib.auth import get_user_model
         from library.models import Book
 
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
@@ -23,7 +22,6 @@ class TestListViews(TestCase):
         return [a.book_id for a in list_.ordered_assignments()]
 
     def test_login_required(self):
-        from django.test import Client
         from django.urls import reverse
 
         response = Client().get(reverse("library:list_index"))
@@ -32,7 +30,6 @@ class TestListViews(TestCase):
         self.assertIn("login", response.url)
 
     def test_index_lists_names_and_counts(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("Sci-fi")
@@ -42,7 +39,6 @@ class TestListViews(TestCase):
         self.assertContains(response, "2 books")
 
     def test_index_shows_book_covers_per_list(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("Sci-fi")
@@ -53,7 +49,6 @@ class TestListViews(TestCase):
         self.assertContains(response, "list-card-covers")
 
     def test_index_orders_lists_by_book_count_descending(self):
-        from django.urls import reverse
         from library.services import lists
 
         small, big, empty = lists.create_list("A small"), lists.create_list("B big"), lists.create_list("C empty")
@@ -63,7 +58,6 @@ class TestListViews(TestCase):
         self.assertEqual([x.pk for x in response.context["lists"]], [big.pk, small.pk, empty.pk])
 
     def test_create_list_redirects_to_detail(self):
-        from django.urls import reverse
         from library.models import List
 
         response = self.client.post(reverse("library:list_create"), {"name": "  Reading  "})
@@ -72,7 +66,6 @@ class TestListViews(TestCase):
         self.assertRedirects(response, reverse("library:list_detail", args=(list_.pk,)))
 
     def test_create_list_rejects_blank_name(self):
-        from django.urls import reverse
         from library.models import List
 
         response = self.client.post(reverse("library:list_create"), {"name": "   "})
@@ -80,7 +73,6 @@ class TestListViews(TestCase):
         self.assertFalse(List.objects.exists())
 
     def test_detail_shows_books_in_order(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -90,7 +82,6 @@ class TestListViews(TestCase):
         self.assertLess(content.index("Book 2"), content.index("Book 0"))
 
     def test_rename(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("Old")
@@ -99,22 +90,18 @@ class TestListViews(TestCase):
         self.assertEqual(list_.name, "New")
 
     def test_delete_list_keeps_books(self):
-        from django.urls import reverse
         from library.models import Book, List
         from library.services import lists
 
         list_ = lists.create_list("L")
         lists.add_books(list_, self.ids)
-        response = self.client.post(
-            reverse("library:list_delete", args=(list_.pk,)), HTTP_HX_REQUEST="true"
-        )
+        response = self.client.post(reverse("library:list_delete", args=(list_.pk,)), HTTP_HX_REQUEST="true")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["HX-Redirect"], reverse("library:list_index"))
         self.assertFalse(List.objects.exists())
         self.assertEqual(Book.objects.count(), 3)
 
     def test_index_has_delete_button_per_list(self):
-        from django.urls import reverse
         from library.services import lists
 
         a, b = lists.create_list("A"), lists.create_list("B")
@@ -123,7 +110,6 @@ class TestListViews(TestCase):
             self.assertContains(response, f'hx-post="{reverse("library:list_delete", args=(list_.pk,))}"')
 
     def test_add_books_to_existing_list_from_detail_page(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -135,7 +121,6 @@ class TestListViews(TestCase):
         self.assertEqual(self._order(list_), [self.ids[1], self.ids[0]])
 
     def test_add_books_creates_new_list(self):
-        from django.urls import reverse
         from library.models import List
 
         response = self.client.post(
@@ -146,7 +131,6 @@ class TestListViews(TestCase):
         self.assertEqual(self._order(List.objects.get(name="Fresh")), self.ids)
 
     def test_add_books_to_existing_list_by_post_param(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -158,7 +142,6 @@ class TestListViews(TestCase):
         self.assertContains(response, "Added 2 books")
 
     def test_add_books_without_list_or_name_is_rejected(self):
-        from django.urls import reverse
         from library.models import List
 
         response = self.client.post(reverse("library:list_add_books"), {"book_ids": self.ids})
@@ -166,7 +149,6 @@ class TestListViews(TestCase):
         self.assertFalse(List.objects.exists())
 
     def test_remove_book(self):
-        from django.urls import reverse
         from library.models import Book
         from library.services import lists
 
@@ -177,7 +159,6 @@ class TestListViews(TestCase):
         self.assertTrue(Book.objects.filter(pk=self.ids[1]).exists())
 
     def test_move_book(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -188,7 +169,6 @@ class TestListViews(TestCase):
         self.assertEqual(self._order(list_), [self.ids[2], self.ids[0], self.ids[1]])
 
     def test_move_book_bad_requests(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -200,20 +180,16 @@ class TestListViews(TestCase):
         self.assertEqual(self.client.post(url, {"after": self.ids[2]}).status_code, 400)
 
     def test_book_search_excludes_books_already_in_list(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
         lists.add_books(list_, self.ids[:1])
-        response = self.client.get(
-            reverse("library:list_book_search", args=(list_.pk,)), {"q": "Book"}
-        )
+        response = self.client.get(reverse("library:list_book_search", args=(list_.pk,)), {"q": "Book"})
         self.assertNotContains(response, "Book 0")
         self.assertContains(response, "Book 1")
         self.assertContains(response, "Book 2")
 
     def test_book_search_empty_query_returns_nothing(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -222,12 +198,10 @@ class TestListViews(TestCase):
         self.assertNotContains(response, "Book")
 
     def test_unknown_list_is_404(self):
-        from django.urls import reverse
 
         self.assertEqual(self.client.get(reverse("library:list_detail", args=(999,))).status_code, 404)
 
     def test_detail_page_has_reorder_hooks(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -235,14 +209,11 @@ class TestListViews(TestCase):
         response = self.client.get(reverse("library:list_detail", args=(list_.pk,)))
         self.assertContains(response, "library/js/sortable.min.js")
         # the script rewrites the trailing "/books/0/move" with the moved book's id
-        self.assertContains(
-            response, f'data-move-url="{reverse("library:list_move_book", args=(list_.pk, 0))}"'
-        )
+        self.assertContains(response, f'data-move-url="{reverse("library:list_move_book", args=(list_.pk, 0))}"')
         self.assertContains(response, 'class="drag-handle"', count=2)
         self.assertContains(response, f'data-book-id="{self.ids[0]}"')
 
     def test_book_list_has_selection_ui_with_lists(self):
-        from django.urls import reverse
         from library.services import lists
 
         lists.create_list("Sci-fi")
@@ -254,20 +225,17 @@ class TestListViews(TestCase):
         self.assertContains(response, reverse("library:list_add_books"))
 
     def test_book_list_htmx_partial_has_checkboxes_but_no_bar(self):
-        from django.urls import reverse
 
         response = self.client.get(reverse("library:book_list"), HTTP_HX_REQUEST="true")
         self.assertContains(response, 'class="book-select"', count=3)
         self.assertNotContains(response, 'name="list_id"')
 
     def _review(self, book, rating):
-        from datetime import date
         from library.models import Review
 
         return Review.objects.create(book=book, date_read=date(2024, 1, 1), rating=rating)
 
     def _detail(self, list_):
-        from django.urls import reverse
 
         return self.client.get(reverse("library:list_detail", args=(list_.pk,)))
 
@@ -310,7 +278,6 @@ class TestListViews(TestCase):
         self.assertNotContains(response, "also in lists:")
 
     def test_book_detail_shows_lists_the_book_is_in(self):
-        from django.urls import reverse
         from library.services import lists
 
         zeta, alpha, unrelated = (lists.create_list(n) for n in ("Zeta", "Alpha", "Unrelated"))
@@ -327,7 +294,6 @@ class TestListViews(TestCase):
         self.assertNotContains(response, f'href="{reverse("library:list_detail", args=(unrelated.pk,))}"')
 
     def test_book_detail_has_remove_from_list_control(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -339,18 +305,16 @@ class TestListViews(TestCase):
         )
 
     def test_book_detail_offers_only_lists_the_book_is_not_in(self):
-        from django.urls import reverse
         from library.services import lists
 
         member, other = lists.create_list("Member"), lists.create_list("Other")
         lists.add_books(member, self.ids[:1])
         response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
-        self.assertEqual([l.pk for l in response.context["available_lists"]], [other.pk])
+        self.assertEqual([lst.pk for lst in response.context["available_lists"]], [other.pk])
         self.assertContains(response, f'<option value="{other.pk}">Other</option>')
         self.assertNotContains(response, f'<option value="{member.pk}">')
 
     def test_add_to_existing_list_from_book_page(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -364,7 +328,6 @@ class TestListViews(TestCase):
         self.assertEqual(self._order(list_), [self.ids[1], self.ids[0]])
 
     def test_add_to_new_list_from_book_page(self):
-        from django.urls import reverse
         from library.models import List
 
         self.client.post(
@@ -376,7 +339,6 @@ class TestListViews(TestCase):
         self.assertEqual(self._order(list_), [self.ids[0]])
 
     def test_add_to_list_from_book_page_is_idempotent(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -386,7 +348,6 @@ class TestListViews(TestCase):
         self.assertEqual(self._order(list_), [self.ids[0]])
 
     def test_add_to_list_from_book_page_rejects_bad_input(self):
-        from django.urls import reverse
         from library.models import List
 
         url = reverse("library:book_add_to_list", args=(self.ids[0],))
@@ -400,12 +361,11 @@ class TestListViews(TestCase):
         self.assertFalse(List.objects.exists())
 
     def test_remove_from_list_on_book_page_keeps_other_memberships(self):
-        from django.urls import reverse
         from library.services import lists
 
         keep, drop = lists.create_list("Keep"), lists.create_list("Drop")
-        for l in (keep, drop):
-            lists.add_books(l, self.ids[:2])
+        for lst in (keep, drop):
+            lists.add_books(lst, self.ids[:2])
 
         response = self.client.post(
             reverse("library:book_remove_from_list", args=(self.ids[0], drop.pk)),
@@ -417,7 +377,6 @@ class TestListViews(TestCase):
         self.assertEqual(self._order(keep), self.ids[:2])
 
     def test_remove_from_list_on_book_page_requires_post_and_existing_list(self):
-        from django.urls import reverse
         from library.services import lists
 
         list_ = lists.create_list("L")
@@ -427,7 +386,6 @@ class TestListViews(TestCase):
         self.assertEqual(self.client.post(missing).status_code, 404)
 
     def test_book_detail_omits_in_lists_when_book_is_in_none(self):
-        from django.urls import reverse
 
         response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
         self.assertEqual(response.status_code, 200)

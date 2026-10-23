@@ -27,5 +27,5 @@ class Command(BaseCommand):
                 options["keep"] or settings.BACKUP_KEEP,
             )
         except database_backup.BackupError as exc:
-            raise CommandError(str(exc))
+            raise CommandError(str(exc)) from exc
         self.stdout.write(self.style.SUCCESS(f"Backup written to {path}"))

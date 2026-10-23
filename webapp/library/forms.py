@@ -225,7 +225,7 @@ class NewBookForm(BookForm):
             }
         ),
     )
-    
+
     improve_description = forms.BooleanField(
         initial=True,
         required=False,
@@ -248,7 +248,7 @@ class NewBookForm(BookForm):
 
     notification_channel_id = forms.CharField(
         required=False,
-        widget=forms.HiddenInput(), 
+        widget=forms.HiddenInput(),
     )
 
     def can_collect_missing_attributes(self) -> bool:
@@ -256,7 +256,7 @@ class NewBookForm(BookForm):
             self.cleaned_data["collect_missing_attributes"]
             and (self.cleaned_data["isbn"] or self.cleaned_data["goodreads_id"])
         )
-    
+
     def can_improve_description(self) -> bool:
         return bool(self.cleaned_data["improve_description"])
 
@@ -267,7 +267,7 @@ class NewBookForm(BookForm):
             field.initial = False
             field.disabled = True
             field.label = "Improve description (needs OPENAI_API_KEY)"
-    
+
     def can_collect_works(self) -> bool:
         return bool(self.cleaned_data["collect_works"])
 
@@ -278,12 +278,8 @@ class ReviewForm(forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't 
         fields = ["date_read", "rating", "review"]
         widgets = {
             "date_read": DateInput(attrs={"class": "form-control form-control-sm"}),
-            "rating": forms.NumberInput(
-                attrs={"class": "form-control form-control-sm", "min": "1", "max": "5"}
-            ),
-            "review": forms.Textarea(
-                attrs={"class": "form-control form-control-sm", "rows": "3"}
-            ),
+            "rating": forms.NumberInput(attrs={"class": "form-control form-control-sm", "min": "1", "max": "5"}),
+            "review": forms.Textarea(attrs={"class": "form-control form-control-sm", "rows": "3"}),
         }
 
 

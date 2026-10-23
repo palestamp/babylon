@@ -26,7 +26,7 @@ def _dig(obj: t.Any, *path: str) -> t.Any:
 class GoodreadsClient:
     book_page = "https://www.goodreads.com/book/show/{goodreads_id}"
 
-    def get_book_info(self, goodreads_id: str | int | None) -> t.Optional[BookInfo]:
+    def get_book_info(self, goodreads_id: str | int | None) -> BookInfo | None:
         if not goodreads_id:
             return None
 
@@ -57,9 +57,7 @@ class GoodreadsClient:
 
         for key, value in apollo_state.items():
             if not (
-                key.startswith("Book:")
-                and isinstance(value, dict)
-                and str(value.get("legacyId")) == str(goodreads_id)
+                key.startswith("Book:") and isinstance(value, dict) and str(value.get("legacyId")) == str(goodreads_id)
             ):
                 continue
 
@@ -74,22 +72,12 @@ class GoodreadsClient:
                 isbn=_dig(details, "isbn13"),
                 title=value.get("title"),
                 description=value.get("description"),
-                author=(
-                    _dig(apollo_state, contributor_ref, "name")
-                    if contributor_ref
-                    else None
-                ),
+                author=(_dig(apollo_state, contributor_ref, "name") if contributor_ref else None),
                 goodreads_id=goodreads_id,
                 publisher=_dig(details, "publisher"),
-                publish_year=(
-                    self._timestamp_to_year(publication_date)
-                    if publication_date
-                    else None
-                ),
+                publish_year=(self._timestamp_to_year(publication_date) if publication_date else None),
                 first_publish_year=(
-                    self._timestamp_to_year(first_publication_date)
-                    if first_publication_date
-                    else None
+                    self._timestamp_to_year(first_publication_date) if first_publication_date else None
                 ),
                 language_code=to_language_code(_dig(details, "language", "name")),
                 number_of_pages=_dig(details, "numPages"),
