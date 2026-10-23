@@ -1,0 +1,408 @@
+from datetime import date
+from datetime import timedelta
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from unittest.mock import Mock
+from unittest.mock import patch
+from library.tests.factories import BookFactoryMixin
+
+
+class TestBookSelling(BookFactoryMixin, TestCase):
+    def test_sold_book_is_not_owned_and_has_sold_event(self):
+        from library.services.book_events import BookSoldEvent, get_book_events
+
+        book = self._make_book(
+            "A", date(2023, 1, 1), 1000, sale_date=date(2023, 6, 1), sale_price=400
+        )
+
+        self.assertFalse(book.is_owned())
+        self.assertTrue(book.is_sold())
+        sold = [e for e in get_book_events(book) if isinstance(e, BookSoldEvent)]
+        self.assertEqual(len(sold), 1)
+        self.assertEqual(sold[0].sale_price, 400)
+
+    def test_form_sale_validation(self):
+        from library.forms import BookForm
+
+        def errors(**data):
+            form = BookForm(data)
+            form.is_valid()
+            return form.non_field_errors()
+
+        self.assertFalse(errors(purchase_date="2023-01-01", purchase_price=1))
+        self.assertTrue(errors(purchase_date="2023-01-01", sale_price=5))
+        self.assertTrue(errors(sale_date="2023-02-01", sale_price=5))
+        self.assertTrue(
+            errors(purchase_date="2023-03-01", sale_date="2023-02-01", sale_price=5)
+        )
+        self.assertFalse(
+            errors(purchase_date="2023-01-01", sale_date="2023-02-01", sale_price=5)
+        )
+
+    def test_sold_filter_and_own_filter(self):
+        from library.models import Book
+
+        kept = self._make_book("Kept", date(2023, 1, 1), 100)
+        sold = self._make_book(
+            "Sold", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=50
+        )
+
+        own = Book.objects.search("#own")
+        self.assertEqual(list(own), [kept])
+        self.assertEqual(list(Book.objects.search("#sold")), [sold])
+
+    def test_search_honours_filters_chained_before_it(self):
+        from library.models import Book
+
+        kept = self._make_book("Kept", date(2023, 1, 1), 100)
+        sold = self._make_book(
+            "Sold", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=50
+        )
+        unowned = self._make_book("Unowned", None, None)
+
+        self.assertEqual(list(Book.objects.owned().search("")), [kept])
+        self.assertEqual(list(Book.objects.sold().search("")), [sold])
+        self.assertEqual(
+            list(Book.objects.filter(title="Unowned").search("")), [unowned]
+        )
+        found = Book.objects.owned().search("")
+        self.assertTrue(hasattr(found.get(), "avg_rating"))
+
+    def test_search_stats_not_inflated_by_reviews_and_works(self):
+        from library.models import Book, Work
+
+        book = self._make_book("Many", date(2023, 1, 1), 100)
+        for title in ("w1", "w2"):
+            Work.objects.create(book=book, title=title)
+        self._add_review(book, date(2023, 2, 1), 5)
+        self._add_review(book, date(2023, 3, 1), 4)
+        self._add_review(book, date(2023, 4, 1), 3)
+        self._make_book("Bare", date(2023, 1, 1), 100)
+
+        found = {b.title: b for b in Book.objects.search("")}
+        self.assertEqual(found["Many"].works_count, 2)
+        self.assertEqual(found["Many"].avg_rating, 4)
+        self.assertEqual(found["Many"].latest_read, date(2023, 4, 1))
+        self.assertEqual(found["Bare"].works_count, 0)
+        self.assertIsNone(found["Bare"].avg_rating)
+        self.assertIsNone(found["Bare"].latest_read)
+        self.assertEqual(list(Book.objects.search("#works")), [book])
+        self.assertEqual(list(Book.objects.search("#4s")), [book])
+
+    def test_summary_counts_sold_books_as_read_but_not_owned(self):
+        from library.services.library_stats import get_library_summary
+
+        read_sold = self._make_book(
+            "ReadSold", date(2023, 1, 1), 1000, 100,
+            sale_date=date(2023, 3, 1), sale_price=400,
+        )
+        self._add_review(read_sold, date(2023, 2, 1))
+        self._make_book(
+            "UnreadSold", date(2023, 1, 1), 500, 100,
+            sale_date=date(2023, 3, 1), sale_price=100,
+        )
+        kept = self._make_book("Kept", date(2023, 1, 1), 300, 100)
+        self._add_review(kept, date(2023, 2, 2))
+        self._make_book("UnreadKept", date(2023, 1, 1), 200, 100)
+
+        summary = get_library_summary()
+
+        self.assertEqual(summary.size, 2)
+        self.assertEqual(summary.read_count, 2)
+        self.assertAlmostEqual(summary.total_cost, (2000 - 500) / 100)
+        self.assertAlmostEqual(summary.unread_value, 2.0)
+        self.assertEqual(summary.sold_count, 2)
+        self.assertAlmostEqual(summary.sale_proceeds, 5.0)
+        self.assertAlmostEqual(summary.read_percent_books, 50.0)
+
+    def test_completion_projection_ignores_sold_unread_books(self):
+        from library.services.library_stats import get_completion_projection
+
+        a = self._make_book("A", date(2023, 1, 1), 100)
+        b = self._make_book("B", date(2023, 1, 1), 100)
+        self._make_book(
+            "Gone", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=10
+        )
+        self._add_review(a, date(2023, 3, 1))
+        self._add_review(b, date(2023, 4, 1))
+
+        projection = get_completion_projection(today=date(2023, 5, 1))
+
+        self.assertEqual(projection.size, 2)
+        self.assertEqual(projection.read_count, 2)
+        self.assertEqual(projection.projected_date, date(2023, 4, 1))
+
+    def test_finish_history_drops_sold_unread_from_sale_date(self):
+        from library.services.library_stats import get_projected_finish_history
+
+        a = self._make_book("A", date(2023, 1, 1), 100)
+        self._make_book(
+            "Gone", date(2023, 1, 1), 100, sale_date=date(2023, 2, 15), sale_price=10
+        )
+        self._add_review(a, date(2023, 1, 20))
+
+        by_date = {
+            r["date"]: r
+            for r in get_projected_finish_history(today=date(2023, 3, 10))
+        }
+        # Jan 31: "Gone" is still on the shelf, unread -> not finished yet.
+        self.assertNotEqual(by_date["2023-01-31"]["projected"], "2023-01-31")
+        # Feb 28: sold, nothing unread left.
+        self.assertEqual(by_date["2023-02-28"]["projected"], "2023-02-28")
+
+    def test_monthly_backlog_flow_counts_unread_sale_once(self):
+        from library.services.library_stats import get_monthly_backlog_flow
+
+        self._make_book(
+            "A", date(2022, 1, 5), 100, sale_date=date(2022, 2, 1), sale_price=10
+        )
+        b = self._make_book(
+            "B", date(2022, 1, 5), 100, sale_date=date(2022, 3, 1), sale_price=10
+        )
+        self._add_review(b, date(2022, 2, 10))  # read, then sold: leaves by read
+
+        rows = {r["month"]: r for r in get_monthly_backlog_flow(2022)}
+        self.assertEqual(rows["2022-02-01"]["sold"], 1)
+        self.assertEqual(rows["2022-02-01"]["read"], 1)
+        self.assertNotIn("2022-03-01", rows)
+        self.assertEqual(rows["2022-02-01"]["net"], -2)
+
+    def test_monthly_spend_sums_purchases_and_ignores_sales(self):
+        from library.services.library_stats import get_monthly_spend
+
+        self._make_book("A", date(2022, 1, 5), 1000)
+        self._make_book(
+            "B", date(2022, 1, 20), 550, sale_date=date(2022, 2, 1), sale_price=300
+        )
+        self._make_book("C", date(2022, 3, 2), 200)
+
+        self.assertEqual(
+            get_monthly_spend(),
+            [
+                {"month": "2022-01-01", "spend": 15.5},
+                {"month": "2022-03-01", "spend": 2.0},
+            ],
+        )
+
+    def test_cost_graph_subtracts_sales(self):
+        from datetime import datetime, timedelta
+
+        from django.contrib.auth.models import User
+
+        today = datetime.today().date()
+        d = lambda days: today - timedelta(days=days)
+
+        read_sold = self._make_book(
+            "ReadSold", d(30), 1000, sale_date=d(5), sale_price=400
+        )
+        self._add_review(read_sold, d(10))
+        self._make_book("UnreadSold", d(30), 500, sale_date=d(5), sale_price=100)
+        self._make_book("Kept", d(30), 300)
+
+        User.objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        response = self.client.get(reverse("library:library_cost_graph"))
+        self.assertEqual(response.status_code, 200)
+
+        books = response.context["books_chart_data"]
+        self.assertEqual(books[-1]["count"], 1)
+        self.assertAlmostEqual(books[-1]["total_cost"], 3.0)
+        self.assertEqual(response.context["unread_chart_data"][-1]["count"], 1)
+        self.assertEqual(response.context["read_chart_data"][-1]["count"], 1)
+
+    def test_summary_pages_ignore_read_works_of_sold_books(self):
+        from library.services.library_stats import get_library_summary
+
+        kept = self._make_book("Kept", date(2023, 1, 1), 100, 100)
+        sold = self._make_book(
+            "Sold", date(2023, 1, 1), 100, 100,
+            sale_date=date(2023, 3, 1), sale_price=10,
+        )
+        kept.works.create(title="K", read=True, number_of_pages=20)
+        sold.works.create(title="S", read=True, number_of_pages=80)
+
+        summary = get_library_summary()
+
+        self.assertEqual(summary.total_pages, 100)
+        self.assertEqual(summary.read_pages, 20)
+        self.assertAlmostEqual(summary.read_percent_pages, 20.0)
+
+    def test_library_timeline(self):
+        from library.services.library_stats import get_library_timeline
+
+        # Read and sold on the same day: counts as read, leaves unread once.
+        a = self._make_book(
+            "A", date(2023, 1, 1), 1000, sale_date=date(2023, 3, 1), sale_price=400
+        )
+        self._add_review(a, date(2023, 3, 1))
+        self._add_review(a, date(2023, 4, 1))  # re-read: unread must not drop again
+        self._make_book(
+            "B", date(2023, 1, 1), 500, sale_date=date(2023, 2, 1), sale_price=100
+        )
+        c = self._make_book("C", date(2023, 2, 1), 300)
+        self._add_review(c, date(2023, 5, 1))
+        self._make_book("D", date(2023, 2, 1), 200)
+
+        timeline = get_library_timeline()
+
+        self.assertEqual(
+            [(r["date"], r["count"]) for r in timeline.purchases],
+            [
+                ("2023-01-01", 1), ("2023-01-01", 2),
+                ("2023-02-01", 3), ("2023-02-01", 4),
+                ("2023-02-01", 3),  # B sold
+                ("2023-03-01", 2),  # A sold
+            ],
+        )
+        self.assertAlmostEqual(timeline.purchases[-1]["total_cost"], 3.0 + 2.0)
+        self.assertEqual(
+            [(r["date"], r["count"]) for r in timeline.read],
+            [("2023-03-01", 1), ("2023-04-01", 2), ("2023-05-01", 3)],
+        )
+        # A leaves unread by its first read (not again on sale or re-read),
+        # B by its sale, C by its read; D stays.
+        self.assertEqual(timeline.unread[-1]["count"], 1)
+        self.assertEqual(
+            sum(1 for p, q in zip(timeline.unread, timeline.unread[1:])
+                if q["count"] < p["count"]),
+            3,
+        )
+
+
+class TestBookUpdateFromKwargs(TestCase):
+    def _book(self, **kwargs):
+        from library.models import Book
+
+        book = Book(title="Title", author="Author", description="", **kwargs)
+        book.save(image_link_changed=False, generate_embedding=False)
+        return book
+
+    def test_sets_fields_without_saving(self):
+        from library.models import Book
+
+        book = self._book(publish_year=2000)
+
+        book.update_from_kwargs(title="New", publish_year=None, sale_date=date(2024, 1, 1))
+
+        self.assertEqual(
+            (book.title, book.publish_year, book.sale_date), ("New", None, date(2024, 1, 1))
+        )
+        stored = Book.objects.get(pk=book.pk)
+        self.assertEqual((stored.title, stored.publish_year, stored.sale_date), ("Title", 2000, None))
+
+    def test_ignores_keys_that_are_not_fields(self):
+        book = self._book()
+
+        book.update_from_kwargs(title="New", not_a_field="x", notification_channel_id="y")
+
+        self.assertEqual(book.title, "New")
+        self.assertFalse(hasattr(book, "not_a_field"))
+        self.assertFalse(hasattr(book, "notification_channel_id"))
+
+    def test_never_changes_the_primary_key(self):
+        from library.models import Book
+
+        book = self._book()
+        pk = book.pk
+        other = self._book()
+
+        book.update_from_kwargs(id=other.pk, pk=other.pk, title="New")
+        book.save(image_link_changed=False, generate_embedding=False)
+
+        self.assertEqual(book.pk, pk)
+        self.assertEqual(Book.objects.get(pk=pk).title, "New")
+        self.assertEqual(Book.objects.get(pk=other.pk).title, "Title")
+        self.assertEqual(Book.objects.count(), 2)
+
+    def test_empty_update_is_a_no_op(self):
+        book = self._book()
+        book.update_from_kwargs()
+        self.assertEqual(book.title, "Title")
+
+    def test_works_on_instances_with_deferred_fields(self):
+        from library.models import Book
+
+        book = self._book(publisher="Old")
+        partial = Book.objects.defer("publisher", "description").get(pk=book.pk)
+
+        partial.update_from_kwargs(publisher="New", description="Fresh")
+        partial.save(image_link_changed=False, generate_embedding=False)
+
+        stored = Book.objects.get(pk=book.pk)
+        self.assertEqual((stored.publisher, stored.description), ("New", "Fresh"))
+        self.assertEqual(stored.title, "Title")
+
+
+class TestBookCreation(TestCase):
+    PATCH = "library.services.book_creation."
+
+    def _create(self, data, **options):
+        from library.services.book_creation import CreationOptions, create_book
+
+        notifier = Mock()
+        with patch("library.models.Book.save", autospec=True, side_effect=self._save):
+            return create_book(data, CreationOptions(**options), notifier)
+
+    @staticmethod
+    def _save(book, *args, **kwargs):
+        from django.db.models import Model
+
+        Model.save(book)
+
+    def test_without_api_key_saves_book_with_warning(self):
+        with patch.dict("os.environ", {}, clear=True):
+            result = self._create({"title": "T", "author": "A"}, improve_description=True)
+        self.assertIsNotNone(result.book.pk)
+        self.assertTrue(any("OPENAI_API_KEY" in w for w in result.warnings))
+
+    def test_every_external_call_failing_still_saves(self):
+        from library.models import Book
+
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "x"}), \
+                patch(self.PATCH + "BookInfoProvider") as provider, \
+                patch(self.PATCH + "DescriptionImprover") as improver, \
+                patch(self.PATCH + "find_works", return_value=([], "Works lookup failed.")):
+            provider.return_value.get_book_info.side_effect = KeyError("x")
+            improver.return_value.improve_description.side_effect = RuntimeError("boom")
+            result = self._create(
+                {"title": "T", "author": "A", "isbn": "9780306406157"},
+                collect_missing_attributes=True,
+                improve_description=True,
+                collect_works=True,
+            )
+        self.assertTrue(Book.objects.filter(pk=result.book.pk).exists())
+        self.assertEqual(len(result.warnings), 3)
+
+    def test_scrape_failure_without_title_raises(self):
+        from library.services.book_creation import BookInfoNotFound
+
+        with patch(self.PATCH + "BookInfoProvider") as provider:
+            provider.return_value.get_book_info.return_value = None
+            with self.assertRaises(BookInfoNotFound):
+                self._create({"isbn": "9780306406157"}, collect_missing_attributes=True)
+
+    def test_form_values_win_over_scraped_and_works_bulk_created(self):
+        info = Mock()
+        info.as_dict.return_value = {"title": "Scraped", "author": "Scraped Author"}
+        candidate = Mock(number_of_pages=10)
+        candidate.title = "Story"
+        with patch(self.PATCH + "BookInfoProvider") as provider, \
+                patch(self.PATCH + "find_works", return_value=([candidate], None)):
+            provider.return_value.get_book_info.return_value = info
+            result = self._create(
+                {"title": "Mine", "isbn": "9780306406157"},
+                collect_missing_attributes=True,
+                collect_works=True,
+            )
+        self.assertEqual((result.book.title, result.book.author), ("Mine", "Scraped Author"))
+        self.assertEqual(list(result.book.works.values_list("title", "number_of_pages")), [("Story", 10)])
+
+    def test_view_rejects_other_methods_and_disables_improve_without_key(self):
+        from library.forms import NewBookForm
+
+        get_user_model().objects.create_user("u", password="p")
+        self.client.login(username="u", password="p")
+        self.assertEqual(self.client.put(reverse("library:book_new")).status_code, 405)
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertTrue(NewBookForm().fields["improve_description"].disabled)
