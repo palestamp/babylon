@@ -83,7 +83,7 @@ gate() {  # gate <worktree>; local checks, since CI runs browser tests only afte
     fi )
 }
 
-gate_with_fixes() {  # gate_with_fixes <worktree> <issue> <log>; run the gate, on failure let Claude fix it, repeat
+gate_with_fixes() {  # gate_with_fixes <worktree> <issue> <log>; run the gate, on failure let Claude fix it, commit and push each round, repeat
   local wt=$1 n=$2 log=$3 attempt out session_id before after
   out=$(mktemp)
   for (( attempt = 0; attempt <= GATE_FIX_ATTEMPTS; attempt++ )); do
@@ -98,6 +98,11 @@ gate_with_fixes() {  # gate_with_fixes <worktree> <issue> <log>; run the gate, o
         --max-turns 60 --output-format stream-json --verbose ) >>"$log" 2>&1
     after=$(git -C "$wt" rev-parse HEAD)$(git -C "$wt" status --porcelain)
     [[ $before == "$after" ]] && { echo "  Claude changed nothing; giving up"; break; }
+    if [[ -n $(git -C "$wt" status --porcelain -- . ':!.claude-run') ]]; then  # Claude left changes uncommitted
+      git -C "$wt" add -A -- . ':!.claude-run'
+      git -C "$wt" commit -q -m "fix: address failing local checks for #$n (attempt $((attempt + 1)))" >>"$log" 2>&1
+    fi
+    git -C "$wt" push -q >>"$log" 2>&1 || echo "  push after fix attempt $((attempt + 1)) failed"
   done
   rm -f "$out"
   return 1
@@ -132,14 +137,19 @@ work_issue() {  # work_issue <issue>; echoes nothing, sets RESULT_STATUS / RESUL
 
   if [[ $status == blocked ]]; then block "$n" "$summary"; RESULT_STATUS=blocked; cleanup_worktree "$wt" "$n"; return; fi
   if [[ -z $(git -C "$wt" log origin/main..HEAD --oneline) ]]; then block "$n" "no commits were produced"; RESULT_STATUS=blocked; cleanup_worktree "$wt" "$n"; return; fi
-  if ! gate_with_fixes "$wt" "$n" "$log"; then block "$n" "local gate (mypy/tests) still failing after $GATE_FIX_ATTEMPTS fix attempts"; RESULT_STATUS=gate-failed; cleanup_worktree "$wt" "$n"; return; fi
 
+  # Open the PR before the local gate so the work is never lost; failing checks are fixed afterwards, pushing every round.
   local closes="Closes #$n"
   [[ $status == partial ]] && closes="Part of #$n"
   git -C "$wt" push -q -u origin "claude/issue-$n" || { RESULT_STATUS=push-failed; return; }
   RESULT_URL=$(cd "$wt" && gh pr create --base main --head "claude/issue-$n" --title "$pr_title" \
     --body "$pr_body"$'\n\n'"$closes"$'\n\n'"🤖 Generated with [Claude Code](https://claude.com/claude-code)")
   echo "  PR: $RESULT_URL"
+
+  if ! gate_with_fixes "$wt" "$n" "$log"; then
+    block "$n" "local gate (mypy/tests) still failing after $GATE_FIX_ATTEMPTS fix attempts; PR left open: $RESULT_URL"
+    RESULT_STATUS=gate-failed; cleanup_worktree "$wt" "$n"; return
+  fi
 
   if ! gh pr checks "$RESULT_URL" --watch --fail-fast >>"$log" 2>&1; then
     echo "  CI failed; asking Claude to fix once"
