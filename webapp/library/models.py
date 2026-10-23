@@ -196,14 +196,20 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
     @property
     def thumbnail_url(self):
         if hasattr(self, "book_image"):
-            return reverse("library:book_thumbnail", args=(self.book_image.book_id,))
+            return self._image_url("library:book_thumbnail")
         return self.image_link_failover
 
     @property
     def cover_url(self):
         if hasattr(self, "book_image"):
-            return reverse("library:book_cover", args=(self.book_image.book_id,))
+            return self._image_url("library:book_cover")
         return self.image_link_failover
+
+    def _image_url(self, name: str) -> str:
+        # ?v= changes whenever the image is replaced, so browsers can cache
+        # the response forever and still pick up a new cover.
+        version = int(self.book_image.updated_at.timestamp())
+        return f"{reverse(name, args=(self.book_image.book_id,))}?v={version}"
 
     @property
     def image_link_failover(self) -> str:
@@ -234,6 +240,15 @@ class Book(models.Model):  # type: ignore[django-manager-missing]
         return self.sale_date is not None
 
 
+def sniff_image_content_type(blob: bytes) -> str:
+    """MIME type of the image bytes, defaulting to JPEG if unrecognised."""
+    try:
+        with Image.open(io.BytesIO(blob)) as img:
+            return Image.MIME.get(img.format or "", "image/jpeg")
+    except Exception:
+        return "image/jpeg"
+
+
 class ImageData(models.Model):
     book = models.OneToOneField(
         Book,
@@ -244,6 +259,7 @@ class ImageData(models.Model):
 
     original_image_blob = models.BinaryField()
     thumbnail_image_blob = models.BinaryField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
         self.generate_thumbnail()

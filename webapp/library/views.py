@@ -14,10 +14,10 @@ from django_htmx.http import (
     HttpResponseClientRefresh,
     trigger_client_event,
 )
-from django.contrib.auth.decorators import login_not_required
-from django.views.decorators.cache import cache_control
+from django.utils.cache import get_conditional_response, patch_cache_control
+from django.utils.http import http_date
 
-from .models import Book, ImageData, List, ListAssignment, Review, Work
+from .models import Book, ImageData, sniff_image_content_type, List, ListAssignment, Review, Work
 from .forms import NewBookForm, BookForm, ListForm, ReviewForm, WorkForm
 from .populate import BookInfoProvider
 from .services.book_events import get_book_events
@@ -223,20 +223,34 @@ def book_new(request):
         return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
+# Covers are only shown inside the (login-protected) library, and book ids are
+# sequential, so the image endpoints require login like every other view.
+def _image_response(request, book_id, field):
+    image = get_object_or_404(ImageData.objects.only(field, "updated_at"), book_id=book_id)
+    stamp = int(image.updated_at.timestamp())
+    etag = f'"{stamp}"'
+    response = get_conditional_response(request, etag=etag, last_modified=stamp)
+    if response is None:
+        blob = bytes(getattr(image, field))
+        response = HttpResponse(blob, content_type=sniff_image_content_type(blob))
+    response["ETag"] = etag
+    response["Last-Modified"] = http_date(stamp)
+    if "v" in request.GET:
+        # Versioned URL: the content behind it never changes.
+        patch_cache_control(response, private=True, max_age=31536000, immutable=True)
+    else:
+        patch_cache_control(response, private=True, no_cache=True)
+    return response
+
+
 @require_GET
-@login_not_required
-@cache_control(max_age=100000)
 def serve_thumbnail(request, book_id):
-    image = ImageData.objects.get(book_id=book_id)
-    return HttpResponse(image.thumbnail_image_blob, content_type="image/jpeg")
+    return _image_response(request, book_id, "thumbnail_image_blob")
 
 
 @require_GET
-@login_not_required
-@cache_control(max_age=100000)
 def serve_cover(request, book_id):
-    image = ImageData.objects.get(book_id=book_id)
-    return HttpResponse(image.original_image_blob, content_type="image/jpeg")
+    return _image_response(request, book_id, "original_image_blob")
 
 
 @require_GET
