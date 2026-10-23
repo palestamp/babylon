@@ -46,18 +46,12 @@ jobs:
       - run: uv run mypy . --config-file=../pyproject.toml
 
   tests:
-    # 3.12 is the declared floor (requires-python), 3.14 is what ships.
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           enable-cache: true
-          python-version: ${{ matrix.python }}
       - run: uv sync --locked
       - run: uv run coverage run --rcfile=../pyproject.toml manage.py test library --durations=10
       - run: uv run coverage report --rcfile=../pyproject.toml

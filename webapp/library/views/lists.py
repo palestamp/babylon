@@ -175,7 +175,7 @@ def list_move_book(request: HttpRequest, list_id: int, book_id: int) -> HttpResp
             before_id=int(before) if before else None,
             after_id=int(after) if after else None,
         )
-    except (ValueError, ListAssignment.DoesNotExist):
+    except ValueError, ListAssignment.DoesNotExist:
         return error_response("")
     return HttpResponse(status=204)
 

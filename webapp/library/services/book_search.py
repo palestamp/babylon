@@ -578,7 +578,7 @@ class BookSearch:
             return {book_id: (rank, snippet) for book_id, rank, snippet in cursor.fetchall()}
 
     @staticmethod
-    def lookup_sql(values: dict[int, Any], output_field: "Field[Any, Any]") -> RawSQL:
+    def lookup_sql(values: dict[int, Any], output_field: Field[Any, Any]) -> RawSQL:
         """The value for each book id from `values`; NULL for books not in it. One JSON parameter, parsed once by SQLite."""
         return RawSQL(
             "json_extract(%s, '$.\"' || library_book.id || '\"')",
