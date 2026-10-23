@@ -311,7 +311,7 @@ def generate_recommendations(request, book_id):
     recommender = SemanticRecommender()
 
     try:
-        recommendations = recommender.generate_recommendations(book, force_refresh=True)
+        recommendations = recommender.generate_recommendations(book)
         logger.info(
             f"Generated {len(recommendations)} recommendations for {book.title}"
         )

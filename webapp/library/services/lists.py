@@ -1,9 +1,12 @@
+import logging
 from typing import Iterable, Sequence
 
 from django.db import transaction
 from django.db.models import Count, Prefetch
 
-from library.models import List, ListAssignment
+from library.models import Book, List, ListAssignment
+
+logger = logging.getLogger(__name__)
 
 
 COVERS_PER_LIST = 4
@@ -31,25 +34,43 @@ def create_list(name: str) -> List:
     return List.objects.create(name=name.strip())
 
 
-@transaction.atomic
+def refresh_embeddings(book_ids: Iterable[int]) -> None:
+    """Re-embed books whose lists changed (list names are part of the embedded text).
+
+    Books whose embedded text is unchanged are skipped by the embedder; failures
+    are logged and never block the list edit.
+    """
+    from library.services.book_embedder import BookEmbedder  # imports the OpenAI client
+
+    try:
+        embedder = BookEmbedder()
+        for book in Book.objects.filter(pk__in=list(book_ids)):
+            embedder.generate_embedding(book)
+    except Exception:
+        logger.exception("failed to refresh embeddings after a list change")
+
+
 def add_books(list_: List, book_ids: Iterable[int]) -> int:
     """Append books to the bottom of the list, skipping ones already in it.
 
     Returns the number of books actually added.
     """
-    existing = set(list_.assignments.values_list("book_id", flat=True))
-    added = 0
-    for book_id in book_ids:
-        if book_id in existing:
-            continue
-        ListAssignment.objects.add_to_bottom(list=list_, book_id=book_id)
-        existing.add(book_id)
-        added += 1
-    return added
+    with transaction.atomic():
+        existing = set(list_.assignments.values_list("book_id", flat=True))
+        added_ids = []
+        for book_id in book_ids:
+            if book_id in existing:
+                continue
+            ListAssignment.objects.add_to_bottom(list=list_, book_id=book_id)
+            existing.add(book_id)
+            added_ids.append(book_id)
+    refresh_embeddings(added_ids)
+    return len(added_ids)
 
 
 def remove_book(list_: List, book_id: int) -> None:
     list_.assignments.filter(book_id=book_id).delete()
+    refresh_embeddings([book_id])
 
 
 @transaction.atomic

@@ -85,9 +85,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Generating recommendations for: {book.title}")
 
         with transaction.atomic():
-            recommendations = recommender.generate_recommendations(
-                book, force_refresh=force
-            )
+            recommendations = recommender.generate_recommendations(book)
 
         if recommendations:
             self.stdout.write(
