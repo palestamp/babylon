@@ -2,11 +2,13 @@ import unittest
 from datetime import date, timedelta
 from unittest.mock import Mock, patch
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.utils import timezone
 from django.urls import reverse
 from django.db.models import Q
 from django.urls import reverse
 
+from library.models import ApiToken
 from library.services.book_search import (
     QueryToken,
     QueryParser,
@@ -3090,12 +3092,34 @@ class TestGraphQL(TestCase):
         self.assertEqual(resp.status_code, 401)
 
     def test_token_auth(self):
-        from rest_framework.authtoken.models import Token  # type: ignore[import-untyped]
-
-        token = Token.objects.create(user=self.user)
-        resp = self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {token.key}")
+        _, key = ApiToken.issue(self.user)
+        resp = self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {key}")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.json()["data"]["books"]), 2)
+
+    def test_token_is_stored_hashed(self):
+        token, key = ApiToken.issue(self.user)
+        self.assertNotIn(key, token.key_hash)
+        self.assertEqual(token.key_hash, ApiToken.hash_key(key))
+
+    def test_expired_token_rejected(self):
+        token, key = ApiToken.issue(self.user, expires_in_days=1)
+        self.assertEqual(self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {key}").status_code, 200)
+        token.expires_at = timezone.now() - timedelta(seconds=1)
+        token.save()
+        self.assertEqual(self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {key}").status_code, 401)
+
+    def test_generate_api_token_command(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("generate_api_token", "u", "--expires-in-days", "30", stdout=out)
+        key = next(l for l in out.getvalue().splitlines() if l.startswith("Token: "))[7:]
+        self.assertIsNotNone(ApiToken.authenticate(key))
+        call_command("generate_api_token", "u", "--revoke-existing", stdout=StringIO())
+        self.assertIsNone(ApiToken.authenticate(key))
 
     def test_session_auth_nested_data(self):
         self.client.force_login(self.user)
@@ -3293,6 +3317,66 @@ class TestGraphQLQueries(TestCase):
             content_type="application/json",
         )
         self.assertIn("errors", resp.json())
+
+    def raw_query(self, query):
+        import json
+
+        return self.client.post(
+            reverse("library:graphql"),
+            json.dumps({"query": query}),
+            content_type="application/json",
+        ).json()
+
+    def test_deeply_nested_query_rejected(self):
+        query = "{ books " + "{ reviews { book " * 5 + "{ id }" + " } }" * 5 + " }"
+        errors = self.raw_query(query).get("errors")
+        self.assertTrue(errors)
+        self.assertIn("depth", errors[0]["message"].lower())
+
+    def test_too_many_aliases_rejected(self):
+        query = "{ " + " ".join(f"a{i}: lists {{ slug }}" for i in range(30)) + " }"
+        self.assertTrue(self.raw_query(query).get("errors"))
+
+    def test_list_fields_are_paginated(self):
+        for field in ("reviews", "works", "lists"):
+            self.assertEqual(self.run_query("{ %s(limit: 0) { id } }" % field)[field], [])
+        self.assertEqual(len(self.run_query("{ works(limit: 1) { id } }")["works"]), 1)
+        self.assertEqual(len(self.run_query("{ works(limit: 5, offset: 1) { id } }")["works"]), 1)
+
+    def test_introspection_disabled_outside_development(self):
+        from library.graphql import schema as schema_module
+
+        with override_settings(DEVELOPMENT=False):
+            import importlib
+
+            try:
+                importlib.reload(schema_module)
+                result = schema_module.schema.execute_sync("{ __schema { types { name } } }")
+            finally:
+                importlib.reload(schema_module)
+        self.assertTrue(result.errors)
+
+    def test_session_post_requires_csrf_when_not_debug(self):
+        from django.test import Client
+
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(get_user_model().objects.get(username="u"))
+        with override_settings(DEBUG=False):
+            resp = client.post(
+                reverse("library:graphql"), '{"query": "{ lists { slug } }"}',
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 403)
+
+    def test_token_post_skips_csrf(self):
+        from django.test import Client
+        _, key = ApiToken.issue(get_user_model().objects.get(username="u"))
+        with override_settings(DEBUG=False):
+            resp = Client(enforce_csrf_checks=True).post(
+                reverse("library:graphql"), '{"query": "{ lists { slug } }"}',
+                content_type="application/json", HTTP_AUTHORIZATION=f"Token {key}",
+            )
+        self.assertEqual(resp.status_code, 200)
 
 
 class FullTextSearchTests(TestCase):

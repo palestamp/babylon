@@ -2,11 +2,31 @@ import typing as t
 
 import strawberry
 import strawberry_django
+from django.conf import settings
+from strawberry.extensions import (
+    DisableIntrospection,
+    MaxAliasesLimiter,
+    MaxTokensLimiter,
+    QueryDepthLimiter,
+)
 from strawberry_django.optimizer import DjangoOptimizerExtension
 
 from .. import models
 from ..ownership import owned_q, sold_q
 from .types import Book, List, Review, Work
+
+
+MAX_PAGE_SIZE = 500
+DEFAULT_PAGE_SIZE = 100
+MAX_QUERY_DEPTH = 7
+MAX_QUERY_ALIASES = 15
+MAX_QUERY_TOKENS = 2000
+
+
+def paginate(qs: t.Any, limit: int, offset: int) -> t.Any:
+    """Slice a queryset to a page; `limit` is clamped to [0, MAX_PAGE_SIZE]."""
+    offset = max(0, offset)
+    return qs[offset : offset + max(0, min(limit, MAX_PAGE_SIZE))]
 
 
 @strawberry.type
@@ -19,7 +39,7 @@ class Query:
         sold: t.Optional[bool] = None,
         read: t.Optional[bool] = None,
         list: t.Optional[str] = None,
-        limit: int = 100,
+        limit: int = DEFAULT_PAGE_SIZE,
         offset: int = 0,
     ) -> t.List[Book]:
         """Books matching a library search string (e.g. `#own @fiction`) and filters.
@@ -35,33 +55,52 @@ class Query:
             qs = qs.filter(reviews__isnull=not read)
         if list:
             qs = qs.filter(list_assignments__list__slug=list)
-        return qs.distinct()[offset : offset + max(0, min(limit, 500))]  # type: ignore[return-value]
+        return paginate(qs.distinct(), limit, offset)
 
     @strawberry_django.field
     def book(self, id: strawberry.ID) -> t.Optional[Book]:
         return models.Book.objects.filter(pk=id).first()  # type: ignore[return-value]
 
     @strawberry_django.field
-    def reviews(self, book_id: t.Optional[strawberry.ID] = None) -> t.List[Review]:
-        qs = models.Review.objects.all()
+    def reviews(
+        self,
+        book_id: t.Optional[strawberry.ID] = None,
+        limit: int = DEFAULT_PAGE_SIZE,
+        offset: int = 0,
+    ) -> t.List[Review]:
+        qs = models.Review.objects.order_by("pk")
         if book_id is not None:
             qs = qs.filter(book_id=book_id)
-        return qs  # type: ignore[return-value]
+        return paginate(qs, limit, offset)
 
     @strawberry_django.field
-    def works(self, book_id: t.Optional[strawberry.ID] = None) -> t.List[Work]:
-        qs = models.Work.objects.all()
+    def works(
+        self,
+        book_id: t.Optional[strawberry.ID] = None,
+        limit: int = DEFAULT_PAGE_SIZE,
+        offset: int = 0,
+    ) -> t.List[Work]:
+        qs = models.Work.objects.order_by("pk")
         if book_id is not None:
             qs = qs.filter(book_id=book_id)
-        return qs  # type: ignore[return-value]
+        return paginate(qs, limit, offset)
 
     @strawberry_django.field
-    def lists(self) -> t.List[List]:
-        return models.List.objects.all()  # type: ignore[return-value]
+    def lists(self, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0) -> t.List[List]:
+        return paginate(models.List.objects.order_by("pk"), limit, offset)
 
     @strawberry_django.field
     def list(self, slug: str) -> t.Optional[List]:
         return models.List.objects.filter(slug=slug).first()  # type: ignore[return-value]
 
 
-schema = strawberry.Schema(query=Query, extensions=[DjangoOptimizerExtension])
+extensions: list[t.Any] = [
+    DjangoOptimizerExtension,
+    QueryDepthLimiter(max_depth=MAX_QUERY_DEPTH),
+    MaxAliasesLimiter(max_alias_count=MAX_QUERY_ALIASES),
+    MaxTokensLimiter(max_token_count=MAX_QUERY_TOKENS),
+]
+if not settings.DEVELOPMENT:
+    extensions.append(DisableIntrospection)
+
+schema = strawberry.Schema(query=Query, extensions=extensions)
