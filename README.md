@@ -9,7 +9,6 @@
 * AUX: organise complex queries
 * AUX: fix re-saving images every time book is updated.
 * AUX: integrate https://docs.astral.sh/ruff/ linter
-* AUX: update https://blog.pecar.me/sqlite-django-config after Django 5.1
 * AUX: use maintainable version of bootstrap
 
 ## Portfolio tracking
@@ -50,6 +49,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
+| `BACKUP_DIR`, `BACKUP_KEEP` | `backups/` next to the database, `14` | Where `backup_database` writes and how many backups it keeps |
+| `BACKUP_INTERVAL_HOURS` | `24` | Docker image only: hours between housekeeping runs (`clearsessions` + backup); `0` disables |
 | `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
 | `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
@@ -73,6 +74,31 @@ The image runs gunicorn as the non-root user `babylon`; the entrypoint starts as
 at build time and served by WhiteNoise. The entrypoint runs `migrate` and then starts gunicorn, so run a single
 replica per database. `GET /healthz` (no login, any host, no HTTPS redirect) returns 200 when the database
 answers; the image's `HEALTHCHECK` uses it.
+
+## Database, backups and restore
+
+SQLite runs in WAL mode with `synchronous=NORMAL`, a 5 s busy timeout and `BEGIN IMMEDIATE` transactions
+(see `DATABASES` in `settings.py`), so concurrent requests queue instead of failing with "database is locked".
+
+The Docker image runs a daily housekeeping loop: `clearsessions` (purges expired sessions) and `backup_database`
+(online copy via SQLite's backup API, integrity-checked, newest 14 kept in `/var/opt/babylon/backups`).
+Backups sit on the same volume as the database, so also copy that directory off the host (rsync, restic, ...)
+to survive disk loss. Without Docker, schedule the same commands from cron:
+
+```bash
+python manage.py clearsessions
+python manage.py backup_database [--dir DIR] [--keep N]
+python manage.py check_database [FILE]      # PRAGMA integrity_check + foreign_key_check
+```
+
+To restore, stop the app, then run (a fresh container works too, mounting the volume and the backup):
+
+```bash
+python manage.py restore_database /var/opt/babylon/backups/db-YYYYMMDD-HHMMSS.sqlite3 --yes
+python manage.py check_database
+```
+
+The backup is verified first; the replaced database is kept as `db.sqlite3.before-restore`.
 
 The committed secret key of earlier versions is no longer used: any deployment must set a new `DJANGO_SECRET_KEY`
 (existing sessions are invalidated once).
