@@ -31,7 +31,7 @@ VIEWPORTS = {
 # 1x1 transparent PNG, served instead of external cover images.
 BLANK_PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-    "0000000d49444154789c6360000002000001e221bc330000000049454e44ae426082"
+    "0000000b49444154789c6360000200000500017a5eab3f0000000049454e44ae426082"
 )
 
 # Playwright's sync API runs an event loop that Django treats as an async context.
