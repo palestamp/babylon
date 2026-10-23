@@ -104,7 +104,7 @@ class TestWorks(TestCase):
 
         self._login()
         url = f"/library/books/{self._book().pk}/works/scan"
-        with mock.patch("library.views.scan_works") as scan:
+        with mock.patch("library.views.works.scan_works") as scan:
             response = self.client.post(url)
             self.assertContains(response, "Choose between 1 and")
             response = self.client.post(url, {"photos": SimpleUploadedFile("a.txt", b"x", "text/plain")})
