@@ -1,3 +1,4 @@
+import os
 import logging
 
 from django import forms
@@ -256,6 +257,14 @@ class NewBookForm(BookForm):
     
     def can_improve_description(self):
         return self.cleaned_data["improve_description"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not os.getenv("OPENAI_API_KEY"):
+            field = self.fields["improve_description"]
+            field.initial = False
+            field.disabled = True
+            field.label = "Improve description (needs OPENAI_API_KEY)"
     
     def can_collect_works(self):
         return self.cleaned_data["collect_works"]
