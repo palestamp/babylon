@@ -65,6 +65,7 @@ curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
 - Outbound HTTP goes through `library/http_client.get` (timeout, retries, `raise_for_status`); never call `requests.get` directly (a test greps for it). Set `BABYLON_CONTACT_EMAIL` for the Open Library User-Agent.
 - `ALLOWED_HOSTS` doesn't include `localhost`; use `127.0.0.1` (or `HTTP_HOST="127.0.0.1"` with the test client in `manage.py shell`).
 - Text search runs on `book_fts`, a raw SQLite FTS5 table (migration 0028) that SQL triggers keep in sync with books, works, list names and list assignments. Django doesn't know the table: making another field searchable needs a migration that recreates the triggers and reindexes. `ё` is folded to `е` in the index (and in `BookSearch._fts_match`) because the tokenizer doesn't.
+- Migrations that make SQLite rebuild `library_book` (constraints, most AlterFields) break the `book_fts` triggers: drop them first and recreate after, as in migration 0030. `Book.language_code` is NULL, `""` or two lowercase letters (CheckConstraint); `populate.models.to_language_code` maps names/ISO codes to it, unknown → `None`.
 - Migrations are numbered per branch: after merging or pulling `main`, check for two `00NN` files with the same number and renumber yours (update its `dependencies`).
 
 ## Workflow
