@@ -1,5 +1,4 @@
 from django.core.management.base import BaseCommand
-from django.db import transaction
 from django.db.models import Q
 
 from library.models import Book
@@ -80,8 +79,8 @@ class Command(BaseCommand):
 
         self.stdout.write(f"Generating embedding for: {book.title}")
 
-        with transaction.atomic():
-            result = embedder.generate_embedding(book)
+        # No transaction: it would hold the SQLite write lock during the OpenAI call
+        result = embedder.generate_embedding(book)
 
         if result:
             self.stdout.write(
@@ -102,11 +101,10 @@ class Command(BaseCommand):
             self.stdout.write("Processing all books (force mode)")
         else:
             # Get books without embeddings or with outdated embeddings
-            books_without_embeddings = Book.objects.filter(embedding__isnull=True)
-            books_with_outdated_embeddings = Book.objects.filter(
-                ~Q(embedding__model_version=embedder.model_version)
+            books_query = Book.objects.filter(
+                Q(embedding__isnull=True)
+                | ~Q(embedding__model_version=embedder.model_version)
             )
-            books_query = books_without_embeddings.union(books_with_outdated_embeddings)
             self.stdout.write("Processing books without current embeddings")
 
         total_books = books_query.count()
@@ -133,17 +131,23 @@ class Command(BaseCommand):
         processed = 0
         success_count = 0
 
-        for i in range(0, total_books, batch_size):
-            batch = list(books_query[i : i + batch_size])
+        # Key-based cursor, so batch windows don't shift as embeddings are
+        # created. No transaction: each embedding is saved on its own and none
+        # spans an API call.
+        last_pk = 0
+        batch_number = 0
+        while True:
+            batch = list(books_query.filter(pk__gt=last_pk).order_by("pk")[:batch_size])
+            if not batch:
+                break
+            last_pk = batch[-1].pk
+            batch_number += 1
 
-            self.stdout.write(
-                f"Processing batch {i//batch_size + 1} ({len(batch)} books)"
-            )
+            self.stdout.write(f"Processing batch {batch_number} ({len(batch)} books)")
 
-            with transaction.atomic():
-                batch_success = embedder.generate_embeddings_batch(batch)
-                success_count += batch_success
-                processed += len(batch)
+            batch_success = embedder.generate_embeddings_batch(batch)
+            success_count += batch_success
+            processed += len(batch)
 
             self.stdout.write(
                 f"Batch complete: {batch_success}/{len(batch)} successful. "
