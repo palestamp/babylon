@@ -3,10 +3,12 @@ from datetime import date, timedelta
 from unittest.mock import Mock, patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from django.urls import reverse
 from django.db.models import Q
 from django.urls import reverse
 
+from library.models import ApiToken
 from library.services.book_search import (
     QueryToken,
     QueryParser,
@@ -3090,12 +3092,34 @@ class TestGraphQL(TestCase):
         self.assertEqual(resp.status_code, 401)
 
     def test_token_auth(self):
-        from rest_framework.authtoken.models import Token  # type: ignore[import-untyped]
-
-        token = Token.objects.create(user=self.user)
-        resp = self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {token.key}")
+        _, key = ApiToken.issue(self.user)
+        resp = self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {key}")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.json()["data"]["books"]), 2)
+
+    def test_token_is_stored_hashed(self):
+        token, key = ApiToken.issue(self.user)
+        self.assertNotIn(key, token.key_hash)
+        self.assertEqual(token.key_hash, ApiToken.hash_key(key))
+
+    def test_expired_token_rejected(self):
+        token, key = ApiToken.issue(self.user, expires_in_days=1)
+        self.assertEqual(self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {key}").status_code, 200)
+        token.expires_at = timezone.now() - timedelta(seconds=1)
+        token.save()
+        self.assertEqual(self.post(self.QUERY % "", HTTP_AUTHORIZATION=f"Token {key}").status_code, 401)
+
+    def test_generate_api_token_command(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("generate_api_token", "u", "--expires-in-days", "30", stdout=out)
+        key = next(l for l in out.getvalue().splitlines() if l.startswith("Token: "))[7:]
+        self.assertIsNotNone(ApiToken.authenticate(key))
+        call_command("generate_api_token", "u", "--revoke-existing", stdout=StringIO())
+        self.assertIsNone(ApiToken.authenticate(key))
 
     def test_session_auth_nested_data(self):
         self.client.force_login(self.user)
@@ -3346,13 +3370,11 @@ class TestGraphQLQueries(TestCase):
 
     def test_token_post_skips_csrf(self):
         from django.test import Client
-        from rest_framework.authtoken.models import Token  # type: ignore[import-untyped]
-
-        token = Token.objects.create(user=get_user_model().objects.get(username="u"))
+        _, key = ApiToken.issue(get_user_model().objects.get(username="u"))
         with override_settings(DEBUG=False):
             resp = Client(enforce_csrf_checks=True).post(
                 reverse("library:graphql"), '{"query": "{ lists { slug } }"}',
-                content_type="application/json", HTTP_AUTHORIZATION=f"Token {token.key}",
+                content_type="application/json", HTTP_AUTHORIZATION=f"Token {key}",
             )
         self.assertEqual(resp.status_code, 200)
 

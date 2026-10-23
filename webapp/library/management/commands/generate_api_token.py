@@ -1,60 +1,48 @@
 from __future__ import annotations
 
-from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth.models import User
-from rest_framework.authtoken.models import Token
+from django.core.management.base import BaseCommand, CommandError
+
+from library.models import ApiToken
 
 
 class Command(BaseCommand):
-    """
-    Management command to generate API tokens for users.
-    """
-
-    help = "Generate or regenerate API token for a user"
+    help = "Create a GraphQL API token for a user (shown once; only its hash is stored)"
 
     def add_arguments(self, parser) -> None:
-        """Add command line arguments."""
+        parser.add_argument("username", type=str, help="Username to create a token for")
         parser.add_argument(
-            "username",
-            type=str,
-            help="Username to generate token for",
+            "--expires-in-days",
+            type=int,
+            default=None,
+            help="Days until the token expires (default: never)",
         )
         parser.add_argument(
-            "--regenerate",
+            "--revoke-existing",
             action="store_true",
-            help="Regenerate token if it already exists (deletes old token)",
+            help="Delete the user's existing tokens first (rotation)",
         )
 
     def handle(self, *args, **options) -> None:
-        """Main command execution logic."""
         username = options["username"]
-        regenerate = options["regenerate"]
-
+        days = options["expires_in_days"]
+        if days is not None and days < 1:
+            raise CommandError("--expires-in-days must be at least 1")
         try:
             user = User.objects.get(username=username)
         except User.DoesNotExist:
             raise CommandError(f"User '{username}' does not exist")
 
-        token, created = Token.objects.get_or_create(user=user)
-        if not created and regenerate:
-            token.delete()
-            token = Token.objects.create(user=user)
-            created = True
+        if options["revoke_existing"]:
+            revoked, _ = user.api_tokens.all().delete()
+            self.stdout.write(f"Revoked {revoked} existing token(s) for '{username}'")
 
-        if not created:
-            # DRF stores the key in plaintext, but we only print it when it is new.
-            self.stdout.write(
-                self.style.WARNING(
-                    f"Token already exists for user '{username}'. "
-                    "Use --regenerate to create a new one (this revokes the old one)."
-                )
-            )
-            return
-
-        self.stdout.write(self.style.SUCCESS(f"✓ Created API token for user '{username}'"))
-        self.stdout.write(f"Token: {token.key}")
+        token, key = ApiToken.issue(user, expires_in_days=days)
+        expiry = f", expires {token.expires_at:%Y-%m-%d}" if token.expires_at else ", never expires"
+        self.stdout.write(self.style.SUCCESS(f"✓ Created API token for user '{username}'{expiry}"))
+        self.stdout.write(f"Token: {key}")
         self.stdout.write("\nExample:")
-        self.stdout.write(f"curl -H 'Authorization: Token {token.key}' \\")
+        self.stdout.write(f"curl -H 'Authorization: Token {key}' \\")
         self.stdout.write("     -H 'Content-Type: application/json' \\")
         self.stdout.write("     -d '{\"query\": \"{ books(limit: 5) { title author } }\"}' \\")
         self.stdout.write("     http://127.0.0.1:8000/library/api/graphql/")

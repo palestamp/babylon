@@ -11,7 +11,6 @@ dependencies = [
     "Pillow",
     "django-htmx",
     "openai>=3",
-    "djangorestframework",
     "django-lexorank",
     "openai-agents>=0.24.0",
     "strawberry-graphql-django>=0.93.0",
@@ -27,7 +26,6 @@ dev = [
     "types-requests",
     "playwright>=1.64.0",
     "types-markdown>=3.10.2.20261007",
-    "djangorestframework-stubs>=3.16.2",
 ]
 
 [tool.mypy]

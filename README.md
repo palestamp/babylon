@@ -17,7 +17,7 @@
 # API
 
 Read-only GraphQL API at `POST /library/api/graphql/` (GraphiQL in dev mode). Authenticate with a token
-(`DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token <user>`) or a logged-in session (session POSTs need a CSRF token).
+(`DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token <user> [--expires-in-days N] [--revoke-existing]`; only a hash is stored) or a logged-in session (session POSTs need a CSRF token).
 Queries are limited to depth 7, 15 aliases and 2000 tokens; list fields take `limit` (max 500) and `offset`;
 introspection is only enabled in dev mode.
 

@@ -1,11 +1,15 @@
 from __future__ import annotations
 from django_lexorank.models import RankedModel
+import datetime as dt
+import hashlib
+import secrets
 import typing as t
 import logging
 import io
 from PIL import Image
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.text import slugify
 from django.core.validators import MinValueValidator, MaxValueValidator, RegexValidator
 from django.db.models import Case, When, CharField, FloatField, Avg, Max, Count, F
@@ -426,3 +430,36 @@ class ListAssignment(RankedModel):
 
     class Meta(RankedModel.Meta):
         unique_together = ["list", "book"]
+
+
+class ApiToken(models.Model):
+    """A GraphQL API token. Only its SHA-256 hash is stored; the raw key is shown once on creation."""
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="api_tokens")
+    key_hash = models.CharField(max_length=64, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    @staticmethod
+    def hash_key(key: str) -> str:
+        return hashlib.sha256(key.encode()).hexdigest()
+
+    @classmethod
+    def issue(cls, user: t.Any, expires_in_days: t.Optional[int] = None) -> tuple["ApiToken", str]:
+        """Create a token for `user` ; returns it with the raw key."""
+        key = secrets.token_hex(20)
+        expires_at = timezone.now() + dt.timedelta(days=expires_in_days) if expires_in_days else None
+        return cls.objects.create(user=user, key_hash=cls.hash_key(key), expires_at=expires_at), key
+
+    @classmethod
+    def authenticate(cls, key: str) -> t.Optional[t.Any]:
+        """The active user owning `key`, or None if unknown, expired or the user is inactive."""
+        token = cls.objects.select_related("user").filter(key_hash=cls.hash_key(key)).first()
+        if token is None or not token.user.is_active:
+            return None
+        if token.expires_at is not None and token.expires_at <= timezone.now():
+            return None
+        return token.user
+
+    def __str__(self) -> str:
+        return f"token for {self.user_id}"
