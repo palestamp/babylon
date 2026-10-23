@@ -1,8 +1,12 @@
 import html
 import re
+import threading
+from urllib.parse import urlsplit
 
 import markdown
+from markdown.blockprocessors import HashHeaderProcessor
 from markdown.extensions import Extension
+from markdown.treeprocessors import Treeprocessor
 from django import template
 from django.template.defaultfilters import stringfilter
 from django.utils.safestring import mark_safe
@@ -13,7 +17,11 @@ register = template.Library()
 @register.filter
 @stringfilter
 def render_markdown(value):
-    md = markdown.Markdown(extensions=["fenced_code", StrictHeadingExtension()])
+    # Markdown instances are not thread-safe: one per thread, reset between conversions
+    md = getattr(_local, "md", None)
+    if md is None:
+        md = _local.md = markdown.Markdown(extensions=["fenced_code", SafeMarkdownExtension()])
+    md.reset()
     return mark_safe(md.convert(value))
 
 
@@ -38,16 +46,44 @@ def money(value):
     return "{:.2f}".format(float(int(value)) / 100.0)
 
 
-class StrictHeadingExtension(Extension):
-    def __init__(self, *args, **kwargs):
-        from markdown.blockprocessors import HashHeaderProcessor
-        # requires a space after the hash symbol so a stray `#word` is not turned into a heading
-        HashHeaderProcessor.RE = re.compile(r'(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)')
+_local = threading.local()
+_SAFE_SCHEMES = {"http", "https", "mailto"}
 
-        super().__init__(*args, **kwargs)
+
+class StrictHeadingProcessor(HashHeaderProcessor):
+    # requires a space after the hash symbol so a stray `#word` is not turned into a heading
+    RE = re.compile(r'(?:^|\n)(?P<level>#{1,6}) (?P<header>(?:\\.|[^\\])*?)#*(?:\n|$)')
+
+
+class SafeUrlTreeprocessor(Treeprocessor):
+    """Drops link and image targets whose scheme is not http, https or mailto (relative URLs are kept)."""
+
+    def run(self, root):
+        for el in root.iter():
+            for attr in ("href", "src"):
+                url = el.get(attr)
+                if url is not None and not self._is_safe(url):
+                    del el.attrib[attr]
+
+    @staticmethod
+    def _is_safe(url):
+        # browsers ignore whitespace and control characters inside the scheme
+        url = re.sub(r"[\x00-\x20\x7f]+", "", html.unescape(url))
+        try:
+            scheme = urlsplit(url).scheme.lower()
+        except ValueError:
+            return False
+        return not scheme or scheme in _SAFE_SCHEMES
+
+
+class SafeMarkdownExtension(Extension):
+    """Escapes raw HTML (blocks and inline), restricts URL schemes and requires a space after `#` in headings."""
 
     def extendMarkdown(self, md):
-        pass
+        md.preprocessors.deregister("html_block")
+        md.inlinePatterns.deregister("html")
+        md.parser.blockprocessors.register(StrictHeadingProcessor(md.parser), "hashheader", 70)
+        md.treeprocessors.register(SafeUrlTreeprocessor(md), "safe_urls", 0)
 
 
 @register.inclusion_tag("library/partials/book_description.html")
