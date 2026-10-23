@@ -62,7 +62,8 @@ curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
 - Settings come from env vars (table in README "Configuration"). Without `DJANGO_DEVELOPMENT=1` `DJANGO_SECRET_KEY` is required and `DEBUG` is off; CI runs `check --deploy` with a dummy production env, keep it warning-free.
 
 - Frontend is Bootstrap 4 (the base section of `static/library/css/site.css`), not 5: classes like `badge bg-secondary` do nothing. The base section is pruned to the classes templates use, so a valid Bootstrap 4 class that isn't used yet may need its rules restored.
-- Static files have no cache headers; hard-refresh when a CSS change doesn't show.
+- Dev static files have no cache headers; hard-refresh when a CSS change doesn't show. Production serves hashed files via WhiteNoise (`webapp/storage.py`, needs `collectstatic`); `/healthz` is answered by `HealthCheckMiddleware` before login/host checks.
+- The Docker image (port 8000) runs `docker-entrypoint.sh`: migrate, chown the data dir, drop to a non-root user, gunicorn. Changing the port or env vars needs a matching change in the runtipi-appstore repo (`apps/babylon`).
 - `Book.save` fetches images (thumbnail, border color) and generates an embedding (OpenAI). Without `OPENAI_API_KEY` the embedding error is only logged. In tests create books with `book.save(image_link_changed=False, generate_embedding=False)`.
 - Outbound HTTP goes through `library/http_client.get` (timeout, retries, `raise_for_status`); never call `requests.get` directly (a test greps for it). Set `BABYLON_CONTACT_EMAIL` for the Open Library User-Agent.
 - `ALLOWED_HOSTS` doesn't include `localhost`; use `127.0.0.1` (or `HTTP_HOST="127.0.0.1"` with the test client in `manage.py shell`).
