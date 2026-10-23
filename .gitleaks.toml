@@ -1,0 +1,10 @@
+title = "babylon gitleaks config"
+
+[extend]
+useDefault = true
+
+# The removed dump lives on in git history until it is rewritten (git filter-repo).
+# Its password hash must be rotated; drop this allowlist once history is rewritten.
+[[allowlists]]
+description = "Removed webapp/backup.sql, still in history"
+paths = ['''webapp/backup\.sql''']
