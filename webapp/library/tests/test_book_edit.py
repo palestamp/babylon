@@ -33,8 +33,8 @@ class TestBookEditView(TestCase):
         from library.models import Book, List, Review
 
         patchers = [
-            patch("library.views.refresh_cover"),
-            patch("library.views.refresh_embedding"),
+            patch("library.services.book_updates.refresh_cover"),
+            patch("library.services.book_updates.refresh_embedding"),
         ]
         self.refresh_cover, self.embed = [p.start() for p in patchers]
         for p in patchers:

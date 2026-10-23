@@ -7,8 +7,7 @@ from typing import Any
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Max, Prefetch
-from django.forms.models import model_to_dict
+from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -27,12 +26,12 @@ from .images.fetch import ImageRejected, prepare_scan_photo
 from .models import Book, ImageData, List, ListAssignment, Review, Work, sniff_image_content_type
 from .services import lists as list_service
 from .services.book_creation import BookInfoNotFound, CreationOptions, create_book
-from .services.book_embedder import embedded_values, refresh_embedding
+from .services.book_embedder import embedded_values
 from .services.book_events import get_book_events
-from .services.book_images import refresh_cover
 from .services.book_lifecycle import load_lifecycles
 from .services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from .services.book_status import get_book_status
+from .services.book_updates import update_book
 from .services.library_stats import (
     CountPoint,
     get_completion_projection,
@@ -48,6 +47,7 @@ from .services.library_stats import (
 )
 from .services.notifications import NotificationReader, NotificationWriter
 from .services.semantic_recommender import SemanticRecommender
+from .services.works import add_work
 from .services.works_researcher import WorkCandidate, find_works, scan_works
 
 logger = logging.getLogger(__name__)
@@ -95,6 +95,7 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
     return response
 
 
+@require_GET
 def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book.objects.with_cover().prefetch_related("reviews", "works"), pk=book_id)
     book_events = get_book_events(book)
@@ -133,6 +134,7 @@ def book_delete(request: HttpRequest, book_id: int) -> HttpResponse:
     return HttpResponseClientRedirect(reverse("library:book_list"))
 
 
+@require_http_methods(["GET", "POST"])
 def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
 
@@ -141,31 +143,18 @@ def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
             request,
             "library/book_edit.html",
             {
-                "form": BookForm(initial=model_to_dict(book)),
+                "form": BookForm(instance=book),
                 "book": book,
             },
         )
 
-    book_form = BookForm(request.POST)
-    if not book_form.is_valid():
-        return render(
-            request,
-            "library/book_edit.html",
-            {
-                "form": book_form,
-                "book": book,
-            },
-        )
-
-    image_link_changed = book_form.cleaned_data["image_link"] != book.image_link_failover
-
+    image_link_before = book.image_link_failover
     embedded_before = embedded_values(book)
-    book.update_from_kwargs(**book_form.cleaned_data)
-    book.save()
-    if image_link_changed:
-        refresh_cover(book)
-    if embedded_values(book) != embedded_before:
-        refresh_embedding(book)
+    book_form = BookForm(request.POST, instance=book)
+    if not book_form.is_valid():
+        return render(request, "library/book_edit.html", {"form": book_form, "book": book})
+
+    update_book(book_form, image_link_before=image_link_before, embedded_before=embedded_before)
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
 
 
@@ -375,16 +364,7 @@ def work_add(request: HttpRequest, book_id: int) -> HttpResponse:
     work_form = WorkForm(request.POST)
 
     if work_form.is_valid():
-        last_position = book.works.aggregate(last=Max("position"))["last"]
-        work = Work(
-            book=book,
-            title=work_form.cleaned_data["title"],
-            read=work_form.cleaned_data["read"],
-            number_of_pages=work_form.cleaned_data["number_of_pages"],
-            date_read=date.today() if work_form.cleaned_data["read"] else None,
-            position=0 if last_position is None else last_position + 1,
-        )
-        work.save()
+        add_work(book, **work_form.cleaned_data)
 
         # Return updated works list
         works = book.works.all()

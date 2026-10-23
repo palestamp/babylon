@@ -72,8 +72,8 @@ class BrowserTestCase(StaticLiveServerTestCase):
     def setUp(self) -> None:
         # Saving a book from a view would otherwise fetch its cover over the network.
         for target in (
-            "library.views.refresh_cover",
-            "library.views.refresh_embedding",
+            "library.services.book_updates.refresh_cover",
+            "library.services.book_updates.refresh_embedding",
             "library.services.book_creation.refresh_cover",
             "library.services.book_creation.refresh_embedding",
         ):
