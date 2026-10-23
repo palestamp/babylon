@@ -8,12 +8,12 @@ urlpatterns = [
     path("", views.book_list, name="book_list"),
     path(
         "books/<int:book_id>/reviews/add",
-        views.review_add,
+        views.review_save,
         name="review_add",
     ),
     path(
         "books/<int:book_id>/reviews/<int:review_id>/edit",
-        views.review_edit,
+        views.review_save,
         name="review_edit",
     ),
     path(
