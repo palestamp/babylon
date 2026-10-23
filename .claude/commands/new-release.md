@@ -1,1 +1,0 @@
-Check existing releases via gh tool, compose new release notes, only include new changes and create new patch release.
