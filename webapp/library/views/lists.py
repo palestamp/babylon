@@ -14,6 +14,7 @@ from django_htmx.http import (
 from ..forms import ListForm
 from ..models import Book, List, ListAssignment
 from ..services import lists as list_service
+from ._helpers import error_response
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,21 @@ def _render_list_books(request: HttpRequest, list_: List) -> HttpResponse:
         "library/partials/list_books.html",
         _list_detail_context(list_),
     )
+
+
+def _list_for_add(request: HttpRequest, list_id: int | None, raw_list_id: str = "") -> List | HttpResponse:
+    """The list to add books to: the one given, else a new list from `new_list_name`.
+
+    Returns a 400 response for a malformed id or an unusable new name.
+    """
+    if raw_list_id and list_id is None:
+        return error_response("Invalid list.")
+    if list_id is not None:
+        return get_object_or_404(List, pk=list_id)
+    form = ListForm({"name": request.POST.get("new_list_name", "")})
+    if not form.is_valid():
+        return error_response("Enter a list name or pick a list.")
+    return list_service.create_list(form.cleaned_data["name"])
 
 
 @require_http_methods(["GET"])
@@ -81,8 +97,7 @@ def list_rename(request: HttpRequest, list_id: int) -> HttpResponse:
             _list_detail_context(list_, rename_form=form),
         )
 
-    list_.name = form.cleaned_data["name"]
-    list_.save(update_fields=["name"])
+    list_service.rename_list(list_, form.cleaned_data["name"])
     return HttpResponseRedirect(reverse("library:list_detail", args=(list_.pk,)))
 
 
@@ -101,17 +116,12 @@ def list_add_books(request: HttpRequest, list_id: int | None = None) -> HttpResp
     if list_id is None and request.POST.get("list_id"):
         list_id = int(request.POST["list_id"])
 
-    if list_id is not None:
-        list_ = get_object_or_404(List, pk=list_id)
-    else:
-        form = ListForm({"name": request.POST.get("new_list_name", "")})
-        if not form.is_valid():
-            return HttpResponse("Enter a list name or pick a list.", status=400)
-        list_ = list_service.create_list(form.cleaned_data["name"])
+    list_ = _list_for_add(request, list_id)
+    if isinstance(list_, HttpResponse):
+        return list_
 
     requested = [int(i) for i in request.POST.getlist("book_ids") if i.isdigit()]
-    existing = set(Book.objects.filter(pk__in=requested).values_list("pk", flat=True))
-    book_ids = [i for i in dict.fromkeys(requested) if i in existing]
+    book_ids = list_service.existing_book_ids(requested)
     added = list_service.add_books(list_, book_ids)
 
     if on_detail_page:
@@ -135,16 +145,10 @@ def book_add_to_list(request: HttpRequest, book_id: int) -> HttpResponse:
     """Add a book to an existing list (POST `list_id`) or to a new list
     (POST `new_list_name`) from the book page."""
     book = get_object_or_404(Book, pk=book_id)
-    list_id = request.POST.get("list_id", "")
-    if list_id:
-        if not list_id.isdigit():
-            return HttpResponse("Invalid list.", status=400)
-        list_ = get_object_or_404(List, pk=int(list_id))
-    else:
-        form = ListForm({"name": request.POST.get("new_list_name", "")})
-        if not form.is_valid():
-            return HttpResponse("Enter a list name or pick a list.", status=400)
-        list_ = list_service.create_list(form.cleaned_data["name"])
+    raw_list_id = request.POST.get("list_id", "")
+    list_ = _list_for_add(request, int(raw_list_id) if raw_list_id.isdigit() else None, raw_list_id)
+    if isinstance(list_, HttpResponse):
+        return list_
 
     list_service.add_books(list_, [book.pk])
     return HttpResponseClientRefresh()
@@ -172,7 +176,7 @@ def list_move_book(request: HttpRequest, list_id: int, book_id: int) -> HttpResp
             after_id=int(after) if after else None,
         )
     except (ValueError, ListAssignment.DoesNotExist):
-        return HttpResponse(status=400)
+        return error_response("")
     return HttpResponse(status=204)
 
 
