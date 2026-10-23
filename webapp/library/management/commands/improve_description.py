@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from library.models import Book
 from library.services import lists as list_service
+from library.services.ai import AIUnavailable
 from library.services.book_embedder import refresh_embedding
 from library.services.description_improver import DescriptionImprover
 
@@ -18,16 +19,10 @@ class Command(BaseCommand):
             action="store_true",
             help="Show what would be changed without making changes",
         )
-        parser.add_argument(
-            "--api-key",
-            type=str,
-            help="OpenAI API key (overrides OPENAI_API_KEY env var)",
-        )
 
     def handle(self, *args, **options):
         book_id = options["book_id"]
         dry_run = options["dry_run"]
-        api_key = options["api_key"]
 
         try:
             book = Book.objects.get(id=book_id)
@@ -42,16 +37,18 @@ class Command(BaseCommand):
         )
         self.stdout.write(f"Original description: {book.description[:100]}...")
 
-        improver = DescriptionImprover(api_key=api_key)
-        improved_description = improver._improve_description(
-            original_description=book.description,
-            book_title=book.title or "",
-            book_author=book.author or "",
-        )
-        suggested_lists = improver.suggest_lists(
-            book_title=book.title or "",
-            book_author=book.author or "",
-        )
+        improver = DescriptionImprover()
+        try:
+            improved_description = improver.generate_description(
+                book_title=book.title or "",
+                book_author=book.author or "",
+            )
+            suggested_lists = improver.suggest_lists(
+                book_title=book.title or "",
+                book_author=book.author or "",
+            )
+        except AIUnavailable as e:
+            raise CommandError(f"AI unavailable: {e}")
 
         if not improved_description:
             raise CommandError("Failed to improve description")

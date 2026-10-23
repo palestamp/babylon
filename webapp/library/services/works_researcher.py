@@ -1,14 +1,17 @@
 import base64
 import logging
-import os
 import typing as t
 from dataclasses import dataclass
 
-from agents import Agent, ModelSettings, Runner, WebSearchTool
+from agents import Agent, ModelSettings, RunConfig, Runner, WebSearchTool
+from agents.models.openai_provider import OpenAIProvider
+from django.conf import settings
 from openai.types.shared import Reasoning
 from pydantic import BaseModel
 
 from ..models import Book
+from .ai import AIUnavailable, get_async_client
+from .ai.prompts import TOC_READER_INSTRUCTIONS, WORKS_RESEARCHER_INSTRUCTIONS
 
 logger = logging.getLogger(__name__)
 
@@ -29,42 +32,27 @@ class WorkCandidate:
     number_of_pages: t.Optional[int] = None
 
 
-# Finding a table of contents and copying titles / start pages is search-grounded
-# extraction, not deep reasoning, so a small model with low reasoning effort is
-# enough; the user reviews the result before it is saved. Set WORKS_RESEARCH_MODEL
-# (e.g. "gpt-6.1-sol") to trade cost for accuracy.
-WORKS_RESEARCH_MODEL = os.getenv("WORKS_RESEARCH_MODEL", "gpt-6-luna")
-
-book_refinery = Agent(
-    name="Book refinery",
-    instructions=(
-        "You are a helpful book researcher. You compile the table of contents "
-        "of specific books: the stories or chapters in the order they appear, "
-        "each with the page it starts on in the given edition when you can "
-        "find it. Use web search. Never invent pages: leave start_page empty "
-        "if you cannot find it. Return only the work titles, no numbering."
-    ),
-    model=WORKS_RESEARCH_MODEL,
-    tools=[WebSearchTool(search_context_size="medium")],
-    output_type=WorksResult,
-    model_settings=ModelSettings(store=False, reasoning=Reasoning(effort="low")),
-)
+def _agent(name: str, instructions: str, *, search: bool) -> Agent:
+    """Built per call so the model comes from settings at call time."""
+    return Agent(
+        name=name,
+        instructions=instructions,
+        model=settings.AI_WORKS_MODEL,
+        tools=[WebSearchTool(search_context_size="medium")] if search else [],
+        output_type=WorksResult,
+        model_settings=ModelSettings(store=False, reasoning=Reasoning(effort="low")),
+    )
 
 
-toc_reader = Agent(
-    name="TOC reader",
-    instructions=(
-        "You read photographs of a book's table of contents. List the stories "
-        "or chapters in the order they are printed, each with the page number "
-        "printed next to it as start_page. Transcribe titles exactly as "
-        "printed, without numbering. Several photos are consecutive pages of "
-        "the same table of contents. Never invent pages: leave start_page "
-        "empty if it is not printed."
-    ),
-    model=WORKS_RESEARCH_MODEL,
-    output_type=WorksResult,
-    model_settings=ModelSettings(store=False, reasoning=Reasoning(effort="low")),
-)
+def _run(agent: Agent, input: t.Any) -> WorksResult:
+    """Run an agent with the shared client config. Raises AIUnavailable without a key."""
+    run_config = RunConfig(
+        model_provider=OpenAIProvider(openai_client=get_async_client()),
+        tracing_disabled=True,
+    )
+    result = Runner.run_sync(agent, input=input, run_config=run_config)
+    output: WorksResult = result.final_output
+    return output
 
 
 def derive_page_counts(
@@ -128,8 +116,12 @@ def find_works(book: Book) -> tuple[list[WorkCandidate], t.Optional[str]]:
         "one starts on in this edition if available."
     )
     try:
-        result = Runner.run_sync(book_refinery, input=prompt)
-        output: WorksResult = result.final_output
+        output = _run(
+            _agent("Book refinery", WORKS_RESEARCHER_INSTRUCTIONS, search=True), prompt
+        )
+    except AIUnavailable:
+        logger.warning("works lookup unavailable for book %s", book.pk, exc_info=True)
+        return [], "Works lookup needs OPENAI_API_KEY."
     except Exception:
         logger.exception("works lookup failed for book %s", book.pk)
         return [], "Works lookup failed. Please try again."
@@ -137,7 +129,7 @@ def find_works(book: Book) -> tuple[list[WorkCandidate], t.Optional[str]]:
     with_start = sum(1 for w in output.works if w.start_page is not None)
     logger.info(
         "works lookup for book %s (%s) with %s: %d works, %d with a start page, source: %s",
-        book.pk, book.title, WORKS_RESEARCH_MODEL,
+        book.pk, book.title, settings.AI_WORKS_MODEL,
         len(output.works), with_start, output.source_url,
     )
     candidates = derive_page_counts(output.works, book.number_of_pages)
@@ -170,10 +162,13 @@ def scan_works(
             }
         )
     try:
-        result = Runner.run_sync(
-            toc_reader, input=[{"role": "user", "content": content}]
+        output = _run(
+            _agent("TOC reader", TOC_READER_INSTRUCTIONS, search=False),
+            [{"role": "user", "content": content}],
         )
-        output: WorksResult = result.final_output
+    except AIUnavailable:
+        logger.warning("contents scan unavailable for book %s", book.pk, exc_info=True)
+        return [], "Reading the photos needs OPENAI_API_KEY."
     except Exception:
         logger.exception("contents scan failed for book %s", book.pk)
         return [], "Reading the photos failed. Please try again."

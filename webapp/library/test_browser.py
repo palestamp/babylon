@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from unittest import mock
 from urllib.parse import quote, unquote
 
+from django.test import override_settings
 from django.urls import reverse
 from playwright.sync_api import FilePayload, Locator, expect
 
@@ -707,14 +708,14 @@ class TestBookNew(BrowserTestCase):
             self.page.uncheck(f"input[name={name}]")
 
     def test_improve_description_disabled_without_api_key(self) -> None:
-        with mock.patch.dict("os.environ", {}, clear=True):
+        with override_settings(OPENAI_API_KEY=""):
             self.open_new()
             self.page.click("summary")
             expect(self.page.locator("input[name=improve_description]")).to_be_disabled()
             expect(self.page.locator("input[name=improve_description]")).not_to_be_checked()
 
     def test_layout_and_defaults(self) -> None:
-        with mock.patch.dict("os.environ", {"OPENAI_API_KEY": "test"}):
+        with override_settings(OPENAI_API_KEY="test"):
             self.open_new()
         expect(self.page.locator("details")).not_to_have_attribute("open", re.compile(".*"))
         expect(self.page.locator("#id_title")).to_be_hidden()

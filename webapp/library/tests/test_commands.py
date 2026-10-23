@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from library.models import ApiToken, Book, BookEmbedding, BookRecommendation
 from library.tests.factories import make_book, make_list
@@ -48,14 +48,20 @@ class GenerateApiTokenTests(TestCase):
             run("generate_api_token", "tok", expires_in_days=0)
 
 
+@override_settings(OPENAI_API_KEY="k")
 class GenerateEmbeddingsCommandTests(TestCase):
     def setUp(self):
         patcher = patch("library.management.commands.generate_embeddings.BookEmbedder")
         self.embedder = patcher.start().return_value
         self.embedder.model_version = "v1"
         self.embedder.generate_embedding.return_value = MagicMock()
-        self.embedder.generate_embeddings_batch.side_effect = lambda books: len(books)
+        self.embedder.generate_embeddings_batch.side_effect = lambda books: MagicMock(succeeded=len(books))
         self.addCleanup(patcher.stop)
+
+    @override_settings(OPENAI_API_KEY="")
+    def test_requires_an_api_key(self):
+        with self.assertRaisesMessage(CommandError, "OPENAI_API_KEY"):
+            run("generate_embeddings")
 
     def test_single_book(self):
         book = make_book("A")
@@ -143,7 +149,7 @@ class ImproveDescriptionCommandTests(TestCase):
     def setUp(self):
         patcher = patch("library.management.commands.improve_description.DescriptionImprover")
         self.improver = patcher.start().return_value
-        self.improver._improve_description.return_value = "Better text"
+        self.improver.generate_description.return_value = "Better text"
         self.improver.suggest_lists.return_value = []
         self.addCleanup(patcher.stop)
         self.book = make_book("Dune", "Frank Herbert", description="Original")
@@ -169,6 +175,6 @@ class ImproveDescriptionCommandTests(TestCase):
         empty = make_book("Empty")
         with self.assertRaisesMessage(CommandError, "no description"):
             run("improve_description", empty.pk)
-        self.improver._improve_description.return_value = None
+        self.improver.generate_description.return_value = None
         with self.assertRaisesMessage(CommandError, "Failed to improve"):
             run("improve_description", self.book.pk)
