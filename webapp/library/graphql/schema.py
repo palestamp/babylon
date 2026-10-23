@@ -24,8 +24,7 @@ class Query:
     ) -> t.List[Book]:
         """Books matching a library search string (e.g. `#own @fiction`) and filters.
 
-        `list` is a list slug. Filters are applied after the search because
-        `Book.objects.search` builds a fresh queryset.
+        `list` is a list slug.
         """
         qs = models.Book.objects.search(search or "")
         if owned is not None:

@@ -1993,6 +1993,23 @@ class TestBookSelling(TestCase):
         self.assertEqual(list(own), [kept])
         self.assertEqual(list(Book.objects.search("#sold")), [sold])
 
+    def test_search_honours_filters_chained_before_it(self):
+        from library.models import Book
+
+        kept = self._make_book("Kept", date(2023, 1, 1), 100)
+        sold = self._make_book(
+            "Sold", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=50
+        )
+        unowned = self._make_book("Unowned", None, None)
+
+        self.assertEqual(list(Book.objects.owned().search("")), [kept])
+        self.assertEqual(list(Book.objects.sold().search("")), [sold])
+        self.assertEqual(
+            list(Book.objects.filter(title="Unowned").search("")), [unowned]
+        )
+        found = Book.objects.owned().search("")
+        self.assertTrue(hasattr(found.get(), "avg_rating"))
+
     def test_summary_counts_sold_books_as_read_but_not_owned(self):
         from library.services.library_stats import get_library_summary
 
