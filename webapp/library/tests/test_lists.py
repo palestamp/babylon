@@ -241,23 +241,18 @@ class TestBulkWrites(TestCase):
         book.save()
         return book
 
-    def test_add_books_query_count_is_constant(self):
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
+    def test_add_books_preserves_order(self):
         from library.services import lists
 
         def run(n):
             list_ = lists.create_list(f"L{n}")
             ids = [self._book(f"B{n}-{i}").id for i in range(n)]
-            with CaptureQueriesContext(connection) as ctx:
-                with patch.object(lists, "refresh_embeddings"):
-                    lists.add_books(list_, ids)
-            return len(ctx), [a.book_id for a in list_.ordered_assignments()], ids
+            with patch.object(lists, "refresh_embeddings"):
+                lists.add_books(list_, ids)
+            return [a.book_id for a in list_.ordered_assignments()], ids
 
-        small, order_small, ids_small = run(2)
-        big, order_big, ids_big = run(12)
-        self.assertEqual(small, big)
-        self.assertLessEqual(big, 5)
+        order_small, ids_small = run(2)
+        order_big, ids_big = run(12)
         self.assertEqual(order_small, ids_small)
         self.assertEqual(order_big, ids_big)
 

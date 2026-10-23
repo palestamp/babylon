@@ -1,0 +1,152 @@
+"""Query-count budgets for the hot paths, to catch N+1 regressions.
+
+Each test does two things:
+
+* grows the data (books with reviews, works, lists and covers) and asserts the
+  query count does not change, so any per-row lazy load fails the test;
+* asserts a ceiling (the budget, documented next to the test) so the constant
+  part cannot creep up unnoticed.
+
+When a budget fails after a legitimate change, raise the ceiling and say why.
+"""
+
+import io
+import json
+from collections.abc import Callable
+from datetime import date
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.http.response import HttpResponseBase
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from library.models import Book, ImageData, Review, Work
+from library.services import lists
+
+from .factories import make_book, make_list, make_review
+
+
+def _png() -> bytes:
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(buf, "PNG")
+    return buf.getvalue()
+
+
+class QueryBudgetTestCase(TestCase):
+    """Fixture with `grow()` to add books carrying every related row type."""
+
+    def setUp(self) -> None:
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.list = make_list("Shelf")
+        self.other_list = make_list("Other")
+        self.n = 0
+        self.grow(3)
+
+    def grow(self, count: int) -> list[Book]:
+        books = []
+        for _ in range(count):
+            self.n += 1
+            book = make_book(
+                f"Book {self.n}",
+                isbn=str(self.n),
+                purchase_date=date(2020, 1, self.n % 28 + 1),
+                purchase_price=1000,
+                number_of_pages=100,
+            )
+            make_review(book, date_read=date(2021, 1, 1), rating=4)
+            make_review(book, date_read=date(2022, 1, 1), rating=5)
+            Work.objects.create(book=book, title=f"Work {self.n}", position=0)
+            ImageData.objects.create(book=book, original_image_blob=_png())
+            books.append(book)
+        ids = [b.pk for b in books]
+        with patch("library.services.book_embedder.BookEmbedder"):
+            lists.add_books(self.list, ids)
+            lists.add_books(self.other_list, ids[::2])
+        return books
+
+    def count(self, call: Callable[[], HttpResponseBase]) -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            response = call()
+        self.assertEqual(response.status_code, 200)
+        return len(ctx)
+
+    def assert_budget(self, call: Callable[[], HttpResponseBase], budget: int) -> None:
+        """`call()` must run in at most `budget` queries, whatever the row count."""
+        before = self.count(call)
+        self.grow(6)
+        after = self.count(call)
+        self.assertEqual(before, after, "query count grows with the number of books (N+1)")
+        self.assertLessEqual(after, budget, f"{after} queries, budget {budget}")
+
+
+class ViewQueryBudgets(QueryBudgetTestCase):
+    def test_book_list(self) -> None:
+        # session + user, count, books, list-assignment prefetch, filter chips / list menu
+        self.assert_budget(lambda: self.client.get(reverse("library:book_list")), 9)
+
+    def test_book_list_htmx(self) -> None:
+        # the fragment skips the page chrome, so it is never more than the full page
+        self.assert_budget(
+            lambda: self.client.get(reverse("library:book_list"), HTTP_HX_REQUEST="true"), 8
+        )
+
+    def test_book_list_search(self) -> None:
+        self.assert_budget(
+            lambda: self.client.get(reverse("library:book_list"), {"q": "#own book"}), 9
+        )
+
+    def test_book_detail(self) -> None:
+        book = Book.objects.first()
+        assert book is not None
+        # constant for this book however many other books exist
+        self.assert_budget(lambda: self.client.get(reverse("library:book_detail", args=(book.pk,))), 8)
+
+    def test_list_index(self) -> None:
+        self.assert_budget(lambda: self.client.get(reverse("library:list_index")), 4)
+
+    def test_list_detail(self) -> None:
+        self.assert_budget(
+            lambda: self.client.get(reverse("library:list_detail", args=(self.list.pk,))), 5
+        )
+
+    def test_cost_graph(self) -> None:
+        self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 10)
+
+
+class GraphQLQueryBudgets(QueryBudgetTestCase):
+    QUERY = """{ books(limit: 100) {
+        title isOwned isSold averageRating
+        reviews { rating dateRead } works { title } lists { slug }
+    } }"""
+
+    def test_books_with_nested_fields(self) -> None:
+        def post():
+            return self.client.post(
+                reverse("library:graphql"),
+                json.dumps({"query": self.QUERY}),
+                content_type="application/json",
+            )
+
+        # session + user, then one query each for books, reviews, works and lists
+        self.assert_budget(post, 6)
+        self.assertNotIn("errors", post().json())
+
+
+class ServiceQueryBudgets(TestCase):
+    def test_add_books(self) -> None:
+        def run(count: int) -> int:
+            list_ = make_list(f"L{count}")
+            ids = [make_book(f"B{count}-{i}").pk for i in range(count)]
+            with CaptureQueriesContext(connection) as ctx:
+                with patch.object(lists, "refresh_embeddings"):
+                    lists.add_books(list_, ids)
+            return len(ctx)
+
+        small, big = run(2), run(12)
+        self.assertEqual(small, big)
+        self.assertLessEqual(big, 5)
