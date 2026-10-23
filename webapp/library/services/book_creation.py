@@ -12,13 +12,13 @@ from .ai import ai_enabled
 from .book_embedder import refresh_embedding
 from .book_images import refresh_cover
 from .description_improver import DescriptionImprover
-from .notifications import NotificationWriter
+from .jobs import JobError, JobProgress
 from .works_researcher import find_works
 
 logger = logging.getLogger(__name__)
 
 
-class BookInfoNotFound(Exception):
+class BookInfoNotFound(JobError):
     """Scraping was requested, failed, and the form has no title to fall back on."""
 
 
@@ -38,7 +38,7 @@ class CreationResult:
 def create_book(
     data: dict[str, t.Any],
     options: CreationOptions,
-    progress: NotificationWriter,
+    progress: JobProgress,
 ) -> CreationResult:
     """Create a book from form data. Enrichment (scrape, description, lists,
     works) is best-effort: a failing step adds a warning instead of aborting.
@@ -87,7 +87,7 @@ def create_book(
     return CreationResult(book=book, warnings=warnings)
 
 
-def _scrape(data: dict[str, t.Any], progress: NotificationWriter) -> BookInfo | None:
+def _scrape(data: dict[str, t.Any], progress: JobProgress) -> BookInfo | None:
     logger.info("collecting missing book attributes from external providers")
     try:
         return BookInfoProvider(progress).get_book_info(isbn=data.get("isbn"), goodreads_id=data.get("goodreads_id"))

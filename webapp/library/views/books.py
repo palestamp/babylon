@@ -1,7 +1,5 @@
 import logging
-import uuid
 
-from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import DatabaseError
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
@@ -15,14 +13,14 @@ from django_htmx.http import (
 
 from ..forms import BookForm, NewBookForm
 from ..models import Book, List
-from ..services.book_creation import BookInfoNotFound, CreationOptions, create_book
+from ..services.book_creation import CreationOptions, create_book
 from ..services.book_embedder import embedded_values
 from ..services.book_events import get_book_events
 from ..services.book_listing import listing_queryset
 from ..services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from ..services.book_status import get_book_status
 from ..services.book_updates import update_book
-from ..services.notifications import NotificationWriter
+from ..services.jobs import JobOutcome, JobProgress, start_job
 from ..services.semantic_recommender import SemanticRecommender
 from ..services.works import works_progress
 from ._helpers import HtmxHttpRequest
@@ -116,35 +114,25 @@ def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
 @require_http_methods(["GET", "POST"])
 def book_new(request: HttpRequest) -> HttpResponse:
     if request.method == "GET":
-        notification_channel_id = uuid.uuid4().hex
-        return render(
-            request,
-            "library/book_new.html",
-            {
-                "notification_channel_id": notification_channel_id,
-                "form": NewBookForm(initial={"notification_channel_id": notification_channel_id}),
-            },
-        )
+        return render(request, "library/book_new.html", {"form": NewBookForm()})
 
     form = NewBookForm(request.POST)
-    channel_id = form.data.get("notification_channel_id") or uuid.uuid4().hex
-    context = {"form": form, "notification_channel_id": channel_id}
     if not form.is_valid():
-        return render(request, "library/book_new.html", context)
+        return render(request, "library/book_new.html", {"form": form})
 
+    data = form.cleaned_data
     options = CreationOptions(
         collect_missing_attributes=bool(form.can_collect_missing_attributes()),
         improve_description=form.can_improve_description(),
         collect_works=form.can_collect_works(),
     )
-    with NotificationWriter(stream_id=channel_id) as notifications:
-        try:
-            result = create_book(form.cleaned_data, options, notifications)
-        except BookInfoNotFound as e:
-            return render(request, "library/book_new.html", {**context, "scraper_error": str(e)})
-    for warning in result.warnings:
-        messages.warning(request, warning)
-    return HttpResponseRedirect(reverse("library:book_detail", args=(result.book.pk,)))
+
+    def work(progress: JobProgress) -> JobOutcome:
+        result = create_book(data, options, progress)
+        return JobOutcome(reverse("library:book_detail", args=(result.book.pk,)), result.warnings)
+
+    job = start_job("book_new", request.user, work)
+    return HttpResponseRedirect(reverse("library:job_detail", args=(job.pk,)))
 
 
 @require_http_methods(["GET"])

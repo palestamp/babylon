@@ -2,6 +2,7 @@
 
 from .books import book_delete, book_edit, book_get, book_list, book_new, book_recommendations, generate_recommendations
 from .images import serve_cover, serve_thumbnail
+from .jobs import job_detail, job_status
 from .lists import (
     book_add_to_list,
     book_remove_from_list,
@@ -15,7 +16,6 @@ from .lists import (
     list_remove_book,
     list_rename,
 )
-from .notifications import notifications
 from .reviews import review_save
 from .stats import library_cost_graph
 from .works import (
@@ -50,7 +50,8 @@ __all__ = [
     "list_move_book",
     "list_remove_book",
     "list_rename",
-    "notifications",
+    "job_detail",
+    "job_status",
     "review_save",
     "serve_cover",
     "serve_thumbnail",

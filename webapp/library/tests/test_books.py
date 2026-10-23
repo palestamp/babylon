@@ -276,11 +276,10 @@ class TestBookUpdateFromKwargs(TestCase):
     def test_ignores_keys_that_are_not_fields(self):
         book = self._book()
 
-        book.update_from_kwargs(title="New", not_a_field="x", notification_channel_id="y")
+        book.update_from_kwargs(title="New", not_a_field="x")
 
         self.assertEqual(book.title, "New")
         self.assertFalse(hasattr(book, "not_a_field"))
-        self.assertFalse(hasattr(book, "notification_channel_id"))
 
     def test_never_changes_the_primary_key(self):
         from library.models import Book

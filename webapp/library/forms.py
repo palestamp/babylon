@@ -137,11 +137,6 @@ class NewBookForm(BookForm):
         required=False,
     )
 
-    notification_channel_id = forms.CharField(
-        required=False,
-        widget=forms.HiddenInput(),
-    )
-
     def can_collect_missing_attributes(self) -> bool:
         return bool(
             self.cleaned_data["collect_missing_attributes"]

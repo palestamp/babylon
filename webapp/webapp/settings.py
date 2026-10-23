@@ -240,3 +240,9 @@ AI_CHAT_MODEL = os.environ.get("AI_CHAT_MODEL", "gpt-4o-mini")
 # Finding a table of contents is search-grounded extraction, not deep reasoning,
 # so a small model is enough (the user reviews the result); raise it to trade cost for accuracy.
 AI_WORKS_MODEL = os.environ.get("WORKS_RESEARCH_MODEL", "gpt-6-luna")
+
+# Background jobs (library/services/jobs.py): they run in a thread pool of the web process.
+JOB_WORKERS = int(os.environ.get("JOB_WORKERS", "2"))
+JOB_STALE_SECONDS = 600  # a pending/running job without progress for this long counts as interrupted
+JOB_RETENTION_HOURS = 24  # `purge_jobs` deletes finished jobs older than this
+JOBS_EAGER = False  # run jobs inline in the caller (tests)
