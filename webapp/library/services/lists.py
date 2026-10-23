@@ -37,6 +37,18 @@ def create_list(name: str) -> List:
     return List.objects.create(name=name.strip())
 
 
+def rename_list(list_: List, name: str) -> None:
+    list_.name = name
+    list_.save(update_fields=["name"])
+
+
+def existing_book_ids(requested: Iterable[int]) -> list[int]:
+    """The distinct ids from `requested` that are books, in the requested order."""
+    unique = list(dict.fromkeys(requested))
+    found = set(Book.objects.filter(pk__in=unique).values_list("pk", flat=True))
+    return [i for i in unique if i in found]
+
+
 def refresh_embeddings(book_ids: Iterable[int]) -> None:
     """Re-embed books whose lists changed (list names are part of the embedded text).
 

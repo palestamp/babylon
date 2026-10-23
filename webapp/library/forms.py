@@ -2,9 +2,9 @@ import logging
 import typing as t
 
 from django import forms
-from django.core.validators import RegexValidator
+from django.core.validators import MinValueValidator
 
-from .models import Review
+from .models import Book, Review, Work
 from .services.ai import ai_enabled
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,22 @@ class DateInput(forms.DateInput):
         super().__init__(**kwargs)
 
 
-class BookForm(forms.Form):
+class BootstrapFormMixin:
+    """Give every widget its Bootstrap 4 class once, instead of per field."""
+
+    fields: dict[str, forms.Field]
+
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            widget = field.widget
+            if isinstance(widget, forms.HiddenInput):
+                continue
+            css = "form-check-input" if isinstance(widget, forms.CheckboxInput) else "form-control form-control-sm"
+            widget.attrs["class"] = f"{widget.attrs.get('class', '')} {css}".strip()
+
+
+class BookForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
     section_id_fields = {
         "isbn",
         "goodreads_id",
@@ -46,155 +61,46 @@ class BookForm(forms.Form):
         "sale_price",
     }
 
-    isbn = forms.CharField(
-        label="ISBN",
-        max_length=100,
-        required=False,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
+    class Meta:
+        model = Book
+        fields = [
+            "isbn",
+            "title",
+            "description",
+            "author",
+            "publisher",
+            "publish_year",
+            "first_publish_year",
+            "language_code",
+            "number_of_pages",
+            "goodreads_id",
+            "image_link",
+            "purchase_date",
+            "purchase_price",
+            "sale_date",
+            "sale_price",
+        ]
+        labels = {"isbn": "ISBN"}
+        widgets = {
+            "purchase_date": DateInput,
+            "sale_date": DateInput,
+        }
+        field_classes = {"image_link": forms.URLField}
+
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        super().__init__(*args, **kwargs)
+        # The model allows these to be NULL but doesn't mark them blank.
+        for name in ("description", "purchase_date", "purchase_price"):
+            self.fields[name].required = False
+        # Blank text is stored as "", not NULL, as before.
+        for field in self.fields.values():
+            if isinstance(field, forms.CharField):
+                field.empty_value = ""
+        self.fields["number_of_pages"].widget.attrs["min"] = 1
+        self.fields["number_of_pages"].validators.append(MinValueValidator(1))
 
     def clean_isbn(self) -> str:
-        return str(self.cleaned_data.get("isbn", "")).replace("-", "").strip()
-
-    title = forms.CharField(
-        max_length=500,
-        required=False,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    description = forms.CharField(
-        required=False,
-        widget=forms.Textarea(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    author = forms.CharField(
-        max_length=200,
-        required=False,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    publisher = forms.CharField(
-        max_length=200,
-        required=False,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    publish_year = forms.IntegerField(
-        required=False,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    first_publish_year = forms.IntegerField(
-        required=False,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    language_code = forms.CharField(
-        max_length=2,
-        required=False,
-        validators=[RegexValidator(r"^[a-z]{2}$", "Use a two-letter lowercase ISO 639-1 code.")],
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    number_of_pages = forms.IntegerField(
-        required=False,
-        min_value=1,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    goodreads_id = forms.CharField(
-        max_length=32,
-        required=False,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    image_link = forms.URLField(
-        max_length=1000,
-        required=False,
-        widget=forms.URLInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    purchase_date = forms.DateField(
-        required=False,
-        widget=DateInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    purchase_price = forms.IntegerField(
-        required=False,
-        min_value=0,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    sale_date = forms.DateField(
-        required=False,
-        widget=DateInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
-
-    sale_price = forms.IntegerField(
-        required=False,
-        min_value=0,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-            }
-        ),
-    )
+        return str(self.cleaned_data.get("isbn") or "").replace("-", "").strip()
 
     def clean(self) -> dict[str, t.Any]:
         cleaned = super().clean() or {}
@@ -219,31 +125,16 @@ class NewBookForm(BookForm):
     collect_missing_attributes = forms.BooleanField(
         initial=True,
         required=False,
-        widget=forms.CheckboxInput(
-            attrs={
-                "class": "form-check-input",
-            }
-        ),
     )
 
     improve_description = forms.BooleanField(
         initial=True,
         required=False,
-        widget=forms.CheckboxInput(
-            attrs={
-                "class": "form-check-input",
-            }
-        ),
     )
 
     collect_works = forms.BooleanField(
         initial=False,
         required=False,
-        widget=forms.CheckboxInput(
-            attrs={
-                "class": "form-check-input",
-            }
-        ),
     )
 
     notification_channel_id = forms.CharField(
@@ -272,59 +163,35 @@ class NewBookForm(BookForm):
         return bool(self.cleaned_data["collect_works"])
 
 
-class ReviewForm(forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
+class ReviewForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Review
         fields = ["date_read", "rating", "review"]
         widgets = {
-            "date_read": DateInput(attrs={"class": "form-control form-control-sm"}),
-            "rating": forms.NumberInput(attrs={"class": "form-control form-control-sm", "min": "1", "max": "5"}),
-            "review": forms.Textarea(attrs={"class": "form-control form-control-sm", "rows": "3"}),
+            "date_read": DateInput,
+            "rating": forms.NumberInput(attrs={"min": "1", "max": "5"}),
+            "review": forms.Textarea(attrs={"rows": "3"}),
         }
 
 
-class WorkForm(forms.Form):
-    title = forms.CharField(
-        max_length=500,
-        required=True,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-                "placeholder": "Enter work title...",
-            }
-        ),
-    )
+class WorkForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    class Meta:
+        model = Work
+        fields = ["title", "number_of_pages", "read"]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "Enter work title..."}),
+            "number_of_pages": forms.NumberInput(attrs={"placeholder": "Pages", "min": 1}),
+        }
 
-    number_of_pages = forms.IntegerField(
-        required=False,
-        min_value=1,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control form-control-sm",
-                "placeholder": "Pages",
-            }
-        ),
-    )
-
-    read = forms.BooleanField(
-        required=False,
-        widget=forms.CheckboxInput(
-            attrs={
-                "class": "form-check-input",
-            }
-        ),
-    )
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["number_of_pages"].validators.append(MinValueValidator(1))
 
 
-class ListForm(forms.Form):
+class ListForm(BootstrapFormMixin, forms.Form):
     name = forms.CharField(
         max_length=500,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control form-control-sm",
-                "placeholder": "list name",
-            }
-        ),
+        widget=forms.TextInput(attrs={"placeholder": "list name"}),
     )
 
     def clean_name(self) -> str:

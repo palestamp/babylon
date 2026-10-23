@@ -90,7 +90,7 @@ class GoodreadsClient:
         try:
             # TODO: handle BC dates correclty
             return datetime.datetime.fromtimestamp(timestamp / 1000).year
-        except (ValueError, OverflowError, OSError, TypeError):
+        except ValueError, OverflowError, OSError, TypeError:
             return 0
 
     def _do_request(self, url: str) -> str | None:

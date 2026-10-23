@@ -2,7 +2,7 @@
 name = "babylon"
 version = "0.0.79"
 description = "A Django-based personal library management application"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "Django>=6.1",
     "requests",
@@ -90,7 +90,7 @@ fail_under = 90
 skip_empty = true
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 120
 extend-exclude = ["**/migrations/*"]
 
@@ -108,6 +108,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "manage.py" = ["PLC0415"]  # Django boilerplate
+"**/graphql/types.py" = ["UP037"]  # Strawberry resolves annotations eagerly, so forward refs stay quoted
 "**/tests/*" = ["PLC0415", "PLR6301", "B018"]
 "**/test_browser/*" = ["PLC0415"]
 

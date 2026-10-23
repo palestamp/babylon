@@ -276,7 +276,7 @@ class TestCrossCutting(BrowserTestCase):
         book = self.make_book(title="Collected")
         Work.objects.create(book=book, title="Existing", number_of_pages=10)
         candidates = [WorkCandidate("Existing", 10), WorkCandidate("Fresh", 20)]
-        with mock.patch("library.views.find_works", return_value=(candidates, None)):
+        with mock.patch("library.views.works.find_works", return_value=(candidates, None)):
             self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
             self.page.get_by_role("button", name="Find works").click()
             rows = self.page.locator("#works-lookup input[name=selected]")
@@ -292,7 +292,7 @@ class TestCrossCutting(BrowserTestCase):
         read = Work.objects.create(book=book, title="Existing", read=True)
         candidates = [WorkCandidate("Existing", 12), WorkCandidate("Fresh", 20)]
         photo: FilePayload = {"name": "toc.png", "mimeType": "image/png", "buffer": BLANK_PNG}
-        with mock.patch("library.views.scan_works", return_value=(candidates, None)):
+        with mock.patch("library.views.works.scan_works", return_value=(candidates, None)):
             self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
             with self.page.expect_file_chooser() as chooser:
                 self.page.get_by_role("button", name="Upload photos").click()
@@ -311,7 +311,7 @@ class TestCrossCutting(BrowserTestCase):
     def test_scan_contents_from_webcam(self) -> None:
         book = self.make_book(title="Collected")
         candidates = [WorkCandidate("Fresh", 20)]
-        with mock.patch("library.views.scan_works", return_value=(candidates, None)) as scan:
+        with mock.patch("library.views.works.scan_works", return_value=(candidates, None)) as scan:
             self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
             self.page.get_by_role("button", name="Use webcam").click()
             expect(self.page.locator("#webcam-send")).to_be_disabled()
@@ -338,7 +338,7 @@ class TestCrossCutting(BrowserTestCase):
 
     def test_find_works_error_is_shown(self) -> None:
         book = self.make_book()
-        with mock.patch("library.views.find_works", return_value=([], "lookup failed")):
+        with mock.patch("library.views.works.find_works", return_value=([], "lookup failed")):
             self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
             self.page.get_by_role("button", name="Find works").click()
             expect(self.page.locator("#works-lookup .alert-warning")).to_contain_text("lookup failed")

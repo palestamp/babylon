@@ -293,7 +293,7 @@ class TestBulkWrites(TestCase):
         Work.objects.create(book=book, title="Old")
         data = {"title": ["New"], "pages": [""], "selected": ["0"]}
         with (
-            patch("library.views.Work.objects.bulk_update", side_effect=RuntimeError("boom")),
+            patch("library.views.works.Work.objects.bulk_update", side_effect=RuntimeError("boom")),
             self.assertRaises(RuntimeError),
         ):
             self.client.post(reverse("library:works_import", args=(book.pk,)), data)
