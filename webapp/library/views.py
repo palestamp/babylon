@@ -38,6 +38,7 @@ from .services.library_stats import (
 )
 from .services.description_improver import DescriptionImprover
 from .services.semantic_recommender import SemanticRecommender
+from .images.fetch import ImageRejected, prepare_scan_photo
 from .services.works_researcher import find_works, scan_works
 from .services import lists as list_service
 from .services.notifications import NotificationWriter, NotificationReader
@@ -552,14 +553,16 @@ def works_scan(request, book_id):
     files = request.FILES.getlist("photos")
     if not 1 <= len(files) <= MAX_SCAN_PHOTOS:
         error = f"Choose between 1 and {MAX_SCAN_PHOTOS} photos."
-    elif any(
-        not f.content_type.startswith("image/") or f.size > MAX_SCAN_PHOTO_BYTES
-        for f in files
-    ):
+    elif any(f.size > MAX_SCAN_PHOTO_BYTES for f in files):
         error = "Only images up to 8 MB are supported."
     else:
-        candidates, error = scan_works(book, [(f.read(), f.content_type) for f in files])
-        return _works_preview(request, book, candidates, error)
+        try:
+            photos = [prepare_scan_photo(f.read()) for f in files]
+        except ImageRejected:
+            error = "Only images up to 8 MB are supported."
+        else:
+            candidates, error = scan_works(book, photos)
+            return _works_preview(request, book, candidates, error)
     return _works_preview(request, book, [], error)
 
 
