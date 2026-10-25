@@ -20,7 +20,8 @@ uv run ruff check . && uv run ruff format --check .                    # lint + 
 
 # Setup helpers
 DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@example.com --username admin
-DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token for the GraphQL API
+DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token for the GraphQL API and the MCP server
+DJANGO_DEVELOPMENT=1 uv run python manage.py create_mcp_client            # OAuth client id/secret for the claude.ai connector
 ./dev-reset.sh   # delete the dev DB, migrate, create admin/admin (run from webapp/)
 uv run python manage.py runserver 0.0.0.0:8921                           # production-like
 ```
@@ -30,6 +31,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - `library/models.py`: `Book`, `Review`, `Work`, `List`/`ListAssignment`, `BookEmbedding`, `BookRecommendation`, `ImageData`.
 - `library/services/`: business logic (`book_events`, `book_lifecycle`, `library_stats`, `book_search`, `semantic_recommender`, `lists`, ...). Keep views thin; put new logic here.
 - `library/graphql/`: read-only Strawberry API at `library/api/graphql/` (token or session auth; GraphiQL in dev; the only API, the old books JSON API is gone). Resolvers prefetch so queries stay constant per request.
+- `library/mcp/`: read-only MCP server at `library/mcp` for the claude.ai connector (stateless JSON-RPC view; tools in `tools.py`, TSV output in `format.py`, bearer auth in `auth.py`). Auth is OAuth (django-oauth-toolkit, only the metadata/authorize/token/revoke routes in `webapp/urls.py`, PKCE S256, scopes `library:read`/`library:write`) or an `ApiToken` (read-only); sessions are never accepted. `services/catalogue.py` turns the library into rows (a constant number of queries, filtered in memory) and `services/matching.py` does the cross-script fuzzy lookup (`LibraryIndex`). Ownership state (owned / given away / read-not-owned / wanted) is `ownership_state_expr()` in `services/book_status.py`. A tool returns facts only, never a ranking; add a tool by appending to `TOOLS` with a description that states units and values, and put its query budget in `test_query_budgets`.
 - `library/views/` (one module per area: books, works, lists, reviews, images, stats, jobs; names re-exported in `__init__`) + `urls.py`; forms are ModelForms with Bootstrap classes from `BootstrapFormMixin`; templates in `library/templates/library/` (`partials/` for HTMX fragments); styles in `static/library/css/site.css`.
 - Long work runs as a background `Job` (`services/jobs.py`): `start_job(kind, user, work)` runs `work(progress)` in a thread pool of the web process and returns at once; the view redirects to `jobs/<id>`, which polls `job_status` (HTMX) and `HX-Redirect`s when done. Progress/errors live in the `Job` row; an interrupted job is failed after `JOB_STALE_SECONDS`; `purge_jobs` (daily in the entrypoint) deletes finished ones. Tests set `JOBS_EAGER` to run inline. Only book creation uses it so far.
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).

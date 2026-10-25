@@ -1,6 +1,14 @@
 from dataclasses import dataclass
 
-from ..models import Book
+from django.db.models import Case, CharField, Exists, OuterRef, Value, When
+
+from ..models import Book, Review
+from ..ownership import owned_q, sold_q
+
+# What the library knows about a book's place in the owner's life, in the order checked:
+# sold books are "given away" (they stay in the library but left the shelf), "owned" is on the
+# shelf, "read-not-owned" was read but never bought, "wanted" was neither.
+OWNERSHIP_STATES = ("owned", "given away", "read-not-owned", "wanted")
 
 
 @dataclass
@@ -26,4 +34,16 @@ def get_book_status(book: Book) -> BookStatus:
         ownership=ownership,
         is_read=bool(reviews),
         rating=round(sum(ratings) / len(ratings)) if ratings else None,
+    )
+
+
+def ownership_state_expr() -> Case:
+    """SQL expression for the ownership state (see `OWNERSHIP_STATES`), to annotate or filter books with."""
+    has_reviews = Exists(Review.objects.filter(book=OuterRef("pk")))
+    return Case(
+        When(sold_q(), then=Value("given away")),
+        When(owned_q(), then=Value("owned")),
+        When(has_reviews, then=Value("read-not-owned")),
+        default=Value("wanted"),
+        output_field=CharField(),
     )

@@ -23,7 +23,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from library.models import Book, ImageData, Work
+from library.models import ApiToken, Book, ImageData, Work
 from library.services import lists
 
 from .factories import make_book, make_list, make_review
@@ -129,6 +129,41 @@ class GraphQLQueryBudgets(QueryBudgetTestCase):
         # session + user, then one query each for books, reviews, works and lists
         self.assert_budget(post, 6)
         self.assertNotIn("errors", post().json())
+
+
+class McpQueryBudgets(QueryBudgetTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        _, self.key = ApiToken.issue(get_user_model().objects.get(username="u"))
+
+    def tool(self, name: str, **arguments: object) -> Callable[[], HttpResponseBase]:
+        def post() -> HttpResponseBase:
+            body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+            response = self.client.post(
+                "/library/mcp",
+                json.dumps(body),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Token {self.key}",
+            )
+            self.assertFalse(response.json()["result"]["isError"], response.json())
+            return response
+
+        return post
+
+    # token + user, then one query each for books, review summaries, shelves and works
+    def test_library_snapshot(self) -> None:
+        self.assert_budget(self.tool("library_snapshot"), 6)
+
+    def test_find(self) -> None:
+        self.assert_budget(self.tool("find", query="Book 2"), 6)
+
+    def test_check_many(self) -> None:
+        items = [{"author": "Author", "title": f"Book {n}"} for n in range(1, 51)]
+        self.assert_budget(self.tool("check_many", items=items), 6)
+
+    def test_reading_history(self) -> None:
+        # plus the reviews themselves
+        self.assert_budget(self.tool("reading_history"), 7)
 
 
 class ServiceQueryBudgets(TestCase):
