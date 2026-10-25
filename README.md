@@ -34,6 +34,27 @@ More queries:
 { reviews(bookId: 1) { rating review dateRead } }
 ```
 
+## MCP server (Claude connector)
+
+`POST /library/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so Claude (claude.ai on the web,
+desktop and mobile, scheduled tasks) can answer from the library itself. Tools: `library_snapshot` (books and works
+as compact rows with an explicit ownership state: `owned`, `given away`, `read-not-owned`, `wanted`), `find` and
+`check_many` (fuzzy author/title lookup across Cyrillic and Latin, diacritics and word order), `reading_history`
+and a read-only `graphql_query`. It never ranks or recommends; Claude does the judging.
+
+Connect it in claude.ai (Settings → Connectors → Add custom connector):
+
+1. On the server, register the client once: `uv run python manage.py create_mcp_client` (prints a client id and a
+   secret, shown once). `--redirect-uri` replaces the default claude.ai callbacks.
+2. Server URL `https://<your-host>/library/mcp`; under Advanced settings enter the client id and secret.
+3. Connecting sends you to the normal Babylon login, then a consent screen for the `library:read` scope.
+
+OAuth is django-oauth-toolkit (authorization code with PKCE S256, access tokens last an hour, refresh tokens 90 days);
+discovery documents are at `/.well-known/oauth-protected-resource/library/mcp` and
+`/.well-known/oauth-authorization-server`. For scripts and Claude Code, `Authorization: Token <key>` from
+`generate_api_token` also works (read-only). Browser sessions are not accepted. Only the handshake-based protocol
+versions (2025-03-26 to 2025-11-25) are spoken.
+
 # Configuration
 
 Settings come from environment variables. With `DJANGO_DEVELOPMENT=1` (local development) everything has a

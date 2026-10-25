@@ -1,0 +1,41 @@
+"""Who is calling the MCP endpoint: an OAuth access token (claude.ai) or an `ApiToken` (scripts)."""
+
+from django.http import HttpRequest, JsonResponse
+from django.urls import reverse
+from oauth2_provider.oauth2_backends import get_oauthlib_core
+
+from ..models import ApiToken
+from .protocol import Caller
+from .tools import READ_SCOPE, WRITE_SCOPE
+
+KNOWN_SCOPES = frozenset({READ_SCOPE, WRITE_SCOPE})
+RESOURCE_PATH = "library/mcp"  # the endpoint's path, which names the resource in the OAuth metadata
+
+
+def authenticate(request: HttpRequest) -> Caller | None:
+    """The caller behind the Authorization header, or None.
+
+    `Bearer <access token>` carries the scopes the user granted; `Token <key>` (see `ApiToken`)
+    is read-only. Sessions are not accepted: a browser cookie must never drive this endpoint.
+    """
+    scheme, _, credential = request.META.get("HTTP_AUTHORIZATION", "").partition(" ")
+    scheme = scheme.lower()
+    if scheme == "token":
+        user = ApiToken.authenticate(credential.strip())
+        return Caller(user, frozenset({READ_SCOPE})) if user else None
+    if scheme == "bearer":
+        valid, oauth_request = get_oauthlib_core().verify_request(request, scopes=[])
+        if valid and oauth_request.user and oauth_request.user.is_active:
+            granted = frozenset(oauth_request.access_token.scope.split())
+            return Caller(oauth_request.user, granted & KNOWN_SCOPES)
+    return None
+
+
+def unauthorized(request: HttpRequest) -> JsonResponse:
+    """401 that tells an MCP client where the OAuth metadata is, so it can start the login."""
+    metadata = request.build_absolute_uri(reverse("oauth2_provider:oauth-resource-metadata-path", args=[RESOURCE_PATH]))
+    response = JsonResponse(
+        {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Authentication required"}}, status=401
+    )
+    response["WWW-Authenticate"] = f'Bearer resource_metadata="{metadata}"'
+    return response

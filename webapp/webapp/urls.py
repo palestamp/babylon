@@ -18,8 +18,20 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 from django.views.generic.base import TemplateView
+from oauth2_provider import urls as oauth2_urls
+from oauth2_provider import views as oauth2_views
+
+# Only what the MCP connector needs of django-oauth-toolkit: the metadata documents, authorize
+# (behind the normal login), token and revoke. Its application and token management pages stay off.
+oauth2_patterns = [
+    *oauth2_urls.metadata_urlpatterns,
+    path("o/authorize/", oauth2_views.AuthorizationView.as_view(), name="authorize"),
+    path("o/token/", oauth2_views.TokenView.as_view(), name="token"),
+    path("o/revoke_token/", oauth2_views.RevokeTokenView.as_view(), name="revoke-token"),
+]
 
 urlpatterns = [
+    path("", include((oauth2_patterns, "oauth2_provider"))),
     path("admin/", admin.site.urls),
     path("library/", include("library.urls", namespace="library")),
     path("accounts/", include("django.contrib.auth.urls")),

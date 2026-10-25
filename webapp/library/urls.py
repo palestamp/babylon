@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import views
 from .graphql.views import graphql_view
+from .mcp.views import mcp_endpoint
 
 app_name = "library"
 urlpatterns = [
@@ -117,6 +118,7 @@ urlpatterns = [
         name="work_toggle_read",
     ),
     path("api/graphql/", graphql_view, name="graphql"),
+    path("mcp", mcp_endpoint, name="mcp"),
     path("lists/", views.list_index, name="list_index"),
     path("lists/new", views.list_create, name="list_create"),
     path("lists/books/add", views.list_add_books, name="list_add_books"),

@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "strawberry_django",
     "django_htmx",
     "django_lexorank",
+    "oauth2_provider",
     "library.apps.LibraryConfig",
 ]
 
@@ -103,6 +104,31 @@ TEMPLATES = [
 ]
 
 LOGIN_REDIRECT_URL = "home"
+
+# OAuth for the MCP connector (claude.ai signs in through the normal Babylon login); PKCE is required.
+OAUTH2_PROVIDER = {
+    "SCOPES": {
+        "library:read": "See your books, reads, reviews and lists",
+        "library:write": "Add books, log reads and record recommendations",
+    },
+    "DEFAULT_SCOPES": ["library:read"],
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 90 * 24 * 60 * 60,
+    "ROTATE_REFRESH_TOKEN": True,
+    "ALLOWED_REDIRECT_URI_SCHEMES": ["https", "http"] if DEVELOPMENT else ["https"],
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    # RFC 9700 (OAuth security best practice): PKCE S256 only, tokens never in the URL, hashed storage
+    "COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PASSWORD_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_METHOD": True,
+    "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
+    "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
+    "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,
+    "COMPLIANT_BCP_RFC9700_REFRESH_TOKEN": True,
+    "COMPLIANT_BCP_RFC9700_REDIRECT_URI_SCHEME": True,
+    "COMPLIANT_BCP_RFC9700_REDIRECT_URI_MATCHING": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_REQUIRED": True,
+}
 LOGOUT_REDIRECT_URL = "home"
 
 WSGI_APPLICATION = "webapp.wsgi.application"
