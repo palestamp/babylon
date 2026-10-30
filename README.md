@@ -68,8 +68,7 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
-| `BACKUP_DIR`, `BACKUP_KEEP` | `backups/` next to the database, `14` | Where `backup_database` writes and how many backups it keeps |
-| `BACKUP_INTERVAL_HOURS` | `24` | Docker image only: hours between housekeeping runs (`clearsessions` + backup); `0` disables |
+| `BACKUP_INTERVAL_HOURS` | `24` | Docker image only: hours between housekeeping runs (`clearsessions` + `purge_jobs`); `0` disables |
 | `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
 | `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
@@ -102,21 +101,20 @@ answers; the image's `HEALTHCHECK` uses it.
 SQLite runs in WAL mode with `synchronous=NORMAL`, a 5 s busy timeout and `BEGIN IMMEDIATE` transactions
 (see `DATABASES` in `settings.py`), so concurrent requests queue instead of failing with "database is locked".
 
-The Docker image runs a daily housekeeping loop: `clearsessions` (purges expired sessions) and `backup_database`
-(online copy via SQLite's backup API, integrity-checked, newest 14 kept in `/var/opt/babylon/backups`).
-Backups sit on the same volume as the database, so also copy that directory off the host (rsync, restic, ...)
-to survive disk loss. Without Docker, schedule the same commands from cron:
+The Docker image runs a daily housekeeping loop: `clearsessions` (purges expired sessions) and `purge_jobs`.
+The app does not back up the database itself: back up the volume from the host (rsync, restic, ...), e.g. with
+`sqlite3 db.sqlite3 ".backup 'copy.sqlite3'"`, which is safe while the app runs. Without Docker, schedule from cron:
 
 ```bash
 python manage.py clearsessions
-python manage.py backup_database [--dir DIR] [--keep N]
+python manage.py purge_jobs
 python manage.py check_database [FILE]      # PRAGMA integrity_check + foreign_key_check
 ```
 
 To restore, stop the app, then run (a fresh container works too, mounting the volume and the backup):
 
 ```bash
-python manage.py restore_database /var/opt/babylon/backups/db-YYYYMMDD-HHMMSS.sqlite3 --yes
+python manage.py restore_database /path/to/backup.sqlite3 --yes
 python manage.py check_database
 ```
 

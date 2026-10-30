@@ -102,12 +102,22 @@ class DatabaseBackupTests(unittest.TestCase):
         conn.commit()
         conn.close()
 
+    def _make_backup(self):
+        import sqlite3
+
+        backup = self.tmp / "backup.sqlite3"
+        src, dst = sqlite3.connect(self.src), sqlite3.connect(backup)
+        src.backup(dst)
+        src.close()
+        dst.close()
+        return backup
+
     def test_backup_restore_roundtrip_passes_integrity_check(self):
         import sqlite3
 
         from library.services import database_backup as db
 
-        backup = db.create_backup(self.src, self.tmp / "backups")
+        backup = self._make_backup()
         self.assertEqual(db.integrity_check(backup), [])
         self.src.write_bytes(b"garbage" * 100)  # simulate a corrupted database
         self.assertNotEqual(db.integrity_check(self.src), [])
@@ -118,17 +128,6 @@ class DatabaseBackupTests(unittest.TestCase):
         conn = sqlite3.connect(self.src)
         self.assertEqual(conn.execute("SELECT count(*) FROM t").fetchone()[0], 3)
         conn.close()
-
-    def test_prunes_old_backups(self):
-        from library.services import database_backup as db
-
-        backups = self.tmp / "b"
-        backups.mkdir()
-        for name in ("db-20200101-000000.sqlite3", "db-20200102-000000.sqlite3"):
-            (backups / name).write_bytes(b"x")
-        new = db.create_backup(self.src, backups, keep=2)
-        self.assertEqual(db.list_backups(backups)[-1].name, new.name)
-        self.assertEqual(len(db.list_backups(backups)), 2)
 
     def test_restore_rejects_corrupt_backup_and_keeps_database(self):
         from library.services import database_backup as db
@@ -144,10 +143,8 @@ class DatabaseBackupTests(unittest.TestCase):
 
         from django.core.management import CommandError, call_command
 
-        conf = {"DATABASE_PATH": str(self.src), "BACKUP_DIR": str(self.tmp / "b"), "BACKUP_KEEP": 3}
-        with override_settings(**conf):
-            call_command("backup_database", stdout=StringIO())
-            backup = next((self.tmp / "b").glob("db-*.sqlite3"))
+        backup = self._make_backup()
+        with override_settings(DATABASE_PATH=str(self.src)):
             call_command("check_database", str(backup), stdout=StringIO())
             with self.assertRaises(CommandError):
                 call_command("restore_database", str(backup))  # needs --yes

@@ -7,6 +7,5 @@ webapp/staticfiles/
 *.sql
 *.sqlite3
 backup*
-!webapp/library/management/commands/backup_database.py
 node_modules/
 .coverage

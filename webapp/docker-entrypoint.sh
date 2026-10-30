@@ -9,13 +9,12 @@ fi
 
 python manage.py migrate --noinput
 
-# Daily housekeeping (single replica per database): purge expired sessions, back up to $BACKUP_DIR
-# (default /var/opt/babylon/backups). BACKUP_INTERVAL_HOURS=0 disables it.
+# Daily housekeeping (single replica per database): purge expired sessions and finished jobs.
+# BACKUP_INTERVAL_HOURS=0 disables it.
 if [ "${BACKUP_INTERVAL_HOURS:-24}" != "0" ]; then
     (
         while true; do
             python manage.py clearsessions || echo "clearsessions failed" >&2
-            python manage.py backup_database || echo "backup_database failed" >&2
             python manage.py purge_jobs || echo "purge_jobs failed" >&2
             sleep "$(( ${BACKUP_INTERVAL_HOURS:-24} * 3600 ))"
         done
