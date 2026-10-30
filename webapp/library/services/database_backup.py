@@ -1,19 +1,11 @@
-"""Online backups, integrity checks and restores of the SQLite database.
-
-Backups use SQLite's backup API, which is safe while the app is writing (WAL mode). Each backup is a
-single standalone file; it is integrity-checked before being kept.
-"""
+"""Integrity checks and restores of the SQLite database from a standalone backup file."""
 
 from __future__ import annotations
 
 import os
 import shutil
 import sqlite3
-from datetime import datetime
 from pathlib import Path
-
-BACKUP_PREFIX = "db-"
-BACKUP_SUFFIX = ".sqlite3"
 
 
 class BackupError(Exception):
@@ -36,43 +28,6 @@ def integrity_check(path: str | Path) -> list[str]:
     finally:
         conn.close()
     return problems
-
-
-def list_backups(directory: str | Path) -> list[Path]:
-    """Backups in `directory`, oldest first (names embed a sortable timestamp)."""
-    return sorted(Path(directory).glob(f"{BACKUP_PREFIX}*{BACKUP_SUFFIX}"))
-
-
-def create_backup(source: str | Path, directory: str | Path, keep: int = 14) -> Path:
-    """Copy `source` into `directory` with the SQLite backup API; prune to the newest `keep` backups."""
-    source, directory = Path(source), Path(directory)
-    if not source.is_file():
-        raise BackupError(f"{source} does not exist")
-    if keep < 1:
-        raise BackupError("keep must be at least 1")
-    directory.mkdir(parents=True, exist_ok=True)
-    final = directory / f"{BACKUP_PREFIX}{datetime.now():%Y%m%d-%H%M%S}{BACKUP_SUFFIX}"
-    partial = final.with_name(final.name + ".partial")  # never matches list_backups
-    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
-    try:
-        dst = sqlite3.connect(partial)
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-    except sqlite3.Error as exc:
-        partial.unlink(missing_ok=True)
-        raise BackupError(f"backup failed: {exc}") from exc
-    finally:
-        src.close()
-    problems = integrity_check(partial)
-    if problems:
-        partial.unlink(missing_ok=True)
-        raise BackupError("backup failed its integrity check: " + "; ".join(problems))
-    os.replace(partial, final)
-    for old in list_backups(directory)[:-keep]:
-        old.unlink()
-    return final
 
 
 def restore_backup(backup: str | Path, target: str | Path) -> Path | None:

@@ -164,10 +164,6 @@ DATABASES = {
 }
 
 
-BACKUP_DIR = os.environ.get("BACKUP_DIR") or str(Path(DATABASE_PATH).parent / "backups")
-BACKUP_KEEP = int(os.environ.get("BACKUP_KEEP", "14"))
-
-
 # Password validation
 # https://docs.djangoproject.com/en/5.0/ref/settings/#auth-password-validators
 
