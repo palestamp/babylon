@@ -259,6 +259,10 @@ OPENAI_MAX_RETRIES = int(os.environ.get("OPENAI_MAX_RETRIES", "2"))
 AI_EMBEDDING_MODEL = os.environ.get("AI_EMBEDDING_MODEL", "text-embedding-3-large")
 AI_EMBEDDING_BATCH_SIZE = int(os.environ.get("AI_EMBEDDING_BATCH_SIZE", "100"))
 AI_CHAT_MODEL = os.environ.get("AI_CHAT_MODEL", "gpt-4o-mini")
+# `#about:"..."` search: at most AI_SEARCH_LIMIT books, and only those within AI_SEARCH_MARGIN (cosine)
+# of the best match; scores between a query and books sit in a narrow band, so an absolute cutoff is brittle.
+AI_SEARCH_LIMIT = int(os.environ.get("AI_SEARCH_LIMIT", "40"))
+AI_SEARCH_MARGIN = float(os.environ.get("AI_SEARCH_MARGIN", "0.15"))
 # Finding a table of contents is search-grounded extraction, not deep reasoning,
 # so a small model is enough (the user reviews the result); raise it to trade cost for accuracy.
 AI_WORKS_MODEL = os.environ.get("WORKS_RESEARCH_MODEL", "gpt-6-luna")

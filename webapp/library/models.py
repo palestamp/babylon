@@ -92,9 +92,20 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
         return self.filter(sold_q())
 
     def search(self, q: str | None) -> t.Any:
-        query, order_by = self.search_service.query(q)
+        from .services.semantic_search import semantic_matches  # noqa: PLC0415 - it imports this module
+
+        semantic = semantic_matches(self.search_service.semantic_terms(q))
+        query, order_by = self.search_service.query(q, semantic)
 
         queryset = self.with_stats().filter(query)
+
+        # A book's meaning score is its best one over the #about terms that rank (not the negated ones)
+        semantic_scores: dict[int, float] = {}
+        for text in self.search_service.semantic_ranking_terms(q):
+            for pk, score in semantic[text].items():
+                semantic_scores[pk] = max(score, semantic_scores.get(pk, score))
+        if semantic_scores:
+            queryset = queryset.annotate(semantic_score=self.search_service.lookup_sql(semantic_scores, FloatField()))
 
         match = self.search_service.text_match(q)
         if match:
@@ -106,12 +117,18 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
                 ),
             )
 
-        if order_by == "relevance" and not match:
+        if order_by == "relevance" and not match and not semantic_scores:
             order_by = "random"  # nothing to rank by
 
         if order_by == "relevance":
-            # bm25 is lower-is-better; books matched only through a filter have no rank
-            return queryset.order_by(F("search_rank").asc(nulls_last=True), "title").distinct()
+            # Closest in meaning first, then the better text match (bm25 is lower-is-better);
+            # books matched only through a filter have neither score
+            ranking = []
+            if semantic_scores:
+                ranking.append(F("semantic_score").desc(nulls_last=True))
+            if match:
+                ranking.append(F("search_rank").asc(nulls_last=True))
+            return queryset.order_by(*ranking, "title").distinct()
 
         if "random" in order_by:
             # generate random number based on today's date and book id
