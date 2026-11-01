@@ -16,15 +16,18 @@ from collections.abc import Callable
 from datetime import date
 from unittest.mock import patch
 
+import numpy as np
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.http.response import HttpResponseBase
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from library.models import ApiToken, Book, ImageData, Work
+from library.models import ApiToken, Book, BookEmbedding, ImageData, Work
 from library.services import lists
+from library.services.semantic_search import clear_index_cache
 
 from .factories import make_book, make_list, make_review
 
@@ -110,6 +113,24 @@ class ViewQueryBudgets(QueryBudgetTestCase):
 
     def test_cost_graph(self) -> None:
         self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 10)
+
+
+class SemanticSearchQueryBudgets(QueryBudgetTestCase):
+    def test_about_search(self) -> None:
+        # the book list (9) plus the embedding cache key; the vectors are only read again when an embedding changes
+        for book in Book.objects.all():
+            embedding = BookEmbedding(book=book, model_version=settings.AI_EMBEDDING_MODEL)
+            embedding.set_vector([1.0, 0.0])
+            embedding.save()
+        vector = np.array([1.0, 0.0], dtype=np.float32)
+        with (
+            patch("library.services.semantic_search.query_vector", return_value=vector),
+            override_settings(OPENAI_API_KEY="test-key"),
+        ):
+            clear_index_cache()
+            search = {"search": '#about:"sea" #own'}
+            self.client.get(reverse("library:book_list"), search)  # loads the index: only changes bring that cost back
+            self.assert_budget(lambda: self.client.get(reverse("library:book_list"), search), 10)
 
 
 class GraphQLQueryBudgets(QueryBudgetTestCase):

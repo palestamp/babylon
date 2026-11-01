@@ -13,6 +13,7 @@ from django_htmx.http import (
 
 from ..forms import BookForm, NewBookForm
 from ..models import Book, List
+from ..services.ai import ai_enabled
 from ..services.book_creation import CreationOptions, create_book
 from ..services.book_embedder import embedded_values
 from ..services.book_events import get_book_events
@@ -37,6 +38,7 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
 
     page = Paginator(listing_queryset(search_query), BOOKS_PER_PAGE).get_page(page_number)
     more = more_filters()
+    semantic_search = bool(BookSearch().semantic_terms(search_query))
     context = {
         "page": page,
         "total_count": page.paginator.count,
@@ -45,6 +47,8 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
         "quick_filters": quick_filters(),
         "more_filters": more,
         "more_active": active_more_label(more, search_query),
+        "semantic_search": semantic_search,
+        "semantic_unavailable": semantic_search and not ai_enabled(),
     }
 
     if request.htmx:

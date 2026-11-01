@@ -70,7 +70,7 @@ class UnaryOpNode(ExpressionNode):
 class QueryParser:
     TOKEN_PATTERN = re.compile(
         r"(\(|\)|&|\||~)|"  # Operators and parentheses
-        r'(#(?:author|title):["\'][^"\']*["\'])|'  # #author / #title with quotes
+        r'(#(?:author|title|about):["\'][^"\']*["\'])|'  # #author / #title / #about with quotes
         r'(["\'][^"\']*["\'])|'  # Quoted strings
         r'([^\s\(\)&\|~"\']+)'  # Regular terms
     )
@@ -331,6 +331,10 @@ class BookSearch:
       #author:"name" - Search by author (use quotes for names with spaces)
       #title:"words" - Search the title only (plain words also match descriptions)
 
+    Meaning (needs an OpenAI key and generated embeddings; best matches first):
+      #about:"words" - Books close in meaning, even without the words: #about:"grief at sea"
+                       Combine it with filters: #about:"a long journey" #own ~#read
+
     Lists:
       @list-name   - Books in a list (slugified list name, e.g. @weird-fiction)
                      Plain words also match list names.
@@ -405,24 +409,24 @@ class BookSearch:
     def __init__(self) -> None:
         self.parser = QueryParser()
 
-    def query(self, qs: str | None) -> tuple[Q, str]:
-        """Main query method"""
+    def query(self, qs: str | None, semantic: dict[str, dict[int, float]] | None = None) -> tuple[Q, str]:
+        """Main query method; `semantic` maps each `#about:` text to its {book id: score} hits (see semantic_terms)"""
         qs = qs or ""
-        return self._parse_logical_query(qs)
+        return self._parse_logical_query(qs, semantic or {})
 
-    def _parse_logical_query(self, qs: str) -> tuple[Q, str]:
+    def _parse_logical_query(self, qs: str, semantic: dict[str, dict[int, float]]) -> tuple[Q, str]:
         """Parse and execute logical query"""
         # Extract sorting modifiers first
         order_by, cleaned_qs, additional_filter = self._extract_sorting_modifiers_optimized(qs)
 
         # Parse the logical expression
         expr = self.parser.parse_expression(cleaned_qs)
-        query = self._evaluate_expression(expr) if expr else Q()
+        query = self._evaluate_expression(expr, semantic) if expr else Q()
         # Apply additional filter from sorting modifiers
         if additional_filter:
             query &= additional_filter
 
-        if "#by:" not in qs and self._text_terms(expr):
+        if "#by:" not in qs and (self._text_terms(expr) or self.semantic_ranking_terms(qs)):
             order_by = "relevance"
 
         return query, order_by
@@ -432,6 +436,32 @@ class BookSearch:
         _, cleaned_qs, _ = self._extract_sorting_modifiers_optimized(qs or "")
         matches = self._text_terms(self.parser.parse_expression(cleaned_qs))
         return " OR ".join(matches) or None
+
+    def semantic_terms(self, qs: str | None) -> list[str]:
+        """The texts of the search's `#about:` terms, negated or not, without repeats, in order.
+
+        All of them need looking up (see `query`): a negated one filters by its hits.
+        """
+        return list(dict.fromkeys(text for text, _ in self._about_terms(self._parse_text(qs))))
+
+    def semantic_ranking_terms(self, qs: str | None) -> list[str]:
+        """The `#about:` texts that rank the results: those not negated"""
+        return list(dict.fromkeys(text for text, negated in self._about_terms(self._parse_text(qs)) if not negated))
+
+    def _parse_text(self, qs: str | None) -> ExpressionNode | None:
+        _, cleaned_qs, _ = self._extract_sorting_modifiers_optimized(qs or "")
+        return self.parser.parse_expression(cleaned_qs)
+
+    def _about_terms(self, node: ExpressionNode | None, negated: bool = False) -> list[tuple[str, bool]]:
+        """(text, under a negation) of each `#about:` term"""
+        if isinstance(node, TermNode):
+            text = self._extract_value(node.value) if node.value.startswith("#about:") else ""
+            return [(text, negated)] if text else []
+        if isinstance(node, BinaryOpNode):
+            return self._about_terms(node.left, negated) + self._about_terms(node.right, negated)
+        if isinstance(node, UnaryOpNode):
+            return self._about_terms(node.operand, not negated)
+        return []
 
     def _text_terms(self, node: ExpressionNode | None) -> list[str]:
         if isinstance(node, TermNode):
@@ -499,13 +529,13 @@ class BookSearch:
             return ""
         return BookSearch._unquote(match.group(1)).strip()
 
-    def _evaluate_expression(self, node: ExpressionNode) -> Q:
+    def _evaluate_expression(self, node: ExpressionNode, semantic: dict[str, dict[int, float]] | None = None) -> Q:
         """Evaluate expression tree into Django Q object"""
         if isinstance(node, TermNode):
-            return self._term_to_query(node.value)
+            return self._term_to_query(node.value, semantic)
         if isinstance(node, BinaryOpNode):
-            left_q = self._evaluate_expression(node.left)
-            right_q = self._evaluate_expression(node.right)
+            left_q = self._evaluate_expression(node.left, semantic)
+            right_q = self._evaluate_expression(node.right, semantic)
 
             if node.operator == TokenType.AND:
                 return left_q & right_q
@@ -513,7 +543,7 @@ class BookSearch:
                 return left_q | right_q
         elif isinstance(node, UnaryOpNode):
             if node.operator == TokenType.NOT:
-                return ~self._evaluate_expression(node.operand)
+                return ~self._evaluate_expression(node.operand, semantic)
 
         return Q()
 
@@ -552,6 +582,8 @@ class BookSearch:
             return self._fts_match(self._extract_author_name(term), "author")
         if term.startswith("#title:"):
             return self._fts_match(self._extract_value(term), "title")
+        if term.startswith("#about:"):
+            return None  # by meaning, not by words: see semantic_terms
         if term in self.STATIC_FILTERS or term.startswith("@") or self._special_term_to_query(term) is not None:
             return None
         # a quoted phrase is matched as typed, plain words by prefix
@@ -586,11 +618,16 @@ class BookSearch:
             output_field=output_field,
         )
 
-    def _term_to_query(self, term: str) -> Q:
+    def _term_to_query(self, term: str, semantic: dict[str, dict[int, float]] | None = None) -> Q:
         """Convert a single term to a Django Q object"""
         # Check static filters first
         if term in self.STATIC_FILTERS:
             return self.STATIC_FILTERS[term]
+
+        # By meaning: the books the caller found for this text (none if it couldn't)
+        if term.startswith("#about:"):
+            text = self._extract_value(term)
+            return Q(pk__in=list((semantic or {}).get(text, ()))) if text else Q()
 
         # Text searches: #author:, #title: and plain words
         if term.startswith(("#author:", "#title:")):
