@@ -10,7 +10,7 @@ dependencies = [
     "markdown",
     "Pillow",
     "django-htmx",
-    "openai>=3.36.1",
+    "openai>=3.41.0",
     "django-lexorank",
     "openai-agents>=0.24.0",
     "strawberry-graphql-django>=0.93.0",
@@ -26,10 +26,10 @@ dev = [
     "mypy",
     "django-stubs[compatible-mypy]",
     "types-requests",
-    "playwright>=1.64.0",
+    "playwright>=1.64.1",
     "types-markdown>=3.10.2.20261007",
     "coverage>=7.17.0",
-    "ruff>=0.17.2",
+    "ruff>=0.17.3",
     "pre-commit>=4.7.0",
 ]
 
