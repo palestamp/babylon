@@ -1,0 +1,21 @@
+{% extends './base.html' %}
+
+{% block title %}
+  {{ facet.name }} - Facets
+{% endblock %}
+
+{% block main %}
+  <a class="list-page-back" href="{% url 'library:library_cost_graph' %}">&larr; stats</a>
+  <h2 class="facet-title"><span class="facet-number">{{ facet.rank }}</span> {{ facet.name }}</h2>
+  <p class="text-muted">
+    {{ facet.size }} books, {{ share_percent|floatformat:0 }}% of the library, closest to the facet's centre first.
+  </p>
+  <nav class="quick-filters mb-3" aria-label="Facets">
+    {% for other in facets %}
+      <a class="filter-chip{% if other.rank == facet.rank %} active{% endif %}" href="{% url 'library:facet_detail' other.rank %}"{% if other.rank == facet.rank %} aria-current="page"{% endif %}>{{ other.rank }} · {{ other.name }} <small>{{ other.size }}</small></a>
+    {% endfor %}
+  </nav>
+  <div class="book-cards-grid" id="listing-content">
+    {% include 'library/partials/book_list.html' %}
+  </div>
+{% endblock %}

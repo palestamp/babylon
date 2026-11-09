@@ -101,6 +101,32 @@
     </div>
   </div>
 
+  {% if facets %}
+    <div class="mb-4 chart-card">
+      <h3 class="chart-title">Facets</h3>
+      <p class="chart-subtitle">
+        {{ facets.book_count }} books fall into {{ facets.facets|length }} facets, effectively {{ facets.effective|floatformat:1 }} equally sized ones ({{ facets.evenness_percent|floatformat:0 }}% even).
+        Books grouped by what their descriptions are about, named after the words that set each group apart. Nearby dots are similar books; click a number to open its facet.
+      </p>
+      <div id="chart-facet-map" class="chart-box"></div>
+      {% for facet in facets.facets %}
+        <div class="row align-items-center facet-row">
+          <div class="col-12 col-md-5">
+            <a class="facet-name" href="{% url 'library:facet_detail' facet.rank %}"><span class="facet-number">{{ facet.rank }}</span> {{ facet.name }}</a>
+            <div class="facet-bar"><div class="facet-bar-fill" style="width: {{ facet.percent|floatformat:1 }}%"></div></div>
+            <span class="small text-muted">{{ facet.size }} books · {{ facet.percent|floatformat:0 }}%</span>
+          </div>
+          <div class="col-12 col-md-7 small">
+            {% for book_id, title in facet.books %}
+              <a href="{% url 'library:book_detail' book_id %}">{{ title }}</a>{% if not forloop.last %} · {% endif %}
+            {% endfor %}
+            <a class="facet-all" href="{% url 'library:facet_detail' facet.rank %}">all {{ facet.size }} &rarr;</a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
   <div class="row">
     <div class="col-12 col-lg-6 mb-4 chart-card">
       <h3 class="chart-title">Library Cost Over Time</h3>
@@ -152,6 +178,7 @@
   </div>
 
   {% url 'library:book_list' as books_url %}
+  {% if facets %}{{ facets.map|json_script:'c-library-facet-map-vega-chart' }}{% endif %}
   {{ books_url|json_script:'c-library-books-url' }}
   {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
   {{ monthly_spend_chart_data|json_script:'c-library-monthly-spend-vega-chart' }}
@@ -162,6 +189,7 @@
   {{ monthly_pages_chart_data|json_script:'c-library-monthly-pages-vega-chart' }}
   {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
   {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
+  {% if facets %}<script src="{% static 'library/js/c-library-facet-map-vega-chart.js' %}"></script>{% endif %}
   <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
   <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>

@@ -27,6 +27,7 @@ from django.urls import reverse
 
 from library.models import ApiToken, Book, BookEmbedding, ImageData, Work
 from library.services import lists
+from library.services.library_facets import clear_facets_cache
 from library.services.semantic_search import clear_index_cache
 
 from .factories import make_book, make_list, make_review
@@ -112,7 +113,22 @@ class ViewQueryBudgets(QueryBudgetTestCase):
         self.assert_budget(lambda: self.client.get(reverse("library:list_detail", args=(self.list.pk,))), 5)
 
     def test_cost_graph(self) -> None:
-        self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 10)
+        # the page's own queries plus the embedding cache key the facets section reads
+        clear_index_cache()
+        self.client.get(reverse("library:library_cost_graph"))  # loads the (empty) index: only changes bring that back
+        self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 11)
+
+    def test_cost_graph_with_facets(self) -> None:
+        # as above plus one query for the titles of the facets' sample books
+        self.grow(20)
+        for number, book in enumerate(Book.objects.all()):
+            embedding = BookEmbedding(book=book, model_version=settings.AI_EMBEDDING_MODEL)
+            embedding.set_vector([1.0, 0.0] if number % 2 else [0.0, 1.0])
+            embedding.save()
+        clear_index_cache()
+        clear_facets_cache()
+        self.client.get(reverse("library:library_cost_graph"))  # loads the index and clusters it
+        self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 12)
 
 
 class SemanticSearchQueryBudgets(QueryBudgetTestCase):

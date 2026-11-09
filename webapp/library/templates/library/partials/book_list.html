@@ -5,12 +5,12 @@
 <div class="event min-h-204 {% if book.is_owned %}{% else %} book-not-owned {% endif %}{% if book.is_sold %} book-sold{% endif %}"
 {% if page.has_next and forloop.last %}
 
-  hx-get="{% url 'library:book_list' %}{% querystring page=page.next_page_number search=search_query %}"
+  hx-get="{% if page_url %}{{ page_url }}{% else %}{% url 'library:book_list' %}{% endif %}{% querystring page=page.next_page_number search=search_query %}"
   hx-trigger="revealed"
   hx-swap="afterend"
 {% endif %}>
-  <input type="checkbox" class="book-select" name="selected_book" value="{{ book.id }}"
-         x-model="selected" aria-label="Select {{ book.title }}" />
+  {% if not hide_select %}<input type="checkbox" class="book-select" name="selected_book" value="{{ book.id }}"
+         x-model="selected" aria-label="Select {{ book.title }}" />{% endif %}
   <div class="row h-100 light-grey">
     <div class="col-md-3 col-sm-12 text-centered book-card-image">
       <div class="listing-image-backdrop"{% if book.image_border_color %} style="--backdrop: #{{ book.image_border_color }}"{% endif %}>

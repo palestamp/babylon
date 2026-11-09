@@ -1270,7 +1270,7 @@ a.text-danger:focus {
         text-decoration: underline
     }
 
-    
+
     img {
         page-break-inside: avoid
     }
@@ -3442,4 +3442,43 @@ button.filter-chip {
     letter-spacing: .05em;
     text-transform: uppercase;
     color: var(--text-subtle);
+}
+
+/* Facet share bars on the stats page */
+.facet-bar {
+  height: 0.6rem;
+  background: rgba(127, 127, 127, 0.2);
+  border-radius: 0.3rem;
+  overflow: hidden;
+}
+.facet-bar-fill {
+  height: 100%;
+  background: #4c78a8;
+}
+.facet-row {
+  padding: 0.5rem 0;
+  border-top: 1px solid rgba(127, 127, 127, 0.2);
+}
+.facet-name {
+  font-weight: 600;
+}
+.facet-number {
+  display: inline-block;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  line-height: 1.5rem;
+  margin-right: 0.25rem;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+  background: #1c5cab;
+  border-radius: 0.75rem;
+}
+.facet-all {
+  white-space: nowrap;
+  margin-left: 0.5rem;
+}
+.facet-title {
+  margin-bottom: 0.25rem;
 }

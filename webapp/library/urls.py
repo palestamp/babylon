@@ -48,6 +48,11 @@ urlpatterns = [
         name="book_cover",
     ),
     path(
+        "facets/<int:rank>/",
+        views.facet_detail,
+        name="facet_detail",
+    ),
+    path(
         "cost-graph/",
         views.library_cost_graph,
         name="library_cost_graph",
