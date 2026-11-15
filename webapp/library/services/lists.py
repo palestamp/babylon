@@ -17,7 +17,7 @@ def lists_with_covers() -> Sequence[List]:
     """All lists, biggest first, with `book_count`, `read_count` (books with a review) and `covers`: the first few books in list order."""
     lists = list(
         List.objects.annotate(
-            book_count=Count("assignments"),
+            book_count=Count("assignments", distinct=True),
             read_count=Count("assignments", filter=Q(assignments__book__reviews__isnull=False), distinct=True),
         )
         .order_by("-book_count", "name")

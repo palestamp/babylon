@@ -394,11 +394,13 @@ class TestListViews(TestCase):
 
 class ListIndexReadCountTests(TestCase):
     def test_shows_read_count_per_list(self) -> None:
-        from library.services import lists as list_service
+        from django.urls import reverse
+
         from library.tests.factories import make_book, make_list, make_review
 
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         read, unread = make_book(title="Read"), make_book(title="Unread")
         make_review(book=read, date_read=date(2024, 1, 1))
         make_review(book=read, date_read=date(2024, 2, 1))
         make_list(name="L", books=[read, unread])
-        self.assertEqual(list_service.lists_with_covers()[0].read_count, 1)
+        self.assertContains(self.client.get(reverse("library:list_index")), "<strong>1 of 2</strong> read", html=True)
