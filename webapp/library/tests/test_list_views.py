@@ -390,3 +390,15 @@ class TestListViews(TestCase):
         response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "In lists:")
+
+
+class ListIndexReadCountTests(TestCase):
+    def test_shows_read_count_per_list(self) -> None:
+        from library.services import lists as list_service
+        from library.tests.factories import make_book, make_list, make_review
+
+        read, unread = make_book(title="Read"), make_book(title="Unread")
+        make_review(book=read, date_read=date(2024, 1, 1))
+        make_review(book=read, date_read=date(2024, 2, 1))
+        make_list(name="L", books=[read, unread])
+        self.assertEqual(list_service.lists_with_covers()[0].read_count, 1)

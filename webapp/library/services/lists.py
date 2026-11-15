@@ -2,7 +2,7 @@ import logging
 from collections.abc import Iterable, Sequence
 
 from django.db import transaction
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django_lexorank.lexorank import LexoRank
 
 from library.models import Book, List, ListAssignment, defer_cover_blobs
@@ -14,9 +14,12 @@ COVERS_PER_LIST = 4
 
 
 def lists_with_covers() -> Sequence[List]:
-    """All lists, biggest first, with `book_count` and `covers`: the first few books in list order."""
+    """All lists, biggest first, with `book_count`, `read_count` (books with a review) and `covers`: the first few books in list order."""
     lists = list(
-        List.objects.annotate(book_count=Count("assignments"))
+        List.objects.annotate(
+            book_count=Count("assignments"),
+            read_count=Count("assignments", filter=Q(assignments__book__reviews__isnull=False), distinct=True),
+        )
         .order_by("-book_count", "name")
         .prefetch_related(
             Prefetch(

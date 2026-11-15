@@ -40,6 +40,14 @@
                 <p class="fs-7 text-muted mb-0">
                   {{ list.book_count }} book{{ list.book_count|pluralize }} · created {{ list.created_at|date:"Y-m-d" }}
                 </p>
+                {% if list.book_count %}
+                  <p class="fs-7 mb-0 list-card-read">
+                    <strong>{{ list.read_count }} of {{ list.book_count }}</strong> read
+                  </p>
+                  <div class="progress list-card-progress" title="{{ list.read_count }} of {{ list.book_count }} read">
+                    <div class="progress-bar" style="width: {% widthratio list.read_count list.book_count 100 %}%"></div>
+                  </div>
+                {% endif %}
               </div>
               <button class="btn btn-outline-danger btn-sm list-card-delete"
                       hx-post="{% url 'library:list_delete' list.id %}"
