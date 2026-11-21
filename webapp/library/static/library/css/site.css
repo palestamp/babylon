@@ -1270,7 +1270,7 @@ a.text-danger:focus {
         text-decoration: underline
     }
 
-    
+
     img {
         page-break-inside: avoid
     }
@@ -2050,8 +2050,21 @@ input.book-select {
     flex: 1;
 }
 
+.list-card-progress {
+    height: 0.4rem;
+    margin-top: 0.25rem;
+    overflow: hidden;
+    border-radius: 0.2rem;
+    background: #e9ecef;
+}
+
+.list-card-progress .progress-bar {
+    height: 100%;
+    background: #28a745;
+}
+
 .list-card-delete {
-    align-self: flex-start;
+    align-self: flex-end;
 }
 
 .list-item-image {
