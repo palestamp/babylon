@@ -291,9 +291,44 @@ def get_yearly_reading_stats(
     ]
 
 
+@dataclass(frozen=True)
+class FinishedRead:
+    """One finished read: a review of a book, or a read work that has no review yet."""
+
+    day: date
+    key: str  # stable id of the source row: "r:<review pk>" or "w:<work pk>"
+    book_id: int
+    title: str
+    pages: int
+
+    @property
+    def is_review(self) -> bool:
+        return self.key.startswith("r:")
+
+
+def load_finished_reads() -> list[FinishedRead]:
+    """Everything finished with a known page count, purchased or not, in two queries."""
+    reads: list[FinishedRead] = []
+    review_rows = Review.objects.filter(book__number_of_pages__gt=0).values_list(
+        "pk", "date_read", "book_id", "book__title", "book__number_of_pages"
+    )
+    for pk, read, book_id, book_title, book_pages in review_rows:
+        reads.append(FinishedRead(read, f"r:{pk}", book_id, book_title or "", book_pages or 0))
+    work_rows = (
+        _unreviewed_read_works(any_book=True)
+        .filter(date_read__isnull=False, number_of_pages__gt=0)
+        .values_list("pk", "date_read", "book_id", "book__title", "number_of_pages")
+    )
+    for pk, work_read, book_id, book_title, work_pages in work_rows:
+        if work_read and work_pages:
+            reads.append(FinishedRead(work_read, f"w:{pk}", book_id, book_title or "", work_pages))
+    return reads
+
+
 def get_monthly_pages_read(
     start_year: int,
     today: date | None = None,
+    reads: list[FinishedRead] | None = None,
 ) -> list[MonthlyPagesRow]:
     """Pages read per calendar month from start_year through the current month.
 
@@ -304,26 +339,19 @@ def get_monthly_pages_read(
     `all_*` numbers of get_yearly_reading_stats()); reads without a page count
     are skipped. Every month is returned, zeros included,
     with `items`: the books (or works of them) behind its pages, biggest first.
+    Pass `reads` (from load_finished_reads()) to share the queries with other stats.
     """
     today = today or date.today()
+    if reads is None:
+        reads = load_finished_reads()
 
     # day -> [(book id, title, pages)] of everything finished that day
     finished: dict[date, list[tuple[int, str, int]]] = defaultdict(list)
     books_per_month: Counter[tuple[int, int]] = Counter()
-    review_rows = Review.objects.filter(book__number_of_pages__gt=0).values_list(
-        "date_read", "book_id", "book__title", "book__number_of_pages"
-    )
-    for read, book_id, book_title, book_pages in review_rows:
-        finished[read].append((book_id, book_title or "", book_pages or 0))
-        books_per_month[(read.year, read.month)] += 1
-    work_rows = (
-        _unreviewed_read_works(any_book=True)
-        .filter(date_read__isnull=False, number_of_pages__gt=0)
-        .values_list("date_read", "book_id", "book__title", "number_of_pages")
-    )
-    for work_read, book_id, book_title, work_pages in work_rows:
-        if work_read and work_pages:
-            finished[work_read].append((book_id, book_title or "", work_pages))
+    for read in reads:
+        finished[read.day].append((read.book_id, read.title, read.pages))
+        if read.is_review:
+            books_per_month[(read.day.year, read.day.month)] += 1
 
     # month -> (book id, title) -> pages
     pages_per_month: defaultdict[tuple[int, int], defaultdict[tuple[int, str], float]] = defaultdict(
