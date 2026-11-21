@@ -267,6 +267,12 @@ AI_SEARCH_MARGIN = float(os.environ.get("AI_SEARCH_MARGIN", "0.15"))
 # so a small model is enough (the user reviews the result); raise it to trade cost for accuracy.
 AI_WORKS_MODEL = os.environ.get("WORKS_RESEARCH_MODEL", "gpt-6-luna")
 
+# Reading budget (library/services/reading_budget.py): reading earns book money. Off without a start date.
+READING_BUDGET_START = os.environ.get("READING_BUDGET_START", "")  # ISO date; reads and purchases before it don't count
+READING_BUDGET_CENTS_PER_PAGE = float(os.environ.get("READING_BUDGET_CENTS_PER_PAGE", "3"))
+READING_BUDGET_INITIAL = int(os.environ.get("READING_BUDGET_INITIAL", "0"))  # cents
+READING_BUDGET_SEED = os.environ.get("READING_BUDGET_SEED", "") or SECRET_KEY  # keeps the random draws unpredictable
+
 # Background jobs (library/services/jobs.py): they run in a thread pool of the web process.
 JOB_WORKERS = int(os.environ.get("JOB_WORKERS", "2"))
 JOB_STALE_SECONDS = 600  # a pending/running job without progress for this long counts as interrupted

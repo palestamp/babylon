@@ -14,7 +14,9 @@ from library.services.library_stats import (
     get_projected_finish_history,
     get_yearly_purchase_stats,
     get_yearly_reading_stats,
+    load_finished_reads,
 )
+from library.services.reading_budget import compute_reading_budget
 
 # The timeline graphs show a rolling window of this many days.
 TIMELINE_WINDOW_DAYS = 2 * 365
@@ -25,6 +27,7 @@ STATS_START_YEAR = 2022
 def stats_page_context() -> dict[str, Any]:
     """Everything the library stats page charts, from one pass over the lifecycles."""
     lifecycles = load_lifecycles()
+    reads = load_finished_reads()
     timeline = get_library_timeline(lifecycles)
 
     cutoff = (datetime.today() - timedelta(days=TIMELINE_WINDOW_DAYS)).strftime("%Y-%m-%d")
@@ -43,7 +46,8 @@ def stats_page_context() -> dict[str, Any]:
         "summary": get_library_summary(lifecycles),
         "yearly_chart_data": [r for r in get_yearly_reading_stats(lifecycles) if r["year"] >= start_year],
         "yearly_purchase_chart_data": [r for r in get_yearly_purchase_stats(lifecycles) if r["year"] >= start_year],
-        "monthly_pages_chart_data": get_monthly_pages_read(start_year),
+        "monthly_pages_chart_data": get_monthly_pages_read(start_year, reads=reads),
+        "reading_budget": compute_reading_budget(lifecycles, reads),
         "completion_projection": get_completion_projection(lifecycles=lifecycles),
         "median_shelf_days": get_median_shelf_days(lifecycles),
         "backlog_flow_chart_data": get_monthly_backlog_flow(start_year, lifecycles),
