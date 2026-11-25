@@ -18,6 +18,7 @@ dependencies = [
     "gunicorn>=26.2.0",
     "numpy>=2.0",
     "django-oauth-toolkit>=3.4.1",
+    "python-dateutil>=2.9.0.post0",
 ]
 
 [dependency-groups]
@@ -31,6 +32,7 @@ dev = [
     "coverage>=7.17.0",
     "ruff>=0.17.2",
     "pre-commit>=4.7.0",
+    "types-python-dateutil>=2.9.0.20261122",
 ]
 
 [tool.mypy]
@@ -66,6 +68,13 @@ module = [
     "library.management.*",
     "library.images.*",
     "library.templatetags.*",
+    "planner.models",
+    "planner.forms",
+    "planner.views",
+    "planner.admin",
+    "planner.apps",
+    "planner.urls",
+    "planner.services.*",
     "library.admin",
     "library.browser",
     "webapp.*",
@@ -74,7 +83,7 @@ disallow_untyped_defs = true
 
 # admin classes aren't subscriptable at runtime, so they can't be parametrised
 [[tool.mypy.overrides]]
-module = ["library.admin"]
+module = ["library.admin", "planner.admin"]
 disable_error_code = ["type-arg"]
 
 [tool.django-stubs]
@@ -82,7 +91,7 @@ django_settings_module = "webapp.settings"
 
 [tool.coverage.run]
 branch = true
-source = ["library"]
+source = ["library", "planner"]
 omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py"]
 
 [tool.coverage.report]
@@ -114,4 +123,4 @@ ignore = [
 "**/test_browser/*" = ["PLC0415"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["library", "webapp"]
+known-first-party = ["library", "planner", "webapp"]

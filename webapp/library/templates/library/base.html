@@ -55,6 +55,10 @@
             </li>
           {% endwith %}
 
+          <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.namespace == 'planner' %}active{% endif %}" href="{% url 'planner:agenda' %}">planner</a>
+          </li>
+
           {% block subnav %}
 
           {% endblock %}

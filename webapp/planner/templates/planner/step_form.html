@@ -1,0 +1,21 @@
+{% extends 'library/base.html' %}
+
+{% block title %}
+  {{ step.title }} - Planner
+{% endblock %}
+
+{% block main %}
+  <div class="list-page planner-form">
+    <a class="list-page-back" href="{% url 'planner:series_detail' step.series_id %}">&larr; {{ step.series.title }}</a>
+    <h3 class="list-section-title">Step {{ step.position }}</h3>
+
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% include './partials/field.html' with field=form.title %}
+      {% include './partials/field.html' with field=form.description %}
+      {% include './partials/field.html' with field=form.duration_minutes %}
+      <button type="submit" class="btn btn-primary btn-sm">save</button>
+    </form>
+  </div>
+{% endblock %}

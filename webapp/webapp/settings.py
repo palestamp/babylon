@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     "django_lexorank",
     "oauth2_provider",
     "library.apps.LibraryConfig",
+    "planner.apps.PlannerConfig",
 ]
 
 MIDDLEWARE = [

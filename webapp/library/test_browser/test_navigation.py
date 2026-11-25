@@ -74,6 +74,7 @@ class TestShell(BrowserTestCase):
             ("lists", reverse("library:list_index"), "lists"),
             ("add", reverse("library:book_new"), "add"),
             ("graphs", reverse("library:library_cost_graph"), "graphs"),
+            ("planner", reverse("planner:agenda"), "planner"),
             ("list detail", reverse("library:list_detail", args=[lst.id]), "lists"),
         ]
         for name, path, tab in pages:

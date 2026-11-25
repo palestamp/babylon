@@ -1,0 +1,293 @@
+from datetime import timedelta
+from typing import Any
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from planner.models import Series, Skip, Step
+from planner.services.scheduler import replan
+
+from .helpers import make_chain, make_work
+
+
+class PlannerViewTests(TestCase):
+    def setUp(self) -> None:
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+    def get(self, name: str, *args: Any) -> Any:  # the test client response, which also carries `context`
+        return self.client.get(reverse(name, args=args), HTTP_HOST="127.0.0.1")
+
+    def test_empty_agenda(self) -> None:
+        self.assertContains(self.get("planner:agenda"), "Nothing planned")
+
+    def test_agenda_lists_events_and_chain_steps(self) -> None:
+        tomorrow = timezone.now() + timedelta(days=1)
+        Series.objects.create(
+            title="Dentist", kind=Series.Kind.SINGLE, start=tomorrow, duration_minutes=30, color="#aa0000"
+        )
+        chain = make_chain(2, title="Driving theory", window_start=None, window_end=None)
+        replan()
+
+        response = self.get("planner:agenda")
+
+        self.assertContains(response, "Dentist")
+        self.assertContains(response, "Driving theory · 1. Step 1")
+        self.assertContains(response, "border-left-color: #aa0000")
+        self.assertContains(response, reverse("planner:series_detail", args=[chain.pk]))
+
+    def test_agenda_marks_suppressed_events(self) -> None:
+        start = timezone.now() + timedelta(days=1)
+        Series.objects.create(title="Big", kind=Series.Kind.SINGLE, priority=9, start=start, duration_minutes=60)
+        Series.objects.create(title="Small", kind=Series.Kind.SINGLE, priority=1, start=start, duration_minutes=60)
+
+        response = self.get("planner:agenda")
+
+        self.assertContains(response, "planner-item suppressed", count=1)
+        self.assertContains(response, "overridden by something with higher priority")
+
+    def test_agenda_warns_about_unplaceable_steps(self) -> None:
+        chain = make_chain(1, allowed_weekdays="0123456")
+        Step.objects.filter(series=chain).update(duration_minutes=24 * 60 * 2)  # longer than any window
+
+        response = self.get("planner:agenda")
+
+        self.assertContains(response, "fit nowhere within the next year")
+
+    def test_chain_page_lists_steps_in_order(self) -> None:
+        chain = make_chain(3)
+        Step.objects.filter(series=chain, position=1).update(done_at=timezone.now())
+        Step.objects.filter(series=chain, position=2).update(pinned_not_before=timezone.now() + timedelta(days=30))
+        replan()
+
+        response = self.get("planner:series_detail", chain.pk)
+
+        self.assertEqual([row["step"].position for row in response.context["rows"]], [1, 2, 3])
+        self.assertContains(response, "done")
+        self.assertContains(response, "not before")
+
+    def test_chain_page_without_steps(self) -> None:
+        chain = make_chain(0)
+
+        self.assertContains(self.get("planner:series_detail", chain.pk), "No steps yet")
+
+    def test_recurring_page_lists_upcoming_occurrences(self) -> None:
+        work = make_work(start=timezone.now() - timedelta(days=3), rrule="FREQ=DAILY")
+
+        response = self.get("planner:series_detail", work.pk)
+
+        self.assertEqual(len(response.context["occurrences"]), 10)
+
+    def test_ended_series_has_no_upcoming(self) -> None:
+        past = timezone.now() - timedelta(days=3)
+        series = Series.objects.create(title="Old", kind=Series.Kind.SINGLE, start=past, duration_minutes=30)
+
+        self.assertContains(self.get("planner:series_detail", series.pk), "No upcoming occurrences")
+
+    def test_unknown_series_is_404(self) -> None:
+        self.assertEqual(self.get("planner:series_detail", 999).status_code, 404)
+
+    def test_login_required(self) -> None:
+        self.client.logout()
+
+        response = self.get("planner:agenda")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response["Location"])
+
+    def test_nav_tab_is_active(self) -> None:
+        self.assertContains(self.get("planner:agenda"), 'nav-link active" href="/planner/"')
+
+
+class PlannerPageActionTests(TestCase):
+    """The forms and buttons on the pages."""
+
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+    def post(self, name: str, *args: Any, follow: bool = False, **data: Any) -> Any:
+        return self.client.post(reverse(name, args=args), data, follow=follow)
+
+    def test_new_series_form_and_create(self) -> None:
+        page = self.client.get(reverse("planner:series_new"))
+        self.assertContains(page, 'x-model="kind"')
+        self.assertContains(page, "rrule-presets")
+
+        response = self.post(
+            "planner:series_new",
+            title="Driving theory",
+            kind="chain",
+            priority="10",
+            color="#336699",
+            min_gap_minutes="0",
+            weekdays=["0", "2"],
+            window_start="18:00",
+            window_end="22:00",
+        )
+
+        series = Series.objects.get()
+        self.assertRedirects(response, reverse("planner:series_detail", args=[series.pk]))
+        self.assertEqual((series.kind, series.allowed_weekdays), ("chain", "02"))
+
+    def test_invalid_series_shows_errors(self) -> None:
+        response = self.post("planner:series_new", title="", kind="single", priority="1", color="#336699")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This field is required")
+        self.assertFalse(Series.objects.exists())
+
+    def test_edit_series(self) -> None:
+        series = make_work()
+
+        page = self.client.get(reverse("planner:series_edit", args=[series.pk]))
+        self.assertContains(page, "Edit Work")
+        response = self.post(
+            "planner:series_edit",
+            series.pk,
+            title="Job",
+            kind="recurring",
+            priority="60",
+            color="#336699",
+            start="2026-12-07T09:00",
+            duration_minutes="540",
+            rrule="FREQ=DAILY",
+            min_gap_minutes="0",
+        )
+
+        self.assertRedirects(response, reverse("planner:series_detail", args=[series.pk]))
+        series.refresh_from_db()
+        self.assertEqual((series.title, series.priority, series.rrule), ("Job", 60, "FREQ=DAILY"))
+
+    def test_delete_series_redirects_htmx_to_the_agenda(self) -> None:
+        series = make_work()
+
+        response = self.post("planner:series_delete", series.pk)
+
+        self.assertEqual(response["HX-Redirect"], reverse("planner:agenda"))
+        self.assertFalse(Series.objects.exists())
+
+    def test_add_step_and_reject_an_empty_one(self) -> None:
+        chain = make_chain(0)
+
+        self.post("planner:step_add", chain.pk, title="First", description="read ch. 1", duration_minutes="45")
+        response = self.post("planner:step_add", chain.pk, title="", duration_minutes="45", follow=True)
+
+        step = chain.steps.get()
+        self.assertEqual((step.position, step.description, step.duration_minutes), (1, "read ch. 1", 45))
+        self.assertIsNotNone(step.start)
+        self.assertContains(response, "A step needs a title")
+
+    def test_steps_cannot_be_added_to_an_event(self) -> None:
+        response = self.post("planner:step_add", make_work().pk, title="x", duration_minutes="5", follow=True)
+
+        self.assertContains(response, "Only a chain has steps")
+
+    def test_done_in_order_and_reopen(self) -> None:
+        chain = make_chain(2)
+        first, second = chain.steps.order_by("position")
+
+        refused = self.post("planner:step_done", second.pk, done="1", follow=True)
+        self.post("planner:step_done", first.pk, done="1")
+        first.refresh_from_db()
+        self.post("planner:step_done", first.pk, done="0")
+
+        self.assertContains(refused, "Finish the earlier steps first")
+        self.assertIsNotNone(first.done_at)
+        first.refresh_from_db()
+        self.assertIsNone(first.done_at)
+
+    def test_move_and_clear(self) -> None:
+        chain = make_chain(2)
+        step = chain.steps.first()
+        assert step is not None
+
+        target = timezone.localtime() + timedelta(days=30)
+        self.post("planner:step_move", step.pk, when=target.strftime("%Y-%m-%dT%H:%M"))
+        step.refresh_from_db()
+        moved = step.start
+        detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        self.post("planner:step_move", step.pk, clear="1")
+        step.refresh_from_db()
+
+        assert moved is not None and step.start is not None
+        self.assertGreaterEqual(moved, target.replace(second=0, microsecond=0))
+        self.assertContains(detail, "not before")
+        self.assertIsNone(step.pinned_not_before)
+        self.assertLess(step.start, moved)
+
+    def test_move_needs_a_valid_time(self) -> None:
+        step = make_chain(1).steps.get()
+
+        empty = self.post("planner:step_move", step.pk, when="", follow=True)
+        bad = self.post("planner:step_move", step.pk, when="tomorrow-ish", follow=True)
+
+        self.assertContains(empty, "Pick a date and time")
+        self.assertContains(bad, "not a valid date and time")
+
+    def test_a_finished_step_cannot_be_moved(self) -> None:
+        step = make_chain(1).steps.get()
+        step.done_at = timezone.now()
+        step.save()
+
+        response = self.post("planner:step_move", step.pk, when="2099-01-05T12:00", follow=True)
+
+        self.assertContains(response, "can&#x27;t be moved")
+
+    def test_edit_and_delete_a_step(self) -> None:
+        chain = make_chain(2)
+        first, second = chain.steps.order_by("position")
+
+        self.assertContains(self.client.get(reverse("planner:step_edit", args=[first.pk])), "Step 1")
+        self.post("planner:step_edit", first.pk, title="Renamed", description="", duration_minutes="30")
+        response = self.post("planner:step_delete", second.pk)
+
+        first.refresh_from_db()
+        self.assertEqual((first.title, first.duration_minutes), ("Renamed", 30))
+        self.assertEqual(response["HX-Redirect"], reverse("planner:series_detail", args=[chain.pk]))
+        self.assertEqual(chain.steps.count(), 1)
+
+    def test_skip_and_restore_an_occurrence(self) -> None:
+        work = make_work(start=timezone.now() + timedelta(days=1), rrule="FREQ=DAILY")
+        page = self.client.get(reverse("planner:series_detail", args=[work.pk]))
+        start = page.context["occurrences"][0].start.isoformat()
+
+        self.post("planner:occurrence_skip", work.pk, start=start)
+        skipped = self.client.get(reverse("planner:series_detail", args=[work.pk]))
+        self.post("planner:occurrence_restore", Skip.objects.get().pk)
+
+        self.assertEqual(len(skipped.context["skips"]), 1)
+        self.assertContains(skipped, "restore")
+        self.assertFalse(Skip.objects.exists())
+
+    def test_skipping_nonsense_is_refused(self) -> None:
+        work = make_work()
+
+        garbage = self.post("planner:occurrence_skip", work.pk, start="soon", follow=True)
+        naive = self.post("planner:occurrence_skip", work.pk, start="2026-12-08T09:00:00", follow=True)
+        missing = self.post("planner:occurrence_skip", work.pk, start="2026-12-08T10:00:00+01:00", follow=True)
+
+        for response in (garbage, naive, missing):
+            self.assertContains(response, "No such occurrence")
+        self.assertFalse(Skip.objects.exists())
+
+    def test_actions_only_accept_post(self) -> None:
+        chain = make_chain(1)
+        step = chain.steps.get()
+
+        for name, pk in [("step_done", step.pk), ("step_move", step.pk), ("series_delete", chain.pk)]:
+            with self.subTest(name):
+                self.assertEqual(self.client.get(reverse(f"planner:{name}", args=[pk])).status_code, 405)
+
+    def test_agenda_links_to_the_form_and_shows_progress(self) -> None:
+        chain = make_chain(2)
+        step = chain.steps.first()
+        assert step is not None
+        step.done_at = timezone.now()
+        step.save()
+
+        response = self.client.get(reverse("planner:agenda"))
+
+        self.assertContains(response, reverse("planner:series_new"))
+        self.assertContains(response, "<strong>1 of 2</strong> done")

@@ -13,7 +13,7 @@ When a budget fails after a legitimate change, raise the ceiling and say why.
 import io
 import json
 from collections.abc import Callable
-from datetime import date
+from datetime import date, time
 from unittest.mock import patch
 
 import numpy as np
@@ -24,10 +24,13 @@ from django.http.response import HttpResponseBase
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from library.models import ApiToken, Book, BookEmbedding, ImageData, Work
 from library.services import lists
 from library.services.semantic_search import clear_index_cache
+from planner.models import Series, Skip, Step
+from planner.services.scheduler import replan
 
 from .factories import make_book, make_list, make_review
 
@@ -113,6 +116,51 @@ class ViewQueryBudgets(QueryBudgetTestCase):
 
     def test_cost_graph(self) -> None:
         self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 10)
+
+
+class PlannerQueryBudgets(QueryBudgetTestCase):
+    def grow(self, count: int) -> list[Book]:
+        """A recurring stream and a chain of steps per round."""
+        for _ in range(count):
+            self.n += 1
+            Series.objects.create(
+                title=f"Stream {self.n}",
+                kind=Series.Kind.RECURRING,
+                priority=self.n,
+                start=timezone.now(),
+                duration_minutes=30,
+                rrule="FREQ=DAILY",
+                color="#336699",
+            )
+            chain = Series.objects.create(title=f"Chain {self.n}", kind=Series.Kind.CHAIN, window_start=time(18))
+            Step.objects.bulk_create(
+                Step(series=chain, position=i, title=f"Step {i}", duration_minutes=45) for i in range(1, 4)
+            )
+            Skip.objects.create(series=Series.objects.get(title=f"Stream {self.n}"), original_start=timezone.now())
+        return []
+
+    def test_agenda(self) -> None:
+        self.grow(1)
+        # the session and the user, then the series, steps and skips
+        self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 5)
+
+    def test_series_detail(self) -> None:
+        self.grow(1)
+        chain = Series.objects.get(title="Chain 1")
+        # the same loads: the page picks its series from them
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 5)
+
+    def test_replan(self) -> None:
+        def run(rounds: int) -> int:
+            self.grow(rounds)
+            with CaptureQueriesContext(connection) as ctx:
+                replan()
+            return len(ctx)
+
+        small, big = run(1), run(6)
+        self.assertEqual(small, big)
+        # the savepoint, the series, steps and skips, one bulk update of the moved steps, the release
+        self.assertLessEqual(big, 6)
 
 
 class SemanticSearchQueryBudgets(QueryBudgetTestCase):

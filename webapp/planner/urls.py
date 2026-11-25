@@ -1,0 +1,20 @@
+from django.urls import path
+
+from . import views
+
+app_name = "planner"
+
+urlpatterns = [
+    path("", views.agenda, name="agenda"),
+    path("series/new/", views.series_new, name="series_new"),
+    path("series/<int:pk>/", views.series_detail, name="series_detail"),
+    path("series/<int:pk>/edit/", views.series_edit, name="series_edit"),
+    path("series/<int:pk>/delete/", views.series_delete, name="series_delete"),
+    path("series/<int:pk>/steps/add/", views.step_add, name="step_add"),
+    path("series/<int:pk>/skip/", views.occurrence_skip, name="occurrence_skip"),
+    path("skips/<int:pk>/restore/", views.occurrence_restore, name="occurrence_restore"),
+    path("steps/<int:pk>/edit/", views.step_edit, name="step_edit"),
+    path("steps/<int:pk>/delete/", views.step_delete, name="step_delete"),
+    path("steps/<int:pk>/done/", views.step_done, name="step_done"),
+    path("steps/<int:pk>/move/", views.step_move, name="step_move"),
+]

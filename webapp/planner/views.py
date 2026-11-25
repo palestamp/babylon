@@ -1,0 +1,174 @@
+from datetime import date, datetime, timedelta
+
+from django.contrib import messages
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+from django_htmx.http import HttpResponseClientRedirect
+
+from .forms import MoveStepForm, SeriesForm, StepForm
+from .models import Series, Skip, Step
+from .services import editing, scheduler
+from .services.editing import PlannerError
+from .services.scheduler import Occurrence
+
+AGENDA_DAYS = 14
+UPCOMING_OCCURRENCES = 10
+
+
+def _detail_url(series_id: int) -> str:
+    return reverse("planner:series_detail", args=(series_id,))
+
+
+def _back_to(request: HttpRequest, series_id: int, error: PlannerError | None = None) -> HttpResponse:
+    if error is not None:
+        messages.warning(request, str(error))
+    return HttpResponseRedirect(_detail_url(series_id))
+
+
+def agenda(request: HttpRequest) -> HttpResponse:
+    now = timezone.now()
+    snapshot, result = scheduler.current(now)
+    today = timezone.localdate(now)
+    last = today + timedelta(days=AGENDA_DAYS)
+    days: dict[date, list[Occurrence]] = {}
+    for occurrence in result.occurrences:
+        day = timezone.localdate(occurrence.start)
+        if today <= day < last:
+            days.setdefault(day, []).append(occurrence)
+    done: dict[int, int] = {}
+    total: dict[int, int] = {}
+    for step in snapshot.steps:
+        total[step.series_id] = total.get(step.series_id, 0) + 1
+        done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
+    overview = [{"series": s, "steps": total.get(s.pk, 0), "done": done.get(s.pk, 0)} for s in snapshot.series]
+    return render(
+        request,
+        "planner/agenda.html",
+        {"days": days.items(), "unplaceable": result.unplaceable, "overview": overview},
+    )
+
+
+def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    now = timezone.now()
+    snapshot, result = scheduler.current(now)
+    series = next((s for s in snapshot.series if s.pk == pk), None)
+    if series is None:
+        raise Http404("No such series")
+    context: dict[str, object] = {"series": series, "step_form": StepForm()}
+    if series.kind == Series.Kind.CHAIN:
+        context["rows"] = [
+            {"step": step, "placement": result.placements[step.pk]}
+            for step in sorted((s for s in snapshot.steps if s.series_id == pk), key=lambda s: s.position)
+        ]
+    else:
+        mine = [o for o in result.occurrences if o.series.pk == pk and o.end >= now]
+        context["occurrences"] = mine[:UPCOMING_OCCURRENCES]
+        context["skips"] = [s for s in snapshot.skips if s.series_id == pk and s.original_start >= now]
+    return render(request, "planner/series_detail.html", context)
+
+
+@require_http_methods(["GET", "POST"])
+def series_new(request: HttpRequest) -> HttpResponse:
+    form = SeriesForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        return HttpResponseRedirect(_detail_url(editing.save_series(form).pk))
+    return render(request, "planner/series_form.html", {"form": form, "series": None})
+
+
+@require_http_methods(["GET", "POST"])
+def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    series = get_object_or_404(Series, pk=pk)
+    form = SeriesForm(request.POST or None, instance=series)
+    if request.method == "POST" and form.is_valid():
+        return HttpResponseRedirect(_detail_url(editing.save_series(form).pk))
+    return render(request, "planner/series_form.html", {"form": form, "series": series})
+
+
+@require_http_methods(["POST"])
+def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    editing.delete_series(get_object_or_404(Series, pk=pk))
+    return HttpResponseClientRedirect(reverse("planner:agenda"))
+
+
+@require_http_methods(["POST"])
+def step_add(request: HttpRequest, pk: int) -> HttpResponse:
+    series = get_object_or_404(Series, pk=pk)
+    form = StepForm(request.POST)
+    try:
+        if form.is_valid():
+            editing.add_step(series, form)
+        else:
+            messages.warning(request, "A step needs a title and a duration.")
+    except PlannerError as error:
+        return _back_to(request, pk, error)
+    return _back_to(request, pk)
+
+
+@require_http_methods(["GET", "POST"])
+def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
+    form = StepForm(request.POST or None, instance=step)
+    if request.method == "POST" and form.is_valid():
+        editing.save_step(form)
+        return _back_to(request, step.series_id)
+    return render(request, "planner/step_form.html", {"form": form, "step": step})
+
+
+@require_http_methods(["POST"])
+def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    step = get_object_or_404(Step, pk=pk)
+    editing.delete_step(step)
+    return HttpResponseClientRedirect(_detail_url(step.series_id))
+
+
+@require_http_methods(["POST"])
+def step_done(request: HttpRequest, pk: int) -> HttpResponse:
+    step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
+    try:
+        editing.set_done(step, done=request.POST.get("done") == "1")
+    except PlannerError as error:
+        return _back_to(request, step.series_id, error)
+    return _back_to(request, step.series_id)
+
+
+@require_http_methods(["POST"])
+def step_move(request: HttpRequest, pk: int) -> HttpResponse:
+    step = get_object_or_404(Step, pk=pk)
+    form = MoveStepForm(request.POST)
+    if not form.is_valid():
+        messages.warning(request, "That is not a valid date and time.")
+        return _back_to(request, step.series_id)
+    when = None if "clear" in request.POST else form.cleaned_data["when"]
+    if when is None and "clear" not in request.POST:
+        messages.warning(request, "Pick a date and time to move the step to.")
+        return _back_to(request, step.series_id)
+    try:
+        editing.move_step(step, when)
+    except PlannerError as error:
+        return _back_to(request, step.series_id, error)
+    return _back_to(request, step.series_id)
+
+
+@require_http_methods(["POST"])
+def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
+    series = get_object_or_404(Series, pk=pk)
+    try:
+        start = datetime.fromisoformat(request.POST.get("start", ""))
+        if start.tzinfo is None:
+            raise ValueError("naive")  # noqa: TRY301
+        editing.skip_occurrence(series, start)
+    except ValueError:
+        messages.warning(request, "No such occurrence.")
+    except PlannerError as error:
+        return _back_to(request, pk, error)
+    return _back_to(request, pk)
+
+
+@require_http_methods(["POST"])
+def occurrence_restore(request: HttpRequest, pk: int) -> HttpResponse:
+    skip = get_object_or_404(Skip, pk=pk)
+    editing.restore_occurrence(skip)
+    return _back_to(request, skip.series_id)

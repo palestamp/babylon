@@ -135,6 +135,7 @@ dependencies = [
     { name = "openai" },
     { name = "openai-agents" },
     { name = "pillow" },
+    { name = "python-dateutil" },
     { name = "requests" },
     { name = "strawberry-graphql-django" },
     { name = "whitenoise" },
@@ -150,6 +151,7 @@ dev = [
     { name = "pre-commit" },
     { name = "ruff" },
     { name = "types-markdown" },
+    { name = "types-python-dateutil" },
     { name = "types-requests" },
 ]
 
@@ -166,6 +168,7 @@ requires-dist = [
     { name = "openai", specifier = ">=3.36.1" },
     { name = "openai-agents", specifier = ">=0.24.0" },
     { name = "pillow" },
+    { name = "python-dateutil", specifier = ">=2.9.0.post0" },
     { name = "requests" },
     { name = "strawberry-graphql-django", specifier = ">=0.93.0" },
     { name = "whitenoise", specifier = ">=6.12.0" },
@@ -181,6 +184,7 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "ruff", specifier = ">=0.17.2" },
     { name = "types-markdown", specifier = ">=3.10.2.20261007" },
+    { name = "types-python-dateutil", specifier = ">=2.9.0.20261122" },
     { name = "types-requests" },
 ]
 
@@ -1800,6 +1804,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/36/53/74c0baab10afb715c6c206f56fe16b9e50656d68abcab2df84cc449f8359/types_markdown-3.10.2.20261007.tar.gz", hash = "sha256:0259c70643291f4a1841d795dfabcd86380625db6854e5dea639fdaae9e4a623", size = 20393, upload-time = "2026-10-07T07:49:28.758Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/de/90/2235ec76f463899971086b90c362d993c2c1792ea34b86bc2a622d15dadc/types_markdown-3.10.2.20261007-py3-none-any.whl", hash = "sha256:d1d5faa7b06045d783ad99a27fd909b5d0c5d67c02dc4e4d44052adb2aace169", size = 25914, upload-time = "2026-10-07T07:49:27.661Z" },
+]
+
+[[package]]
+name = "types-python-dateutil"
+version = "2.9.0.20261122"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/e1/061ae807e1d0dc1cd54ae2b43e04bbda4faa80d5ce2b81ed1bedd34d2c27/types_python_dateutil-2.9.0.20261122.tar.gz", hash = "sha256:1db0012e9e63028891e36fd8a9f685dc4e8cf89353fbefcf6b1eb55538e9f7ed", size = 17919, upload-time = "2026-11-22T08:59:23.569Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a1/46/38042f56835e926128d129e1d327bef8bf3803ec791af393f9f5e827bc96/types_python_dateutil-2.9.0.20261122-py3-none-any.whl", hash = "sha256:c2c257d7ce04f8ede622bb2452223461ee3016872f59d2351522723073e226ff", size = 18519, upload-time = "2026-11-22T08:59:22.835Z" },
 ]
 
 [[package]]

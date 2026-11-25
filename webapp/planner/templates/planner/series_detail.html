@@ -1,0 +1,111 @@
+{% extends 'library/base.html' %}
+
+{% block title %}
+  {{ series.title }} - Planner
+{% endblock %}
+
+{% block main %}
+  <div class="list-page">
+    <a class="list-page-back" href="{% url 'planner:agenda' %}">&larr; planner</a>
+
+    <div class="list-toolbar">
+      <h3 class="list-section-title mb-0">{{ series.title }}</h3>
+      <a class="btn btn-default btn-sm ml-auto" href="{% url 'planner:series_edit' series.pk %}">edit</a>
+      <button class="btn btn-outline-danger btn-sm"
+              hx-post="{% url 'planner:series_delete' series.pk %}"
+              hx-confirm="Delete '{{ series.title }}'{% if series.kind == 'chain' %} and all its steps{% endif %}?">
+        delete
+      </button>
+    </div>
+    <p class="text-muted">{{ series.get_kind_display }} · priority {{ series.priority }}</p>
+    {% if series.description %}<p>{{ series.description }}</p>{% endif %}
+
+    {% if series.kind == 'chain' %}
+      {% for row in rows %}
+        {% with step=row.step placement=row.placement %}
+          <div class="planner-item planner-step{% if step.done_at %} suppressed{% endif %}" style="border-left-color: {{ series.color }}">
+            <span class="when">
+              {% if placement.unplaceable %}no free slot{% elif placement.start %}{{ placement.start|date:"D j M, H:i" }}{% endif %}
+            </span>
+            <div class="what">
+              <strong>{{ step.position }}. {{ step.title }}</strong>
+              <span class="text-muted">{{ step.duration_minutes }} min</span>
+              {% if step.description %}<div class="small text-muted">{{ step.description }}</div>{% endif %}
+              {% if step.pinned_not_before and not step.done_at %}
+                <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-inline small">
+                  {% csrf_token %}
+                  not before {{ step.pinned_not_before|date:"D j M, H:i" }}
+                  <button type="submit" name="clear" value="1" class="btn btn-link btn-sm p-0">clear</button>
+                </form>
+              {% endif %}
+            </div>
+            <div class="planner-actions">
+              <form method="post" action="{% url 'planner:step_done' step.pk %}">
+                {% csrf_token %}
+                {% if step.done_at %}
+                  <button type="submit" name="done" value="0" class="btn btn-default btn-sm">reopen</button>
+                {% else %}
+                  <button type="submit" name="done" value="1" class="btn btn-default btn-sm">done</button>
+                {% endif %}
+              </form>
+              {% if not step.done_at %}
+                <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-move">
+                  {% csrf_token %}
+                  <input type="datetime-local" name="when" class="form-control form-control-sm" aria-label="move step {{ step.position }} to" />
+                  <button type="submit" class="btn btn-default btn-sm">move</button>
+                </form>
+              {% endif %}
+              <a class="btn btn-default btn-sm" href="{% url 'planner:step_edit' step.pk %}">edit</a>
+              <button class="btn btn-outline-danger btn-sm"
+                      hx-post="{% url 'planner:step_delete' step.pk %}"
+                      hx-confirm="Delete step {{ step.position }}, '{{ step.title }}'?">
+                delete
+              </button>
+            </div>
+          </div>
+        {% endwith %}
+      {% empty %}
+        <p class="text-muted">No steps yet.</p>
+      {% endfor %}
+
+      <form method="post" action="{% url 'planner:step_add' series.pk %}" class="list-toolbar mt-3">
+        {% csrf_token %}
+        <input type="text" name="title" class="form-control form-control-sm" placeholder="next step" required />
+        <input type="text" name="description" class="form-control form-control-sm" placeholder="description (optional)" />
+        <input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" />
+        <button type="submit" class="btn btn-primary btn-sm">add step</button>
+      </form>
+    {% else %}
+      {% for occurrence in occurrences %}
+        <div class="planner-item{% if occurrence.suppressed %} suppressed{% endif %}" style="border-left-color: {{ series.color }}">
+          <span class="when">{{ occurrence.start|date:"D j M, H:i" }}</span>
+          <span class="what">{{ series.title }}</span>
+          {% if occurrence.suppressed %}
+            <span class="note">overridden by something with higher priority</span>
+          {% elif series.kind == 'recurring' %}
+            <form method="post" action="{% url 'planner:occurrence_skip' series.pk %}" class="planner-actions">
+              {% csrf_token %}
+              <input type="hidden" name="start" value="{{ occurrence.start|date:'c' }}" />
+              <button type="submit" class="btn btn-default btn-sm">skip</button>
+            </form>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="text-muted">No upcoming occurrences.</p>
+      {% endfor %}
+
+      {% if skips %}
+        <h5 class="mt-4">Skipped</h5>
+        {% for skip in skips %}
+          <div class="planner-item suppressed" style="border-left-color: {{ series.color }}">
+            <span class="when">{{ skip.original_start|date:"D j M, H:i" }}</span>
+            <form method="post" action="{% url 'planner:occurrence_restore' skip.pk %}" class="planner-actions">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-default btn-sm">restore</button>
+            </form>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endif %}
+  </div>
+{% endblock %}
