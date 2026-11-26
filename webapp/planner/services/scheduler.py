@@ -86,6 +86,7 @@ class PartPlan:
     end: datetime
     done: bool = False
     pk: int | None = None  # the stored part this one reuses, if any
+    committed: bool = False  # you committed to doing it at this time
     late: bool = False  # ends after the step's deadline (a split step is late only on its later parts)
 
 
@@ -387,7 +388,16 @@ def _span(parts: Iterable[PartPlan]) -> tuple[datetime, datetime] | None:
 
 
 def _placement(parts: list[PartPlan], stored: list[StepPart]) -> Placement:
-    parts = [PartPlan(p.start, p.end, p.done, stored[i].pk if i < len(stored) else None) for i, p in enumerate(parts)]
+    parts = [
+        PartPlan(
+            p.start,
+            p.end,
+            p.done,
+            stored[i].pk if i < len(stored) else None,
+            committed=stored[i].committed if i < len(stored) else False,
+        )
+        for i, p in enumerate(parts)
+    ]
     span = _span(parts)
     return Placement(span[0] if span else None, span[1] if span else None, parts=tuple(parts))
 
@@ -520,10 +530,13 @@ def _choose(
 
 def _running(step: Step, own: list[StepPart], series: Series, now: datetime, left: timedelta) -> StepPart | None:
     """The part being done right now: the first unfinished one, if it has started and not ended. It keeps its
-    time (the plan doesn't slide under you), unless the step was moved or shortened since it was placed."""
+    time (the plan doesn't slide under you), unless the step was moved or shortened since it was placed.
+    A committed part keeps its time before it starts and after its time is over, until it is finished."""
     for part in own:
         if part.done_at is not None:
             continue
+        if part.committed:
+            return part if part.end - part.start <= left else None
         held = [d for d in (series.not_before, step.not_before, step.pinned_not_before) if d is not None]
         if part.start <= now < part.end and part.end - part.start <= left and all(part.start >= d for d in held):
             return part

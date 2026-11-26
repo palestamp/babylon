@@ -49,11 +49,20 @@
                   {% if placement.late and placement.parts|length < 2 %}<strong class="planner-late">· late</strong>{% endif %}
                 </div>
               {% endif %}
+              {% if placement.parts|length == 1 and row.next_part %}
+                {% with part=placement.parts.0 %}
+                  <div class="planner-part small">
+                    <span>{{ part.start|date:"D j M, H:i" }}–{{ part.end|date:"H:i" }}</span>
+                    {% include './partials/part_controls.html' %}
+                  </div>
+                {% endwith %}
+              {% endif %}
               {% if placement.parts|length > 1 %}
                 {% for part in placement.parts %}
                   <div class="planner-part small">
                     <span class="{% if part.done %}text-muted{% endif %}">{{ forloop.counter }}/{{ placement.parts|length }} · {{ part.start|date:"D j M, H:i" }}–{{ part.end|date:"H:i" }}</span>
                     {% if part.late %}<strong class="planner-late">late</strong>{% endif %}
+                    {% include './partials/part_controls.html' %}
                     {% if part.pk %}
                       <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">
                         {% csrf_token %}
@@ -89,6 +98,7 @@
               {% if not step.done_at %}
                 <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-move">
                   {% csrf_token %}
+                  <span class="small text-muted">not before</span>
                   <input type="date" name="when_0" class="form-control form-control-sm" aria-label="move step {{ step.position }} to date" required />
                   <input type="time" name="when_1" class="form-control form-control-sm" aria-label="and time (optional, default 00:00)" title="time (optional, default 00:00)" />
                   <button type="submit" class="btn btn-default btn-sm">move</button>

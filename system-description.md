@@ -24,6 +24,8 @@ All the rules the planner (`webapp/planner/`) currently has. Numbers in brackets
 - **Allowed times:** a step goes in the earliest free slot inside the chain's allowed weekdays and daily window. The window must fit within one day.
 - **Pinned steps:** moving a step sets its "not before" pin, and the steps after it follow. A finished step can't be moved. Moving a step that is under way releases it.
 - **Under way:** the first unfinished part of the step you are on, once it has started and not yet ended, keeps its time. The plan doesn't slide while you work, and the steps after it stay put. Shortening the step or moving it releases the part.
+- **Committed:** you can commit to the next unfinished part (the "commit" button on a step, or on a part of a split step). It keeps its planned time, even once that time has passed, and counts as in progress from when it starts, until you finish it. The steps after it stay put. Committing is per part, so the other parts of a split step still move freely. Finishing or moving the step releases it.
+- **Set time:** you can put the next unfinished part at an exact date and time ("set time"). It keeps its length, is committed there, and everything after it re-plans. It can't start before the end of work you already finished. If it overlaps a fixed event of higher priority it stays and you get a warning.
 - **Missed steps:** a part whose time is over and that isn't marked done is placed again from now.
 - **Finishing:**
   - Steps are finished in order: only the first open step can be finished, and only the latest finished one can be reopened (not while a later step has a finished part).

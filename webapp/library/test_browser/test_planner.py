@@ -60,8 +60,12 @@ class TestPlanner(BrowserTestCase):
     def test_a_split_step_shows_its_parts(self) -> None:
         # an hour free each evening: a two-hour step that may be split needs two evenings
         chain = Series.objects.create(
-            title="Mock exams", kind=Series.Kind.CHAIN, window_start=time(19), window_end=time(20)
-        )
+            title="Mock exams",
+            kind=Series.Kind.CHAIN,
+            window_start=time(19),
+            window_end=time(20),
+            not_before=timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
+        )  # from tomorrow, so the test doesn't depend on the time of day
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
 
         expect(self.page.locator("input[name=min_part_minutes]")).to_be_hidden()
@@ -74,6 +78,23 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".planner-part")).to_have_count(2)
         self.page.locator(".planner-part").first.get_by_role("button", name="done").click()
         expect(self.page.locator(".planner-part").first.get_by_role("button", name="reopen")).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_set_time_opens_on_the_part_and_moves_it(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+
+        expect(self.page.locator("input[aria-label='date of this part']")).to_be_hidden()
+        self.page.get_by_role("button", name="set time").click()
+        expect(self.page.locator("input[aria-label='date of this part']")).to_be_visible()
+        target = (timezone.localtime() + timedelta(days=2)).replace(hour=17, minute=30)
+        self.page.fill("input[aria-label='date of this part']", target.strftime("%Y-%m-%d"))
+        self.page.fill("input[aria-label='start time of this part']", "17:30")
+        self.page.get_by_role("button", name="save").click()
+
+        expect(self.page.get_by_text(target.strftime("%-d %b, 17:30")).first).to_be_visible()
+        expect(self.page.get_by_role("button", name="release")).to_be_visible()
         self.assert_no_js_errors()
 
     def test_a_missed_deadline_is_flagged(self) -> None:

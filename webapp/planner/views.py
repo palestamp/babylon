@@ -90,9 +90,23 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "waiting_for": [titles[pk] for pk in result.waiting_for.get(pk, [])],
     }
     if series.kind == Series.Kind.CHAIN:
+        ordered = sorted((s for s in snapshot.steps if s.series_id == pk), key=lambda s: s.position)
+        first_open = next((s for s in ordered if s.done_at is None), None)
+        next_part = next(
+            (
+                p.pk
+                for p in sorted(snapshot.parts, key=lambda p: p.index)
+                if first_open and p.step_id == first_open.pk and p.done_at is None
+            ),
+            None,
+        )  # the part that can be committed to
         context["rows"] = [
-            {"step": step, "placement": result.placements[step.pk]}
-            for step in sorted((s for s in snapshot.steps if s.series_id == pk), key=lambda s: s.position)
+            {
+                "step": step,
+                "placement": result.placements[step.pk],
+                "next_part": next_part if step == first_open else None,
+            }
+            for step in ordered
         ]
     else:
         mine = [o for o in result.occurrences if o.series.pk == pk and o.end >= now]
@@ -172,6 +186,32 @@ def part_done(request: HttpRequest, pk: int) -> HttpResponse:
         editing.set_part_done(part, done=request.POST.get("done") == "1")
     except PlannerError as error:
         return _back_to(request, part.step.series_id, error)
+    return _back_to(request, part.step.series_id)
+
+
+@require_http_methods(["POST"])
+def part_commit(request: HttpRequest, pk: int) -> HttpResponse:
+    part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
+    try:
+        editing.set_part_committed(part, committed=request.POST.get("commit") == "1")
+    except PlannerError as error:
+        return _back_to(request, part.step.series_id, error)
+    return _back_to(request, part.step.series_id)
+
+
+@require_http_methods(["POST"])
+def part_time(request: HttpRequest, pk: int) -> HttpResponse:
+    part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
+    form = MoveStepForm(request.POST)
+    if not form.is_valid() or form.cleaned_data["when"] is None:
+        messages.warning(request, "Pick a date and a time to set.")
+        return _back_to(request, part.step.series_id)
+    try:
+        overlaps = editing.set_part_time(part, form.cleaned_data["when"])
+    except PlannerError as error:
+        return _back_to(request, part.step.series_id, error)
+    if overlaps:
+        messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
     return _back_to(request, part.step.series_id)
 
 

@@ -181,6 +181,11 @@ class StepPart(models.Model):
     start = models.DateTimeField()
     end = models.DateTimeField()
     done_at = models.DateTimeField(null=True, blank=True)
+    committed = models.BooleanField(
+        default=False,
+        editable=False,
+        help_text="You will do this part at its planned time: it never moves, and once its time comes it is in progress until you finish it.",
+    )
 
     # reserved for the Google Calendar sync
     google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)

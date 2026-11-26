@@ -192,3 +192,37 @@ class StepInProgressTests(TestCase):
 
         self.assertTrue(result.placements[self.first.pk].late)
         self.assertEqual([step.pk for step in result.late], [self.first.pk])
+
+
+class CommittedStepTests(TestCase):
+    def setUp(self) -> None:
+        self.chain = open_day_chain()
+        self.first = add_step(self.chain)
+        self.second = add_step(self.chain)
+        add_part(self.first, 0, at(12, 7, 9), at(12, 7, 10))
+        StepPart.objects.filter(step=self.first).update(committed=True)
+
+    def test_a_committed_step_stays_put_before_its_time(self) -> None:
+        result = run(at(12, 7, 8))
+
+        self.assertEqual(spans(result, self.first), [(at(12, 7, 9), at(12, 7, 10))])  # not pulled up to 08:00
+
+    def test_it_stays_put_after_its_time_is_over_until_it_is_finished(self) -> None:
+        result = run(at(12, 7, 11, 30))
+
+        self.assertEqual(spans(result, self.first), [(at(12, 7, 9), at(12, 7, 10))])
+        self.assertEqual(spans(result, self.second), [(at(12, 7, 11, 30), at(12, 7, 12, 30))])  # the rest goes on
+
+    def test_without_the_commitment_it_is_missed_and_moved(self) -> None:
+        StepPart.objects.filter(step=self.first).update(committed=False)
+
+        self.assertEqual(spans(run(at(12, 7, 11, 30)), self.first), [(at(12, 7, 11, 30), at(12, 7, 12, 30))])
+
+    def test_only_the_committed_part_of_a_split_step_is_held(self) -> None:
+        Step.objects.filter(pk=self.first.pk).update(duration_minutes=120, splittable=True)
+        add_part(self.first, 1, at(12, 7, 14), at(12, 7, 15))
+
+        result = run(at(12, 7, 8))
+
+        self.assertEqual(spans(result, self.first)[0], (at(12, 7, 9), at(12, 7, 10)))  # the committed one stays
+        self.assertEqual(spans(result, self.first)[1], (at(12, 7, 10), at(12, 7, 11)))  # the other is placed after it

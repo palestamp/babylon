@@ -72,6 +72,67 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual(sum((p.length for p in parts), timedelta()), timedelta(minutes=300))
         self.assertTrue(all(p.done_at is not None for p in parts))
 
+    def test_committing_keeps_the_part_and_finishing_or_moving_releases_it(self) -> None:
+        first = self.first.parts.get()
+        second = self.second.parts.get()
+        with self.assertRaisesMessage(PlannerError, "earlier"):
+            editing.set_part_committed(second, True)
+
+        editing.set_part_committed(first, True)
+        self.assertTrue(StepPart.objects.get(pk=first.pk).committed)
+        editing.set_part_committed(first, False)
+        editing.set_part_committed(first, True)
+        editing.move_step(self.first, at(12, 8, 18))
+        self.assertFalse(StepPart.objects.get(pk=first.pk).committed)
+
+        editing.set_part_committed(self.first.parts.get(), True)
+        editing.set_done(self.first, True, at(12, 8, 19))
+        self.assertFalse(self.first.parts.get().committed)
+
+    def test_committing_one_part_of_a_split_step_leaves_the_others_free(self) -> None:
+        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
+        one = StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10))
+        two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
+
+        editing.set_part_committed(one, True)
+
+        self.assertEqual(list(StepPart.objects.filter(committed=True)), [one])
+        with self.assertRaisesMessage(PlannerError, "earlier parts"):
+            editing.set_part_committed(two, True)
+
+    def test_setting_the_time_of_a_part_places_and_commits_it(self) -> None:
+        part = self.first.parts.get()
+
+        overlaps = editing.set_part_time(part, at(12, 7, 17, 30))
+
+        part.refresh_from_db()
+        self.assertEqual((part.start, part.end), (at(12, 7, 17, 30), at(12, 7, 18, 30)))
+        self.assertTrue(part.committed)
+        self.assertEqual(overlaps, [])
+        self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 18, 30))  # the rest follows it
+
+    def test_setting_a_time_reports_what_it_overlaps(self) -> None:
+        Series.objects.create(
+            title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 18), duration_minutes=60
+        )
+
+        overlaps = editing.set_part_time(self.first.parts.get(), at(12, 7, 18, 30))
+
+        self.assertEqual(overlaps, ["Gym"])
+        self.assertTrue(self.first.parts.get().committed)
+
+    def test_a_time_is_only_for_the_next_part_and_after_finished_work(self) -> None:
+        with self.assertRaisesMessage(PlannerError, "earlier"):
+            editing.set_part_time(self.second.parts.get(), at(12, 7, 17))
+
+        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
+        StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
+        two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
+        with self.assertRaisesMessage(PlannerError, "before the end"):
+            editing.set_part_time(two, at(12, 7, 9, 30))
+
     def test_a_step_that_was_never_placed_ends_when_ticked(self) -> None:
         series = make_chain(0, title="Fresh", window_start=None, window_end=None)
         step = Step.objects.create(series=series, position=1, title="New", duration_minutes=45)

@@ -90,8 +90,9 @@ def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
             under_way = [p for p in parts if p not in over]
             for part in over:
                 part.done_at = part.done_at or now
+                part.committed = False
             if over:
-                StepPart.objects.bulk_update(over, ["done_at"])
+                StepPart.objects.bulk_update(over, ["done_at", "committed"])
             left = sum((p.length for p in under_way), timedelta())
             if not parts:
                 left = step.length  # never placed: it happened just now
@@ -138,7 +139,8 @@ def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> No
                 part.start = part.end - length
                 fields += ["start", "end"]
             part.done_at = now
-            part.save(update_fields=fields)
+            part.committed = False
+            part.save(update_fields=[*fields, "committed"])
             if not step.parts.filter(done_at__isnull=True).exists():
                 step.done_at = now
                 step.unplaceable = False
@@ -163,7 +165,52 @@ def move_step(step: Step, when: datetime | None) -> None:
     with transaction.atomic():
         step.pinned_not_before = when
         step.save(update_fields=["pinned_not_before"])
+        step.parts.update(committed=False)  # moving it releases it
         replan()
+
+
+def set_part_committed(part: StepPart, committed: bool) -> None:
+    """Commit to the first unfinished part of the first open step at the time it is planned (it then never
+    moves), or release it."""
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)
+        if committed:
+            _open_step_check(part.step)
+            first = part.step.parts.filter(done_at__isnull=True).order_by("index").first()
+            if first is None or first.pk != part.pk:
+                raise PlannerError("Finish the earlier parts first.")
+        part.committed = committed
+        part.save(update_fields=["committed"])
+        replan()
+
+
+def set_part_time(part: StepPart, start: datetime) -> list[str]:
+    """Put the next part at `start` (its length kept) and commit to it, then re-plan around it. Returns the
+    titles of other events it overlaps (something of higher priority holds that time, but the part stays)."""
+    start = _floor_minute(start)
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)
+        _open_step_check(part.step)
+        siblings = list(part.step.parts.order_by("index"))
+        first = next((p for p in siblings if p.done_at is None), None)
+        if first is None or first.pk != part.pk:
+            raise PlannerError("Finish the earlier parts first.")
+        finished_end = max((p.end for p in siblings if p.done_at is not None), default=None)
+        if finished_end is not None and start < finished_end:
+            raise PlannerError("That is before the end of the part you already finished.")
+        length = part.length
+        part.start, part.end, part.committed = start, start + length, True
+        part.save(update_fields=["start", "end", "committed"])
+        replan()
+    _, result = current()
+    end = start + length
+    return sorted(
+        {
+            o.series.title
+            for o in result.occurrences
+            if not o.suppressed and o.step is None and o.start < end and o.end > start
+        }
+    )
 
 
 def skip_occurrence(series: Series, start: datetime) -> None:

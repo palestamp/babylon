@@ -9,7 +9,7 @@ from django.utils import timezone
 from planner.models import Series, Skip, Step, StepPart
 from planner.services.scheduler import replan
 
-from .helpers import make_chain, make_work
+from .helpers import FrozenClockMixin, make_chain, make_work
 
 
 class PlannerViewTests(TestCase):
@@ -279,11 +279,47 @@ class PlannerPageActionTests(TestCase):
             self.assertContains(response, "No such occurrence")
         self.assertFalse(Skip.objects.exists())
 
+    def test_commit_and_release_buttons(self) -> None:
+        chain = make_chain(2)
+        first, second = chain.steps.order_by("position")
+        replan()
+
+        refused = self.post("planner:part_commit", second.parts.get().pk, commit="1", follow=True)
+        self.post("planner:part_commit", first.parts.get().pk, commit="1")
+        page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+
+        self.assertContains(refused, "Finish the earlier")
+        self.assertTrue(first.parts.get().committed)
+        self.assertContains(page, 'name="commit" value="0"')
+        self.assertNotContains(page, 'name="commit" value="1"')  # only the next part can be committed
+
+    def test_set_time_form_and_view(self) -> None:
+        chain = make_chain(1)
+        step = chain.steps.get()
+        replan()
+        part = step.parts.get()
+
+        page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        bad = self.post("planner:part_time", part.pk, when_0="", follow=True)
+        self.post("planner:part_time", part.pk, when_0="2030-01-07", when_1="17:30")
+
+        self.assertContains(page, "set time")
+        self.assertContains(bad, "Pick a date and a time")
+        part.refresh_from_db()
+        self.assertTrue(part.committed)
+        self.assertEqual(timezone.localtime(part.start).strftime("%Y-%m-%d %H:%M"), "2030-01-07 17:30")
+
     def test_actions_only_accept_post(self) -> None:
         chain = make_chain(1)
         step = chain.steps.get()
 
-        for name, pk in [("step_done", step.pk), ("step_move", step.pk), ("series_delete", chain.pk)]:
+        for name, pk in [
+            ("step_done", step.pk),
+            ("part_commit", 1),
+            ("part_time", 1),
+            ("step_move", step.pk),
+            ("series_delete", chain.pk),
+        ]:
             with self.subTest(name):
                 self.assertEqual(self.client.get(reverse(f"planner:{name}", args=[pk])).status_code, 405)
 
@@ -300,10 +336,11 @@ class PlannerPageActionTests(TestCase):
         self.assertContains(response, "<strong>1 of 2</strong> done")
 
 
-class SplitStepPageTests(TestCase):
+class SplitStepPageTests(FrozenClockMixin, TestCase):
     """A step that is cut into parts on the pages."""
 
     def setUp(self) -> None:
+        super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         # an hour a day at 19:00: a two-hour step needs two days
