@@ -43,6 +43,11 @@ def agenda(request: HttpRequest) -> HttpResponse:
     for step in snapshot.steps:
         total[step.series_id] = total.get(step.series_id, 0) + 1
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
+    clashes = [
+        {"before": a, "after": b, "minutes": max(0, int((b.start - a.end).total_seconds() // 60))}
+        for a, b in result.clashes
+        if today <= timezone.localdate(b.start) < last
+    ]
     titles = {s.pk: s.title for s in snapshot.series}
     overview = [
         {
@@ -56,7 +61,13 @@ def agenda(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "planner/agenda.html",
-        {"days": days.items(), "unplaceable": result.unplaceable, "late": result.late, "overview": overview},
+        {
+            "days": days.items(),
+            "unplaceable": result.unplaceable,
+            "late": result.late,
+            "clashes": clashes,
+            "overview": overview,
+        },
     )
 
 

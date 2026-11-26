@@ -53,8 +53,8 @@ class SkipInline(admin.TabularInline):
 
 @admin.register(Series)
 class SeriesAdmin(ReplanAdminMixin):
-    list_display = ["title", "kind", "priority"]
-    list_filter = ["kind"]
+    list_display = ["title", "kind", "priority", "draining"]
+    list_filter = ["kind", "draining"]
     inlines = [StepInline, SkipInline]
     filter_horizontal = ["depends_on"]
 

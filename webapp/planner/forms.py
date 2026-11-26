@@ -72,6 +72,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "title",
             "kind",
             "priority",
+            "draining",
             "color",
             "description",
             "start",

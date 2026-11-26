@@ -23,6 +23,7 @@ from datetime import UTC, datetime, time, timedelta, tzinfo
 from typing import Any
 
 from dateutil.rrule import rrulestr
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -71,6 +72,7 @@ class Plan:
     placements: dict[int, Placement] = field(default_factory=dict)  # step pk -> where it went
     unplaceable: list[Step] = field(default_factory=list)  # steps that fit nowhere within the horizon
     late: list[Step] = field(default_factory=list)  # steps placed after their deadline
+    clashes: list[tuple[Occurrence, Occurrence]] = field(default_factory=list)  # draining, too close together
     waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
 
 
@@ -89,11 +91,38 @@ class _Busy:
     def __init__(self) -> None:
         self.starts: list[datetime] = []
         self.ends: list[datetime] = []
+        self.draining: list[bool] = []
+        self._inflated: tuple[timedelta, _Busy] | None = None
 
-    def add(self, start: datetime, end: datetime) -> None:
+    def add(self, start: datetime, end: datetime, draining: bool = False) -> None:
         index = bisect_right(self.starts, start)
         self.starts.insert(index, start)
         self.ends.insert(index, end)
+        self.draining.insert(index, draining)
+        self._inflated = None
+
+    def inflated(self, gap: timedelta) -> _Busy:
+        """A copy where every draining interval is widened by `gap` on both sides (overlaps merged)."""
+        if gap <= timedelta() or not any(self.draining):
+            return self
+        if self._inflated is not None and self._inflated[0] == gap:
+            return self._inflated[1]
+        spans = sorted(
+            (s - gap, e + gap) if draining else (s, e)
+            for s, e, draining in zip(self.starts, self.ends, self.draining, strict=True)
+        )
+        merged: list[list[datetime]] = []
+        for start, end in spans:
+            if merged and start < merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        wider = _Busy()
+        wider.starts = [span[0] for span in merged]
+        wider.ends = [span[1] for span in merged]
+        wider.draining = [False] * len(merged)
+        self._inflated = (gap, wider)
+        return wider
 
     def conflict_end(self, start: datetime, end: datetime) -> datetime | None:
         """End of the first taken interval overlapping [start, end), else None."""
@@ -186,11 +215,15 @@ def _find_parts(
     min_part: timedelta,
     last: datetime,
     tz: tzinfo,
+    spacing: timedelta = timedelta(),
 ) -> list[tuple[datetime, datetime]] | None:
-    """Fill the earliest gaps with pieces of at least `min_part` until `remaining` is covered."""
+    """Fill the earliest gaps with pieces of at least `min_part` until `remaining` is covered.
+
+    `spacing` is kept between one piece and the next (the recovery time of a draining step)."""
     zero = timedelta()
     parts: list[tuple[datetime, datetime]] = []
-    for gap_start, gap_end in _gaps(busy, series, earliest, last, tz):
+    for free_start, gap_end in _gaps(busy, series, earliest, last, tz):
+        gap_start = max(free_start, parts[-1][1] + spacing) if parts else free_start
         size = gap_end - gap_start
         if size < min(min_part, remaining):
             continue
@@ -208,10 +241,10 @@ def _find_parts(
     return None
 
 
-def _take(busy: _Busy, start: datetime, end: datetime) -> None:
+def _take(busy: _Busy, start: datetime, end: datetime, draining: bool = False) -> None:
     """Reserve time that is already fixed (a finished part), unless something of higher priority holds it."""
     if busy.conflict_end(start, end) is None:
-        busy.add(start, end)
+        busy.add(start, end, draining)
 
 
 def _span(parts: Iterable[PartPlan]) -> tuple[datetime, datetime] | None:
@@ -248,6 +281,7 @@ def _place_chain(
     result: Plan,
     floor: datetime | None = None,
     blocked: bool = False,
+    recovery: timedelta = timedelta(),
 ) -> None:
     """Place a chain's steps in order. `floor`: the chain cannot start before this (the chains it waits for
     end then); `blocked`: one of those chains fits nowhere, so neither does this one."""
@@ -266,7 +300,7 @@ def _place_chain(
             if not fixed and step.start is not None and step.end is not None:
                 fixed = [PartPlan(step.start, step.end, True)]
             for part in fixed:
-                _take(busy, part.start, part.end)
+                _take(busy, part.start, part.end, series.draining)
             placement = _placement(fixed, own)
             _record(series, step, placement, result)
             if placement.end is not None:
@@ -275,7 +309,7 @@ def _place_chain(
 
         finished = [PartPlan(p.start, p.end, True) for p in own if p.done_at is not None]
         for part in finished:
-            _take(busy, part.start, part.end)
+            _take(busy, part.start, part.end, series.draining)
         remaining = step.length - sum((p.end - p.start for p in finished), timedelta())
         if remaining <= timedelta():
             placement = _placement(finished, own)
@@ -296,10 +330,15 @@ def _place_chain(
             earliest = max(earliest, finished[-1].end)
         earliest = _ceil(earliest)
 
-        whole = _find_slot(busy, series, earliest, remaining, last, tz)
+        # a draining step keeps its distance from everything draining that is already placed
+        view = busy.inflated(recovery) if series.draining else busy
+        spacing = recovery if series.draining else timedelta()
+        whole = _find_slot(view, series, earliest, remaining, last, tz)
         chosen: list[tuple[datetime, datetime]] | None = None if whole is None else [(whole, whole + remaining)]
         if step.splittable:
-            pieces = _find_parts(busy, series, earliest, remaining, timedelta(minutes=step.min_part_minutes), last, tz)
+            pieces = _find_parts(
+                view, series, earliest, remaining, timedelta(minutes=step.min_part_minutes), last, tz, spacing
+            )
             # cut the step only when that finishes it strictly sooner than the earliest single slot
             if pieces is not None and (chosen is None or pieces[-1][1] < chosen[-1][1]):
                 chosen = pieces
@@ -309,7 +348,7 @@ def _place_chain(
             result.unplaceable.append(step)
             continue
         for start, end in chosen:
-            busy.add(start, end)
+            busy.add(start, end, series.draining)
         placement = _placement([*finished, *(PartPlan(s, e) for s, e in chosen)], own)
         deadline = min((d for d in (step.deadline, series.deadline) if d is not None), default=None)
         if deadline is not None and placement.end is not None and placement.end > deadline:
@@ -368,6 +407,7 @@ def plan(
     horizon: timedelta = DEFAULT_HORIZON,
     parts: Iterable[StepPart] = (),
     dependencies: Iterable[tuple[int, int]] = (),
+    recovery: timedelta = timedelta(),
 ) -> Plan:
     tz = timezone.get_current_timezone()
     lo, hi = now - LOOKBACK, now + horizon
@@ -395,7 +435,7 @@ def plan(
             floor = max((chain_end[need] for need in waits[series.pk] if need in chain_end), default=None)
             blocked = any(need in chain_failed for need in waits[series.pk])
             own_steps = steps_by_series[series.pk]
-            _place_chain(series, own_steps, parts_by_step, busy, now, hi, tz, result, floor, blocked)
+            _place_chain(series, own_steps, parts_by_step, busy, now, hi, tz, result, floor, blocked, recovery)
             placed = [result.placements[step.pk] for step in own_steps]
             if any(placement.unplaceable for placement in placed):
                 chain_failed.add(series.pk)
@@ -410,9 +450,13 @@ def plan(
             end = start + length
             suppressed = busy.conflict_end(start, end) is not None
             if not suppressed:
-                busy.add(start, end)
+                busy.add(start, end, series.draining)
             result.occurrences.append(Occurrence(series, start, end, suppressed=suppressed))
     result.occurrences.sort(key=lambda occurrence: occurrence.start)
+    if recovery > timedelta():
+        # fixed events can't move: say where two draining ones leave less than the recovery time
+        draining = [o for o in result.occurrences if o.series.draining and not o.suppressed]
+        result.clashes = [(a, b) for a, b in zip(draining, draining[1:], strict=False) if b.start - a.end < recovery]
     return result
 
 
@@ -436,6 +480,7 @@ def current(now: datetime | None = None) -> tuple[Snapshot, Plan]:
         now or timezone.now(),
         parts=snapshot.parts,
         dependencies=snapshot.dependencies,
+        recovery=timedelta(minutes=settings.PLANNER_RECOVERY_MINUTES),
     )
     return snapshot, result
 

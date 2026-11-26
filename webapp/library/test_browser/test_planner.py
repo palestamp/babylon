@@ -111,3 +111,18 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("p.small")).to_contain_text("Reading")
         self.assertEqual(Series.objects.get(title="Practice").depends_on.count(), 2)
         self.assert_no_js_errors()
+
+    def test_a_draining_series_is_marked_and_keeps_its_distance(self) -> None:
+        self.page.goto(self.url(reverse("planner:series_new")))
+
+        self.page.fill("#id_title", "Lecture")
+        self.page.check("#id_draining")
+        self.page.fill("#id_start_0", (timezone.localdate() + timedelta(days=1)).isoformat())
+        self.page.fill("#id_start_1", "10:00")
+        self.page.fill("#id_duration_minutes", "60")
+        self.page.click("button:has-text('create')")
+
+        expect(self.page.locator("p.text-muted").first).to_contain_text("draining")
+        self.page.goto(self.url(reverse("planner:agenda")))
+        expect(self.page.locator(".planner-tag")).to_have_count(1)
+        self.assert_no_js_errors()

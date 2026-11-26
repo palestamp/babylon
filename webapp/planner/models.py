@@ -25,6 +25,10 @@ class Series(models.Model):
     description = models.TextField(blank=True)
     kind = models.CharField(max_length=10, choices=Kind)
     priority = models.IntegerField(default=0, help_text="Higher wins: it gets its time first.")
+    draining = models.BooleanField(
+        default=False,
+        help_text="Mentally draining: kept at least the recovery time away from other draining events.",
+    )
     color = models.CharField(
         max_length=7, default="#6c757d", validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")]
     )

@@ -253,6 +253,9 @@ BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
 
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
+# Planner: the break kept between two mentally draining activities (see planner.services.scheduler)
+PLANNER_RECOVERY_MINUTES = int(os.environ.get("PLANNER_RECOVERY_MINUTES", "30"))
+
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")
 OPENAI_TIMEOUT = float(os.environ.get("OPENAI_TIMEOUT", "30"))

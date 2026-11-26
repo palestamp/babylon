@@ -17,7 +17,7 @@
         delete
       </button>
     </div>
-    <p class="text-muted">{{ series.get_kind_display }} · priority {{ series.priority }}</p>
+    <p class="text-muted">{{ series.get_kind_display }} · priority {{ series.priority }}{% if series.draining %} · draining{% endif %}</p>
     {% if series.description %}<p>{{ series.description }}</p>{% endif %}
     {% if series.kind == 'chain' %}
       <p class="small text-muted">
