@@ -13,17 +13,17 @@ from planner.services.scheduler import plan, replan
 
 from .helpers import NOW, at, make_chain, make_work
 
-RECOVERY = timedelta(minutes=30)
+LIMITS = sch.Limits(block=timedelta(hours=2), rest_per_hour=15)
 
 
-def run(optimizer: Any = solver.optimize_band, recovery: timedelta = timedelta()) -> sch.Plan:
+def run(optimizer: Any = solver.optimize_band, limits: sch.Limits = sch.NO_LIMITS) -> sch.Plan:
     return plan(
         list(Series.objects.all()),
         list(Step.objects.all()),
         [],
         NOW,
         parts=list(StepPart.objects.all()),
-        recovery=recovery,
+        limits=limits,
         optimizer=optimizer,
     )
 
@@ -132,16 +132,16 @@ class SolverTests(TestCase):
         self.assertEqual([step_at(first, n, result).start for n in (1, 2)], [at(12, 7, 18), at(12, 8, 18)])
         self.assertEqual(step_at(second, 1, result).start, at(12, 9, 18))  # the high-priority chain waits
 
-    def test_recovery_gap_is_kept(self) -> None:
+    def test_rest_after_a_block_is_kept(self) -> None:
         make_work(draining=True)
         chain = make_chain(0, draining=True, window_start=time(18), window_end=time(22))
         add_step(chain)
         add_step(chain)
 
-        result = run(recovery=RECOVERY)
+        result = run(limits=LIMITS)
 
         self.assertEqual(step_at(chain, 1, result).start, at(12, 7, 18, 30))
-        self.assertEqual(step_at(chain, 2, result).start, at(12, 7, 20))  # 19:30 end + 30 minutes
+        self.assertEqual(step_at(chain, 2, result).start, at(12, 7, 19, 45))  # 19:30 end + 15 minutes
         self.assertEqual(result.bands, ["cp-sat"])
 
     def test_the_same_input_gives_the_same_plan(self) -> None:
@@ -254,7 +254,7 @@ class ValidatorTests(TestCase):
         def spy(problem: sch.BandProblem) -> None:
             captured.append(problem)
 
-        run(spy, recovery=RECOVERY)
+        run(spy, limits=LIMITS)
         self.problem = captured[0]
         proposal = solver.optimize_band(self.problem)
         assert proposal is not None
@@ -271,7 +271,7 @@ class ValidatorTests(TestCase):
         bad = {**self.good, self.second.pk: self.good[self.first.pk]}
         self.assertIn("two steps overlap", self.errors(bad))
 
-    def test_the_recovery_gap_is_checked(self) -> None:
+    def test_the_rest_after_a_block_is_checked(self) -> None:
         bad = {**self.good, self.second.pk: [(at(12, 7, 19), at(12, 7, 20))]}  # right after, but not far enough
         self.assertTrue(self.errors(bad))
 
@@ -327,8 +327,8 @@ class RandomScenarioTests(TestCase):
                 Series.objects.all().delete()
                 solver._cache.clear()
                 self.scenario(seed)
-                greedy = run(None, RECOVERY)
-                better = run(solver.optimize_band, RECOVERY)
+                greedy = run(None, LIMITS)
+                better = run(solver.optimize_band, LIMITS)
 
                 band = [
                     s

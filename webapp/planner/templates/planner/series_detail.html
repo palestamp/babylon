@@ -45,13 +45,14 @@
                 <div class="small text-muted">
                   {% if step.not_before %}from {{ step.not_before|date:"D j M, H:i" }}{% endif %}
                   {% if step.deadline %}by {{ step.deadline|date:"D j M, H:i" }}{% endif %}
-                  {% if placement.late %}<strong class="planner-late">· late</strong>{% endif %}
+                  {% if placement.late and placement.parts|length < 2 %}<strong class="planner-late">· late</strong>{% endif %}
                 </div>
               {% endif %}
               {% if placement.parts|length > 1 %}
                 {% for part in placement.parts %}
                   <div class="planner-part small">
                     <span class="{% if part.done %}text-muted{% endif %}">{{ forloop.counter }}/{{ placement.parts|length }} · {{ part.start|date:"D j M, H:i" }}–{{ part.end|date:"H:i" }}</span>
+                    {% if part.late %}<strong class="planner-late">late</strong>{% endif %}
                     {% if part.pk %}
                       <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">
                         {% csrf_token %}

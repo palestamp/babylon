@@ -27,7 +27,7 @@ class Series(models.Model):
     priority = models.IntegerField(default=0, help_text="Higher wins: it gets its time first.")
     draining = models.BooleanField(
         default=False,
-        help_text="Mentally draining: kept at least the recovery time away from other draining events.",
+        help_text="Mentally draining: subject to the energy limits (block length, daily budget, rest after a block).",
     )
     color = models.CharField(
         max_length=7, default="#6c757d", validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")]

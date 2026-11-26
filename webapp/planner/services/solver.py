@@ -77,10 +77,10 @@ def _fingerprint(problem: sch.BandProblem) -> tuple[Any, ...]:
         )
         for chain in problem.chains
     )
-    busy = tuple(zip(problem.busy.starts, problem.busy.ends, problem.busy.draining, strict=True))
+    busy = tuple(zip(problem.busy.starts, problem.busy.ends, problem.busy.draining, problem.busy.rests, strict=True))
     waits = tuple(sorted((pk, tuple(needs)) for pk, needs in problem.waits_in_band.items()))
     load = tuple(sorted(problem.busy.daily.items()))
-    return (steps, busy, waits, problem.base, problem.last, problem.recovery, problem.greedy_end, problem.limits, load)
+    return (steps, busy, waits, problem.base, problem.last, problem.greedy_end, problem.limits, load)
 
 
 class _Step:
@@ -102,8 +102,6 @@ class _Model:
         self.m = cp.CpModel()
         self.base = problem.base
         self.limits = problem.limits
-        self.pad_before = int(problem.recovery.total_seconds() // 60) // 2
-        self.pad_after = int(problem.recovery.total_seconds() // 60) - self.pad_before
         self.bound = min(problem.last, problem.greedy_end + timedelta(days=EXTRA_DAYS))
         self.intervals: list[Any] = []
         self.padded: list[Any] = []
@@ -126,9 +124,8 @@ class _Model:
 
     def gaps(self, chain: Any, earliest: datetime, shortest: int) -> list[tuple[int, int, date]]:
         """Free stretches (minutes, and their local day) of the chain's days and window, `shortest` or longer."""
-        view = self.p.busy.inflated(self.p.recovery) if chain.draining else self.p.busy
         found = []
-        for start, end in sch._gaps(view, chain, max(earliest, self.base), self.bound, self.p.tz):
+        for start, end, _ in sch._gaps(self.p.busy, chain, max(earliest, self.base), self.bound, self.p.tz):
             low, high = max(self.up(start), 0), self.down(end)
             if high - low >= shortest:
                 found.append((low, high, start.astimezone(self.p.tz).date()))
@@ -162,12 +159,9 @@ class _Model:
             self.decision_vars.append(k)
             start = SLOT * k
             self.intervals.append(m.new_fixed_size_interval_var(start, duration, f"i{pk}"))
-            if draining:
-                self.padded.append(
-                    m.new_fixed_size_interval_var(
-                        start - self.pad_before, duration + self.pad_before + self.pad_after, f"p{pk}"
-                    )
-                )
+            if draining and self.limits.rest_per_hour > 0:
+                rest = sch._minutes(self.limits.rest_for(timedelta(minutes=duration)))
+                self.padded.append(m.new_fixed_size_interval_var(start, duration + rest, f"p{pk}"))
             step.first_start, step.end = start, start + duration
             step.values = [(k, duration, None)]
         else:
@@ -230,23 +224,24 @@ class _Model:
             stop = m.new_int_var(0, self.up(self.bound) + duration + SLOT, f"stop{pk}_{index}")
             m.add(stop == start + size)
             self.intervals.append(m.new_optional_interval_var(start, size, stop, present, f"i{pk}_{index}"))
-            if draining:
-                self.padded.append(
-                    m.new_optional_interval_var(
-                        start - self.pad_before,
-                        size + self.pad_before + self.pad_after,
-                        stop + self.pad_after,
-                        present,
-                        f"p{pk}_{index}",
-                    )
-                )
+            if draining and self.limits.rest_per_hour > 0:
+                # a draining block is followed by the rest it earns: ceil(rate * size / 60) rounded up to 5 minutes
+                rate = self.limits.rest_per_hour
+                rest = m.new_int_var(0, math.ceil(rate * duration / 300), f"rest{pk}_{index}")
+                m.add(300 * rest >= rate * size)
+                wide = m.new_int_var(0, duration + SLOT * math.ceil(rate * duration / 300), f"wide{pk}_{index}")
+                m.add(wide == size + SLOT * rest)
+                wide_end = m.new_int_var(0, self.up(self.bound) + 2 * duration + SLOT, f"wend{pk}_{index}")
+                m.add(wide_end == stop + SLOT * rest)
+                self.padded.append(m.new_optional_interval_var(start, wide, wide_end, present, f"p{pk}_{index}"))
             m.add(ends >= stop).only_enforce_if(present)
             if previous is None:
                 m.add(present == 1)
                 step.first_start = start
             else:
                 m.add_implication(present, previous[2])
-                m.add(start >= previous[0] + previous[1]).only_enforce_if(present)
+                # one slot between two blocks of a step, so they never run together into one long block
+                m.add(start >= previous[0] + previous[1] + (SLOT if block is not None else 0)).only_enforce_if(present)
             previous = (start, size, present)
             sizes.append(size)
             step.counted_parts.append(present)
@@ -277,8 +272,31 @@ class _Model:
             if room is not None:
                 m.add(sum(loads) <= sch._minutes(room))
         m.add_no_overlap(self.intervals)
-        if len(self.padded) > 1:
-            m.add_no_overlap(self.padded)
+        if self.limits.rest_per_hour > 0:
+            self.add_fixed_rest()
+            if len(self.padded) > 1:
+                m.add_no_overlap(self.padded)
+
+    def add_fixed_rest(self) -> None:
+        """Draining time that is already taken (Work, earlier bands), widened by the rest it earns, as fixed
+        intervals: a draining block must stay out of them, which also covers the rest *before* them."""
+        busy = self.p.busy
+        spans = sorted(
+            (start, end + rest)
+            for start, end, draining, rest in zip(busy.starts, busy.ends, busy.draining, busy.rests, strict=True)
+            if draining
+        )
+        merged: list[list[datetime]] = []
+        for start, end in spans:
+            if merged and start < merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        horizon = self.up(self.bound)
+        for number, (start, end) in enumerate(merged):
+            low, high = max(self.down(start), 0), min(self.up(end), horizon + SLOT)
+            if high > low:
+                self.padded.append(self.m.new_fixed_size_interval_var(low, high - low, f"fixed{number}"))
 
     # --- objectives --------------------------------------------------------------------------------------
 

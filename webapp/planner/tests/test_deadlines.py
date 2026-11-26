@@ -1,5 +1,6 @@
 from datetime import time, timedelta
 from typing import Any
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -359,3 +360,47 @@ class DefaultTimeTests(TestCase):
         assert step.pinned_not_before is not None
         local = timezone.localtime(step.pinned_not_before)
         self.assertEqual((local.date().isoformat(), local.hour, local.minute), (day, 0, 0))
+
+
+class LatePartTests(TestCase):
+    """A split step is late only on the parts that end after the deadline."""
+
+    def setUp(self) -> None:
+        # an hour each evening: a two-hour step needs two evenings; the deadline falls between them
+        self.chain = make_chain(0, window_start=time(18), window_end=time(19))
+        self.step = add_step(self.chain, 120, splittable=True, deadline=at(12, 7, 19, 30))
+
+    def test_only_the_part_behind_the_deadline_is_late(self) -> None:
+        result = make_plan(NOW)
+
+        occurrences = [o for o in result.occurrences if o.step == self.step]
+        placement = result.placements[self.step.pk]
+        self.assertEqual([o.late for o in occurrences], [False, True])
+        self.assertEqual([p.late for p in placement.parts], [False, True])
+        self.assertTrue(placement.late)  # the step as a whole finishes late
+        self.assertEqual(result.late, [self.step])
+
+    def test_the_step_is_stored_as_late(self) -> None:
+        replan(NOW)
+
+        self.step.refresh_from_db()
+        self.assertTrue(self.step.late)
+
+    def test_a_step_that_makes_its_deadline_has_no_late_part(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(deadline=at(12, 9, 12))
+
+        placement = make_plan(NOW).placements[self.step.pk]
+
+        self.assertFalse(placement.late)
+        self.assertFalse(any(p.late for p in placement.parts))
+
+    def test_the_pages_mark_only_that_part(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        with patch("django.utils.timezone.now", return_value=NOW):  # the pages plan from "now"
+            self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+            replan(NOW)
+
+            detail = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
+
+        self.assertContains(detail, 'planner-late">late</strong>', count=1)
+        self.assertNotContains(detail, "· late")  # the step line stays quiet; the late part says it

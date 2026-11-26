@@ -10,22 +10,20 @@ from django.urls import reverse
 from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
 from planner.services import solver
-from planner.services.scheduler import Limits, effective_recovery_minutes, plan, replan
+from planner.services.scheduler import Limits, plan, replan
 
 from .helpers import NOW, at, make_chain, make_work
 
-RECOVERY = timedelta(minutes=30)
-LIMITS = Limits(block=timedelta(hours=2), daily=timedelta(hours=5))
+LIMITS = Limits(block=timedelta(hours=2), daily=timedelta(hours=5), rest_per_hour=15)
 
 
-def run(optimizer: Any = None, limits: Limits = LIMITS, recovery: timedelta = RECOVERY, **kwargs: Any) -> sch.Plan:
+def run(optimizer: Any = None, limits: Limits = LIMITS, **kwargs: Any) -> sch.Plan:
     return plan(
         list(Series.objects.all()),
         list(Step.objects.all()),
         [],
         NOW,
         parts=list(StepPart.objects.all()),
-        recovery=recovery,
         optimizer=optimizer,
         limits=limits,
         **kwargs,
@@ -82,8 +80,8 @@ class BlockLimitTests(BothPlanners):
             self.assertGreaterEqual(len(parts), 3)
             self.assertTrue(all(end - start <= timedelta(hours=2) for start, end in parts))
             self.assertEqual(sum((e - s for s, e in parts), timedelta()), timedelta(minutes=300))
-            for (_, end), (start, _) in zip(parts, parts[1:], strict=False):
-                self.assertGreaterEqual(start - end, RECOVERY)
+            for (begin, end), (start, _) in zip(parts, parts[1:], strict=False):
+                self.assertGreaterEqual(start - end, LIMITS.rest_for(end - begin))
 
     def test_a_long_step_that_may_not_be_split_is_flagged_with_the_reason(self) -> None:
         chain = learning()
@@ -131,7 +129,11 @@ class DailyLimitTests(BothPlanners):
 
         for optimizer in self.each():
             self.assertEqual(
-                parts_of(run(optimizer, limits=Limits(daily=timedelta(hours=2))), step)[0][0], at(12, 7, 18, 30)
+                parts_of(
+                    run(optimizer, limits=Limits(block=timedelta(hours=2), daily=timedelta(hours=2), rest_per_hour=15)),
+                    step,
+                )[0][0],
+                at(12, 7, 18, 30),
             )
 
     def test_finished_work_counts_towards_the_day(self) -> None:
@@ -159,13 +161,6 @@ class DailyLimitTests(BothPlanners):
 
 
 class SettingsTests(TestCase):
-    def test_a_full_block_earns_rest_at_the_configured_rate(self) -> None:
-        self.assertEqual(effective_recovery_minutes(), 30)  # 15 min per hour of a 2 h block
-        with override_settings(PLANNER_REST_MINUTES_PER_HOUR=30):
-            self.assertEqual(effective_recovery_minutes(), 60)
-        with override_settings(PLANNER_MAX_BLOCK_MINUTES=0, PLANNER_REST_MINUTES_PER_HOUR=30):
-            self.assertEqual(effective_recovery_minutes(), 30)  # no block limit: only the minimum
-
     def test_the_limits_come_from_the_settings(self) -> None:
         chain = learning()
         step = add_step(chain, 120, splittable=True, min_part_minutes=30)

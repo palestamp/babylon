@@ -253,11 +253,9 @@ BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
 
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
-# Planner: the break kept between two mentally draining activities (see planner.services.scheduler)
-PLANNER_RECOVERY_MINUTES = int(os.environ.get("PLANNER_RECOVERY_MINUTES", "30"))
-# Planner: how much draining work (chain steps marked draining) one can take. A block is at most
-# PLANNER_MAX_BLOCK_MINUTES long, a day holds at most PLANNER_MAX_DAILY_MINUTES (0 turns a limit off), and rest
-# is PLANNER_REST_MINUTES_PER_HOUR per hour of the longest block (at least PLANNER_RECOVERY_MINUTES).
+# Planner: the energy economy of activities marked draining. A chain block is at most PLANNER_MAX_BLOCK_MINUTES
+# long and a day holds at most PLANNER_MAX_DAILY_MINUTES of chain work (0 turns a limit off); after any
+# draining block (a fixed event counts as at most a full block) rest is PLANNER_REST_MINUTES_PER_HOUR per hour.
 PLANNER_MAX_BLOCK_MINUTES = int(os.environ.get("PLANNER_MAX_BLOCK_MINUTES", "120"))
 PLANNER_MAX_DAILY_MINUTES = int(os.environ.get("PLANNER_MAX_DAILY_MINUTES", "300"))
 PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOUR", "15"))
