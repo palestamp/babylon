@@ -213,13 +213,39 @@ def set_part_time(part: StepPart, start: datetime) -> list[str]:
     )
 
 
-def skip_occurrence(series: Series, start: datetime) -> None:
+def _check_occurrence(series: Series, original: datetime) -> None:
+    """`original` is where the occurrence was before any change (what the pages post)."""
     _, result = current()
-    if not any(o.series.pk == series.pk and o.start == start for o in result.occurrences):
+    if not any(o.series.pk == series.pk and (o.moved_from or o.start) == original for o in result.occurrences):
         raise PlannerError("No such occurrence.")
+
+
+def skip_occurrence(series: Series, start: datetime) -> None:
+    _check_occurrence(series, start)
     with transaction.atomic():
-        Skip.objects.get_or_create(series=series, original_start=start)
+        Skip.objects.update_or_create(series=series, original_start=start, defaults={"moved_to": None})
         replan()
+
+
+def move_occurrence(series: Series, original: datetime, to: datetime) -> list[str]:
+    """Hold one occurrence of a recurring series at `to` this once. Returns the titles of the events it
+    overlaps there (something of higher priority wins that time and the occurrence shows as overridden)."""
+    to = _floor_minute(to)
+    _check_occurrence(series, original)
+    if to == original:
+        raise PlannerError("That is where it already is.")
+    with transaction.atomic():
+        Skip.objects.update_or_create(series=series, original_start=original, defaults={"moved_to": to})
+        replan()
+    _, result = current()
+    end = to + timedelta(minutes=series.duration_minutes or 0)
+    return sorted(
+        {
+            o.series.title
+            for o in result.occurrences
+            if o.series.pk != series.pk and o.start < end and o.end > to and not o.suppressed
+        }
+    )
 
 
 def restore_occurrence(skip: Skip) -> None:

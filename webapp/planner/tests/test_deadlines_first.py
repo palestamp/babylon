@@ -1,10 +1,12 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import time
 from typing import Any
 from unittest.mock import patch
 
 from django.test import TestCase
 
-from planner.models import Series, Step
+from planner.models import Series, Setting, Step
 from planner.services import scheduler as sch
 from planner.services.scheduler import replan
 
@@ -21,6 +23,16 @@ def add_step(chain: Series, minutes: int = 60, **fields: Any) -> Step:
     return Step.objects.create(
         series=chain, position=position, title=f"Step {position}", duration_minutes=minutes, **fields
     )
+
+
+@contextmanager
+def tries(count: int) -> Iterator[None]:
+    """The deadline search limited to `count` orders (the settings table)."""
+    row = Setting.objects.create(key="deadline_search_tries", value=count)
+    try:
+        yield
+    finally:
+        row.delete()
 
 
 def make_plan_late() -> list[Step]:
@@ -118,7 +130,7 @@ class DeadlinesFirstTests(TestCase):
         self.assertEqual(serve.call_count, 1)  # the priority order was good enough: one plan
 
     def test_the_search_is_capped(self) -> None:
-        with patch.object(sch, "MAX_TRIES", 0):
+        with tries(0):
             replan(NOW)
             late = make_plan(NOW).late
 
@@ -132,9 +144,9 @@ class DeadlinesFirstTests(TestCase):
         add_step(self.thesis)
         Step.objects.filter(series=self.application).update(deadline=at(12, 7, 19))  # only Monday will do
 
-        with patch.object(sch, "MAX_TRIES", 1):  # the first move (past the second chain) is not enough
+        with tries(1):  # the first move (past the second chain) is not enough
             late = make_plan_late()
-        with patch.object(sch, "MAX_TRIES", 2):
+        with tries(2):
             on_time = make_plan_late()
 
         self.assertEqual(len(late), 1)

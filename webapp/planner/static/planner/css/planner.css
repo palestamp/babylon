@@ -274,3 +274,63 @@
     height: 2px;
     background: var(--accent);
 }
+
+.planner-settings input[type="number"] {
+  width: 6rem;
+  display: inline-block;
+}
+
+.planner-level {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ddd;
+  background: #f7f5f2;
+}
+
+.planner-level.over {
+  background: #ece6dd;
+  border-color: #888;
+}
+
+.planner-level-name {
+  min-width: 7rem;
+  font-weight: bold;
+}
+
+.planner-level-series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.planner-chip {
+  padding: 0.2rem 0.6rem;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-left-width: 4px;
+  cursor: grab;
+}
+
+.planner-chip .planner-inline {
+  margin-left: 0.25rem;
+}
+
+.planner-gap {
+  height: 0.6rem;
+}
+
+.planner-gap.open {
+  height: 1.4rem;
+  border: 1px dashed #bbb;
+  font-size: 0.75rem;
+  text-align: center;
+  color: #888;
+}
+
+.planner-gap.over {
+  height: 1.6rem;
+  background: #ece6dd;
+  border: 2px dashed #888;
+}

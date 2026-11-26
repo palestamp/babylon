@@ -97,6 +97,40 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.get_by_role("button", name="release")).to_be_visible()
         self.assert_no_js_errors()
 
+    def test_move_one_occurrence_of_a_recurring_event(self) -> None:
+        series = Series.objects.create(
+            title="Therapy",
+            kind=Series.Kind.RECURRING,
+            start=timezone.localtime().replace(hour=17, minute=0, second=0, microsecond=0) + timedelta(days=1),
+            duration_minutes=50,
+            rrule="FREQ=WEEKLY",
+        )
+        self.page.goto(self.url(reverse("planner:series_detail", args=[series.pk])))
+
+        self.page.get_by_role("button", name="move this one").first.click()
+        self.page.fill(
+            "input[aria-label='move this occurrence to date'] >> nth=0",
+            (timezone.localdate() + timedelta(days=4)).isoformat(),
+        )
+        self.page.get_by_role("button", name="move", exact=True).first.click()
+
+        expect(self.page.get_by_text("moved from").first).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_drag_a_series_to_its_own_priority_row(self) -> None:
+        for title in ("Reading", "French"):
+            Series.objects.create(title=title, kind=Series.Kind.CHAIN, priority=5)
+        self.page.goto(self.url(reverse("planner:priorities")))
+
+        expect(self.page.locator(".planner-level")).to_have_count(1)
+        self.page.locator(".planner-chip", has_text="French").drag_to(self.page.locator(".planner-gap").first)
+
+        expect(self.page.locator(".planner-level")).to_have_count(2)
+        expect(self.page.locator(".planner-level").first).to_contain_text("French")
+        self.page.locator(".planner-chip", has_text="French").get_by_role("button", name="down one level").click()
+        expect(self.page.locator(".planner-level")).to_have_count(1)
+        self.assert_no_js_errors()
+
     def test_a_missed_deadline_is_flagged(self) -> None:
         chain = Series.objects.create(
             title="Thesis", kind=Series.Kind.CHAIN, deadline=timezone.now() + timedelta(hours=1)

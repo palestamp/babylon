@@ -8,6 +8,7 @@ All the rules the planner (`webapp/planner/`) currently has. Numbers in brackets
   - **Recurring:** an RFC 5545 rule, optionally ending (`until`), with single occurrences you can skip.
   - **Chain:** an ordered list of steps.
 - **Priority:** every series has a priority. Higher goes first, and a tie goes to the older series.
+- **Priority levels:** the priorities page (`/planner/priorities/`) shows one row per level, highest first, with several series allowed on a row. Drag a series onto a row, or onto the line between rows for a row of its own (the arrows move it one row). Rows are kept dense: after every change the levels are renumbered N … 1 and the plan updates. Only the order of the rows matters.
 - **Kind:** an existing series keeps its kind.
 - **Horizon:** the planner places 365 days ahead.
 - **Dates:** a date entered without a time means 00:00, the start of that day. That holds for deadlines and `until` too, so a deadline of "30 Nov" means "by the start of 30 Nov". The forms say so.
@@ -15,6 +16,7 @@ All the rules the planner (`webapp/planner/`) currently has. Numbers in brackets
 ## Fixed events (single and recurring)
 - They never move.
 - An occurrence that overlaps something of higher priority is suppressed: it stays on screen faded, takes no time, and gets no rest or budget.
+- **One occurrence:** you can skip a single occurrence, or move it to another date and time this once ("move this one"). It keeps its length, and the rule is untouched, so next week is normal. At its new time it competes by priority like any other event: something of higher priority overrides it, and you get a warning. "Back to normal" undoes the move.
 - Recurring rules expand in local wall-clock time, so 09:00 stays 09:00 across the clock change.
 - A chain step of higher priority also suppresses a lower-priority fixed event it lands on.
 
@@ -91,12 +93,17 @@ Chains are served by priority, but a deadline beats priority when it can.
 - A step belongs to a chain. Its shortest part can't exceed the step. Its duration can't go below the time already done.
 - Spreading needs a chain with a deadline.
 
-## Settings (environment variables)
-| Variable | Default |
-|---|---|
-| `PLANNER_MAX_BLOCK_MINUTES` | 120 |
-| `PLANNER_MAX_DAILY_MINUTES` | 300 |
-| `PLANNER_REST_MINUTES_PER_HOUR` | 15 |
+## Settings
+The planner's global settings are a table on the settings page (`/planner/settings/`). A value you store wins; an empty field uses the default. Saving re-plans everything. Whole numbers only.
+| Setting | Default | Meaning |
+|---|---|---|
+| Longest block | 120 min (`PLANNER_MAX_BLOCK_MINUTES`) | longest block of a draining chain; 0 turns it off |
+| Daily budget | 300 min (`PLANNER_MAX_DAILY_MINUTES`) | most draining chain work per day; 0 turns it off |
+| Rest per hour | 15 min (`PLANNER_REST_MINUTES_PER_HOUR`) | rest earned per hour of a block; 0 turns it off |
+| Rest cap | 120 min | most effort a long fixed event earns rest for, when there is no block limit |
+| Deadline search | 40 orders | chain orders tried when a deadline would be missed |
+
+The environment variables are only the defaults. Secrets and infrastructure settings stay in the environment and are not on this page.
 
 ## Not implemented yet
 - Calendar sync with Google.

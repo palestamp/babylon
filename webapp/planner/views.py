@@ -8,9 +8,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
-from .forms import MoveStepForm, SeriesForm, StepForm
+from .forms import MoveStepForm, SeriesForm, SettingsForm, StepForm
 from .models import Series, Skip, Step, StepPart
-from .services import editing, scheduler
+from .services import config, editing, priorities, scheduler
 from .services.editing import PlannerError
 from .services.scheduler import Occurrence
 from .services.weekview import build_week, monday_of
@@ -111,7 +111,9 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
     else:
         mine = [o for o in result.occurrences if o.series.pk == pk and o.end >= now]
         context["occurrences"] = mine[:UPCOMING_OCCURRENCES]
-        context["skips"] = [s for s in snapshot.skips if s.series_id == pk and s.original_start >= now]
+        context["skips"] = [
+            s for s in snapshot.skips if s.series_id == pk and s.moved_to is None and s.original_start >= now
+        ]
     return render(request, "planner/series_detail.html", context)
 
 
@@ -199,6 +201,42 @@ def part_commit(request: HttpRequest, pk: int) -> HttpResponse:
     return _back_to(request, part.step.series_id)
 
 
+@require_http_methods(["GET", "POST"])
+def priorities_page(request: HttpRequest) -> HttpResponse:
+    if request.method == "POST":
+        series = get_object_or_404(Series, pk=request.POST.get("series") or 0)
+        try:
+            if request.POST.get("join", "") != "":
+                priorities.place(series, join=int(request.POST["join"]))
+            else:
+                priorities.place(series, gap=int(request.POST["gap"]))
+        except ValueError, KeyError:
+            messages.warning(request, "That is not a place on the list.")
+        return HttpResponseRedirect(reverse("planner:priorities"))
+    rows = priorities.levels()
+    shown = [{"index": i, "level": len(rows) - i, "series": row} for i, row in enumerate(rows)]
+    return render(request, "planner/priorities.html", {"rows": shown, "last": len(rows) - 1, "end": len(rows)})
+
+
+@require_http_methods(["GET", "POST"])
+def settings_page(request: HttpRequest) -> HttpResponse:
+    stored = config.values()
+    form = SettingsForm(request.POST or None, initial=stored)
+    if request.method == "POST" and form.is_valid():
+        if "reset" in request.POST:
+            config.save({d.key: None for d in config.definitions()})
+        else:
+            config.save({key: form.cleaned_data[key] for key in stored})
+        scheduler.replan()
+        messages.success(request, "Settings saved and the plan updated.")
+        return HttpResponseRedirect(reverse("planner:settings"))
+    rows = [
+        {"definition": d, "field": form[d.key], "value": stored[d.key], "changed": stored[d.key] != d.default}
+        for d in config.definitions()
+    ]
+    return render(request, "planner/settings.html", {"rows": rows, "form": form})
+
+
 @require_http_methods(["POST"])
 def part_time(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
@@ -245,6 +283,28 @@ def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
         messages.warning(request, "No such occurrence.")
     except PlannerError as error:
         return _back_to(request, pk, error)
+    return _back_to(request, pk)
+
+
+@require_http_methods(["POST"])
+def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
+    series = get_object_or_404(Series, pk=pk)
+    form = MoveStepForm(request.POST)
+    try:
+        original = datetime.fromisoformat(request.POST.get("start", ""))
+        if original.tzinfo is None:
+            raise ValueError("naive")  # noqa: TRY301
+        if not form.is_valid() or form.cleaned_data["when"] is None:
+            messages.warning(request, "Pick a date and a time to move it to.")
+            return _back_to(request, pk)
+        overlaps = editing.move_occurrence(series, original, form.cleaned_data["when"])
+    except ValueError:
+        messages.warning(request, "No such occurrence.")
+    except PlannerError as error:
+        return _back_to(request, pk, error)
+    else:
+        if overlaps:
+            messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
     return _back_to(request, pk)
 
 

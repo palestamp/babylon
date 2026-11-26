@@ -204,13 +204,27 @@ class StepPart(models.Model):
 
 
 class Skip(models.Model):
-    """One occurrence of a recurring series that you cancelled yourself (priority suppression is computed)."""
+    """One occurrence of a recurring series that you changed yourself: cancelled, or (with `moved_to`) held at
+    another time this once. Priority suppression is computed, not stored."""
 
     series = models.ForeignKey(Series, on_delete=models.CASCADE, related_name="skips")
     original_start = models.DateTimeField()
+    moved_to = models.DateTimeField(null=True, blank=True, help_text="Empty: the occurrence is cancelled.")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["series", "original_start"], name="planner_skip_unique")]
 
     def __str__(self) -> str:
+        if self.moved_to:
+            return f"{self.series.title} {self.original_start:%Y-%m-%d %H:%M} moved to {self.moved_to:%Y-%m-%d %H:%M}"
         return f"{self.series.title} skipped {self.original_start:%Y-%m-%d %H:%M}"
+
+
+class Setting(models.Model):
+    """One global planner setting you changed (see `services/config.py`); no row means the default."""
+
+    key = models.CharField(max_length=60, unique=True)
+    value = models.IntegerField(validators=[MinValueValidator(0)])
+
+    def __str__(self) -> str:
+        return f"{self.key} = {self.value}"

@@ -9,7 +9,7 @@ from django.utils import timezone
 from planner.models import Series, Skip, Step, StepPart
 from planner.services.scheduler import replan
 
-from .helpers import FrozenClockMixin, make_chain, make_work
+from .helpers import FrozenClockMixin, at, make_chain, make_work
 
 
 class PlannerViewTests(TestCase):
@@ -268,6 +268,21 @@ class PlannerPageActionTests(TestCase):
         self.assertContains(skipped, "restore")
         self.assertFalse(Skip.objects.exists())
 
+    def test_move_one_occurrence_from_the_series_page(self) -> None:
+        work = make_work()
+        start = at(12, 8, 9).isoformat()
+
+        bad = self.post("planner:occurrence_move", work.pk, start=start, when_0="", follow=True)
+        self.post("planner:occurrence_move", work.pk, start=start, when_0="2026-12-11", when_1="10:00")
+        page = self.client.get(reverse("planner:series_detail", args=[work.pk]))
+
+        self.assertContains(bad, "Pick a date and a time")
+        self.assertEqual(Skip.objects.get().moved_to, at(12, 11, 10))
+        self.assertContains(page, "moved from")
+        self.assertContains(page, "back to normal")
+        self.post("planner:occurrence_restore", Skip.objects.get().pk)
+        self.assertFalse(Skip.objects.exists())
+
     def test_skipping_nonsense_is_refused(self) -> None:
         work = make_work()
 
@@ -317,6 +332,7 @@ class PlannerPageActionTests(TestCase):
             ("step_done", step.pk),
             ("part_commit", 1),
             ("part_time", 1),
+            ("occurrence_move", 1),
             ("step_move", step.pk),
             ("series_delete", chain.pk),
         ]:

@@ -27,11 +27,11 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
 from dateutil.rrule import rrulestr
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from ..models import Series, Skip, Step, StepPart
+from . import config
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,8 @@ class Limits:
     block: timedelta | None = None  # the longest single block
     daily: timedelta | None = None  # the most in one local day
     rest_per_hour: int = 0  # minutes of rest earned per hour of effort
+    full_block: timedelta = FULL_BLOCK  # the most effort that earns rest when there is no block limit
+    tries: int = MAX_TRIES  # chain orders tried when a deadline would be missed
 
     def rest_for(self, length: timedelta) -> timedelta:
         """Rest after a draining block of `length`. Nothing drains more than a full block, so a long fixed
@@ -59,7 +61,7 @@ class Limits:
         5-minute grid."""
         if self.rest_per_hour <= 0:
             return timedelta()
-        effort = min(length, self.block or FULL_BLOCK)
+        effort = min(length, self.block or self.full_block)
         slots = math.ceil(effort.total_seconds() / 60 * self.rest_per_hour / 60 / (SLOT_SECONDS / 60))
         return timedelta(seconds=slots * SLOT_SECONDS)
 
@@ -78,6 +80,8 @@ class Occurrence:
     parts: int = 1  # ...out of this many
     late: bool = False  # a step that ends after its deadline
     done: bool = False  # a finished part
+    moved_from: datetime | None = None  # a recurring occurrence held at another time this once: where it was
+    skip_pk: int | None = None  # the stored change behind that, to undo it
 
 
 @dataclass(frozen=True)
@@ -701,7 +705,7 @@ class _Inputs:
 
     steps: dict[int, list[Step]]  # series pk -> its steps
     parts: dict[int, list[StepPart]]  # step pk -> its stored parts, by index
-    skipped: set[tuple[int, datetime]]  # (series pk, start) of the occurrences you cancelled
+    changes: dict[tuple[int, datetime], Skip]  # (series pk, original start) -> the occurrence you cancelled or moved
     waits: dict[int, set[int]]  # chain pk -> the chains it waits for
     chains: set[int]  # pks of the chains
     now: datetime
@@ -748,14 +752,25 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
                 chain_end[series.pk] = max(ends)
             continue
         length = timedelta(minutes=series.duration_minutes or 0)
-        for start in _occurrence_starts(series, wanted.lo, wanted.hi, wanted.tz):
-            if (series.pk, start) in wanted.skipped:
+        for original in _occurrence_starts(series, wanted.lo, wanted.hi, wanted.tz):
+            change = wanted.changes.get((series.pk, original))
+            if change is not None and change.moved_to is None:
                 continue
+            start = change.moved_to if change is not None and change.moved_to is not None else original
             end = start + length
             suppressed = busy.conflict_end(start, end) is not None
             if not suppressed:
                 busy.add(start, end, series.draining, wanted.limits.rest_for(length))
-            result.occurrences.append(Occurrence(series, start, end, suppressed=suppressed))
+            result.occurrences.append(
+                Occurrence(
+                    series,
+                    start,
+                    end,
+                    suppressed=suppressed,
+                    moved_from=original if change is not None else None,
+                    skip_pk=change.pk if change is not None else None,
+                )
+            )
     result.occurrences.sort(key=lambda occurrence: occurrence.start)
     return result
 
@@ -802,10 +817,10 @@ def _meet_deadlines(order: list[Series], result: Plan, wanted: _Inputs) -> Plan:
     best = result
     tries = 0
     improved = True
-    while best.late and improved and tries < MAX_TRIES:
+    while best.late and improved and tries < wanted.limits.tries:
         improved = False
         for candidate_order in _promotions(order, best, wanted):
-            if tries >= MAX_TRIES:
+            if tries >= wanted.limits.tries:
                 break
             tries += 1
             candidate = _serve(candidate_order, wanted)
@@ -841,7 +856,7 @@ def plan(
     wanted = _Inputs(
         steps=steps_by_series,
         parts=parts_by_step,
-        skipped={(skip.series_id, skip.original_start) for skip in skips},
+        changes={(skip.series_id, skip.original_start): skip for skip in skips},
         waits=waits,
         chains=chains,
         now=now,
@@ -865,16 +880,19 @@ def load() -> Snapshot:
 
 
 def _limits() -> Limits:
-    """The energy economy from the settings (0 turns a limit off)."""
-    block, daily = settings.PLANNER_MAX_BLOCK_MINUTES, settings.PLANNER_MAX_DAILY_MINUTES
+    """The energy economy and the search budget from the settings table (0 turns a limit off)."""
+    stored = config.values()
+    block, daily = stored["max_block_minutes"], stored["max_daily_minutes"]
     return Limits(
         timedelta(minutes=block) if block > 0 else None,
         timedelta(minutes=daily) if daily > 0 else None,
-        settings.PLANNER_REST_MINUTES_PER_HOUR,
+        stored["rest_minutes_per_hour"],
+        timedelta(minutes=stored["full_block_minutes"]),
+        stored["deadline_search_tries"],
     )
 
 
-def current(now: datetime | None = None) -> tuple[Snapshot, Plan]:
+def current(now: datetime | None = None, limits: Limits | None = None) -> tuple[Snapshot, Plan]:
     """The plan for what is stored now, without saving it (for pages)."""
     snapshot = load()
     result = plan(
@@ -884,7 +902,7 @@ def current(now: datetime | None = None) -> tuple[Snapshot, Plan]:
         now or timezone.now(),
         parts=snapshot.parts,
         dependencies=snapshot.dependencies,
-        limits=_limits(),
+        limits=limits or _limits(),
     )
     return snapshot, result
 
@@ -947,10 +965,10 @@ def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
     return changes
 
 
-def replan(now: datetime | None = None) -> list[Step]:
+def replan(now: datetime | None = None, limits: Limits | None = None) -> list[Step]:
     """Re-place everything and save what changed; returns the steps whose parts or time changed."""
     with transaction.atomic():
-        snapshot, result = current(now)
+        snapshot, result = current(now, limits)
         changes = _diff(snapshot, result)
         if changes.to_update:
             StepPart.objects.bulk_update(changes.to_update, ["start", "end"])
@@ -967,8 +985,9 @@ def current_synced(now: datetime | None = None) -> tuple[Snapshot, Plan]:
     """Like `current`, but first brings the stored plan up to date if it has gone stale (time passed, or the
     rules changed since the last write), so what a page shows is what is stored and every part has its row."""
     now = now or timezone.now()
-    snapshot, result = current(now)
+    limits = _limits()
+    snapshot, result = current(now, limits)
     if _diff(snapshot, result):
-        replan(now)
-        snapshot, result = current(now)
+        replan(now, limits)
+        snapshot, result = current(now, limits)
     return snapshot, result

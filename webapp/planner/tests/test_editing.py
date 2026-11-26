@@ -234,6 +234,46 @@ class StepEditingTests(FrozenClockMixin, TestCase):
 
 
 class SeriesEditingTests(FrozenClockMixin, TestCase):
+    def test_moving_one_occurrence_and_moving_it_again_or_back(self) -> None:
+        therapy = Series.objects.create(
+            title="Therapy",
+            kind=Series.Kind.RECURRING,
+            priority=20,
+            start=at(12, 8, 17),
+            duration_minutes=50,
+            rrule="FREQ=WEEKLY;BYDAY=TU",
+        )
+
+        overlaps = editing.move_occurrence(therapy, at(12, 8, 17), at(12, 11, 11))
+        editing.move_occurrence(therapy, at(12, 8, 17), at(12, 11, 12))  # the original key still identifies it
+
+        change = Skip.objects.get()
+        self.assertEqual((overlaps, change.moved_to), ([], at(12, 11, 12)))
+        editing.restore_occurrence(change)
+        self.assertFalse(Skip.objects.exists())
+        with self.assertRaisesMessage(PlannerError, "No such occurrence"):
+            editing.move_occurrence(therapy, at(12, 9, 17), at(12, 11, 11))
+        with self.assertRaisesMessage(PlannerError, "already is"):
+            editing.move_occurrence(therapy, at(12, 8, 17), at(12, 8, 17))
+
+    def test_a_moved_occurrence_reports_what_it_overlaps_and_can_still_be_skipped(self) -> None:
+        therapy = Series.objects.create(
+            title="Therapy",
+            kind=Series.Kind.RECURRING,
+            priority=20,
+            start=at(12, 8, 17),
+            duration_minutes=50,
+            rrule="FREQ=WEEKLY;BYDAY=TU",
+        )
+        Series.objects.create(
+            title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 11, 11), duration_minutes=60
+        )
+
+        self.assertEqual(editing.move_occurrence(therapy, at(12, 8, 17), at(12, 11, 11, 30)), ["Gym"])
+        editing.skip_occurrence(therapy, at(12, 8, 17))
+
+        self.assertIsNone(Skip.objects.get().moved_to)  # now cancelled instead
+
     def test_skipping_and_restoring_an_occurrence(self) -> None:
         work = make_work(until=at(12, 9, 9))
 

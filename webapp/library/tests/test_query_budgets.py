@@ -157,7 +157,7 @@ class PlannerQueryBudgets(QueryBudgetTestCase):
     def test_agenda(self) -> None:
         self.grow(1)
         # the session and the user, then the series, steps, skips, step parts and chain dependencies
-        self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 7)
+        self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 8)
 
     def test_a_stale_plan_is_brought_up_to_date_in_a_constant_number_of_queries(self) -> None:
         self.settled = False  # steps added without a re-plan: the page has to sync the stored plan
@@ -167,18 +167,18 @@ class PlannerQueryBudgets(QueryBudgetTestCase):
         self.count(lambda: self.client.get(reverse("planner:agenda")))
         self.grow(6)
         queries = self.count(lambda: self.client.get(reverse("planner:agenda")))
-        self.assertLessEqual(queries, 22)
+        self.assertLessEqual(queries, 23)
 
     def test_week(self) -> None:
         self.grow(1)
         # the same loads as the agenda: the grid is laid out in memory
-        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 7)
+        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 8)
 
     def test_series_detail(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         # the same loads: the page picks its series from them
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 7)
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 8)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:

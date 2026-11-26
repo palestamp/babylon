@@ -9,6 +9,7 @@ from django.forms.utils import from_current_timezone, to_current_timezone
 from library.forms import BootstrapFormMixin, DateInput
 
 from .models import DEFAULT_MIN_PART_MINUTES, Series, Step
+from .services import config
 
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
@@ -185,3 +186,18 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
 
 class MoveStepForm(forms.Form):
     when = DateTimeField(required=False)
+
+
+class SettingsForm(BootstrapFormMixin, forms.Form):
+    """One whole-number field per planner setting (see `services/config.py`); empty means the default."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for definition in config.definitions():
+            self.fields[definition.key] = forms.IntegerField(
+                required=False,
+                min_value=definition.minimum,
+                label=definition.label,
+                help_text=definition.help,
+                widget=forms.NumberInput(attrs={"placeholder": str(definition.default)}),
+            )

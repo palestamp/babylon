@@ -54,6 +54,43 @@ class OccurrenceTests(TestCase):
 
         self.assertEqual([d.day for d in days], [7, 8, 9, 10, 11])
 
+    def test_a_moved_occurrence_is_held_at_its_new_time_only_once(self) -> None:
+        therapy = Series.objects.create(
+            title="Therapy",
+            kind=Series.Kind.RECURRING,
+            priority=20,
+            start=at(12, 8, 17),
+            duration_minutes=50,
+            rrule="FREQ=WEEKLY;BYDAY=TU",
+        )
+        change = Skip.objects.create(series=therapy, original_start=at(12, 8, 17), moved_to=at(12, 11, 11))
+
+        result = make_plan(NOW)
+
+        mine = [o for o in result.occurrences if o.series == therapy][:3]
+        self.assertEqual([o.start for o in mine], [at(12, 11, 11), at(12, 15, 17), at(12, 22, 17)])
+        self.assertEqual(mine[0].end, at(12, 11, 11, 50))  # same length
+        self.assertEqual((mine[0].moved_from, mine[0].skip_pk), (at(12, 8, 17), change.pk))
+        self.assertIsNone(mine[1].moved_from)
+
+    def test_a_moved_occurrence_is_beaten_by_higher_priority_at_its_new_time(self) -> None:
+        therapy = Series.objects.create(
+            title="Therapy",
+            kind=Series.Kind.RECURRING,
+            priority=20,
+            start=at(12, 8, 17),
+            duration_minutes=50,
+            rrule="FREQ=WEEKLY;BYDAY=TU",
+        )
+        Series.objects.create(
+            title="Trip", kind=Series.Kind.SINGLE, priority=90, start=at(12, 11, 10), duration_minutes=180
+        )
+        Skip.objects.create(series=therapy, original_start=at(12, 8, 17), moved_to=at(12, 11, 11))
+
+        first = next(o for o in make_plan(NOW).occurrences if o.series == therapy)
+
+        self.assertTrue(first.suppressed)
+
     def test_a_skipped_occurrence_is_dropped(self) -> None:
         work = make_work(until=at(12, 9, 9))
         Skip.objects.create(series=work, original_start=at(12, 8, 9))
