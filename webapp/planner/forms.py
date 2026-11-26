@@ -1,17 +1,21 @@
+from collections.abc import Sequence
+from datetime import datetime, time
 from typing import Any
 
 from django import forms
+from django.core.exceptions import ValidationError
+from django.forms.utils import from_current_timezone, to_current_timezone
 
-from library.forms import BootstrapFormMixin
+from library.forms import BootstrapFormMixin, DateInput
 
-from .models import Series, Step
+from .models import DEFAULT_MIN_PART_MINUTES, Series, Step
 
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
 # What each kind of series uses; the rest is cleared on save so a series never carries stale settings.
 EVENT_FIELDS = {"start", "duration_minutes"}
 RECURRING_FIELDS = {"rrule", "until"}
-CHAIN_FIELDS = {"not_before", "min_gap_minutes", "window_start", "window_end"}
+CHAIN_FIELDS = {"not_before", "deadline", "min_gap_minutes", "window_start", "window_end"}
 KIND_FIELDS = {
     Series.Kind.SINGLE: EVENT_FIELDS,
     Series.Kind.RECURRING: EVENT_FIELDS | RECURRING_FIELDS,
@@ -19,12 +23,32 @@ KIND_FIELDS = {
 }
 
 
-class DateTimeLocalInput(forms.DateTimeInput):
-    input_type = "datetime-local"
+class SplitDateTimeInput(forms.MultiWidget):
+    """A date and a time input side by side; the time may be left empty."""
 
-    def __init__(self, **kwargs: Any) -> None:
-        kwargs["format"] = "%Y-%m-%dT%H:%M"
-        super().__init__(**kwargs)
+    template_name = "django/forms/widgets/splitdatetime.html"
+
+    def __init__(self, attrs: dict[str, Any] | None = None) -> None:
+        super().__init__([DateInput(), TimeInput()], attrs)
+
+    def decompress(self, value: datetime | None) -> list[Any]:
+        if value is None:
+            return [None, None]
+        value = to_current_timezone(value)
+        return [value.date(), value.time()]
+
+
+class DateTimeField(forms.SplitDateTimeField):
+    """A date with an optional time of day: a date alone means 00:00 (local time)."""
+
+    widget = SplitDateTimeInput
+
+    def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
+        if not data_list or all(value in self.empty_values for value in data_list):
+            return None
+        if data_list[0] in self.empty_values:
+            raise ValidationError("Pick a date as well.", code="invalid_date")
+        return from_current_timezone(datetime.combine(data_list[0], data_list[1] or time.min))
 
 
 class TimeInput(forms.TimeInput):
@@ -55,17 +79,23 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "rrule",
             "until",
             "not_before",
+            "deadline",
+            "depends_on",
             "min_gap_minutes",
             "window_start",
             "window_end",
         ]
+        field_classes = {  # noqa: RUF012
+            "start": DateTimeField,
+            "until": DateTimeField,
+            "not_before": DateTimeField,
+            "deadline": DateTimeField,
+        }
         widgets = {  # noqa: RUF012
             "kind": forms.Select(attrs={"x-model": "kind"}),
             "color": ColorInput(),
             "description": forms.Textarea(attrs={"rows": 2}),
-            "start": DateTimeLocalInput(),
-            "until": DateTimeLocalInput(),
-            "not_before": DateTimeLocalInput(),
+            "depends_on": forms.CheckboxSelectMultiple(),
             "window_start": TimeInput(),
             "window_end": TimeInput(),
             "rrule": forms.TextInput(attrs={"list": "rrule-presets", "placeholder": "FREQ=WEEKLY;BYDAY=MO,WE"}),
@@ -79,9 +109,14 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         self.fields["kind"].initial = Series.Kind.SINGLE
         self.fields["weekdays"].initial = list(self.instance.allowed_weekdays)
         self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
+        self.fields["depends_on"].widget.attrs["class"] = "form-check-input"
         if self.instance.pk:
             # steps belong to a chain, so a series keeps its kind
             self.fields["kind"].disabled = True
+            depends_on = self.fields["depends_on"]
+            assert isinstance(depends_on, forms.ModelMultipleChoiceField)
+            assert depends_on.queryset is not None
+            depends_on.queryset = depends_on.queryset.exclude(pk=self.instance.pk)
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
@@ -91,6 +126,10 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             self.add_error("weekdays", "Pick at least one day.")
         if weekdays:
             self.instance.allowed_weekdays = weekdays
+        if kind != Series.Kind.CHAIN:
+            cleaned["depends_on"] = Series.objects.none()
+        elif self.instance.pk and self._would_wait_for_itself(cleaned.get("depends_on")):
+            self.add_error("depends_on", "That would make the chains wait for each other.")
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
@@ -99,13 +138,41 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
                 cleaned[name] = empty
         return cleaned
 
+    def _would_wait_for_itself(self, chosen: Any) -> bool:
+        """True if one of the chosen chains already waits, directly or not, for this one."""
+        frontier = {series.pk for series in chosen or []}
+        seen: set[int] = set()
+        while frontier:
+            if self.instance.pk in frontier:
+                return True
+            seen |= frontier
+            through = Series.depends_on.through.objects.filter(from_series_id__in=frontier)
+            frontier = set(through.values_list("to_series_id", flat=True)) - seen
+        return False
+
 
 class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Step
-        fields = ["title", "description", "duration_minutes"]
+        fields = [
+            "title",
+            "description",
+            "duration_minutes",
+            "splittable",
+            "min_part_minutes",
+            "not_before",
+            "deadline",
+        ]
+        field_classes = {"not_before": DateTimeField, "deadline": DateTimeField}  # noqa: RUF012
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}  # noqa: RUF012
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["min_part_minutes"].required = False
+
+    def clean_min_part_minutes(self) -> int:
+        return int(self.cleaned_data["min_part_minutes"] or DEFAULT_MIN_PART_MINUTES)
 
 
 class MoveStepForm(forms.Form):
-    when = forms.DateTimeField(required=False, widget=DateTimeLocalInput())
+    when = DateTimeField(required=False)

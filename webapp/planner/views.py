@@ -9,7 +9,7 @@ from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
 from .forms import MoveStepForm, SeriesForm, StepForm
-from .models import Series, Skip, Step
+from .models import Series, Skip, Step, StepPart
 from .services import editing, scheduler
 from .services.editing import PlannerError
 from .services.scheduler import Occurrence
@@ -43,11 +43,20 @@ def agenda(request: HttpRequest) -> HttpResponse:
     for step in snapshot.steps:
         total[step.series_id] = total.get(step.series_id, 0) + 1
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
-    overview = [{"series": s, "steps": total.get(s.pk, 0), "done": done.get(s.pk, 0)} for s in snapshot.series]
+    titles = {s.pk: s.title for s in snapshot.series}
+    overview = [
+        {
+            "series": s,
+            "steps": total.get(s.pk, 0),
+            "done": done.get(s.pk, 0),
+            "waiting_for": [titles[pk] for pk in result.waiting_for.get(s.pk, [])],
+        }
+        for s in snapshot.series
+    ]
     return render(
         request,
         "planner/agenda.html",
-        {"days": days.items(), "unplaceable": result.unplaceable, "overview": overview},
+        {"days": days.items(), "unplaceable": result.unplaceable, "late": result.late, "overview": overview},
     )
 
 
@@ -57,7 +66,12 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
     series = next((s for s in snapshot.series if s.pk == pk), None)
     if series is None:
         raise Http404("No such series")
-    context: dict[str, object] = {"series": series, "step_form": StepForm()}
+    titles = {s.pk: s for s in snapshot.series}
+    context: dict[str, object] = {
+        "series": series,
+        "step_form": StepForm(),
+        "waiting_for": [titles[pk] for pk in result.waiting_for.get(pk, [])],
+    }
     if series.kind == Series.Kind.CHAIN:
         context["rows"] = [
             {"step": step, "placement": result.placements[step.pk]}
@@ -132,6 +146,16 @@ def step_done(request: HttpRequest, pk: int) -> HttpResponse:
     except PlannerError as error:
         return _back_to(request, step.series_id, error)
     return _back_to(request, step.series_id)
+
+
+@require_http_methods(["POST"])
+def part_done(request: HttpRequest, pk: int) -> HttpResponse:
+    part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
+    try:
+        editing.set_part_done(part, done=request.POST.get("done") == "1")
+    except PlannerError as error:
+        return _back_to(request, part.step.series_id, error)
+    return _back_to(request, part.step.series_id)
 
 
 @require_http_methods(["POST"])

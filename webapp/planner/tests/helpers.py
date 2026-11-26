@@ -1,5 +1,6 @@
 from datetime import datetime, time
 from typing import Any
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from planner.models import Series, Step
@@ -47,3 +48,16 @@ def make_plan(now: datetime) -> Plan:
 
 def step_starts(series: Series) -> list[datetime | None]:
     return [step.start for step in Step.objects.filter(series=series).order_by("position")]
+
+
+NOW = at(12, 7, 7)  # Monday morning, before work
+
+
+class FrozenClockMixin:
+    """The services re-plan from the current time, so pin it to a known Monday morning."""
+
+    def setUp(self) -> None:
+        super().setUp()  # type: ignore[misc]  # cooperative mixin over TestCase
+        patcher = patch("django.utils.timezone.now", return_value=NOW)
+        patcher.start()
+        self.addCleanup(patcher.stop)  # type: ignore[attr-defined]

@@ -19,18 +19,51 @@
     </div>
     <p class="text-muted">{{ series.get_kind_display }} · priority {{ series.priority }}</p>
     {% if series.description %}<p>{{ series.description }}</p>{% endif %}
+    {% if series.kind == 'chain' %}
+      <p class="small text-muted">
+        {% if waiting_for %}Starts after
+          {% for other in waiting_for %}<a href="{% url 'planner:series_detail' other.pk %}">{{ other.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+        {% endif %}
+        {% if series.not_before %}Not before {{ series.not_before|date:"D j M Y, H:i" }}.{% endif %}
+        {% if series.deadline %}Deadline {{ series.deadline|date:"D j M Y, H:i" }}.{% endif %}
+      </p>
+    {% endif %}
 
     {% if series.kind == 'chain' %}
       {% for row in rows %}
         {% with step=row.step placement=row.placement %}
-          <div class="planner-item planner-step{% if step.done_at %} suppressed{% endif %}" style="border-left-color: {{ series.color }}">
+          <div class="planner-item planner-step{% if step.done_at %} suppressed{% endif %}{% if placement.late %} late{% endif %}" style="border-left-color: {{ series.color }}">
             <span class="when">
               {% if placement.unplaceable %}no free slot{% elif placement.start %}{{ placement.start|date:"D j M, H:i" }}{% endif %}
             </span>
             <div class="what">
               <strong>{{ step.position }}. {{ step.title }}</strong>
-              <span class="text-muted">{{ step.duration_minutes }} min</span>
+              <span class="text-muted">{{ step.duration_minutes }} min{% if step.splittable %} · can be split{% endif %}</span>
               {% if step.description %}<div class="small text-muted">{{ step.description }}</div>{% endif %}
+              {% if step.not_before or step.deadline %}
+                <div class="small text-muted">
+                  {% if step.not_before %}from {{ step.not_before|date:"D j M, H:i" }}{% endif %}
+                  {% if step.deadline %}by {{ step.deadline|date:"D j M, H:i" }}{% endif %}
+                  {% if placement.late %}<strong class="planner-late">· late</strong>{% endif %}
+                </div>
+              {% endif %}
+              {% if placement.parts|length > 1 %}
+                {% for part in placement.parts %}
+                  <div class="planner-part small">
+                    <span class="{% if part.done %}text-muted{% endif %}">{{ forloop.counter }}/{{ placement.parts|length }} · {{ part.start|date:"D j M, H:i" }}–{{ part.end|date:"H:i" }}</span>
+                    {% if part.pk %}
+                      <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">
+                        {% csrf_token %}
+                        {% if part.done %}
+                          <button type="submit" name="done" value="0" class="btn btn-link btn-sm p-0">reopen</button>
+                        {% else %}
+                          <button type="submit" name="done" value="1" class="btn btn-link btn-sm p-0">done</button>
+                        {% endif %}
+                      </form>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              {% endif %}
               {% if step.pinned_not_before and not step.done_at %}
                 <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-inline small">
                   {% csrf_token %}
@@ -40,18 +73,21 @@
               {% endif %}
             </div>
             <div class="planner-actions">
-              <form method="post" action="{% url 'planner:step_done' step.pk %}">
-                {% csrf_token %}
-                {% if step.done_at %}
-                  <button type="submit" name="done" value="0" class="btn btn-default btn-sm">reopen</button>
-                {% else %}
-                  <button type="submit" name="done" value="1" class="btn btn-default btn-sm">done</button>
-                {% endif %}
-              </form>
+              {% if placement.parts|length < 2 %}
+                <form method="post" action="{% url 'planner:step_done' step.pk %}">
+                  {% csrf_token %}
+                  {% if step.done_at %}
+                    <button type="submit" name="done" value="0" class="btn btn-default btn-sm">reopen</button>
+                  {% else %}
+                    <button type="submit" name="done" value="1" class="btn btn-default btn-sm">done</button>
+                  {% endif %}
+                </form>
+              {% endif %}
               {% if not step.done_at %}
                 <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-move">
                   {% csrf_token %}
-                  <input type="datetime-local" name="when" class="form-control form-control-sm" aria-label="move step {{ step.position }} to" />
+                  <input type="date" name="when_0" class="form-control form-control-sm" aria-label="move step {{ step.position }} to date" required />
+                  <input type="time" name="when_1" class="form-control form-control-sm" aria-label="and time (optional, default 00:00)" title="time (optional, default 00:00)" />
                   <button type="submit" class="btn btn-default btn-sm">move</button>
                 </form>
               {% endif %}
@@ -68,11 +104,13 @@
         <p class="text-muted">No steps yet.</p>
       {% endfor %}
 
-      <form method="post" action="{% url 'planner:step_add' series.pk %}" class="list-toolbar mt-3">
+      <form method="post" action="{% url 'planner:step_add' series.pk %}" class="list-toolbar mt-3" x-data="{ split: false }">
         {% csrf_token %}
         <input type="text" name="title" class="form-control form-control-sm" placeholder="next step" required />
         <input type="text" name="description" class="form-control form-control-sm" placeholder="description (optional)" />
         <input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" />
+        <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>
+        <input type="number" name="min_part_minutes" class="form-control form-control-sm planner-minutes" value="30" min="5" aria-label="shortest part, minutes" title="shortest part, minutes" x-show="split" x-cloak />
         <button type="submit" class="btn btn-primary btn-sm">add step</button>
       </form>
     {% else %}

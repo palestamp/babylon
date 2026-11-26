@@ -7,6 +7,8 @@ priority, each taking the time it needs.
   stays on the list but takes no time.
 * A chain step goes to the earliest free slot inside its chain's weekdays and daily window, after the
   previous step. Steps are never skipped or reordered, so moving one moves the whole tail.
+* A step marked splittable may instead be cut into parts that fill several gaps, when that finishes it
+  sooner than the earliest single slot. Finished parts stay where they are; only the rest is placed.
 
 `replan()` runs `plan()` over the database and stores the new step times. Call it after every change.
 """
@@ -16,20 +18,22 @@ import math
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, time, timedelta, tzinfo
+from typing import Any
 
 from dateutil.rrule import rrulestr
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import Series, Skip, Step
+from ..models import Series, Skip, Step, StepPart
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_HORIZON = timedelta(days=365)
 LOOKBACK = timedelta(days=30)  # past occurrences kept for display
 SLOT_SECONDS = 300  # step starts are rounded up to 5 minutes
+MAX_PARTS = 8  # a step is never cut into more pieces than this
 
 
 @dataclass(frozen=True)
@@ -39,13 +43,26 @@ class Occurrence:
     end: datetime
     suppressed: bool = False
     step: Step | None = None
+    part: int = 1  # of a step: 1-based number of this part...
+    parts: int = 1  # ...out of this many
+    late: bool = False  # a step that ends after its deadline
+
+
+@dataclass(frozen=True)
+class PartPlan:
+    start: datetime
+    end: datetime
+    done: bool = False
+    pk: int | None = None  # the stored part this one reuses, if any
 
 
 @dataclass(frozen=True)
 class Placement:
-    start: datetime | None
-    end: datetime | None
+    start: datetime | None  # first part's start
+    end: datetime | None  # last part's end
     unplaceable: bool = False
+    parts: tuple[PartPlan, ...] = ()
+    late: bool = False
 
 
 @dataclass
@@ -53,6 +70,8 @@ class Plan:
     occurrences: list[Occurrence] = field(default_factory=list)  # by start; chain steps included
     placements: dict[int, Placement] = field(default_factory=dict)  # step pk -> where it went
     unplaceable: list[Step] = field(default_factory=list)  # steps that fit nowhere within the horizon
+    late: list[Step] = field(default_factory=list)  # steps placed after their deadline
+    waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
 
 
 @dataclass
@@ -60,6 +79,8 @@ class Snapshot:
     series: list[Series]
     steps: list[Step]
     skips: list[Skip]
+    parts: list[StepPart]
+    dependencies: list[tuple[int, int]]  # (chain, chain it waits for)
 
 
 class _Busy:
@@ -79,6 +100,13 @@ class _Busy:
         index = bisect_right(self.ends, start)
         if index < len(self.starts) and self.starts[index] < end:
             return self.ends[index]
+        return None
+
+    def next_overlap(self, after: datetime) -> tuple[datetime, datetime] | None:
+        """The first taken interval that ends after `after`."""
+        index = bisect_right(self.ends, after)
+        if index < len(self.starts):
+            return self.starts[index], self.ends[index]
         return None
 
 
@@ -114,10 +142,10 @@ def _occurrence_starts(series: Series, lo: datetime, hi: datetime, tz: tzinfo) -
             yield start
 
 
-def _find_slot(
-    busy: _Busy, series: Series, earliest: datetime, length: timedelta, last: datetime, tz: tzinfo
-) -> datetime | None:
-    """The first start at or after `earliest` where `length` fits in a free gap of the chain's windows."""
+def _gaps(
+    busy: _Busy, series: Series, earliest: datetime, last: datetime, tz: tzinfo
+) -> Iterator[tuple[datetime, datetime]]:
+    """Free intervals, in order, inside the chain's allowed weekdays and daily window."""
     allowed = set(series.allowed_weekdays)
     day = earliest.astimezone(tz).date()
     last_day = last.astimezone(tz).date()
@@ -129,51 +157,207 @@ def _find_slot(
             else:
                 closes = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
             cursor = max(earliest, opens)
-            while cursor + length <= closes:
-                conflict_end = busy.conflict_end(cursor, cursor + length)
-                if conflict_end is None:
-                    return cursor
-                cursor = conflict_end
+            while cursor < closes:
+                taken = busy.next_overlap(cursor)
+                if taken is None or taken[0] >= closes:
+                    yield cursor, closes
+                    break
+                if taken[0] > cursor:
+                    yield cursor, taken[0]
+                cursor = taken[1]
         day += timedelta(days=1)
+
+
+def _find_slot(
+    busy: _Busy, series: Series, earliest: datetime, length: timedelta, last: datetime, tz: tzinfo
+) -> datetime | None:
+    """The first start at or after `earliest` where `length` fits in one free gap."""
+    for start, end in _gaps(busy, series, earliest, last, tz):
+        if end - start >= length:
+            return start
     return None
 
 
+def _find_parts(
+    busy: _Busy,
+    series: Series,
+    earliest: datetime,
+    remaining: timedelta,
+    min_part: timedelta,
+    last: datetime,
+    tz: tzinfo,
+) -> list[tuple[datetime, datetime]] | None:
+    """Fill the earliest gaps with pieces of at least `min_part` until `remaining` is covered."""
+    zero = timedelta()
+    parts: list[tuple[datetime, datetime]] = []
+    for gap_start, gap_end in _gaps(busy, series, earliest, last, tz):
+        size = gap_end - gap_start
+        if size < min(min_part, remaining):
+            continue
+        take = min(size, remaining)
+        if zero < remaining - take < min_part:
+            take = remaining - min_part  # leave a piece that is still worth a slot
+            if take < min_part:
+                continue
+        parts.append((gap_start, gap_start + take))
+        remaining -= take
+        if remaining <= zero:
+            return parts
+        if len(parts) >= MAX_PARTS:
+            return None
+    return None
+
+
+def _take(busy: _Busy, start: datetime, end: datetime) -> None:
+    """Reserve time that is already fixed (a finished part), unless something of higher priority holds it."""
+    if busy.conflict_end(start, end) is None:
+        busy.add(start, end)
+
+
+def _span(parts: Iterable[PartPlan]) -> tuple[datetime, datetime] | None:
+    ordered = list(parts)
+    return (ordered[0].start, ordered[-1].end) if ordered else None
+
+
+def _placement(parts: list[PartPlan], stored: list[StepPart]) -> Placement:
+    parts = [PartPlan(p.start, p.end, p.done, stored[i].pk if i < len(stored) else None) for i, p in enumerate(parts)]
+    span = _span(parts)
+    return Placement(span[0] if span else None, span[1] if span else None, parts=tuple(parts))
+
+
+def _record(series: Series, step: Step, placement: Placement, result: Plan) -> None:
+    result.placements[step.pk] = placement
+    if placement.late:
+        result.late.append(step)
+    for number, part in enumerate(placement.parts, start=1):
+        result.occurrences.append(
+            Occurrence(
+                series, part.start, part.end, step=step, part=number, parts=len(placement.parts), late=placement.late
+            )
+        )
+
+
 def _place_chain(
-    series: Series, steps: list[Step], busy: _Busy, now: datetime, last: datetime, tz: tzinfo, result: Plan
+    series: Series,
+    steps: list[Step],
+    stored: dict[int, list[StepPart]],
+    busy: _Busy,
+    now: datetime,
+    last: datetime,
+    tz: tzinfo,
+    result: Plan,
+    floor: datetime | None = None,
+    blocked: bool = False,
 ) -> None:
+    """Place a chain's steps in order. `floor`: the chain cannot start before this (the chains it waits for
+    end then); `blocked`: one of those chains fits nowhere, so neither does this one."""
     gap = timedelta(minutes=series.min_gap_minutes)
     previous_end: datetime | None = None
-    failed = False
+    failed = blocked
     for step in sorted(steps, key=lambda s: s.position):
         if failed:
             result.placements[step.pk] = Placement(None, None, unplaceable=True)
             result.unplaceable.append(step)
             continue
+        own = stored.get(step.pk, [])
         if step.done_at is not None:
             # A finished step keeps the time it had; it only takes it if nothing of higher priority has it.
-            if step.start is None or step.end is None:
-                result.placements[step.pk] = Placement(None, None)
-                continue
-            if busy.conflict_end(step.start, step.end) is None:
-                busy.add(step.start, step.end)
-            result.placements[step.pk] = Placement(step.start, step.end)
-            result.occurrences.append(Occurrence(series, step.start, step.end, step=step))
-            previous_end = step.end
+            fixed = [PartPlan(p.start, p.end, True) for p in own]
+            if not fixed and step.start is not None and step.end is not None:
+                fixed = [PartPlan(step.start, step.end, True)]
+            for part in fixed:
+                _take(busy, part.start, part.end)
+            placement = _placement(fixed, own)
+            _record(series, step, placement, result)
+            if placement.end is not None:
+                previous_end = placement.end
             continue
-        earliest = max(now, series.not_before or now, step.pinned_not_before or now)
+
+        finished = [PartPlan(p.start, p.end, True) for p in own if p.done_at is not None]
+        for part in finished:
+            _take(busy, part.start, part.end)
+        remaining = step.length - sum((p.end - p.start for p in finished), timedelta())
+        if remaining <= timedelta():
+            placement = _placement(finished, own)
+            _record(series, step, placement, result)
+            previous_end = placement.end
+            continue
+
+        earliest = max(
+            now,
+            series.not_before or now,
+            step.not_before or now,
+            step.pinned_not_before or now,
+            floor or now,
+        )
         if previous_end is not None:
             earliest = max(earliest, previous_end + gap)
-        start = _find_slot(busy, series, _ceil(earliest), step.length, last, tz)
-        if start is None:
+        if finished:
+            earliest = max(earliest, finished[-1].end)
+        earliest = _ceil(earliest)
+
+        whole = _find_slot(busy, series, earliest, remaining, last, tz)
+        chosen: list[tuple[datetime, datetime]] | None = None if whole is None else [(whole, whole + remaining)]
+        if step.splittable:
+            pieces = _find_parts(busy, series, earliest, remaining, timedelta(minutes=step.min_part_minutes), last, tz)
+            # cut the step only when that finishes it strictly sooner than the earliest single slot
+            if pieces is not None and (chosen is None or pieces[-1][1] < chosen[-1][1]):
+                chosen = pieces
+        if chosen is None:
             failed = True
-            result.placements[step.pk] = Placement(None, None, unplaceable=True)
+            result.placements[step.pk] = _placement_without_time(finished, own)
             result.unplaceable.append(step)
             continue
-        end = start + step.length
-        busy.add(start, end)
-        previous_end = end
-        result.placements[step.pk] = Placement(start, end)
-        result.occurrences.append(Occurrence(series, start, end, step=step))
+        for start, end in chosen:
+            busy.add(start, end)
+        placement = _placement([*finished, *(PartPlan(s, e) for s, e in chosen)], own)
+        deadline = min((d for d in (step.deadline, series.deadline) if d is not None), default=None)
+        if deadline is not None and placement.end is not None and placement.end > deadline:
+            placement = replace(placement, late=True)
+        _record(series, step, placement, result)
+        previous_end = placement.end
+
+
+def _placement_without_time(finished: list[PartPlan], stored: list[StepPart]) -> Placement:
+    """A step that fits nowhere: no span, but its finished parts stay stored."""
+    placement = _placement(finished, stored)
+    return Placement(None, None, unplaceable=True, parts=placement.parts)
+
+
+def _order(series_list: list[Series], waits: dict[int, set[int]]) -> list[Series]:
+    """Series in the order they are served: by priority, but a chain only after the chains it waits for.
+
+    A chain that others wait for takes the highest priority among them, so it is not starved by series that
+    rank between the two. A dependency cycle is broken at the best-ranked series and logged.
+    """
+    by_id = {series.pk: series for series in series_list}
+    effective = {pk: series.priority for pk, series in by_id.items()}
+    changed = True
+    while changed:
+        changed = False
+        for pk, needs in waits.items():
+            for need in needs:
+                if effective[need] < effective[pk]:
+                    effective[need] = effective[pk]
+                    changed = True
+
+    def rank(pk: int) -> tuple[int, Any, int]:
+        return -effective[pk], by_id[pk].created_at, pk
+
+    pending = {pk: set(needs) for pk, needs in waits.items()}
+    ordered: list[Series] = []
+    remaining = set(by_id)
+    while remaining:
+        ready = [pk for pk in remaining if not pending[pk] & remaining]
+        if not ready:
+            pick = min(remaining, key=rank)
+            logger.warning("planner: dependency cycle involving series %s, ignoring what it waits for", pick)
+            pending[pick] = set()
+            continue
+        pick = min(ready, key=rank)
+        ordered.append(by_id[pick])
+        remaining.remove(pick)
+    return ordered
 
 
 def plan(
@@ -182,6 +366,8 @@ def plan(
     skips: Iterable[Skip],
     now: datetime,
     horizon: timedelta = DEFAULT_HORIZON,
+    parts: Iterable[StepPart] = (),
+    dependencies: Iterable[tuple[int, int]] = (),
 ) -> Plan:
     tz = timezone.get_current_timezone()
     lo, hi = now - LOOKBACK, now + horizon
@@ -189,12 +375,33 @@ def plan(
     steps_by_series: dict[int, list[Step]] = defaultdict(list)
     for step in steps:
         steps_by_series[step.series_id].append(step)
+    parts_by_step: dict[int, list[StepPart]] = defaultdict(list)
+    for part in sorted(parts, key=lambda p: p.index):
+        parts_by_step[part.step_id].append(part)
+
+    all_series = list(series_list)
+    chains = {series.pk for series in all_series if series.kind == Series.Kind.CHAIN}
+    waits: dict[int, set[int]] = {series.pk: set() for series in all_series}
+    for chain, needs in dependencies:
+        if chain in chains and needs in chains and chain != needs:
+            waits[chain].add(needs)
+    result = Plan(waiting_for={pk: sorted(needs) for pk, needs in waits.items() if needs})
 
     busy = _Busy()
-    result = Plan()
-    for series in sorted(series_list, key=lambda s: (-s.priority, s.created_at, s.pk)):
+    chain_end: dict[int, datetime] = {}  # when each placed chain's last step ends
+    chain_failed: set[int] = set()  # chains with a step that fits nowhere
+    for series in _order(all_series, waits):
         if series.kind == Series.Kind.CHAIN:
-            _place_chain(series, steps_by_series[series.pk], busy, now, hi, tz, result)
+            floor = max((chain_end[need] for need in waits[series.pk] if need in chain_end), default=None)
+            blocked = any(need in chain_failed for need in waits[series.pk])
+            own_steps = steps_by_series[series.pk]
+            _place_chain(series, own_steps, parts_by_step, busy, now, hi, tz, result, floor, blocked)
+            placed = [result.placements[step.pk] for step in own_steps]
+            if any(placement.unplaceable for placement in placed):
+                chain_failed.add(series.pk)
+            ends = [placement.end for placement in placed if placement.end is not None]
+            if ends:
+                chain_end[series.pk] = max(ends)
             continue
         length = timedelta(minutes=series.duration_minutes or 0)
         for start in _occurrence_starts(series, lo, hi, tz):
@@ -210,27 +417,81 @@ def plan(
 
 
 def load() -> Snapshot:
-    return Snapshot(list(Series.objects.all()), list(Step.objects.all()), list(Skip.objects.all()))
+    return Snapshot(
+        list(Series.objects.all()),
+        list(Step.objects.all()),
+        list(Skip.objects.all()),
+        list(StepPart.objects.all()),
+        list(Series.depends_on.through.objects.values_list("from_series_id", "to_series_id")),
+    )
 
 
 def current(now: datetime | None = None) -> tuple[Snapshot, Plan]:
     """The plan for what is stored now, without saving it (for pages)."""
     snapshot = load()
-    return snapshot, plan(snapshot.series, snapshot.steps, snapshot.skips, now or timezone.now())
+    result = plan(
+        snapshot.series,
+        snapshot.steps,
+        snapshot.skips,
+        now or timezone.now(),
+        parts=snapshot.parts,
+        dependencies=snapshot.dependencies,
+    )
+    return snapshot, result
 
 
 def replan(now: datetime | None = None) -> list[Step]:
-    """Re-place everything and save the steps whose time changed; returns those steps."""
+    """Re-place everything and save what changed; returns the steps whose parts or time changed."""
     with transaction.atomic():
         snapshot, result = current(now)
+        stored: dict[int, list[StepPart]] = defaultdict(list)
+        for part in sorted(snapshot.parts, key=lambda p: p.index):
+            stored[part.step_id].append(part)
+
         changed: list[Step] = []
+        summary: list[Step] = []
+        to_update: list[StepPart] = []
+        to_create: list[StepPart] = []
+        to_delete: list[int] = []
         for step in snapshot.steps:
             placement = result.placements.get(step.pk)
             if placement is None:
                 continue
-            if (step.start, step.end, step.unplaceable) != (placement.start, placement.end, placement.unplaceable):
-                step.start, step.end, step.unplaceable = placement.start, placement.end, placement.unplaceable
+            existing = stored[step.pk]
+            touched = False
+            for index, wanted in enumerate(placement.parts):
+                if index < len(existing):
+                    part = existing[index]
+                    if (part.start, part.end) != (wanted.start, wanted.end):
+                        part.start, part.end = wanted.start, wanted.end
+                        to_update.append(part)
+                        touched = True
+                else:
+                    to_create.append(
+                        StepPart(step=step, index=index, start=wanted.start, end=wanted.end, done_at=step.done_at)
+                    )
+                    touched = True
+            if len(existing) > len(placement.parts):
+                to_delete.extend(part.pk for part in existing[len(placement.parts) :])
+                touched = True
+            if (step.start, step.end, step.unplaceable, step.late) != (
+                placement.start,
+                placement.end,
+                placement.unplaceable,
+                placement.late,
+            ):
+                step.start, step.end = placement.start, placement.end
+                step.unplaceable, step.late = placement.unplaceable, placement.late
+                summary.append(step)
+                touched = True
+            if touched:
                 changed.append(step)
-        if changed:
-            Step.objects.bulk_update(changed, ["start", "end", "unplaceable"])
+        if to_update:
+            StepPart.objects.bulk_update(to_update, ["start", "end"])
+        if to_create:
+            StepPart.objects.bulk_create(to_create)
+        if to_delete:
+            StepPart.objects.filter(pk__in=to_delete).delete()
+        if summary:
+            Step.objects.bulk_update(summary, ["start", "end", "unplaceable", "late"])
     return changed

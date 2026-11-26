@@ -1,12 +1,12 @@
 """Changes made from the pages. Each one writes and then re-places everything (see `scheduler.replan`)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
 from ..forms import SeriesForm, StepForm
-from ..models import Series, Skip, Step
+from ..models import Series, Skip, Step, StepPart
 from .scheduler import current, replan
 
 
@@ -53,28 +53,104 @@ def delete_step(step: Step) -> None:
         replan()
 
 
+def _floor_minute(moment: datetime) -> datetime:
+    return moment.replace(second=0, microsecond=0)
+
+
+def _open_step_check(step: Step) -> None:
+    """Steps are never skipped: only the first step that isn't finished can progress."""
+    first_open = next((s for s in step.series.steps.order_by("position") if s.done_at is None), None)
+    if first_open is None or first_open.pk != step.pk:
+        raise PlannerError("Finish the earlier steps first.")
+
+
+def _latest_finished_check(step: Step) -> None:
+    """Only the latest finished work can be taken back: nothing after this step may have progressed."""
+    later = Step.objects.filter(series=step.series, position__gt=step.position)
+    if (
+        later.filter(done_at__isnull=False).exists()
+        or StepPart.objects.filter(step__in=later, done_at__isnull=False).exists()
+    ):
+        raise PlannerError("Only the latest finished step can be reopened.")
+
+
 def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
-    """Finish the first open step, or reopen the latest finished one (steps are never skipped)."""
+    """Finish the first open step, or reopen the latest finished one (steps are never skipped).
+
+    Finishing marks every part done. Parts that have started keep their time; parts still ahead collapse
+    into one that happened now, so the rest of the chain can follow sooner.
+    """
     now = now or timezone.now()
-    steps = list(step.series.steps.order_by("position"))
     with transaction.atomic():
         if done:
-            first_open = next((s for s in steps if s.done_at is None), None)
-            if first_open is None or first_open.pk != step.pk:
-                raise PlannerError("Finish the earlier steps first.")
+            _open_step_check(step)
+            parts = list(step.parts.all())
+            started = [p for p in parts if p.start <= now]
+            ahead = [p for p in parts if p.start > now]
+            for part in started:
+                part.done_at = part.done_at or now
+            if started:
+                StepPart.objects.bulk_update(started, ["done_at"])
+            left = sum((p.length for p in ahead), timedelta())
+            if not parts:
+                left = step.length  # never placed: it happened now
+            if left > timedelta():
+                StepPart.objects.filter(pk__in=[p.pk for p in ahead]).delete()
+                begin = _floor_minute(now)
+                StepPart.objects.create(step=step, index=len(started), start=begin, end=begin + left, done_at=now)
             step.done_at = now
-            if step.start is None or step.start > now:
-                # finished early: it happened now, so the rest of the chain can follow sooner
-                step.start = now.replace(second=0, microsecond=0)
-                step.end = step.start + step.length
-                step.unplaceable = False
-            step.save(update_fields=["done_at", "start", "end", "unplaceable"])
+            step.unplaceable = False
+            step.save(update_fields=["done_at", "unplaceable"])
         else:
-            last_done = next((s for s in reversed(steps) if s.done_at is not None), None)
+            last_done = next(
+                (s for s in reversed(list(step.series.steps.order_by("position"))) if s.done_at is not None), None
+            )
             if last_done is None or last_done.pk != step.pk:
                 raise PlannerError("Only the latest finished step can be reopened.")
+            latest = step.parts.filter(done_at__isnull=False).order_by("-index").first()
+            if latest is not None:
+                latest.done_at = None
+                latest.save(update_fields=["done_at"])
             step.done_at = None
             step.save(update_fields=["done_at"])
+        replan(now)
+
+
+def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> None:
+    """Finish a part (the first unfinished one of the first open step) or reopen the latest finished part."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)  # never save stale times
+        step = part.step
+        siblings = list(step.parts.order_by("index"))
+        if done:
+            _open_step_check(step)
+            first_open = next((p for p in siblings if p.done_at is None), None)
+            if first_open is None or first_open.pk != part.pk:
+                raise PlannerError("Finish the earlier parts first.")
+            fields = ["done_at"]
+            if part.start > now:
+                # done ahead of plan: it happened now, so what follows can come sooner
+                length = part.length
+                part.start = _floor_minute(now)
+                part.end = part.start + length
+                fields += ["start", "end"]
+            part.done_at = now
+            part.save(update_fields=fields)
+            if not step.parts.filter(done_at__isnull=True).exists():
+                step.done_at = now
+                step.unplaceable = False
+                step.save(update_fields=["done_at", "unplaceable"])
+        else:
+            last_done = next((p for p in reversed(siblings) if p.done_at is not None), None)
+            if last_done is None or last_done.pk != part.pk:
+                raise PlannerError("Only the latest finished part can be reopened.")
+            _latest_finished_check(step)
+            part.done_at = None
+            part.save(update_fields=["done_at"])
+            if step.done_at is not None:
+                step.done_at = None
+                step.save(update_fields=["done_at"])
         replan(now)
 
 

@@ -2,9 +2,11 @@ from datetime import datetime, timedelta
 
 from dateutil.rrule import rrulestr
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Q
+
+DEFAULT_MIN_PART_MINUTES = 30
 
 
 class Series(models.Model):
@@ -39,6 +41,15 @@ class Series(models.Model):
 
     # chain: where its steps may be placed
     not_before = models.DateTimeField(null=True, blank=True, help_text="The chain does not start before this.")
+    deadline = models.DateTimeField(null=True, blank=True, help_text="The chain should be finished by this.")
+    depends_on = models.ManyToManyField(
+        "self",
+        symmetrical=False,
+        related_name="followers",
+        blank=True,
+        limit_choices_to={"kind": "chain"},
+        help_text="The chain starts after these chains are finished (as planned).",
+    )
     min_gap_minutes = models.PositiveIntegerField(default=0, help_text="Minimum break between two steps.")
     allowed_weekdays = models.CharField(
         max_length=7,
@@ -65,6 +76,10 @@ class Series(models.Model):
                 name="planner_series_recurring_has_rrule",
             ),
             models.CheckConstraint(
+                condition=Q(deadline__isnull=True) | Q(not_before__isnull=True) | Q(deadline__gt=F("not_before")),
+                name="planner_series_deadline_after_start",
+            ),
+            models.CheckConstraint(
                 condition=Q(window_start__isnull=True)
                 | Q(window_end__isnull=True)
                 | Q(window_end__gt=F("window_start")),
@@ -87,6 +102,8 @@ class Series(models.Model):
                 raise ValidationError(f"Invalid recurrence rule: {error}") from error
         if self.window_start and self.window_end and self.window_end <= self.window_start:
             raise ValidationError("The window must end after it starts, within one day.")
+        if self.deadline and self.not_before and self.deadline <= self.not_before:
+            raise ValidationError("The deadline must be after the earliest start.")
 
 
 class Step(models.Model):
@@ -102,20 +119,29 @@ class Step(models.Model):
     pinned_not_before = models.DateTimeField(
         null=True, blank=True, help_text="Not before this time (set it to move the step and its tail later)."
     )
+    not_before = models.DateTimeField(null=True, blank=True, help_text="The step is placed no earlier than this.")
+    deadline = models.DateTimeField(null=True, blank=True, help_text="The step should be finished by this.")
     done_at = models.DateTimeField(null=True, blank=True)
+    splittable = models.BooleanField(default=False, help_text="May be cut into parts that fill several gaps.")
+    min_part_minutes = models.PositiveIntegerField(
+        default=DEFAULT_MIN_PART_MINUTES, validators=[MinValueValidator(5)], help_text="Shortest part of a split step."
+    )
 
-    # computed by the scheduler
+    # computed by the scheduler: the span of its parts (see StepPart) and whether it fits anywhere
     start = models.DateTimeField(null=True, blank=True, editable=False)
     end = models.DateTimeField(null=True, blank=True, editable=False)
     unplaceable = models.BooleanField(default=False, editable=False)
-
-    # reserved for the Google Calendar sync
-    google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
-    google_etag = models.CharField(max_length=255, blank=True, editable=False)
+    late = models.BooleanField(default=False, editable=False)  # placed, but after its deadline
 
     class Meta:
         ordering = ["series_id", "position"]
-        constraints = [models.UniqueConstraint(fields=["series", "position"], name="planner_step_position_unique")]
+        constraints = [
+            models.UniqueConstraint(fields=["series", "position"], name="planner_step_position_unique"),
+            models.CheckConstraint(
+                condition=Q(deadline__isnull=True) | Q(not_before__isnull=True) | Q(deadline__gt=F("not_before")),
+                name="planner_step_deadline_after_start",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.series.title} #{self.position}: {self.title}"
@@ -127,6 +153,39 @@ class Step(models.Model):
     def clean(self) -> None:
         if self.series_id and self.series.kind != Series.Kind.CHAIN:
             raise ValidationError("Steps belong to a chain.")
+        if self.deadline and self.not_before and self.deadline <= self.not_before:
+            raise ValidationError("The deadline must be after the earliest start.")
+        if self.splittable and self.min_part_minutes > self.duration_minutes:
+            raise ValidationError("The shortest part can't be longer than the step.")
+        if self.pk:
+            done = sum((p.end - p.start for p in self.parts.filter(done_at__isnull=False)), timedelta())
+            if self.length < done:
+                raise ValidationError("The step is shorter than the time already done.")
+
+
+class StepPart(models.Model):
+    """One placed piece of a step: a step that isn't split has exactly one. Each part is its own calendar event."""
+
+    step = models.ForeignKey(Step, on_delete=models.CASCADE, related_name="parts")
+    index = models.PositiveSmallIntegerField()
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+    done_at = models.DateTimeField(null=True, blank=True)
+
+    # reserved for the Google Calendar sync
+    google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
+    google_etag = models.CharField(max_length=255, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["step_id", "index"]
+        constraints = [models.UniqueConstraint(fields=["step", "index"], name="planner_part_index_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.step} part {self.index + 1}"
+
+    @property
+    def length(self) -> timedelta:
+        return self.end - self.start
 
 
 class Skip(models.Model):

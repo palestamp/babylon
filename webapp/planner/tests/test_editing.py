@@ -1,5 +1,4 @@
 from datetime import timedelta
-from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -9,19 +8,7 @@ from planner.services import editing
 from planner.services.editing import PlannerError
 from planner.services.scheduler import replan
 
-from .helpers import at, make_chain, make_work
-
-NOW = at(12, 7, 7)
-
-
-class FrozenClockMixin:
-    """The services re-plan from the current time, so pin it to a known Monday morning."""
-
-    def setUp(self) -> None:
-        super().setUp()  # type: ignore[misc]  # cooperative mixin over TestCase
-        patcher = patch("django.utils.timezone.now", return_value=NOW)
-        patcher.start()
-        self.addCleanup(patcher.stop)  # type: ignore[attr-defined]
+from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
 
 
 class StepEditingTests(FrozenClockMixin, TestCase):
@@ -147,7 +134,8 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
                 "kind": "single",
                 "priority": "5",
                 "color": "#336699",
-                "start": "2026-12-08T10:00",
+                "start_0": "2026-12-08",
+                "start_1": "10:00",
                 "duration_minutes": "30",
                 "rrule": "FREQ=DAILY",
                 "min_gap_minutes": "90",

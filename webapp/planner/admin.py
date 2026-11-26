@@ -6,7 +6,7 @@ from django.db.models import Model, QuerySet
 from django.forms import ModelForm
 from django.http import HttpRequest
 
-from .models import Series, Skip, Step
+from .models import Series, Skip, Step, StepPart
 from .services.scheduler import replan
 
 
@@ -29,7 +29,20 @@ class ReplanAdminMixin(admin.ModelAdmin):
 class StepInline(admin.TabularInline):
     model = Step
     extra = 0
-    fields = ["position", "title", "description", "duration_minutes", "pinned_not_before", "done_at", "start", "end"]
+    fields = [
+        "position",
+        "title",
+        "description",
+        "duration_minutes",
+        "splittable",
+        "min_part_minutes",
+        "pinned_not_before",
+        "not_before",
+        "deadline",
+        "done_at",
+        "start",
+        "end",
+    ]
     readonly_fields = ["start", "end"]
 
 
@@ -43,10 +56,23 @@ class SeriesAdmin(ReplanAdminMixin):
     list_display = ["title", "kind", "priority"]
     list_filter = ["kind"]
     inlines = [StepInline, SkipInline]
+    filter_horizontal = ["depends_on"]
+
+
+class StepPartInline(admin.TabularInline):
+    model = StepPart
+    extra = 0
+    can_delete = False
+    fields = ["index", "start", "end", "done_at"]
+    readonly_fields = ["index", "start", "end", "done_at"]
+
+    def has_add_permission(self, request: HttpRequest, obj: Step | None = None) -> bool:
+        return False
 
 
 @admin.register(Step)
 class StepAdmin(ReplanAdminMixin):
+    inlines = [StepPartInline]
     list_display = ["title", "series", "position", "start", "done_at"]
     list_filter = ["series"]
     readonly_fields = ["start", "end", "unplaceable"]

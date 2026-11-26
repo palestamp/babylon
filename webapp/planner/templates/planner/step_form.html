@@ -15,6 +15,12 @@
       {% include './partials/field.html' with field=form.title %}
       {% include './partials/field.html' with field=form.description %}
       {% include './partials/field.html' with field=form.duration_minutes %}
+      {% include './partials/field.html' with field=form.splittable %}
+      {% include './partials/field.html' with field=form.min_part_minutes %}
+      <div class="planner-form-row">
+        {% include './partials/field.html' with field=form.not_before %}
+        {% include './partials/field.html' with field=form.deadline %}
+      </div>
       <button type="submit" class="btn btn-primary btn-sm">save</button>
     </form>
   </div>

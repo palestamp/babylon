@@ -68,6 +68,7 @@ class AdminReplanTests(TestCase):
             "steps-0-title": "First",
             "steps-0-description": "",
             "steps-0-duration_minutes": "60",
+            "steps-0-min_part_minutes": "30",
             **formset("skips"),
         }
 

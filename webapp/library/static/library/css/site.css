@@ -3534,6 +3534,29 @@ button.filter-chip {
     width: auto;
 }
 
+.planner-item.late {
+    border-left-color: var(--accent) !important;
+}
+
+.planner-late {
+    color: var(--accent);
+}
+
+.planner-part {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    margin-top: 0.15rem;
+}
+
+.planner-split {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    white-space: nowrap;
+}
+
 .planner-minutes {
     flex: 0 0 5rem !important;
     width: 5rem;

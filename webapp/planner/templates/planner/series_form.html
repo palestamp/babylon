@@ -45,6 +45,21 @@
       <div x-show="kind === 'chain'" x-cloak>
         <div class="planner-form-row">
           {% include './partials/field.html' with field=form.not_before %}
+          {% include './partials/field.html' with field=form.deadline %}
+        </div>
+        <div class="form-group" id="depends-on">
+          {{ form.depends_on.errors }}
+          <label>{{ form.depends_on.label }}</label>
+          <div>
+            {% for checkbox in form.depends_on %}
+              <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+            {% empty %}
+              <span class="text-muted small">No other chains yet.</span>
+            {% endfor %}
+          </div>
+          <small class="text-muted">{{ form.depends_on.help_text }}</small>
+        </div>
+        <div class="planner-form-row">
           {% include './partials/field.html' with field=form.min_gap_minutes %}
         </div>
         <div class="form-group">

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import time, timedelta
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -150,7 +150,8 @@ class PlannerPageActionTests(TestCase):
             kind="recurring",
             priority="60",
             color="#336699",
-            start="2026-12-07T09:00",
+            start_0="2026-12-07",
+            start_1="09:00",
             duration_minutes="540",
             rrule="FREQ=DAILY",
             min_gap_minutes="0",
@@ -204,7 +205,7 @@ class PlannerPageActionTests(TestCase):
         assert step is not None
 
         target = timezone.localtime() + timedelta(days=30)
-        self.post("planner:step_move", step.pk, when=target.strftime("%Y-%m-%dT%H:%M"))
+        self.post("planner:step_move", step.pk, when_0=target.strftime("%Y-%m-%d"), when_1=target.strftime("%H:%M"))
         step.refresh_from_db()
         moved = step.start
         detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
@@ -220,8 +221,8 @@ class PlannerPageActionTests(TestCase):
     def test_move_needs_a_valid_time(self) -> None:
         step = make_chain(1).steps.get()
 
-        empty = self.post("planner:step_move", step.pk, when="", follow=True)
-        bad = self.post("planner:step_move", step.pk, when="tomorrow-ish", follow=True)
+        empty = self.post("planner:step_move", step.pk, when_0="", when_1="", follow=True)
+        bad = self.post("planner:step_move", step.pk, when_0="tomorrow-ish", when_1="", follow=True)
 
         self.assertContains(empty, "Pick a date and time")
         self.assertContains(bad, "not a valid date and time")
@@ -231,7 +232,7 @@ class PlannerPageActionTests(TestCase):
         step.done_at = timezone.now()
         step.save()
 
-        response = self.post("planner:step_move", step.pk, when="2099-01-05T12:00", follow=True)
+        response = self.post("planner:step_move", step.pk, when_0="2099-01-05", when_1="12:00", follow=True)
 
         self.assertContains(response, "can&#x27;t be moved")
 
@@ -291,3 +292,88 @@ class PlannerPageActionTests(TestCase):
 
         self.assertContains(response, reverse("planner:series_new"))
         self.assertContains(response, "<strong>1 of 2</strong> done")
+
+
+class SplitStepPageTests(TestCase):
+    """A step that is cut into parts on the pages."""
+
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        # an hour a day at 19:00: a two-hour step needs two days
+        self.chain = make_chain(0, window_start=time(19), window_end=time(20))
+        self.step = Step.objects.create(series=self.chain, position=1, title="Practice", duration_minutes=120)
+        Step.objects.filter(pk=self.step.pk).update(splittable=True)
+        replan()
+
+    def test_the_agenda_numbers_the_parts(self) -> None:
+        response = self.client.get(reverse("planner:agenda"))
+
+        self.assertContains(response, "Practice (1/2)")
+        self.assertContains(response, "Practice (2/2)")
+
+    def test_the_series_page_lists_parts_with_their_own_buttons(self) -> None:
+        response = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
+
+        first, second = self.step.parts.order_by("index")
+        self.assertContains(response, "can be split")
+        self.assertContains(response, reverse("planner:part_done", args=[first.pk]))
+        self.assertContains(response, reverse("planner:part_done", args=[second.pk]))
+        self.assertNotContains(response, reverse("planner:step_done", args=[self.step.pk]))  # per-part instead
+
+    def test_finishing_parts_through_the_page(self) -> None:
+        first, second = self.step.parts.order_by("index")
+
+        refused = self.client.post(reverse("planner:part_done", args=[second.pk]), {"done": "1"}, follow=True)
+        self.client.post(reverse("planner:part_done", args=[first.pk]), {"done": "1"})
+        self.client.post(reverse("planner:part_done", args=[first.pk]), {"done": "0"})
+
+        self.assertContains(refused, "Finish the earlier parts first")
+        first.refresh_from_db()
+        self.assertIsNone(first.done_at)
+
+    def test_part_done_only_accepts_post(self) -> None:
+        part = self.step.parts.first()
+        assert part is not None
+
+        self.assertEqual(self.client.get(reverse("planner:part_done", args=[part.pk])).status_code, 405)
+
+    def test_adding_a_splittable_step(self) -> None:
+        self.client.post(
+            reverse("planner:step_add", args=[self.chain.pk]),
+            {"title": "Mock exam", "duration_minutes": "180", "splittable": "on", "min_part_minutes": "45"},
+        )
+        plain = self.client.post(
+            reverse("planner:step_add", args=[self.chain.pk]), {"title": "Review", "duration_minutes": "30"}
+        )
+
+        mock, review = self.chain.steps.order_by("position")[1:]
+        self.assertEqual((mock.splittable, mock.min_part_minutes), (True, 45))
+        self.assertEqual((review.splittable, review.min_part_minutes), (False, 30))  # the default
+        self.assertEqual(plain.status_code, 302)
+
+    def test_a_minimum_longer_than_the_step_is_refused(self) -> None:
+        response = self.client.post(
+            reverse("planner:step_edit", args=[self.step.pk]),
+            {"title": "Practice", "duration_minutes": "20", "splittable": "on", "min_part_minutes": "30"},
+        )
+
+        self.assertContains(response, "shortest part can&#x27;t be longer than the step")
+
+    def test_a_step_cannot_become_shorter_than_the_time_already_done(self) -> None:
+        first = self.step.parts.order_by("index").first()
+        assert first is not None
+        first.done_at = timezone.now()
+        first.save()
+
+        response = self.client.post(
+            reverse("planner:step_edit", args=[self.step.pk]), {"title": "Practice", "duration_minutes": "30"}
+        )
+
+        self.assertContains(response, "shorter than the time already done")
+
+    def test_editing_shows_the_split_fields(self) -> None:
+        page = self.client.get(reverse("planner:step_edit", args=[self.step.pk]))
+
+        self.assertContains(page, 'name="splittable"')
+        self.assertContains(page, 'name="min_part_minutes"')

@@ -133,22 +133,33 @@ class PlannerQueryBudgets(QueryBudgetTestCase):
                 color="#336699",
             )
             chain = Series.objects.create(title=f"Chain {self.n}", kind=Series.Kind.CHAIN, window_start=time(18))
+            previous = Series.objects.filter(kind=Series.Kind.CHAIN).exclude(pk=chain.pk).order_by("-pk").first()
+            if previous is not None:
+                chain.depends_on.add(previous)
             Step.objects.bulk_create(
-                Step(series=chain, position=i, title=f"Step {i}", duration_minutes=45) for i in range(1, 4)
+                Step(
+                    series=chain,
+                    position=i,
+                    title=f"Step {i}",
+                    duration_minutes=45,
+                    splittable=i == 2,
+                    deadline=timezone.now(),
+                )
+                for i in range(1, 4)
             )
             Skip.objects.create(series=Series.objects.get(title=f"Stream {self.n}"), original_start=timezone.now())
         return []
 
     def test_agenda(self) -> None:
         self.grow(1)
-        # the session and the user, then the series, steps and skips
-        self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 5)
+        # the session and the user, then the series, steps, skips, step parts and chain dependencies
+        self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 7)
 
     def test_series_detail(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         # the same loads: the page picks its series from them
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 5)
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 7)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:
@@ -159,8 +170,9 @@ class PlannerQueryBudgets(QueryBudgetTestCase):
 
         small, big = run(1), run(6)
         self.assertEqual(small, big)
-        # the savepoint, the series, steps and skips, one bulk update of the moved steps, the release
-        self.assertLessEqual(big, 6)
+        # the savepoint, the five loads, the new parts, the steps' summary and the release; moved or removed
+        # parts add one update and one delete, never one per row
+        self.assertLessEqual(big, 11)
 
 
 class SemanticSearchQueryBudgets(QueryBudgetTestCase):

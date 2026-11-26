@@ -1,4 +1,7 @@
+from datetime import time, timedelta
+
 from django.urls import reverse
+from django.utils import timezone
 from playwright.sync_api import expect
 
 from library.browser import BrowserTestCase, browser_test
@@ -10,12 +13,12 @@ class TestPlanner(BrowserTestCase):
     def test_form_shows_the_fields_of_the_chosen_kind(self) -> None:
         self.page.goto(self.url(reverse("planner:series_new")))
 
-        expect(self.page.locator("#id_start")).to_be_visible()
+        expect(self.page.locator("#id_start_0")).to_be_visible()
         expect(self.page.locator("#id_rrule")).to_be_hidden()
         self.page.select_option("#id_kind", "recurring")
         expect(self.page.locator("#id_rrule")).to_be_visible()
         self.page.select_option("#id_kind", "chain")
-        expect(self.page.locator("#id_start")).to_be_hidden()
+        expect(self.page.locator("#id_start_0")).to_be_hidden()
         expect(self.page.locator("#id_window_start")).to_be_visible()
         self.assert_no_js_errors()
 
@@ -53,3 +56,58 @@ class TestPlanner(BrowserTestCase):
 
         self.page.wait_for_url(self.url(reverse("planner:agenda")))
         self.assertFalse(Series.objects.exists())
+
+    def test_a_split_step_shows_its_parts(self) -> None:
+        # an hour free each evening: a two-hour step that may be split needs two evenings
+        chain = Series.objects.create(
+            title="Mock exams", kind=Series.Kind.CHAIN, window_start=time(19), window_end=time(20)
+        )
+        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+
+        expect(self.page.locator("input[name=min_part_minutes]")).to_be_hidden()
+        self.page.fill("input[name=title]", "Full run")
+        self.page.fill("input[name=duration_minutes]", "120")
+        self.page.check("input[name=splittable]")
+        expect(self.page.locator("input[name=min_part_minutes]")).to_be_visible()
+        self.page.click("button:has-text('add step')")
+
+        expect(self.page.locator(".planner-part")).to_have_count(2)
+        self.page.locator(".planner-part").first.get_by_role("button", name="done").click()
+        expect(self.page.locator(".planner-part").first.get_by_role("button", name="reopen")).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_a_missed_deadline_is_flagged(self) -> None:
+        chain = Series.objects.create(
+            title="Thesis", kind=Series.Kind.CHAIN, deadline=timezone.now() + timedelta(hours=1)
+        )
+        Step.objects.create(series=chain, position=1, title="Draft", duration_minutes=60)
+        Step.objects.create(
+            series=chain, position=2, title="Edit", duration_minutes=60, not_before=timezone.now() + timedelta(days=3)
+        )
+        from planner.services.scheduler import replan
+
+        replan()
+        self.page.goto(self.url(reverse("planner:agenda")))
+
+        expect(self.page.locator(".alert-warning")).to_contain_text("finish after")
+        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        expect(self.page.locator(".planner-late")).to_have_count(1)
+        self.assert_no_js_errors()
+
+    def test_a_chain_can_wait_for_several_chains(self) -> None:
+        for title in ("Theory", "Reading", "Exam prep"):
+            Series.objects.create(title=title, kind=Series.Kind.CHAIN)
+        self.page.goto(self.url(reverse("planner:series_new")))
+
+        self.page.fill("#id_title", "Practice")
+        self.page.select_option("#id_kind", "chain")
+        self.page.locator("#depends-on").get_by_label("Theory").check()
+        self.page.locator("#depends-on").get_by_label("Reading").check()
+        expect(self.page.locator("#depends-on input:checked")).to_have_count(2)
+        self.page.click("button:has-text('create')")
+
+        expect(self.page.locator("p.small")).to_contain_text("Starts after")
+        expect(self.page.locator("p.small")).to_contain_text("Theory")
+        expect(self.page.locator("p.small")).to_contain_text("Reading")
+        self.assertEqual(Series.objects.get(title="Practice").depends_on.count(), 2)
+        self.assert_no_js_errors()
