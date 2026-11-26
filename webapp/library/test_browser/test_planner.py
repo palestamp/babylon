@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 
 from library.browser import BrowserTestCase, browser_test
 from planner.models import Series, Step
+from planner.services.scheduler import replan
 
 
 @browser_test
@@ -131,6 +132,36 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".planner-level")).to_have_count(1)
         self.assert_no_js_errors()
 
+    def test_finish_a_step_from_the_agenda_without_leaving_it(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=30)
+        Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=30)
+        self.page.goto(self.url(reverse("planner:agenda")))
+
+        self.page.locator(".planner-menu summary").first.click()
+        self.page.locator(".planner-menu-body").first.get_by_role("button", name="done").click()
+
+        expect(self.page).to_have_url(self.url(reverse("planner:agenda")))
+        expect(self.page.get_by_text("1 of 2")).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_start_a_part_from_the_week_panel(self) -> None:
+        chain = Series.objects.create(
+            title="Reading", kind=Series.Kind.CHAIN, window_start=time(9), window_end=time(11)
+        )
+        Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=30)
+        replan()
+        placed = timezone.localdate(chain.steps.get().start)  # whichever day it landed on
+        monday = placed - timedelta(days=placed.weekday())
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        self.page.locator(".week-event", has_text="Ch1").first.click()
+        self.page.locator(".week-detail:visible").get_by_role("button", name="start now").click()
+
+        expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # back on the week, panel closed
+        self.assertTrue(chain.steps.get().parts.get().committed)
+        self.assert_no_js_errors()
+
     def test_a_missed_deadline_is_flagged(self) -> None:
         chain = Series.objects.create(
             title="Thesis", kind=Series.Kind.CHAIN, deadline=timezone.now() + timedelta(hours=1)
@@ -201,7 +232,10 @@ class TestPlanner(BrowserTestCase):
         self.assertAlmostEqual(long["height"] / short["height"], 2.0, delta=0.05)  # 180 min against 90 min
         self.assertLess(short["y"], long["y"])  # 09:00 is above 13:00
 
+        expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.locator(".week-event", has_text="Short").click()
+        expect(self.page.locator(".week-detail:visible")).to_have_count(1)  # a panel opens instead of leaving the page
+        self.page.locator(".week-detail:visible").get_by_role("link", name="open series").click()
         self.assertRegex(self.page.url, r"/planner/series/\d+/")
 
     def test_the_week_can_be_paged(self) -> None:

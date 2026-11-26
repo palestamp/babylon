@@ -28,6 +28,9 @@
         {% if series.deadline %}Deadline {{ series.deadline|date:"D j M Y, H:i" }}.{% endif %}
         {% if series.spread %}Steps are spread evenly until then.{% endif %}
       </p>
+      {% if notes %}
+        <ul class="small planner-notes">{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul>
+      {% endif %}
     {% endif %}
 
     {% if series.kind == 'chain' %}
@@ -42,6 +45,7 @@
               <span class="text-muted">{{ step.duration_minutes }} min{% if step.splittable %} · can be split{% endif %}</span>
               {% if step.description %}<div class="small text-muted">{{ step.description }}</div>{% endif %}
               {% if placement.reason %}<div class="small planner-late">{{ placement.reason }}</div>{% endif %}
+              {% if placement.parts|length == 1 and not step.done_at and placement.parts.0.why %}<div class="small text-muted">why here: {{ placement.parts.0.why }}</div>{% endif %}
               {% if step.not_before or step.deadline %}
                 <div class="small text-muted">
                   {% if step.not_before %}from {{ step.not_before|date:"D j M, H:i" }}{% endif %}
@@ -62,6 +66,7 @@
                   <div class="planner-part small">
                     <span class="{% if part.done %}text-muted{% endif %}">{{ forloop.counter }}/{{ placement.parts|length }} · {{ part.start|date:"D j M, H:i" }}–{{ part.end|date:"H:i" }}</span>
                     {% if part.late %}<strong class="planner-late">late</strong>{% endif %}
+                    {% if part.why and not part.done %}<span class="text-muted">· {{ part.why }}</span>{% endif %}
                     {% include './partials/part_controls.html' %}
                     {% if part.pk %}
                       <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">

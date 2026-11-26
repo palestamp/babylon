@@ -1,10 +1,13 @@
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from functools import wraps
 
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
@@ -19,14 +22,105 @@ AGENDA_DAYS = 14
 UPCOMING_OCCURRENCES = 10
 
 
+SHOWN_MOVES = 4
+
+
+def _describe_moves(moves: list[scheduler.Moved]) -> str | None:
+    """ "Plan updated: 3 steps moved: Driving · 2. Ch7 Thu 19:00 → Fri 18:30; …", or None if nothing moved."""
+
+    def when(moment: datetime | None) -> str:
+        if moment is None:
+            return "no time"
+        local = timezone.localtime(moment)
+        return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
+
+    unique = {move.step_pk: move for move in moves}  # a step moved twice in one action counts once, from where it began
+    first_seen: dict[int, datetime | None] = {}
+    for move in moves:
+        first_seen.setdefault(move.step_pk, move.before)
+    shown = [
+        scheduler.Moved(m.step_pk, m.label, first_seen[m.step_pk], m.after)
+        for m in unique.values()
+        if first_seen[m.step_pk] is not None and first_seen[m.step_pk] != m.after  # a new step isn't a move
+    ]
+    if not shown:
+        return None
+    parts = [f"{m.label} {when(m.before)} \u2192 {when(m.after)}" for m in shown[:SHOWN_MOVES]]
+    more = f"; and {len(shown) - SHOWN_MOVES} more" if len(shown) > SHOWN_MOVES else ""
+    plural = "s" if len(shown) != 1 else ""
+    return f"Plan updated: {len(shown)} step{plural} moved: {'; '.join(parts)}{more}."
+
+
+def reports_moves(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """After an action, tell which steps the re-plan moved."""
+
+    @wraps(view)
+    def wrapper(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
+        with scheduler.record_moves() as moves:
+            response = view(request, *args, **kwargs)
+        summary = _describe_moves(moves)
+        if summary:
+            messages.info(request, summary)
+        return response
+
+    return wrapper
+
+
 def _detail_url(series_id: int) -> str:
     return reverse("planner:series_detail", args=(series_id,))
 
 
+def _next_url(request: HttpRequest) -> str | None:
+    """Where a form says to go back to (`next`): only a path inside the planner, never another site."""
+    wanted = request.POST.get("next", "")
+    if wanted.startswith("/planner/") and url_has_allowed_host_and_scheme(wanted, allowed_hosts={request.get_host()}):
+        return wanted
+    return None
+
+
 def _back_to(request: HttpRequest, series_id: int, error: PlannerError | None = None) -> HttpResponse:
+    """Back to the page the action was made on (`next`), else to the series page."""
     if error is not None:
         messages.warning(request, str(error))
-    return HttpResponseRedirect(_detail_url(series_id))
+    return HttpResponseRedirect(_next_url(request) or _detail_url(series_id))
+
+
+def _today_card(result: scheduler.Plan, actionable: set[int], now: datetime) -> dict[str, object]:
+    """What is going on now: parts under way (or committed and overdue), what comes next, the energy left today."""
+    today = timezone.localdate(now)
+    in_progress = [
+        o
+        for o in result.occurrences
+        if o.part_pk in actionable and not o.done and (o.start <= now < o.end or (o.committed and o.end <= now))
+    ]
+    next_up = [
+        o
+        for o in result.occurrences
+        if not o.suppressed and not o.done and o.start > now and timezone.localdate(o.start) == today
+    ][:3]
+    energy = None
+    budget = result.limits.daily
+    if budget is not None:
+        used = sum(
+            (
+                o.end - o.start
+                for o in result.occurrences
+                if o.series.draining and o.step and not o.suppressed and timezone.localdate(o.start) == today
+            ),
+            timedelta(),
+        )
+        energy = {
+            "used": scheduler.hm(used),
+            "budget": scheduler.hm(budget),
+            "left": scheduler.hm(max(timedelta(), budget - used)),
+        }
+    return {
+        "in_progress": in_progress,
+        "next_up": next_up,
+        "energy": energy,
+        "late": len(result.late),
+        "unplaceable": len(result.unplaceable),
+    }
 
 
 def agenda(request: HttpRequest) -> HttpResponse:
@@ -54,13 +148,20 @@ def agenda(request: HttpRequest) -> HttpResponse:
         }
         for s in snapshot.series
     ]
+    actionable = set(scheduler.next_part_pks(snapshot).values())
     return render(
         request,
         "planner/agenda.html",
         {
+            "now": now,
+            "actionable": actionable,
+            "today": _today_card(result, actionable, now),
             "days": days.items(),
             "unplaceable": [{"step": s, "reason": result.placements[s.pk].reason} for s in result.unplaceable],
             "late": result.late,
+            "late_notes": [
+                {"pk": pk, "title": titles[pk], "notes": notes} for pk, notes in result.notes.items() if pk in titles
+            ],
             "overview": overview,
         },
     )
@@ -68,13 +169,22 @@ def agenda(request: HttpRequest) -> HttpResponse:
 
 def week(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
-    _, result = scheduler.current_synced(now)
+    snapshot, result = scheduler.current_synced(now)
     try:
         wanted = date.fromisoformat(request.GET.get("start", ""))
     except ValueError:
         wanted = timezone.localdate(now)
     grid = build_week(result.occurrences, monday_of(wanted), now, timezone.get_current_timezone())
-    return render(request, "planner/week.html", {"week": grid, "this_week": monday_of(timezone.localdate(now))})
+    return render(
+        request,
+        "planner/week.html",
+        {
+            "week": grid,
+            "this_week": monday_of(timezone.localdate(now)),
+            "now": now,
+            "actionable": set(scheduler.next_part_pks(snapshot).values()),
+        },
+    )
 
 
 def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
@@ -88,18 +198,12 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "series": series,
         "step_form": StepForm(),
         "waiting_for": [titles[pk] for pk in result.waiting_for.get(pk, [])],
+        "notes": result.notes.get(pk, []),
     }
     if series.kind == Series.Kind.CHAIN:
         ordered = sorted((s for s in snapshot.steps if s.series_id == pk), key=lambda s: s.position)
         first_open = next((s for s in ordered if s.done_at is None), None)
-        next_part = next(
-            (
-                p.pk
-                for p in sorted(snapshot.parts, key=lambda p: p.index)
-                if first_open and p.step_id == first_open.pk and p.done_at is None
-            ),
-            None,
-        )  # the part that can be committed to
+        next_part = scheduler.next_part_pks(snapshot).get(pk)  # the part that can be acted on
         context["rows"] = [
             {
                 "step": step,
@@ -118,6 +222,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@reports_moves
 def series_new(request: HttpRequest) -> HttpResponse:
     form = SeriesForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -126,6 +231,7 @@ def series_new(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@reports_moves
 def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = SeriesForm(request.POST or None, instance=series)
@@ -135,12 +241,14 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
     editing.delete_series(get_object_or_404(Series, pk=pk))
     return HttpResponseClientRedirect(reverse("planner:agenda"))
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = StepForm(request.POST)
@@ -155,6 +263,7 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@reports_moves
 def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
     form = StepForm(request.POST or None, instance=step)
@@ -165,6 +274,7 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
     editing.delete_step(step)
@@ -172,6 +282,7 @@ def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def step_done(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
     try:
@@ -182,6 +293,7 @@ def step_done(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def part_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
     try:
@@ -192,6 +304,7 @@ def part_done(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def part_commit(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
     try:
@@ -201,7 +314,49 @@ def part_commit(request: HttpRequest, pk: int) -> HttpResponse:
     return _back_to(request, part.step.series_id)
 
 
+@require_http_methods(["POST"])
+@reports_moves
+def part_start(request: HttpRequest, pk: int) -> HttpResponse:
+    part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
+    try:
+        overlaps = editing.start_part(part)
+    except PlannerError as error:
+        return _back_to(request, part.step.series_id, error)
+    if overlaps:
+        messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
+    return _back_to(request, part.step.series_id)
+
+
+@require_http_methods(["POST"])
+@reports_moves
+def postpone(request: HttpRequest) -> HttpResponse:
+    """Push a step, or one occurrence of an event, to later: `kind` is step or occurrence, `how` hour/tomorrow/week."""
+    how = request.POST.get("how", "")
+    if request.POST.get("kind") == "step":
+        step = get_object_or_404(Step.objects.select_related("series"), pk=request.POST.get("id") or 0)
+        try:
+            editing.postpone_step(step, how)
+        except PlannerError as error:
+            return _back_to(request, step.series_id, error)
+        return _back_to(request, step.series_id)
+    series = get_object_or_404(Series, pk=request.POST.get("id") or 0)
+    try:
+        original = datetime.fromisoformat(request.POST.get("start", ""))
+        if original.tzinfo is None:
+            raise ValueError("naive")  # noqa: TRY301
+        overlaps = editing.postpone_occurrence(series, original, how)
+    except ValueError:
+        messages.warning(request, "No such occurrence.")
+    except PlannerError as error:
+        return _back_to(request, series.pk, error)
+    else:
+        if overlaps:
+            messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
+    return _back_to(request, series.pk)
+
+
 @require_http_methods(["GET", "POST"])
+@reports_moves
 def priorities_page(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         series = get_object_or_404(Series, pk=request.POST.get("series") or 0)
@@ -219,6 +374,7 @@ def priorities_page(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@reports_moves
 def settings_page(request: HttpRequest) -> HttpResponse:
     stored = config.values()
     form = SettingsForm(request.POST or None, initial=stored)
@@ -238,6 +394,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def part_time(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
     form = MoveStepForm(request.POST)
@@ -254,6 +411,7 @@ def part_time(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def step_move(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
     form = MoveStepForm(request.POST)
@@ -272,6 +430,7 @@ def step_move(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     try:
@@ -287,6 +446,7 @@ def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = MoveStepForm(request.POST)
@@ -309,6 +469,7 @@ def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@reports_moves
 def occurrence_restore(request: HttpRequest, pk: int) -> HttpResponse:
     skip = get_object_or_404(Skip, pk=pk)
     editing.restore_occurrence(skip)

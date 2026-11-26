@@ -53,6 +53,14 @@ def definitions() -> list[Definition]:
             minimum=5,
         ),
         Definition(
+            "freeze_hours",
+            "Freeze horizon",
+            "hours",
+            "Parts that start within this many hours keep their time (unless missed, or something of higher priority "
+            "now sits there), so the near plan stays put. 0 turns it off.",
+            0,
+        ),
+        Definition(
             "deadline_search_tries",
             "Deadline search",
             "orders",

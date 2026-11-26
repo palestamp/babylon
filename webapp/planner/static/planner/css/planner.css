@@ -12,6 +12,7 @@
 
 .planner-item {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 1rem;
     padding: 0.35rem 0.75rem;
@@ -333,4 +334,70 @@
   height: 1.6rem;
   background: #ece6dd;
   border: 2px dashed #888;
+}
+
+.planner-today {
+  margin: 0.5rem 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ddd;
+  background: #f7f5f2;
+}
+
+.planner-menu {
+  display: inline-block;
+  margin-left: auto;
+}
+
+.planner-menu summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0 0.4rem;
+}
+
+.planner-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.planner-menu-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding: 0.4rem 0;
+}
+
+.planner-menu[open] {
+  flex: 1 0 100%;
+}
+
+button.week-event {
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.week-detail {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ddd;
+  border-left: 4px solid var(--c, #888);
+  background: #f7f5f2;
+}
+
+.week-detail .planner-menu {
+  display: block;
+}
+
+.alert-info,
+.alert-success {
+  color: #1d4a5c;
+  background-color: #e3f1f5;
+  border-color: #c5dfe7;
+}
+
+.planner-notes {
+  color: var(--accent);
 }

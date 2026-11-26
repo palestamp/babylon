@@ -12,6 +12,36 @@
       <a class="btn btn-primary btn-sm ml-auto" href="{% url 'planner:series_new' %}">new series</a>
     </div>
 
+    <section class="planner-today">
+      <h5>Today</h5>
+      {% for occurrence in today.in_progress %}
+        <div class="planner-item" style="border-left-color: {{ occurrence.series.color }}">
+          <span class="when">in progress · {{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
+          <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{{ occurrence.series.title }} · {{ occurrence.step.position }}. {{ occurrence.step.title }}</a>
+          <form method="post" action="{% url 'planner:part_done' occurrence.part_pk %}" class="planner-actions">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+            <button type="submit" name="done" value="1" class="btn btn-primary btn-sm">done</button>
+          </form>
+        </div>
+      {% endfor %}
+      {% if today.next_up %}
+        <p class="small mb-1"><strong>Next:</strong>
+          {% for occurrence in today.next_up %}{{ occurrence.start|date:"H:i" }} {{ occurrence.series.title }}{% if occurrence.step %} · {{ occurrence.step.title }}{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
+        </p>
+      {% elif not today.in_progress %}
+        <p class="small text-muted mb-1">Nothing more planned today.</p>
+      {% endif %}
+      {% if today.energy %}
+        <p class="small mb-1"><strong>Energy:</strong> {{ today.energy.used }} of {{ today.energy.budget }} used today, {{ today.energy.left }} left.</p>
+      {% endif %}
+      {% if today.late or today.unplaceable %}
+        <p class="small mb-0 planner-late">
+          {% if today.late %}{{ today.late }} late{% endif %}{% if today.late and today.unplaceable %} · {% endif %}{% if today.unplaceable %}{{ today.unplaceable }} can't be placed{% endif %}
+          (details below)
+        </p>
+      {% endif %}
+    </section>
+
     {% if unplaceable %}
       <div class="alert alert-warning" role="alert">
         {{ unplaceable|length }} step{{ unplaceable|length|pluralize }} cannot be placed (no free slot in the next year, or over the limits):
@@ -27,6 +57,9 @@
         {% for step in late %}
           <a href="{% url 'planner:series_detail' step.series_id %}">{{ step.title }}</a>{% if not forloop.last %},{% endif %}
         {% endfor %}
+        {% for item in late_notes %}
+          <div class="small mt-1"><strong><a href="{% url 'planner:series_detail' item.pk %}">{{ item.title }}</a>:</strong> {{ item.notes|join:" " }}</div>
+        {% endfor %}
       </div>
     {% endif %}
 
@@ -35,12 +68,13 @@
         <h5>{{ day|date:"l j F" }}</h5>
         {% for occurrence in occurrences %}
           <div class="planner-item{% if occurrence.suppressed %} suppressed{% endif %}{% if occurrence.late %} late{% endif %}" style="border-left-color: {{ occurrence.series.color }}">
-            <span class="when">{{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
+            <span class="when"{% if occurrence.why %} title="{{ occurrence.why }}"{% endif %}>{{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
             <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{% if occurrence.series.draining %}<span class="planner-tag" title="mentally draining">●</span> {% endif %}
               {% if occurrence.step %}{{ occurrence.series.title }} · {{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}{% else %}{{ occurrence.series.title }}{% endif %}
             </a>
             {% if occurrence.suppressed %}<span class="note">overridden by something with higher priority</span>{% endif %}
             {% if occurrence.late %}<span class="note">after its deadline</span>{% endif %}
+            {% include './partials/item_menu.html' %}
           </div>
         {% endfor %}
       </section>

@@ -28,6 +28,7 @@ All the rules the planner (`webapp/planner/`) currently has. Numbers in brackets
 - **Under way:** the first unfinished part of the step you are on, once it has started and not yet ended, keeps its time. The plan doesn't slide while you work, and the steps after it stay put. Shortening the step or moving it releases the part.
 - **Committed:** you can commit to the next unfinished part (the "commit" button on a step, or on a part of a split step). It keeps its planned time, even once that time has passed, and counts as in progress from when it starts, until you finish it. The steps after it stay put. Committing is per part, so the other parts of a split step still move freely. Finishing or moving the step releases it.
 - **Set time:** you can put the next unfinished part at an exact date and time ("set time"). It keeps its length, is committed there, and everything after it re-plans. It can't start before the end of work you already finished. If it overlaps a fixed event of higher priority it stays and you get a warning.
+- **Frozen near plan (setting, off by default):** with a freeze horizon of N hours, an unfinished part that starts within N hours keeps its time, as long as everything before it is finished or held, it hasn't been missed, the step wasn't moved or shortened, and nothing of higher priority now sits on its time (then it is placed again). Committed parts hold even then. A frozen part can't be fixed by the deadline search.
 - **Missed steps:** a part whose time is over and that isn't marked done is placed again from now.
 - **Finishing:**
   - Steps are finished in order: only the first open step can be finished, and only the latest finished one can be reopened (not while a later step has a finished part).
@@ -55,6 +56,11 @@ Chains are served by priority, but a deadline beats priority when it can.
 - On a tie the priority order stays. If two chains can't both make their deadlines, the higher-priority one does.
 - A chain never moves ahead of a fixed event that outranks it, nor ahead of a chain it waits for.
 
+### Why a deadline is missed
+Under the agenda's late warning and on the series page, each late chain says:
+- what it needs against what is free: "needs 11 h of work before 30 Nov but only 10 h 20 min is free (40 min short)", counting the chain's days, window, higher-priority events and the daily budget; or, when the time is there, that the steps must follow one another with their breaks, rest and limits;
+- what the search tried: "Putting Driving first would make PY1095 · Mill ch3 late instead." (only when an order tied instead of improving).
+
 ## Dependencies
 - A chain starts after the projected end of the chains it waits for, and follows them if they move.
 - If a chain it waits for is unplaceable, so is this one. Its finished work stays.
@@ -81,6 +87,19 @@ Chains are served by priority, but a deadline beats priority when it can.
   - A fixed event can't move. Whoever is placed later keeps the rest, so a chain of higher priority than Work can end right before it.
   - Setting a limit or the rest rate to 0 turns it off.
 
+## Explaining the plan
+- **Why here:** every part carries the reason it is where it is: the binding rule when it starts as early as it can ("right after step 2 + 30 min break", "you moved it: not before …", "it waits for Driving", "the chain starts …", "the first free time from now"), or the first thing in its way when it starts later ("Work until 18:00, then 30 min rest", "Tue has no room left in the 300 min daily budget", "this chain's window opens at 18:00", "Monday is not one of this chain's days", "spread evenly: Mon already has its share", "resting after … until …"), or "committed", "under way", "frozen". It shows under each step on the series page, as a tooltip on agenda and week items, and in their menus.
+- **Plan updated message:** after an action that moves other steps, one message lists the first four ("Plan updated: 3 steps moved: Driving · 2. Ch7 Thu 19:00 → Fri 18:30; …"). A step that is only newly placed isn't a move, and nothing is said when nothing moved.
+
+## Acting from the agenda and the week
+- **Menu on each item (⋯):** on the agenda, and in a panel that opens when you click a block on the week page. The actions come back to the page you were on.
+  - **The next part of a chain** (first unfinished part of the first open step): done, start now (or commit if it has begun, release if committed), postpone (an hour, tomorrow, next week), set time.
+  - **A recurring occurrence:** postpone this one (an hour, a day, a week), move this one, skip.
+  - Nothing is offered for overridden items, finished items, items that are over, later parts, or single events.
+- **Start now:** a part still ahead is brought to the current time and committed, so the rest of the chain follows from there. A part that has begun is just committed.
+- **Postpone a step:** sets its "not before" to an hour from now, tomorrow 00:00, or next Monday 00:00 (and releases a commitment). The planner then places it at the first slot after that.
+- **Today card** (top of the agenda): parts under way (and committed ones whose time is over) with a Done button, the next three things today, the daily budget used and left (when the budget is on), and how many steps are late or can't be placed.
+
 ## Storing and showing
 - Writes are followed by a full re-plan. The agenda, series and week pages bring the stored plan up to date if it has gone stale.
 - Existing part rows are reused by index, so calendar ids will survive. A finished part row is never deleted.
@@ -101,6 +120,7 @@ The planner's global settings are a table on the settings page (`/planner/settin
 | Daily budget | 300 min (`PLANNER_MAX_DAILY_MINUTES`) | most draining chain work per day; 0 turns it off |
 | Rest per hour | 15 min (`PLANNER_REST_MINUTES_PER_HOUR`) | rest earned per hour of a block; 0 turns it off |
 | Rest cap | 120 min | most effort a long fixed event earns rest for, when there is no block limit |
+| Freeze horizon | 0 hours (off) | parts starting within this many hours keep their time |
 | Deadline search | 40 orders | chain orders tried when a deadline would be missed |
 
 The environment variables are only the defaults. Secrets and infrastructure settings stay in the environment and are not on this page.

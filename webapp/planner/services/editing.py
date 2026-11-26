@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from ..forms import SeriesForm, StepForm
 from ..models import Series, Skip, Step, StepPart
-from .scheduler import current, replan
+from .scheduler import Occurrence, current, replan
 
 
 class PlannerError(Exception):
@@ -213,15 +213,60 @@ def set_part_time(part: StepPart, start: datetime) -> list[str]:
     )
 
 
-def _check_occurrence(series: Series, original: datetime) -> None:
+def _find_occurrence(series: Series, original: datetime) -> Occurrence:
     """`original` is where the occurrence was before any change (what the pages post)."""
     _, result = current()
-    if not any(o.series.pk == series.pk and (o.moved_from or o.start) == original for o in result.occurrences):
+    found = next(
+        (o for o in result.occurrences if o.series.pk == series.pk and (o.moved_from or o.start) == original), None
+    )
+    if found is None:
         raise PlannerError("No such occurrence.")
+    return found
+
+
+POSTPONE = {"hour": "in an hour", "tomorrow": "until tomorrow", "week": "until next week"}
+
+
+def _step_postponed_to(how: str, now: datetime) -> datetime:
+    """The "not before" a postponed step gets: an hour from now, tomorrow 00:00, or next Monday 00:00 (local)."""
+    local = timezone.localtime(now)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if how == "hour":
+        return _floor_minute(now + timedelta(hours=1))
+    if how == "tomorrow":
+        return midnight + timedelta(days=1)
+    if how == "week":
+        return midnight + timedelta(days=7 - local.weekday())
+    raise PlannerError("Postpone it by an hour, to tomorrow or to next week.")
+
+
+def postpone_step(step: Step, how: str, now: datetime | None = None) -> None:
+    """Push a step (and so its tail) to later: it is not placed before the time `how` gives."""
+    move_step(step, _step_postponed_to(how, now or timezone.now()))
+
+
+def postpone_occurrence(series: Series, original: datetime, how: str) -> list[str]:
+    """Move one occurrence of a recurring or single event later by an hour, a day or a week (same time of day)."""
+    shown = _find_occurrence(series, original).start
+    delta = {"hour": timedelta(hours=1), "tomorrow": timedelta(days=1), "week": timedelta(days=7)}.get(how)
+    if delta is None:
+        raise PlannerError("Postpone it by an hour, to tomorrow or to next week.")
+    return move_occurrence(series, original, timezone.localtime(shown) + delta)
+
+
+def start_part(part: StepPart, now: datetime | None = None) -> list[str]:
+    """ "I'm at it": a part that has started is committed where it is; one still ahead is brought to now (and
+    committed), so the rest of the chain follows from there. Returns what it overlaps, like `set_part_time`."""
+    now = now or timezone.now()
+    part = StepPart.objects.get(pk=part.pk)
+    if part.start <= now:
+        set_part_committed(part, True)
+        return []
+    return set_part_time(part, now)
 
 
 def skip_occurrence(series: Series, start: datetime) -> None:
-    _check_occurrence(series, start)
+    _find_occurrence(series, start)
     with transaction.atomic():
         Skip.objects.update_or_create(series=series, original_start=start, defaults={"moved_to": None})
         replan()
@@ -231,7 +276,7 @@ def move_occurrence(series: Series, original: datetime, to: datetime) -> list[st
     """Hold one occurrence of a recurring series at `to` this once. Returns the titles of the events it
     overlaps there (something of higher priority wins that time and the occurrence shows as overridden)."""
     to = _floor_minute(to)
-    _check_occurrence(series, original)
+    _find_occurrence(series, original)
     if to == original:
         raise PlannerError("That is where it already is.")
     with transaction.atomic():

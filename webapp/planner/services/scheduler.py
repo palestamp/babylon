@@ -22,6 +22,8 @@ import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
@@ -54,6 +56,7 @@ class Limits:
     rest_per_hour: int = 0  # minutes of rest earned per hour of effort
     full_block: timedelta = FULL_BLOCK  # the most effort that earns rest when there is no block limit
     tries: int = MAX_TRIES  # chain orders tried when a deadline would be missed
+    freeze: timedelta = timedelta()  # parts starting within this of now keep their time (0: off)
 
     def rest_for(self, length: timedelta) -> timedelta:
         """Rest after a draining block of `length`. Nothing drains more than a full block, so a long fixed
@@ -82,6 +85,9 @@ class Occurrence:
     done: bool = False  # a finished part
     moved_from: datetime | None = None  # a recurring occurrence held at another time this once: where it was
     skip_pk: int | None = None  # the stored change behind that, to undo it
+    part_pk: int | None = None  # the stored part of a step this is, if it has one
+    committed: bool = False  # you committed to this part
+    why: str = ""  # why this part is where it is
 
 
 @dataclass(frozen=True)
@@ -91,6 +97,7 @@ class PartPlan:
     done: bool = False
     pk: int | None = None  # the stored part this one reuses, if any
     committed: bool = False  # you committed to doing it at this time
+    why: str = ""  # why it is where it is
     late: bool = False  # ends after the step's deadline (a split step is late only on its later parts)
 
 
@@ -111,6 +118,11 @@ class Plan:
     unplaceable: list[Step] = field(default_factory=list)  # steps that fit nowhere within the horizon
     late: list[Step] = field(default_factory=list)  # steps placed after their deadline
     waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
+    limits: Limits = NO_LIMITS  # what the plan was made with (the pages show the daily budget)
+    capacity: dict[int, tuple[timedelta, timedelta]] = field(
+        default_factory=dict
+    )  # chain -> (work left, free time) before its deadline
+    notes: dict[int, list[str]] = field(default_factory=dict)  # chain -> why it is late, and what was tried
 
 
 @dataclass
@@ -131,12 +143,16 @@ class _Busy:
         self.ends: list[datetime] = []
         self.draining: list[bool] = []  # whether the interval begins with a draining block
         self.rests: list[timedelta] = []  # the rest a draining interval earns after it
+        self.labels: list[str] = []  # what holds each interval (a series title), for explaining a placement
         self.daily: dict[date, timedelta] = {}  # draining chain work already placed, per local day
         self._rested: _Busy | None = None
         self._draining_starts: list[datetime] | None = None
 
-    def add(self, start: datetime, end: datetime, draining: bool = False, rest: timedelta = timedelta()) -> None:
+    def add(
+        self, start: datetime, end: datetime, draining: bool = False, rest: timedelta = timedelta(), label: str = ""
+    ) -> None:
         index = bisect_right(self.starts, start)
+        self.labels.insert(index, label)
         self.starts.insert(index, start)
         self.ends.insert(index, end)
         self.draining.insert(index, draining)
@@ -182,6 +198,7 @@ class _Busy:
         wider.ends = [span[1] for span in merged]
         wider.draining = [bool(span[2]) for span in merged]
         wider.rests = [timedelta()] * len(merged)
+        wider.labels = [""] * len(merged)
         self._rested = wider
         return wider
 
@@ -200,6 +217,18 @@ class _Busy:
             ]
         index = bisect_left(self._draining_starts, moment)
         return self._draining_starts[index] if index < len(self._draining_starts) else None
+
+    def last_before(self, moment: datetime) -> tuple[datetime, datetime, str] | None:
+        """The last interval that ended at or before `moment`."""
+        index = bisect_right(self.ends, moment) - 1
+        return (self.starts[index], self.ends[index], self.labels[index]) if index >= 0 else None
+
+    def holder_at(self, moment: datetime) -> tuple[datetime, datetime, str] | None:
+        """The interval that covers `moment` (start, end, what holds it), if any."""
+        index = bisect_right(self.ends, moment)
+        if index < len(self.starts) and self.starts[index] <= moment:
+            return self.starts[index], self.ends[index], self.labels[index]
+        return None
 
     def next_overlap(self, after: datetime) -> tuple[datetime, datetime, bool] | None:
         """The first taken interval that ends after `after`, and whether it begins with a draining block."""
@@ -362,14 +391,14 @@ def _room_for(busy: _Busy, daily: timedelta | None) -> Callable[[date], timedelt
     return lambda day: busy.room(day, daily)
 
 
-def _reserve(busy: _Busy, start: datetime, end: datetime, draining: bool, limits: Limits) -> None:
+def _reserve(busy: _Busy, start: datetime, end: datetime, draining: bool, limits: Limits, label: str = "") -> None:
     """Take time for a placed step; draining steps also earn rest and count against the day's budget."""
-    busy.add(start, end, draining, limits.rest_for(end - start))
+    busy.add(start, end, draining, limits.rest_for(end - start), label)
     if draining:
         busy.charge(start, end)
 
 
-def _take(busy: _Busy, start: datetime, end: datetime, draining: bool, limits: Limits) -> None:
+def _take(busy: _Busy, start: datetime, end: datetime, draining: bool, limits: Limits, label: str = "") -> None:
     """Reserve time that is already fixed (finished or running work). Time that something of higher priority
     holds is not taken twice, but draining work still counts towards the day's budget, and earns its rest when
     its end is free."""
@@ -377,10 +406,10 @@ def _take(busy: _Busy, start: datetime, end: datetime, draining: bool, limits: L
     while cursor < end:
         taken = busy.next_overlap(cursor)
         if taken is None or taken[0] >= end:
-            busy.add(cursor, end, draining, limits.rest_for(end - start))
+            busy.add(cursor, end, draining, limits.rest_for(end - start), label)
             break
         if taken[0] > cursor:
-            busy.add(cursor, taken[0], draining)
+            busy.add(cursor, taken[0], draining, label=label)
         cursor = taken[1]
     if draining:
         busy.charge(start, end)
@@ -399,6 +428,7 @@ def _placement(parts: list[PartPlan], stored: list[StepPart]) -> Placement:
             p.done,
             stored[i].pk if i < len(stored) else None,
             committed=stored[i].committed if i < len(stored) else False,
+            why=p.why,
         )
         for i, p in enumerate(parts)
     ]
@@ -435,6 +465,9 @@ def _record(series: Series, step: Step, placement: Placement, result: Plan) -> N
                 parts=len(placement.parts),
                 late=part.late,
                 done=part.done,
+                part_pk=part.pk,
+                committed=part.committed,
+                why=part.why,
             )
         )
 
@@ -532,20 +565,142 @@ def _choose(
     return chosen
 
 
-def _running(step: Step, own: list[StepPart], series: Series, now: datetime, left: timedelta) -> StepPart | None:
-    """The part being done right now: the first unfinished one, if it has started and not ended. It keeps its
-    time (the plan doesn't slide under you), unless the step was moved or shortened since it was placed.
-    A committed part keeps its time before it starts and after its time is over, until it is finished."""
+def _held(
+    step: Step,
+    own: list[StepPart],
+    series: Series,
+    now: datetime,
+    left: timedelta,
+    previous_end: datetime | None,
+    busy: _Busy,
+    limits: Limits,
+    working: bool,
+    settled: bool,
+) -> list[StepPart]:
+    """The unfinished parts of a step that keep their stored time, in order from the first one; the rest of the
+    step is placed after them. A part holds when it is
+
+    * committed (the step you are on): always, even once its time is over;
+    * under way (the step you are on): started and not over;
+    * frozen: starting within the freeze horizon, with everything before it held, unless something of higher
+      priority now sits on its time.
+
+    Under-way and frozen parts let go when the step was moved or shortened since they were placed."""
+    held: list[StepPart] = []
+    used = timedelta()
+    earliest = max(
+        (d for d in (series.not_before, step.not_before, step.pinned_not_before) if d is not None), default=None
+    )
     for part in own:
         if part.done_at is not None:
             continue
-        if part.committed:
-            return part if part.end - part.start <= left else None
-        held = [d for d in (series.not_before, step.not_before, step.pinned_not_before) if d is not None]
-        if part.start <= now < part.end and part.end - part.start <= left and all(part.start >= d for d in held):
-            return part
+        length = part.end - part.start
+        if used + length > left:
+            break
+        if not (part.committed and working):
+            in_order = (previous_end is None or part.start >= previous_end) and (not held or part.start >= held[-1].end)
+            allowed = earliest is None or part.start >= earliest
+            running = working and not held and part.start <= now < part.end
+            frozen = (
+                settled
+                and limits.freeze > timedelta()
+                and part.end > now
+                and part.start < now + limits.freeze
+                and busy.conflict_end(part.start, part.end) is None
+            )
+            if not ((running or frozen) and in_order and allowed):
+                break
+        held.append(part)
+        used += length
+    return held
+
+
+def _clock(moment: datetime, tz: tzinfo) -> str:
+    local = moment.astimezone(tz)
+    return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
+
+
+def _why_held(part: StepPart, now: datetime, limits: Limits) -> str:
+    if part.committed:
+        return "committed: it stays where you put it until you finish it"
+    if part.start <= now:
+        return "under way: it keeps its time until you finish it"
+    return f"frozen: it starts within the next {_minutes(limits.freeze) // 60} h, so it stays put"
+
+
+def _why_later(
+    series: Series,
+    busy: _Busy,
+    view: _Busy,
+    earliest: datetime,
+    start: datetime,
+    length: timedelta,
+    tz: tzinfo,
+    limits: Limits,
+    room: Callable[[date], timedelta | None] | None,
+    day_ok: Callable[[date], bool] | None,
+) -> str:
+    """Why a part doesn't start at its earliest time: the first thing in its way."""
+    day = _day(earliest, tz)
+    if str(day.weekday()) not in series.allowed_weekdays:
+        return f"{day:%A} is not one of this chain's days"
+    if series.window_start and earliest < datetime.combine(day, series.window_start, tzinfo=tz).astimezone(UTC):
+        return f"this chain's window opens at {series.window_start:%H:%M}"
+    if series.window_end and earliest >= datetime.combine(day, series.window_end, tzinfo=tz).astimezone(UTC):
+        return f"that day's window ended at {series.window_end:%H:%M}"
+
+    def day_limit() -> str | None:
+        if room is not None and limits.daily is not None:
+            left = room(day)
+            if left is not None and left < length:
+                return f"{day:%a} has no room left in the {_minutes(limits.daily)} min daily budget"
+        if day_ok is not None and not day_ok(day):
+            return f"spread evenly: {day:%a} already has its share"
         return None
-    return None
+
+    def in_the_way() -> str | None:
+        holder = busy.holder_at(earliest)
+        wide = view.holder_at(earliest)
+        if holder is not None:
+            text = f"{holder[2] or 'something of higher priority'} until {_clock(holder[1], tz)[-5:]}"
+            if wide is not None and wide[1] > holder[1]:
+                text += f", then {_minutes(wide[1] - holder[1])} min rest"
+            return text
+        if wide is not None:
+            before = busy.last_before(earliest)
+            label = before[2] if before and before[2] else "the last block"
+            return f"resting after {label} until {_clock(wide[1], tz)[-5:]}"
+        return None
+
+    # pushed to another day: that day's limits come first; on the same day, what holds the time
+    checks = (day_limit, in_the_way) if _day(start, tz) != day else (in_the_way, day_limit)
+    for check in checks:
+        found = check()
+        if found:
+            return found
+    return f"the first free stretch of {_minutes(length)} min"
+
+
+def hm(span: timedelta) -> str:
+    """A length of time for people: "2 h 10 min", "3 h", "45 min"."""
+    minutes = round(span.total_seconds() / 60)
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} h {rest:02d} min" if hours and rest else f"{hours} h" if hours else f"{rest} min"
+
+
+def _free_time(busy: _Busy, series: Series, begin: datetime, until: datetime, tz: tzinfo, limits: Limits) -> timedelta:
+    """How much time the chain could use between `begin` and `until`: the free stretches inside its days and
+    window, and per day no more than is left of the daily budget (draining chains)."""
+    per_day: dict[date, timedelta] = defaultdict(timedelta)
+    for start, gap_end, _ in _gaps(busy.rested() if series.draining else busy, series, begin, until, tz):
+        stop = min(gap_end, until)
+        if stop > start:
+            per_day[_day(start, tz)] += stop - start
+    total = timedelta()
+    for day, free in per_day.items():
+        room = busy.room(day, limits.daily) if series.draining else None
+        total += free if room is None else min(free, room)
+    return total
 
 
 def _ends_late(series: Series, step: Step, parts: list[tuple[datetime, datetime]]) -> bool:
@@ -565,16 +720,32 @@ def _place_chain(
     floor: datetime | None = None,
     blocked: bool = False,
     limits: Limits = NO_LIMITS,
+    needs: list[str] | None = None,
 ) -> None:
     """Place a chain's steps in order. `floor`: the chain cannot start before this (the chains it waits for
-    end then); `blocked`: one of those chains fits nowhere, so neither does this one."""
+    end then, `needs` are their titles); `blocked`: one of those chains fits nowhere, so neither does this one."""
     gap = timedelta(minutes=series.min_gap_minutes)
     previous_end: datetime | None = None
+    previous_position = 0
     failed = blocked
     pace = _pacing(series, steps, stored, now, floor, tz)  # a chain spread to its deadline
     per_day: dict[date, int] = defaultdict(int)  # steps of this chain that start on each day
     day_ok = (lambda day: pace(day, per_day)) if pace is not None else None
+    if series.deadline is not None:
+        todo = timedelta()
+        for step in steps:
+            if step.done_at is None:
+                todo += step.length - sum(
+                    (p.end - p.start for p in stored.get(step.pk, []) if p.done_at is not None), timedelta()
+                )
+        if todo > timedelta():
+            begin = _ceil(max(now, series.not_before or now, floor or now))
+            free = (
+                _free_time(busy, series, begin, series.deadline, tz, limits) if begin < series.deadline else timedelta()
+            )
+            result.capacity[series.pk] = (todo, free)
     in_hand = True  # the first step that isn't finished is the one being worked on
+    settled = True  # every step before this one is finished or fully held, so a later one may be frozen
     for step in sorted(steps, key=lambda s: s.position):
         own = stored.get(step.pk, [])
         if step.done_at is not None:
@@ -583,19 +754,20 @@ def _place_chain(
             if not fixed and step.start is not None and step.end is not None:
                 fixed = [PartPlan(step.start, step.end, True)]
             for part in fixed:
-                _take(busy, part.start, part.end, series.draining, limits)
+                _take(busy, part.start, part.end, series.draining, limits, series.title)
             placement = _placement(fixed, own)
             _record(series, step, placement, result)
             if placement.start is not None:
                 per_day[_day(placement.start, tz)] += 1
             if placement.end is not None:
                 previous_end = placement.end
+                previous_position = step.position
             continue
 
         # Finished parts are history too: they stay put and count for rest and the day's budget.
         finished = [PartPlan(p.start, p.end, True) for p in own if p.done_at is not None]
         for part in finished:
-            _take(busy, part.start, part.end, series.draining, limits)
+            _take(busy, part.start, part.end, series.draining, limits, series.title)
         working, in_hand = in_hand, False
         if failed:
             result.placements[step.pk] = _placement_without_time(finished, own)
@@ -603,20 +775,35 @@ def _place_chain(
             continue
 
         left = step.length - sum((p.end - p.start for p in finished), timedelta())
-        running = _running(step, own, series, now, left) if working else None
-        kept = finished
-        if running is not None:
-            kept = [*finished, PartPlan(running.start, running.end)]
-            _take(busy, running.start, running.end, series.draining, limits)
+        held = _held(step, own, series, now, left, previous_end, busy, limits, working, settled)
+        for held_part in held:
+            _take(busy, held_part.start, held_part.end, series.draining, limits, series.title)
+        kept = [*finished, *(PartPlan(p.start, p.end, why=_why_held(p, now, limits)) for p in held)]
         remaining = step.length - sum((p.end - p.start for p in kept), timedelta())
+        settled = settled and remaining <= timedelta()
         if remaining <= timedelta():
             placement = _placement(kept, own)
-            _record(series, step, _mark_late(placement, step, series) if running else placement, result)
+            _record(series, step, _mark_late(placement, step, series) if held else placement, result)
             if placement.start is not None:
                 per_day[_day(placement.start, tz)] += 1
             previous_end = placement.end
+            previous_position = step.position
             continue
 
+        bounds = [(now, "the first free time from now")]
+        if series.not_before:
+            bounds.append((series.not_before, f"the chain starts {_clock(series.not_before, tz)}"))
+        if step.not_before:
+            bounds.append((step.not_before, f"the step is not before {_clock(step.not_before, tz)}"))
+        if step.pinned_not_before:
+            bounds.append((step.pinned_not_before, f"you moved it: not before {_clock(step.pinned_not_before, tz)}"))
+        if floor:
+            bounds.append((floor, f"it waits for {', '.join(needs or ['another chain'])}"))
+        if previous_end is not None:
+            pause = f" + {series.min_gap_minutes} min break" if gap else ""
+            bounds.append((previous_end + gap, f"right after step {previous_position}{pause}"))
+        if kept:
+            bounds.append((kept[-1].end, "right after its earlier part"))
         earliest = max(
             now,
             series.not_before or now,
@@ -635,9 +822,11 @@ def _place_chain(
         view = busy.rested() if series.draining else busy
         room = _room_for(busy, limits.daily if series.draining else None)
         chosen = _choose(view, series, step, earliest, remaining, last, tz, limits, room, day_ok)
+        capped = day_ok
         if day_ok is not None and (chosen is None or _ends_late(series, step, chosen)):
             # a step that would miss its deadline ignores the day's cap
             chosen = _choose(view, series, step, earliest, remaining, last, tz, limits, room, None) or chosen
+            capped = None
         if chosen is None:
             failed = True
             block = limits.block if series.draining else None
@@ -648,13 +837,22 @@ def _place_chain(
             result.unplaceable.append(step)
             continue
         for start, end in chosen:
-            _reserve(busy, start, end, series.draining, limits)
-        placement = _placement([*kept, *(PartPlan(s, e) for s, e in chosen)], own)
+            _reserve(busy, start, end, series.draining, limits, series.title)
+        binding_text = max(bounds, key=lambda bound: bound[0])[1]
+        if chosen[0][0] <= earliest + timedelta(seconds=SLOT_SECONDS):
+            first_why = binding_text
+        else:
+            first_why = _why_later(
+                series, busy, view, earliest, chosen[0][0], chosen[0][1] - chosen[0][0], tz, limits, room, capped
+            )
+        whys = [first_why, *["the next free stretch after the previous part"] * (len(chosen) - 1)]
+        placement = _placement([*kept, *(PartPlan(s, e, why=w) for (s, e), w in zip(chosen, whys, strict=True))], own)
         placement = _mark_late(placement, step, series)
         _record(series, step, placement, result)
         if placement.start is not None:
             per_day[_day(placement.start, tz)] += 1
         previous_end = placement.end
+        previous_position = step.position
 
 
 def _placement_without_time(finished: list[PartPlan], stored: list[StepPart], reason: str = "") -> Placement:
@@ -713,6 +911,8 @@ class _Inputs:
     hi: datetime  # the horizon: nothing is placed after this
     tz: tzinfo
     limits: Limits
+    titles: dict[int, str]  # series pk -> title
+    deadlines: dict[int, datetime]  # chain pk -> its deadline
 
 
 def _minutes(delta: timedelta) -> int:
@@ -722,7 +922,7 @@ def _minutes(delta: timedelta) -> int:
 def _serve(order: list[Series], wanted: _Inputs) -> Plan:
     """Place every series in this order: each takes the time it needs from what the ones before it left."""
     busy = _Busy(wanted.tz)
-    result = Plan(waiting_for={pk: sorted(needs) for pk, needs in wanted.waits.items() if needs})
+    result = Plan(waiting_for={pk: sorted(needs) for pk, needs in wanted.waits.items() if needs}, limits=wanted.limits)
     chain_end: dict[int, datetime] = {}  # when each placed chain's last step ends
     chain_failed: set[int] = set()  # chains with a step that fits nowhere
     for series in order:
@@ -731,6 +931,7 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
             floor = max((chain_end[need] for need in needs if need in chain_end), default=None)
             blocked = any(need in chain_failed for need in needs)
             own_steps = wanted.steps[series.pk]
+            titles = [wanted.titles.get(need, "") for need in sorted(needs)]
             _place_chain(
                 series,
                 own_steps,
@@ -743,6 +944,7 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
                 floor,
                 blocked,
                 wanted.limits,
+                titles,
             )
             placed = [result.placements[step.pk] for step in own_steps]
             if any(placement.unplaceable for placement in placed):
@@ -760,7 +962,7 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
             end = start + length
             suppressed = busy.conflict_end(start, end) is not None
             if not suppressed:
-                busy.add(start, end, series.draining, wanted.limits.rest_for(length))
+                busy.add(start, end, series.draining, wanted.limits.rest_for(length), series.title)
             result.occurrences.append(
                 Occurrence(
                     series,
@@ -790,25 +992,58 @@ def _prerequisites(pk: int, waits: dict[int, set[int]]) -> set[int]:
     return found
 
 
-def _lifts(order: list[Series], group: set[int], blockers: set[int], wanted: _Inputs) -> Iterator[list[Series]]:
+def _lifts(
+    order: list[Series], group: set[int], blockers: set[int], wanted: _Inputs
+) -> Iterator[tuple[list[str], list[Series]]]:
     """Orders where `group` (kept in its own order) is served just before the chain `ahead` of it, then the one
-    before that, and so on. It stops at a fixed event, which outranks the group, and at a blocker."""
+    before that, and so on, with the titles that moved. It stops at a fixed event, which outranks the group, and
+    at a blocker."""
     members = [series for series in order if series.pk in group]
     ahead = order.index(members[0])
     while ahead > 0 and order[ahead - 1].pk in wanted.chains and order[ahead - 1].pk not in blockers:
         ahead -= 1
-        yield [*order[:ahead], *members, *(series for series in order[ahead:] if series.pk not in group)]
+        yield (
+            [series.title for series in members],
+            [*order[:ahead], *members, *(series for series in order[ahead:] if series.pk not in group)],
+        )
 
 
-def _promotions(order: list[Series], late: Plan, wanted: _Inputs) -> Iterator[list[Series]]:
+def _promotions(order: list[Series], late: Plan, wanted: _Inputs) -> Iterator[tuple[int, list[str], list[Series]]]:
     """Orders in which a late chain is served earlier, nearest move first: the chain alone (past chains it
-    does not wait for), or together with every chain it waits for."""
+    does not wait for), or together with every chain it waits for. Yields the late chain, what moved, the order."""
     position = {series.pk: index for index, series in enumerate(order)}
     for chain in sorted({step.series_id for step in late.late}, key=position.__getitem__):
         needs = _prerequisites(chain, wanted.waits)
-        yield from _lifts(order, {chain}, needs, wanted)
+        for movers, moved in _lifts(order, {chain}, needs, wanted):
+            yield chain, movers, moved
         if needs:
-            yield from _lifts(order, {chain, *needs}, set(), wanted)
+            for movers, moved in _lifts(order, {chain, *needs}, set(), wanted):
+                yield chain, movers, moved
+
+
+def _late_names(plan_: Plan, wanted: _Inputs) -> str:
+    return ", ".join(f"{wanted.titles.get(s.series_id, '')} \u00b7 {s.title}" for s in plan_.late[:3])
+
+
+def _explain_lateness(best: Plan, tried: dict[int, list[str]], wanted: _Inputs) -> None:
+    """What to tell about each late chain: the time it has against the time it needs, and what the search found."""
+    tz = wanted.tz
+    for pk in sorted({step.series_id for step in best.late}):
+        notes: list[str] = []
+        if pk in best.capacity and pk in wanted.deadlines:
+            todo, free = best.capacity[pk]
+            deadline = _clock(wanted.deadlines[pk], tz)
+            if free < todo:
+                notes.append(
+                    f"needs {hm(todo)} of work before {deadline} but only {hm(free)} is free ({hm(todo - free)} short)"
+                )
+            else:
+                notes.append(
+                    f"needs {hm(todo)} before {deadline} and {hm(free)} is free, but the steps must follow one another with their breaks, rest and limits"
+                )
+        notes.extend(tried.get(pk, []))
+        if notes:
+            best.notes[pk] = notes
 
 
 def _meet_deadlines(order: list[Series], result: Plan, wanted: _Inputs) -> Plan:
@@ -816,17 +1051,25 @@ def _meet_deadlines(order: list[Series], result: Plan, wanted: _Inputs) -> Plan:
     earlier, and keep the first order that leaves fewer steps late (or unplaceable). Equal keeps priority."""
     best = result
     tries = 0
+    tried: dict[int, list[str]] = {}  # late chain -> orders that tied instead of improving
     improved = True
     while best.late and improved and tries < wanted.limits.tries:
         improved = False
-        for candidate_order in _promotions(order, best, wanted):
+        for chain, movers, candidate_order in _promotions(order, best, wanted):
             if tries >= wanted.limits.tries:
                 break
             tries += 1
             candidate = _serve(candidate_order, wanted)
             if _score(candidate) < _score(best):
                 order, best, improved = candidate_order, candidate, True
+                tried = {}
                 break
+            if _score(candidate) == _score(best) and {s.pk for s in candidate.late} != {s.pk for s in best.late}:
+                text = f"Putting {' and '.join(movers)} first would make {_late_names(candidate, wanted)} late instead."
+                if text not in tried.setdefault(chain, []) and len(tried[chain]) < 2:
+                    tried[chain].append(text)
+    if best.late:
+        _explain_lateness(best, tried, wanted)
     return best
 
 
@@ -864,9 +1107,26 @@ def plan(
         hi=now + horizon,
         tz=timezone.get_current_timezone(),
         limits=limits,
+        titles={series.pk: series.title for series in all_series},
+        deadlines={series.pk: series.deadline for series in all_series if series.deadline is not None},
     )
     order = _order(all_series, waits)
     return _meet_deadlines(order, _serve(order, wanted), wanted)
+
+
+def next_part_pks(snapshot: Snapshot) -> dict[int, int]:
+    """For each chain, the stored part you can act on: the first unfinished part of its first open step."""
+    open_steps: dict[int, int] = {}  # series pk -> its first open step
+    for step in sorted(snapshot.steps, key=lambda s: (s.series_id, s.position)):
+        if step.done_at is None:
+            open_steps.setdefault(step.series_id, step.pk)
+    current_step = {step_pk: series_pk for series_pk, step_pk in open_steps.items()}
+    found: dict[int, int] = {}
+    for part in sorted(snapshot.parts, key=lambda p: p.index):
+        series_pk = current_step.get(part.step_id)
+        if series_pk is not None and part.done_at is None:
+            found.setdefault(series_pk, part.pk)
+    return found
 
 
 def load() -> Snapshot:
@@ -889,6 +1149,7 @@ def _limits() -> Limits:
         stored["rest_minutes_per_hour"],
         timedelta(minutes=stored["full_block_minutes"]),
         stored["deadline_search_tries"],
+        timedelta(hours=stored["freeze_hours"]),
     )
 
 
@@ -907,10 +1168,35 @@ def current(now: datetime | None = None, limits: Limits | None = None) -> tuple[
     return snapshot, result
 
 
+@dataclass(frozen=True)
+class Moved:
+    """A step whose first part now starts somewhere else (None: it had no time, or has none now)."""
+
+    step_pk: int
+    label: str  # "Series · 2. Title"
+    before: datetime | None
+    after: datetime | None
+
+
+_move_log: ContextVar[list[Moved] | None] = ContextVar("planner_move_log", default=None)
+
+
+@contextmanager
+def record_moves() -> Iterator[list[Moved]]:
+    """Collect the steps every `replan()` inside the block moves (what a page tells you after an action)."""
+    moves: list[Moved] = []
+    token = _move_log.set(moves)
+    try:
+        yield moves
+    finally:
+        _move_log.reset(token)
+
+
 @dataclass
 class _Changes:
     """What differs between the stored steps and parts and a fresh plan."""
 
+    moved: list[Moved] = field(default_factory=list)  # steps whose first part starts elsewhere
     changed: list[Step] = field(default_factory=list)  # steps whose parts or time differ
     summary: list[Step] = field(default_factory=list)  # steps whose start, end or flags differ
     to_update: list[StepPart] = field(default_factory=list)
@@ -928,6 +1214,7 @@ def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
     for part in sorted(snapshot.parts, key=lambda p: p.index):
         stored[part.step_id].append(part)
     changes = _Changes()
+    titles = {series.pk: series.title for series in snapshot.series}
     for step in snapshot.steps:
         placement = result.placements.get(step.pk)
         if placement is None:
@@ -950,6 +1237,15 @@ def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
             surplus = [part.pk for part in existing[len(placement.parts) :] if part.done_at is None]
             changes.to_delete.extend(surplus)
             touched = touched or bool(surplus)
+        if step.start != placement.start:
+            changes.moved.append(
+                Moved(
+                    step.pk,
+                    f"{titles.get(step.series_id, '')} \u00b7 {step.position}. {step.title}",
+                    step.start,
+                    placement.start,
+                )
+            )
         if (step.start, step.end, step.unplaceable, step.late) != (
             placement.start,
             placement.end,
@@ -978,6 +1274,9 @@ def replan(now: datetime | None = None, limits: Limits | None = None) -> list[St
             StepPart.objects.filter(pk__in=changes.to_delete).delete()
         if changes.summary:
             Step.objects.bulk_update(changes.summary, ["start", "end", "unplaceable", "late"])
+    log = _move_log.get()
+    if log is not None:
+        log.extend(changes.moved)
     return changes.changed
 
 

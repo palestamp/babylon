@@ -5,7 +5,7 @@
 {% endblock %}
 
 {% block main %}
-  <div class="list-page week-page">
+  <div class="list-page week-page" x-data="{ selected: null }">
     {% include './partials/view_switch.html' with current='week' %}
 
     <div class="list-toolbar">
@@ -33,14 +33,14 @@
           <div class="week-col{% if day.today %} today{% endif %}" data-date="{{ day.date|date:'Y-m-d' }}">
             {% for block in day.blocks %}
               {% with occurrence=block.occurrence %}
-                <a class="week-event{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
-                   href="{% url 'planner:series_detail' occurrence.series.pk %}"
+                <button type="button" class="week-event{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
+                   @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
                    style="top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: {{ block.left|stringformat:'.3f' }}%; width: {{ block.width|stringformat:'.3f' }}%; --c: {{ occurrence.series.color }}"
-                   title="{{ block.label }} · {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if block.faded %} · overridden by something with higher priority{% endif %}{% if occurrence.late %} · after its deadline{% endif %}">
+                   title="{{ block.label }} · {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if block.faded %} · overridden by something with higher priority{% endif %}{% if occurrence.late %} · after its deadline{% endif %}{% if occurrence.why %} · {{ occurrence.why }}{% endif %}">
                   <span class="week-time">{{ occurrence.start|date:"H:i" }}</span>
                   {% if occurrence.series.draining %}<span class="planner-tag">●</span>{% endif %}
                   {{ block.label }}
-                </a>
+                </button>
               {% endwith %}
             {% endfor %}
             {% if day.now_top is not None %}
@@ -50,5 +50,25 @@
         {% endfor %}
       </div>
     </div>
+
+    {% for day in week.days %}
+      {% for block in day.blocks %}
+        {% with occurrence=block.occurrence %}
+          <div class="week-detail" style="--c: {{ occurrence.series.color }}" x-show="selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'" x-cloak>
+            <div>
+              <strong>{{ block.label }}</strong>
+              <span class="text-muted">{{ occurrence.start|date:"D j M, H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
+              {% if occurrence.committed %}<span class="note">committed</span>{% endif %}
+              {% if occurrence.late %}<strong class="planner-late">after its deadline</strong>{% endif %}
+              {% if block.faded %}<span class="note">overridden by something with higher priority</span>{% endif %}
+              {% if occurrence.why %}<div class="small text-muted">why here: {{ occurrence.why }}</div>{% endif %}
+              <a href="{% url 'planner:series_detail' occurrence.series.pk %}">open series</a>
+              <button type="button" class="btn btn-link btn-sm p-0" @click="selected = null">close</button>
+            </div>
+            {% include './partials/item_menu.html' with open=True %}
+          </div>
+        {% endwith %}
+      {% endfor %}
+    {% endfor %}
   </div>
 {% endblock %}
