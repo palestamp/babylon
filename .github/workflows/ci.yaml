@@ -139,7 +139,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           elif git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" \
-              | grep -E '^(webapp/library/(templates|static|views\.py|urls\.py|forms\.py|browser\.py|test_browser/)|webapp/planner/(templates|views\.py|urls\.py|forms\.py)|webapp/static/|uv\.lock$|\.github/workflows/ci\.yaml$)'; then
+              | grep -E '^(webapp/library/(templates|static|views\.py|urls\.py|forms\.py|browser\.py|test_browser/)|webapp/planner/(templates|static|views\.py|urls\.py|forms\.py)|webapp/static/|uv\.lock$|\.github/workflows/ci\.yaml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
