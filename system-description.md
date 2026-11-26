@@ -1,0 +1,100 @@
+# Planner: system description
+
+All the rules the planner (`webapp/planner/`) currently has. Numbers in brackets are defaults you can change with settings.
+
+## What exists
+- **Three kinds of series:**
+  - **Single:** one event.
+  - **Recurring:** an RFC 5545 rule, optionally ending (`until`), with single occurrences you can skip.
+  - **Chain:** an ordered list of steps.
+- **Priority:** every series has a priority. Higher goes first, and a tie goes to the older series.
+- **Kind:** an existing series keeps its kind.
+- **Horizon:** the planner places 365 days ahead.
+- **Dates:** a date entered without a time means 00:00, the start of that day. That holds for deadlines and `until` too, so a deadline of "30 Nov" means "by the start of 30 Nov". The forms say so.
+
+## Fixed events (single and recurring)
+- They never move.
+- An occurrence that overlaps something of higher priority is suppressed: it stays on screen faded, takes no time, and gets no rest or budget.
+- Recurring rules expand in local wall-clock time, so 09:00 stays 09:00 across the clock change.
+- A chain step of higher priority also suppresses a lower-priority fixed event it lands on.
+
+## Chains and steps
+- **Order:** steps are never skipped or reordered. Step n+1 starts after step n ends plus the chain's break between steps.
+- **Earliest start of a step:** the latest of now, the chain's earliest start, the step's earliest start, the step's pin, the end of what the chain waits for, the previous step's end plus the break, and its own finished or running parts. Starts are rounded up to a 5-minute grid.
+- **Allowed times:** a step goes in the earliest free slot inside the chain's allowed weekdays and daily window. The window must fit within one day.
+- **Pinned steps:** moving a step sets its "not before" pin, and the steps after it follow. A finished step can't be moved. Moving a step that is under way releases it.
+- **Under way:** the first unfinished part of the step you are on, once it has started and not yet ended, keeps its time. The plan doesn't slide while you work, and the steps after it stay put. Shortening the step or moving it releases the part.
+- **Missed steps:** a part whose time is over and that isn't marked done is placed again from now.
+- **Finishing:**
+  - Steps are finished in order: only the first open step can be finished, and only the latest finished one can be reopened (not while a later step has a finished part).
+  - Finishing means the work ended when you ticked it. A part that is already over keeps its time. A part that is not over yet becomes [tick time − its length, tick time]. Finishing a whole step collapses everything not over into one part that ends at the tick.
+  - Nothing finished lies in the future, so the rest of the chain moves up at once. A block back-dated like this may sit on top of earlier time; that is only history.
+- **Finished work is history:** it keeps its time and is never deleted or made "unplaceable", even when the chain waits for one that fits nowhere. It counts for rest and for the day's budget even where something of higher priority overlaps it. It never suppresses that event.
+- **No room:** a step with no slot within a year is "unplaceable", and so is the rest of its chain. A reason is shown where there is one.
+
+## Splitting
+- **Opt-in:** only steps marked "can be split" are cut into parts.
+- **Part length:** each part is at least the step's minimum (30 min), or the block limit if that is shorter. The remainder rule never leaves a leftover shorter than that.
+- **When to cut:** a step is cut only when that finishes it strictly sooner than one slot. A tie stays whole.
+- **Limits:** at most 8 parts, in time order.
+- **Progress:** each part is finished on its own. Finished parts keep their time, and only the rest is re-placed.
+
+## Deadlines and lateness
+- A step's deadline is the earlier of its own and its chain's.
+- A missed deadline still places the step and flags it late. A split step is late only on the parts that end after the deadline, and as a whole if its last part is.
+- A deadline must be after the earliest start.
+
+## Deadlines first
+Chains are served by priority, but a deadline beats priority when it can.
+- When a step would end after its deadline, its chain is tried earlier: ahead of the chain in front of it, then the one before that, and so on. It can also move together with the chains it waits for.
+- The first order that leaves fewer steps late (or unplaceable) is kept, and the search repeats until nothing improves. At most 40 orders are tried per plan.
+- On a tie the priority order stays. If two chains can't both make their deadlines, the higher-priority one does.
+- A chain never moves ahead of a fixed event that outranks it, nor ahead of a chain it waits for.
+
+## Dependencies
+- A chain starts after the projected end of the chains it waits for, and follows them if they move.
+- If a chain it waits for is unplaceable, so is this one. Its finished work stays.
+- A cycle is cut where the best-ranked series goes first, and logged. The form refuses a dependency that would create a cycle.
+- A chain that others wait for takes the highest priority among them, so it goes ahead of unrelated series ranked in between.
+
+## Spread evenly (needs a chain with a deadline)
+- It is front-loaded, day by day: a day takes up to ⌈steps left ÷ allowed days left⌉ steps, placed as early as possible. "Steps left" are those from the start of the spread that haven't begun on an earlier day, and the days run from that day to the deadline. Five steps over four days make 2, 1, 1, 1.
+- Following the plan changes nothing. A day that can't be used (its window has closed, or fixed events fill it) raises the share of the days after it.
+- Only days the chain may use count. A split step counts on the day its first part starts.
+- Counting starts from the start of today, the chain's earliest start, or the end of what it waits for, whichever is latest.
+- A step that the share would push past its deadline ignores the share.
+- It is recomputed on every plan, so falling behind raises the share for the remaining days.
+
+## Energy rules (series marked draining)
+- **Marker:** unmarked series are never limited and never need rest.
+- **Block limit (120 min):** a draining chain block can't be longer. A step that isn't splittable and is longer is flagged with a reason and not placed. A splittable step is cut into blocks within the limit.
+- **Daily budget (300 min):** a draining chain gets at most this much per local day, finished parts included. A day that is exactly full takes nothing more. Work and other fixed events don't use the budget.
+- **Rest (15 min per hour of a block, rounded up to 5):**
+  - Between two draining blocks there is at least the rest the earlier one earned, whichever comes first.
+  - It is measured to the next draining block even across a short non-draining event or the end of the chain's window.
+  - A fixed event counts as at most one full block (2 h when the block limit is off), so Work earns 30 min.
+  - A suppressed event earns no rest.
+  - A fixed event can't move. Whoever is placed later keeps the rest, so a chain of higher priority than Work can end right before it.
+  - Setting a limit or the rest rate to 0 turns it off.
+
+## Storing and showing
+- Writes are followed by a full re-plan. The agenda, series and week pages bring the stored plan up to date if it has gone stale.
+- Existing part rows are reused by index, so calendar ids will survive. A finished part row is never deleted.
+- The agenda shows 14 days with warnings for steps that can't be placed and for late steps.
+- The week grid shows 06:00–24:00 with proportional blocks. Overridden events are faded and dashed, late edges are accent-coloured, finished parts are dimmed, and draining series have a ●.
+
+## Validation
+- A single or recurring event needs a start and duration. A recurring one needs a valid rule.
+- A chain needs at least one allowed weekday, and its window must end after it starts.
+- A step belongs to a chain. Its shortest part can't exceed the step. Its duration can't go below the time already done.
+- Spreading needs a chain with a deadline.
+
+## Settings (environment variables)
+| Variable | Default |
+|---|---|
+| `PLANNER_MAX_BLOCK_MINUTES` | 120 |
+| `PLANNER_MAX_DAILY_MINUTES` | 300 |
+| `PLANNER_REST_MINUTES_PER_HOUR` | 15 |
+
+## Not implemented yet
+- Calendar sync with Google.

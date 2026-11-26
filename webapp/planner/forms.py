@@ -15,7 +15,7 @@ WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri")
 # What each kind of series uses; the rest is cleared on save so a series never carries stale settings.
 EVENT_FIELDS = {"start", "duration_minutes"}
 RECURRING_FIELDS = {"rrule", "until"}
-CHAIN_FIELDS = {"not_before", "deadline", "min_gap_minutes", "window_start", "window_end"}
+CHAIN_FIELDS = {"not_before", "deadline", "spread", "min_gap_minutes", "window_start", "window_end"}
 KIND_FIELDS = {
     Series.Kind.SINGLE: EVENT_FIELDS,
     Series.Kind.RECURRING: EVENT_FIELDS | RECURRING_FIELDS,
@@ -38,10 +38,17 @@ class SplitDateTimeInput(forms.MultiWidget):
         return [value.date(), value.time()]
 
 
+DATE_HINT = "A date alone means 00:00, the start of that day."
+
+
 class DateTimeField(forms.SplitDateTimeField):
     """A date with an optional time of day: a date alone means 00:00 (local time)."""
 
     widget = SplitDateTimeInput
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.help_text = f"{self.help_text} {DATE_HINT}".strip()
 
     def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
         if not data_list or all(value in self.empty_values for value in data_list):
@@ -81,6 +88,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "until",
             "not_before",
             "deadline",
+            "spread",
             "depends_on",
             "min_gap_minutes",
             "window_start",
@@ -134,7 +142,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
-                empty = "" if name == "rrule" else (0 if name == "min_gap_minutes" else None)
+                empty = {"rrule": "", "min_gap_minutes": 0, "spread": False}.get(name)
                 setattr(self.instance, name, empty)
                 cleaned[name] = empty
         return cleaned

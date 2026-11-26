@@ -46,6 +46,10 @@ class Series(models.Model):
     # chain: where its steps may be placed
     not_before = models.DateTimeField(null=True, blank=True, help_text="The chain does not start before this.")
     deadline = models.DateTimeField(null=True, blank=True, help_text="The chain should be finished by this.")
+    spread = models.BooleanField(
+        default=False,
+        help_text="Spread the steps evenly from the earliest start to the deadline (needs a deadline).",
+    )
     depends_on = models.ManyToManyField(
         "self",
         symmetrical=False,
@@ -108,6 +112,8 @@ class Series(models.Model):
             raise ValidationError("The window must end after it starts, within one day.")
         if self.deadline and self.not_before and self.deadline <= self.not_before:
             raise ValidationError("The deadline must be after the earliest start.")
+        if self.spread and (self.kind != self.Kind.CHAIN or self.deadline is None):
+            raise ValidationError("Spreading steps evenly needs a chain with a deadline.")
 
 
 class Step(models.Model):

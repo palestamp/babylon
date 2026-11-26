@@ -259,9 +259,6 @@ BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
 PLANNER_MAX_BLOCK_MINUTES = int(os.environ.get("PLANNER_MAX_BLOCK_MINUTES", "120"))
 PLANNER_MAX_DAILY_MINUTES = int(os.environ.get("PLANNER_MAX_DAILY_MINUTES", "300"))
 PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOUR", "15"))
-# Planner: "cpsat" lets OR-Tools improve on the greedy plan of the chains, "greedy" turns it off
-PLANNER_SOLVER = os.environ.get("PLANNER_SOLVER", "cpsat")
-PLANNER_SOLVER_SECONDS = float(os.environ.get("PLANNER_SOLVER_SECONDS", "5"))
 
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")

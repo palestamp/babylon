@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import time, timedelta
 from typing import Any
 
 from django.test import TestCase
@@ -6,7 +6,7 @@ from django.test import TestCase
 from planner.models import Series, Step, StepPart
 from planner.services import editing
 from planner.services.editing import PlannerError
-from planner.services.scheduler import MAX_PARTS, replan
+from planner.services.scheduler import MAX_PARTS, plan, replan
 
 from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan
 
@@ -219,7 +219,7 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
         editing.set_part_done(self.first, True, at(12, 7, 8, 7))  # done on Monday morning instead of Tuesday evening
 
         self.first.refresh_from_db()
-        self.assertEqual((self.first.start, self.first.end), (at(12, 7, 8, 7), at(12, 7, 9, 7)))
+        self.assertEqual((self.first.start, self.first.end), (at(12, 7, 7, 7), at(12, 7, 8, 7)))  # it ended when ticked
         self.assertEqual(parts(self.step)[1], (at(12, 8, 19), at(12, 8, 20)))  # the second part moved up too
         self.assertNotEqual(parts(self.after), before)
 
@@ -252,7 +252,7 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
         with self.assertRaisesMessage(PlannerError, "earlier steps"):
             editing.set_part_done(part, True, NOW)
 
-    def test_finishing_the_whole_step_keeps_started_parts_and_collapses_the_rest(self) -> None:
+    def test_finishing_the_whole_step_keeps_parts_that_are_over_and_collapses_the_rest(self) -> None:
         editing.set_part_done(self.first, True, at(12, 8, 20))
 
         editing.set_done(self.step, True, at(12, 9, 8, 3))  # Wednesday: the Thursday part is still ahead
@@ -260,7 +260,7 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
         done = [
             (p.start, p.end, p.done_at is not None) for p in StepPart.objects.filter(step=self.step).order_by("index")
         ]
-        self.assertEqual(done, [(at(12, 8, 19), at(12, 8, 20), True), (at(12, 9, 8, 3), at(12, 9, 9, 3), True)])
+        self.assertEqual(done, [(at(12, 8, 19), at(12, 8, 20), True), (at(12, 9, 7, 3), at(12, 9, 8, 3), True)])
         self.step.refresh_from_db()
         self.assertIsNotNone(self.step.done_at)
 
@@ -272,3 +272,13 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(self.step.parts.filter(done_at__isnull=False).count(), 1)
         self.assertEqual(parts(self.step)[1], (at(12, 15, 19), at(12, 15, 20)))
+
+
+class HorizonTests(FrozenClockMixin, TestCase):
+    def test_a_split_step_that_cannot_finish_within_the_horizon_is_unplaceable(self) -> None:
+        chain = evenings()  # two free hours in a week
+        step = Step.objects.create(series=chain, position=1, title="Big", duration_minutes=300, splittable=True)
+
+        result = plan([chain], [step], [], NOW, horizon=timedelta(days=7))
+
+        self.assertTrue(result.placements[step.pk].unplaceable)

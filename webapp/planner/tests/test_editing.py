@@ -3,12 +3,12 @@ from datetime import timedelta
 from django.test import TestCase
 
 from planner.forms import SeriesForm, StepForm
-from planner.models import Series, Skip, Step
+from planner.models import Series, Skip, Step, StepPart
 from planner.services import editing
 from planner.services.editing import PlannerError
 from planner.services.scheduler import replan
 
-from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
+from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan, make_work
 
 
 class StepEditingTests(FrozenClockMixin, TestCase):
@@ -36,8 +36,8 @@ class StepEditingTests(FrozenClockMixin, TestCase):
 
         self.first.refresh_from_db()
         second = Step.objects.get(pk=self.second.pk)
-        self.assertEqual(self.first.start, at(12, 7, 8, 7))
-        self.assertEqual(self.first.end, at(12, 7, 9, 7))
+        self.assertEqual(self.first.start, at(12, 7, 7, 7))  # it took an hour and ended when you ticked it
+        self.assertEqual(self.first.end, at(12, 7, 8, 7))
         assert second.start is not None and before is not None
         self.assertLess(second.start, before)  # it follows the real finish, not the plan
 
@@ -48,6 +48,67 @@ class StepEditingTests(FrozenClockMixin, TestCase):
 
         self.first.refresh_from_db()
         self.assertEqual(self.first.start, planned)
+
+    def test_a_step_finished_ahead_of_plan_ends_when_ticked_not_an_hour_later(self) -> None:
+        editing.set_done(self.first, True, at(12, 7, 8, 7))
+
+        result = make_plan(at(12, 7, 8, 7))
+
+        self.assertFalse(any(o.end > at(12, 7, 8, 7) for o in result.occurrences if o.done))
+        self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 18))  # nothing holds the next one back
+
+    def test_a_step_with_a_part_under_way_and_one_ahead_ends_when_ticked(self) -> None:
+        step = make_chain(0, title="Split", window_start=None, window_end=None)
+        long = Step.objects.create(series=step, position=1, title="Long", duration_minutes=300, splittable=True)
+        for index, (begin, end) in enumerate(((7, 8), (9, 10), (14, 17))):
+            StepPart.objects.create(step=long, index=index, start=at(12, 7, begin), end=at(12, 7, end))
+
+        editing.set_done(long, True, at(12, 7, 9, 20))
+
+        parts = list(long.parts.order_by("index"))
+        self.assertEqual([(p.start, p.end) for p in parts][0], (at(12, 7, 7), at(12, 7, 8)))  # already over: kept
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(parts[1].end, at(12, 7, 9, 20))  # the rest ended when you ticked it
+        self.assertEqual(sum((p.length for p in parts), timedelta()), timedelta(minutes=300))
+        self.assertTrue(all(p.done_at is not None for p in parts))
+
+    def test_a_step_that_was_never_placed_ends_when_ticked(self) -> None:
+        series = make_chain(0, title="Fresh", window_start=None, window_end=None)
+        step = Step.objects.create(series=series, position=1, title="New", duration_minutes=45)
+
+        editing.set_done(step, True, at(12, 7, 8, 30))
+
+        part = step.parts.get()
+        self.assertEqual((part.start, part.end), (at(12, 7, 7, 45), at(12, 7, 8, 30)))
+
+    def test_a_part_finished_ahead_of_plan_ends_when_ticked(self) -> None:
+        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
+        part = StepPart.objects.create(step=step, index=0, start=at(12, 7, 14), end=at(12, 7, 16))
+
+        editing.set_part_done(part, True, at(12, 7, 9, 30))
+
+        part.refresh_from_db()
+        self.assertEqual((part.start, part.end), (at(12, 7, 7, 30), at(12, 7, 9, 30)))
+
+    def test_a_part_that_is_already_over_keeps_its_time(self) -> None:
+        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
+        part = StepPart.objects.create(step=step, index=0, start=at(12, 7, 8), end=at(12, 7, 9))
+
+        editing.set_part_done(part, True, at(12, 7, 11))
+
+        part.refresh_from_db()
+        self.assertEqual((part.start, part.end), (at(12, 7, 8), at(12, 7, 9)))
+        self.assertEqual(part.done_at, at(12, 7, 11))
+
+    def test_a_step_cannot_be_reopened_while_a_later_one_has_a_finished_part(self) -> None:
+        editing.set_done(self.first, True, at(12, 7, 18, 30))
+        editing.set_done(self.second, True, at(12, 7, 19, 30))
+        StepPart.objects.filter(step=self.third).update(done_at=at(12, 7, 21))  # the third was started
+
+        with self.assertRaisesMessage(PlannerError, "latest finished"):
+            editing.set_done(self.second, False)
 
     def test_only_the_latest_finished_step_can_be_reopened(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 19))

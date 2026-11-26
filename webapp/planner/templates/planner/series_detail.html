@@ -26,6 +26,7 @@
         {% endif %}
         {% if series.not_before %}Not before {{ series.not_before|date:"D j M Y, H:i" }}.{% endif %}
         {% if series.deadline %}Deadline {{ series.deadline|date:"D j M Y, H:i" }}.{% endif %}
+        {% if series.spread %}Steps are spread evenly until then.{% endif %}
       </p>
     {% endif %}
 

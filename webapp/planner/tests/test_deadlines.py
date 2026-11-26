@@ -322,6 +322,14 @@ class DefaultTimeTests(TestCase):
         self.assertEqual(form.cleaned_data["not_before"], at(12, 10, 0, 0))
         self.assertEqual(form.cleaned_data["deadline"], at(12, 12, 18, 30))
 
+    def test_the_forms_say_what_a_date_alone_means(self) -> None:
+        series = SeriesForm()
+        step = StepForm()
+
+        for field in (series["start"], series["until"], series["not_before"], series["deadline"], step["deadline"]):
+            self.assertIn("A date alone means 00:00, the start of that day.", field.help_text)
+        self.assertTrue(series["deadline"].help_text.startswith("The chain should be finished by this."))
+
     def test_a_time_without_a_date_is_refused(self) -> None:
         form = StepForm(self.step_data(deadline_1="18:30"))
 

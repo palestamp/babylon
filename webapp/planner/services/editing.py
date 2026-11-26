@@ -77,27 +77,28 @@ def _latest_finished_check(step: Step) -> None:
 def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
     """Finish the first open step, or reopen the latest finished one (steps are never skipped).
 
-    Finishing marks every part done. Parts that have started keep their time; parts still ahead collapse
-    into one that happened now, so the rest of the chain can follow sooner.
+    Finishing marks every part done, and the work ended when you ticked it: parts already over keep their
+    time, and the rest (a part under way, or ahead) collapses into one that ended now, so nothing finished lies
+    in the future and the rest of the chain can follow at once.
     """
     now = now or timezone.now()
     with transaction.atomic():
         if done:
             _open_step_check(step)
             parts = list(step.parts.all())
-            started = [p for p in parts if p.start <= now]
-            ahead = [p for p in parts if p.start > now]
-            for part in started:
+            over = [p for p in parts if p.done_at is not None or p.end <= now]
+            under_way = [p for p in parts if p not in over]
+            for part in over:
                 part.done_at = part.done_at or now
-            if started:
-                StepPart.objects.bulk_update(started, ["done_at"])
-            left = sum((p.length for p in ahead), timedelta())
+            if over:
+                StepPart.objects.bulk_update(over, ["done_at"])
+            left = sum((p.length for p in under_way), timedelta())
             if not parts:
-                left = step.length  # never placed: it happened now
+                left = step.length  # never placed: it happened just now
             if left > timedelta():
-                StepPart.objects.filter(pk__in=[p.pk for p in ahead]).delete()
-                begin = _floor_minute(now)
-                StepPart.objects.create(step=step, index=len(started), start=begin, end=begin + left, done_at=now)
+                StepPart.objects.filter(pk__in=[p.pk for p in under_way]).delete()
+                end = _floor_minute(now)
+                StepPart.objects.create(step=step, index=len(over), start=end - left, end=end, done_at=now)
             step.done_at = now
             step.unplaceable = False
             step.save(update_fields=["done_at", "unplaceable"])
@@ -107,6 +108,7 @@ def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
             )
             if last_done is None or last_done.pk != step.pk:
                 raise PlannerError("Only the latest finished step can be reopened.")
+            _latest_finished_check(step)
             latest = step.parts.filter(done_at__isnull=False).order_by("-index").first()
             if latest is not None:
                 latest.done_at = None
@@ -129,11 +131,11 @@ def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> No
             if first_open is None or first_open.pk != part.pk:
                 raise PlannerError("Finish the earlier parts first.")
             fields = ["done_at"]
-            if part.start > now:
-                # done ahead of plan: it happened now, so what follows can come sooner
+            if part.end > now:
+                # not over yet: the work ended when you ticked it, so nothing finished lies in the future
                 length = part.length
-                part.start = _floor_minute(now)
-                part.end = part.start + length
+                part.end = _floor_minute(now)
+                part.start = part.end - length
                 fields += ["start", "end"]
             part.done_at = now
             part.save(update_fields=fields)

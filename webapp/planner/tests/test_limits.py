@@ -9,7 +9,6 @@ from django.urls import reverse
 
 from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
-from planner.services import solver
 from planner.services.scheduler import Limits, plan, replan
 
 from .helpers import NOW, at, make_chain, make_work
@@ -17,14 +16,13 @@ from .helpers import NOW, at, make_chain, make_work
 LIMITS = Limits(block=timedelta(hours=2), daily=timedelta(hours=5), rest_per_hour=15)
 
 
-def run(optimizer: Any = None, limits: Limits = LIMITS, **kwargs: Any) -> sch.Plan:
+def run(limits: Limits = LIMITS, **kwargs: Any) -> sch.Plan:
     return plan(
         list(Series.objects.all()),
         list(Step.objects.all()),
         [],
         NOW,
         parts=list(StepPart.objects.all()),
-        optimizer=optimizer,
         limits=limits,
         **kwargs,
     )
@@ -55,46 +53,30 @@ def daily_totals(result: sch.Plan, series: Series) -> dict[date, timedelta]:
     return totals
 
 
-class BothPlanners(TestCase):
-    """Each rule must hold for the greedy planner and for the solver."""
-
-    optimizers = (None, solver.optimize_band)
-
-    def setUp(self) -> None:
-        solver._cache.clear()
-
-    def each(self) -> Any:
-        for optimizer in self.optimizers:
-            with self.subTest(planner="greedy" if optimizer is None else "cp-sat"):
-                yield optimizer
-
-
-class BlockLimitTests(BothPlanners):
+class BlockLimitTests(TestCase):
     def test_a_long_step_that_may_be_split_is_cut_into_blocks_within_the_limit(self) -> None:
         chain = learning()
         step = add_step(chain, 300, splittable=True, min_part_minutes=30)
-        for optimizer in self.each():
-            result = run(optimizer)
+        result = run()
 
-            parts = parts_of(result, step)
-            self.assertGreaterEqual(len(parts), 3)
-            self.assertTrue(all(end - start <= timedelta(hours=2) for start, end in parts))
-            self.assertEqual(sum((e - s for s, e in parts), timedelta()), timedelta(minutes=300))
-            for (begin, end), (start, _) in zip(parts, parts[1:], strict=False):
-                self.assertGreaterEqual(start - end, LIMITS.rest_for(end - begin))
+        parts = parts_of(result, step)
+        self.assertGreaterEqual(len(parts), 3)
+        self.assertTrue(all(end - start <= timedelta(hours=2) for start, end in parts))
+        self.assertEqual(sum((e - s for s, e in parts), timedelta()), timedelta(minutes=300))
+        for (begin, end), (start, _) in zip(parts, parts[1:], strict=False):
+            self.assertGreaterEqual(start - end, LIMITS.rest_for(end - begin))
 
     def test_a_long_step_that_may_not_be_split_is_flagged_with_the_reason(self) -> None:
         chain = learning()
         step = add_step(chain, 300)
         after = add_step(chain, 60)
-        for optimizer in self.each():
-            result = run(optimizer)
+        result = run()
 
-            placement = result.placements[step.pk]
-            self.assertTrue(placement.unplaceable)
-            self.assertIn("120-minute limit", placement.reason)
-            self.assertTrue(result.placements[after.pk].unplaceable)  # nothing runs ahead of it
-            self.assertEqual(result.placements[after.pk].reason, "")
+        placement = result.placements[step.pk]
+        self.assertTrue(placement.unplaceable)
+        self.assertIn("120-minute limit", placement.reason)
+        self.assertTrue(result.placements[after.pk].unplaceable)  # nothing runs ahead of it
+        self.assertEqual(result.placements[after.pk].reason, "")
 
     def test_only_draining_chains_are_limited(self) -> None:
         chain = make_chain(0, window_start=time(8), window_end=time(22))  # not draining
@@ -111,30 +93,37 @@ class BlockLimitTests(BothPlanners):
         self.assertEqual(len(parts_of(result, step)), 1)
 
 
-class DailyLimitTests(BothPlanners):
+class DailyLimitTests(TestCase):
     def test_the_day_is_full_after_five_hours_and_the_rest_moves_on(self) -> None:
         chain = learning()
         steps = [add_step(chain, 120) for _ in range(4)]
-        for optimizer in self.each():
-            result = run(optimizer)
+        result = run()
 
-            totals = daily_totals(result, chain)
-            self.assertTrue(all(total <= timedelta(hours=5) for total in totals.values()))
-            self.assertEqual(parts_of(result, steps[2])[0][0], at(12, 8, 8))  # the third 2-hour step waits for Tuesday
+        totals = daily_totals(result, chain)
+        self.assertTrue(all(total <= timedelta(hours=5) for total in totals.values()))
+        self.assertEqual(parts_of(result, steps[2])[0][0], at(12, 8, 8))  # the third 2-hour step waits for Tuesday
+
+    def test_a_day_that_is_exactly_full_takes_nothing_more(self) -> None:
+        chain = learning()
+        steps = [add_step(chain, minutes) for minutes in (120, 120, 60, 60)]  # 5 h fill Monday
+
+        result = run()
+
+        self.assertEqual(daily_totals(result, chain)[date(2026, 12, 7)], timedelta(hours=5))
+        self.assertEqual(parts_of(result, steps[3])[0][0], at(12, 8, 8))  # the last hour waits for Tuesday
 
     def test_work_does_not_use_up_the_budget(self) -> None:
         make_work(draining=True)  # 09:00-18:00, draining, fixed
         chain = learning(window_start=time(18))
         step = add_step(chain, 120)
 
-        for optimizer in self.each():
-            self.assertEqual(
-                parts_of(
-                    run(optimizer, limits=Limits(block=timedelta(hours=2), daily=timedelta(hours=2), rest_per_hour=15)),
-                    step,
-                )[0][0],
-                at(12, 7, 18, 30),
-            )
+        self.assertEqual(
+            parts_of(
+                run(limits=Limits(block=timedelta(hours=2), daily=timedelta(hours=2), rest_per_hour=15)),
+                step,
+            )[0][0],
+            at(12, 7, 18, 30),
+        )
 
     def test_finished_work_counts_towards_the_day(self) -> None:
         chain = learning()
@@ -144,19 +133,17 @@ class DailyLimitTests(BothPlanners):
             Step.objects.filter(pk=step.pk).update(done_at=start, start=start, end=start + timedelta(hours=2))
             StepPart.objects.create(step=step, index=0, start=start, end=start + timedelta(hours=2), done_at=start)
 
-        for optimizer in self.each():
-            result = run(optimizer)
+        result = run()
 
-            self.assertEqual(parts_of(result, third)[0][0], at(12, 8, 8))  # 4 h done on Monday, 2 more would be 6
+        self.assertEqual(parts_of(result, third)[0][0], at(12, 8, 8))  # 4 h done on Monday, 2 more would be 6
 
     def test_a_splittable_step_fills_the_day_and_continues_the_next(self) -> None:
         chain = learning()
         step = add_step(chain, 420, splittable=True, min_part_minutes=30)  # 7 h
-        for optimizer in self.each():
-            totals = daily_totals(run(optimizer), chain)
+        totals = daily_totals(run(), chain)
 
-            self.assertEqual(totals[date(2026, 12, 7)], timedelta(hours=5))
-            self.assertEqual(totals[date(2026, 12, 8)], timedelta(hours=2))
+        self.assertEqual(totals[date(2026, 12, 7)], timedelta(hours=5))
+        self.assertEqual(totals[date(2026, 12, 8)], timedelta(hours=2))
         self.assertTrue(step.splittable)
 
 
@@ -171,40 +158,6 @@ class SettingsTests(TestCase):
         with override_settings(PLANNER_MAX_BLOCK_MINUTES=0, PLANNER_MAX_DAILY_MINUTES=0):
             replan(NOW)
             self.assertEqual(StepPart.objects.filter(step=step).count(), 1)
-
-
-class ValidatorLimitTests(TestCase):
-    def setUp(self) -> None:
-        solver._cache.clear()
-        self.chain = learning()
-        self.step = add_step(self.chain, 120, splittable=True)
-        captured: list[sch.BandProblem] = []
-        run(captured.append)
-        self.problem = captured[0]
-        proposal = solver.optimize_band(self.problem)
-        assert proposal is not None
-        self.good = proposal
-
-    def test_the_solver_answer_is_valid(self) -> None:
-        self.assertEqual(sch._violations(self.problem, self.good), [])
-
-    def test_a_block_over_the_limit_is_caught(self) -> None:
-        start = self.good[self.step.pk][0][0]
-        bad = {self.step.pk: [(start, start + timedelta(minutes=125))]}
-
-        self.assertTrue(any("longer than the limit" in e for e in sch._violations(self.problem, bad)))
-
-    def test_a_day_over_the_limit_is_caught(self) -> None:
-        longer = add_step(self.chain, 240, splittable=True)
-        captured: list[sch.BandProblem] = []
-        run(captured.append)
-        problem = captured[0]
-        proposal = {
-            self.step.pk: [(at(12, 7, 8), at(12, 7, 10))],
-            longer.pk: [(at(12, 7, 10, 30), at(12, 7, 12, 30)), (at(12, 7, 13), at(12, 7, 15))],
-        }  # 2 h + 4 h = 6 h on one day
-
-        self.assertTrue(any("daily limit" in e for e in sch._violations(problem, proposal)))
 
 
 class RandomLimitTests(TestCase):
@@ -228,27 +181,19 @@ class RandomLimitTests(TestCase):
                     deadline=at(12, 7 + rng.randint(0, 10), 22) if rng.random() < 0.4 else None,
                 )
 
-    def test_limits_always_hold_and_the_solver_is_never_worse(self) -> None:
+    def test_limits_always_hold(self) -> None:
         for seed in range(20):
             with self.subTest(seed=seed):
                 Series.objects.all().delete()
-                solver._cache.clear()
                 self.scenario(seed)
-                greedy = run(None)
-                better = run(solver.optimize_band)
+                result = run()
 
-                for result in (greedy, better):
-                    for chain in Series.objects.filter(kind=Series.Kind.CHAIN):
-                        for total in daily_totals(result, chain).values():
-                            self.assertLessEqual(total, timedelta(hours=5))
-                        for occurrence in result.occurrences:
-                            if occurrence.series == chain:
-                                self.assertLessEqual(occurrence.end - occurrence.start, timedelta(hours=2))
-                band = sorted(
-                    Series.objects.filter(kind=Series.Kind.CHAIN), key=lambda s: (-s.priority, s.created_at, s.pk)
-                )
-                by_series = {s.pk: list(Step.objects.filter(series=s).order_by("position")) for s in band}
-                self.assertLessEqual(sch._objective(band, by_series, better), sch._objective(band, by_series, greedy))
+                for chain in Series.objects.filter(kind=Series.Kind.CHAIN):
+                    for total in daily_totals(result, chain).values():
+                        self.assertLessEqual(total, timedelta(hours=5))
+                    for occurrence in result.occurrences:
+                        if occurrence.series == chain:
+                            self.assertLessEqual(occurrence.end - occurrence.start, timedelta(hours=2))
 
 
 class LimitPageTests(TestCase):

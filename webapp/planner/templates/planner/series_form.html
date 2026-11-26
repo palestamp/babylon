@@ -48,6 +48,7 @@
           {% include './partials/field.html' with field=form.not_before %}
           {% include './partials/field.html' with field=form.deadline %}
         </div>
+        {% include './partials/field.html' with field=form.spread %}
         <div class="form-group" id="depends-on">
           {{ form.depends_on.errors }}
           <label>{{ form.depends_on.label }}</label>
