@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from planner.models import Series, Skip, Step
+from planner.models import Series, Skip, Step, StepPart
 from planner.services.scheduler import replan
 
 from .helpers import make_chain, make_work
@@ -383,3 +383,37 @@ class SplitStepPageTests(TestCase):
 
         self.assertContains(page, 'name="splittable"')
         self.assertContains(page, 'name="min_part_minutes"')
+
+
+class StalePlanTests(TestCase):
+    """The stored plan can fall behind (time passes, the rules change); the pages bring it up to date."""
+
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+    def test_every_part_a_page_shows_gets_its_own_done_button(self) -> None:
+        # a long step stored as one block, as an older version of the rules would have left it
+        chain = make_chain(0, draining=True, window_start=time(8), window_end=time(22))
+        step = Step.objects.create(
+            series=chain, position=1, title="Ch7", duration_minutes=300, splittable=True, min_part_minutes=30
+        )
+        start = timezone.now() + timedelta(days=1)
+        Step.objects.filter(pk=step.pk).update(start=start, end=start + timedelta(minutes=300))
+        StepPart.objects.create(step=step, index=0, start=start, end=start + timedelta(minutes=300))
+
+        page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+
+        parts = list(step.parts.order_by("index"))
+        self.assertGreaterEqual(len(parts), 3)  # re-planned into blocks of at most the block limit
+        for part in parts:
+            self.assertContains(page, reverse("planner:part_done", args=[part.pk]))
+
+    def test_the_agenda_syncs_too(self) -> None:
+        chain = make_chain(1)
+        Step.objects.filter(series=chain).update(start=None, end=None)  # nothing stored yet
+
+        self.client.get(reverse("planner:agenda"))
+
+        self.assertIsNotNone(chain.steps.get().start)
+        self.assertEqual(chain.steps.get().parts.count(), 1)

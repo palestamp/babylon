@@ -30,7 +30,7 @@ def _back_to(request: HttpRequest, series_id: int, error: PlannerError | None = 
 
 def agenda(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
-    snapshot, result = scheduler.current(now)
+    snapshot, result = scheduler.current_synced(now)
     today = timezone.localdate(now)
     last = today + timedelta(days=AGENDA_DAYS)
     days: dict[date, list[Occurrence]] = {}
@@ -67,7 +67,7 @@ def agenda(request: HttpRequest) -> HttpResponse:
 
 def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
     now = timezone.now()
-    snapshot, result = scheduler.current(now)
+    snapshot, result = scheduler.current_synced(now)
     series = next((s for s in snapshot.series if s.pk == pk), None)
     if series is None:
         raise Http404("No such series")

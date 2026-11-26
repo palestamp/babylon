@@ -997,58 +997,85 @@ def current(now: datetime | None = None) -> tuple[Snapshot, Plan]:
     return snapshot, result
 
 
+@dataclass
+class _Changes:
+    """What differs between the stored steps and parts and a fresh plan."""
+
+    changed: list[Step] = field(default_factory=list)  # steps whose parts or time differ
+    summary: list[Step] = field(default_factory=list)  # steps whose start, end or flags differ
+    to_update: list[StepPart] = field(default_factory=list)
+    to_create: list[StepPart] = field(default_factory=list)
+    to_delete: list[int] = field(default_factory=list)
+
+    def __bool__(self) -> bool:
+        return bool(self.changed)
+
+
+def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
+    """Compare the stored plan with a fresh one. Existing part rows are reused by index (so their calendar
+    ids survive), extra parts are created and surplus unfinished ones deleted. Updates the loaded objects."""
+    stored: dict[int, list[StepPart]] = defaultdict(list)
+    for part in sorted(snapshot.parts, key=lambda p: p.index):
+        stored[part.step_id].append(part)
+    changes = _Changes()
+    for step in snapshot.steps:
+        placement = result.placements.get(step.pk)
+        if placement is None:
+            continue
+        existing = stored[step.pk]
+        touched = False
+        for index, wanted in enumerate(placement.parts):
+            if index < len(existing):
+                part = existing[index]
+                if (part.start, part.end) != (wanted.start, wanted.end):
+                    part.start, part.end = wanted.start, wanted.end
+                    changes.to_update.append(part)
+                    touched = True
+            else:
+                changes.to_create.append(
+                    StepPart(step=step, index=index, start=wanted.start, end=wanted.end, done_at=step.done_at)
+                )
+                touched = True
+        if len(existing) > len(placement.parts):
+            changes.to_delete.extend(part.pk for part in existing[len(placement.parts) :])
+            touched = True
+        if (step.start, step.end, step.unplaceable, step.late) != (
+            placement.start,
+            placement.end,
+            placement.unplaceable,
+            placement.late,
+        ):
+            step.start, step.end = placement.start, placement.end
+            step.unplaceable, step.late = placement.unplaceable, placement.late
+            changes.summary.append(step)
+            touched = True
+        if touched:
+            changes.changed.append(step)
+    return changes
+
+
 def replan(now: datetime | None = None) -> list[Step]:
     """Re-place everything and save what changed; returns the steps whose parts or time changed."""
     with transaction.atomic():
         snapshot, result = current(now)
-        stored: dict[int, list[StepPart]] = defaultdict(list)
-        for part in sorted(snapshot.parts, key=lambda p: p.index):
-            stored[part.step_id].append(part)
+        changes = _diff(snapshot, result)
+        if changes.to_update:
+            StepPart.objects.bulk_update(changes.to_update, ["start", "end"])
+        if changes.to_create:
+            StepPart.objects.bulk_create(changes.to_create)
+        if changes.to_delete:
+            StepPart.objects.filter(pk__in=changes.to_delete).delete()
+        if changes.summary:
+            Step.objects.bulk_update(changes.summary, ["start", "end", "unplaceable", "late"])
+    return changes.changed
 
-        changed: list[Step] = []
-        summary: list[Step] = []
-        to_update: list[StepPart] = []
-        to_create: list[StepPart] = []
-        to_delete: list[int] = []
-        for step in snapshot.steps:
-            placement = result.placements.get(step.pk)
-            if placement is None:
-                continue
-            existing = stored[step.pk]
-            touched = False
-            for index, wanted in enumerate(placement.parts):
-                if index < len(existing):
-                    part = existing[index]
-                    if (part.start, part.end) != (wanted.start, wanted.end):
-                        part.start, part.end = wanted.start, wanted.end
-                        to_update.append(part)
-                        touched = True
-                else:
-                    to_create.append(
-                        StepPart(step=step, index=index, start=wanted.start, end=wanted.end, done_at=step.done_at)
-                    )
-                    touched = True
-            if len(existing) > len(placement.parts):
-                to_delete.extend(part.pk for part in existing[len(placement.parts) :])
-                touched = True
-            if (step.start, step.end, step.unplaceable, step.late) != (
-                placement.start,
-                placement.end,
-                placement.unplaceable,
-                placement.late,
-            ):
-                step.start, step.end = placement.start, placement.end
-                step.unplaceable, step.late = placement.unplaceable, placement.late
-                summary.append(step)
-                touched = True
-            if touched:
-                changed.append(step)
-        if to_update:
-            StepPart.objects.bulk_update(to_update, ["start", "end"])
-        if to_create:
-            StepPart.objects.bulk_create(to_create)
-        if to_delete:
-            StepPart.objects.filter(pk__in=to_delete).delete()
-        if summary:
-            Step.objects.bulk_update(summary, ["start", "end", "unplaceable", "late"])
-    return changed
+
+def current_synced(now: datetime | None = None) -> tuple[Snapshot, Plan]:
+    """Like `current`, but first brings the stored plan up to date if it has gone stale (time passed, or the
+    rules changed since the last write), so what a page shows is what is stored and every part has its row."""
+    now = now or timezone.now()
+    snapshot, result = current(now)
+    if _diff(snapshot, result):
+        replan(now)
+        snapshot, result = current(now)
+    return snapshot, result

@@ -119,6 +119,8 @@ class ViewQueryBudgets(QueryBudgetTestCase):
 
 
 class PlannerQueryBudgets(QueryBudgetTestCase):
+    settled = True  # re-plan after growing, like the writes in the app do; a page then only reads
+
     def grow(self, count: int) -> list[Book]:
         """A recurring stream and a chain of steps per round."""
         for _ in range(count):
@@ -148,12 +150,20 @@ class PlannerQueryBudgets(QueryBudgetTestCase):
                 for i in range(1, 4)
             )
             Skip.objects.create(series=Series.objects.get(title=f"Stream {self.n}"), original_start=timezone.now())
+        if self.settled:
+            replan()
         return []
 
     def test_agenda(self) -> None:
         self.grow(1)
         # the session and the user, then the series, steps, skips, step parts and chain dependencies
         self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 7)
+
+    def test_a_stale_plan_is_brought_up_to_date_in_a_constant_number_of_queries(self) -> None:
+        self.settled = False  # steps added without a re-plan: the page has to sync the stored plan
+        self.grow(1)
+        # the usual loads, then the diff, the part and step writes, and the plan read again
+        self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 22)
 
     def test_series_detail(self) -> None:
         self.grow(1)
