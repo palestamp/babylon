@@ -1,0 +1,230 @@
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from planner.models import Series, Step
+from planner.services.scheduler import Occurrence, replan
+from planner.services.weekview import DAY_END, DAY_START, build_week, monday_of
+
+from .helpers import AMS, NOW, at, make_chain, make_work
+
+MONDAY = date(2026, 12, 7)
+
+
+def occurrence(start: datetime, end: datetime, **fields: Any) -> Occurrence:
+    series = Series(title="Event", kind=Series.Kind.SINGLE, pk=1, color="#336699")
+    return Occurrence(series, start, end, **fields)
+
+
+def week_of(*occurrences: Occurrence, now: datetime = NOW) -> Any:
+    return build_week(occurrences, MONDAY, now, AMS)
+
+
+class LayoutTests(TestCase):
+    def test_a_block_is_sized_in_proportion_to_its_duration(self) -> None:
+        day = week_of(occurrence(at(12, 7, 9), at(12, 7, 10, 30))).days[0]
+
+        (block,) = day.blocks
+        self.assertAlmostEqual(block.top, (9 * 60 - DAY_START) / (DAY_END - DAY_START) * 100)
+        self.assertAlmostEqual(block.top, 16.667, places=2)
+        self.assertAlmostEqual(block.height, 8.333, places=2)
+        self.assertEqual((block.left, block.width), (0, 100))
+        self.assertEqual(block.label, "Event")
+
+    def test_an_event_ending_at_midnight_fills_to_the_bottom(self) -> None:
+        (block,) = week_of(occurrence(at(12, 7, 22), at(12, 8, 0))).days[0].blocks
+
+        self.assertAlmostEqual(block.top + block.height, 100)
+        self.assertFalse(block.runs_on)
+
+    def test_an_event_that_crosses_midnight_continues_in_the_next_column(self) -> None:
+        week = week_of(occurrence(at(12, 7, 23, 30), at(12, 8, 8, 40)))
+
+        (evening,) = week.days[0].blocks
+        (morning,) = week.days[1].blocks
+        self.assertTrue(evening.runs_on)
+        self.assertFalse(evening.from_before)
+        self.assertAlmostEqual(evening.top + evening.height, 100)
+        self.assertTrue(morning.from_before)
+        self.assertEqual(morning.top, 0)  # clipped at 06:00
+        self.assertAlmostEqual(morning.height, (8 * 60 + 40 - DAY_START) / 1080 * 100)
+
+    def test_what_is_wholly_outside_the_hours_is_dropped(self) -> None:
+        week = week_of(occurrence(at(12, 7, 1), at(12, 7, 5)))
+
+        self.assertEqual(week.days[0].blocks, [])
+
+    def test_other_weeks_are_left_out(self) -> None:
+        week = week_of(occurrence(at(12, 14, 9), at(12, 14, 10)), occurrence(at(12, 6, 9), at(12, 6, 10)))
+
+        self.assertEqual([len(day.blocks) for day in week.days], [0] * 7)
+
+    def test_overridden_events_are_faded_and_sit_behind(self) -> None:
+        week = week_of(
+            occurrence(at(12, 7, 9), at(12, 7, 10)),
+            occurrence(at(12, 7, 9), at(12, 7, 10), suppressed=True),
+        )
+
+        blocks = week.days[0].blocks
+        self.assertEqual([b.faded for b in blocks], [True, False])  # faded first, so it is drawn behind
+        self.assertEqual([(b.left, b.width) for b in blocks], [(0, 100), (0, 100)])  # the visible one is not narrowed
+
+    def test_overlapping_visible_events_share_the_width(self) -> None:
+        week = week_of(
+            occurrence(at(12, 7, 9), at(12, 7, 11)),
+            occurrence(at(12, 7, 10), at(12, 7, 12)),
+            occurrence(at(12, 7, 14), at(12, 7, 15)),
+        )
+
+        first, second, later = week.days[0].blocks
+        self.assertEqual((first.left, first.width), (0, 50))
+        self.assertEqual((second.left, second.width), (50, 50))
+        self.assertEqual((later.left, later.width), (0, 100))  # a separate group keeps the whole width
+
+    def test_events_that_only_touch_do_not_share_a_row(self) -> None:
+        week = week_of(occurrence(at(12, 7, 9), at(12, 7, 10)), occurrence(at(12, 7, 10), at(12, 7, 11)))
+
+        self.assertEqual([b.width for b in week.days[0].blocks], [100, 100])
+
+
+class WeekFrameTests(TestCase):
+    def test_a_week_has_seven_days_from_monday(self) -> None:
+        week = week_of()
+
+        self.assertEqual([d.date for d in week.days], [MONDAY + timedelta(days=n) for n in range(7)])
+        self.assertEqual(week.sunday, date(2026, 12, 13))
+        self.assertEqual((week.previous, week.next), (date(2026, 11, 30), date(2026, 12, 14)))
+        self.assertEqual(week.hours[0], 6)
+        self.assertEqual(week.hours[-1], 23)
+
+    def test_the_hour_marks_sit_where_the_blocks_do(self) -> None:
+        marks = dict(week_of().hour_marks)
+
+        self.assertEqual(marks[6], 0)
+        self.assertAlmostEqual(marks[9], 16.667, places=2)  # the same top as a block starting at 09:00
+        block = week_of(occurrence(at(12, 7, 9), at(12, 7, 10))).days[0].blocks[0]
+        self.assertAlmostEqual(marks[9], block.top)
+
+    def test_any_day_rounds_to_its_monday(self) -> None:
+        self.assertEqual(monday_of(date(2026, 12, 9)), MONDAY)
+        self.assertEqual(monday_of(date(2026, 12, 13)), MONDAY)
+        self.assertEqual(monday_of(MONDAY), MONDAY)
+
+    def test_today_is_marked_and_the_now_line_sits_at_the_time(self) -> None:
+        week = week_of(now=at(12, 9, 12))  # Wednesday noon
+
+        today = [d for d in week.days if d.today]
+        self.assertEqual([d.date for d in today], [date(2026, 12, 9)])
+        self.assertAlmostEqual(today[0].now_top, (12 * 60 - DAY_START) / 1080 * 100)
+        self.assertTrue(all(d.now_top is None for d in week.days if not d.today))
+
+    def test_no_now_line_outside_the_hours(self) -> None:
+        week = week_of(now=at(12, 9, 3))
+
+        self.assertIsNone([d for d in week.days if d.today][0].now_top)
+
+    def test_a_week_without_today_has_no_marker(self) -> None:
+        week = build_week([], date(2027, 1, 4), NOW, AMS)
+
+        self.assertFalse(any(d.today for d in week.days))
+
+    def test_the_label_names_the_step_and_part(self) -> None:
+        chain = make_chain(0)
+        step = Step.objects.create(series=chain, position=3, title="Ch8", duration_minutes=60)
+        entry = Occurrence(chain, at(12, 7, 18), at(12, 7, 19), step=step, part=1, parts=2)
+        whole = Occurrence(chain, at(12, 8, 18), at(12, 8, 19), step=step)
+
+        week = week_of(entry, whole)
+
+        self.assertEqual(week.days[0].blocks[0].label, "Driving theory · 3. Ch8 (1/2)")
+        self.assertEqual(week.days[1].blocks[0].label, "Driving theory · 3. Ch8")
+
+
+class WeekPageTests(TestCase):
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+    def get(self, **params: str) -> Any:
+        return self.client.get(reverse("planner:week"), params)
+
+    def test_the_week_has_seven_columns_and_navigation(self) -> None:
+        response = self.get(start="2026-12-09")  # a Wednesday
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="week-col', count=7)
+        self.assertContains(response, "7 Dec – 13 Dec 2026")
+        self.assertContains(response, "?start=2026-11-30")
+        self.assertContains(response, "?start=2026-12-14")
+
+    def test_a_bad_date_falls_back_to_this_week(self) -> None:
+        response = self.get(start="soon")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["week"].monday, monday_of(timezone.localdate()))
+
+    def test_a_block_links_to_its_series_and_shows_what_it_is(self) -> None:
+        monday = monday_of(timezone.localdate())
+        work = make_work(draining=True, start=datetime.combine(monday, datetime.min.time(), tzinfo=AMS))
+        Series.objects.filter(pk=work.pk).update(color="#aa3300")
+
+        response = self.get(start=monday.isoformat())
+
+        self.assertContains(response, reverse("planner:series_detail", args=[work.pk]))
+        self.assertContains(response, "--c: #aa3300")
+        self.assertContains(response, 'class="planner-tag"')  # draining
+
+    def test_overridden_blocks_are_faded_with_a_note(self) -> None:
+        monday = monday_of(timezone.localdate())
+        start = datetime.combine(monday + timedelta(days=1), datetime.min.time().replace(hour=10), tzinfo=AMS)
+        for title, priority in (("Big", 9), ("Small", 1)):
+            Series.objects.create(
+                title=title, kind=Series.Kind.SINGLE, priority=priority, start=start, duration_minutes=60
+            )
+
+        page = self.get(start=monday.isoformat()).content.decode()
+
+        self.assertEqual(page.count("week-event faded"), 1)
+        self.assertIn("overridden by something with higher priority", page)
+
+    def test_late_blocks_get_the_late_style(self) -> None:
+        monday = monday_of(timezone.localdate())
+        make_chain(1, deadline=timezone.now() - timedelta(days=30), window_start=None, window_end=None)
+        replan()
+
+        page = self.get(start=monday.isoformat()).content.decode()
+
+        self.assertIn("week-event late", page)
+        self.assertIn("after its deadline", page)
+
+    def test_finished_parts_are_dimmed(self) -> None:
+        monday = monday_of(timezone.localdate())
+        chain = make_chain(1, window_start=None, window_end=None)
+        replan()
+        chain.steps.update(done_at=timezone.now())
+
+        page = self.get(start=monday.isoformat()).content.decode()
+
+        self.assertRegex(page, r'class="week-event[^"]* done')
+
+    def test_the_switch_is_on_both_pages(self) -> None:
+        week = self.get()
+        agenda = self.client.get(reverse("planner:agenda"))
+
+        for response in (week, agenda):
+            self.assertContains(response, reverse("planner:agenda"))
+            self.assertContains(response, reverse("planner:week"))
+        self.assertContains(week, 'class="active" href="/planner/week/"')
+        self.assertContains(agenda, 'class="active" href="/planner/"')
+
+    def test_login_is_required(self) -> None:
+        self.client.logout()
+
+        response = self.get()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response["Location"])

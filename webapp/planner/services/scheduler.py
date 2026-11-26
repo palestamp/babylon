@@ -71,6 +71,7 @@ class Occurrence:
     part: int = 1  # of a step: 1-based number of this part...
     parts: int = 1  # ...out of this many
     late: bool = False  # a step that ends after its deadline
+    done: bool = False  # a finished part
 
 
 @dataclass(frozen=True)
@@ -375,7 +376,16 @@ def _record(series: Series, step: Step, placement: Placement, result: Plan) -> N
         result.late.append(step)
     for number, part in enumerate(placement.parts, start=1):
         result.occurrences.append(
-            Occurrence(series, part.start, part.end, step=step, part=number, parts=len(placement.parts), late=part.late)
+            Occurrence(
+                series,
+                part.start,
+                part.end,
+                step=step,
+                part=number,
+                parts=len(placement.parts),
+                late=part.late,
+                done=part.done,
+            )
         )
 
 

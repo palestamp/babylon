@@ -165,6 +165,11 @@ class PlannerQueryBudgets(QueryBudgetTestCase):
         # the usual loads, then the diff, the part and step writes, and the plan read again
         self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 22)
 
+    def test_week(self) -> None:
+        self.grow(1)
+        # the same loads as the agenda: the grid is laid out in memory
+        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 7)
+
     def test_series_detail(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")

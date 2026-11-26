@@ -135,3 +135,142 @@
     font-size: 0.7rem;
     vertical-align: middle;
 }
+
+.planner-switch {
+    margin-bottom: 0.75rem;
+    font-size: 0.9rem;
+    color: var(--text-subtle);
+}
+
+.planner-switch a {
+    padding: 0 0.25rem;
+}
+
+.planner-switch a.active {
+    font-weight: 700;
+    text-decoration: none;
+    color: inherit;
+}
+
+/* week grid: seven columns of 06:00-24:00; a block's top and height are percentages of that range */
+.week-wrap {
+    overflow-x: auto;
+}
+
+.week {
+    --hour: 3rem;
+    display: grid;
+    grid-template-columns: 3.25rem repeat(7, minmax(7.5rem, 1fr));
+    min-width: 62rem;
+}
+
+.week-head {
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--border-muted);
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-subtle);
+}
+
+.week-head.today strong {
+    color: var(--accent);
+}
+
+.week-hours,
+.week-col {
+    position: relative;
+    height: calc(var(--hour) * 18);
+}
+
+.list-page.week-page {
+    max-width: 90rem;
+}
+
+.week-hours span {
+    position: absolute;
+    left: 0;
+    transform: translateY(-50%);
+    font-size: 0.7rem;
+    color: var(--text-subtle);
+    font-variant-numeric: tabular-nums;
+}
+
+.week-hours span:first-child {
+    transform: none;
+}
+
+.week-col {
+    border-left: 1px solid var(--border-muted);
+    background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(100% / 18 - 1px),
+        var(--border-muted) calc(100% / 18 - 1px),
+        var(--border-muted) calc(100% / 18)
+    );
+}
+
+.week-col.today {
+    background-color: rgba(166, 56, 31, 0.05);
+}
+
+.week-event {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    min-height: 1.1rem;
+    overflow: hidden;
+    padding: 0.1rem 0.3rem;
+    border-left: 4px solid var(--c, var(--border-muted));
+    background: color-mix(in srgb, var(--c, #adb8c2) 20%, #fff);
+    color: inherit;
+    font-size: 0.75rem;
+    line-height: 1.15;
+    text-decoration: none;
+}
+
+.week-event:hover {
+    z-index: 4;
+    text-decoration: none;
+    background: color-mix(in srgb, var(--c, #adb8c2) 32%, #fff);
+}
+
+.week-event .week-time {
+    margin-right: 0.25rem;
+    color: var(--text-subtle);
+    font-variant-numeric: tabular-nums;
+}
+
+.week-event.faded {
+    z-index: 1;
+    border: 1px dashed var(--border-muted);
+    border-left: 4px solid var(--border-muted);
+    background: transparent;
+    opacity: 0.6;
+}
+
+.week-event.late {
+    border-left-color: var(--accent);
+}
+
+.week-event.done {
+    opacity: 0.55;
+}
+
+.week-event.cont-before {
+    border-top: 2px dotted var(--text-subtle);
+}
+
+.week-event.cont-after {
+    border-bottom: 2px dotted var(--text-subtle);
+}
+
+.week-now {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--accent);
+}

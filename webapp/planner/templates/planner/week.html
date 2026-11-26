@@ -1,0 +1,54 @@
+{% extends './base.html' %}
+
+{% block title %}
+  Week of {{ week.monday|date:"j M" }} - Planner
+{% endblock %}
+
+{% block main %}
+  <div class="list-page week-page">
+    {% include './partials/view_switch.html' with current='week' %}
+
+    <div class="list-toolbar">
+      <h3 class="list-section-title mb-0">{{ week.monday|date:"j M" }} – {{ week.sunday|date:"j M Y" }}</h3>
+      <a class="btn btn-default btn-sm ml-auto" id="week-previous" href="{% url 'planner:week' %}?start={{ week.previous|date:'Y-m-d' }}">&larr; previous</a>
+      <a class="btn btn-default btn-sm" id="week-current" href="{% url 'planner:week' %}?start={{ this_week|date:'Y-m-d' }}">this week</a>
+      <a class="btn btn-default btn-sm" id="week-next" href="{% url 'planner:week' %}?start={{ week.next|date:'Y-m-d' }}">next &rarr;</a>
+    </div>
+
+    <div class="week-wrap">
+      <div class="week">
+        <div class="week-corner"></div>
+        {% for day in week.days %}
+          <div class="week-head{% if day.today %} today{% endif %}">
+            <strong>{{ day.date|date:"D" }}</strong> {{ day.date|date:"j M" }}
+          </div>
+        {% endfor %}
+
+        <div class="week-hours">
+          {% for hour, top in week.hour_marks %}
+            <span style="top: {{ top|stringformat:'.3f' }}%">{{ hour|stringformat:"02d" }}:00</span>
+          {% endfor %}
+        </div>
+        {% for day in week.days %}
+          <div class="week-col{% if day.today %} today{% endif %}" data-date="{{ day.date|date:'Y-m-d' }}">
+            {% for block in day.blocks %}
+              {% with occurrence=block.occurrence %}
+                <a class="week-event{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
+                   href="{% url 'planner:series_detail' occurrence.series.pk %}"
+                   style="top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: {{ block.left|stringformat:'.3f' }}%; width: {{ block.width|stringformat:'.3f' }}%; --c: {{ occurrence.series.color }}"
+                   title="{{ block.label }} · {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if block.faded %} · overridden by something with higher priority{% endif %}{% if occurrence.late %} · after its deadline{% endif %}">
+                  <span class="week-time">{{ occurrence.start|date:"H:i" }}</span>
+                  {% if occurrence.series.draining %}<span class="planner-tag">●</span>{% endif %}
+                  {{ block.label }}
+                </a>
+              {% endwith %}
+            {% endfor %}
+            {% if day.now_top is not None %}
+              <div class="week-now" style="top: {{ day.now_top|stringformat:'.3f' }}%"></div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+{% endblock %}

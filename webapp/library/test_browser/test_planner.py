@@ -1,4 +1,4 @@
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 
 from django.urls import reverse
 from django.utils import timezone
@@ -125,4 +125,37 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("p.text-muted").first).to_contain_text("draining")
         self.page.goto(self.url(reverse("planner:agenda")))
         expect(self.page.locator(".planner-tag")).to_have_count(1)
+        self.assert_no_js_errors()
+
+    def test_the_week_grid_sizes_blocks_in_proportion(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        day = monday + timedelta(days=2)  # Wednesday
+        for title, hour, minutes in (("Short", 9, 90), ("Long", 13, 180)):
+            Series.objects.create(
+                title=title,
+                kind=Series.Kind.SINGLE,
+                start=datetime.combine(day, time(hour), tzinfo=timezone.get_current_timezone()),
+                duration_minutes=minutes,
+            )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        expect(self.page.locator(".week-col")).to_have_count(7)
+        short = self.page.locator(".week-event", has_text="Short").bounding_box()
+        long = self.page.locator(".week-event", has_text="Long").bounding_box()
+        assert short is not None and long is not None
+        self.assertAlmostEqual(long["height"] / short["height"], 2.0, delta=0.05)  # 180 min against 90 min
+        self.assertLess(short["y"], long["y"])  # 09:00 is above 13:00
+
+        self.page.locator(".week-event", has_text="Short").click()
+        self.assertRegex(self.page.url, r"/planner/series/\d+/")
+
+    def test_the_week_can_be_paged(self) -> None:
+        self.page.goto(self.url(reverse("planner:week") + "?start=2026-12-09"))
+        expect(self.page.locator("h3.list-section-title")).to_contain_text("7 Dec")
+
+        self.page.click("#week-next")
+        expect(self.page.locator("h3.list-section-title")).to_contain_text("14 Dec")
+        self.page.click("#week-previous")
+        self.page.click("#week-previous")
+        expect(self.page.locator("h3.list-section-title")).to_contain_text("30 Nov")
         self.assert_no_js_errors()

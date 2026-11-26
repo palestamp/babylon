@@ -13,6 +13,7 @@ from .models import Series, Skip, Step, StepPart
 from .services import editing, scheduler
 from .services.editing import PlannerError
 from .services.scheduler import Occurrence
+from .services.weekview import build_week, monday_of
 
 AGENDA_DAYS = 14
 UPCOMING_OCCURRENCES = 10
@@ -63,6 +64,17 @@ def agenda(request: HttpRequest) -> HttpResponse:
             "overview": overview,
         },
     )
+
+
+def week(request: HttpRequest) -> HttpResponse:
+    now = timezone.now()
+    _, result = scheduler.current_synced(now)
+    try:
+        wanted = date.fromisoformat(request.GET.get("start", ""))
+    except ValueError:
+        wanted = timezone.localdate(now)
+    grid = build_week(result.occurrences, monday_of(wanted), now, timezone.get_current_timezone())
+    return render(request, "planner/week.html", {"week": grid, "this_week": monday_of(timezone.localdate(now))})
 
 
 def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
