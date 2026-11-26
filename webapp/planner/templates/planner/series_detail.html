@@ -40,6 +40,7 @@
               <strong>{{ step.position }}. {{ step.title }}</strong>
               <span class="text-muted">{{ step.duration_minutes }} min{% if step.splittable %} · can be split{% endif %}</span>
               {% if step.description %}<div class="small text-muted">{{ step.description }}</div>{% endif %}
+              {% if placement.reason %}<div class="small planner-late">{{ placement.reason }}</div>{% endif %}
               {% if step.not_before or step.deadline %}
                 <div class="small text-muted">
                   {% if step.not_before %}from {{ step.not_before|date:"D j M, H:i" }}{% endif %}

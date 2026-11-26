@@ -13,9 +13,9 @@
 
     {% if unplaceable %}
       <div class="alert alert-warning" role="alert">
-        {{ unplaceable|length }} step{{ unplaceable|length|pluralize }} fit nowhere within the next year:
-        {% for step in unplaceable %}
-          <a href="{% url 'planner:series_detail' step.series_id %}">{{ step.title }}</a>{% if not forloop.last %},{% endif %}
+        {{ unplaceable|length }} step{{ unplaceable|length|pluralize }} cannot be placed (no free slot in the next year, or over the limits):
+        {% for item in unplaceable %}
+          <a href="{% url 'planner:series_detail' item.step.series_id %}">{{ item.step.title }}</a>{% if item.reason %} ({{ item.reason }}){% endif %}{% if not forloop.last %};{% endif %}
         {% endfor %}
       </div>
     {% endif %}

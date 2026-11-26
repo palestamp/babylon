@@ -199,7 +199,7 @@ class RecoveryPageTests(TestCase):
         self.assertContains(response, "10 min between")
         self.assertContains(response, 'title="mentally draining"')
 
-    @override_settings(PLANNER_RECOVERY_MINUTES=5)
+    @override_settings(PLANNER_RECOVERY_MINUTES=5, PLANNER_MAX_BLOCK_MINUTES=0)
     def test_the_gap_comes_from_the_setting(self) -> None:
         for title, start in (("Lecture", self.tomorrow(9)), ("Meeting", self.tomorrow(10, 10))):
             Series.objects.create(title=title, kind=Series.Kind.SINGLE, start=start, duration_minutes=60, draining=True)

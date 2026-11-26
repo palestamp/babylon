@@ -53,7 +53,7 @@ class PlannerViewTests(TestCase):
 
         response = self.get("planner:agenda")
 
-        self.assertContains(response, "fit nowhere within the next year")
+        self.assertContains(response, "cannot be placed")
 
     def test_chain_page_lists_steps_in_order(self) -> None:
         chain = make_chain(3)

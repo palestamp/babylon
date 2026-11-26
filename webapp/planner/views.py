@@ -63,7 +63,7 @@ def agenda(request: HttpRequest) -> HttpResponse:
         "planner/agenda.html",
         {
             "days": days.items(),
-            "unplaceable": result.unplaceable,
+            "unplaceable": [{"step": s, "reason": result.placements[s.pk].reason} for s in result.unplaceable],
             "late": result.late,
             "clashes": clashes,
             "overview": overview,

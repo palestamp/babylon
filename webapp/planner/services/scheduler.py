@@ -17,9 +17,9 @@ import logging
 import math
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, time, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
 from dateutil.rrule import rrulestr
@@ -35,6 +35,18 @@ DEFAULT_HORIZON = timedelta(days=365)
 LOOKBACK = timedelta(days=30)  # past occurrences kept for display
 SLOT_SECONDS = 300  # step starts are rounded up to 5 minutes
 MAX_PARTS = 8  # a step is never cut into more pieces than this
+MAX_RANKED_CHAINS = 8  # chains whose end is minimised one by one, in priority order
+
+
+@dataclass(frozen=True)
+class Limits:
+    """How much draining work (planner-placed chain steps) a person can take: one block, and a day."""
+
+    block: timedelta | None = None  # the longest single block
+    daily: timedelta | None = None  # the most in one local day
+
+
+NO_LIMITS = Limits()
 
 
 @dataclass(frozen=True)
@@ -64,6 +76,7 @@ class Placement:
     unplaceable: bool = False
     parts: tuple[PartPlan, ...] = ()
     late: bool = False
+    reason: str = ""  # why it is unplaceable, when that is more than "no free slot"
 
 
 @dataclass
@@ -73,6 +86,7 @@ class Plan:
     unplaceable: list[Step] = field(default_factory=list)  # steps that fit nowhere within the horizon
     late: list[Step] = field(default_factory=list)  # steps placed after their deadline
     clashes: list[tuple[Occurrence, Occurrence]] = field(default_factory=list)  # draining, too close together
+    bands: list[str] = field(default_factory=list)  # "greedy" or "cp-sat" for each group of chains placed together
     waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
 
 
@@ -88,10 +102,12 @@ class Snapshot:
 class _Busy:
     """Disjoint intervals already taken, sorted by start (so also by end)."""
 
-    def __init__(self) -> None:
+    def __init__(self, tz: tzinfo | None = None) -> None:
+        self.tz = tz or timezone.get_current_timezone()
         self.starts: list[datetime] = []
         self.ends: list[datetime] = []
         self.draining: list[bool] = []
+        self.daily: dict[date, timedelta] = {}  # draining chain work already placed, per local day
         self._inflated: tuple[timedelta, _Busy] | None = None
 
     def add(self, start: datetime, end: datetime, draining: bool = False) -> None:
@@ -100,6 +116,28 @@ class _Busy:
         self.ends.insert(index, end)
         self.draining.insert(index, draining)
         self._inflated = None
+
+    def charge(self, start: datetime, end: datetime) -> None:
+        """Count [start, end) as draining work on the local day(s) it falls on."""
+        cursor = start
+        while cursor < end:
+            day = cursor.astimezone(self.tz).date()
+            midnight = datetime.combine(day + timedelta(days=1), time.min, tzinfo=self.tz).astimezone(UTC)
+            piece_end = min(end, midnight)
+            self.daily[day] = self.daily.get(day, timedelta()) + (piece_end - cursor)
+            cursor = piece_end
+
+    def room(self, day: date, limit: timedelta | None) -> timedelta | None:
+        """How much more draining work fits on `day` under the daily `limit` (None: no limit)."""
+        if limit is None:
+            return None
+        return max(timedelta(), limit - self.daily.get(day, timedelta()))
+
+    def copy(self) -> _Busy:
+        other = _Busy(self.tz)
+        other.starts, other.ends, other.draining = list(self.starts), list(self.ends), list(self.draining)
+        other.daily = dict(self.daily)
+        return other
 
     def inflated(self, gap: timedelta) -> _Busy:
         """A copy where every draining interval is widened by `gap` on both sides (overlaps merged)."""
@@ -117,7 +155,7 @@ class _Busy:
                 merged[-1][1] = max(merged[-1][1], end)
             else:
                 merged.append([start, end])
-        wider = _Busy()
+        wider = _Busy(self.tz)
         wider.starts = [span[0] for span in merged]
         wider.ends = [span[1] for span in merged]
         wider.draining = [False] * len(merged)
@@ -197,12 +235,22 @@ def _gaps(
         day += timedelta(days=1)
 
 
+def _day(moment: datetime, tz: tzinfo) -> date:
+    return moment.astimezone(tz).date()
+
+
 def _find_slot(
-    busy: _Busy, series: Series, earliest: datetime, length: timedelta, last: datetime, tz: tzinfo
+    busy: _Busy,
+    series: Series,
+    earliest: datetime,
+    length: timedelta,
+    last: datetime,
+    tz: tzinfo,
+    room: Callable[[date], timedelta | None] | None = None,
 ) -> datetime | None:
-    """The first start at or after `earliest` where `length` fits in one free gap."""
+    """The first start at or after `earliest` where `length` fits in one free gap (and in the day's room)."""
     for start, end in _gaps(busy, series, earliest, last, tz):
-        if end - start >= length:
+        if end - start >= length and (room is None or (room(_day(start, tz)) or length) >= length):
             return start
     return None
 
@@ -216,35 +264,60 @@ def _find_parts(
     last: datetime,
     tz: tzinfo,
     spacing: timedelta = timedelta(),
+    block: timedelta | None = None,
+    room: Callable[[date], timedelta | None] | None = None,
 ) -> list[tuple[datetime, datetime]] | None:
-    """Fill the earliest gaps with pieces of at least `min_part` until `remaining` is covered.
+    """Fill the earliest gaps with pieces of at least `min_part` (and at most `block`) until `remaining` is
+    covered, never putting more on a day than `room` allows.
 
     `spacing` is kept between one piece and the next (the recovery time of a draining step)."""
     zero = timedelta()
     parts: list[tuple[datetime, datetime]] = []
+    placed: dict[date, timedelta] = defaultdict(timedelta)  # what this search already put on each day
     for free_start, gap_end in _gaps(busy, series, earliest, last, tz):
-        gap_start = max(free_start, parts[-1][1] + spacing) if parts else free_start
-        size = gap_end - gap_start
-        if size < min(min_part, remaining):
-            continue
-        take = min(size, remaining)
-        if zero < remaining - take < min_part:
-            take = remaining - min_part  # leave a piece that is still worth a slot
-            if take < min_part:
-                continue
-        parts.append((gap_start, gap_start + take))
-        remaining -= take
-        if remaining <= zero:
-            return parts
-        if len(parts) >= MAX_PARTS:
-            return None
+        cursor = max(free_start, parts[-1][1] + spacing) if parts else free_start
+        while cursor < gap_end:  # a long gap can hold several blocks, with the rest between them
+            day = _day(cursor, tz)
+            size = gap_end - cursor
+            left = room(day) if room is not None else None
+            if left is not None:
+                size = min(size, left - placed[day])
+            if size < min(min_part, remaining):
+                break
+            take = min(size, remaining, block or remaining)
+            if zero < remaining - take < min_part:
+                take = remaining - min_part  # leave a piece that is still worth a slot
+                if take < min_part:
+                    break
+            parts.append((cursor, cursor + take))
+            placed[day] += take
+            remaining -= take
+            if remaining <= zero:
+                return parts
+            if len(parts) >= MAX_PARTS:
+                return None
+            cursor += take + spacing
     return None
+
+
+def _room_for(busy: _Busy, daily: timedelta | None) -> Callable[[date], timedelta | None] | None:
+    """What is left of the daily budget on a day, or None when there is no daily limit."""
+    if daily is None:
+        return None
+    return lambda day: busy.room(day, daily)
+
+
+def _reserve(busy: _Busy, start: datetime, end: datetime, draining: bool) -> None:
+    """Take time for a placed step; draining steps also count against the day's budget."""
+    busy.add(start, end, draining)
+    if draining:
+        busy.charge(start, end)
 
 
 def _take(busy: _Busy, start: datetime, end: datetime, draining: bool = False) -> None:
     """Reserve time that is already fixed (a finished part), unless something of higher priority holds it."""
     if busy.conflict_end(start, end) is None:
-        busy.add(start, end, draining)
+        _reserve(busy, start, end, draining)
 
 
 def _span(parts: Iterable[PartPlan]) -> tuple[datetime, datetime] | None:
@@ -282,6 +355,7 @@ def _place_chain(
     floor: datetime | None = None,
     blocked: bool = False,
     recovery: timedelta = timedelta(),
+    limits: Limits = NO_LIMITS,
 ) -> None:
     """Place a chain's steps in order. `floor`: the chain cannot start before this (the chains it waits for
     end then); `blocked`: one of those chains fits nowhere, so neither does this one."""
@@ -333,22 +407,46 @@ def _place_chain(
         # a draining step keeps its distance from everything draining that is already placed
         view = busy.inflated(recovery) if series.draining else busy
         spacing = recovery if series.draining else timedelta()
-        whole = _find_slot(view, series, earliest, remaining, last, tz)
+        # only draining steps are limited: one block at most `block` long, `daily` per local day
+        block = limits.block if series.draining else None
+        daily = limits.daily if series.draining else None
+        room = _room_for(busy, daily)
+        if block is not None:
+            spacing = max(spacing, timedelta(minutes=SLOT_SECONDS // 60))  # blocks of one step never run together
+        too_long = block is not None and (remaining > block * MAX_PARTS or (remaining > block and not step.splittable))
+        whole = (
+            None
+            if block is not None and remaining > block
+            else _find_slot(view, series, earliest, remaining, last, tz, room)
+        )
         chosen: list[tuple[datetime, datetime]] | None = None if whole is None else [(whole, whole + remaining)]
-        if step.splittable:
+        if step.splittable and not too_long:
+            shortest = timedelta(minutes=step.min_part_minutes)
             pieces = _find_parts(
-                view, series, earliest, remaining, timedelta(minutes=step.min_part_minutes), last, tz, spacing
+                view,
+                series,
+                earliest,
+                remaining,
+                min(shortest, block) if block is not None else shortest,
+                last,
+                tz,
+                spacing,
+                block,
+                room,
             )
             # cut the step only when that finishes it strictly sooner than the earliest single slot
             if pieces is not None and (chosen is None or pieces[-1][1] < chosen[-1][1]):
                 chosen = pieces
         if chosen is None:
             failed = True
-            result.placements[step.pk] = _placement_without_time(finished, own)
+            why = ""
+            if too_long and block is not None:
+                why = f"longer than the {_minutes(block)}-minute limit for one block: allow splitting or shorten it"
+            result.placements[step.pk] = _placement_without_time(finished, own, why)
             result.unplaceable.append(step)
             continue
         for start, end in chosen:
-            busy.add(start, end, series.draining)
+            _reserve(busy, start, end, series.draining)
         placement = _placement([*finished, *(PartPlan(s, e) for s, e in chosen)], own)
         deadline = min((d for d in (step.deadline, series.deadline) if d is not None), default=None)
         if deadline is not None and placement.end is not None and placement.end > deadline:
@@ -357,10 +455,10 @@ def _place_chain(
         previous_end = placement.end
 
 
-def _placement_without_time(finished: list[PartPlan], stored: list[StepPart]) -> Placement:
+def _placement_without_time(finished: list[PartPlan], stored: list[StepPart], reason: str = "") -> Placement:
     """A step that fits nowhere: no span, but its finished parts stay stored."""
     placement = _placement(finished, stored)
-    return Placement(None, None, unplaceable=True, parts=placement.parts)
+    return Placement(None, None, unplaceable=True, parts=placement.parts, reason=reason)
 
 
 def _order(series_list: list[Series], waits: dict[int, set[int]]) -> list[Series]:
@@ -399,6 +497,373 @@ def _order(series_list: list[Series], waits: dict[int, set[int]]) -> list[Series
     return ordered
 
 
+@dataclass
+class _State:
+    """Everything `plan()` builds up while it serves the series in order."""
+
+    busy: _Busy
+    result: Plan
+    chain_end: dict[int, datetime] = field(default_factory=dict)  # when each placed chain's last step ends
+    chain_failed: set[int] = field(default_factory=set)  # chains with a step that fits nowhere
+
+    def copy(self) -> _State:
+        result = Plan(
+            occurrences=list(self.result.occurrences),
+            placements=dict(self.result.placements),
+            unplaceable=list(self.result.unplaceable),
+            late=list(self.result.late),
+            waiting_for=self.result.waiting_for,
+            bands=list(self.result.bands),
+        )
+        return _State(self.busy.copy(), result, dict(self.chain_end), set(self.chain_failed))
+
+
+@dataclass
+class ModelStep:
+    """A step the optimizer may move: not finished, and placeable (the greedy planner found room for it)."""
+
+    step: Step
+    series: Series
+    remaining: timedelta  # what is left to place (finished parts excluded)
+    earliest: datetime  # nothing may start before this (everything except the previous step in the band)
+    deadline: datetime | None
+    gap: timedelta  # the chain's break between one step and the next
+
+
+@dataclass
+class BandProblem:
+    """A group of chains placed together: what an optimizer needs to know, and nothing else."""
+
+    chains: list[Series]  # in the order they are served
+    steps: dict[int, list[ModelStep]]  # chain pk -> its steps to place, in order
+    waits_in_band: dict[int, list[int]]  # chain pk -> chains of this band whose last step it must follow
+    busy: _Busy  # what is taken before this band (never modified)
+    base: datetime  # the first slot: `now` rounded up
+    last: datetime  # nothing is placed after this (the horizon)
+    tz: tzinfo
+    recovery: timedelta
+    greedy_end: datetime  # where the greedy plan of this band ends: a feasible upper bound
+    limits: Limits = NO_LIMITS
+
+
+Proposal = dict[int, list[tuple[datetime, datetime]]]  # step pk -> its parts
+Optimizer = Callable[[BandProblem], Proposal | None]
+
+
+def _greedy_band(
+    band: list[Series],
+    state: _State,
+    steps_by_series: dict[int, list[Step]],
+    parts_by_step: dict[int, list[StepPart]],
+    waits: dict[int, set[int]],
+    now: datetime,
+    last: datetime,
+    tz: tzinfo,
+    recovery: timedelta,
+    limits: Limits,
+) -> None:
+    for series in band:
+        floor = max((state.chain_end[need] for need in waits[series.pk] if need in state.chain_end), default=None)
+        blocked = any(need in state.chain_failed for need in waits[series.pk])
+        own_steps = steps_by_series[series.pk]
+        _place_chain(
+            series,
+            own_steps,
+            parts_by_step,
+            state.busy,
+            now,
+            last,
+            tz,
+            state.result,
+            floor,
+            blocked,
+            recovery,
+            limits,
+        )
+        placed = [state.result.placements[step.pk] for step in own_steps]
+        if any(placement.unplaceable for placement in placed):
+            state.chain_failed.add(series.pk)
+        ends = [placement.end for placement in placed if placement.end is not None]
+        if ends:
+            state.chain_end[series.pk] = max(ends)
+
+
+def _minutes(delta: timedelta) -> int:
+    return math.ceil(delta.total_seconds() / 60)
+
+
+def _band_problem(
+    band: list[Series],
+    before: _State,
+    trial: _State,
+    steps_by_series: dict[int, list[Step]],
+    waits: dict[int, set[int]],
+    now: datetime,
+    last: datetime,
+    tz: tzinfo,
+    recovery: timedelta,
+    limits: Limits,
+) -> BandProblem:
+    """Describe the band for an optimizer, from the greedy plan `trial` (which shows what is placeable)."""
+    placements = trial.result.placements
+    steps: dict[int, list[ModelStep]] = {}
+    for series in band:
+        gap = timedelta(minutes=series.min_gap_minutes)
+        previous_end: datetime | None = None  # end of the finished work before the first step to place
+        model: list[ModelStep] = []
+        for step in sorted(steps_by_series[series.pk], key=lambda s: s.position):
+            placement = placements[step.pk]
+            finished = [p for p in placement.parts if p.done]
+            remaining = step.length - sum((p.end - p.start for p in finished), timedelta())
+            if step.done_at is not None or remaining <= timedelta() or placement.unplaceable:
+                if placement.end is not None and not model:
+                    previous_end = placement.end
+                continue
+            lower = [now, series.not_before, step.not_before, step.pinned_not_before]
+            if finished:
+                lower.append(finished[-1].end)
+            if not model and previous_end is not None:
+                lower.append(previous_end + gap)
+            model.append(
+                ModelStep(
+                    step=step,
+                    series=series,
+                    remaining=remaining,
+                    earliest=lower_bound(lower),
+                    deadline=min((d for d in (step.deadline, series.deadline) if d is not None), default=None),
+                    gap=gap,
+                )
+            )
+        if model:
+            steps[series.pk] = model
+
+    in_band = set(steps)
+    waits_in_band = {pk: sorted(waits[pk] & in_band) for pk in steps if waits[pk] & in_band}
+    for pk, chain_steps in steps.items():
+        # chains waited for outside the band (or with nothing left to place) hold the first step back
+        floor = max(
+            (trial.chain_end[need] for need in waits[pk] if need not in in_band and need in trial.chain_end),
+            default=None,
+        )
+        if floor is not None:
+            chain_steps[0].earliest = _ceil(max(chain_steps[0].earliest, floor))
+    taken = before.busy.copy()
+    for series in band:
+        for step in steps_by_series[series.pk]:
+            for part in placements[step.pk].parts:
+                if part.done:  # finished work stays where it happened, and still counts as taken
+                    _take(taken, part.start, part.end, series.draining)
+    ends = [p.end for chain in band for p in (placements[s.pk] for s in steps_by_series[chain.pk]) if p.end]
+    return BandProblem(
+        chains=[series for series in band if series.pk in steps],
+        steps=steps,
+        waits_in_band=waits_in_band,
+        busy=taken,
+        base=_ceil(now),
+        last=last,
+        tz=tz,
+        recovery=recovery,
+        greedy_end=max(ends, default=_ceil(now)),
+        limits=limits,
+    )
+
+
+def lower_bound(moments: Iterable[datetime | None]) -> datetime:
+    return _ceil(max(moment for moment in moments if moment is not None))
+
+
+def _inside_window(series: Series, start: datetime, end: datetime, tz: tzinfo) -> bool:
+    day = start.astimezone(tz).date()
+    if str(day.weekday()) not in series.allowed_weekdays:
+        return False
+    opens = datetime.combine(day, series.window_start or time.min, tzinfo=tz).astimezone(UTC)
+    if series.window_end:
+        closes = datetime.combine(day, series.window_end, tzinfo=tz).astimezone(UTC)
+    else:
+        closes = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
+    return opens <= start and end <= closes
+
+
+def _violations(problem: BandProblem, proposal: Proposal) -> list[str]:
+    """Every rule, checked again from scratch on an optimizer's answer (it must not be trusted blindly)."""
+    errors: list[str] = []
+    inflated = problem.busy.inflated(problem.recovery)
+    placed: list[tuple[datetime, datetime, bool]] = []
+    load: dict[date, timedelta] = defaultdict(timedelta)  # draining work per local day in this proposal
+    ends: dict[int, datetime] = {}
+    starts: dict[int, datetime] = {}
+    for chain in problem.chains:
+        previous_end: datetime | None = None
+        for model in problem.steps[chain.pk]:
+            name = f"step {model.step.pk}"
+            parts = sorted(proposal.get(model.step.pk, []))
+            if not parts:
+                errors.append(f"{name}: no parts")
+                continue
+            if sum((e - s for s, e in parts), timedelta()) != model.remaining:
+                errors.append(f"{name}: wrong total length")
+            if len(parts) > (MAX_PARTS if model.step.splittable else 1):
+                errors.append(f"{name}: too many parts")
+            shortest = timedelta(minutes=model.step.min_part_minutes)
+            block = problem.limits.block if chain.draining else None
+            for index, (start, end) in enumerate(parts):
+                if block is not None and end - start > block:
+                    errors.append(f"{name}: a block longer than the limit")
+                if chain.draining:
+                    load[start.astimezone(problem.tz).date()] += end - start
+                if len(parts) > 1 and end - start < shortest:
+                    errors.append(f"{name}: part shorter than the minimum")
+                if start.timestamp() % SLOT_SECONDS:
+                    errors.append(f"{name}: start off the 5-minute grid")
+                if start < model.earliest:
+                    errors.append(f"{name}: before its earliest start")
+                if not _inside_window(chain, start, end, problem.tz):
+                    errors.append(f"{name}: outside the chain's days or window")
+                if problem.busy.conflict_end(start, end) is not None:
+                    errors.append(f"{name}: overlaps something already placed")
+                if chain.draining and inflated.conflict_end(start, end) is not None:
+                    errors.append(f"{name}: too close to something draining")
+                if index and start < parts[index - 1][1] + (problem.recovery if chain.draining else timedelta()):
+                    errors.append(f"{name}: parts overlap or are too close")
+                placed.append((start, end, chain.draining))
+            if previous_end is not None and parts[0][0] < previous_end + model.gap:
+                errors.append(f"{name}: starts before the previous step is over")
+            previous_end = parts[-1][1]
+            starts.setdefault(chain.pk, parts[0][0])
+            ends[chain.pk] = parts[-1][1]
+    placed.sort()
+    for (_, end, _), (start, _, _) in zip(placed, placed[1:], strict=False):
+        if start < end:
+            errors.append("two steps overlap")
+    draining = [(s, e) for s, e, d in placed if d]
+    for (_, end), (start, _) in zip(draining, draining[1:], strict=False):
+        if start - end < problem.recovery:
+            errors.append("two draining steps are too close")
+    for day, amount in load.items():
+        room = problem.busy.room(day, problem.limits.daily)
+        if room is not None and amount > room:
+            errors.append(f"more draining work on {day} than the daily limit")
+    errors.extend(
+        f"chain {pk} starts before chain {need} is over"
+        for pk, needs in problem.waits_in_band.items()
+        for need in needs
+        if starts[pk] < ends[need]
+    )
+    return errors
+
+
+def _objective(band: list[Series], steps_by_series: dict[int, list[Step]], result: Plan) -> tuple[Any, ...]:
+    """What the optimizer minimises, in order: late steps (heavier for higher priority), when each chain
+    ends (higher priority first), everything's end, and the number of pieces."""
+    weights = {series.pk: len(band) - index for index, series in enumerate(band)}
+    late = 0
+    ends: list[float] = []
+    total = 0.0
+    pieces = 0
+    for series in band:
+        last = 0.0
+        for step in steps_by_series[series.pk]:
+            placement = result.placements[step.pk]
+            late += weights[series.pk] * placement.late
+            pieces += len(placement.parts)
+            if placement.end is not None:
+                last = max(last, placement.end.timestamp())
+                total += placement.end.timestamp()
+        ends.append(last)
+    return (late, tuple(ends[:MAX_RANKED_CHAINS]), total, pieces)
+
+
+def _apply_proposal(
+    band: list[Series],
+    before: _State,
+    trial: _State,
+    problem: BandProblem,
+    proposal: Proposal,
+    steps_by_series: dict[int, list[Step]],
+    waits: dict[int, set[int]],
+    parts_by_step: dict[int, list[StepPart]],
+) -> _State:
+    """The state after the band if the optimizer's parts are used for the steps it moved."""
+    state = before.copy()
+    moved = {model.step.pk for chain in problem.steps.values() for model in chain}
+    for series in band:
+        failed = any(need in state.chain_failed for need in waits[series.pk])
+        for step in sorted(steps_by_series[series.pk], key=lambda s: s.position):
+            greedy = trial.result.placements[step.pk]
+            if step.pk in moved:
+                finished = [PartPlan(p.start, p.end, True) for p in greedy.parts if p.done]
+                for part in finished:
+                    _take(state.busy, part.start, part.end, series.draining)
+                new = [PartPlan(s, e) for s, e in sorted(proposal[step.pk])]
+                for part in new:
+                    _reserve(state.busy, part.start, part.end, series.draining)
+                placement = _placement([*finished, *new], parts_by_step.get(step.pk, []))
+                deadline = min((d for d in (step.deadline, series.deadline) if d is not None), default=None)
+                if deadline is not None and placement.end is not None and placement.end > deadline:
+                    placement = replace(placement, late=True)
+                _record(series, step, placement, state.result)
+            elif greedy.unplaceable or failed:
+                state.result.placements[step.pk] = greedy
+                state.result.unplaceable.append(step)
+                state.chain_failed.add(series.pk)
+            else:
+                for part in greedy.parts:
+                    _take(state.busy, part.start, part.end, series.draining)
+                _record(series, step, greedy, state.result)
+        ends = [
+            state.result.placements[step.pk].end
+            for step in steps_by_series[series.pk]
+            if state.result.placements[step.pk].end is not None
+        ]
+        if ends:
+            state.chain_end[series.pk] = max(e for e in ends if e is not None)
+    return state
+
+
+def _place_band(
+    band: list[Series],
+    state: _State,
+    steps_by_series: dict[int, list[Step]],
+    parts_by_step: dict[int, list[StepPart]],
+    waits: dict[int, set[int]],
+    now: datetime,
+    last: datetime,
+    tz: tzinfo,
+    recovery: timedelta,
+    optimizer: Optimizer | None,
+    limits: Limits,
+) -> None:
+    """Place a group of chains: greedily, then let the optimizer try to do better and keep what it proves."""
+    trial = state.copy()
+    _greedy_band(band, trial, steps_by_series, parts_by_step, waits, now, last, tz, recovery, limits)
+    chosen, planner = trial, "greedy"
+    if optimizer is not None:
+        problem = _band_problem(band, state, trial, steps_by_series, waits, now, last, tz, recovery, limits)
+        if problem.steps:
+            proposal = None
+            try:
+                proposal = optimizer(problem)
+            except Exception:
+                logger.exception("planner: the optimizer failed, keeping the greedy plan")
+            if proposal is not None:
+                errors = _violations(problem, proposal)
+                if errors:
+                    logger.warning(
+                        "planner: the optimizer's plan breaks rules (%s); keeping the greedy plan", errors[:3]
+                    )
+                else:
+                    candidate = _apply_proposal(
+                        band, state, trial, problem, proposal, steps_by_series, waits, parts_by_step
+                    )
+                    if _objective(band, steps_by_series, candidate.result) <= _objective(
+                        band, steps_by_series, trial.result
+                    ):
+                        chosen, planner = candidate, "cp-sat"
+    chosen.result.bands.append(planner)
+    state.busy, state.result = chosen.busy, chosen.result
+    state.chain_end, state.chain_failed = chosen.chain_end, chosen.chain_failed
+
+
 def plan(
     series_list: Iterable[Series],
     steps: Iterable[Step],
@@ -408,6 +873,8 @@ def plan(
     parts: Iterable[StepPart] = (),
     dependencies: Iterable[tuple[int, int]] = (),
     recovery: timedelta = timedelta(),
+    optimizer: Optimizer | None = None,
+    limits: Limits = NO_LIMITS,
 ) -> Plan:
     tz = timezone.get_current_timezone()
     lo, hi = now - LOOKBACK, now + horizon
@@ -425,33 +892,31 @@ def plan(
     for chain, needs in dependencies:
         if chain in chains and needs in chains and chain != needs:
             waits[chain].add(needs)
-    result = Plan(waiting_for={pk: sorted(needs) for pk, needs in waits.items() if needs})
+    state = _State(_Busy(tz), Plan(waiting_for={pk: sorted(needs) for pk, needs in waits.items() if needs}))
 
-    busy = _Busy()
-    chain_end: dict[int, datetime] = {}  # when each placed chain's last step ends
-    chain_failed: set[int] = set()  # chains with a step that fits nowhere
-    for series in _order(all_series, waits):
+    ordered = _order(all_series, waits)
+    index = 0
+    while index < len(ordered):
+        series = ordered[index]
         if series.kind == Series.Kind.CHAIN:
-            floor = max((chain_end[need] for need in waits[series.pk] if need in chain_end), default=None)
-            blocked = any(need in chain_failed for need in waits[series.pk])
-            own_steps = steps_by_series[series.pk]
-            _place_chain(series, own_steps, parts_by_step, busy, now, hi, tz, result, floor, blocked, recovery)
-            placed = [result.placements[step.pk] for step in own_steps]
-            if any(placement.unplaceable for placement in placed):
-                chain_failed.add(series.pk)
-            ends = [placement.end for placement in placed if placement.end is not None]
-            if ends:
-                chain_end[series.pk] = max(ends)
+            # chains served one after the other (no fixed event of in-between priority) are placed together
+            band: list[Series] = []
+            while index < len(ordered) and ordered[index].kind == Series.Kind.CHAIN:
+                band.append(ordered[index])
+                index += 1
+            _place_band(band, state, steps_by_series, parts_by_step, waits, now, hi, tz, recovery, optimizer, limits)
             continue
+        index += 1
         length = timedelta(minutes=series.duration_minutes or 0)
         for start in _occurrence_starts(series, lo, hi, tz):
             if (series.pk, start) in skipped:
                 continue
             end = start + length
-            suppressed = busy.conflict_end(start, end) is not None
+            suppressed = state.busy.conflict_end(start, end) is not None
             if not suppressed:
-                busy.add(start, end, series.draining)
-            result.occurrences.append(Occurrence(series, start, end, suppressed=suppressed))
+                state.busy.add(start, end, series.draining)
+            state.result.occurrences.append(Occurrence(series, start, end, suppressed=suppressed))
+    result = state.result
     result.occurrences.sort(key=lambda occurrence: occurrence.start)
     if recovery > timedelta():
         # fixed events can't move: say where two draining ones leave less than the recovery time
@@ -470,6 +935,32 @@ def load() -> Snapshot:
     )
 
 
+def effective_recovery_minutes() -> int:
+    """The break kept between draining activities: the configured minimum, or the rest a full block earns
+    (`PLANNER_REST_MINUTES_PER_HOUR` per hour of the longest block), whichever is longer."""
+    block = settings.PLANNER_MAX_BLOCK_MINUTES
+    earned = math.ceil(block * settings.PLANNER_REST_MINUTES_PER_HOUR / 60) if block > 0 else 0
+    return max(settings.PLANNER_RECOVERY_MINUTES, earned)
+
+
+def _limits() -> Limits:
+    """The configured limits on draining work (0 turns a limit off)."""
+    block, daily = settings.PLANNER_MAX_BLOCK_MINUTES, settings.PLANNER_MAX_DAILY_MINUTES
+    return Limits(
+        timedelta(minutes=block) if block > 0 else None,
+        timedelta(minutes=daily) if daily > 0 else None,
+    )
+
+
+def _optimizer() -> Optimizer | None:
+    """The CP-SAT optimizer, unless the planner is set to greedy only (`PLANNER_SOLVER=greedy`)."""
+    if settings.PLANNER_SOLVER != "cpsat":
+        return None
+    from .solver import optimize_band  # noqa: PLC0415  # solver.py imports this module
+
+    return optimize_band
+
+
 def current(now: datetime | None = None) -> tuple[Snapshot, Plan]:
     """The plan for what is stored now, without saving it (for pages)."""
     snapshot = load()
@@ -480,7 +971,9 @@ def current(now: datetime | None = None) -> tuple[Snapshot, Plan]:
         now or timezone.now(),
         parts=snapshot.parts,
         dependencies=snapshot.dependencies,
-        recovery=timedelta(minutes=settings.PLANNER_RECOVERY_MINUTES),
+        recovery=timedelta(minutes=effective_recovery_minutes()),
+        optimizer=_optimizer(),
+        limits=_limits(),
     )
     return snapshot, result
 

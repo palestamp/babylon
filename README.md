@@ -83,6 +83,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |
 | `AI_SEARCH_LIMIT`, `AI_SEARCH_MARGIN` | `40`, `0.15` | `#about:` search: most books returned, and how far (cosine) below the best match a book may score |
 | `PLANNER_RECOVERY_MINUTES` | `30` | Planner: minimum break, in minutes, between two series marked "mentally draining" |
+| `PLANNER_MAX_BLOCK_MINUTES`, `PLANNER_MAX_DAILY_MINUTES`, `PLANNER_REST_MINUTES_PER_HOUR` | `120`, `300`, `15` | Planner, for chain steps marked "draining": the longest single block, the most per day (0 turns either limit off), and the rest earned per hour of a full block (never less than `PLANNER_RECOVERY_MINUTES`) |
+| `PLANNER_SOLVER`, `PLANNER_SOLVER_SECONDS` | `cpsat`, `5` | Planner: `cpsat` lets OR-Tools improve the placement of chain steps (deadlines first), `greedy` turns it off; time budget of one solve |
 | `READING_BUDGET_START`, `READING_BUDGET_CENTS_PER_PAGE`, `READING_BUDGET_INITIAL`, `READING_BUDGET_SEED` | off, `3`, `0`, `DJANGO_SECRET_KEY` | Reading budget on the stats page: set a start date (`YYYY-MM-DD`) to turn it on; cents earned per page read (on average), starting balance in cents, and the secret seed of the random draws |
 
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:

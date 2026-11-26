@@ -255,6 +255,15 @@ BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
 # Planner: the break kept between two mentally draining activities (see planner.services.scheduler)
 PLANNER_RECOVERY_MINUTES = int(os.environ.get("PLANNER_RECOVERY_MINUTES", "30"))
+# Planner: how much draining work (chain steps marked draining) one can take. A block is at most
+# PLANNER_MAX_BLOCK_MINUTES long, a day holds at most PLANNER_MAX_DAILY_MINUTES (0 turns a limit off), and rest
+# is PLANNER_REST_MINUTES_PER_HOUR per hour of the longest block (at least PLANNER_RECOVERY_MINUTES).
+PLANNER_MAX_BLOCK_MINUTES = int(os.environ.get("PLANNER_MAX_BLOCK_MINUTES", "120"))
+PLANNER_MAX_DAILY_MINUTES = int(os.environ.get("PLANNER_MAX_DAILY_MINUTES", "300"))
+PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOUR", "15"))
+# Planner: "cpsat" lets OR-Tools improve on the greedy plan of the chains, "greedy" turns it off
+PLANNER_SOLVER = os.environ.get("PLANNER_SOLVER", "cpsat")
+PLANNER_SOLVER_SECONDS = float(os.environ.get("PLANNER_SOLVER_SECONDS", "5"))
 
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")
