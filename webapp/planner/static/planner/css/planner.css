@@ -1475,3 +1475,12 @@ button.week-event.faded {
   color: var(--hair);
   cursor: default;
 }
+
+/* the series colour: a bar on the left edge, outside the corner-shaped rule, which is untouched */
+button.week-event {
+  border-left: 7px solid var(--series, transparent);
+}
+
+.planner-item {
+  border-left: 3px solid var(--series, transparent);
+}

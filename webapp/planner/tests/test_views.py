@@ -34,7 +34,7 @@ class PlannerViewTests(TestCase):
 
         self.assertContains(response, "Dentist")
         self.assertContains(response, '<span class="series">Driving theory</span> <span class="detail">– 1. Step 1')
-        self.assertNotContains(response, "--c:")  # no series colours in the planner
+        self.assertContains(response, "--series: #aa0000")  # the series colour is the bar on the left
         self.assertContains(response, reverse("planner:series_detail", args=[chain.pk]))
 
     def test_agenda_marks_suppressed_events(self) -> None:

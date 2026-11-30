@@ -75,7 +75,7 @@
         </h3>
         <div class="agenda-items">
           {% for occurrence in occurrences %}
-            <div class="planner-item{% if occurrence.step %} is-work{% endif %}{% if occurrence.suppressed %} suppressed{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} is-done{% endif %}">
+            <div class="planner-item{% if occurrence.step %} is-work{% endif %}{% if occurrence.suppressed %} suppressed{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} is-done{% endif %}" style="--series: {{ occurrence.series.color }}">
               <span class="when"{% if occurrence.why %} title="{{ occurrence.why }}"{% endif %}>{{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
               <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{% if occurrence.step %}<span class="series">{{ occurrence.series.title }}</span> <span class="detail">– {{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}</span>{% else %}<span class="series">{{ occurrence.series.title }}</span>{% endif %}
               </a>
