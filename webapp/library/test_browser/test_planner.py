@@ -368,6 +368,37 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual(titles(), ["Two", "One", "Three"])
         self.assert_no_js_errors()
 
+    def test_rest_buffers_show_after_draining_blocks_and_follow_a_drag(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        Series.objects.create(
+            title="Lecture",
+            kind=Series.Kind.SINGLE,
+            draining=True,
+            start=datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz),
+            duration_minutes=120,
+        )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        expect(self.page.locator(".week-rest:not(.ghost)")).to_have_count(1)  # always there, faintly
+        block = self.page.locator(".week-event", has_text="Lecture")
+        box = block.bounding_box()
+        assert box is not None
+
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8)
+        self.page.mouse.down()
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 60, steps=6)
+
+        expect(self.page.locator(".week-page.busy")).to_have_count(1)
+        ghost = self.page.locator(".week-rest.ghost")
+        expect(ghost).to_have_count(1)  # follows the block while it is dragged
+        moved = block.bounding_box()
+        shown = ghost.bounding_box()
+        assert moved is not None and shown is not None
+        self.assertAlmostEqual(shown["y"], moved["y"] + moved["height"], delta=1.5)
+        self.page.keyboard.press("Escape")
+        self.page.mouse.up()
+        self.assert_no_js_errors()
+
     def test_a_block_can_be_resized_from_its_bottom_edge(self) -> None:
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)

@@ -220,6 +220,7 @@ def week(request: HttpRequest) -> HttpResponse:
         now,
         timezone.get_current_timezone(),
         scheduler.movable_part_pks(snapshot),
+        result.limits,
     )
     return render(
         request,
@@ -230,6 +231,8 @@ def week(request: HttpRequest) -> HttpResponse:
             "now": now,
             "actionable": set(scheduler.next_part_pks(snapshot).values()),
             "movable": scheduler.movable_part_pks(snapshot),
+            "rest_per_hour": result.limits.rest_per_hour,
+            "rest_cap": round((result.limits.block or result.limits.full_block).total_seconds() / 60),
         },
     )
 

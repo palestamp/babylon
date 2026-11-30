@@ -1451,3 +1451,30 @@ button.week-event {
 .planner-item {
   border-left: 3px solid var(--series, transparent);
 }
+
+/* rest buffers: the time after a draining block in which no other draining block can start */
+.week-rest {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--series, var(--faint)) 16%, transparent) 0 1px,
+    transparent 1px 3px
+  );
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.week-page.busy .week-rest {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--series, var(--faint)) 42%, transparent) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+.week-rest.ghost {
+  position: fixed;
+  z-index: 7;
+}

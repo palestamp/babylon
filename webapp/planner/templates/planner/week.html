@@ -17,7 +17,7 @@
 
     <div id="week-body">
     <div class="week-wrap">
-      <div class="week">
+      <div class="week" data-rest-per-hour="{{ rest_per_hour }}" data-rest-cap="{{ rest_cap }}">
         <div class="week-corner"></div>
         {% for day in week.days %}
           <div class="week-head{% if day.today %} today{% endif %}">
@@ -39,12 +39,17 @@
                 <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if occurrence.manual %} manual{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
                    @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
                    :class="{ selected: selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' }"
+                   {% if occurrence.series.draining %}data-draining="1"{% endif %}
                    {% if block.editable %}{% if occurrence.step %}data-move="{% url 'planner:part_time' occurrence.part_pk %}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part" data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="{% url 'planner:occurrence_move' occurrence.series.pk %}" data-original="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
                    style="--series: {{ occurrence.series.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"
                    title="{{ block.label }} – {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.late %} – after its deadline{% endif %}{% if occurrence.why %} – {{ occurrence.why }}{% endif %}">
                   {% if occurrence.manual %}<span class="week-mark" title="manually moved" aria-label="manually moved">*</span>{% endif %}
                   <span class="week-text"><span class="week-time">{{ occurrence.start|date:"H:i" }}<span class="week-end">–{{ occurrence.end|date:"H:i" }}</span></span><span class="week-title">{{ occurrence.series.title }}</span>{% if occurrence.step %} <span class="week-part">{{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}</span>{% endif %}</span>
                 </button>
+                {% if block.rest_height %}
+                  <div class="week-rest" aria-hidden="true" title="rest {{ block.rest }} min: no other draining block can start here"
+                       style="--series: {{ occurrence.series.color }}; top: {{ block.rest_top|stringformat:'.3f' }}%; height: {{ block.rest_height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"></div>
+                {% endif %}
               {% endwith %}
             {% endfor %}
             {% if day.now_top is not None %}
@@ -81,6 +86,26 @@
       let saving = false;
 
       const grid = () => root.querySelector(".week");
+
+      // the rest a draining block of this length earns (the same rule as the planner's), shown as a strip under it
+      function showRest(block, minutes) {
+        let ghost = root.querySelector(".week-rest.ghost");
+        const perHour = Number(grid().dataset.restPerHour), cap = Number(grid().dataset.restCap);
+        const rest = block.dataset.draining && perHour ? Math.ceil((Math.min(minutes, cap) * perHour) / 60 / SNAP) * SNAP : 0;
+        if (!rest) { if (ghost) ghost.remove(); return; }
+        if (!ghost) {
+          ghost = document.createElement("div");
+          ghost.className = "week-rest ghost";
+          ghost.setAttribute("aria-hidden", "true");
+          root.appendChild(ghost);
+        }
+        const box = block.getBoundingClientRect();
+        const column = block.closest(".week-col").getBoundingClientRect().height;
+        ghost.style.setProperty("--series", getComputedStyle(block).getPropertyValue("--series"));
+        ghost.title = `rest ${rest} min: no other draining block can start here`;
+        Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.bottom}px`, width: `${box.width}px`, height: `${(rest / WEEK_SPAN) * column}px` });
+      }
+      const hideRest = () => { root.classList.remove("busy"); root.querySelector(".week-rest.ghost")?.remove(); };
       const tip = () => root.querySelector(".week-drag-time");
 
       function target(event) {
@@ -160,11 +185,13 @@
         const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
         if (!drag.moved && Math.hypot(dx, dy) < THRESHOLD) return;
         drag.moved = true;
+        root.classList.add("busy");
         if (drag.resize) {
           const column = drag.block.closest(".week-col").getBoundingClientRect().height;
           drag.to = Math.max(5, Math.round((drag.minutes + (dy / column) * WEEK_SPAN) / SNAP) * SNAP);
           drag.block.classList.add("resizing");
           drag.block.style.height = `${(drag.to / WEEK_SPAN) * column}px`;
+          showRest(drag.block, drag.to);
           const label = tip();
           label.hidden = false;
           label.textContent = `until ${hhmm(drag.local, drag.to)} – ${span(drag.to)}`;
@@ -174,6 +201,7 @@
         }
         drag.block.classList.add("dragging");
         drag.block.style.transform = `translate(${dx}px, ${dy}px)`;
+        showRest(drag.block, drag.minutes);
         const where = target(event);
         const label = tip();
         label.hidden = !where;
@@ -190,6 +218,7 @@
         const to = drag.to;
         const where = moved && !cancel && !resize ? target(event) : null;
         block.classList.remove("dragging", "resizing");
+        hideRest();
         tip().hidden = true;
         if (moved) {
           const swallow = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };

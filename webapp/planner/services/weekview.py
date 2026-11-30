@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
 
 from ..models import Series
-from .scheduler import Occurrence
+from .scheduler import NO_LIMITS, Limits, Occurrence
 
 DAY_START = 6 * 60  # the grid starts at 06:00 ...
 DAY_END = 24 * 60  # ... and ends at midnight; minutes since local midnight
@@ -26,6 +26,19 @@ class Block:
     lane: int = 0
     lanes: int = 1
     editable: bool = False  # you can move and resize it: not finished, over or overridden
+    rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
+
+    @property
+    def rest_top(self) -> float:
+        """Where its rest strip starts: where the block ends."""
+        return (self.finish - DAY_START) / SPAN * 100
+
+    @property
+    def rest_height(self) -> float:
+        """The part of its rest that falls on this day (0 when there is none, or the block runs on)."""
+        if not self.rest or self.runs_on:
+            return 0
+        return (min(self.finish + self.rest, DAY_END) - self.finish) / SPAN * 100
 
     @property
     def faded(self) -> bool:
@@ -92,6 +105,13 @@ def monday_of(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def _rest(occurrence: Occurrence, limits: Limits) -> int:
+    """Minutes of rest a draining block earns (finished parts count, an overridden block earns none)."""
+    if not occurrence.series.draining or occurrence.suppressed:
+        return 0
+    return round(limits.rest_for(occurrence.end - occurrence.start).total_seconds() / 60)
+
+
 def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -> bool:
     if occurrence.suppressed or occurrence.done or occurrence.end <= now:
         return False
@@ -128,6 +148,7 @@ def build_week(
     now: datetime,
     tz: tzinfo,
     movable: Collection[int] = (),
+    limits: Limits = NO_LIMITS,
 ) -> Week:
     """The week starting on `monday` (local dates), with `now` marking today's column. `movable` holds the pks
     of the stored parts you can move."""
@@ -163,6 +184,7 @@ def build_week(
                     from_before=start < day_start or begin < DAY_START,
                     runs_on=end > day_end,
                     editable=_editable(occurrence, now, movable),
+                    rest=_rest(occurrence, limits),
                 )
             )
         _lanes([block for block in column.blocks if not block.faded])

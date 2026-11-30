@@ -87,6 +87,7 @@ Under the agenda's late warning and on the series page, each late chain says:
   - A suppressed event earns no rest.
   - A fixed event can't move. Whoever is placed later keeps the rest, so a chain of higher priority than Work can end right before it.
   - Setting a limit or the rest rate to 0 turns it off.
+  - **On the week:** each draining block is followed by a hatched strip in its series colour showing its rest (faint; stronger while you drag or resize, when a strip also follows the block you are moving, at the length it would have). Another draining block can't start inside a strip, but a non-draining event can.
 
 ## Explaining the plan
 - **Why here:** every part carries the reason it is where it is: the binding rule when it starts as early as it can ("right after step 2 + 30 min break", "you moved it: not before …", "it waits for Driving", "the chain starts …", "the first free time from now"), or the first thing in its way when it starts later ("Work until 18:00, then 30 min rest", "Tue has no room left in the 300 min daily budget", "this chain's window opens at 18:00", "Monday is not one of this chain's days", "spread evenly: Mon already has its share", "resting after … until …"), or "committed", "under way", "frozen". It shows under each step on the series page, as a tooltip on agenda and week items, and in their menus.

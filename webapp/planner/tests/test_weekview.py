@@ -7,10 +7,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import Series, Step
-from planner.services.scheduler import Occurrence, replan
+from planner.services.scheduler import Limits, Occurrence, replan
 from planner.services.weekview import DAY_END, DAY_START, build_week, monday_of
 
-from .helpers import AMS, NOW, at, make_chain, make_work
+from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain, make_work
 
 MONDAY = date(2026, 12, 7)
 
@@ -233,3 +233,53 @@ class WeekPageTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertIn("/accounts/login/", response["Location"])
+
+
+class RestStripTests(TestCase):
+    LIMITS = Limits(block=timedelta(hours=2), rest_per_hour=15)
+
+    def block(self, hours: float, *, draining: bool = True, start_hour: int = 9, **fields: Any) -> Any:
+        series = Series(title="Work", kind=Series.Kind.SINGLE, pk=1, draining=draining)
+        start = at(12, 7, start_hour)
+        entry = Occurrence(series, start, start + timedelta(hours=hours), **fields)
+        return build_week([entry], MONDAY, NOW, AMS, limits=self.LIMITS).days[0].blocks[0]
+
+    def test_a_draining_block_earns_rest_in_proportion_to_its_length(self) -> None:
+        self.assertEqual(self.block(1).rest, 15)
+        self.assertEqual(self.block(1.5).rest, 25)  # rounded up to the 5-minute grid
+
+    def test_a_long_block_counts_as_at_most_the_block_limit(self) -> None:
+        self.assertEqual(self.block(4).rest, 30)
+
+    def test_what_does_not_drain_or_is_overridden_earns_none(self) -> None:
+        self.assertEqual(self.block(1, draining=False).rest, 0)
+        self.assertEqual(self.block(1, suppressed=True).rest, 0)
+        self.assertEqual(
+            build_week([occurrence(at(12, 7, 9), at(12, 7, 10))], MONDAY, NOW, AMS).days[0].blocks[0].rest, 0
+        )
+
+    def test_the_strip_starts_where_the_block_ends_and_stops_at_midnight(self) -> None:
+        strip = self.block(1)
+        self.assertAlmostEqual(strip.rest_top, (10 * 60 - DAY_START) / (DAY_END - DAY_START) * 100)
+        self.assertAlmostEqual(strip.rest_height, 15 / (DAY_END - DAY_START) * 100)
+        late = self.block(2, start_hour=22)  # ends at midnight: no room left on this day
+        self.assertEqual(late.rest_height, 0)
+
+
+class RestStripPageTests(FrozenClockMixin, TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+    def test_a_draining_block_has_a_strip_and_the_grid_carries_the_numbers(self) -> None:
+        make_chain(1, draining=True)
+        make_chain(1, title="Light", draining=False)
+        replan(NOW)
+
+        page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
+
+        self.assertEqual(page.count('class="week-rest"'), 1)
+        self.assertIn("rest 15 min", page)
+        self.assertIn('data-rest-per-hour="15"', page)
+        self.assertIn('data-draining="1"', page)
