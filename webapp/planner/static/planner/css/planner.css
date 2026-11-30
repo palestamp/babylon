@@ -1368,3 +1368,16 @@ button.week-event.faded {
 .modal-fields .form-control {
   width: auto;
 }
+
+/* the Undo button in the message after a change */
+.undo-form {
+  display: inline;
+  margin: 0 0 0 0.5rem;
+}
+
+.undo-form .btn {
+  display: inline;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}

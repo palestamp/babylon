@@ -4,16 +4,18 @@ from functools import wraps
 
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
 from .forms import MoveStepForm, SeriesForm, SettingsForm, StepForm
 from .models import Series, Skip, Step, StepPart
-from .services import config, editing, priorities, scheduler
+from .services import config, editing, history, priorities, scheduler
 from .services.editing import PlannerError
 from .services.scheduler import Occurrence
 from .services.weekview import build_week, monday_of
@@ -64,6 +66,41 @@ def reports_moves(view: Callable[..., HttpResponse]) -> Callable[..., HttpRespon
         return response
 
     return wrapper
+
+
+def undoable(label: str) -> Callable[[Callable[..., HttpResponse]], Callable[..., HttpResponse]]:
+    """Make a change you can undo: what you had before is kept, and the page gets an Undo button."""
+
+    def decorate(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+        @wraps(view)
+        def wrapper(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
+            if request.method != "POST":
+                return view(request, *args, **kwargs)
+            before = history.capture()
+            response = view(request, *args, **kwargs)
+            revision = history.record_if_changed(label, before)
+            if revision is not None:
+                where = response.get("Location", "")
+                messages.info(
+                    request,
+                    format_html(
+                        '{}. <form method="post" action="{}" class="undo-form">'
+                        '<input type="hidden" name="csrfmiddlewaretoken" value="{}" />'
+                        '<input type="hidden" name="revision" value="{}" />'
+                        '<input type="hidden" name="next" value="{}" />'
+                        '<button type="submit" class="btn btn-link btn-sm p-0">Undo</button></form>',
+                        label.capitalize(),
+                        reverse("planner:undo"),
+                        get_token(request),
+                        revision.pk,
+                        where if where.startswith("/planner/") else "",
+                    ),
+                )
+            return response
+
+        return wrapper
+
+    return decorate
 
 
 def _detail_url(series_id: int) -> str:
@@ -257,6 +294,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["GET", "POST"])
 @reports_moves
+@undoable("added a series")
 def series_new(request: HttpRequest) -> HttpResponse:
     form = SeriesForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -266,6 +304,7 @@ def series_new(request: HttpRequest) -> HttpResponse:
 
 @require_http_methods(["GET", "POST"])
 @reports_moves
+@undoable("edited a series")
 def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = SeriesForm(request.POST or None, instance=series)
@@ -276,6 +315,7 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("deleted a series")
 def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
     editing.delete_series(get_object_or_404(Series, pk=pk))
     return HttpResponseClientRedirect(reverse("planner:agenda"))
@@ -283,6 +323,7 @@ def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("added a step")
 def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = StepForm(request.POST)
@@ -298,6 +339,7 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["GET", "POST"])
 @reports_moves
+@undoable("edited a step")
 def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
     form = StepForm(request.POST or None, instance=step)
@@ -309,6 +351,7 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("deleted a step")
 def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
     editing.delete_step(step)
@@ -317,6 +360,7 @@ def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("finished a step")
 def step_done(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
     try:
@@ -328,6 +372,7 @@ def step_done(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("finished a part")
 def part_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
     try:
@@ -339,6 +384,7 @@ def part_done(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("changed what is held")
 def part_commit(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
     try:
@@ -350,6 +396,7 @@ def part_commit(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("started a part")
 def part_start(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
     try:
@@ -363,6 +410,7 @@ def part_start(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("postponed something")
 def postpone(request: HttpRequest) -> HttpResponse:
     """Push a step, or one occurrence of an event, to later: `kind` is step or occurrence, `how` hour/tomorrow/week."""
     how = request.POST.get("how", "")
@@ -391,6 +439,7 @@ def postpone(request: HttpRequest) -> HttpResponse:
 
 @require_http_methods(["GET", "POST"])
 @reports_moves
+@undoable("changed the priorities")
 def priorities_page(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         series = get_object_or_404(Series, pk=request.POST.get("series") or 0)
@@ -409,6 +458,7 @@ def priorities_page(request: HttpRequest) -> HttpResponse:
 
 @require_http_methods(["GET", "POST"])
 @reports_moves
+@undoable("changed the settings")
 def settings_page(request: HttpRequest) -> HttpResponse:
     stored = config.values()
     form = SettingsForm(request.POST or None, initial=stored)
@@ -429,6 +479,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("moved a part")
 def part_time(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
     form = MoveStepForm(request.POST)
@@ -446,6 +497,7 @@ def part_time(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("moved a step")
 def step_move(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
     form = MoveStepForm(request.POST)
@@ -465,6 +517,7 @@ def step_move(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("skipped an occurrence")
 def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     try:
@@ -481,6 +534,7 @@ def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("moved an occurrence")
 def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = MoveStepForm(request.POST)
@@ -504,6 +558,7 @@ def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("resized something")
 def resize(request: HttpRequest) -> HttpResponse:
     """Change how long one block lasts: `kind` is part or occurrence, `minutes` the new length."""
     here = _next_url(request) or reverse("planner:agenda")
@@ -539,7 +594,23 @@ def resize(request: HttpRequest) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
+@undoable("put an occurrence back")
 def occurrence_restore(request: HttpRequest, pk: int) -> HttpResponse:
     skip = get_object_or_404(Skip, pk=pk)
     editing.restore_occurrence(skip)
     return _back_to(request, skip.series_id)
+
+
+@require_http_methods(["POST"])
+@reports_moves
+def undo(request: HttpRequest) -> HttpResponse:
+    """Undo the latest change (`revision`, when it comes from a button, must still be the latest)."""
+    here = _next_url(request) or reverse("planner:agenda")
+    try:
+        revision = int(request.POST.get("revision", "")) if request.POST.get("revision") else None
+        label = history.undo(revision)
+    except (ValueError, PlannerError) as error:
+        messages.warning(request, str(error) if isinstance(error, PlannerError) else "That is not a change.")
+    else:
+        messages.info(request, f"Undid: {label}.")
+    return HttpResponseRedirect(here)

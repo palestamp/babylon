@@ -1,0 +1,81 @@
+"""Undo. Before a change the planner's chosen state is saved (a `Revision`); undoing puts it back and re-plans.
+The plan itself is derived by `replan`, so only what you chose is stored: series (with what they wait for), steps,
+parts, the occurrences you changed and the settings."""
+
+import json
+from typing import Any, cast
+
+from django.core import serializers
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
+
+from ..models import Revision, Series, Setting, Skip, Step, StepPart
+from .editing import PlannerError
+from .scheduler import replan
+
+KEEP = 30  # how many changes can be undone
+MODELS = (Series, Step, StepPart, Skip, Setting)  # in the order they can be created
+DERIVED_STEP = {"start", "end", "unplaceable", "late"}
+
+
+def capture() -> str:
+    """Everything you chose, as JSON."""
+    records = [serializers.serialize("python", model.objects.order_by("pk")) for model in MODELS]
+    return json.dumps(records, cls=DjangoJSONEncoder)
+
+
+def fingerprint(data: str) -> str:
+    """`data` without what re-planning rewrites (a step's computed span and flags, the times of parts that are
+    neither held nor finished), so that only a change you made counts as a change."""
+    records: list[list[dict[str, Any]]] = json.loads(data)
+    for record in records[1]:
+        for name in DERIVED_STEP:
+            record["fields"].pop(name, None)
+    for record in records[2]:
+        fields = record["fields"]
+        if not fields.get("committed") and not fields.get("done_at"):
+            fields.pop("start", None)
+            fields.pop("end", None)
+    return json.dumps(records, sort_keys=True)
+
+
+def record_if_changed(label: str, before: str) -> Revision | None:
+    """Keep `before` as something to undo, unless nothing you chose is different now."""
+    if fingerprint(before) == fingerprint(capture()):
+        return None
+    revision = Revision.objects.create(label=label, data=before)
+    stale = list(Revision.objects.order_by("-id").values_list("pk", flat=True)[KEEP:])
+    if stale:
+        Revision.objects.filter(pk__in=stale).delete()
+    return revision
+
+
+def restore(revision: Revision) -> None:
+    with transaction.atomic():
+        Setting.objects.all().delete()
+        Series.objects.all().delete()  # steps, parts and changed occurrences go with them
+        waits: list[tuple[Series, list[int]]] = []
+        for model, records in zip(MODELS, json.loads(revision.data), strict=True):
+            for item in serializers.deserialize("python", records):
+                if model is Series:
+                    series = cast(Series, item.object)
+                    series.save_base(raw=True)  # as it was: no clean-up on the way in
+                    waits.append((series, list((item.m2m_data or {}).get("depends_on", []))))
+                else:
+                    item.save()
+        for series, needs in waits:
+            series.depends_on.set(needs)
+        revision.delete()
+        replan()
+
+
+def undo(revision_id: int | None = None) -> str:
+    """Undo the latest change; returns what it was. A button for an older change is refused."""
+    latest = Revision.objects.first()
+    if latest is None:
+        raise PlannerError("Nothing to undo.")
+    if revision_id is not None and revision_id != latest.pk:
+        raise PlannerError("A newer change came after that one: undo that one first.")
+    label = latest.label
+    restore(latest)
+    return label

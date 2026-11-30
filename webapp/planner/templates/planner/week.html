@@ -124,6 +124,7 @@
           note.className = "alert alert-warning";
           note.textContent = "That change could not be saved. Reload the page and try again.";
           document.getElementById("messages").replaceChildren(note);
+          setTimeout(() => location.reload(), 1200); // show what is really stored
         } finally {
           saving = false;
         }
@@ -211,10 +212,10 @@
       root.addEventListener("pointercancel", (event) => finish(event, true));
       document.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(event, true); });
 
-      // the dialog's forms save in the background too: the week is swapped in place and the dialog closes
-      root.addEventListener("submit", async (event) => {
+      // the dialog's forms, the Undo button and Cmd/Ctrl+Z save in the background too: the week is swapped in place
+      document.addEventListener("submit", async (event) => {
         const form = event.target;
-        if (!form.closest(".week-modal") || saving) return;
+        if (!form.closest(".week-modal, #messages, #undo-form") || saving) return;
         event.preventDefault();
         saving = true;
         try {
@@ -231,6 +232,7 @@
           note.className = "alert alert-warning";
           note.textContent = "That change could not be saved. Reload the page and try again.";
           document.getElementById("messages").replaceChildren(note);
+          setTimeout(() => location.reload(), 1200); // show what is really stored
         } finally {
           saving = false;
         }

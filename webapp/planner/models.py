@@ -231,3 +231,17 @@ class Setting(models.Model):
 
     def __str__(self) -> str:
         return f"{self.key} = {self.value}"
+
+
+class Revision(models.Model):
+    """The planner as it was before one of your changes (see `services/history.py`): what undo puts back."""
+
+    created = models.DateTimeField(auto_now_add=True)
+    label = models.CharField(max_length=200)
+    data = models.TextField(editable=False)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"{self.created:%Y-%m-%d %H:%M} {self.label}"

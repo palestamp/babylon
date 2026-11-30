@@ -102,6 +102,11 @@ Under the agenda's late warning and on the series page, each late chain says:
 - **Postpone a step:** sets its "not before" to an hour from now, tomorrow 00:00, or next Monday 00:00 (and releases a commitment). The planner then places it at the first slot after that.
 - **Today card** (top of the agenda): parts under way (and manually moved ones whose time is over) with a Done button, the next three things today, the daily budget used and left (when the budget is on), and how many steps are late or can't be placed.
 
+## Undo
+- **What it does:** every change you make in the planner (done, moves, resizes, postpones, skips, priorities, settings, and creating, editing or deleting a series or step) can be undone. After a change the message shows an **Undo** button, and **Cmd/Ctrl+Z** undoes the latest change on any planner page (not while you are typing in a field). On the week page it is saved in place, without reloading.
+- **How:** before each change what you chose is saved (series and what they wait for, steps, parts, the occurrences you changed, the settings); undoing puts it back and re-plans. The last 30 changes are kept in the database, so they survive a reload or restart. Only the latest change can be undone, then the one before it, and so on. There is no redo.
+- **Limits:** undo restores your choices and re-plans from now, so anything that moved only because time passed does not return. A refused change or one that changed nothing is not kept. A button for a change that is no longer the latest says to undo the newer ones first.
+
 ## Storing and showing
 - Writes are followed by a full re-plan. The agenda, series and week pages bring the stored plan up to date if it has gone stale.
 - Existing part rows are reused by index, so calendar ids will survive. A finished part row is never deleted.

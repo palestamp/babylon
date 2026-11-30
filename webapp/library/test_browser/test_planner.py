@@ -321,6 +321,34 @@ class TestPlanner(BrowserTestCase):
         self.assertTrue(self.page.evaluate("window.__loaded === true"))  # no reload
         self.assert_no_js_errors()
 
+    def test_a_drag_can_be_undone_from_the_toast_and_from_the_keyboard(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        start = datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz)
+        dentist = Series.objects.create(title="Dentist", kind=Series.Kind.SINGLE, start=start, duration_minutes=60)
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.evaluate("window.__loaded = true")
+
+        for undo in ("toast", "keyboard"):
+            box = self.page.locator(".week-event", has_text="Dentist").bounding_box()
+            friday = self.page.locator(".week-col").nth(4).bounding_box()
+            assert box is not None and friday is not None
+            self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8)
+            self.page.mouse.down()
+            self.page.mouse.move(friday["x"] + friday["width"] / 2, box["y"] + 8 + friday["height"] / 18, steps=8)
+            self.page.mouse.up()
+            expect(self.page.locator(".week-col").nth(4).locator(".week-event", has_text="Dentist")).to_have_count(1)
+            self.assertTrue(Skip.objects.filter(series=dentist).exists())
+
+            if undo == "toast":
+                self.page.locator("#messages").get_by_role("button", name="Undo").click()
+            else:
+                self.page.keyboard.press("Control+z")
+            expect(self.page.locator(".week-col").nth(2).locator(".week-event", has_text="Dentist")).to_have_count(1)
+            self.assertFalse(Skip.objects.filter(series=dentist).exists())
+            self.assertTrue(self.page.evaluate("window.__loaded === true"))  # no reload either way
+        self.assert_no_js_errors()
+
     def test_a_block_can_be_resized_from_its_bottom_edge(self) -> None:
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
