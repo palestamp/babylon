@@ -670,7 +670,6 @@
 /* an event: paper (so it hides an overridden one behind it), a hairline on the left, text from the top left */
 .week-event,
 button.week-event {
-  --edge: var(--ink);
   position: absolute;
   z-index: 2;
   display: flex;
@@ -694,59 +693,27 @@ button.week-event {
   text-decoration: none;
 }
 
-.week-event::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 0;
-  width: 5px;
-  border-top: 1px solid var(--edge);
-  border-left: 1px solid var(--edge);
-}
-
-.week-event.cont-before::before {
-  top: 0;
-  border-top: 0;
-}
-
-.week-event.cont-after::before {
-  bottom: 0;
-}
-
 .week-event:hover,
 .week-event.selected {
   background: var(--paper-alt);
 }
 
-.week-event.selected::before {
-  border-left-width: 2px;
-}
-
 .week-event.fixed {
-  --edge: var(--rule);
   color: var(--muted);
 }
 
 .week-event.faded,
 button.week-event.faded {
-  --edge: var(--faint);
   z-index: 1;
   background: transparent;
   color: var(--faint);
 }
 
-.week-event.faded::before {
-  border-left-style: dotted;
-}
-
 .week-event.late {
-  --edge: var(--accent);
   color: var(--accent);
 }
 
 .week-event.done {
-  --edge: var(--hair);
   color: var(--faint);
 }
 

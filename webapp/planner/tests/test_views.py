@@ -33,7 +33,7 @@ class PlannerViewTests(TestCase):
         response = self.get("planner:agenda")
 
         self.assertContains(response, "Dentist")
-        self.assertContains(response, '<span class="series">Driving theory</span> <span class="detail">– 1. Step 1')
+        self.assertContains(response, '<span class="series">Driving theory</span> <span class="detail">– Step 1')
         self.assertContains(response, "--series: #aa0000")  # the series colour is the bar on the left
         self.assertContains(response, reverse("planner:series_detail", args=[chain.pk]))
 

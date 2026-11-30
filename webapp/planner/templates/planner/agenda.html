@@ -23,7 +23,7 @@
       {% for occurrence in today.in_progress %}
         <div class="planner-item in-progress">
           <span class="when"><span class="chip chip-keep">in progress</span> {{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
-          <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}"><span class="series">{{ occurrence.series.title }}</span> <span class="detail">– {{ occurrence.step.position }}. {{ occurrence.step.title }}</span></a>
+          <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}"><span class="series">{{ occurrence.series.title }}</span> <span class="detail">– {{ occurrence.step.title }}</span></a>
           <form method="post" action="{% url 'planner:part_done' occurrence.part_pk %}" class="planner-actions">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
             <button type="submit" name="done" value="1" class="btn btn-primary btn-sm">done</button>
@@ -77,7 +77,7 @@
           {% for occurrence in occurrences %}
             <div class="planner-item{% if occurrence.step %} is-work{% endif %}{% if occurrence.suppressed %} suppressed{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} is-done{% endif %}" style="--series: {{ occurrence.series.color }}">
               <span class="when"{% if occurrence.why %} title="{{ occurrence.why }}"{% endif %}>{{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
-              <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{% if occurrence.step %}<span class="series">{{ occurrence.series.title }}</span> <span class="detail">– {{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}</span>{% else %}<span class="series">{{ occurrence.series.title }}</span>{% endif %}
+              <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{% if occurrence.step %}<span class="series">{{ occurrence.series.title }}</span> <span class="detail">– {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}</span>{% else %}<span class="series">{{ occurrence.series.title }}</span>{% endif %}
               </a>
               {% if occurrence.suppressed %}<span class="note">{{ occurrence.why }}</span>{% endif %}
               {% if occurrence.late %}<span class="chip chip-late"><span class="planner-late">after its deadline</span></span>{% endif %}
