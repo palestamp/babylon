@@ -310,3 +310,51 @@ class ResizeTests(FrozenClockMixin, TestCase):
         self.assertIn('data-kind="part"', page)
         self.assertIn('data-minutes="60"', page)
         self.assertIn("data-resize-url", page)
+
+
+class DialogTests(FrozenClockMixin, TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+
+    def week(self) -> str:
+        return self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
+
+    def test_a_movable_block_has_when_and_length_and_a_part_has_its_step(self) -> None:
+        make_chain(2)
+        replan(NOW)
+
+        page = self.week()
+
+        self.assertEqual(page.count("<h4>When</h4>"), 2)
+        self.assertEqual(page.count("<h4>Length</h4>"), 2)
+        self.assertIn('class="modal-sub">1. Step 1', page)
+        self.assertIn("1 h</p>", page)  # the length in words
+
+    def test_only_the_next_part_can_be_finished_or_started(self) -> None:
+        make_chain(2)
+        replan(NOW)
+
+        page = self.week()
+
+        self.assertEqual(page.count('name="done" value="1"'), 1)
+        self.assertEqual(page.count("start now"), 1)
+
+    def test_unmark_and_skip_appear_only_where_they_apply(self) -> None:
+        chain = make_chain(1)
+        replan(NOW)
+        editing.set_part_time(chain.steps.get().parts.get(), at(12, 9, 19))
+        make_work()
+
+        page = self.week()
+
+        self.assertIn(">unmark</button>", page)
+        self.assertEqual(page.count("skip this one"), 5)  # Work's five occurrences, not the chain part
+
+    def test_something_over_has_no_fields(self) -> None:
+        Series.objects.create(title="Gone", kind=Series.Kind.SINGLE, start=at(12, 6, 9), duration_minutes=60)
+
+        page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
+
+        self.assertNotIn("<h4>When</h4>", page)

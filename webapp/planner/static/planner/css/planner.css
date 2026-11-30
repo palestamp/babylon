@@ -328,7 +328,6 @@
 /* ---- callouts: a hairline box with a bold run-in label ---- */
 .today-card,
 .note-card,
-.week-detail,
 .add-step {
   margin: 1.2em 0;
   padding: 0.7em 1em 0.6em;
@@ -804,10 +803,6 @@ button.week-event.faded {
   background: var(--accent);
 }
 
-.week-detail .planner-menu {
-  display: block;
-}
-
 /* ---- series page ---- */
 .series-head {
   margin: 0.5rem 0 1.25rem;
@@ -1228,4 +1223,148 @@ button.week-event.faded {
   background: var(--paper-alt);
   cursor: ns-resize;
   outline: 1px dashed var(--ink);
+}
+
+/* ---- the dialog for a block on the week ---- */
+.week-modal {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.week-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(26, 26, 24, 0.38);
+}
+
+.week-detail {
+  position: relative;
+  width: min(34rem, 100%);
+  max-height: calc(100vh - 2rem);
+  padding: 1.4rem 1.6rem 1.1rem;
+  overflow-y: auto;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.modal-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.8rem;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.modal-close:hover {
+  color: var(--ink);
+}
+
+.modal-head h3 {
+  margin: 0 1.6rem 0 0;
+  font-size: 1.44em;
+}
+
+.modal-head p {
+  margin: 0.15rem 0 0;
+}
+
+.modal-sub {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.modal-when {
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-status {
+  margin-top: 0.3rem;
+}
+
+.modal-group {
+  margin-top: 1rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--hair);
+}
+
+.modal-group h4 {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.modal-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.7rem;
+  margin: 0;
+}
+
+.modal-minutes {
+  width: 5rem;
+}
+
+.modal-quiet-row {
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.modal-hint,
+.modal-why {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+}
+
+.modal-why {
+  margin-top: 0;
+}
+
+.modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-top: 1.1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--ink);
+}
+
+.modal-primary,
+.modal-quiet {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem 1.1rem;
+}
+
+.modal-primary form,
+.modal-quiet form {
+  margin: 0;
+}
+
+@media (max-width: 767.98px) {
+  .week-detail {
+    padding: 1.1rem 1rem 0.9rem;
+  }
+}
+
+.modal-fields .form-control {
+  width: auto;
 }

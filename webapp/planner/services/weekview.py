@@ -1,10 +1,11 @@
 """Lays a week of occurrences out as a calendar grid: seven day columns, 06:00 to 24:00, with every block
 sized in proportion to its duration. Pure: no queries, nothing stored."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
 
+from ..models import Series
 from .scheduler import Occurrence
 
 DAY_START = 6 * 60  # the grid starts at 06:00 ...
@@ -24,6 +25,7 @@ class Block:
     runs_on: bool  # it carries on after this day
     lane: int = 0
     lanes: int = 1
+    editable: bool = False  # you can move and resize it: not finished, over or overridden
 
     @property
     def faded(self) -> bool:
@@ -90,6 +92,14 @@ def monday_of(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -> bool:
+    if occurrence.suppressed or occurrence.done or occurrence.end <= now:
+        return False
+    if occurrence.step is not None:
+        return occurrence.part_pk in movable
+    return occurrence.series.kind != Series.Kind.CHAIN
+
+
 def _lanes(blocks: list[Block]) -> None:
     """Put blocks that overlap in time side by side: each group of overlapping blocks shares the width."""
     group: list[Block] = []
@@ -112,8 +122,15 @@ def _lanes(blocks: list[Block]) -> None:
         member.lanes = len(lane_ends)
 
 
-def build_week(occurrences: Iterable[Occurrence], monday: date, now: datetime, tz: tzinfo) -> Week:
-    """The week starting on `monday` (local dates), with `now` marking today's column."""
+def build_week(
+    occurrences: Iterable[Occurrence],
+    monday: date,
+    now: datetime,
+    tz: tzinfo,
+    movable: Collection[int] = (),
+) -> Week:
+    """The week starting on `monday` (local dates), with `now` marking today's column. `movable` holds the pks
+    of the stored parts you can move."""
     today = now.astimezone(tz).date()
     local_now = now.astimezone(tz)
     now_minutes = local_now.hour * 60 + local_now.minute
@@ -145,6 +162,7 @@ def build_week(occurrences: Iterable[Occurrence], monday: date, now: datetime, t
                     finish=shown_finish,
                     from_before=start < day_start or begin < DAY_START,
                     runs_on=end > day_end,
+                    editable=_editable(occurrence, now, movable),
                 )
             )
         _lanes([block for block in column.blocks if not block.faded])

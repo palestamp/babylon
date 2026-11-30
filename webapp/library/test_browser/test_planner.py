@@ -284,11 +284,41 @@ class TestPlanner(BrowserTestCase):
         assert before is not None
 
         block.click(position={"x": 20, "y": 10})  # in the middle
+        self.page.keyboard.press("Escape")  # close the dialog it opened
         block.click(position={"x": 20, "y": before["height"] - 2})  # and on the resize edge, without dragging
 
         after = block.bounding_box()
         assert after is not None
         self.assertAlmostEqual(after["height"], before["height"], delta=0.5)
+        self.assert_no_js_errors()
+
+    def test_the_block_dialog_opens_closes_and_saves_without_a_reload(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        dentist = Series.objects.create(
+            title="Dentist",
+            kind=Series.Kind.SINGLE,
+            start=datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz),
+            duration_minutes=60,
+        )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.evaluate("window.__loaded = true")
+
+        self.page.locator(".week-event", has_text="Dentist").click()
+        dialog = self.page.locator(".week-detail:visible")
+        expect(dialog).to_have_count(1)
+        expect(dialog).to_contain_text("When")
+        expect(dialog).to_contain_text("Length")
+        self.page.keyboard.press("Escape")
+        expect(self.page.locator(".week-detail:visible")).to_have_count(0)
+
+        self.page.locator(".week-event", has_text="Dentist").click()
+        self.page.locator(".week-detail:visible").locator("input[name=minutes]").fill("90")
+        self.page.locator(".week-detail:visible").get_by_role("button", name="Change").click()
+
+        expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # saved and closed
+        self.assertEqual(Skip.objects.get(series=dentist).duration_minutes, 90)
+        self.assertTrue(self.page.evaluate("window.__loaded === true"))  # no reload
         self.assert_no_js_errors()
 
     def test_a_block_can_be_resized_from_its_bottom_edge(self) -> None:

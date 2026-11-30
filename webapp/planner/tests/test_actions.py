@@ -196,6 +196,8 @@ class PageActionTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:week"))
 
         self.assertContains(page, "week-detail")
+        self.assertContains(page, "<h4>When</h4>")
+        self.assertContains(page, "<h4>Length</h4>")
         self.assertContains(page, "open series")
         self.assertContains(page, "start now")  # for the chain's next part
         self.assertContains(page, "postpone this one")  # for Work

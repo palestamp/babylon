@@ -177,7 +177,13 @@ def week(request: HttpRequest) -> HttpResponse:
         wanted = date.fromisoformat(request.GET.get("start", ""))
     except ValueError:
         wanted = timezone.localdate(now)
-    grid = build_week(result.occurrences, monday_of(wanted), now, timezone.get_current_timezone())
+    grid = build_week(
+        result.occurrences,
+        monday_of(wanted),
+        now,
+        timezone.get_current_timezone(),
+        scheduler.movable_part_pks(snapshot),
+    )
     return render(
         request,
         "planner/week.html",

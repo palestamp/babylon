@@ -5,7 +5,7 @@
 {% endblock %}
 
 {% block planner_main %}
-  <div class="list-page week-page" x-data="{ selected: null }">
+  <div class="list-page week-page" x-data="{ selected: null }" @keydown.escape.window="selected = null">
     {% include './partials/view_switch.html' with current='week' %}
 
     <div class="page-head">
@@ -39,7 +39,7 @@
                 <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if occurrence.manual %} manual{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
                    @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
                    :class="{ selected: selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' }"
-                   {% if not occurrence.suppressed and not occurrence.done and occurrence.end > now %}{% if occurrence.step and occurrence.part_pk in movable %}data-move="{% url 'planner:part_time' occurrence.part_pk %}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part" data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% elif not occurrence.step and occurrence.series.kind != 'chain' %}data-move="{% url 'planner:occurrence_move' occurrence.series.pk %}" data-original="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
+                   {% if block.editable %}{% if occurrence.step %}data-move="{% url 'planner:part_time' occurrence.part_pk %}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part" data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="{% url 'planner:occurrence_move' occurrence.series.pk %}" data-original="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
                    style="top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"
                    title="{{ block.label }} – {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.late %} – after its deadline{% endif %}{% if occurrence.why %} – {{ occurrence.why }}{% endif %}">
                   <span class="week-text"><span class="week-time">{{ occurrence.start|date:"H:i" }}<span class="week-end">–{{ occurrence.end|date:"H:i" }}</span></span><span class="week-title">{{ occurrence.series.title }}</span>{% if occurrence.step %} <span class="week-part">{{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}</span>{% endif %}</span>
@@ -63,21 +63,7 @@
 
     {% for day in week.days %}
       {% for block in day.blocks %}
-        {% with occurrence=block.occurrence %}
-          <div class="week-detail" x-show="selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'" x-cloak>
-            <div>
-              <strong>{{ block.label }}</strong>
-              <span class="text-muted">{{ occurrence.start|date:"D j M, H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
-              {% if occurrence.manual %}<span class="note">manually moved</span>{% endif %}
-              {% if occurrence.late %}<strong class="planner-late">after its deadline</strong>{% endif %}
-              {% if block.faded %}<span class="note">{{ occurrence.why }}</span>{% endif %}
-              {% if occurrence.why and not block.faded %}<div class="small text-muted">why here: {{ occurrence.why }}</div>{% endif %}
-              <a href="{% url 'planner:series_detail' occurrence.series.pk %}">open series</a>
-              <button type="button" class="btn btn-link btn-sm p-0" @click="selected = null">close</button>
-            </div>
-            {% include './partials/item_menu.html' with open=True %}
-          </div>
-        {% endwith %}
+        {% include './partials/item_dialog.html' with day=forloop.parentloop.counter n=forloop.counter %}
       {% endfor %}
     {% endfor %}
   </div>
@@ -224,6 +210,31 @@
       root.addEventListener("pointerup", (event) => finish(event, false));
       root.addEventListener("pointercancel", (event) => finish(event, true));
       document.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(event, true); });
+
+      // the dialog's forms save in the background too: the week is swapped in place and the dialog closes
+      root.addEventListener("submit", async (event) => {
+        const form = event.target;
+        if (!form.closest(".week-modal") || saving) return;
+        event.preventDefault();
+        saving = true;
+        try {
+          const response = await fetch(form.action, { method: "POST", body: new FormData(form, event.submitter), credentials: "same-origin" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const page = new DOMParser().parseFromString(await response.text(), "text/html");
+          for (const id of ["week-body", "messages"]) {
+            const fresh = page.getElementById(id);
+            if (fresh) document.getElementById(id).replaceWith(fresh);
+          }
+          if (window.Alpine) Alpine.$data(root).selected = null;
+        } catch (error) {
+          const note = document.createElement("div");
+          note.className = "alert alert-warning";
+          note.textContent = "That change could not be saved. Reload the page and try again.";
+          document.getElementById("messages").replaceChildren(note);
+        } finally {
+          saving = false;
+        }
+      });
     })();
   </script>
 {% endblock %}

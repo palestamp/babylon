@@ -92,7 +92,7 @@ Under the agenda's late warning and on the series page, each late chain says:
 - **Plan updated message:** after an action that moves other steps, one message lists the first four ("Plan updated: 3 steps moved: Driving – 2. Ch7 Thu 19:00 → Fri 18:30; …"). A step that is only newly placed isn't a move, and nothing is said when nothing moved.
 
 ## Acting from the agenda and the week
-- **Menu on each item (⋯):** on the agenda, and in a panel that opens when you click a block on the week page. The actions come back to the page you were on.
+- **Menu on each item (⋯):** on the agenda, and in a dialog that opens when you click a block on the week page (title and step, when and how long, then the When, Length and Why here groups, and Done, start now, open series and skip at the bottom; it closes with Escape, the ×, or a click outside, and saves without reloading the page). The actions come back to the page you were on.
   - **Any unfinished part of a chain:** "move to" (date and time), and "unmark manually moved" when it is held. The **next part** (first unfinished part of the first open step) also has done, start now (or commit if it has begun), and postpone (an hour, tomorrow, next week).
   - **A single or recurring event:** move to, unmark manually moved when it was moved, postpone this one (an hour, a day, a week). A recurring one can also be skipped.
   - Nothing is offered for overridden items, finished items, or items that are over.

@@ -90,6 +90,11 @@ class Occurrence:
     why: str = ""  # why this part is where it is
 
     @property
+    def length_text(self) -> str:
+        """The length for people: "4 h 35 min"."""
+        return hm(self.end - self.start)
+
+    @property
     def minutes(self) -> int:
         """Length in minutes."""
         return round((self.end - self.start).total_seconds() / 60)
