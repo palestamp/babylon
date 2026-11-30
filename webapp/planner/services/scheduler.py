@@ -89,6 +89,16 @@ class Occurrence:
     committed: bool = False  # you committed to this part
     why: str = ""  # why this part is where it is
 
+    @property
+    def minutes(self) -> int:
+        """Length in minutes."""
+        return round((self.end - self.start).total_seconds() / 60)
+
+    @property
+    def manual(self) -> bool:
+        """You placed it yourself (a held part, or an occurrence moved by hand): automatic planning leaves it."""
+        return not self.done and (self.committed or self.moved_from is not None)
+
 
 @dataclass(frozen=True)
 class PartPlan:
@@ -208,6 +218,11 @@ class _Busy:
         if index < len(self.starts) and self.starts[index] < end:
             return self.ends[index]
         return None
+
+    def conflict_label(self, start: datetime, end: datetime) -> str:
+        """What holds the first taken interval overlapping [start, end) (a series title), if known."""
+        index = bisect_right(self.ends, start)
+        return self.labels[index] if index < len(self.starts) and self.starts[index] < end else ""
 
     def next_draining(self, moment: datetime) -> datetime | None:
         """Start of the first draining interval that begins at or after `moment`."""
@@ -398,10 +413,12 @@ def _reserve(busy: _Busy, start: datetime, end: datetime, draining: bool, limits
         busy.charge(start, end)
 
 
-def _take(busy: _Busy, start: datetime, end: datetime, draining: bool, limits: Limits, label: str = "") -> None:
-    """Reserve time that is already fixed (finished or running work). Time that something of higher priority
-    holds is not taken twice, but draining work still counts towards the day's budget, and earns its rest when
-    its end is free."""
+def _take(
+    busy: _Busy, start: datetime, end: datetime, draining: bool, limits: Limits, label: str = "", charge: bool = True
+) -> None:
+    """Reserve time that is already fixed (finished, running or manually placed work). Time that something of
+    higher priority holds is not taken twice, but draining work still counts towards the day's budget (unless
+    `charge` is off), and earns its rest when its end is free."""
     cursor = start
     while cursor < end:
         taken = busy.next_overlap(cursor)
@@ -411,7 +428,7 @@ def _take(busy: _Busy, start: datetime, end: datetime, draining: bool, limits: L
         if taken[0] > cursor:
             busy.add(cursor, taken[0], draining, label=label)
         cursor = taken[1]
-    if draining:
+    if draining and charge:
         busy.charge(start, end)
 
 
@@ -580,7 +597,7 @@ def _held(
     """The unfinished parts of a step that keep their stored time, in order from the first one; the rest of the
     step is placed after them. A part holds when it is
 
-    * committed (the step you are on): always, even once its time is over;
+    * committed (placed by hand, in any open step): always, even once its time is over;
     * under way (the step you are on): started and not over;
     * frozen: starting within the freeze horizon, with everything before it held, unless something of higher
       priority now sits on its time.
@@ -597,7 +614,7 @@ def _held(
         length = part.end - part.start
         if used + length > left:
             break
-        if not (part.committed and working):
+        if not part.committed:
             in_order = (previous_end is None or part.start >= previous_end) and (not held or part.start >= held[-1].end)
             allowed = earliest is None or part.start >= earliest
             running = working and not held and part.start <= now < part.end
@@ -622,10 +639,17 @@ def _clock(moment: datetime, tz: tzinfo) -> str:
 
 def _why_held(part: StepPart, now: datetime, limits: Limits) -> str:
     if part.committed:
-        return "committed: it stays where you put it until you finish it"
+        return "manually moved: it stays where you put it until you unmark it"
     if part.start <= now:
         return "under way: it keeps its time until you finish it"
     return f"frozen: it starts within the next {_minutes(limits.freeze) // 60} h, so it stays put"
+
+
+def _order_note(part: StepPart, previous_end: datetime | None, previous_position: int, tz: tzinfo) -> str:
+    """A part you placed by hand stays even when the plan changed and the step before it now ends later."""
+    if part.committed and previous_end is not None and part.start < previous_end:
+        return f" (step {previous_position} now ends {_clock(previous_end, tz)}, after it)"
+    return ""
 
 
 def _why_later(
@@ -778,7 +802,15 @@ def _place_chain(
         held = _held(step, own, series, now, left, previous_end, busy, limits, working, settled)
         for held_part in held:
             _take(busy, held_part.start, held_part.end, series.draining, limits, series.title)
-        kept = [*finished, *(PartPlan(p.start, p.end, why=_why_held(p, now, limits)) for p in held)]
+        kept = [
+            *finished,
+            *(
+                PartPlan(
+                    p.start, p.end, why=_why_held(p, now, limits) + _order_note(p, previous_end, previous_position, tz)
+                )
+                for p in held
+            ),
+        ]
         remaining = step.length - sum((p.end - p.start for p in kept), timedelta())
         settled = settled and remaining <= timedelta()
         if remaining <= timedelta():
@@ -845,7 +877,7 @@ def _place_chain(
             first_why = _why_later(
                 series, busy, view, earliest, chosen[0][0], chosen[0][1] - chosen[0][0], tz, limits, room, capped
             )
-        whys = [first_why, *["the next free stretch after the previous part"] * (len(chosen) - 1)]
+        whys = [first_why, *[""] * (len(chosen) - 1)]  # a later part simply follows the free time after the first
         placement = _placement([*kept, *(PartPlan(s, e, why=w) for (s, e), w in zip(chosen, whys, strict=True))], own)
         placement = _mark_late(placement, step, series)
         _record(series, step, placement, result)
@@ -919,9 +951,46 @@ def _minutes(delta: timedelta) -> int:
     return math.ceil(delta.total_seconds() / 60)
 
 
+def _occurrence_length(series: Series, change: Skip | None) -> timedelta:
+    """How long one occurrence lasts: the series' length, unless you resized this one."""
+    minutes = change.duration_minutes if change is not None and change.duration_minutes else series.duration_minutes
+    return timedelta(minutes=minutes or 0)
+
+
+def _reserve_manual(busy: _Busy, order: list[Series], wanted: _Inputs) -> None:
+    """What you placed by hand comes before everything else, whatever its priority: the parts you committed to
+    (which stay where they are until you unmark them) and the occurrences you moved. The rest plans around it."""
+    for series in order:
+        if series.kind != Series.Kind.CHAIN:
+            continue
+        for step in wanted.steps[series.pk]:
+            if step.done_at is not None:
+                continue
+            own = wanted.parts.get(step.pk, [])
+            left = step.length - sum((p.end - p.start for p in own if p.done_at is not None), timedelta())
+            used = timedelta()
+            for part in own:
+                if part.done_at is not None:
+                    continue
+                if not part.committed or used + (part.end - part.start) > left:
+                    break
+                used += part.end - part.start
+                _take(busy, part.start, part.end, series.draining, wanted.limits, series.title, charge=False)
+    moved = {pk for (pk, _), change in wanted.changes.items() if change.moved_to is not None}
+    for series in order:
+        if series.pk not in moved or series.kind == Series.Kind.CHAIN:
+            continue
+        for original in _occurrence_starts(series, wanted.lo, wanted.hi, wanted.tz):
+            change = wanted.changes.get((series.pk, original))
+            if change is not None and change.moved_to is not None:
+                length = _occurrence_length(series, change)
+                _take(busy, change.moved_to, change.moved_to + length, series.draining, wanted.limits, series.title)
+
+
 def _serve(order: list[Series], wanted: _Inputs) -> Plan:
     """Place every series in this order: each takes the time it needs from what the ones before it left."""
     busy = _Busy(wanted.tz)
+    _reserve_manual(busy, order, wanted)
     result = Plan(waiting_for={pk: sorted(needs) for pk, needs in wanted.waits.items() if needs}, limits=wanted.limits)
     chain_end: dict[int, datetime] = {}  # when each placed chain's last step ends
     chain_failed: set[int] = set()  # chains with a step that fits nowhere
@@ -953,15 +1022,16 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
             if ends:
                 chain_end[series.pk] = max(ends)
             continue
-        length = timedelta(minutes=series.duration_minutes or 0)
         for original in _occurrence_starts(series, wanted.lo, wanted.hi, wanted.tz):
             change = wanted.changes.get((series.pk, original))
             if change is not None and change.moved_to is None:
                 continue
+            length = _occurrence_length(series, change)
+            by_hand = change is not None and change.moved_to is not None
             start = change.moved_to if change is not None and change.moved_to is not None else original
             end = start + length
-            suppressed = busy.conflict_end(start, end) is not None
-            if not suppressed:
+            suppressed = not by_hand and busy.conflict_end(start, end) is not None
+            if not suppressed and not by_hand:  # what was moved by hand is already reserved
                 busy.add(start, end, series.draining, wanted.limits.rest_for(length), series.title)
             result.occurrences.append(
                 Occurrence(
@@ -971,6 +1041,11 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
                     suppressed=suppressed,
                     moved_from=original if change is not None else None,
                     skip_pk=change.pk if change is not None else None,
+                    why=f"overridden by {busy.conflict_label(start, end) or 'something of higher priority'}"
+                    if suppressed
+                    else "manually moved: it stays where you put it until you unmark it"
+                    if by_hand
+                    else "",
                 )
             )
     result.occurrences.sort(key=lambda occurrence: occurrence.start)
@@ -1022,7 +1097,7 @@ def _promotions(order: list[Series], late: Plan, wanted: _Inputs) -> Iterator[tu
 
 
 def _late_names(plan_: Plan, wanted: _Inputs) -> str:
-    return ", ".join(f"{wanted.titles.get(s.series_id, '')} \u00b7 {s.title}" for s in plan_.late[:3])
+    return ", ".join(f"{wanted.titles.get(s.series_id, '')} – {s.title}" for s in plan_.late[:3])
 
 
 def _explain_lateness(best: Plan, tried: dict[int, list[str]], wanted: _Inputs) -> None:
@@ -1129,6 +1204,12 @@ def next_part_pks(snapshot: Snapshot) -> dict[int, int]:
     return found
 
 
+def movable_part_pks(snapshot: Snapshot) -> set[int]:
+    """Every stored part you can move by hand: the unfinished parts of the steps that are not finished."""
+    open_steps = {step.pk for step in snapshot.steps if step.done_at is None}
+    return {part.pk for part in snapshot.parts if part.done_at is None and part.step_id in open_steps}
+
+
 def load() -> Snapshot:
     return Snapshot(
         list(Series.objects.all()),
@@ -1173,7 +1254,7 @@ class Moved:
     """A step whose first part now starts somewhere else (None: it had no time, or has none now)."""
 
     step_pk: int
-    label: str  # "Series · 2. Title"
+    label: str  # "Series – 2. Title"
     before: datetime | None
     after: datetime | None
 
@@ -1241,7 +1322,7 @@ def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
             changes.moved.append(
                 Moved(
                     step.pk,
-                    f"{titles.get(step.series_id, '')} \u00b7 {step.position}. {step.title}",
+                    f"{titles.get(step.series_id, '')} – {step.position}. {step.title}",
                     step.start,
                     placement.start,
                 )

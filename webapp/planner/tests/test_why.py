@@ -125,7 +125,7 @@ class PushedLaterTests(TestCase):
 
         self.assertEqual(why(run(at(12, 7, 8)), step), "the first free stretch of 60 min")
 
-    def test_the_later_parts_of_a_split_step_say_so(self) -> None:
+    def test_the_later_parts_of_a_split_step_say_nothing_more(self) -> None:
         Series.objects.create(
             title="Call", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 9), duration_minutes=60
         )
@@ -135,7 +135,7 @@ class PushedLaterTests(TestCase):
         result = run(at(12, 7, 8))
 
         self.assertEqual(len(result.placements[step.pk].parts), 2)
-        self.assertEqual(why(result, step, 1), "the next free stretch after the previous part")
+        self.assertEqual(why(result, step, 1), "")  # it just follows the free time after the first part
 
 
 class HeldTests(TestCase):
@@ -150,7 +150,7 @@ class HeldTests(TestCase):
         under_way = run(at(12, 7, 9, 30))
         frozen = run(at(12, 7, 9, 30), Limits(freeze=timedelta(hours=12)))
 
-        self.assertIn("committed", why(committed, first))
-        self.assertIn("committed", why(under_way, first))
+        self.assertIn("manually moved", why(committed, first))
+        self.assertIn("manually moved", why(under_way, first))
         self.assertIn("frozen: it starts within the next 12 h", why(frozen, second))
         self.assertNotIn("frozen", why(under_way, third))

@@ -210,6 +210,9 @@ class Skip(models.Model):
     series = models.ForeignKey(Series, on_delete=models.CASCADE, related_name="skips")
     original_start = models.DateTimeField()
     moved_to = models.DateTimeField(null=True, blank=True, help_text="Empty: the occurrence is cancelled.")
+    duration_minutes = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Empty: the occurrence keeps the series' length."
+    )
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["series", "original_start"], name="planner_skip_unique")]

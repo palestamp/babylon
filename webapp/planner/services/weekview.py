@@ -50,7 +50,7 @@ class Block:
         occurrence = self.occurrence
         if occurrence.step is None:
             return occurrence.series.title
-        label = f"{occurrence.series.title} · {occurrence.step.position}. {occurrence.step.title}"
+        label = f"{occurrence.series.title} – {occurrence.step.position}. {occurrence.step.title}"
         return f"{label} ({occurrence.part}/{occurrence.parts})" if occurrence.parts > 1 else label
 
 

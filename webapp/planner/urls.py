@@ -24,6 +24,7 @@ urlpatterns = [
     path("parts/<int:pk>/time/", views.part_time, name="part_time"),
     path("parts/<int:pk>/start/", views.part_start, name="part_start"),
     path("postpone/", views.postpone, name="postpone"),
+    path("resize/", views.resize, name="resize"),
     path("parts/<int:pk>/commit/", views.part_commit, name="part_commit"),
     path("steps/<int:pk>/move/", views.step_move, name="step_move"),
 ]

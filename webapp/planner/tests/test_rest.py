@@ -251,7 +251,7 @@ class DrainingMarkerTests(TestCase):
     def test_the_series_page_says_draining(self) -> None:
         series = make_work(draining=True)
 
-        self.assertContains(self.client.get(reverse("planner:series_detail", args=[series.pk])), "· draining")
+        self.assertContains(self.client.get(reverse("planner:series_detail", args=[series.pk])), "draining")
 
     def test_the_agenda_has_no_recovery_warning_any_more(self) -> None:
         for title, hour in (("Lecture", 9), ("Meeting", 10)):

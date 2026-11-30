@@ -283,7 +283,7 @@ class DeadlinePageTests(TestCase):
         response = self.client.get(reverse("planner:agenda"))
 
         self.assertContains(response, "will finish after its deadline")
-        self.assertContains(response, "waiting for Theory")
+        self.assertContains(response, "<td>Theory</td>")  # the series table: waits for
         self.assertContains(response, "after its deadline")
 
     def test_the_series_page_shows_the_constraints(self) -> None:
@@ -294,9 +294,9 @@ class DeadlinePageTests(TestCase):
 
         response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(response, "Starts after")
+        self.assertContains(response, "after Theory")
         self.assertContains(response, "Theory")
-        self.assertContains(response, "Deadline")
+        self.assertContains(response, "deadline ")
         self.assertContains(response, "from Tue 8 Dec")
         self.assertContains(response, "by Wed 9 Dec")
 
@@ -410,5 +410,4 @@ class LatePartTests(TestCase):
 
             detail = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
-        self.assertContains(detail, 'planner-late">late</strong>', count=1)
-        self.assertNotContains(detail, "· late")  # the step line stays quiet; the late part says it
+        self.assertContains(detail, 'chip chip-late planner-late">late</span>', count=1)  # only the late part says it

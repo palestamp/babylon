@@ -4,23 +4,26 @@
   Week of {{ week.monday|date:"j M" }} - Planner
 {% endblock %}
 
-{% block main %}
+{% block planner_main %}
   <div class="list-page week-page" x-data="{ selected: null }">
     {% include './partials/view_switch.html' with current='week' %}
 
-    <div class="list-toolbar">
-      <h3 class="list-section-title mb-0">{{ week.monday|date:"j M" }} – {{ week.sunday|date:"j M Y" }}</h3>
+    <div class="page-head">
+      <h2>{{ week.monday|date:"j M" }} – {{ week.sunday|date:"j M Y" }}</h2>
       <a class="btn btn-default btn-sm ml-auto" id="week-previous" href="{% url 'planner:week' %}?start={{ week.previous|date:'Y-m-d' }}">&larr; previous</a>
       <a class="btn btn-default btn-sm" id="week-current" href="{% url 'planner:week' %}?start={{ this_week|date:'Y-m-d' }}">this week</a>
       <a class="btn btn-default btn-sm" id="week-next" href="{% url 'planner:week' %}?start={{ week.next|date:'Y-m-d' }}">next &rarr;</a>
     </div>
 
+    <div id="week-body">
     <div class="week-wrap">
       <div class="week">
         <div class="week-corner"></div>
         {% for day in week.days %}
           <div class="week-head{% if day.today %} today{% endif %}">
-            <strong>{{ day.date|date:"D" }}</strong> {{ day.date|date:"j M" }}
+            <span class="week-dow">{{ day.date|date:"D" }}</span>
+            <strong class="week-dnum">{{ day.date|date:"j" }}</strong>
+            <span class="week-month">{{ day.date|date:"M" }}</span>
           </div>
         {% endfor %}
 
@@ -33,13 +36,13 @@
           <div class="week-col{% if day.today %} today{% endif %}" data-date="{{ day.date|date:'Y-m-d' }}">
             {% for block in day.blocks %}
               {% with occurrence=block.occurrence %}
-                <button type="button" class="week-event{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
+                <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if occurrence.manual %} manual{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
                    @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
-                   style="top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: {{ block.left|stringformat:'.3f' }}%; width: {{ block.width|stringformat:'.3f' }}%; --c: {{ occurrence.series.color }}"
-                   title="{{ block.label }} · {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if block.faded %} · overridden by something with higher priority{% endif %}{% if occurrence.late %} · after its deadline{% endif %}{% if occurrence.why %} · {{ occurrence.why }}{% endif %}">
-                  <span class="week-time">{{ occurrence.start|date:"H:i" }}</span>
-                  {% if occurrence.series.draining %}<span class="planner-tag">●</span>{% endif %}
-                  {{ block.label }}
+                   :class="{ selected: selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' }"
+                   {% if not occurrence.suppressed and not occurrence.done and occurrence.end > now %}{% if occurrence.step and occurrence.part_pk in movable %}data-move="{% url 'planner:part_time' occurrence.part_pk %}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part" data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% elif not occurrence.step and occurrence.series.kind != 'chain' %}data-move="{% url 'planner:occurrence_move' occurrence.series.pk %}" data-original="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
+                   style="top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"
+                   title="{{ block.label }} – {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.late %} – after its deadline{% endif %}{% if occurrence.why %} – {{ occurrence.why }}{% endif %}">
+                  <span class="week-text"><span class="week-time">{{ occurrence.start|date:"H:i" }}<span class="week-end">–{{ occurrence.end|date:"H:i" }}</span></span><span class="week-title">{{ occurrence.series.title }}</span>{% if occurrence.step %} <span class="week-part">{{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}</span>{% endif %}</span>
                 </button>
               {% endwith %}
             {% endfor %}
@@ -51,17 +54,24 @@
       </div>
     </div>
 
+    <form id="week-move" method="post" data-resize-url="{% url 'planner:resize' %}" hidden>
+      {% csrf_token %}
+      <input name="next" value="{{ request.get_full_path }}" />
+      <input name="start" /><input name="when_0" /><input name="when_1" />
+    </form>
+    <div class="week-drag-time" hidden></div>
+
     {% for day in week.days %}
       {% for block in day.blocks %}
         {% with occurrence=block.occurrence %}
-          <div class="week-detail" style="--c: {{ occurrence.series.color }}" x-show="selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'" x-cloak>
+          <div class="week-detail" x-show="selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'" x-cloak>
             <div>
               <strong>{{ block.label }}</strong>
               <span class="text-muted">{{ occurrence.start|date:"D j M, H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
-              {% if occurrence.committed %}<span class="note">committed</span>{% endif %}
+              {% if occurrence.manual %}<span class="note">manually moved</span>{% endif %}
               {% if occurrence.late %}<strong class="planner-late">after its deadline</strong>{% endif %}
-              {% if block.faded %}<span class="note">overridden by something with higher priority</span>{% endif %}
-              {% if occurrence.why %}<div class="small text-muted">why here: {{ occurrence.why }}</div>{% endif %}
+              {% if block.faded %}<span class="note">{{ occurrence.why }}</span>{% endif %}
+              {% if occurrence.why and not block.faded %}<div class="small text-muted">why here: {{ occurrence.why }}</div>{% endif %}
               <a href="{% url 'planner:series_detail' occurrence.series.pk %}">open series</a>
               <button type="button" class="btn btn-link btn-sm p-0" @click="selected = null">close</button>
             </div>
@@ -71,4 +81,149 @@
       {% endfor %}
     {% endfor %}
   </div>
+    </div>
+  <script>
+    /* Drag a block to another day or time. The drop saves in the background (the same "move to" views) and the
+       updated week replaces the old one in place, so the page is not reloaded. */
+    (() => {
+      const root = document.querySelector(".week-page");
+      if (!root) return;
+      const WEEK_SPAN = 18 * 60, SNAP = 5, THRESHOLD = 4, EDGE = 7;
+      const pad = (n) => String(n).padStart(2, "0");
+      let drag = null;
+      let saving = false;
+
+      const grid = () => root.querySelector(".week");
+      const tip = () => root.querySelector(".week-drag-time");
+
+      function target(event) {
+        const cols = [...grid().querySelectorAll(".week-col")];
+        const column = cols.find((c) => {
+          const r = c.getBoundingClientRect();
+          return event.clientX >= r.left && event.clientX < r.right;
+        });
+        if (!column) return null;
+        const height = column.getBoundingClientRect().height;
+        const minutes = Math.round(((event.clientY - drag.y) / height) * WEEK_SPAN / SNAP) * SNAP;
+        const [date, clock] = drag.local.split("T");
+        const [y, m, d] = date.split("-").map(Number);
+        const [h, mi] = clock.split(":").map(Number);
+        const moved = new Date(Date.UTC(y, m - 1, d, h, mi + minutes) + (cols.indexOf(column) - drag.column) * 864e5);
+        return {
+          date: `${moved.getUTCFullYear()}-${pad(moved.getUTCMonth() + 1)}-${pad(moved.getUTCDate())}`,
+          time: `${pad(moved.getUTCHours())}:${pad(moved.getUTCMinutes())}`,
+        };
+      }
+
+      async function save(block, url, values) {
+        const form = root.querySelector("#week-move");
+        const body = new FormData(form);
+        for (const [name, value] of Object.entries(values)) body.set(name, value);
+        saving = true;
+        block.classList.add("saving");
+        try {
+          const response = await fetch(url, { method: "POST", body, credentials: "same-origin" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const page = new DOMParser().parseFromString(await response.text(), "text/html");
+          for (const id of ["week-body", "messages"]) {
+            const fresh = page.getElementById(id);
+            if (fresh) document.getElementById(id).replaceWith(fresh);
+          }
+          if (window.Alpine) Alpine.$data(root).selected = null;
+        } catch (error) {
+          block.classList.remove("saving");
+          block.style.transform = "";
+          block.style.height = block.dataset.height;
+          const note = document.createElement("div");
+          note.className = "alert alert-warning";
+          note.textContent = "That change could not be saved. Reload the page and try again.";
+          document.getElementById("messages").replaceChildren(note);
+        } finally {
+          saving = false;
+        }
+      }
+
+      const hhmm = (local, plus) => {
+        const [date, clock] = local.split("T");
+        const [y, m, d] = date.split("-").map(Number);
+        const [h, mi] = clock.split(":").map(Number);
+        const t = new Date(Date.UTC(y, m - 1, d, h, mi + plus));
+        return `${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`;
+      };
+      const span = (minutes) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`);
+
+      root.addEventListener("pointerdown", (event) => {
+        const block = event.target.closest(".week-event[data-move]");
+        if (!block || event.button !== 0 || saving) return;
+        const cols = [...grid().querySelectorAll(".week-col")];
+        const box = block.getBoundingClientRect();
+        drag = {
+          block, x: event.clientX, y: event.clientY, local: block.dataset.startLocal,
+          column: cols.indexOf(block.closest(".week-col")), moved: false,
+          resize: !block.classList.contains("cont-after") && event.clientY >= box.bottom - EDGE,
+          minutes: Number(block.dataset.minutes),
+        };
+        block.dataset.height = block.style.height; // its own size, to put back when nothing changes
+        block.setPointerCapture(event.pointerId);
+      });
+
+      root.addEventListener("pointermove", (event) => {
+        if (!drag) return;
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < THRESHOLD) return;
+        drag.moved = true;
+        if (drag.resize) {
+          const column = drag.block.closest(".week-col").getBoundingClientRect().height;
+          drag.to = Math.max(5, Math.round((drag.minutes + (dy / column) * WEEK_SPAN) / SNAP) * SNAP);
+          drag.block.classList.add("resizing");
+          drag.block.style.height = `${(drag.to / WEEK_SPAN) * column}px`;
+          const label = tip();
+          label.hidden = false;
+          label.textContent = `until ${hhmm(drag.local, drag.to)} – ${span(drag.to)}`;
+          label.style.left = `${event.clientX + 14}px`;
+          label.style.top = `${event.clientY + 14}px`;
+          return;
+        }
+        drag.block.classList.add("dragging");
+        drag.block.style.transform = `translate(${dx}px, ${dy}px)`;
+        const where = target(event);
+        const label = tip();
+        label.hidden = !where;
+        if (where) {
+          label.textContent = `${where.date} ${where.time}`;
+          label.style.left = `${event.clientX + 14}px`;
+          label.style.top = `${event.clientY + 14}px`;
+        }
+      });
+
+      function finish(event, cancel) {
+        if (!drag) return;
+        const { block, moved, resize } = drag;
+        const to = drag.to;
+        const where = moved && !cancel && !resize ? target(event) : null;
+        block.classList.remove("dragging", "resizing");
+        tip().hidden = true;
+        if (moved) {
+          const swallow = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+          block.addEventListener("click", swallow, true);
+          setTimeout(() => block.removeEventListener("click", swallow, true), 0);
+        }
+        const form = root.querySelector("#week-move");
+        drag = null;
+        if (resize && moved && !cancel && to && to !== Number(block.dataset.minutes)) {
+          save(block, form.dataset.resizeUrl, {
+            kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", minutes: to,
+          });
+        } else if (where) {
+          save(block, block.dataset.move, { start: block.dataset.original || "", when_0: where.date, when_1: where.time });
+        } else {
+          block.style.transform = "";
+          block.style.height = block.dataset.height;
+        }
+      }
+      root.addEventListener("pointerup", (event) => finish(event, false));
+      root.addEventListener("pointercancel", (event) => finish(event, true));
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(event, true); });
+    })();
+  </script>
 {% endblock %}

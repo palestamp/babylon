@@ -74,7 +74,7 @@ class SearchNoteTests(TestCase):
         result = run(at(12, 7, 8))
 
         self.assertEqual([s.series_id for s in result.late], [second.pk])
-        self.assertIn("Putting Application first would make Thesis · Step 1 late instead.", result.notes[second.pk])
+        self.assertIn("Putting Application first would make Thesis – Step 1 late instead.", result.notes[second.pk])
 
     def test_an_improving_move_leaves_no_such_note(self) -> None:
         busy = evenings("Thesis", priority=10)

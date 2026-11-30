@@ -4,7 +4,7 @@
   Priorities - Planner
 {% endblock %}
 
-{% block main %}
+{% block planner_main %}
   <div class="list-page">
     {% include './partials/view_switch.html' with current='priorities' %}
 
@@ -38,10 +38,10 @@
           </div>
           <div class="planner-level-series">
             {% for series in row.series %}
-              <div class="planner-chip" draggable="true" style="border-left-color: {{ series.color }}"
+              <div class="planner-chip" draggable="true"
                    @dragstart="dragging = {{ series.pk }}" @dragend="dragging = null; over = null">
                 <a href="{% url 'planner:series_detail' series.pk %}">{{ series.title }}</a>
-                <small class="text-muted">{{ series.get_kind_display }}{% if series.draining %} · ●{% endif %}</small>
+                <small class="text-muted">{{ series.get_kind_display }}{% if series.draining %} – draining{% endif %}</small>
                 {% if row.series|length > 1 %}
                   <form method="post" class="planner-inline">{% csrf_token %}
                     <input type="hidden" name="series" value="{{ series.pk }}" /><input type="hidden" name="gap" value="{{ row.index|add:1 }}" />

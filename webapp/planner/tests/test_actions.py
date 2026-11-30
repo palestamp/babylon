@@ -151,8 +151,8 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:agenda"))
 
-        # Reading's next part and each of Therapy's two occurrences have menus; the second step and the single event do not
-        self.assertContains(page, 'class="planner-menu"', count=3)
+        # every movable item has one: both of Reading's parts, Therapy's two occurrences and the single event
+        self.assertContains(page, 'class="planner-menu"', count=5)
         self.assertContains(page, "start now")
         self.assertContains(page, "postpone this one")
 
@@ -161,7 +161,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:agenda"))
 
-        self.assertContains(page, ">release<")
+        self.assertContains(page, ">unmark manually moved<")
         self.assertNotContains(page, "start now")
 
     def test_the_today_card_shows_what_is_next_and_the_energy_left(self) -> None:
@@ -170,7 +170,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:agenda"))
 
-        self.assertContains(page, "Next:")
+        self.assertContains(page, "next-up")
         self.assertContains(page, "Reading")
         self.assertContains(page, "2 h of 5 h used today, 3 h left")
 

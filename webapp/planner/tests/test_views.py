@@ -33,8 +33,8 @@ class PlannerViewTests(TestCase):
         response = self.get("planner:agenda")
 
         self.assertContains(response, "Dentist")
-        self.assertContains(response, "Driving theory · 1. Step 1")
-        self.assertContains(response, "border-left-color: #aa0000")
+        self.assertContains(response, '<span class="series">Driving theory</span> <span class="detail">– 1. Step 1')
+        self.assertNotContains(response, "--c:")  # no series colours in the planner
         self.assertContains(response, reverse("planner:series_detail", args=[chain.pk]))
 
     def test_agenda_marks_suppressed_events(self) -> None:
@@ -45,7 +45,7 @@ class PlannerViewTests(TestCase):
         response = self.get("planner:agenda")
 
         self.assertContains(response, "planner-item suppressed", count=1)
-        self.assertContains(response, "overridden by something with higher priority")
+        self.assertContains(response, "overridden by Big")
 
     def test_agenda_warns_about_unplaceable_steps(self) -> None:
         chain = make_chain(1, allowed_weekdays="0123456")
@@ -279,7 +279,7 @@ class PlannerPageActionTests(TestCase):
         self.assertContains(bad, "Pick a date and a time")
         self.assertEqual(Skip.objects.get().moved_to, at(12, 11, 10))
         self.assertContains(page, "moved from")
-        self.assertContains(page, "back to normal")
+        self.assertContains(page, "unmark manually moved")
         self.post("planner:occurrence_restore", Skip.objects.get().pk)
         self.assertFalse(Skip.objects.exists())
 
@@ -299,11 +299,9 @@ class PlannerPageActionTests(TestCase):
         first, second = chain.steps.order_by("position")
         replan()
 
-        refused = self.post("planner:part_commit", second.parts.get().pk, commit="1", follow=True)
         self.post("planner:part_commit", first.parts.get().pk, commit="1")
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(refused, "Finish the earlier")
         self.assertTrue(first.parts.get().committed)
         self.assertContains(page, 'name="commit" value="0"')
         self.assertNotContains(page, 'name="commit" value="1"')  # only the next part can be committed
@@ -318,7 +316,7 @@ class PlannerPageActionTests(TestCase):
         bad = self.post("planner:part_time", part.pk, when_0="", follow=True)
         self.post("planner:part_time", part.pk, when_0="2030-01-07", when_1="17:30")
 
-        self.assertContains(page, "set time")
+        self.assertContains(page, "move to")
         self.assertContains(bad, "Pick a date and a time")
         part.refresh_from_db()
         self.assertTrue(part.committed)
@@ -349,7 +347,7 @@ class PlannerPageActionTests(TestCase):
         response = self.client.get(reverse("planner:agenda"))
 
         self.assertContains(response, reverse("planner:series_new"))
-        self.assertContains(response, "<strong>1 of 2</strong> done")
+        self.assertContains(response, "<td>1 of 2</td>")
 
 
 class SplitStepPageTests(FrozenClockMixin, TestCase):

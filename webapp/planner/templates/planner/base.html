@@ -4,3 +4,5 @@
 {% block stylesheets %}
   <link rel="stylesheet" href="{% static 'planner/css/planner.css' %}" />
 {% endblock %}
+
+{% block main %}<div class="planner">{% block planner_main %}{% endblock %}</div>{% endblock %}

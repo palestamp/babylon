@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -140,8 +140,15 @@ class WeekFrameTests(TestCase):
 
         week = week_of(entry, whole)
 
-        self.assertEqual(week.days[0].blocks[0].label, "Driving theory · 3. Ch8 (1/2)")
-        self.assertEqual(week.days[1].blocks[0].label, "Driving theory · 3. Ch8")
+        self.assertEqual(week.days[0].blocks[0].label, "Driving theory – 3. Ch8 (1/2)")
+        self.assertEqual(week.days[1].blocks[0].label, "Driving theory – 3. Ch8")
+
+
+def monday_of_step(chain: Series) -> date:
+    """The Monday of the week its first step landed in (whatever the time of day the tests run at)."""
+    start = chain.steps.get().start
+    assert start is not None
+    return monday_of(timezone.localdate(start))
 
 
 class WeekPageTests(TestCase):
@@ -170,13 +177,13 @@ class WeekPageTests(TestCase):
     def test_a_block_links_to_its_series_and_shows_what_it_is(self) -> None:
         monday = monday_of(timezone.localdate())
         work = make_work(draining=True, start=datetime.combine(monday, datetime.min.time(), tzinfo=AMS))
-        Series.objects.filter(pk=work.pk).update(color="#aa3300")
 
         response = self.get(start=monday.isoformat())
 
         self.assertContains(response, reverse("planner:series_detail", args=[work.pk]))
-        self.assertContains(response, "--c: #aa3300")
-        self.assertContains(response, 'class="planner-tag"')  # draining
+        self.assertContains(response, '<span class="week-title">Work</span>')  # two colours: no series colour
+        self.assertNotContains(response, 'class="planner-tag"')  # no dots on the calendar
+        self.assertContains(response, '<span class="week-end">–')  # the end time is part of the block
 
     def test_overridden_blocks_are_faded_with_a_note(self) -> None:
         monday = monday_of(timezone.localdate())
@@ -188,26 +195,24 @@ class WeekPageTests(TestCase):
 
         page = self.get(start=monday.isoformat()).content.decode()
 
-        self.assertEqual(page.count("week-event faded"), 1)
-        self.assertIn("overridden by something with higher priority", page)
+        self.assertEqual(page.count("week-event fixed faded"), 1)
+        self.assertIn("overridden by Big", page)
 
     def test_late_blocks_get_the_late_style(self) -> None:
-        monday = monday_of(timezone.localdate())
-        make_chain(1, deadline=timezone.now() - timedelta(days=30), window_start=None, window_end=None)
+        chain = make_chain(1, deadline=timezone.now() - timedelta(days=30), window_start=time(9), window_end=time(11))
         replan()
 
-        page = self.get(start=monday.isoformat()).content.decode()
+        page = self.get(start=monday_of_step(chain).isoformat()).content.decode()
 
         self.assertIn("week-event late", page)
         self.assertIn("after its deadline", page)
 
     def test_finished_parts_are_dimmed(self) -> None:
-        monday = monday_of(timezone.localdate())
-        chain = make_chain(1, window_start=None, window_end=None)
+        chain = make_chain(1, window_start=time(9), window_end=time(11))
         replan()
         chain.steps.update(done_at=timezone.now())
 
-        page = self.get(start=monday.isoformat()).content.decode()
+        page = self.get(start=monday_of_step(chain).isoformat()).content.decode()
 
         self.assertRegex(page, r'class="week-event[^"]* done')
 

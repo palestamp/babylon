@@ -22,8 +22,8 @@ class MoveLogTests(FrozenClockMixin, TestCase):
         self.assertEqual(
             [(m.label, m.before, m.after) for m in moves],
             [
-                ("Reading · 1. Step 1", at(12, 7, 18), at(12, 8, 18)),
-                ("Reading · 2. Step 2", at(12, 7, 19), at(12, 8, 19)),
+                ("Reading – 1. Step 1", at(12, 7, 18), at(12, 8, 18)),
+                ("Reading – 2. Step 2", at(12, 7, 19), at(12, 8, 19)),
             ],
         )
 
@@ -40,12 +40,12 @@ class MoveLogTests(FrozenClockMixin, TestCase):
 class DescribeTests(TestCase):
     def test_a_step_moved_twice_counts_once_from_where_it_began(self) -> None:
         moves = [
-            Moved(1, "A · 1. x", at(12, 7, 18), at(12, 8, 18)),
-            Moved(1, "A · 1. x", at(12, 8, 18), at(12, 9, 18)),
+            Moved(1, "A – 1. x", at(12, 7, 18), at(12, 8, 18)),
+            Moved(1, "A – 1. x", at(12, 8, 18), at(12, 9, 18)),
         ]
 
         self.assertEqual(
-            views._describe_moves(moves), "Plan updated: 1 step moved: A · 1. x Mon 7 Dec 18:00 → Wed 9 Dec 18:00."
+            views._describe_moves(moves), "Plan updated: 1 step moved: A – 1. x Mon 7 Dec 18:00 → Wed 9 Dec 18:00."
         )
 
     def test_a_step_that_ends_up_where_it_began_is_not_reported(self) -> None:
@@ -81,7 +81,7 @@ class MoveMessageTests(FrozenClockMixin, TestCase):
         response = self.client.post(reverse("planner:step_done", args=[self.first.pk]), {"done": "1"}, follow=True)
 
         self.assertContains(response, "Plan updated: 3 steps moved")  # the finished one and the two behind it
-        self.assertContains(response, "Reading · 2. Step 2 Mon 7 Dec 19:00")
+        self.assertContains(response, "Reading – 2. Step 2 Mon 7 Dec 19:00")
 
     def test_an_action_that_moves_nothing_says_nothing(self) -> None:
         response = self.client.post(

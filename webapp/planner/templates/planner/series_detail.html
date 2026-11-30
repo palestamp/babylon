@@ -4,146 +4,177 @@
   {{ series.title }} - Planner
 {% endblock %}
 
-{% block main %}
-  <div class="list-page">
+{% block planner_main %}
+  <div class="list-page series-page">
     <a class="list-page-back" href="{% url 'planner:agenda' %}">&larr; planner</a>
 
-    <div class="list-toolbar">
-      <h3 class="list-section-title mb-0">{{ series.title }}</h3>
-      <a class="btn btn-default btn-sm ml-auto" href="{% url 'planner:series_edit' series.pk %}">edit</a>
-      <button class="btn btn-outline-danger btn-sm"
-              hx-post="{% url 'planner:series_delete' series.pk %}"
-              hx-confirm="Delete '{{ series.title }}'{% if series.kind == 'chain' %} and all its steps{% endif %}?">
-        delete
-      </button>
-    </div>
-    <p class="text-muted">{{ series.get_kind_display }} · priority {{ series.priority }}{% if series.draining %} · draining{% endif %}</p>
-    {% if series.description %}<p>{{ series.description }}</p>{% endif %}
-    {% if series.kind == 'chain' %}
-      <p class="small text-muted">
-        {% if waiting_for %}Starts after
-          {% for other in waiting_for %}<a href="{% url 'planner:series_detail' other.pk %}">{{ other.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+    <header class="series-head">
+      <div class="series-title">
+        <h2>{{ series.title }}</h2>
+        <div class="series-tools">
+          <a class="btn btn-default btn-sm" href="{% url 'planner:series_edit' series.pk %}">edit</a>
+          <button class="btn btn-outline-danger btn-sm"
+                  hx-post="{% url 'planner:series_delete' series.pk %}"
+                  hx-confirm="Delete '{{ series.title }}'{% if series.kind == 'chain' %} and all its steps{% endif %}?">
+            delete
+          </button>
+        </div>
+      </div>
+      <div class="chips">
+        <span class="chip">{{ series.get_kind_display }}</span>
+        <span class="chip">priority {{ series.priority }}</span>
+        {% if series.draining %}<span class="chip chip-draining" title="mentally draining: the energy limits apply">draining</span>{% endif %}
+        {% if series.kind == 'chain' %}
+          {% for other in waiting_for %}<a class="chip" href="{% url 'planner:series_detail' other.pk %}">after {{ other.title }}</a>{% endfor %}
+          {% if series.not_before %}<span class="chip">from {{ series.not_before|date:"D j M Y, H:i" }}</span>{% endif %}
+          {% if series.deadline %}<span class="chip {% if progress.late %}chip-late{% endif %}">deadline {{ series.deadline|date:"D j M Y, H:i" }}</span>{% endif %}
+          {% if series.spread %}<span class="chip">spread evenly</span>{% endif %}
         {% endif %}
-        {% if series.not_before %}Not before {{ series.not_before|date:"D j M Y, H:i" }}.{% endif %}
-        {% if series.deadline %}Deadline {{ series.deadline|date:"D j M Y, H:i" }}.{% endif %}
-        {% if series.spread %}Steps are spread evenly until then.{% endif %}
-      </p>
-      {% if notes %}
-        <ul class="small planner-notes">{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul>
-      {% endif %}
-    {% endif %}
+      </div>
+      {% if series.description %}<p class="series-description">{{ series.description }}</p>{% endif %}
+    </header>
 
     {% if series.kind == 'chain' %}
-      {% for row in rows %}
-        {% with step=row.step placement=row.placement %}
-          <div class="planner-item planner-step{% if step.done_at %} suppressed{% endif %}{% if placement.late %} late{% endif %}" style="border-left-color: {{ series.color }}">
-            <span class="when">
-              {% if placement.unplaceable %}no free slot{% elif placement.start %}{{ placement.start|date:"D j M, H:i" }}{% endif %}
-            </span>
-            <div class="what">
-              <strong>{{ step.position }}. {{ step.title }}</strong>
-              <span class="text-muted">{{ step.duration_minutes }} min{% if step.splittable %} · can be split{% endif %}</span>
-              {% if step.description %}<div class="small text-muted">{{ step.description }}</div>{% endif %}
-              {% if placement.reason %}<div class="small planner-late">{{ placement.reason }}</div>{% endif %}
-              {% if placement.parts|length == 1 and not step.done_at and placement.parts.0.why %}<div class="small text-muted">why here: {{ placement.parts.0.why }}</div>{% endif %}
-              {% if step.not_before or step.deadline %}
-                <div class="small text-muted">
-                  {% if step.not_before %}from {{ step.not_before|date:"D j M, H:i" }}{% endif %}
-                  {% if step.deadline %}by {{ step.deadline|date:"D j M, H:i" }}{% endif %}
-                  {% if placement.late and placement.parts|length < 2 %}<strong class="planner-late">· late</strong>{% endif %}
-                </div>
-              {% endif %}
-              {% if placement.parts|length == 1 and row.next_part %}
-                {% with part=placement.parts.0 %}
-                  <div class="planner-part small">
-                    <span>{{ part.start|date:"D j M, H:i" }}–{{ part.end|date:"H:i" }}</span>
-                    {% include './partials/part_controls.html' %}
-                  </div>
-                {% endwith %}
-              {% endif %}
-              {% if placement.parts|length > 1 %}
-                {% for part in placement.parts %}
-                  <div class="planner-part small">
-                    <span class="{% if part.done %}text-muted{% endif %}">{{ forloop.counter }}/{{ placement.parts|length }} · {{ part.start|date:"D j M, H:i" }}–{{ part.end|date:"H:i" }}</span>
-                    {% if part.late %}<strong class="planner-late">late</strong>{% endif %}
-                    {% if part.why and not part.done %}<span class="text-muted">· {{ part.why }}</span>{% endif %}
-                    {% include './partials/part_controls.html' %}
-                    {% if part.pk %}
-                      <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">
+      {% if progress.total %}
+        <section class="progress-card">
+          <div class="progress-meta">
+            <strong>{{ progress.done }} of {{ progress.total }} steps done</strong>
+            {% if progress.left %}<span>{{ progress.left }} of work left</span>{% endif %}
+            {% if progress.finish %}<span>finishes {{ progress.finish|date:"D j M, H:i" }}</span>{% endif %}
+            {% if progress.late %}<span class="chip chip-late">after the deadline</span>{% endif %}
+          </div>
+        </section>
+      {% endif %}
+
+      {% if notes %}
+        <section class="note-card">
+          <strong>Why it is late</strong>
+          <ul class="planner-notes">{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul>
+        </section>
+      {% endif %}
+
+      <ol class="steps">
+        {% for row in rows %}
+          {% with step=row.step placement=row.placement %}
+            <li class="step{% if step.done_at %} is-done{% endif %}{% if placement.late %} is-late{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}">
+              <div class="step-marker" title="step {{ step.position }}">{{ step.position }}.</div>
+              <div class="step-card">
+                <div class="step-body">
+                  <div class="step-head">
+                    <strong class="step-title">{{ step.title }}</strong>
+                    <span class="chip">{{ row.length }}</span>
+                    {% if step.splittable %}<span class="chip">can be split</span>{% endif %}
+                    {% if step.not_before %}<span class="chip">from {{ step.not_before|date:"D j M, H:i" }}</span>{% endif %}
+                    {% if step.deadline %}<span class="chip">by {{ step.deadline|date:"D j M, H:i" }}</span>{% endif %}
+                    {% if placement.late and placement.parts|length < 2 %}<span class="chip chip-late planner-late">late</span>{% endif %}
+                    {% if placement.unplaceable %}<span class="chip chip-late">no free slot</span>{% endif %}
+                    {% if step.pinned_not_before and not step.done_at %}
+                      <form method="post" action="{% url 'planner:step_move' step.pk %}" class="chip-form">
                         {% csrf_token %}
-                        {% if part.done %}
-                          <button type="submit" name="done" value="0" class="btn btn-link btn-sm p-0">reopen</button>
-                        {% else %}
-                          <button type="submit" name="done" value="1" class="btn btn-link btn-sm p-0">done</button>
-                        {% endif %}
+                        <span class="chip">moved: not before {{ step.pinned_not_before|date:"D j M, H:i" }}</span>
+                        <button type="submit" name="clear" value="1" class="btn btn-link btn-sm p-0">clear</button>
                       </form>
                     {% endif %}
                   </div>
-                {% endfor %}
-              {% endif %}
-              {% if step.pinned_not_before and not step.done_at %}
-                <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-inline small">
-                  {% csrf_token %}
-                  not before {{ step.pinned_not_before|date:"D j M, H:i" }}
-                  <button type="submit" name="clear" value="1" class="btn btn-link btn-sm p-0">clear</button>
-                </form>
-              {% endif %}
-            </div>
-            <div class="planner-actions">
-              {% if placement.parts|length < 2 %}
-                <form method="post" action="{% url 'planner:step_done' step.pk %}">
-                  {% csrf_token %}
-                  {% if step.done_at %}
-                    <button type="submit" name="done" value="0" class="btn btn-default btn-sm">reopen</button>
-                  {% else %}
-                    <button type="submit" name="done" value="1" class="btn btn-default btn-sm">done</button>
-                  {% endif %}
-                </form>
-              {% endif %}
-              {% if not step.done_at %}
-                <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-move">
-                  {% csrf_token %}
-                  <span class="small text-muted">not before</span>
-                  <input type="date" name="when_0" class="form-control form-control-sm" aria-label="move step {{ step.position }} to date" required />
-                  <input type="time" name="when_1" class="form-control form-control-sm" aria-label="and time (optional, default 00:00)" title="time (optional, default 00:00)" />
-                  <button type="submit" class="btn btn-default btn-sm">move</button>
-                </form>
-              {% endif %}
-              <a class="btn btn-default btn-sm" href="{% url 'planner:step_edit' step.pk %}">edit</a>
-              <button class="btn btn-outline-danger btn-sm"
-                      hx-post="{% url 'planner:step_delete' step.pk %}"
-                      hx-confirm="Delete step {{ step.position }}, '{{ step.title }}'?">
-                delete
-              </button>
-            </div>
-          </div>
-        {% endwith %}
-      {% empty %}
-        <p class="text-muted">No steps yet.</p>
-      {% endfor %}
+                  {% if step.description %}<div class="step-description">{{ step.description }}</div>{% endif %}
+                  {% if placement.reason %}<div class="step-reason planner-late">{{ placement.reason }}</div>{% endif %}
 
-      <form method="post" action="{% url 'planner:step_add' series.pk %}" class="list-toolbar mt-3" x-data="{ split: false }">
+                  <div class="parts">
+                    {% for part in placement.parts %}
+                      <div class="planner-part part{% if part.done %} is-done{% endif %}{% if placement.parts|length < 2 %} single{% endif %}">
+                        {% if placement.parts|length > 1 %}<span class="part-index">{{ forloop.counter }}/{{ placement.parts|length }}</span>{% endif %}
+                        <div class="part-main">
+                          <span class="part-when">{{ part.start|date:"D j M" }} <strong>{{ part.start|date:"H:i" }}–{{ part.end|date:"H:i" }}</strong></span>
+                          {% if part.late and placement.parts|length > 1 %}<span class="chip chip-late planner-late">late</span>{% endif %}
+                          {% if part.committed and not part.done %}<span class="chip chip-keep">manually moved</span>{% endif %}
+                          {% if part.done %}<span class="chip chip-keep">done</span>{% endif %}
+                          {% if part.why and not part.done %}<span class="part-why">why here: {{ part.why }}</span>{% endif %}
+                        </div>
+                        <div class="part-actions">
+                          {% include './partials/part_controls.html' %}
+                          {% if placement.parts|length > 1 and part.pk %}
+                            <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">
+                              {% csrf_token %}
+                              {% if part.done %}
+                                <button type="submit" name="done" value="0" class="btn btn-link btn-sm p-0">reopen</button>
+                              {% else %}
+                                <button type="submit" name="done" value="1" class="btn btn-link btn-sm p-0">done</button>
+                              {% endif %}
+                            </form>
+                          {% endif %}
+                        </div>
+                      </div>
+                    {% empty %}
+                      {% if not placement.unplaceable %}<div class="part single"><span class="text-muted">not placed yet</span></div>{% endif %}
+                    {% endfor %}
+                  </div>
+                </div>
+
+                <div class="step-actions">
+                  {% if placement.parts|length < 2 %}
+                    <form method="post" action="{% url 'planner:step_done' step.pk %}">
+                      {% csrf_token %}
+                      {% if step.done_at %}
+                        <button type="submit" name="done" value="0" class="btn btn-default btn-sm">reopen</button>
+                      {% else %}
+                        <button type="submit" name="done" value="1" class="btn btn-primary btn-sm">done</button>
+                      {% endif %}
+                    </form>
+                  {% endif %}
+                  <details class="planner-menu step-menu">
+                    <summary title="more">⋯</summary>
+                    <div class="planner-menu-body">
+                      {% if not step.done_at %}
+                        <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-move">
+                          {% csrf_token %}
+                          <span class="small text-muted">not before</span>
+                          <input type="date" name="when_0" class="form-control form-control-sm" aria-label="move step {{ step.position }} to date" required />
+                          <input type="time" name="when_1" class="form-control form-control-sm" aria-label="and time (optional, default 00:00)" title="time (optional, default 00:00)" />
+                          <button type="submit" class="btn btn-default btn-sm">move</button>
+                        </form>
+                      {% endif %}
+                      <a class="btn btn-default btn-sm" href="{% url 'planner:step_edit' step.pk %}">edit</a>
+                      <button class="btn btn-outline-danger btn-sm"
+                              hx-post="{% url 'planner:step_delete' step.pk %}"
+                              hx-confirm="Delete step {{ step.position }}, '{{ step.title }}'?">
+                        delete
+                      </button>
+                    </div>
+                  </details>
+                </div>
+              </div>
+            </li>
+          {% endwith %}
+        {% empty %}
+          <li class="text-muted">No steps yet.</li>
+        {% endfor %}
+      </ol>
+
+      <form method="post" action="{% url 'planner:step_add' series.pk %}" class="add-step" x-data="{ split: false }">
         {% csrf_token %}
-        <input type="text" name="title" class="form-control form-control-sm" placeholder="next step" required />
-        <input type="text" name="description" class="form-control form-control-sm" placeholder="description (optional)" />
-        <input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" />
-        <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>
-        <input type="number" name="min_part_minutes" class="form-control form-control-sm planner-minutes" value="30" min="5" aria-label="shortest part, minutes" title="shortest part, minutes" x-show="split" x-cloak />
-        <button type="submit" class="btn btn-primary btn-sm">add step</button>
+        <strong>Add a step</strong>
+        <div class="add-step-fields">
+          <input type="text" name="title" class="form-control form-control-sm add-title" placeholder="title" aria-label="title" required />
+          <input type="text" name="description" class="form-control form-control-sm add-description" placeholder="description (optional)" aria-label="description" />
+          <label class="planner-minutes-field"><input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" /> min</label>
+          <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>
+          <label class="planner-minutes-field" x-show="split" x-cloak><input type="number" name="min_part_minutes" class="form-control form-control-sm planner-minutes" value="30" min="5" aria-label="shortest part, minutes" title="shortest part, minutes" /> min shortest part</label>
+          <button type="submit" class="btn btn-primary btn-sm">add step</button>
+        </div>
       </form>
     {% else %}
       {% for occurrence in occurrences %}
-        <div class="planner-item{% if occurrence.suppressed %} suppressed{% endif %}" style="border-left-color: {{ series.color }}">
+        <div class="planner-item{% if occurrence.suppressed %} suppressed{% endif %}">
           <span class="when">{{ occurrence.start|date:"D j M, H:i" }}</span>
           <span class="what">{{ series.title }}</span>
           {% if occurrence.suppressed %}
-            <span class="note">overridden by something with higher priority</span>
-          {% elif series.kind == 'recurring' %}
+            <span class="note">{{ occurrence.why }}</span>
+          {% else %}
             {% if occurrence.moved_from %}
-              <span class="note">moved from {{ occurrence.moved_from|date:"D j M, H:i" }}</span>
+              {% if occurrence.moved_from != occurrence.start %}<span class="note">moved from {{ occurrence.moved_from|date:"D j M, H:i" }}</span>{% endif %}
             {% endif %}
             <div class="planner-actions" x-data="{ open: false }">
-              <button type="button" class="btn btn-default btn-sm" x-show="!open" @click="open = true">move this one</button>
+              <button type="button" class="btn btn-default btn-sm" x-show="!open" @click="open = true">move to</button>
               <form method="post" action="{% url 'planner:occurrence_move' series.pk %}" class="planner-move" x-show="open" x-cloak>
                 {% csrf_token %}
                 <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
@@ -155,14 +186,16 @@
               {% if occurrence.skip_pk %}
                 <form method="post" action="{% url 'planner:occurrence_restore' occurrence.skip_pk %}" class="planner-inline">
                   {% csrf_token %}
-                  <button type="submit" class="btn btn-link btn-sm p-0">back to normal</button>
+                  <button type="submit" class="btn btn-link btn-sm p-0">unmark manually moved</button>
                 </form>
               {% endif %}
+              {% if series.kind == 'recurring' %}
               <form method="post" action="{% url 'planner:occurrence_skip' series.pk %}" class="planner-inline">
                 {% csrf_token %}
                 <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
                 <button type="submit" class="btn btn-default btn-sm">skip</button>
               </form>
+              {% endif %}
             </div>
           {% endif %}
         </div>
@@ -173,7 +206,7 @@
       {% if skips %}
         <h5 class="mt-4">Skipped</h5>
         {% for skip in skips %}
-          <div class="planner-item suppressed" style="border-left-color: {{ series.color }}">
+          <div class="planner-item suppressed">
             <span class="when">{{ skip.original_start|date:"D j M, H:i" }}</span>
             <form method="post" action="{% url 'planner:occurrence_restore' skip.pk %}" class="planner-actions">
               {% csrf_token %}

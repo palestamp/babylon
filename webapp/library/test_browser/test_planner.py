@@ -5,7 +5,7 @@ from django.utils import timezone
 from playwright.sync_api import expect
 
 from library.browser import BrowserTestCase, browser_test
-from planner.models import Series, Step
+from planner.models import Series, Skip, Step, StepPart
 from planner.services.scheduler import replan
 
 
@@ -30,20 +30,21 @@ class TestPlanner(BrowserTestCase):
         self.page.select_option("#id_kind", "chain")
         self.page.click("button:has-text('create')")
 
-        expect(self.page.locator("h3")).to_have_text("Driving theory")
+        expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
         for title in ("Signs", "Priority rules"):
             self.page.fill("input[name=title]", title)
             self.page.click("button:has-text('add step')")
-        expect(self.page.locator(".planner-step")).to_have_count(2)
+        expect(self.page.locator(".step")).to_have_count(2)
         self.assertEqual(Step.objects.filter(series__title="Driving theory", start__isnull=False).count(), 2)
 
-        self.page.locator(".planner-step").first.get_by_role("button", name="done").click()
-        expect(self.page.locator(".planner-step.suppressed")).to_have_count(1)
-        expect(self.page.locator(".planner-step").first.get_by_role("button", name="reopen")).to_be_visible()
+        self.page.locator(".step").first.get_by_role("button", name="done").click()
+        expect(self.page.locator(".step.is-done")).to_have_count(1)
+        expect(self.page.locator(".step").first.get_by_role("button", name="reopen")).to_be_visible()
 
         self.accept_dialogs()
-        self.page.locator(".planner-step").last.get_by_role("button", name="delete").click()
-        expect(self.page.locator(".planner-step")).to_have_count(1)
+        self.page.locator(".step").last.locator(".step-menu summary").click()  # delete is in the step menu
+        self.page.locator(".step").last.get_by_role("button", name="delete").click()
+        expect(self.page.locator(".step")).to_have_count(1)
         self.assert_no_js_errors()
 
     def test_delete_series_returns_to_the_agenda(self) -> None:
@@ -87,15 +88,15 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
 
         expect(self.page.locator("input[aria-label='date of this part']")).to_be_hidden()
-        self.page.get_by_role("button", name="set time").click()
+        self.page.get_by_role("button", name="move to").click()
         expect(self.page.locator("input[aria-label='date of this part']")).to_be_visible()
         target = (timezone.localtime() + timedelta(days=2)).replace(hour=17, minute=30)
         self.page.fill("input[aria-label='date of this part']", target.strftime("%Y-%m-%d"))
         self.page.fill("input[aria-label='start time of this part']", "17:30")
         self.page.get_by_role("button", name="save").click()
 
-        expect(self.page.get_by_text(target.strftime("%-d %b, 17:30")).first).to_be_visible()
-        expect(self.page.get_by_role("button", name="release")).to_be_visible()
+        expect(self.page.locator(".part-when").first).to_contain_text("17:30")
+        expect(self.page.get_by_role("button", name="unmark")).to_be_visible()
         self.assert_no_js_errors()
 
     def test_move_one_occurrence_of_a_recurring_event(self) -> None:
@@ -108,7 +109,7 @@ class TestPlanner(BrowserTestCase):
         )
         self.page.goto(self.url(reverse("planner:series_detail", args=[series.pk])))
 
-        self.page.get_by_role("button", name="move this one").first.click()
+        self.page.get_by_role("button", name="move to").first.click()
         self.page.fill(
             "input[aria-label='move this occurrence to date'] >> nth=0",
             (timezone.localdate() + timedelta(days=4)).isoformat(),
@@ -175,9 +176,11 @@ class TestPlanner(BrowserTestCase):
         replan()
         self.page.goto(self.url(reverse("planner:agenda")))
 
-        expect(self.page.locator(".alert-warning")).to_contain_text("finish after")
+        expect(self.page.locator(".note-card")).to_contain_text("finish after")
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
-        expect(self.page.locator(".planner-late")).to_have_count(1)
+        expect(self.page.locator(".step.is-late .step-title", has_text="Edit")).to_have_count(
+            1
+        )  # the step behind the deadline
         self.assert_no_js_errors()
 
     def test_a_chain_can_wait_for_several_chains(self) -> None:
@@ -192,9 +195,9 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("#depends-on input:checked")).to_have_count(2)
         self.page.click("button:has-text('create')")
 
-        expect(self.page.locator("p.small")).to_contain_text("Starts after")
-        expect(self.page.locator("p.small")).to_contain_text("Theory")
-        expect(self.page.locator("p.small")).to_contain_text("Reading")
+        expect(self.page.locator(".chips")).to_contain_text("after ")
+        expect(self.page.locator(".chips")).to_contain_text("Theory")
+        expect(self.page.locator(".chips")).to_contain_text("Reading")
         self.assertEqual(Series.objects.get(title="Practice").depends_on.count(), 2)
         self.assert_no_js_errors()
 
@@ -208,9 +211,9 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("#id_duration_minutes", "60")
         self.page.click("button:has-text('create')")
 
-        expect(self.page.locator("p.text-muted").first).to_contain_text("draining")
+        expect(self.page.locator(".chips")).to_contain_text("draining")
         self.page.goto(self.url(reverse("planner:agenda")))
-        expect(self.page.locator(".planner-tag")).to_have_count(1)
+        expect(self.page.locator(".planner-tag")).to_have_count(0)  # no dots, the series page says so
         self.assert_no_js_errors()
 
     def test_the_week_grid_sizes_blocks_in_proportion(self) -> None:
@@ -238,13 +241,125 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".week-detail:visible").get_by_role("link", name="open series").click()
         self.assertRegex(self.page.url, r"/planner/series/\d+/")
 
+    def test_a_week_block_can_be_dragged_to_another_day_and_time(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        dentist = Series.objects.create(
+            title="Dentist",
+            kind=Series.Kind.SINGLE,
+            start=datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz),
+            duration_minutes=60,
+        )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        self.page.evaluate("window.__loaded = true")  # a reload would lose it
+        box = self.page.locator(".week-event", has_text="Dentist").bounding_box()
+        friday = self.page.locator(".week-col").nth(4).bounding_box()
+        assert box is not None and friday is not None
+        grab_x, grab_y = box["x"] + box["width"] / 2, box["y"] + 8
+        self.page.mouse.move(grab_x, grab_y)
+        self.page.mouse.down()
+        self.page.mouse.move(friday["x"] + friday["width"] / 2, grab_y + 2 * friday["height"] / 18, steps=8)
+        self.page.mouse.up()
+
+        expect(self.page.locator(".week-col").nth(4).locator(".week-event.manual", has_text="Dentist")).to_have_count(1)
+        moved = Skip.objects.get(series=dentist).moved_to
+        self.assertEqual(moved, datetime.combine(monday + timedelta(days=4), time(12), tzinfo=tz))
+        self.assertTrue(self.page.evaluate("window.__loaded === true"))  # saved in the background: no reload
+        self.assert_no_js_errors()
+
+    def test_clicking_a_block_does_not_change_its_size(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        Series.objects.create(
+            title="Dentist",
+            kind=Series.Kind.SINGLE,
+            start=datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz),
+            duration_minutes=90,
+        )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        block = self.page.locator(".week-event", has_text="Dentist")
+        block.scroll_into_view_if_needed()
+        before = block.bounding_box()
+        assert before is not None
+
+        block.click(position={"x": 20, "y": 10})  # in the middle
+        block.click(position={"x": 20, "y": before["height"] - 2})  # and on the resize edge, without dragging
+
+        after = block.bounding_box()
+        assert after is not None
+        self.assertAlmostEqual(after["height"], before["height"], delta=0.5)
+        self.assert_no_js_errors()
+
+    def test_a_block_can_be_resized_from_its_bottom_edge(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        dentist = Series.objects.create(
+            title="Dentist",
+            kind=Series.Kind.SINGLE,
+            start=datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz),
+            duration_minutes=60,
+        )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.evaluate("window.__loaded = true")
+        block = self.page.locator(".week-event", has_text="Dentist")
+        block.scroll_into_view_if_needed()
+        box = block.bounding_box()
+        column = self.page.locator(".week-col").nth(2).bounding_box()
+        assert box is not None and column is not None
+        hour = column["height"] / 18
+
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 3)
+        self.page.mouse.down()
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 3 + hour, steps=8)
+        self.page.mouse.up()
+
+        expect(self.page.locator(".week-event.manual", has_text="Dentist")).to_have_count(1)
+        skip = Skip.objects.get(series=dentist)
+        self.assertEqual(skip.duration_minutes, 120)
+        self.assertEqual(skip.moved_to, skip.original_start)  # only its length changed
+        after = self.page.locator(".week-event", has_text="Dentist").bounding_box()
+        assert after is not None
+        self.assertAlmostEqual(after["height"] / box["height"], 2.0, delta=0.1)
+        self.assertTrue(self.page.evaluate("window.__loaded === true"))
+        self.assert_no_js_errors()
+
+    def test_a_refused_drop_explains_itself_and_puts_the_block_back(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        first = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        second = Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=60)
+        replan()
+        first.refresh_from_db()
+        second.refresh_from_db()
+        assert first.start is not None and second.start is not None
+        monday = timezone.localdate(first.start) - timedelta(days=timezone.localdate(first.start).weekday())
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.evaluate("window.__loaded = true")
+
+        late = self.page.locator(".week-event", has_text="Ch2")
+        late.scroll_into_view_if_needed()  # the mouse only reaches what is on screen
+        early = self.page.locator(".week-event", has_text="Ch1").bounding_box()
+        box = late.bounding_box()
+        assert early is not None and box is not None
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8)
+        self.page.mouse.down()
+        self.page.mouse.move(early["x"] + early["width"] / 2, early["y"] + 4, steps=8)
+        self.page.mouse.up()
+
+        expect(self.page.locator("#messages")).to_contain_text("Step 1 ends")
+        self.assertTrue(self.page.evaluate("window.__loaded === true"))
+        second.refresh_from_db()
+        self.assertEqual(second.start, StepPart.objects.get(step=second).start)
+        self.assertFalse(StepPart.objects.get(step=second).committed)
+        self.assert_no_js_errors()
+
     def test_the_week_can_be_paged(self) -> None:
         self.page.goto(self.url(reverse("planner:week") + "?start=2026-12-09"))
-        expect(self.page.locator("h3.list-section-title")).to_contain_text("7 Dec")
+        expect(self.page.locator(".page-head h2")).to_contain_text("7 Dec")
 
         self.page.click("#week-next")
-        expect(self.page.locator("h3.list-section-title")).to_contain_text("14 Dec")
+        expect(self.page.locator(".page-head h2")).to_contain_text("14 Dec")
         self.page.click("#week-previous")
         self.page.click("#week-previous")
-        expect(self.page.locator("h3.list-section-title")).to_contain_text("30 Nov")
+        expect(self.page.locator(".page-head h2")).to_contain_text("30 Nov")
         self.assert_no_js_errors()

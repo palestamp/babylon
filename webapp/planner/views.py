@@ -26,7 +26,7 @@ SHOWN_MOVES = 4
 
 
 def _describe_moves(moves: list[scheduler.Moved]) -> str | None:
-    """ "Plan updated: 3 steps moved: Driving · 2. Ch7 Thu 19:00 → Fri 18:30; …", or None if nothing moved."""
+    """ "Plan updated: 3 steps moved: Driving – 2. Ch7 Thu 19:00 → Fri 18:30; …", or None if nothing moved."""
 
     def when(moment: datetime | None) -> str:
         if moment is None:
@@ -113,6 +113,7 @@ def _today_card(result: scheduler.Plan, actionable: set[int], now: datetime) -> 
             "used": scheduler.hm(used),
             "budget": scheduler.hm(budget),
             "left": scheduler.hm(max(timedelta(), budget - used)),
+            "percent": min(100, round(100 * used / budget)),
         }
     return {
         "in_progress": in_progress,
@@ -154,7 +155,9 @@ def agenda(request: HttpRequest) -> HttpResponse:
         "planner/agenda.html",
         {
             "now": now,
+            "today_date": today,
             "actionable": actionable,
+            "movable": scheduler.movable_part_pks(snapshot),
             "today": _today_card(result, actionable, now),
             "days": days.items(),
             "unplaceable": [{"step": s, "reason": result.placements[s.pk].reason} for s in result.unplaceable],
@@ -183,8 +186,31 @@ def week(request: HttpRequest) -> HttpResponse:
             "this_week": monday_of(timezone.localdate(now)),
             "now": now,
             "actionable": set(scheduler.next_part_pks(snapshot).values()),
+            "movable": scheduler.movable_part_pks(snapshot),
         },
     )
+
+
+def _progress(ordered: list[Step], result: scheduler.Plan) -> dict[str, object]:
+    """How far a chain has got: steps done, work left, and where the plan says it finishes."""
+    left = timedelta()
+    ends = []
+    for step in ordered:
+        placement = result.placements[step.pk]
+        if placement.end is not None:
+            ends.append(placement.end)
+        if step.done_at is None:
+            done = sum((p.end - p.start for p in placement.parts if p.done), timedelta())
+            left += step.length - done
+    finished = sum(1 for step in ordered if step.done_at is not None)
+    return {
+        "done": finished,
+        "total": len(ordered),
+        "percent": round(100 * finished / len(ordered)) if ordered else 0,
+        "left": scheduler.hm(left) if left else "",
+        "finish": max(ends) if ends and finished < len(ordered) else None,
+        "late": any(result.placements[step.pk].late for step in ordered),
+    }
 
 
 def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
@@ -209,9 +235,11 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
                 "step": step,
                 "placement": result.placements[step.pk],
                 "next_part": next_part if step == first_open else None,
+                "length": scheduler.hm(step.length),
             }
             for step in ordered
         ]
+        context["progress"] = _progress(ordered, result)
     else:
         mine = [o for o in result.occurrences if o.series.pk == pk and o.end >= now]
         context["occurrences"] = mine[:UPCOMING_OCCURRENCES]
@@ -323,7 +351,7 @@ def part_start(request: HttpRequest, pk: int) -> HttpResponse:
     except PlannerError as error:
         return _back_to(request, part.step.series_id, error)
     if overlaps:
-        messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
+        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
     return _back_to(request, part.step.series_id)
 
 
@@ -351,7 +379,7 @@ def postpone(request: HttpRequest) -> HttpResponse:
         return _back_to(request, series.pk, error)
     else:
         if overlaps:
-            messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
+            messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
     return _back_to(request, series.pk)
 
 
@@ -406,7 +434,7 @@ def part_time(request: HttpRequest, pk: int) -> HttpResponse:
     except PlannerError as error:
         return _back_to(request, part.step.series_id, error)
     if overlaps:
-        messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
+        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
     return _back_to(request, part.step.series_id)
 
 
@@ -464,8 +492,43 @@ def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
         return _back_to(request, pk, error)
     else:
         if overlaps:
-            messages.warning(request, f"It overlaps {', '.join(overlaps)}, which has higher priority.")
+            messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
     return _back_to(request, pk)
+
+
+@require_http_methods(["POST"])
+@reports_moves
+def resize(request: HttpRequest) -> HttpResponse:
+    """Change how long one block lasts: `kind` is part or occurrence, `minutes` the new length."""
+    here = _next_url(request) or reverse("planner:agenda")
+    try:
+        minutes = int(request.POST.get("minutes", ""))
+    except ValueError:
+        messages.warning(request, "That is not a length.")
+        return HttpResponseRedirect(here)
+    if request.POST.get("kind") == "part":
+        part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=request.POST.get("id") or 0)
+        try:
+            overlaps = editing.resize_part(part, minutes)
+        except PlannerError as error:
+            return _back_to(request, part.step.series_id, error)
+        series_id = part.step.series_id
+    else:
+        series = get_object_or_404(Series, pk=request.POST.get("id") or 0)
+        try:
+            original = datetime.fromisoformat(request.POST.get("start", ""))
+            if original.tzinfo is None:
+                raise ValueError("naive")  # noqa: TRY301
+            overlaps = editing.resize_occurrence(series, original, minutes)
+        except ValueError:
+            messages.warning(request, "No such occurrence.")
+            return HttpResponseRedirect(here)
+        except PlannerError as error:
+            return _back_to(request, series.pk, error)
+        series_id = series.pk
+    if overlaps:
+        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+    return _back_to(request, series_id)
 
 
 @require_http_methods(["POST"])

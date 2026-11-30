@@ -75,8 +75,9 @@ class StepEditingTests(FrozenClockMixin, TestCase):
     def test_committing_keeps_the_part_and_finishing_or_moving_releases_it(self) -> None:
         first = self.first.parts.get()
         second = self.second.parts.get()
-        with self.assertRaisesMessage(PlannerError, "earlier"):
-            editing.set_part_committed(second, True)
+        editing.set_part_committed(second, True)  # any unfinished part can be held, not only the next one
+        self.assertTrue(StepPart.objects.get(pk=second.pk).committed)
+        editing.set_part_committed(second, False)
 
         editing.set_part_committed(first, True)
         self.assertTrue(StepPart.objects.get(pk=first.pk).committed)
@@ -98,8 +99,8 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         editing.set_part_committed(one, True)
 
         self.assertEqual(list(StepPart.objects.filter(committed=True)), [one])
-        with self.assertRaisesMessage(PlannerError, "earlier parts"):
-            editing.set_part_committed(two, True)
+        editing.set_part_committed(two, True)
+        self.assertEqual(set(StepPart.objects.filter(committed=True)), {one, two})
 
     def test_setting_the_time_of_a_part_places_and_commits_it(self) -> None:
         part = self.first.parts.get()
@@ -122,15 +123,15 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual(overlaps, ["Gym"])
         self.assertTrue(self.first.parts.get().committed)
 
-    def test_a_time_is_only_for_the_next_part_and_after_finished_work(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "earlier"):
+    def test_a_time_keeps_the_chain_in_order_and_follows_finished_work(self) -> None:
+        with self.assertRaisesMessage(PlannerError, "Step 1 ends"):
             editing.set_part_time(self.second.parts.get(), at(12, 7, 17))
 
         series = make_chain(0, title="Split", window_start=None, window_end=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
-        with self.assertRaisesMessage(PlannerError, "before the end"):
+        with self.assertRaisesMessage(PlannerError, "part before it"):
             editing.set_part_time(two, at(12, 7, 9, 30))
 
     def test_a_step_that_was_never_placed_ends_when_ticked(self) -> None:

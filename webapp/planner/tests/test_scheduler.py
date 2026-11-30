@@ -73,7 +73,7 @@ class OccurrenceTests(TestCase):
         self.assertEqual((mine[0].moved_from, mine[0].skip_pk), (at(12, 8, 17), change.pk))
         self.assertIsNone(mine[1].moved_from)
 
-    def test_a_moved_occurrence_is_beaten_by_higher_priority_at_its_new_time(self) -> None:
+    def test_a_moved_occurrence_wins_at_its_new_time_whatever_the_priority(self) -> None:
         therapy = Series.objects.create(
             title="Therapy",
             kind=Series.Kind.RECURRING,
@@ -87,9 +87,14 @@ class OccurrenceTests(TestCase):
         )
         Skip.objects.create(series=therapy, original_start=at(12, 8, 17), moved_to=at(12, 11, 11))
 
-        first = next(o for o in make_plan(NOW).occurrences if o.series == therapy)
+        occurrences = make_plan(NOW).occurrences
+        first = next(o for o in occurrences if o.series == therapy)
+        trip = next(o for o in occurrences if o.series.title == "Trip")
 
-        self.assertTrue(first.suppressed)
+        self.assertFalse(first.suppressed)
+        self.assertTrue(first.manual)
+        self.assertTrue(trip.suppressed)  # what you placed by hand overrides it
+        self.assertEqual(trip.why, "overridden by Therapy")
 
     def test_a_skipped_occurrence_is_dropped(self) -> None:
         work = make_work(until=at(12, 9, 9))

@@ -4,20 +4,26 @@
   Planner
 {% endblock %}
 
-{% block main %}
-  <div class="list-page">
+{% block planner_main %}
+  <div class="list-page agenda-page">
     {% include './partials/view_switch.html' with current='agenda' %}
-    <div class="list-toolbar">
-      <h3 class="list-section-title mb-0">Next 14 days</h3>
+    <div class="page-head">
+      <h2>Next 14 days</h2>
       <a class="btn btn-primary btn-sm ml-auto" href="{% url 'planner:series_new' %}">new series</a>
     </div>
 
-    <section class="planner-today">
-      <h5>Today</h5>
+    <section class="today-card">
+      <div class="today-head">
+        <h4>Today</h4>
+        <span class="text-muted">{{ now|date:"l j F" }}</span>
+        {% if today.late or today.unplaceable %}
+          <span class="chip chip-late ml-auto">{% if today.late %}{{ today.late }} late{% endif %}{% if today.late and today.unplaceable %} – {% endif %}{% if today.unplaceable %}{{ today.unplaceable }} can't be placed{% endif %}</span>
+        {% endif %}
+      </div>
       {% for occurrence in today.in_progress %}
-        <div class="planner-item" style="border-left-color: {{ occurrence.series.color }}">
-          <span class="when">in progress · {{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
-          <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{{ occurrence.series.title }} · {{ occurrence.step.position }}. {{ occurrence.step.title }}</a>
+        <div class="planner-item in-progress">
+          <span class="when"><span class="chip chip-keep">in progress</span> {{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
+          <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}"><span class="series">{{ occurrence.series.title }}</span> <span class="detail">– {{ occurrence.step.position }}. {{ occurrence.step.title }}</span></a>
           <form method="post" action="{% url 'planner:part_done' occurrence.part_pk %}" class="planner-actions">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
             <button type="submit" name="done" value="1" class="btn btn-primary btn-sm">done</button>
@@ -25,75 +31,84 @@
         </div>
       {% endfor %}
       {% if today.next_up %}
-        <p class="small mb-1"><strong>Next:</strong>
-          {% for occurrence in today.next_up %}{{ occurrence.start|date:"H:i" }} {{ occurrence.series.title }}{% if occurrence.step %} · {{ occurrence.step.title }}{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
+        <p class="today-line"><strong>Next</strong>
+          {% for occurrence in today.next_up %}<span class="next-up">{{ occurrence.start|date:"H:i" }} {{ occurrence.series.title }}{% if occurrence.step %} <span class="text-muted">– {{ occurrence.step.title }}</span>{% endif %}</span>{% endfor %}
         </p>
       {% elif not today.in_progress %}
-        <p class="small text-muted mb-1">Nothing more planned today.</p>
+        <p class="today-line text-muted">Nothing more planned today.</p>
       {% endif %}
       {% if today.energy %}
-        <p class="small mb-1"><strong>Energy:</strong> {{ today.energy.used }} of {{ today.energy.budget }} used today, {{ today.energy.left }} left.</p>
-      {% endif %}
-      {% if today.late or today.unplaceable %}
-        <p class="small mb-0 planner-late">
-          {% if today.late %}{{ today.late }} late{% endif %}{% if today.late and today.unplaceable %} · {% endif %}{% if today.unplaceable %}{{ today.unplaceable }} can't be placed{% endif %}
-          (details below)
-        </p>
+        <div class="today-line energy">
+          <strong>Energy</strong>
+          <span>{{ today.energy.used }} of {{ today.energy.budget }} used today, {{ today.energy.left }} left.</span>
+        </div>
       {% endif %}
     </section>
 
     {% if unplaceable %}
-      <div class="alert alert-warning" role="alert">
-        {{ unplaceable|length }} step{{ unplaceable|length|pluralize }} cannot be placed (no free slot in the next year, or over the limits):
+      <section class="note-card">
+        <strong>{{ unplaceable|length }} step{{ unplaceable|length|pluralize }} cannot be placed</strong>
+        (no free slot in the next year, or over the limits):
         {% for item in unplaceable %}
           <a href="{% url 'planner:series_detail' item.step.series_id %}">{{ item.step.title }}</a>{% if item.reason %} ({{ item.reason }}){% endif %}{% if not forloop.last %};{% endif %}
         {% endfor %}
-      </div>
+      </section>
     {% endif %}
 
     {% if late %}
-      <div class="alert alert-warning" role="alert">
-        {{ late|length }} step{{ late|length|pluralize }} will finish after {{ late|length|pluralize:"its,their" }} deadline:
+      <section class="note-card">
+        <strong>{{ late|length }} step{{ late|length|pluralize }} will finish after {{ late|length|pluralize:"its,their" }} deadline:</strong>
         {% for step in late %}
           <a href="{% url 'planner:series_detail' step.series_id %}">{{ step.title }}</a>{% if not forloop.last %},{% endif %}
         {% endfor %}
         {% for item in late_notes %}
           <div class="small mt-1"><strong><a href="{% url 'planner:series_detail' item.pk %}">{{ item.title }}</a>:</strong> {{ item.notes|join:" " }}</div>
         {% endfor %}
-      </div>
+      </section>
     {% endif %}
 
     {% for day, occurrences in days %}
-      <section class="planner-day">
-        <h5>{{ day|date:"l j F" }}</h5>
-        {% for occurrence in occurrences %}
-          <div class="planner-item{% if occurrence.suppressed %} suppressed{% endif %}{% if occurrence.late %} late{% endif %}" style="border-left-color: {{ occurrence.series.color }}">
-            <span class="when"{% if occurrence.why %} title="{{ occurrence.why }}"{% endif %}>{{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
-            <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{% if occurrence.series.draining %}<span class="planner-tag" title="mentally draining">●</span> {% endif %}
-              {% if occurrence.step %}{{ occurrence.series.title }} · {{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}{% else %}{{ occurrence.series.title }}{% endif %}
-            </a>
-            {% if occurrence.suppressed %}<span class="note">overridden by something with higher priority</span>{% endif %}
-            {% if occurrence.late %}<span class="note">after its deadline</span>{% endif %}
-            {% include './partials/item_menu.html' %}
-          </div>
-        {% endfor %}
+      <section class="agenda-day{% if day == today_date %} is-today{% endif %}">
+        <h3 class="agenda-day-head">
+          <span class="day-name">{{ day|date:"l j F" }}</span>
+          {% if day == today_date %}<em class="today-mark">today</em>{% endif %}
+        </h3>
+        <div class="agenda-items">
+          {% for occurrence in occurrences %}
+            <div class="planner-item{% if occurrence.step %} is-work{% endif %}{% if occurrence.suppressed %} suppressed{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} is-done{% endif %}">
+              <span class="when"{% if occurrence.why %} title="{{ occurrence.why }}"{% endif %}>{{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}</span>
+              <a class="what" href="{% url 'planner:series_detail' occurrence.series.pk %}">{% if occurrence.step %}<span class="series">{{ occurrence.series.title }}</span> <span class="detail">– {{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} ({{ occurrence.part }}/{{ occurrence.parts }}){% endif %}</span>{% else %}<span class="series">{{ occurrence.series.title }}</span>{% endif %}
+              </a>
+              {% if occurrence.suppressed %}<span class="note">{{ occurrence.why }}</span>{% endif %}
+              {% if occurrence.late %}<span class="chip chip-late"><span class="planner-late">after its deadline</span></span>{% endif %}
+              {% if occurrence.manual %}<span class="chip chip-keep">manually moved</span>{% endif %}
+              {% include './partials/item_menu.html' %}
+            </div>
+          {% endfor %}
+        </div>
       </section>
     {% empty %}
       <p class="text-muted">Nothing planned in the next two weeks.</p>
     {% endfor %}
 
-    <h4 class="mt-4">Series</h4>
-    {% for item in overview %}
-      <div class="planner-item" style="border-left-color: {{ item.series.color }}">
-        <a class="what" href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>
-        {% if item.series.kind == 'chain' and item.steps %}
-          <span class="note"><strong>{{ item.done }} of {{ item.steps }}</strong> done</span>
-        {% endif %}
-        {% if item.waiting_for %}<span class="note">waiting for {{ item.waiting_for|join:", " }}</span>{% endif %}
-        <span class="note">{{ item.series.get_kind_display }} · priority {{ item.series.priority }}{% if item.series.draining %} · draining{% endif %}</span>
-      </div>
-    {% empty %}
-      <p class="text-muted">No series yet. Create one with the button above.</p>
-    {% endfor %}
+    <h3 class="section-title">Series</h3>
+    <table class="table series-table">
+      <thead>
+        <tr><th>Series</th><th>Kind</th><th>Priority</th><th>Done</th><th>Waits for</th></tr>
+      </thead>
+      <tbody>
+        {% for item in overview %}
+          <tr>
+            <td><a href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>{% if item.series.draining %} <em class="text-muted">draining</em>{% endif %}</td>
+            <td>{{ item.series.get_kind_display }}</td>
+            <td>{{ item.series.priority }}</td>
+            <td>{% if item.series.kind == 'chain' and item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>
+            <td>{{ item.waiting_for|join:", " }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-muted">No series yet. Create one with the button above.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 {% endblock %}
