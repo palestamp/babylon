@@ -197,10 +197,9 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
         self.assertContains(page, "week-detail")
         self.assertContains(page, "<h4>When</h4>")
-        self.assertContains(page, "<h4>Length</h4>")
+        self.assertContains(page, 'name="end"')  # start and end time
         self.assertContains(page, "open series")
         self.assertContains(page, "start now")  # for the chain's next part
-        self.assertContains(page, "postpone this one")  # for Work
         self.assertContains(page, 'name="next" value="/planner/week/"')
 
     def test_a_menu_is_not_shown_for_something_that_is_over_or_done(self) -> None:

@@ -143,6 +143,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(page.count("data-move="), 2)  # both parts: they are later than NOW
         self.assertIn("week-event manual", page)
+        self.assertEqual(page.count('class="week-mark"'), 1)  # only the block you placed by hand
         self.assertIn("manually moved", page)
 
     def test_the_week_can_be_swapped_in_place(self) -> None:
@@ -203,7 +204,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         self.assertEqual(lengths[8], 120)
         self.assertEqual({lengths[7], lengths[9]}, {540})
         resized = next(o for o in make_plan(NOW).occurrences if o.series == work and o.start.day == 8)
-        self.assertTrue(resized.manual)
+        self.assertFalse(resized.manual)  # only a start you chose counts as placed by hand
         self.assertEqual(resized.start, at(12, 8, 9))  # only its length changed
 
     def test_a_resize_can_be_undone_and_going_back_to_the_series_length_clears_it(self) -> None:
@@ -228,7 +229,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertEqual((shown.start, shown.minutes), (at(12, 10, 15), 90))
 
-    def test_a_longer_event_overrides_what_it_now_covers(self) -> None:
+    def test_a_longer_event_does_not_win_over_priority_unless_its_start_was_moved(self) -> None:
         dentist = Series.objects.create(
             title="Dentist", kind=Series.Kind.SINGLE, priority=1, start=at(12, 9, 10), duration_minutes=60
         )
@@ -236,7 +237,25 @@ class ResizeTests(FrozenClockMixin, TestCase):
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 9, 11), duration_minutes=60
         )
 
-        self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), ["Gym"])
+        self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), [])  # it is still the lower priority
+
+        shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
+        self.assertEqual((shown.suppressed, shown.manual), (True, False))
+        editing.place_occurrence(dentist, at(12, 9, 10), at(12, 9, 10, 30), at(12, 9, 12, 30))  # a start you chose does
+        moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
+        self.assertEqual((moved.manual, moved.suppressed), (True, False))
+
+    def test_moving_back_to_its_own_time_is_no_longer_placed_by_hand(self) -> None:
+        work = make_work()
+        editing.move_occurrence(work, at(12, 8, 9), at(12, 8, 10))
+        editing.resize_occurrence(work, at(12, 8, 9), 120)
+
+        editing.move_occurrence(work, at(12, 8, 9), at(12, 8, 9))
+
+        shown = next(
+            o for o in make_plan(NOW).occurrences if o.series == work and o.start.month == 12 and o.start.day == 8
+        )
+        self.assertEqual((shown.start, shown.minutes, shown.manual), (at(12, 8, 9), 120, False))  # the length stays
 
     def test_resizing_is_checked(self) -> None:
         work = make_work()
@@ -247,7 +266,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         with self.assertRaisesMessage(PlannerError, "one by one"):
             editing.resize_occurrence(make_chain(1), at(12, 7, 18), 30)
 
-    def test_resizing_a_part_changes_the_steps_work_and_holds_its_start(self) -> None:
+    def test_resizing_a_part_changes_the_steps_work_without_holding_it(self) -> None:
         chain = make_chain(2)
         replan(NOW)
         first, second = Step.objects.filter(series=chain).order_by("position")
@@ -257,7 +276,8 @@ class ResizeTests(FrozenClockMixin, TestCase):
         first.refresh_from_db()
         part = first.parts.get()
         self.assertEqual(
-            (first.duration_minutes, part.start, part.end, part.committed), (90, at(12, 7, 18), at(12, 7, 19, 30), True)
+            (first.duration_minutes, part.start, part.end, part.committed),
+            (90, at(12, 7, 18), at(12, 7, 19, 30), False),
         )
         self.assertEqual(Step.objects.get(pk=second.pk).start, at(12, 7, 19, 30))  # the next step follows the new end
 
@@ -328,9 +348,11 @@ class DialogTests(FrozenClockMixin, TestCase):
         page = self.week()
 
         self.assertEqual(page.count("<h4>When</h4>"), 2)
-        self.assertEqual(page.count("<h4>Length</h4>"), 2)
+        self.assertEqual(page.count('name="end"'), 2)  # start and end time, not a length
+        self.assertNotIn("<h4>Length</h4>", page)
+        self.assertNotIn("drag the bottom edge", page)
         self.assertIn('class="modal-sub">1. Step 1', page)
-        self.assertIn("1 h</p>", page)  # the length in words
+        self.assertIn("– 1 h", page)  # the length in words
 
     def test_only_the_next_part_can_be_finished_or_started(self) -> None:
         make_chain(2)
@@ -358,3 +380,195 @@ class DialogTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
         self.assertNotIn("<h4>When</h4>", page)
+
+
+class RescheduleTests(FrozenClockMixin, TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.url = reverse("planner:reschedule")
+
+    def test_a_part_gets_its_start_and_end_in_one_change(self) -> None:
+        chain = make_chain(2)
+        replan(NOW)
+        first, second = chain.steps.order_by("position")
+
+        editing.place_part(first.parts.get(), at(12, 7, 18, 15), at(12, 7, 20))
+
+        part = first.parts.get()
+        self.assertEqual((part.start, part.end, part.committed), (at(12, 7, 18, 15), at(12, 7, 20), True))
+        self.assertEqual(Step.objects.get(pk=first.pk).duration_minutes, 105)
+        self.assertEqual(Step.objects.get(pk=second.pk).start, at(12, 7, 20))
+
+    def test_changing_only_the_end_does_not_hold_a_part_but_a_held_one_stays_held(self) -> None:
+        chain = make_chain(2)
+        replan(NOW)
+        first = chain.steps.order_by("position").first()
+        assert first is not None
+
+        editing.place_part(first.parts.get(), at(12, 7, 18), at(12, 7, 19, 30))
+        self.assertFalse(first.parts.get().committed)
+        editing.set_part_time(first.parts.get(), at(12, 7, 18, 15))
+        editing.place_part(first.parts.get(), at(12, 7, 18, 15), at(12, 7, 20))
+
+        self.assertTrue(first.parts.get().committed)
+
+    def test_nothing_changed_and_a_refusal_leave_everything_alone(self) -> None:
+        chain = make_chain(2)
+        replan(NOW)
+        second = chain.steps.order_by("position").last()
+        assert second is not None
+        part = second.parts.get()
+
+        with self.assertRaisesMessage(PlannerError, "Step 1 ends"):
+            editing.place_part(part, at(12, 7, 17), at(12, 7, 20))
+        with self.assertRaisesMessage(PlannerError, "shorter than"):
+            editing.place_part(part, at(12, 9, 19), at(12, 9, 19, 2))
+
+        self.assertEqual(Step.objects.get(pk=second.pk).duration_minutes, 60)
+        self.assertFalse(StepPart.objects.get(pk=part.pk).committed)
+
+    def test_an_occurrence_moves_and_resizes_together(self) -> None:
+        work = make_work()
+
+        editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10), at(12, 8, 12))
+
+        shown = next(
+            o for o in make_plan(NOW).occurrences if o.series == work and o.start.month == 12 and o.start.day == 8
+        )
+        self.assertEqual((shown.start, shown.end, shown.manual), (at(12, 8, 10), at(12, 8, 12), True))
+        with self.assertRaisesMessage(PlannerError, "Nothing changed"):
+            editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10), at(12, 8, 12))
+
+    def test_the_view_reads_times_and_an_end_before_the_start_means_the_next_day(self) -> None:
+        sleep = Series.objects.create(
+            title="Sleep", kind=Series.Kind.SINGLE, start=at(12, 8, 23, 30), duration_minutes=60
+        )
+
+        self.client.post(
+            self.url,
+            {
+                "kind": "occurrence",
+                "id": sleep.pk,
+                "start": at(12, 8, 23, 30).isoformat(),
+                "when_0": "2026-12-08",
+                "when_1": "23:00",
+                "end": "07:30",
+                "next": "/planner/week/",
+            },
+        )
+        bad = self.client.post(
+            self.url,
+            {"kind": "part", "id": 1, "when_0": "2026-12-08", "when_1": "", "end": "x", "next": "/planner/week/"},
+            follow=True,
+        )
+
+        shown = next(o for o in make_plan(NOW).occurrences if o.series == sleep)
+        self.assertEqual((shown.start, shown.end), (at(12, 8, 23), at(12, 9, 7, 30)))
+        self.assertContains(bad, "Pick a date, a start time and an end time")
+
+
+class StepOrderTests(FrozenClockMixin, TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.chain = make_chain(4)
+        replan(NOW)
+        self.steps = list(self.chain.steps.order_by("position"))
+
+    def order(self) -> list[str]:
+        return [step.title for step in Step.objects.filter(series=self.chain).order_by("position")]
+
+    def test_a_step_moves_and_the_places_stay_dense(self) -> None:
+        editing.move_step_to(self.steps[3], 1)
+
+        self.assertEqual(self.order(), ["Step 4", "Step 1", "Step 2", "Step 3"])
+        self.assertEqual(
+            list(Step.objects.filter(series=self.chain).values_list("position", flat=True).order_by("position")),
+            [1, 2, 3, 4],
+        )
+
+    def test_the_plan_follows_the_new_order_and_the_step_keeps_what_is_its_own(self) -> None:
+        pinned = self.steps[2]
+        Step.objects.filter(pk=pinned.pk).update(pinned_not_before=at(12, 9, 18))
+
+        editing.move_step_to(pinned, 1)
+
+        starts = [step.start for step in Step.objects.filter(series=self.chain).order_by("position")]
+        self.assertEqual(starts, sorted(s for s in starts if s is not None))  # still in order
+        self.assertEqual(Step.objects.get(pk=pinned.pk).pinned_not_before, at(12, 9, 18))
+        moved_start = Step.objects.get(pk=pinned.pk).start
+        assert moved_start is not None
+        self.assertGreaterEqual(moved_start, at(12, 9, 18))
+
+    def test_work_you_started_stays_and_nothing_goes_in_front_of_it(self) -> None:
+        editing.set_done(self.steps[0], True, at(12, 7, 18, 30))
+
+        with self.assertRaisesMessage(PlannerError, "under way"):
+            editing.move_step_to(self.steps[0], 3)
+        with self.assertRaisesMessage(PlannerError, "in front of work you already started"):
+            editing.move_step_to(self.steps[2], 1)
+        with self.assertRaisesMessage(PlannerError, "already there"):
+            editing.move_step_to(self.steps[1], 2)
+        editing.move_step_to(self.steps[3], 2)
+
+        self.assertEqual(self.order(), ["Step 1", "Step 4", "Step 2", "Step 3"])
+
+    def test_a_step_with_a_finished_part_counts_as_started(self) -> None:
+        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        first = Step.objects.create(series=series, position=1, title="A", duration_minutes=120, splittable=True)
+        Step.objects.create(series=series, position=2, title="B", duration_minutes=60)
+        StepPart.objects.create(step=first, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
+        StepPart.objects.create(step=first, index=1, start=at(12, 7, 11), end=at(12, 7, 12))
+
+        with self.assertRaisesMessage(PlannerError, "under way"):
+            editing.move_step_to(first, 2)
+
+    def test_a_new_step_goes_after_a_chosen_step_but_not_in_front_of_started_work(self) -> None:
+        from planner.forms import StepForm
+
+        def form(title: str) -> StepForm:
+            f = StepForm({"title": title, "duration_minutes": 30, "min_part_minutes": 30})
+            self.assertTrue(f.is_valid(), f.errors)
+            return f
+
+        editing.add_step(self.chain, form("Inserted"), after=self.steps[0].pk)
+        self.assertEqual(self.order(), ["Step 1", "Inserted", "Step 2", "Step 3", "Step 4"])
+
+        editing.add_step(self.chain, form("Last"))
+        self.assertEqual(self.order()[-1], "Last")
+
+        editing.set_done(self.steps[0], True, at(12, 7, 18, 30))
+        editing.set_done(Step.objects.get(title="Inserted"), True, at(12, 7, 19))
+        with self.assertRaisesMessage(PlannerError, "before work you already started"):
+            editing.add_step(self.chain, form("Too early"), after=self.steps[0].pk)
+
+    def test_the_view_reorders_by_place_and_by_direction_and_undo_restores_it(self) -> None:
+        url = reverse("planner:step_reorder", args=[self.steps[2].pk])
+
+        self.client.post(url, {"to": "1", "next": "/planner/"})
+        self.assertEqual(self.order()[0], "Step 3")
+        self.client.post(
+            reverse("planner:step_reorder", args=[self.steps[2].pk]), {"direction": "down", "next": "/planner/"}
+        )
+        self.assertEqual(self.order()[:2], ["Step 1", "Step 3"])
+        bad = self.client.post(url, {"to": "soon", "next": "/planner/"}, follow=True)
+        self.client.post(reverse("planner:undo"), {"next": "/planner/"})
+
+        self.assertContains(bad, "not a place in the list")
+        self.assertEqual(self.order()[0], "Step 3")  # the last move is undone, the first remains
+
+    def test_the_series_page_offers_the_grip_buttons_and_places_only_where_allowed(self) -> None:
+        editing.set_done(self.steps[0], True, at(12, 7, 18, 30))
+
+        page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk])).content.decode()
+
+        self.assertEqual(page.count('class="step-grip"'), 3)  # not on the finished step
+        self.assertEqual(page.count('value="up"'), 3)
+        self.assertEqual(page.count(" disabled>"), 2)  # the first can't go up, the last can't go down
+        self.assertIn('<option value="">at the end</option>', page)
+        self.assertEqual(
+            page.count("<option value="), 5
+        )  # at the end + after steps 1 to 4 (step 1 is finished: after it is fine)

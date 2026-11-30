@@ -956,6 +956,11 @@ def _minutes(delta: timedelta) -> int:
     return math.ceil(delta.total_seconds() / 60)
 
 
+def _is_moved(change: Skip, original: datetime) -> bool:
+    """You placed it at another time (a change that only resizes it leaves it to the planner)."""
+    return change.moved_to is not None and change.moved_to != original
+
+
 def _occurrence_length(series: Series, change: Skip | None) -> timedelta:
     """How long one occurrence lasts: the series' length, unless you resized this one."""
     minutes = change.duration_minutes if change is not None and change.duration_minutes else series.duration_minutes
@@ -981,15 +986,22 @@ def _reserve_manual(busy: _Busy, order: list[Series], wanted: _Inputs) -> None:
                     break
                 used += part.end - part.start
                 _take(busy, part.start, part.end, series.draining, wanted.limits, series.title, charge=False)
-    moved = {pk for (pk, _), change in wanted.changes.items() if change.moved_to is not None}
+    moved = {pk for (pk, original), change in wanted.changes.items() if _is_moved(change, original)}
     for series in order:
         if series.pk not in moved or series.kind == Series.Kind.CHAIN:
             continue
         for original in _occurrence_starts(series, wanted.lo, wanted.hi, wanted.tz):
             change = wanted.changes.get((series.pk, original))
-            if change is not None and change.moved_to is not None:
+            if change is not None and _is_moved(change, original):
                 length = _occurrence_length(series, change)
-                _take(busy, change.moved_to, change.moved_to + length, series.draining, wanted.limits, series.title)
+                _take(
+                    busy,
+                    change.moved_to or original,
+                    (change.moved_to or original) + length,
+                    series.draining,
+                    wanted.limits,
+                    series.title,
+                )
 
 
 def _serve(order: list[Series], wanted: _Inputs) -> Plan:
@@ -1032,7 +1044,7 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
             if change is not None and change.moved_to is None:
                 continue
             length = _occurrence_length(series, change)
-            by_hand = change is not None and change.moved_to is not None
+            by_hand = change is not None and _is_moved(change, original)
             start = change.moved_to if change is not None and change.moved_to is not None else original
             end = start + length
             suppressed = not by_hand and busy.conflict_end(start, end) is not None
@@ -1044,7 +1056,7 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
                     start,
                     end,
                     suppressed=suppressed,
-                    moved_from=original if change is not None else None,
+                    moved_from=original if by_hand else None,
                     skip_pk=change.pk if change is not None else None,
                     why=f"overridden by {busy.conflict_label(start, end) or 'something of higher priority'}"
                     if suppressed

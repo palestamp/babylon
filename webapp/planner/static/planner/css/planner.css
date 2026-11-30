@@ -1381,3 +1381,97 @@ button.week-event.faded {
   font: inherit;
   text-decoration: underline;
 }
+
+/* a block you placed by hand: a bold red asterisk in its top right corner */
+.week-mark {
+  position: absolute;
+  top: 0.5rem; /* the same distance from the top as the text on the left */
+  right: 0.4rem;
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* the reason a block is where it is: a small ? beside the time, with the text in a tip */
+.modal-tip {
+  position: relative;
+  display: inline-block;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 1px solid var(--faint);
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: help;
+  font-size: 0.8rem;
+  font-style: italic;
+  line-height: 1.05rem;
+  text-align: center;
+  vertical-align: 0.1em;
+}
+
+.modal-tip:hover::after,
+.modal-tip:focus::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 0.4rem);
+  left: 0;
+  width: max-content;
+  max-width: 18rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: 1.25;
+  text-align: left;
+}
+
+.modal-dash {
+  color: var(--muted);
+}
+
+/* re-arranging the steps of a series: the number cell is the handle, with a grip of dots */
+.step-handle {
+  margin-left: -0.5rem;
+  padding: 0.1rem 0.2rem 0.4rem 0.5rem;
+  cursor: grab;
+  user-select: none;
+}
+
+.step-handle:hover .step-grip {
+  --dot: var(--ink);
+}
+
+.step-grip {
+  --dot: var(--faint);
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.95rem;
+  margin-right: 0.25rem;
+  background: radial-gradient(circle, var(--dot) 1.1px, transparent 1.4px) 0 0 / 0.3rem 0.32rem;
+  vertical-align: -0.1em;
+}
+
+.step.dragging {
+  opacity: 0.4;
+}
+
+.step.drop-before {
+  border-top: 1px solid var(--ink);
+}
+
+.step.drop-after {
+  border-bottom: 1px solid var(--ink);
+}
+
+.step-order {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.step-order .btn:disabled {
+  color: var(--hair);
+  cursor: default;
+}

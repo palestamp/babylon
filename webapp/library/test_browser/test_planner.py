@@ -308,13 +308,13 @@ class TestPlanner(BrowserTestCase):
         dialog = self.page.locator(".week-detail:visible")
         expect(dialog).to_have_count(1)
         expect(dialog).to_contain_text("When")
-        expect(dialog).to_contain_text("Length")
+        expect(dialog.locator("input[name=end]")).to_be_visible()
         self.page.keyboard.press("Escape")
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
 
         self.page.locator(".week-event", has_text="Dentist").click()
-        self.page.locator(".week-detail:visible").locator("input[name=minutes]").fill("90")
-        self.page.locator(".week-detail:visible").get_by_role("button", name="Change").click()
+        self.page.locator(".week-detail:visible").locator("input[name=end]").fill("11:30")
+        self.page.locator(".week-detail:visible").get_by_role("button", name="Save").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # saved and closed
         self.assertEqual(Skip.objects.get(series=dentist).duration_minutes, 90)
@@ -349,6 +349,25 @@ class TestPlanner(BrowserTestCase):
             self.assertTrue(self.page.evaluate("window.__loaded === true"))  # no reload either way
         self.assert_no_js_errors()
 
+    def test_steps_can_be_re_arranged_by_the_buttons_and_by_dragging(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        for position, title in enumerate(("One", "Two", "Three"), start=1):
+            Step.objects.create(series=chain, position=position, title=title, duration_minutes=30)
+        replan()
+        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        titles = lambda: list(Step.objects.filter(series=chain).order_by("position").values_list("title", flat=True))  # noqa: E731
+
+        self.page.get_by_role("button", name="move step 3 up").click()
+        expect(self.page.locator(".step").nth(1)).to_contain_text("Three")
+        self.assertEqual(titles(), ["One", "Three", "Two"])
+
+        self.page.locator(".step").nth(2).locator(".step-handle").drag_to(
+            self.page.locator(".step").nth(0).locator(".step-title"), target_position={"x": 5, "y": 2}
+        )
+        expect(self.page.locator(".step").nth(0)).to_contain_text("Two")
+        self.assertEqual(titles(), ["Two", "One", "Three"])
+        self.assert_no_js_errors()
+
     def test_a_block_can_be_resized_from_its_bottom_edge(self) -> None:
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
@@ -372,7 +391,8 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 3 + hour, steps=8)
         self.page.mouse.up()
 
-        expect(self.page.locator(".week-event.manual", has_text="Dentist")).to_have_count(1)
+        expect(self.page.locator(".week-event", has_text="Dentist")).to_have_attribute("data-minutes", "120")  # saved
+        self.assertEqual(self.page.locator(".week-event.manual", has_text="Dentist").count(), 0)  # only a start counts
         skip = Skip.objects.get(series=dentist)
         self.assertEqual(skip.duration_minutes, 120)
         self.assertEqual(skip.moved_to, skip.original_start)  # only its length changed

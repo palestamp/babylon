@@ -53,11 +53,11 @@
         </section>
       {% endif %}
 
-      <ol class="steps">
+      <ol class="steps" id="steps">
         {% for row in rows %}
           {% with step=row.step placement=row.placement %}
-            <li class="step{% if step.done_at %} is-done{% endif %}{% if placement.late %} is-late{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}">
-              <div class="step-marker" title="step {{ step.position }}">{{ step.position }}.</div>
+            <li class="step{% if step.done_at %} is-done{% endif %}{% if placement.late %} is-late{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}" data-reorder="{% if row.movable %}{% url 'planner:step_reorder' step.pk %}{% endif %}">
+              <div class="step-marker{% if row.movable %} step-handle{% endif %}"{% if row.movable %} draggable="true" title="drag to move this step"{% else %} title="step {{ step.position }}"{% endif %}>{% if row.movable %}<span class="step-grip" aria-hidden="true"></span>{% endif %}{{ step.position }}.</div>
               <div class="step-card">
                 <div class="step-body">
                   <div class="step-head">
@@ -111,6 +111,13 @@
                 </div>
 
                 <div class="step-actions">
+                  {% if row.movable %}
+                    <form method="post" action="{% url 'planner:step_reorder' step.pk %}" class="step-order">
+                      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                      <button type="submit" name="direction" value="up" class="btn btn-link btn-sm p-0" aria-label="move step {{ step.position }} up" title="move up"{% if not row.can_up %} disabled{% endif %}>▲</button>
+                      <button type="submit" name="direction" value="down" class="btn btn-link btn-sm p-0" aria-label="move step {{ step.position }} down" title="move down"{% if not row.can_down %} disabled{% endif %}>▼</button>
+                    </form>
+                  {% endif %}
                   {% if placement.parts|length < 2 %}
                     <form method="post" action="{% url 'planner:step_done' step.pk %}">
                       {% csrf_token %}
@@ -159,9 +166,64 @@
           <label class="planner-minutes-field"><input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" /> min</label>
           <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>
           <label class="planner-minutes-field" x-show="split" x-cloak><input type="number" name="min_part_minutes" class="form-control form-control-sm planner-minutes" value="30" min="5" aria-label="shortest part, minutes" title="shortest part, minutes" /> min shortest part</label>
+          {% if places %}
+            <label class="planner-minutes-field">place
+              <select name="after" class="form-control form-control-sm" aria-label="where to add the step">
+                <option value="">at the end</option>
+                {% for other in places %}<option value="{{ other.pk }}">after {{ other.position }}. {{ other.title }}</option>{% endfor %}
+              </select>
+            </label>
+          {% endif %}
           <button type="submit" class="btn btn-primary btn-sm">add step</button>
         </div>
       </form>
+      <form id="reorder-form" method="post" hidden>
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" /><input name="to" />
+      </form>
+      <script>
+        /* Drag a step by its grip to another place: a line shows where it will land, and dropping saves it. */
+        (() => {
+          const list = document.getElementById("steps");
+          const form = document.getElementById("reorder-form");
+          if (!list || !form) return;
+          let dragged = null;
+          const items = () => [...list.querySelectorAll(":scope > .step")];
+          const clear = () => items().forEach((li) => li.classList.remove("drop-before", "drop-after", "dragging"));
+          const spot = (event, li) => (event.clientY < li.getBoundingClientRect().top + li.offsetHeight / 2 ? "before" : "after");
+
+          list.addEventListener("dragstart", (event) => {
+            const handle = event.target.closest(".step-handle");
+            if (!handle) return;
+            dragged = handle.closest(".step");
+            dragged.classList.add("dragging");
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", "step");
+            event.dataTransfer.setDragImage(dragged, 20, 20);
+          });
+          list.addEventListener("dragover", (event) => {
+            const li = event.target.closest(".step");
+            if (!dragged || !li || !li.dataset.reorder) return;
+            event.preventDefault();
+            items().forEach((other) => other.classList.remove("drop-before", "drop-after"));
+            li.classList.add(`drop-${spot(event, li)}`);
+          });
+          list.addEventListener("drop", (event) => {
+            const li = event.target.closest(".step");
+            if (!dragged || !li || !li.dataset.reorder) return clear();
+            event.preventDefault();
+            const order = items().filter((other) => other !== dragged);
+            order.splice(order.indexOf(li) + (spot(event, li) === "after" ? 1 : 0), 0, dragged);
+            const place = order.indexOf(dragged) + 1;
+            const url = dragged.dataset.reorder;
+            clear();
+            dragged = null;
+            form.action = url;
+            form.to.value = place;
+            form.requestSubmit();
+          });
+          list.addEventListener("dragend", () => { dragged = null; clear(); });
+        })();
+      </script>
     {% else %}
       {% for occurrence in occurrences %}
         <div class="planner-item{% if occurrence.suppressed %} suppressed{% endif %}">
@@ -183,7 +245,7 @@
                 <button type="submit" class="btn btn-default btn-sm">move</button>
                 <button type="button" class="btn btn-link btn-sm p-0" @click="open = false">cancel</button>
               </form>
-              {% if occurrence.skip_pk %}
+              {% if occurrence.moved_from %}
                 <form method="post" action="{% url 'planner:occurrence_restore' occurrence.skip_pk %}" class="planner-inline">
                   {% csrf_token %}
                   <button type="submit" class="btn btn-link btn-sm p-0">unmark manually moved</button>

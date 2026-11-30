@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import wraps
 
 from django.contrib import messages
@@ -273,15 +273,24 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         ordered = sorted((s for s in snapshot.steps if s.series_id == pk), key=lambda s: s.position)
         first_open = next((s for s in ordered if s.done_at is None), None)
         next_part = scheduler.next_part_pks(snapshot).get(pk)  # the part that can be acted on
+        with_finished_parts = {part.step_id for part in snapshot.parts if part.done_at is not None}
+        floor = 1 + max(
+            (i for i, step in enumerate(ordered) if step.done_at is not None or step.pk in with_finished_parts),
+            default=-1,
+        )  # steps before this index have work done: they keep their place and nothing goes in front of them
         context["rows"] = [
             {
                 "step": step,
                 "placement": result.placements[step.pk],
                 "next_part": next_part if step == first_open else None,
                 "length": scheduler.hm(step.length),
+                "movable": i >= floor,
+                "can_up": i > floor,
+                "can_down": i >= floor and i < len(ordered) - 1,
             }
-            for step in ordered
+            for i, step in enumerate(ordered)
         ]
+        context["places"] = [step for i, step in enumerate(ordered) if i + 1 >= floor]  # "after step N" choices
         context["progress"] = _progress(ordered, result)
     else:
         mine = [o for o in result.occurrences if o.series.pk == pk and o.end >= now]
@@ -329,7 +338,8 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     form = StepForm(request.POST)
     try:
         if form.is_valid():
-            editing.add_step(series, form)
+            after = request.POST.get("after", "")
+            editing.add_step(series, form, after=int(after) if after.isdigit() else None)
         else:
             messages.warning(request, "A step needs a title and a duration.")
     except PlannerError as error:
@@ -356,6 +366,27 @@ def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
     editing.delete_step(step)
     return HttpResponseClientRedirect(_detail_url(step.series_id))
+
+
+@require_http_methods(["POST"])
+@reports_moves
+@undoable("re-arranged the steps")
+def step_reorder(request: HttpRequest, pk: int) -> HttpResponse:
+    """Move a step to place `to` (1 is first), or one place `direction` up or down."""
+    step = get_object_or_404(Step, pk=pk)
+    try:
+        if request.POST.get("direction") in ("up", "down"):
+            ordered = list(Step.objects.filter(series=step.series_id).order_by("position"))
+            here = next(i for i, other in enumerate(ordered) if other.pk == step.pk)
+            place = here + 1 + (-1 if request.POST["direction"] == "up" else 1)
+        else:
+            place = int(request.POST.get("to", ""))
+        editing.move_step_to(step, place)
+    except ValueError:
+        messages.warning(request, "That is not a place in the list.")
+    except PlannerError as error:
+        return _back_to(request, step.series_id, error)
+    return _back_to(request, step.series_id)
 
 
 @require_http_methods(["POST"])
@@ -581,6 +612,50 @@ def resize(request: HttpRequest) -> HttpResponse:
             if original.tzinfo is None:
                 raise ValueError("naive")  # noqa: TRY301
             overlaps = editing.resize_occurrence(series, original, minutes)
+        except ValueError:
+            messages.warning(request, "No such occurrence.")
+            return HttpResponseRedirect(here)
+        except PlannerError as error:
+            return _back_to(request, series.pk, error)
+        series_id = series.pk
+    if overlaps:
+        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+    return _back_to(request, series_id)
+
+
+@require_http_methods(["POST"])
+@reports_moves
+@undoable("rescheduled something")
+def reschedule(request: HttpRequest) -> HttpResponse:
+    """Set when one block starts and ends: `kind` is part or occurrence, `when_0` the date, `when_1` the start
+    time and `end` the end time (an end that is not after the start means the next day)."""
+    here = _next_url(request) or reverse("planner:agenda")
+    form = MoveStepForm(request.POST)
+    try:
+        end_time = time.fromisoformat(request.POST.get("end", ""))
+    except ValueError:
+        end_time = None
+    if not form.is_valid() or form.cleaned_data["when"] is None or end_time is None:
+        messages.warning(request, "Pick a date, a start time and an end time.")
+        return HttpResponseRedirect(here)
+    start = form.cleaned_data["when"]
+    end = datetime.combine(timezone.localtime(start).date(), end_time, tzinfo=timezone.get_current_timezone())
+    if end <= start:
+        end += timedelta(days=1)
+    if request.POST.get("kind") == "part":
+        part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=request.POST.get("id") or 0)
+        try:
+            overlaps = editing.place_part(part, start, end)
+        except PlannerError as error:
+            return _back_to(request, part.step.series_id, error)
+        series_id = part.step.series_id
+    else:
+        series = get_object_or_404(Series, pk=request.POST.get("id") or 0)
+        try:
+            original = datetime.fromisoformat(request.POST.get("start", ""))
+            if original.tzinfo is None:
+                raise ValueError("naive")  # noqa: TRY301
+            overlaps = editing.place_occurrence(series, original, start, end)
         except ValueError:
             messages.warning(request, "No such occurrence.")
             return HttpResponseRedirect(here)
