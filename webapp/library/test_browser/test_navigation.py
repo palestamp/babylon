@@ -74,7 +74,7 @@ class TestShell(BrowserTestCase):
             ("lists", reverse("library:list_index"), "lists"),
             ("add", reverse("library:book_new"), "add"),
             ("graphs", reverse("library:library_cost_graph"), "graphs"),
-            ("planner", reverse("planner:agenda"), "planner"),
+            ("planner", reverse("planner:agenda"), "agenda"),  # the planner has its own tabs
             ("list detail", reverse("library:list_detail", args=[lst.id]), "lists"),
         ]
         for name, path, tab in pages:
@@ -86,6 +86,17 @@ class TestShell(BrowserTestCase):
         self.page.goto(self.url(reverse("library:book_list")))
         self.page.click("ul.nav.nav-tabs >> text=lists")
         self.assertEqual(self.page.url, self.url(reverse("library:list_index")))
+
+    def test_the_title_leads_home_and_home_links_to_both_apps(self) -> None:
+        self.page.goto(self.url(reverse("library:book_list")))
+        self.page.click("h2.site-title a")
+        self.assertEqual(self.page.url, self.url(reverse("home")))
+
+        self.page.click(".home-card >> text=Planner")
+        self.assertEqual(self.page.url, self.url(reverse("planner:agenda")))
+        self.page.click("h2.site-title a")
+        self.page.click(".home-card >> text=Library")
+        self.assertEqual(self.page.url, self.url(reverse("library:book_list")))
 
     def test_pages_have_no_js_errors(self) -> None:
         book = self.make_book()

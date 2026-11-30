@@ -216,15 +216,20 @@ class WeekPageTests(TestCase):
 
         self.assertRegex(page, r'class="week-event[^"]* done')
 
-    def test_the_switch_is_on_both_pages(self) -> None:
+    def test_the_planner_has_its_own_header_tabs_and_leads_home(self) -> None:
         week = self.get()
         agenda = self.client.get(reverse("planner:agenda"))
 
         for response in (week, agenda):
-            self.assertContains(response, reverse("planner:agenda"))
-            self.assertContains(response, reverse("planner:week"))
-        self.assertContains(week, 'class="active" href="/planner/week/"')
-        self.assertContains(agenda, 'class="active" href="/planner/"')
+            for name in ("agenda", "week", "settings"):
+                self.assertContains(response, reverse(f"planner:{name}"))
+            self.assertContains(response, f'<a href="{reverse("home")}" title="home">')  # the title leads home
+            self.assertNotContains(response, f'href="{reverse("library:book_list")}"')  # no library tabs
+            self.assertNotContains(
+                response, f'href="{reverse("planner:priorities")}"'
+            )  # priorities live on the settings page
+        self.assertContains(week, 'class="nav-link active" href="/planner/week/"')
+        self.assertContains(agenda, 'class="nav-link active" href="/planner/"')
 
     def test_login_is_required(self) -> None:
         self.client.logout()

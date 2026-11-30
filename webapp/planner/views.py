@@ -475,6 +475,8 @@ def postpone(request: HttpRequest) -> HttpResponse:
 @reports_moves
 @undoable("changed the priorities")
 def priorities_page(request: HttpRequest) -> HttpResponse:
+    """Where the priority rows are posted. They live on the settings page, so a GET goes there."""
+    where = reverse("planner:settings") + "#priorities"
     if request.method == "POST":
         series = get_object_or_404(Series, pk=request.POST.get("series") or 0)
         try:
@@ -484,10 +486,7 @@ def priorities_page(request: HttpRequest) -> HttpResponse:
                 priorities.place(series, gap=int(request.POST["gap"]))
         except ValueError, KeyError:
             messages.warning(request, "That is not a place on the list.")
-        return HttpResponseRedirect(reverse("planner:priorities"))
-    rows = priorities.levels()
-    shown = [{"index": i, "level": len(rows) - i, "series": row} for i, row in enumerate(rows)]
-    return render(request, "planner/priorities.html", {"rows": shown, "last": len(rows) - 1, "end": len(rows)})
+    return HttpResponseRedirect(where)
 
 
 @require_http_methods(["GET", "POST"])
@@ -508,7 +507,13 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         {"definition": d, "field": form[d.key], "value": stored[d.key], "changed": stored[d.key] != d.default}
         for d in config.definitions()
     ]
-    return render(request, "planner/settings.html", {"rows": rows, "form": form})
+    levels = priorities.levels()
+    shown = [{"index": i, "level": len(levels) - i, "series": row} for i, row in enumerate(levels)]
+    return render(
+        request,
+        "planner/settings.html",
+        {"rows": rows, "form": form, "levels": shown, "levels_end": len(levels)},
+    )
 
 
 @require_http_methods(["POST"])

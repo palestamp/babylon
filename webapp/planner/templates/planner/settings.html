@@ -6,8 +6,8 @@
 
 {% block planner_main %}
   <div class="list-page">
-    {% include './partials/view_switch.html' with current='settings' %}
 
+    <section id="settings">
     <div class="list-toolbar">
       <h3 class="list-section-title mb-0">Planner settings</h3>
     </div>
@@ -41,5 +41,13 @@
       <button type="submit" class="btn btn-primary btn-sm">save</button>
       <button type="submit" name="reset" value="1" class="btn btn-default btn-sm">reset all to defaults</button>
     </form>
+    </section>
+
+    <section id="priorities" class="settings-block">
+      <div class="list-toolbar">
+        <h3 class="list-section-title mb-0">Priorities</h3>
+      </div>
+      {% include './partials/priorities_block.html' %}
+    </section>
   </div>
 {% endblock %}

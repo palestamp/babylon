@@ -6,7 +6,6 @@
 
 {% block planner_main %}
   <div class="list-page week-page" x-data="{ selected: null }" @keydown.escape.window="selected = null">
-    {% include './partials/view_switch.html' with current='week' %}
 
     <div class="page-head">
       <h2>{{ week.monday|date:"j M" }} – {{ week.sunday|date:"j M Y" }}</h2>

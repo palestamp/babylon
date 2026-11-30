@@ -6,7 +6,6 @@
 
 {% block planner_main %}
   <div class="list-page agenda-page">
-    {% include './partials/view_switch.html' with current='agenda' %}
     <div class="page-head">
       <h2>Next 14 days</h2>
       <a class="btn btn-primary btn-sm ml-auto" href="{% url 'planner:series_new' %}">new series</a>

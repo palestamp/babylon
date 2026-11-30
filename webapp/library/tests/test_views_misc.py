@@ -89,6 +89,19 @@ class PublicPagesTests(TestCase):
         resp = self.client.get(reverse("home"))
         self.assertContains(resp, "Hi reader")
         self.assertContains(resp, reverse("library:book_list"))
+        self.assertContains(resp, reverse("planner:agenda"))  # the two apps are separate entries
+        self.assertContains(resp, "<strong>Library</strong>")
+        self.assertContains(resp, "<strong>Planner</strong>")
+        self.assertContains(resp, 'class="home-card"', count=2)  # two cards
+
+    def test_the_library_header_leads_home_and_has_no_planner_tab(self):
+        user = get_user_model().objects.create_user("reader", password="pw")
+        self.client.force_login(user)
+
+        resp = self.client.get(reverse("library:book_list"))
+
+        self.assertContains(resp, f'<a href="{reverse("home")}" title="home">')
+        self.assertNotContains(resp, reverse("planner:agenda"))
 
 
 class ImageEndpointTests(TestCase):

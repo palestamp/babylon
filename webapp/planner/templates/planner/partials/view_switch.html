@@ -1,9 +1,0 @@
-<nav class="planner-switch" aria-label="planner view">
-  <a class="{% if current == 'agenda' %}active{% endif %}" href="{% url 'planner:agenda' %}">agenda</a>
-  <span aria-hidden="true">|</span>
-  <a class="{% if current == 'week' %}active{% endif %}" href="{% url 'planner:week' %}">week</a>
-  <span aria-hidden="true">|</span>
-  <a class="{% if current == 'priorities' %}active{% endif %}" href="{% url 'planner:priorities' %}">priorities</a>
-  <span aria-hidden="true">|</span>
-  <a class="{% if current == 'settings' %}active{% endif %}" href="{% url 'planner:settings' %}">settings</a>
-</nav>

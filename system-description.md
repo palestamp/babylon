@@ -8,7 +8,7 @@ All the rules the planner (`webapp/planner/`) currently has. Numbers in brackets
   - **Recurring:** an RFC 5545 rule, optionally ending (`until`), with single occurrences you can skip.
   - **Chain:** an ordered list of steps.
 - **Priority:** every series has a priority. Higher goes first, and a tie goes to the older series.
-- **Priority levels:** the priorities page (`/planner/priorities/`) shows one row per level, highest first, with several series allowed on a row. Drag a series onto a row, or onto the line between rows for a row of its own (the arrows move it one row). Rows are kept dense: after every change the levels are renumbered N … 1 and the plan updates. Only the order of the rows matters.
+- **Priority levels:** the **Priorities** block on the settings page (`/planner/settings/#priorities`) shows one row per level, highest first, with several series allowed on a row. Drag a series onto a row, or onto the line between rows for a row of its own (the arrows move it one row). Rows are kept dense: after every change the levels are renumbered N … 1 and the plan updates. Only the order of the rows matters.
 - **Kind:** an existing series keeps its kind.
 - **Horizon:** the planner places 365 days ahead.
 - **Dates:** a date entered without a time means 00:00, the start of that day. That holds for deadlines and `until` too, so a deadline of "30 Nov" means "by the start of 30 Nov". The forms say so.

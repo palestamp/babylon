@@ -378,27 +378,6 @@
 }
 
 /* ---- page chrome ---- */
-.planner-switch {
-  display: flex;
-  gap: 1.5rem;
-  margin: 0 0 1.5rem;
-  font-size: var(--fs-small);
-}
-
-.planner-switch span {
-  display: none;
-}
-
-.planner-switch a {
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.planner-switch a.active {
-  color: var(--ink);
-  font-weight: 700;
-}
-
 .page-head {
   display: flex;
   align-items: baseline;
@@ -1477,4 +1456,9 @@ button.week-event {
 .week-rest.ghost {
   position: fixed;
   z-index: 7;
+}
+
+/* the settings page: settings, then the priorities, as two blocks */
+.settings-block {
+  margin-top: 2.5rem;
 }

@@ -122,7 +122,7 @@ class TestPlanner(BrowserTestCase):
     def test_drag_a_series_to_its_own_priority_row(self) -> None:
         for title in ("Reading", "French"):
             Series.objects.create(title=title, kind=Series.Kind.CHAIN, priority=5)
-        self.page.goto(self.url(reverse("planner:priorities")))
+        self.page.goto(self.url(reverse("planner:settings")))
 
         expect(self.page.locator(".planner-level")).to_have_count(1)
         self.page.locator(".planner-chip", has_text="French").drag_to(self.page.locator(".planner-gap").first)
