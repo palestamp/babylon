@@ -205,6 +205,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.0/howto/static-files/
 
 STATIC_URL = "static/"
+# Assets shared by every page (the Babylon stylesheet, htmx, Alpine, favicon, title font) live in the project;
+# each app keeps its own under <app>/static/<app>/.
+STATICFILES_DIRS = [BASE_DIR / "webapp/static"]
 STATIC_ROOT = Path(os.environ.get("STATIC_ROOT", BASE_DIR / "staticfiles"))
 # Hashed, compressed files served by WhiteNoise. Needs `collectstatic`, so development and tests keep the default.
 STORAGES = {

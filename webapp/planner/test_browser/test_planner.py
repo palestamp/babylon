@@ -4,9 +4,9 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
-from library.browser import BrowserTestCase, browser_test
 from planner.models import Series, Skip, Step, StepPart
 from planner.services.scheduler import replan
+from webapp.harness import BrowserTestCase, browser_test
 
 
 @browser_test

@@ -1,4 +1,9 @@
 {% extends 'public_base.html' %}
+{% load static %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'webapp/css/home.css' %}" />
+{% endblock %}
 
 {% block page_class %}public-home{% endblock %}
 

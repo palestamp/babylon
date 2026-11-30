@@ -5,8 +5,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{% block title %}Babylon{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'library/css/site.css' %}" />
-    <link rel="shortcut icon" type="image/png" href="{% static 'library/images/favicon.ico' %}" />
+    <link rel="stylesheet" href="{% static 'webapp/css/site.css' %}" />
+    {% block stylesheets %}{% endblock %}
+    <link rel="shortcut icon" type="image/png" href="{% static 'webapp/images/favicon.ico' %}" />
   </head>
   <body>
     <main class="public-page {% block page_class %}{% endblock %}">

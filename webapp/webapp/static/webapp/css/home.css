@@ -1,0 +1,67 @@
+/* Home: two cards, one per app, centred under the title */
+.public-home {
+    max-width: 46rem;
+}
+
+.home-greeting {
+    margin: 0 0 1.5rem;
+    text-align: center;
+    text-transform: lowercase;
+    color: var(--text-subtle);
+}
+
+.home-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+}
+
+@media(max-width:575.98px) {
+    .home-cards {
+        grid-template-columns: 1fr;
+    }
+}
+
+.home-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .6rem;
+    min-height: 11rem;
+    padding: 1.75rem 1.25rem 1.25rem;
+    border: 1px solid var(--ink);
+    background: var(--surface);
+    box-shadow: var(--shadow-hard);
+    color: var(--ink);
+    text-align: center;
+    text-decoration: none;
+}
+
+.home-card strong {
+    font-family: "Space Mono", monospace;
+    font-size: 1.6rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.home-card span {
+    color: var(--text-subtle);
+}
+
+.home-card em {
+    margin-top: auto;
+    font-style: normal;
+    letter-spacing: .04em;
+}
+
+.home-card:hover {
+    background: var(--paper);
+    border-color: var(--accent);
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.home-logout {
+    margin: 1.5rem 0 0;
+    text-align: center;
+}

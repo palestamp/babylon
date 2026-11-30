@@ -6,7 +6,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.forms.utils import from_current_timezone, to_current_timezone
 
-from library.forms import BootstrapFormMixin, DateInput
+from webapp.forms import BootstrapFormMixin, DateInput
 
 from .models import DEFAULT_MIN_PART_MINUTES, Series, Step
 from .services import config

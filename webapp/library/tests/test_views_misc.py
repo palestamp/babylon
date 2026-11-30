@@ -1,4 +1,3 @@
-import unittest
 from datetime import UTC
 from unittest.mock import patch
 
@@ -78,30 +77,6 @@ class PublicPagesTests(TestCase):
     def test_login_failure_shows_error(self):
         resp = self.client.post(reverse("login"), {"username": "x", "password": "y"})
         self.assertContains(resp, "alert-danger")
-
-    def test_home_anonymous_redirects_to_login(self):
-        resp = self.client.get(reverse("home"))
-        self.assertRedirects(resp, f"{reverse('login')}?next=/")
-
-    def test_home_authenticated_links_to_library(self):
-        user = get_user_model().objects.create_user("reader", password="pw")
-        self.client.force_login(user)
-        resp = self.client.get(reverse("home"))
-        self.assertContains(resp, "Hi reader")
-        self.assertContains(resp, reverse("library:book_list"))
-        self.assertContains(resp, reverse("planner:agenda"))  # the two apps are separate entries
-        self.assertContains(resp, "<strong>Library</strong>")
-        self.assertContains(resp, "<strong>Planner</strong>")
-        self.assertContains(resp, 'class="home-card"', count=2)  # two cards
-
-    def test_the_library_header_leads_home_and_has_no_planner_tab(self):
-        user = get_user_model().objects.create_user("reader", password="pw")
-        self.client.force_login(user)
-
-        resp = self.client.get(reverse("library:book_list"))
-
-        self.assertContains(resp, f'<a href="{reverse("home")}" title="home">')
-        self.assertNotContains(resp, reverse("planner:agenda"))
 
 
 class ImageEndpointTests(TestCase):
@@ -196,21 +171,6 @@ class HealthCheckTests(TestCase):
     def test_other_pages_still_require_login(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 302)
-
-
-class NoRemoteScriptsTests(unittest.TestCase):
-    """Front-end libraries are vendored (see static/library/js/VERSIONS.md), never loaded from a CDN."""
-
-    def test_templates_load_no_remote_scripts(self):
-        import re
-        from pathlib import Path
-
-        templates = Path(__file__).resolve().parent.parent / "templates"
-        remote = re.compile(r"<(?:script|link)\b[^>]*\b(?:src|href)=[\"']?(?:https?:)?//", re.I)
-        offenders = [
-            str(path.relative_to(templates)) for path in templates.rglob("*.html") if remote.search(path.read_text())
-        ]
-        self.assertEqual(offenders, [])
 
 
 class BookNewPageAssetsTests(TestCase):

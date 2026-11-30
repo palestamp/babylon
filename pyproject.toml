@@ -92,7 +92,7 @@ django_settings_module = "webapp.settings"
 [tool.coverage.run]
 branch = true
 source = ["library", "planner"]
-omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py"]
+omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py", "*/harness.py"]
 
 [tool.coverage.report]
 # Unit tests only (browser tests are skipped without BROWSER_TESTS=1). Raise as gaps close.

@@ -224,7 +224,6 @@ class WeekPageTests(TestCase):
             for name in ("agenda", "week", "settings"):
                 self.assertContains(response, reverse(f"planner:{name}"))
             self.assertContains(response, f'<a href="{reverse("home")}" title="home">')  # the title leads home
-            self.assertNotContains(response, f'href="{reverse("library:book_list")}"')  # no library tabs
             self.assertNotContains(
                 response, f'href="{reverse("planner:priorities")}"'
             )  # priorities live on the settings page

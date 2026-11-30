@@ -1,0 +1,75 @@
+"""The project shell: Home, the header every app shares, and what the shared templates may load."""
+
+import re
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+
+
+class HomeTests(TestCase):
+    def test_anonymous_visitors_are_sent_to_login(self) -> None:
+        response = self.client.get(reverse("home"))
+
+        self.assertRedirects(response, f"{reverse('login')}?next=/")
+
+    def test_home_has_a_card_for_each_app(self) -> None:
+        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "Hi reader")
+        self.assertContains(response, reverse("library:book_list"))
+        self.assertContains(response, reverse("planner:agenda"))
+        self.assertContains(response, "<strong>Library</strong>")
+        self.assertContains(response, "<strong>Planner</strong>")
+        self.assertContains(response, 'class="home-card"', count=2)
+
+    def test_other_pages_still_require_login(self) -> None:
+        self.assertEqual(self.client.get(reverse("home")).status_code, 302)
+
+
+class HeaderTests(TestCase):
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+
+    def test_each_app_title_leads_home(self) -> None:
+        for name in ("library:book_list", "planner:agenda"):
+            with self.subTest(page=name):
+                self.assertContains(self.client.get(reverse(name)), f'<a href="{reverse("home")}" title="home">')
+
+    def test_the_apps_do_not_show_each_others_tabs(self) -> None:
+        library = self.client.get(reverse("library:book_list"))
+        planner = self.client.get(reverse("planner:agenda"))
+
+        self.assertNotContains(library, f'href="{reverse("planner:agenda")}"')
+        self.assertNotContains(planner, f'href="{reverse("library:book_list")}"')
+        self.assertContains(planner, f'href="{reverse("planner:week")}"')
+
+    def test_only_planner_pages_load_the_planner_stylesheet(self) -> None:
+        sheet = "planner/css/planner.css"
+
+        self.assertContains(self.client.get(reverse("planner:agenda")), sheet)
+        self.assertNotContains(self.client.get(reverse("library:book_list")), sheet)
+
+
+class SharedAssetsTests(SimpleTestCase):
+    def test_templates_load_no_remote_scripts(self) -> None:
+        """Front-end libraries are vendored (see the VERSIONS.md next to them), never loaded from a CDN."""
+        remote = re.compile(r"<(?:script|link)\b[^>]*\b(?:src|href)=[\"']?(?:https?:)?//", re.I)
+        base = Path(settings.BASE_DIR)
+        offenders = [
+            str(path.relative_to(base))
+            for folder in (base / "webapp/templates", base / "library/templates", base / "planner/templates")
+            for path in folder.rglob("*.html")
+            if remote.search(path.read_text())
+        ]
+        self.assertEqual(offenders, [])
+
+    def test_the_shared_files_live_in_the_project(self) -> None:
+        shared = Path(settings.BASE_DIR) / "webapp/static/webapp"
+        for name in ("css/site.css", "css/home.css", "js/htmx.min.js", "js/alpine.min.js", "images/favicon.ico"):
+            self.assertTrue((shared / name).is_file(), name)

@@ -117,7 +117,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
     def test_it_never_returns_anywhere_else(self) -> None:
         part = self.first.parts.get()
-        for target in ("https://evil.example/planner/", "//evil.example/planner/", "/library/", "planner/", ""):
+        for target in ("https://evil.example/planner/", "//evil.example/planner/", "/accounts/login/", "planner/", ""):
             with self.subTest(target):
                 response = self.post("part_commit", part.pk, commit="1", next=target)
                 self.assertEqual(response["Location"], reverse("planner:series_detail", args=[self.chain.pk]))

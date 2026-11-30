@@ -96,12 +96,6 @@ class PlannerViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/accounts/login/", response["Location"])
 
-    def test_only_planner_pages_load_the_planner_stylesheet(self) -> None:
-        sheet = "planner/css/planner.css"
-
-        self.assertContains(self.get("planner:agenda"), sheet)
-        self.assertNotContains(self.client.get("/library/", HTTP_HOST="127.0.0.1"), sheet)
-
     def test_nav_tab_is_active(self) -> None:
         self.assertContains(self.get("planner:agenda"), 'nav-link active" href="/planner/"')
 

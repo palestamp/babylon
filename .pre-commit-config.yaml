@@ -9,6 +9,7 @@ repos:
     rev: v5.0.0
     hooks:
       - id: end-of-file-fixer
+        exclude: \.min\.js$  # vendored files stay byte-identical to the package
       - id: trailing-whitespace
       - id: check-merge-conflict
       - id: check-added-large-files
