@@ -28,6 +28,7 @@ from django.urls import reverse
 from library.models import ApiToken, Book, BookEmbedding, ImageData, Work
 from library.services import lists
 from library.services.semantic_search import clear_index_cache
+from webapp.harness import QueryBudgetCase
 
 from .factories import make_book, make_list, make_review
 
@@ -40,7 +41,7 @@ def _png() -> bytes:
     return buf.getvalue()
 
 
-class QueryBudgetTestCase(TestCase):
+class QueryBudgetTestCase(QueryBudgetCase):
     """Fixture with `grow()` to add books carrying every related row type."""
 
     def setUp(self) -> None:
@@ -71,20 +72,6 @@ class QueryBudgetTestCase(TestCase):
             lists.add_books(self.list, ids)
             lists.add_books(self.other_list, ids[::2])
         return books
-
-    def count(self, call: Callable[[], HttpResponseBase]) -> int:
-        with CaptureQueriesContext(connection) as ctx:
-            response = call()
-        self.assertEqual(response.status_code, 200)
-        return len(ctx)
-
-    def assert_budget(self, call: Callable[[], HttpResponseBase], budget: int) -> None:
-        """`call()` must run in at most `budget` queries, whatever the row count."""
-        before = self.count(call)
-        self.grow(6)
-        after = self.count(call)
-        self.assertEqual(before, after, "query count grows with the number of books (N+1)")
-        self.assertLessEqual(after, budget, f"{after} queries, budget {budget}")
 
 
 class ViewQueryBudgets(QueryBudgetTestCase):

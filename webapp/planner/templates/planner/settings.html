@@ -1,0 +1,53 @@
+{% extends './base.html' %}
+
+{% block title %}
+  Settings - Planner
+{% endblock %}
+
+{% block planner_main %}
+  <div class="list-page">
+
+    <section id="settings">
+    <div class="list-toolbar">
+      <h3 class="list-section-title mb-0">Planner settings</h3>
+    </div>
+    <p class="text-muted">
+      These apply to the whole planner. A field you leave empty uses its default. Saving re-plans everything.
+    </p>
+
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <table class="table planner-settings">
+        <thead>
+          <tr><th>Setting</th><th>Value</th><th>Default</th><th>What it does</th></tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><label for="{{ row.field.id_for_label }}">{{ row.definition.label }}</label></td>
+              <td>
+                {{ row.field.errors }}
+                {{ row.field }}
+                <small class="text-muted">{{ row.definition.unit }}</small>
+                {% if row.changed %}<span class="note">changed</span>{% endif %}
+              </td>
+              <td>{{ row.definition.default }}</td>
+              <td class="text-muted">{{ row.definition.help }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button type="submit" class="btn btn-primary btn-sm">save</button>
+      <button type="submit" name="reset" value="1" class="btn btn-default btn-sm">reset all to defaults</button>
+    </form>
+    </section>
+
+    <section id="priorities" class="settings-block">
+      <div class="list-toolbar">
+        <h3 class="list-section-title mb-0">Priorities</h3>
+      </div>
+      {% include './partials/priorities_block.html' %}
+    </section>
+  </div>
+{% endblock %}

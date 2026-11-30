@@ -4,33 +4,12 @@ import typing as t
 from django import forms
 from django.core.validators import MinValueValidator
 
+from webapp.forms import BootstrapFormMixin, DateInput
+
 from .models import Book, Review, Work
 from .services.ai import ai_enabled
 
 logger = logging.getLogger(__name__)
-
-
-class DateInput(forms.DateInput):
-    input_type = "date"
-
-    def __init__(self, **kwargs: t.Any) -> None:
-        kwargs["format"] = "%Y-%m-%d"
-        super().__init__(**kwargs)
-
-
-class BootstrapFormMixin:
-    """Give every widget its Bootstrap 4 class once, instead of per field."""
-
-    fields: dict[str, forms.Field]
-
-    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
-        super().__init__(*args, **kwargs)
-        for field in self.fields.values():
-            widget = field.widget
-            if isinstance(widget, forms.HiddenInput):
-                continue
-            css = "form-check-input" if isinstance(widget, forms.CheckboxInput) else "form-control form-control-sm"
-            widget.attrs["class"] = f"{widget.attrs.get('class', '')} {css}".strip()
 
 
 class BookForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime

@@ -1,0 +1,87 @@
+{# the dialog for one week block: `block`, `day` and `n` (its id in the page's `selected`), `actionable`, `now`. Forms are saved in the background by the week page's script. #}
+{% with occurrence=block.occurrence %}
+  <div class="week-modal" x-show="selected === 'd{{ day }}b{{ n }}'" x-cloak role="dialog" aria-modal="true" aria-label="{{ occurrence.series.title }}"
+       x-effect="if (selected === 'd{{ day }}b{{ n }}') $nextTick(() => $el.querySelector('.modal-close').focus())">
+    <div class="week-modal-backdrop" @click="selected = null"></div>
+    <div class="week-detail">
+      <button type="button" class="modal-close" @click="selected = null" aria-label="close">&times;</button>
+
+      <header class="modal-head">
+        <h3>{{ occurrence.series.title }}</h3>
+        {% if occurrence.step %}
+          <p class="modal-sub">{{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} – part {{ occurrence.part }} of {{ occurrence.parts }}{% endif %}</p>
+        {% endif %}
+        <p class="modal-when">{{ occurrence.start|date:"D j M, H:i" }}–{{ occurrence.end|date:"H:i" }} – {{ occurrence.length_text }}{% if occurrence.why and not block.faded %} <span class="modal-tip" tabindex="0" role="note" data-tip="{{ occurrence.why }}" aria-label="why here: {{ occurrence.why }}">?</span>{% endif %}</p>
+        {% if occurrence.manual or occurrence.late or block.faded %}
+          <p class="chips modal-status">
+            {% if occurrence.manual %}
+              <span class="chip">manually moved{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
+              {% if block.editable %}
+                {% if occurrence.step %}
+                  <form method="post" action="{% url 'planner:part_commit' occurrence.part_pk %}" class="planner-inline">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                    <button type="submit" name="commit" value="0" class="btn btn-link btn-sm p-0" title="let the planner place it again">unmark</button>
+                  </form>
+                {% elif occurrence.skip_pk %}
+                  <form method="post" action="{% url 'planner:occurrence_restore' occurrence.skip_pk %}" class="planner-inline">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                    <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">unmark</button>
+                  </form>
+                {% endif %}
+              {% endif %}
+            {% endif %}
+            {% if occurrence.late %}<span class="chip chip-late">after its deadline</span>{% endif %}
+            {% if block.faded %}<span class="chip">{{ occurrence.why }}</span>{% endif %}
+          </p>
+        {% endif %}
+      </header>
+
+      {% if block.editable %}
+        <section class="modal-group">
+          <h4>When</h4>
+          <form method="post" action="{% url 'planner:reschedule' %}" class="modal-fields">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+            {% if occurrence.step %}
+              <input type="hidden" name="kind" value="part" /><input type="hidden" name="id" value="{{ occurrence.part_pk }}" />
+            {% else %}
+              <input type="hidden" name="kind" value="occurrence" /><input type="hidden" name="id" value="{{ occurrence.series.pk }}" />
+              <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
+            {% endif %}
+            <input type="date" name="when_0" value="{{ occurrence.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date" required />
+            <input type="time" name="when_1" value="{{ occurrence.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time" required />
+            <span class="modal-dash" aria-hidden="true">–</span>
+            <input type="time" name="end" value="{{ occurrence.end|date:'H:i' }}" class="form-control form-control-sm" aria-label="end time" required />
+            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+          </form>
+        </section>
+      {% endif %}
+
+      <footer class="modal-foot">
+        <div class="modal-primary">
+          {% if block.editable and occurrence.step and occurrence.part_pk in actionable %}
+            <form method="post" action="{% url 'planner:part_done' occurrence.part_pk %}">
+              {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+              <button type="submit" name="done" value="1" class="btn btn-primary btn-sm">Done</button>
+            </form>
+            {% if not occurrence.committed %}
+              <form method="post" action="{% url 'planner:part_start' occurrence.part_pk %}">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                <button type="submit" class="btn btn-default btn-sm" title="{% if occurrence.start > now %}put it at the current time and keep it there{% else %}keep it where it is until you finish it{% endif %}">{% if occurrence.start > now %}start now{% else %}commit{% endif %}</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </div>
+        <div class="modal-quiet">
+          <a href="{% url 'planner:series_detail' occurrence.series.pk %}">open series</a>
+          {% if block.editable and not occurrence.step and occurrence.series.kind == 'recurring' %}
+            <form method="post" action="{% url 'planner:occurrence_skip' occurrence.series.pk %}">
+              {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+              <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
+              <button type="submit" class="btn btn-outline-danger btn-sm">skip this one</button>
+            </form>
+          {% endif %}
+        </div>
+      </footer>
+    </div>
+  </div>
+{% endwith %}

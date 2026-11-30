@@ -1,38 +1,10 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
-    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>
-      {% block title %}
-        library
-      {% endblock %}
-    </title>
+{% extends 'app_base.html' %}
 
-    <link rel="stylesheet" href="{% static 'library/css/site.css' %}" />
+{% block title %}
+  library
+{% endblock %}
 
-    <link rel="shortcut icon" type="image/png" href="{% static 'library/images/favicon.ico' %}" />
-
-    <script src="{% static 'library/js/htmx.min.js' %}" defer></script>
-    <script src="{% static 'library/js/alpine.min.js' %}" defer></script>
-
-    {% block jsscripts %}
-
-    {% endblock %}
-  </head>
-  <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-    <header></header>
-    <nav class="container navbar navbar-light navbar-expand-sm">
-      <span class="navbar-text"></span>
-    </nav>
-    <div class="header-tabbed">
-      <div class="container-fluid">
-        <h2 class="site-title" aria-label="Babylon"><span style="--i:0">B</span><span style="--i:1">a</span><span style="--i:2">b</span><span style="--i:3">y</span><span style="--i:4">l</span><span style="--i:5">o</span><span style="--i:6">n</span></h2>
-
-        <ul class="nav nav-tabs">
+{% block tabs %}
           {% with view_name='library:book_list' url_name='book_list' %}
             <li class="nav-item">
               <a class="nav-link {% if request.resolver_match.url_name == url_name %}active{% endif %}" href="{% url view_name %}">books</a>
@@ -58,23 +30,4 @@
           {% block subnav %}
 
           {% endblock %}
-        </ul>
-      </div>
-    </div>
-
-    <div class="container-fluid">
-      <div class="row">
-        <div class="col-lg-12">
-          {% for message in messages %}
-            <div class="alert alert-{{ message.level_tag }}" role="alert">{{ message }}</div>
-          {% endfor %}
-          {% block main %}
-
-          {% endblock %}
-        </div>
-      </div>
-    </div>
-
-    <footer></footer>
-  </body>
-</html>
+{% endblock %}

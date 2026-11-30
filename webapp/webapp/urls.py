@@ -34,6 +34,7 @@ urlpatterns = [
     path("", include((oauth2_patterns, "oauth2_provider"))),
     path("admin/", admin.site.urls),
     path("library/", include("library.urls", namespace="library")),
+    path("planner/", include("planner.urls", namespace="planner")),
     path("accounts/", include("django.contrib.auth.urls")),
     path("", TemplateView.as_view(template_name="index.html"), name="home"),
 ]

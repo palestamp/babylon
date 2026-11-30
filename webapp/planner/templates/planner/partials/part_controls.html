@@ -1,0 +1,23 @@
+{# keep a part where it is, and move it: `part`, `row`. Any unfinished part can be moved; "commit" is for the next one #}
+{% if part.pk and not part.done and not row.step.done_at %}
+  {% if part.committed or part.pk == row.next_part %}
+    <form method="post" action="{% url 'planner:part_commit' part.pk %}" class="planner-inline">
+      {% csrf_token %}
+      {% if part.committed %}
+        <button type="submit" name="commit" value="0" class="btn btn-link btn-sm p-0" title="let the planner place it again">unmark</button>
+      {% else %}
+        <button type="submit" name="commit" value="1" class="btn btn-link btn-sm p-0" title="keep this time: it never moves until you finish it or unmark it">commit</button>
+      {% endif %}
+    </form>
+  {% endif %}
+  <span x-data="{ open: false }" class="planner-inline">
+    <button type="button" class="btn btn-link btn-sm p-0" x-show="!open" @click="open = true">move to</button>
+    <form method="post" action="{% url 'planner:part_time' part.pk %}" class="planner-move" x-show="open" x-cloak>
+      {% csrf_token %}
+      <input type="date" name="when_0" value="{{ part.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date of this part" required />
+      <input type="time" name="when_1" value="{{ part.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time of this part" required />
+      <button type="submit" class="btn btn-default btn-sm" title="put this part exactly here and keep it there">save</button>
+      <button type="button" class="btn btn-link btn-sm p-0" @click="open = false">cancel</button>
+    </form>
+  </span>
+{% endif %}

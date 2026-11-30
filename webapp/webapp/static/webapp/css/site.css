@@ -2531,24 +2531,10 @@ summary {
     padding: .35rem .75rem;
 }
 
-.public-links {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: .5rem;
-    margin-bottom: 1rem;
-}
-
-.public-links a {
-    border: 1px solid var(--ink);
-    padding: .5rem;
-    text-align: center;
+/* the title in the header leads home */
+.site-title a {
+    color: inherit;
     text-decoration: none;
-}
-
-.public-links a:hover {
-    color: #fff;
-    background: var(--accent);
-    border-color: var(--accent);
 }
 
 .public-error,

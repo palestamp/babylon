@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     "django_lexorank",
     "oauth2_provider",
     "library.apps.LibraryConfig",
+    "planner.apps.PlannerConfig",
 ]
 
 MIDDLEWARE = [
@@ -204,6 +205,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.0/howto/static-files/
 
 STATIC_URL = "static/"
+# Assets shared by every page (the Babylon stylesheet, htmx, Alpine, favicon, title font) live in the project;
+# each app keeps its own under <app>/static/<app>/.
+STATICFILES_DIRS = [BASE_DIR / "webapp/static"]
 STATIC_ROOT = Path(os.environ.get("STATIC_ROOT", BASE_DIR / "staticfiles"))
 # Hashed, compressed files served by WhiteNoise. Needs `collectstatic`, so development and tests keep the default.
 STORAGES = {
@@ -252,6 +256,13 @@ BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
 
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
+# Planner: the energy economy of activities marked draining. A chain block is at most PLANNER_MAX_BLOCK_MINUTES
+# long and a day holds at most PLANNER_MAX_DAILY_MINUTES of chain work (0 turns a limit off); after any
+# draining block (a fixed event counts as at most a full block) rest is PLANNER_REST_MINUTES_PER_HOUR per hour.
+PLANNER_MAX_BLOCK_MINUTES = int(os.environ.get("PLANNER_MAX_BLOCK_MINUTES", "120"))
+PLANNER_MAX_DAILY_MINUTES = int(os.environ.get("PLANNER_MAX_DAILY_MINUTES", "300"))
+PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOUR", "15"))
+
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")
 OPENAI_TIMEOUT = float(os.environ.get("OPENAI_TIMEOUT", "30"))

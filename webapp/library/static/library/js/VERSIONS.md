@@ -5,9 +5,7 @@ To update: bump the version in `package.json`, run `scripts/vendor-js.sh`, commi
 
 | File | Package | Version |
 | --- | --- | --- |
-| alpine.min.js | alpinejs | 3.17.5 |
 | zxing-library.min.js | @zxing/library | 0.23.0 |
-| htmx.min.js | htmx.org | 2.0.11 |
 | sortable.min.js | sortablejs | 1.15.7 |
 | vega.min.js | vega | 6.4.0 |
 | vega-lite.min.js | vega-lite | 6.5.0 |

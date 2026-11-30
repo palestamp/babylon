@@ -1,15 +1,28 @@
 {% extends 'public_base.html' %}
+{% load static %}
 
-{% block content %}
-  <h2 class="public-heading">Hi {{ user.username }}</h2>
-  <nav class="public-links">
-    <a href="{% url 'library:book_list' %}">books</a>
-    <a href="{% url 'library:list_index' %}">lists</a>
-    <a href="{% url 'library:book_new' %}">add</a>
-    <a href="{% url 'library:library_cost_graph' %}">graphs</a>
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'webapp/css/home.css' %}" />
+{% endblock %}
+
+{% block page_class %}public-home{% endblock %}
+
+{% block panel %}
+  <p class="home-greeting">Hi {{ user.username }}</p>
+  <nav class="home-cards" aria-label="apps">
+    <a class="home-card" href="{% url 'library:book_list' %}">
+      <strong>Library</strong>
+      <span>books, lists, reading history and graphs</span>
+      <em>open &rarr;</em>
+    </a>
+    <a class="home-card" href="{% url 'planner:agenda' %}">
+      <strong>Planner</strong>
+      <span>your agenda, week and settings</span>
+      <em>open &rarr;</em>
+    </a>
   </nav>
-  <form action="{% url 'logout' %}" method="post" class="mb-0">
+  <form action="{% url 'logout' %}" method="post" class="home-logout">
     {% csrf_token %}
-    <button type="submit" class="btn btn-default btn-block">log out</button>
+    <button type="submit" class="btn btn-link btn-sm">log out</button>
   </form>
 {% endblock %}

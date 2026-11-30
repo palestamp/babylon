@@ -1,0 +1,482 @@
+"""Changes made from the pages. Each one writes and then re-places everything (see `scheduler.replan`)."""
+
+from datetime import datetime, timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from ..forms import SeriesForm, StepForm
+from ..models import Series, Skip, Step, StepPart
+from .scheduler import Occurrence, current, replan
+
+
+class PlannerError(Exception):
+    """A change that is not allowed, with a message that is safe to show."""
+
+
+def save_series(form: SeriesForm) -> Series:
+    with transaction.atomic():
+        series: Series = form.save()
+        if series.kind == Series.Kind.SINGLE and "start" in form.changed_data:
+            series.skips.all().delete()  # a move was from the old start
+        replan()
+    return series
+
+
+def delete_series(series: Series) -> None:
+    with transaction.atomic():
+        series.delete()
+        replan()
+
+
+def _started(step: Step) -> bool:
+    """A step with finished work (done, or with a finished part): it keeps its place."""
+    return step.done_at is not None or step.parts.filter(done_at__isnull=False).exists()
+
+
+def _movable_from(steps: list[Step]) -> int:
+    """The index of the first step that may be moved, or have something put in front of it: just after the last
+    step with finished work."""
+    last_started = max((i for i, step in enumerate(steps) if _started(step)), default=-1)
+    return last_started + 1
+
+
+def _renumber(steps: list[Step]) -> None:
+    """Give the steps the places 1..N in this order. A step's place is unique within its series, so they first
+    move out of the way."""
+    offset = max((step.position for step in steps), default=0) + len(steps) + 1
+    for number, step in enumerate(steps):
+        Step.objects.filter(pk=step.pk).update(position=offset + number)
+    for number, step in enumerate(steps, start=1):
+        Step.objects.filter(pk=step.pk).update(position=number)
+        step.position = number
+
+
+def add_step(series: Series, form: StepForm, after: int | None = None) -> Step:
+    """Add a step at the end, or right after the step `after` (never in front of work already started)."""
+    if series.kind != Series.Kind.CHAIN:
+        raise PlannerError("Only a chain has steps.")
+    with transaction.atomic():
+        steps = list(series.steps.order_by("position"))
+        index = len(steps)
+        if after is not None:
+            earlier = next((i for i, step in enumerate(steps) if step.pk == after), None)
+            if earlier is None:
+                raise PlannerError("That step is not in this series.")
+            index = earlier + 1
+            if index < _movable_from(steps):
+                raise PlannerError("That is before work you already started: choose a later place.")
+        step: Step = form.save(commit=False)
+        step.series = series
+        step.position = steps[-1].position + 1 if steps else 1
+        step.save()
+        steps.insert(index, step)
+        if index < len(steps) - 1:
+            _renumber(steps)
+        replan()
+    return step
+
+
+def move_step_to(step: Step, place: int) -> None:
+    """Put `step` at the 1-based `place` among the steps of its series. Steps with finished work keep their
+    place, and nothing goes in front of them; what belongs to the step (its pin, its deadline, its parts) goes
+    with it."""
+    with transaction.atomic():
+        steps = list(Step.objects.filter(series=step.series_id).order_by("position"))
+        current = next((i for i, other in enumerate(steps) if other.pk == step.pk), None)
+        if current is None:
+            raise PlannerError("No such step.")
+        floor = _movable_from(steps)
+        if current < floor:
+            raise PlannerError(f"Step {step.position} is already under way and stays where it is.")
+        target = max(0, min(place - 1, len(steps) - 1))
+        if target < floor:
+            raise PlannerError(f"It can't go in front of work you already started: choose place {floor + 1} or later.")
+        if target == current:
+            raise PlannerError("It is already there.")
+        steps.insert(target, steps.pop(current))
+        _renumber(steps)
+        replan()
+
+
+def save_step(form: StepForm) -> Step:
+    with transaction.atomic():
+        step: Step = form.save()
+        replan()
+    return step
+
+
+def delete_step(step: Step) -> None:
+    with transaction.atomic():
+        step.delete()
+        replan()
+
+
+def _floor_minute(moment: datetime) -> datetime:
+    return moment.replace(second=0, microsecond=0)
+
+
+def _open_step_check(step: Step) -> None:
+    """Steps are never skipped: only the first step that isn't finished can progress."""
+    first_open = next((s for s in step.series.steps.order_by("position") if s.done_at is None), None)
+    if first_open is None or first_open.pk != step.pk:
+        raise PlannerError("Finish the earlier steps first.")
+
+
+def _latest_finished_check(step: Step) -> None:
+    """Only the latest finished work can be taken back: nothing after this step may have progressed."""
+    later = Step.objects.filter(series=step.series, position__gt=step.position)
+    if (
+        later.filter(done_at__isnull=False).exists()
+        or StepPart.objects.filter(step__in=later, done_at__isnull=False).exists()
+    ):
+        raise PlannerError("Only the latest finished step can be reopened.")
+
+
+def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
+    """Finish the first open step, or reopen the latest finished one (steps are never skipped).
+
+    Finishing marks every part done, and the work ended when you ticked it: parts already over keep their
+    time, and the rest (a part under way, or ahead) collapses into one that ended now, so nothing finished lies
+    in the future and the rest of the chain can follow at once.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        if done:
+            _open_step_check(step)
+            parts = list(step.parts.all())
+            over = [p for p in parts if p.done_at is not None or p.end <= now]
+            under_way = [p for p in parts if p not in over]
+            for part in over:
+                part.done_at = part.done_at or now
+                part.committed = False
+            if over:
+                StepPart.objects.bulk_update(over, ["done_at", "committed"])
+            left = sum((p.length for p in under_way), timedelta())
+            if not parts:
+                left = step.length  # never placed: it happened just now
+            if left > timedelta():
+                StepPart.objects.filter(pk__in=[p.pk for p in under_way]).delete()
+                end = _floor_minute(now)
+                StepPart.objects.create(step=step, index=len(over), start=end - left, end=end, done_at=now)
+            step.done_at = now
+            step.unplaceable = False
+            step.save(update_fields=["done_at", "unplaceable"])
+        else:
+            last_done = next(
+                (s for s in reversed(list(step.series.steps.order_by("position"))) if s.done_at is not None), None
+            )
+            if last_done is None or last_done.pk != step.pk:
+                raise PlannerError("Only the latest finished step can be reopened.")
+            _latest_finished_check(step)
+            latest = step.parts.filter(done_at__isnull=False).order_by("-index").first()
+            if latest is not None:
+                latest.done_at = None
+                latest.save(update_fields=["done_at"])
+            step.done_at = None
+            step.save(update_fields=["done_at"])
+        replan(now)
+
+
+def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> None:
+    """Finish a part (the first unfinished one of the first open step) or reopen the latest finished part."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)  # never save stale times
+        step = part.step
+        siblings = list(step.parts.order_by("index"))
+        if done:
+            _open_step_check(step)
+            first_open = next((p for p in siblings if p.done_at is None), None)
+            if first_open is None or first_open.pk != part.pk:
+                raise PlannerError("Finish the earlier parts first.")
+            fields = ["done_at"]
+            if part.end > now:
+                # not over yet: the work ended when you ticked it, so nothing finished lies in the future
+                length = part.length
+                part.end = _floor_minute(now)
+                part.start = part.end - length
+                fields += ["start", "end"]
+            part.done_at = now
+            part.committed = False
+            part.save(update_fields=[*fields, "committed"])
+            if not step.parts.filter(done_at__isnull=True).exists():
+                step.done_at = now
+                step.unplaceable = False
+                step.save(update_fields=["done_at", "unplaceable"])
+        else:
+            last_done = next((p for p in reversed(siblings) if p.done_at is not None), None)
+            if last_done is None or last_done.pk != part.pk:
+                raise PlannerError("Only the latest finished part can be reopened.")
+            _latest_finished_check(step)
+            part.done_at = None
+            part.save(update_fields=["done_at"])
+            if step.done_at is not None:
+                step.done_at = None
+                step.save(update_fields=["done_at"])
+        replan(now)
+
+
+def move_step(step: Step, when: datetime | None) -> None:
+    """Not before `when` (or free again with None); the steps after it follow."""
+    if step.done_at is not None:
+        raise PlannerError("A finished step can't be moved.")
+    with transaction.atomic():
+        step.pinned_not_before = when
+        step.save(update_fields=["pinned_not_before"])
+        step.parts.update(committed=False)  # moving it releases it
+        replan()
+
+
+def _clock(moment: datetime) -> str:
+    local = timezone.localtime(moment)
+    return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
+
+
+def _movable_check(part: StepPart) -> None:
+    if part.done_at is not None or part.step.done_at is not None:
+        raise PlannerError("Finished work can't be moved.")
+
+
+def _earliest_by_order(part: StepPart) -> tuple[datetime, str] | None:
+    """When the work before this part ends in the current plan (and what it is), so that a part placed by hand
+    keeps the chain's order. None when nothing comes before it."""
+    _, result = current()
+    best: tuple[datetime, str] | None = None
+    for step in part.step.series.steps.filter(position__lt=part.step.position).order_by("position"):
+        placement = result.placements.get(step.pk)
+        if placement is not None and placement.end is not None and (best is None or placement.end > best[0]):
+            best = (placement.end, f"step {step.position}")
+    placement = result.placements.get(part.step_id)
+    if placement is not None:
+        for planned in placement.parts[: part.index]:
+            if best is None or planned.end > best[0]:
+                best = (planned.end, f"the part before it (step {part.step.position})")
+    return best
+
+
+def set_part_committed(part: StepPart, committed: bool) -> None:
+    """Keep a part where it is planned (it then never moves until you unmark it), or unmark it."""
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)
+        if committed:
+            _movable_check(part)
+        part.committed = committed
+        part.save(update_fields=["committed"])
+        replan()
+
+
+def set_part_time(part: StepPart, start: datetime) -> list[str]:
+    """Put any unfinished part at `start` (its length kept) and keep it there, then re-plan around it. It
+    can't go before the work in front of it, so the chain stays in order. Returns the titles of the events it
+    now overrides (it wins whatever their priority)."""
+    start = _floor_minute(start)
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)
+        _movable_check(part)
+        before = _earliest_by_order(part)
+        if before is not None and start < before[0]:
+            raise PlannerError(f"{before[1].capitalize()} ends {_clock(before[0])}. Move it there or later.")
+        length = part.length
+        part.start, part.end, part.committed = start, start + length, True
+        part.save(update_fields=["start", "end", "committed"])
+        replan()
+    return _overridden(start, start + length, exclude=part.step.series_id)
+
+
+def _overridden(start: datetime, end: datetime, exclude: int) -> list[str]:
+    """Titles of the events a manual placement now overrides at [start, end)."""
+    _, result = current()
+    return sorted(
+        {
+            o.series.title
+            for o in result.occurrences
+            if o.series.pk != exclude and o.suppressed and o.start < end and o.end > start
+        }
+    )
+
+
+def _find_occurrence(series: Series, original: datetime) -> Occurrence:
+    """`original` is where the occurrence was before any change (what the pages post)."""
+    _, result = current()
+    found = next(
+        (o for o in result.occurrences if o.series.pk == series.pk and (o.moved_from or o.start) == original), None
+    )
+    if found is None:
+        raise PlannerError("No such occurrence.")
+    return found
+
+
+POSTPONE = {"hour": "in an hour", "tomorrow": "until tomorrow", "week": "until next week"}
+
+
+def _step_postponed_to(how: str, now: datetime) -> datetime:
+    """The "not before" a postponed step gets: an hour from now, tomorrow 00:00, or next Monday 00:00 (local)."""
+    local = timezone.localtime(now)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if how == "hour":
+        return _floor_minute(now + timedelta(hours=1))
+    if how == "tomorrow":
+        return midnight + timedelta(days=1)
+    if how == "week":
+        return midnight + timedelta(days=7 - local.weekday())
+    raise PlannerError("Postpone it by an hour, to tomorrow or to next week.")
+
+
+def postpone_step(step: Step, how: str, now: datetime | None = None) -> None:
+    """Push a step (and so its tail) to later: it is not placed before the time `how` gives."""
+    move_step(step, _step_postponed_to(how, now or timezone.now()))
+
+
+def postpone_occurrence(series: Series, original: datetime, how: str) -> list[str]:
+    """Move one occurrence of a recurring or single event later by an hour, a day or a week (same time of day)."""
+    shown = _find_occurrence(series, original).start
+    delta = {"hour": timedelta(hours=1), "tomorrow": timedelta(days=1), "week": timedelta(days=7)}.get(how)
+    if delta is None:
+        raise PlannerError("Postpone it by an hour, to tomorrow or to next week.")
+    return move_occurrence(series, original, timezone.localtime(shown) + delta)
+
+
+def start_part(part: StepPart, now: datetime | None = None) -> list[str]:
+    """ "I'm at it": a part that has started is committed where it is; one still ahead is brought to now (and
+    committed), so the rest of the chain follows from there. Returns what it overlaps, like `set_part_time`."""
+    now = now or timezone.now()
+    part = StepPart.objects.get(pk=part.pk)
+    if part.start <= now:
+        set_part_committed(part, True)
+        return []
+    return set_part_time(part, now)
+
+
+def skip_occurrence(series: Series, start: datetime) -> None:
+    _find_occurrence(series, start)
+    with transaction.atomic():
+        Skip.objects.update_or_create(series=series, original_start=start, defaults={"moved_to": None})
+        replan()
+
+
+def move_occurrence(series: Series, original: datetime, to: datetime) -> list[str]:
+    """Hold one occurrence of a single or recurring series at `to` this once. It wins that time whatever the
+    priority; returns the titles of the events it overrides there."""
+    to = _floor_minute(to)
+    if series.kind == Series.Kind.CHAIN:
+        raise PlannerError("The parts of a chain are moved one by one.")
+    shown = _find_occurrence(series, original)
+    existing = Skip.objects.filter(series=series, original_start=original).first()
+    if to == original and (existing is None or existing.moved_to in (None, original)):
+        raise PlannerError("That is where it already is.")
+    with transaction.atomic():
+        if to == original and existing is not None:  # back to its own time: it is no longer placed by hand
+            if existing.duration_minutes is None:
+                existing.delete()
+            else:
+                existing.moved_to = original
+                existing.save(update_fields=["moved_to"])
+        else:
+            Skip.objects.update_or_create(series=series, original_start=original, defaults={"moved_to": to})
+        replan()
+    return _overridden(to, to + (shown.end - shown.start), exclude=series.pk)
+
+
+MIN_RESIZE = 5  # minutes
+MAX_RESIZE = 24 * 60
+
+
+def _check_length(minutes: int) -> None:
+    if minutes < MIN_RESIZE:
+        raise PlannerError(f"An event can't be shorter than {MIN_RESIZE} minutes.")
+    if minutes > MAX_RESIZE:
+        raise PlannerError("An event can't be longer than a day.")
+
+
+def resize_occurrence(series: Series, original: datetime, minutes: int) -> list[str]:
+    """Make one occurrence of a single or recurring event last `minutes` (the rest of the series is left
+    alone). It is then placed by hand, like a move. Returns the titles of the events it overrides."""
+    if series.kind == Series.Kind.CHAIN:
+        raise PlannerError("The parts of a chain are resized one by one.")
+    _check_length(minutes)
+    shown = _find_occurrence(series, original)
+    if minutes == shown.minutes:
+        raise PlannerError("That is the length it already has.")
+    with transaction.atomic():
+        skip, _ = Skip.objects.get_or_create(series=series, original_start=original, defaults={"moved_to": original})
+        skip.duration_minutes = None if minutes == series.duration_minutes else minutes
+        if skip.duration_minutes is None and skip.moved_to == original:
+            skip.delete()  # back to its own time and length: nothing left to remember
+        else:
+            skip.save(update_fields=["duration_minutes"])
+        replan()
+    return _overridden(shown.start, shown.start + timedelta(minutes=minutes), exclude=series.pk)
+
+
+def resize_part(part: StepPart, minutes: int) -> list[str]:
+    """Make an unfinished part last `minutes`. The step's work changes by the difference (so its other parts and
+    the steps after it re-plan). Only a start time you set counts as placing it by hand: if it was held it stays
+    held, otherwise the planner places it. Returns the titles of the events it overrides."""
+    _check_length(minutes)
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)
+        _movable_check(part)
+        step = part.step
+        old = round(part.length.total_seconds() / 60)
+        if minutes == old:
+            raise PlannerError("That is the length it already has.")
+        finished = sum(round(p.length.total_seconds() / 60) for p in step.parts.filter(done_at__isnull=False))
+        total = step.duration_minutes + minutes - old
+        if total <= finished:
+            raise PlannerError("The step can't be shorter than the work you already finished.")
+        if step.splittable and minutes < min(step.min_part_minutes, total):
+            raise PlannerError(f"Parts of this step can't be shorter than {step.min_part_minutes} minutes.")
+        step.duration_minutes = total
+        step.save(update_fields=["duration_minutes"])
+        part.end = part.start + timedelta(minutes=minutes)
+        part.save(update_fields=["end"])  # its length changes; whether it is held stays as it was
+        replan()
+    return _overridden(part.start, part.end, exclude=step.series_id)
+
+
+def place_part(part: StepPart, start: datetime, end: datetime) -> list[str]:
+    """Put an unfinished part at exactly `start` until `end`, as one change (its step's work changes by the
+    difference in length). Returns the titles of the events it overrides."""
+    start, end = _floor_minute(start), _floor_minute(end)
+    minutes = round((end - start).total_seconds() / 60)
+    _check_length(minutes)
+    with transaction.atomic():
+        part = StepPart.objects.select_related("step__series").get(pk=part.pk)
+        _movable_check(part)
+        changed = False
+        if minutes != round(part.length.total_seconds() / 60):
+            resize_part(part, minutes)
+            changed = True
+            part = StepPart.objects.select_related("step__series").get(pk=part.pk)
+        if part.start != start:
+            overrides = set_part_time(part, start)
+            changed = True
+        else:
+            overrides = _overridden(start, end, exclude=part.step.series_id)
+        if not changed:
+            raise PlannerError("Nothing changed.")
+    return overrides
+
+
+def place_occurrence(series: Series, original: datetime, start: datetime, end: datetime) -> list[str]:
+    """Put one occurrence of a single or recurring event at exactly `start` until `end`, as one change."""
+    start, end = _floor_minute(start), _floor_minute(end)
+    minutes = round((end - start).total_seconds() / 60)
+    _check_length(minutes)
+    shown = _find_occurrence(series, original)
+    if start == shown.start and minutes == shown.minutes:
+        raise PlannerError("Nothing changed.")
+    overrides: list[str] = []
+    with transaction.atomic():
+        if start != shown.start:
+            overrides = move_occurrence(series, original, start)
+        if minutes != shown.minutes:
+            overrides = resize_occurrence(series, original, minutes)
+    return overrides
+
+
+def restore_occurrence(skip: Skip) -> None:
+    with transaction.atomic():
+        skip.delete()
+        replan()

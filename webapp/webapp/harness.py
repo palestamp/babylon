@@ -1,0 +1,122 @@
+"""Test harness shared by every app: a Playwright browser case and the query-budget case.
+
+Browser tests are skipped unless ``BROWSER_TESTS=1``; run them with
+``BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser planner.test_browser``.
+Set ``BROWSER_HEADED=1`` to watch the browser.
+"""
+
+import os
+import unittest
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+from django.contrib.auth import get_user_model
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.db import connection
+from django.http.response import HttpResponseBase
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, sync_playwright
+
+T = TypeVar("T")
+
+VIEWPORTS = {
+    "mobile": {"width": 375, "height": 800},
+    "tablet": {"width": 768, "height": 900},
+    "laptop": {"width": 1050, "height": 900},
+    "desktop": {"width": 1440, "height": 900},
+}
+
+# Playwright's sync API runs an event loop that Django treats as an async context.
+os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+
+
+def browser_test(cls: type[T]) -> type[T] | Callable[..., Any]:
+    return unittest.skipUnless(os.environ.get("BROWSER_TESTS") == "1", "set BROWSER_TESTS=1 to run browser tests")(cls)
+
+
+class BrowserTestCase(StaticLiveServerTestCase):
+    """Live server on 127.0.0.1 plus a logged-in Playwright ``page`` per test."""
+
+    host = "127.0.0.1"
+    username = "browser"
+    password = "browser-pass"
+    browser_args: list[str] = []  # extra Chromium flags for an app's tests
+
+    playwright: Playwright
+    browser: Browser
+    page: Page
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(
+            headless=os.environ.get("BROWSER_HEADED") != "1", args=cls.browser_args
+        )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.browser.close()
+        cls.playwright.stop()
+        super().tearDownClass()
+
+    def setUp(self) -> None:
+        get_user_model().objects.create_user(self.username, password=self.password)
+        self.page = self.browser.new_page()
+        self.js_errors: list[str] = []
+        self.page.on("pageerror", lambda e: self.js_errors.append(str(e)))
+        self.page.on("console", self._record_console_error)
+        self.login()
+
+    def tearDown(self) -> None:
+        self.page.close()
+
+    def _record_console_error(self, message: ConsoleMessage) -> None:
+        if message.type == "error" and "Failed to load resource" not in message.text:
+            self.js_errors.append(message.text)
+
+    def assert_no_js_errors(self) -> None:
+        self.assertEqual(self.js_errors, [])
+
+    def set_viewport(self, name: str) -> None:
+        self.page.set_viewport_size(VIEWPORTS[name])  # type: ignore[arg-type]
+
+    def accept_dialogs(self) -> None:
+        """Accept native confirm() dialogs (hx-confirm)."""
+        self.page.on("dialog", lambda d: d.accept())
+
+    def dismiss_dialogs(self) -> None:
+        self.page.on("dialog", lambda d: d.dismiss())
+
+    def url(self, path: str = "") -> str:
+        return f"{self.live_server_url}{path}"
+
+    def login(self) -> None:
+        self.page.goto(self.url("/accounts/login/"))
+        self.page.fill("input[name=username]", self.username)
+        self.page.fill("input[name=password]", self.password)
+        self.page.click("[type=submit]")
+        self.page.wait_for_load_state()
+
+
+class QueryBudgetCase(TestCase):
+    """A case whose pages must run in a constant number of queries however much data there is. Subclasses
+    implement `grow()`, which adds one round of rows of every kind the page reads."""
+
+    def grow(self, count: int) -> object:
+        raise NotImplementedError
+
+    def count(self, call: Callable[[], HttpResponseBase]) -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            response = call()
+        self.assertEqual(response.status_code, 200)
+        return len(ctx)
+
+    def assert_budget(self, call: Callable[[], HttpResponseBase], budget: int) -> None:
+        """`call()` must run in at most `budget` queries, whatever the row count."""
+        before = self.count(call)
+        self.grow(6)
+        after = self.count(call)
+        self.assertEqual(before, after, "query count grows with the amount of data (N+1)")
+        self.assertLessEqual(after, budget, f"{after} queries, budget {budget}")

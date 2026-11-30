@@ -1,0 +1,37 @@
+{% extends 'app_base.html' %}
+{% load static %}
+
+{% block title %}
+  Planner
+{% endblock %}
+
+{% block tabs %}
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'agenda' %}active{% endif %}" href="{% url 'planner:agenda' %}">agenda</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'week' %}active{% endif %}" href="{% url 'planner:week' %}">week</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'planner:settings' %}">settings</a>
+  </li>
+{% endblock %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'planner/css/planner.css' %}" />
+{% endblock %}
+
+{% block main %}<div class="planner">{% block planner_main %}{% endblock %}
+  <form id="undo-form" method="post" action="{% url 'planner:undo' %}" hidden>
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+  </form>
+  <script>
+    /* Cmd/Ctrl+Z undoes the latest planner change (but leaves undoing text to the field you are typing in). */
+    document.addEventListener("keydown", (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
+      if (event.target.closest && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      event.preventDefault();
+      document.getElementById("undo-form").requestSubmit();
+    });
+  </script>
+</div>{% endblock %}
