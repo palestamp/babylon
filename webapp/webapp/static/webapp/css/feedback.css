@@ -1,0 +1,73 @@
+/* The feedback box in the bottom-right corner of the app pages. Neutral colours, so it sits on both looks. */
+.feedback {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 800;
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #1a1a18;
+}
+
+.feedback-toggle,
+.feedback-send,
+.feedback-close {
+    font: inherit;
+    padding: 0.25rem 0.7rem;
+    border: 1px solid #6f6f68;
+    background: #fdfdfb;
+    color: inherit;
+    cursor: pointer;
+}
+
+.feedback-toggle {
+    opacity: 0.75;
+}
+
+.feedback-toggle:hover,
+.feedback-toggle:focus-visible {
+    opacity: 1;
+}
+
+.feedback-send {
+    background: #1a1a18;
+    color: #fdfdfb;
+}
+
+.feedback-card {
+    width: min(22rem, calc(100vw - 2rem));
+    padding: 0.75rem;
+    border: 1px solid #6f6f68;
+    background: #fdfdfb;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+.feedback-label {
+    display: block;
+    margin-bottom: 0.3rem;
+    color: #565650;
+}
+
+.feedback-card textarea {
+    display: block;
+    width: 100%;
+    margin-bottom: 0.5rem;
+    padding: 0.4rem;
+    font: inherit;
+    border: 1px solid #8a8a82;
+    background: #fff;
+    color: inherit;
+    resize: vertical;
+}
+
+.feedback-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+#feedback-result p {
+    margin: 0.5rem 0 0;
+}
+
+.feedback-error {
+    color: #a6381f;
+}

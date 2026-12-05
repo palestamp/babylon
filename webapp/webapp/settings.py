@@ -99,6 +99,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "webapp.context_processors.feedback",
             ],
         },
     },
@@ -253,6 +254,11 @@ LOGGING = {
 
 # Contact address sent in the User-Agent to Open Library (API users are asked to identify themselves)
 BOOK_INFO_CONTACT_EMAIL = os.environ.get("BABYLON_CONTACT_EMAIL", "")
+
+# Feedback box (webapp/feedback.py): a message typed in the corner of a library or planner page becomes an issue
+# in this repository, labelled app:library or app:planner. Without a token the box is not shown.
+FEEDBACK_GITHUB_TOKEN = os.environ.get("GITHUB_FEEDBACK_TOKEN", "")
+FEEDBACK_GITHUB_REPO = os.environ.get("GITHUB_FEEDBACK_REPO", "palestamp/babylon")
 
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.

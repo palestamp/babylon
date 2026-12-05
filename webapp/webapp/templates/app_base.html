@@ -13,6 +13,7 @@
     </title>
 
     <link rel="stylesheet" href="{% static 'webapp/css/site.css' %}" />
+    <link rel="stylesheet" href="{% static 'webapp/css/feedback.css' %}" />
     {% block stylesheets %}
 
     {% endblock %}
@@ -59,5 +60,8 @@
     </div>
 
     <footer></footer>
+    {% if feedback_app %}
+      {% include 'feedback/box.html' %}
+    {% endif %}
   </body>
 </html>

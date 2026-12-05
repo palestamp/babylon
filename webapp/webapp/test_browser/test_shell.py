@@ -1,4 +1,9 @@
+from unittest.mock import MagicMock, patch
+
+import requests
+from django.test import override_settings
 from django.urls import reverse
+from playwright.sync_api import expect
 
 from webapp.harness import BrowserTestCase, browser_test
 
@@ -21,3 +26,44 @@ class TestShell(BrowserTestCase):
             with self.subTest(page=name):
                 self.page.goto(self.url(reverse(name)))
                 self.assertEqual(self.page.locator("ul.nav.nav-tabs a.active").inner_text(), tab)
+
+
+@browser_test
+@override_settings(FEEDBACK_GITHUB_TOKEN="ghp_test_token")
+class TestFeedbackBox(BrowserTestCase):
+    def test_a_message_is_sent_and_the_box_is_emptied(self) -> None:
+        created = {"number": 7, "html_url": "https://github.com/palestamp/babylon/issues/7"}
+        self.page.goto(self.url(reverse("planner:week")))
+        card = self.page.locator(".feedback-card")
+        expect(card).to_be_hidden()
+
+        self.page.click(".feedback-toggle")
+        expect(card).to_be_visible()
+        self.page.fill("#feedback-message", "Blocks overlap on narrow screens")
+        with patch("webapp.feedback.http_client.post_json", return_value=MagicMock(json=lambda: created)) as post:
+            self.page.click(".feedback-send")
+            expect(self.page.locator("#feedback-result")).to_contain_text("issue #7")
+
+        self.assertEqual(post.call_args.kwargs["json"]["labels"], ["app:planner"])
+        self.assertIn("Blocks overlap", post.call_args.kwargs["json"]["body"])
+        expect(self.page.locator("#feedback-message")).to_have_value("")
+        self.assert_no_js_errors()
+
+    def test_a_failed_send_keeps_the_text(self) -> None:
+        self.page.goto(self.url(reverse("library:book_list")))
+        self.page.click(".feedback-toggle")
+        self.page.fill("#feedback-message", "Search forgets my filter")
+        with patch("webapp.feedback.http_client.post_json", side_effect=requests.Timeout()):
+            self.page.click(".feedback-send")
+            expect(self.page.locator("#feedback-result")).to_contain_text("Not sent")
+
+        expect(self.page.locator("#feedback-message")).to_have_value("Search forgets my filter")
+
+    def test_escape_closes_the_box_and_the_home_page_has_none(self) -> None:
+        self.page.goto(self.url(reverse("library:book_list")))
+        self.page.click(".feedback-toggle")
+        self.page.keyboard.press("Escape")
+        expect(self.page.locator(".feedback-card")).to_be_hidden()
+
+        self.page.goto(self.url(reverse("home")))
+        expect(self.page.locator(".feedback")).to_have_count(0)
