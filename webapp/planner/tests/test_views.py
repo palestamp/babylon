@@ -84,6 +84,29 @@ class PlannerViewTests(TestCase):
         self.assertContains(response, "done")
         self.assertContains(response, "not before")
 
+    def test_chain_page_is_one_row_per_step_with_the_rest_behind_details(self) -> None:
+        chain = make_chain(3)
+        Step.objects.filter(series=chain, position=1).update(done_at=timezone.now())
+        replan()
+
+        page = self.get("planner:series_detail", chain.pk).content.decode()
+
+        self.assertEqual(page.count('class="step-row"'), 3)
+        self.assertEqual(page.count('<details class="step-more step-menu">'), 3)
+        row = page.split('class="step-row"')[2].split("</details>")[0]  # step 2: its row, then its details
+        self.assertLess(row.index('name="done" value="1"'), row.index("<details"))  # "done" stays on the row
+        for rare in ("move to", "not before", "why here", "delete", "can be split"):
+            before_details = row.split("<details")[0]
+            self.assertNotIn(rare, before_details)
+        self.assertIn("why here", row)
+        self.assertIn('<details class="add-step">', page)  # the form is tucked away while there are steps
+        self.assertIn("reopen", page.split('class="step-row"')[1].split("</details>")[0].split("<details")[0])
+
+    def test_chain_page_opens_the_add_form_when_there_are_no_steps(self) -> None:
+        chain = make_chain(0)
+
+        self.assertContains(self.get("planner:series_detail", chain.pk), '<details class="add-step" open>')
+
     def test_chain_page_without_steps(self) -> None:
         chain = make_chain(0)
 

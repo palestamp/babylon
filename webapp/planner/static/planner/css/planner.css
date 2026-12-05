@@ -1414,3 +1414,90 @@ button.week-event {
 .settings-block {
   margin-top: 2.5rem;
 }
+
+/* the series page: one compact row per step; parts, constraints and the rarer actions sit behind "details" */
+.step {
+  margin-bottom: 0.5rem;
+}
+
+.step-card {
+  display: block;
+  padding-bottom: 0.25rem;
+}
+
+.step-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.9rem;
+}
+
+.step-row .step-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.step-length,
+.step-when {
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.step-action {
+  margin-left: auto;
+}
+
+.step-action form {
+  margin: 0;
+}
+
+.step.is-done .step-title {
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.step-more {
+  font-size: var(--fs-small);
+}
+
+.step-more > summary {
+  display: inline-block;
+  color: var(--muted);
+  font-style: italic;
+  cursor: pointer;
+}
+
+.step-detail {
+  margin: 0.3rem 0 0.6rem;
+  padding: 0.4rem 0 0.2rem 0.9rem;
+  border-left: 1px solid var(--hair);
+}
+
+.step-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.9rem;
+  margin-top: 0.2rem;
+}
+
+.step-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.step-tools form {
+  margin: 0;
+}
+
+.add-step > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.add-step:not([open]) {
+  padding-bottom: 0.4em;
+}
