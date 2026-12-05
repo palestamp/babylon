@@ -410,4 +410,6 @@ class LatePartTests(TestCase):
 
             detail = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
-        self.assertContains(detail, 'chip chip-late planner-late">late</span>', count=1)  # only the late part says it
+        self.assertContains(
+            detail, 'chip chip-late planner-late">late</span>', count=2
+        )  # the step's row, and only the late part

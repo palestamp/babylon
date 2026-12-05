@@ -32,6 +32,8 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
         for title in ("Signs", "Priority rules"):
+            if not self.page.locator("details.add-step[open]").count():
+                self.page.locator("details.add-step summary").click()  # tucked away once there are steps
             self.page.fill("input[name=title]", title)
             self.page.click("button:has-text('add step')")
         expect(self.page.locator(".step")).to_have_count(2)
@@ -78,7 +80,10 @@ class TestPlanner(BrowserTestCase):
         self.page.click("button:has-text('add step')")
 
         expect(self.page.locator(".planner-part")).to_have_count(2)
+        expect(self.page.locator(".planner-part").first).to_be_hidden()  # the parts are behind "details"
+        self.page.locator(".step-more summary").click()
         self.page.locator(".planner-part").first.get_by_role("button", name="done").click()
+        self.page.locator(".step-more summary").click()  # the page reloaded: details are closed again
         expect(self.page.locator(".planner-part").first.get_by_role("button", name="reopen")).to_be_visible()
         self.assert_no_js_errors()
 
@@ -88,6 +93,7 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
 
         expect(self.page.locator("input[aria-label='date of this part']")).to_be_hidden()
+        self.page.locator(".step-more summary").click()
         self.page.get_by_role("button", name="move to").click()
         expect(self.page.locator("input[aria-label='date of this part']")).to_be_visible()
         target = (timezone.localtime() + timedelta(days=2)).replace(hour=17, minute=30)
@@ -95,6 +101,8 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("input[aria-label='start time of this part']", "17:30")
         self.page.get_by_role("button", name="save").click()
 
+        expect(self.page.locator(".step-when")).to_contain_text("17:30")  # the row shows the new time
+        self.page.locator(".step-more summary").click()
         expect(self.page.locator(".part-when").first).to_contain_text("17:30")
         expect(self.page.get_by_role("button", name="unmark")).to_be_visible()
         self.assert_no_js_errors()
@@ -357,6 +365,7 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
         titles = lambda: list(Step.objects.filter(series=chain).order_by("position").values_list("title", flat=True))  # noqa: E731
 
+        self.page.locator(".step").nth(2).locator(".step-more summary").click()  # the arrows are in the details
         self.page.get_by_role("button", name="move step 3 up").click()
         expect(self.page.locator(".step").nth(1)).to_contain_text("Three")
         self.assertEqual(titles(), ["One", "Three", "Two"])
