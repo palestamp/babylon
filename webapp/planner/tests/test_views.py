@@ -121,7 +121,6 @@ class PlannerPageActionTests(TestCase):
             kind="chain",
             priority="10",
             color="#336699",
-            min_gap_minutes="0",
             weekdays=["0", "2"],
             window_start="18:00",
             window_end="22:00",
@@ -154,7 +153,6 @@ class PlannerPageActionTests(TestCase):
             start_1="09:00",
             duration_minutes="540",
             rrule="FREQ=DAILY",
-            min_gap_minutes="0",
         )
 
         self.assertRedirects(response, reverse("planner:series_detail", args=[series.pk]))

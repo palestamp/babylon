@@ -113,8 +113,8 @@ class SplitPlacementTests(TestCase):
 
         self.assertEqual(parts(step), [(at(12, 7, 18), at(12, 7, 19, 15)), (at(12, 7, 20), at(12, 7, 20, 45))])
 
-    def test_the_next_step_follows_the_last_part_after_the_gap(self) -> None:
-        chain = evenings(min_gap_minutes=60)
+    def test_the_next_step_follows_the_last_part(self) -> None:
+        chain = evenings()
         add_step(chain, 120, splittable=True)
         second = add_step(chain, 30)
 

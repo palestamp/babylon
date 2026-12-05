@@ -61,9 +61,6 @@
           </div>
           <small class="text-muted">{{ form.depends_on.help_text }}</small>
         </div>
-        <div class="planner-form-row">
-          {% include './partials/field.html' with field=form.min_gap_minutes %}
-        </div>
         <div class="form-group">
           {{ form.weekdays.errors }}
           <label>Days steps may be placed on</label>

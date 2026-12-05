@@ -21,8 +21,8 @@ All the rules the planner (`webapp/planner/`) currently has. Numbers in brackets
 - A chain step of higher priority also suppresses a lower-priority fixed event it lands on.
 
 ## Chains and steps
-- **Order:** steps are never skipped or reordered. Step n+1 starts after step n ends plus the chain's break between steps.
-- **Earliest start of a step:** the latest of now, the chain's earliest start, the step's earliest start, the step's pin, the end of what the chain waits for, the previous step's end plus the break, and its own finished or running parts. Starts are rounded up to a 5-minute grid.
+- **Order:** steps are never skipped or reordered. Step n+1 starts after step n ends; the only break between them is the rest a draining series earns (below).
+- **Earliest start of a step:** the latest of now, the chain's earliest start, the step's earliest start, the step's pin, the end of what the chain waits for, the previous step's end, and its own finished or running parts. Starts are rounded up to a 5-minute grid.
 - **Allowed times:** a step goes in the earliest free slot inside the chain's allowed weekdays and daily window. The window must fit within one day.
 - **Re-arranging steps:** on the series page drag a step by its grip (⋮⋮) to another place, or use its ▲ ▼ buttons; a new step can be added at the end or right after a chosen step. Places are renumbered 1…N. A step takes what is its own with it: its pin, its deadline and its parts (parts you placed by hand keep their times, and say so when the new order puts them out of sequence). Steps with finished work (done, or with a finished part) keep their place and nothing can be put in front of them.
 - **Pinned steps:** moving a step sets its "not before" pin, and the steps after it follow. A finished step can't be moved. Moving a step that is under way releases it.
@@ -90,7 +90,7 @@ Under the agenda's late warning and on the series page, each late chain says:
   - **On the week:** each draining block is followed by a hatched strip in its series colour showing its rest (faint; stronger while you drag or resize, when a strip also follows the block you are moving, at the length it would have). Another draining block can't start inside a strip, but a non-draining event can.
 
 ## Explaining the plan
-- **Why here:** every part carries the reason it is where it is: the binding rule when it starts as early as it can ("right after step 2 + 30 min break", "you moved it: not before …", "it waits for Driving", "the chain starts …", "the first free time from now"), or the first thing in its way when it starts later ("Work until 18:00, then 30 min rest", "Tue has no room left in the 300 min daily budget", "this chain's window opens at 18:00", "Monday is not one of this chain's days", "spread evenly: Mon already has its share", "resting after … until …"), or "committed", "under way", "frozen". It shows under each step on the series page, as a tooltip on agenda and week items, and in their menus.
+- **Why here:** every part carries the reason it is where it is: the binding rule when it starts as early as it can ("right after step 2", "you moved it: not before …", "it waits for Driving", "the chain starts …", "the first free time from now"), or the first thing in its way when it starts later ("Work until 18:00, then 30 min rest", "Tue has no room left in the 300 min daily budget", "this chain's window opens at 18:00", "Monday is not one of this chain's days", "spread evenly: Mon already has its share", "resting after … until …"), or "committed", "under way", "frozen". It shows under each step on the series page, as a tooltip on agenda and week items, and in their menus.
 - **Plan updated message:** after an action that moves other steps, one message lists the first four ("Plan updated: 3 steps moved: Driving – 2. Ch7 Thu 19:00 → Fri 18:30; …"). A step that is only newly placed isn't a move, and nothing is said when nothing moved.
 
 ## Acting from the agenda and the week

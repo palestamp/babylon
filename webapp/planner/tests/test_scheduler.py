@@ -158,12 +158,12 @@ class ChainTests(TestCase):
 
         self.assertEqual(step_starts(chain), [at(12, 12, 10), at(12, 12, 11), at(12, 13, 10)])  # Sat, Sat, Sun
 
-    def test_min_gap_is_respected(self) -> None:
-        chain = make_chain(3, min_gap_minutes=60)
+    def test_steps_follow_each_other_without_a_break(self) -> None:
+        chain = make_chain(3)
 
         replan(NOW)
 
-        self.assertEqual(step_starts(chain), [at(12, 7, 18), at(12, 7, 20), at(12, 8, 18)])
+        self.assertEqual(step_starts(chain), [at(12, 7, 18), at(12, 7, 19), at(12, 7, 20)])
 
     def test_not_before_delays_the_start(self) -> None:
         chain = make_chain(1, not_before=at(12, 20, 12))

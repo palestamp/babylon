@@ -58,7 +58,6 @@ class Series(models.Model):
         limit_choices_to={"kind": "chain"},
         help_text="The chain starts after these chains are finished (as planned).",
     )
-    min_gap_minutes = models.PositiveIntegerField(default=0, help_text="Minimum break between two steps.")
     allowed_weekdays = models.CharField(
         max_length=7,
         default="0123456",

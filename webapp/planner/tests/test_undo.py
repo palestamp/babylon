@@ -1,4 +1,5 @@
 import contextlib
+import json
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -34,6 +35,16 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
         part.refresh_from_db()
         self.assertEqual((part.start, part.committed), (automatic, False))
         self.assertFalse(Revision.objects.exists())
+
+    def test_a_change_saved_before_a_field_was_dropped_still_undoes(self) -> None:
+        make_chain(1, title="Theory")
+        records = json.loads(history.capture())
+        records[0][0]["fields"]["min_gap_minutes"] = 90  # a field series used to have
+        revision = Revision.objects.create(label="old change", data=json.dumps(records))
+
+        self.assertEqual(history.undo(revision.pk), "old change")
+
+        self.assertEqual(Series.objects.get().title, "Theory")
 
     def test_undoing_a_delete_brings_back_the_series_its_steps_and_what_it_waited_for(self) -> None:
         theory = make_chain(2, title="Theory")
