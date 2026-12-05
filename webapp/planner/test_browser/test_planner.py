@@ -24,7 +24,7 @@ class TestPlanner(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_build_a_chain_and_work_through_it(self) -> None:
-        self.page.goto(self.url(reverse("planner:agenda")))
+        self.page.goto(self.url(reverse("planner:series_list")))
         self.page.click("text=new series")
         self.page.fill("#id_title", "Driving theory")
         self.page.select_option("#id_kind", "chain")
@@ -56,7 +56,7 @@ class TestPlanner(BrowserTestCase):
         self.accept_dialogs()
         self.page.click("button:has-text('delete')")
 
-        self.page.wait_for_url(self.url(reverse("planner:agenda")))
+        self.page.wait_for_url(self.url(reverse("planner:series_list")))
         self.assertFalse(Series.objects.exists())
 
     def test_a_split_step_shows_its_parts(self) -> None:
@@ -133,16 +133,23 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".planner-level")).to_have_count(1)
         self.assert_no_js_errors()
 
-    def test_finish_a_step_from_the_agenda_without_leaving_it(self) -> None:
-        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+    def test_finish_a_step_from_the_week_panel(self) -> None:
+        chain = Series.objects.create(
+            title="Reading", kind=Series.Kind.CHAIN, window_start=time(9), window_end=time(11)
+        )
         Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=30)
         Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=30)
-        self.page.goto(self.url(reverse("planner:agenda")))
+        replan()
+        placed = timezone.localdate(chain.steps.get(position=1).start)  # whichever day it landed on
+        monday = placed - timedelta(days=placed.weekday())
+        week = self.url(reverse("planner:week") + f"?start={monday.isoformat()}")
+        self.page.goto(week)
 
-        self.page.locator(".planner-menu summary").first.click()
-        self.page.locator(".planner-menu-body").first.get_by_role("button", name="done").click()
+        self.page.locator(".week-event", has_text="Ch1").first.click()
+        self.page.locator(".week-detail:visible").get_by_role("button", name="Done").click()
 
-        expect(self.page).to_have_url(self.url(reverse("planner:agenda")))
+        expect(self.page.locator(".week-detail:visible")).to_have_count(0)
+        self.page.goto(self.url(reverse("planner:series_list")))
         expect(self.page.get_by_text("1 of 2")).to_be_visible()
         self.assert_no_js_errors()
 
@@ -174,9 +181,9 @@ class TestPlanner(BrowserTestCase):
         from planner.services.scheduler import replan
 
         replan()
-        self.page.goto(self.url(reverse("planner:agenda")))
+        self.page.goto(self.url(reverse("planner:series_list")))
 
-        expect(self.page.locator(".note-card")).to_contain_text("finish after")
+        expect(self.page.locator(".series-table .chip-late")).to_contain_text("late")
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
         expect(self.page.locator(".step.is-late .step-title", has_text="Edit")).to_have_count(
             1
@@ -212,7 +219,7 @@ class TestPlanner(BrowserTestCase):
         self.page.click("button:has-text('create')")
 
         expect(self.page.locator(".chips")).to_contain_text("draining")
-        self.page.goto(self.url(reverse("planner:agenda")))
+        self.page.goto(self.url(reverse("planner:series_list")))
         expect(self.page.locator(".planner-tag")).to_have_count(0)  # no dots, the series page says so
         self.assert_no_js_errors()
 
@@ -435,7 +442,17 @@ class TestPlanner(BrowserTestCase):
 
     def test_a_refused_drop_explains_itself_and_puts_the_block_back(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
-        first = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        # start next Monday at 09:00 whatever the time now: the week grid only draws 06:00-24:00, and both steps
+        # must land inside it, on the same week
+        today = timezone.localdate()
+        monday_morning = datetime.combine(today + timedelta(days=7 - today.weekday()), time(9))
+        first = Step.objects.create(
+            series=chain,
+            position=1,
+            title="Ch1",
+            duration_minutes=60,
+            not_before=timezone.make_aware(monday_morning),
+        )
         second = Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=60)
         replan()
         first.refresh_from_db()

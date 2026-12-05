@@ -6,7 +6,7 @@
 
 {% block planner_main %}
   <div class="list-page planner-form" x-data="{ kind: '{{ form.kind.value|default:'single' }}' }">
-    <a class="list-page-back" href="{% if series %}{% url 'planner:series_detail' series.pk %}{% else %}{% url 'planner:agenda' %}{% endif %}">&larr; back</a>
+    <a class="list-page-back" href="{% if series %}{% url 'planner:series_detail' series.pk %}{% else %}{% url 'planner:series_list' %}{% endif %}">&larr; back</a>
     <h3 class="list-section-title">{% if series %}Edit {{ series.title }}{% else %}New series{% endif %}</h3>
 
     <form method="post">
