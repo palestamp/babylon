@@ -25,6 +25,13 @@ def week_of(*occurrences: Occurrence, now: datetime = NOW) -> Any:
 
 
 class LayoutTests(TestCase):
+    def test_a_fixed_event_that_has_ended_is_marked_over(self) -> None:
+        day = week_of(
+            occurrence(at(12, 7, 7), at(12, 7, 8)), occurrence(at(12, 7, 11), at(12, 7, 12)), now=at(12, 7, 9)
+        ).days[0]
+
+        self.assertEqual([block.over for block in day.blocks], [True, False])
+
     def test_a_block_is_sized_in_proportion_to_its_duration(self) -> None:
         day = week_of(occurrence(at(12, 7, 9), at(12, 7, 10, 30))).days[0]
 

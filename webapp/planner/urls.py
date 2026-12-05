@@ -16,6 +16,7 @@ urlpatterns = [
     path("series/<int:pk>/steps/add/", views.step_add, name="step_add"),
     path("series/<int:pk>/skip/", views.occurrence_skip, name="occurrence_skip"),
     path("series/<int:pk>/move-occurrence/", views.occurrence_move, name="occurrence_move"),
+    path("retimes/<int:pk>/remove/", views.retime_remove, name="retime_remove"),
     path("skips/<int:pk>/restore/", views.occurrence_restore, name="occurrence_restore"),
     path("steps/<int:pk>/edit/", views.step_edit, name="step_edit"),
     path("steps/<int:pk>/delete/", views.step_delete, name="step_delete"),

@@ -9,12 +9,12 @@ from django.core import serializers
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 
-from ..models import Revision, Series, Setting, Skip, Step, StepPart
+from ..models import Revision, Series, SeriesRetime, Setting, Skip, Step, StepPart
 from .editing import PlannerError
 from .scheduler import replan
 
 KEEP = 30  # how many changes can be undone
-MODELS = (Series, Step, StepPart, Skip, Setting)  # in the order they can be created
+MODELS = (Series, Step, StepPart, Skip, Setting, SeriesRetime)  # in the order they can be created
 DERIVED_STEP = {"start", "end", "unplaceable", "late"}
 
 
@@ -55,8 +55,9 @@ def restore(revision: Revision) -> None:
         Setting.objects.all().delete()
         Series.objects.all().delete()  # steps, parts and changed occurrences go with them
         waits: list[tuple[Series, list[int]]] = []
-        for model, records in zip(MODELS, json.loads(revision.data), strict=True):
-            # ignorenonexistent: a revision saved before a field was dropped still restores
+        for model, records in zip(MODELS, json.loads(revision.data), strict=False):
+            # a revision saved before a model existed has no list for it (zip stops early); ignorenonexistent:
+            # one saved before a field was dropped still restores
             for item in serializers.deserialize("python", records, ignorenonexistent=True):
                 if model is Series:
                     series = cast(Series, item.object)

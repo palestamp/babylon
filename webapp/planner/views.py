@@ -14,7 +14,7 @@ from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
 from .forms import MoveStepForm, SeriesForm, SettingsForm, StepForm
-from .models import Series, Skip, Step, StepPart
+from .models import Series, SeriesRetime, Skip, Step, StepPart
 from .services import config, editing, history, priorities, scheduler
 from .services.editing import PlannerError
 from .services.weekview import build_week, monday_of
@@ -248,6 +248,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         context["skips"] = [
             s for s in snapshot.skips if s.series_id == pk and s.moved_to is None and s.original_start >= now
         ]
+        context["retimes"] = [r for r in snapshot.retimes if r.series_id == pk]
     return render(request, "planner/series_detail.html", context)
 
 
@@ -531,7 +532,7 @@ def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
         if not form.is_valid() or form.cleaned_data["when"] is None:
             messages.warning(request, "Pick a date and a time to move it to.")
             return _back_to(request, pk)
-        overlaps = editing.move_occurrence(series, original, form.cleaned_data["when"])
+        overlaps = editing.retime_start(series, original, form.cleaned_data["when"], request.POST.get("scope", "one"))
     except ValueError:
         messages.warning(request, "No such occurrence.")
     except PlannerError as error:
@@ -566,7 +567,7 @@ def resize(request: HttpRequest) -> HttpResponse:
             original = datetime.fromisoformat(request.POST.get("start", ""))
             if original.tzinfo is None:
                 raise ValueError("naive")  # noqa: TRY301
-            overlaps = editing.resize_occurrence(series, original, minutes)
+            overlaps = editing.retime_length(series, original, minutes, request.POST.get("scope", "one"))
         except ValueError:
             messages.warning(request, "No such occurrence.")
             return HttpResponseRedirect(here)
@@ -610,7 +611,7 @@ def reschedule(request: HttpRequest) -> HttpResponse:
             original = datetime.fromisoformat(request.POST.get("start", ""))
             if original.tzinfo is None:
                 raise ValueError("naive")  # noqa: TRY301
-            overlaps = editing.place_occurrence(series, original, start, end)
+            overlaps = editing.retime(series, original, start, end, request.POST.get("scope", "one"))
         except ValueError:
             messages.warning(request, "No such occurrence.")
             return HttpResponseRedirect(here)
@@ -619,6 +620,16 @@ def reschedule(request: HttpRequest) -> HttpResponse:
         series_id = series.pk
     if overlaps:
         messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+    return _back_to(request, series_id)
+
+
+@require_http_methods(["POST"])
+@reports_moves
+@undoable("put the later events back")
+def retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    retime = get_object_or_404(SeriesRetime, pk=pk)
+    series_id = retime.series_id
+    editing.remove_retime(retime)
     return _back_to(request, series_id)
 
 

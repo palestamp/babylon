@@ -283,6 +283,45 @@ class TestPlanner(BrowserTestCase):
         self.assertTrue(self.page.evaluate("window.__loaded === true"))  # saved in the background: no reload
         self.assert_no_js_errors()
 
+    def _drag_recurring_block(self, name: str) -> Series:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        series = Series.objects.create(
+            title="Yoga",
+            kind=Series.Kind.RECURRING,
+            rrule="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+            start=datetime.combine(monday - timedelta(days=14), time(10), tzinfo=tz),
+            duration_minutes=60,
+        )
+        replan()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        box = self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Yoga").bounding_box()
+        col = self.page.locator(".week-col").nth(1).bounding_box()
+        assert box is not None and col is not None
+        grab_x, grab_y = box["x"] + box["width"] / 2, box["y"] + 8
+        self.page.mouse.move(grab_x, grab_y)
+        self.page.mouse.down()
+        self.page.mouse.move(grab_x, grab_y + 2 * col["height"] / 18, steps=8)
+        self.page.mouse.up()
+        self.page.get_by_role("button", name=name).click()
+        return series
+
+    def test_dragging_a_recurring_block_asks_which_events_to_change(self) -> None:
+        series = self._drag_recurring_block("This and following events")
+
+        expect(self.page.locator(".week-scope")).to_have_count(0)
+        expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Yoga")).to_have_text(
+            "12:00–13:00Yoga"
+        )
+        self.assertEqual(series.retimes.count(), 1)
+        self.assert_no_js_errors()
+
+    def test_cancelling_the_choice_leaves_a_recurring_block_alone(self) -> None:
+        series = self._drag_recurring_block("Cancel")
+
+        self.assertEqual(series.retimes.count() + series.skips.count(), 0)
+        self.assert_no_js_errors()
+
     def test_clicking_a_block_does_not_change_its_size(self) -> None:
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)

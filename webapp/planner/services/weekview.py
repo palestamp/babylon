@@ -25,6 +25,7 @@ class Block:
     runs_on: bool  # it carries on after this day
     lane: int = 0
     lanes: int = 1
+    over: bool = False  # a fixed event that has ended
     editable: bool = False  # you can move and resize it: not finished, over or overridden
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
 
@@ -183,6 +184,7 @@ def build_week(
                     finish=shown_finish,
                     from_before=start < day_start or begin < DAY_START,
                     runs_on=end > day_end,
+                    over=occurrence.step is None and occurrence.end <= now,
                     editable=_editable(occurrence, now, movable),
                     rest=_rest(occurrence, limits),
                 )

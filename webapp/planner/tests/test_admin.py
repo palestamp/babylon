@@ -43,6 +43,7 @@ class AdminReplanTests(TestCase):
                 "allowed_weekdays": "0123456",
                 **formset("steps"),
                 **formset("skips"),
+                **formset("retimes"),
             },
         )
 
@@ -68,6 +69,7 @@ class AdminReplanTests(TestCase):
             "steps-0-duration_minutes": "60",
             "steps-0-min_part_minutes": "30",
             **formset("skips"),
+            **formset("retimes"),
         }
 
         response = self.client.post(reverse("admin:planner_series_change", args=[chain.pk]), data)

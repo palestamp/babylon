@@ -253,9 +253,16 @@
               <button type="button" class="btn btn-default btn-sm" x-show="!open" @click="open = true">move to</button>
               <form method="post" action="{% url 'planner:occurrence_move' series.pk %}" class="planner-move" x-show="open" x-cloak>
                 {% csrf_token %}
-                <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
+                <input type="hidden" name="start" value="{{ occurrence.key|date:'c' }}" />
                 <input type="date" name="when_0" value="{{ occurrence.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="move this occurrence to date" required />
                 <input type="time" name="when_1" value="{{ occurrence.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="and time" required />
+                {% if series.kind == 'recurring' %}
+                  <select name="scope" class="form-control form-control-sm" aria-label="change which events">
+                    <option value="one">this event</option>
+                    <option value="following">this and following</option>
+                    <option value="all">all events</option>
+                  </select>
+                {% endif %}
                 <button type="submit" class="btn btn-default btn-sm">move</button>
                 <button type="button" class="btn btn-link btn-sm p-0" @click="open = false">cancel</button>
               </form>
@@ -268,7 +275,7 @@
               {% if series.kind == 'recurring' %}
               <form method="post" action="{% url 'planner:occurrence_skip' series.pk %}" class="planner-inline">
                 {% csrf_token %}
-                <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
+                <input type="hidden" name="start" value="{{ occurrence.key|date:'c' }}" />
                 <button type="submit" class="btn btn-default btn-sm">skip</button>
               </form>
               {% endif %}
@@ -278,6 +285,20 @@
       {% empty %}
         <p class="text-muted">No upcoming occurrences.</p>
       {% endfor %}
+
+      {% if retimes %}
+        <h5 class="mt-4">Changed times</h5>
+        {% for retime in retimes %}
+          <div class="planner-item">
+            <span class="when">from {{ retime.effective_from|date:"D j M Y" }}</span>
+            <span class="note">moved {{ retime.shift_minutes|stringformat:'+d' }} min, {{ retime.duration_minutes }} min long</span>
+            <form method="post" action="{% url 'planner:retime_remove' retime.pk %}" class="planner-actions">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-default btn-sm">remove</button>
+            </form>
+          </div>
+        {% endfor %}
+      {% endif %}
 
       {% if skips %}
         <h5 class="mt-4">Skipped</h5>
