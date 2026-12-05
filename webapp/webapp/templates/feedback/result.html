@@ -1,0 +1,5 @@
+{% if error %}
+  <p class="feedback-error" role="alert">{{ error }}</p>
+{% else %}
+  <p class="feedback-ok" data-sent>Sent: <a href="{{ url }}" target="_blank" rel="noopener">issue #{{ number }}</a></p>
+{% endif %}
