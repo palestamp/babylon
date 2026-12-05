@@ -1,0 +1,23 @@
+<div class="feedback" x-data="{ open: false }" @keydown.escape.window="open = false">
+  <button type="button" class="feedback-toggle" x-show="!open" x-cloak @click="open = true; $nextTick(() => $refs.message.focus())">feedback</button>
+  <form
+    class="feedback-card"
+    x-show="open"
+    x-cloak
+    hx-post="{% url 'feedback' %}"
+    hx-target="#feedback-result"
+    hx-swap="innerHTML"
+    hx-on::after-swap="if (document.querySelector('#feedback-result [data-sent]')) this.reset()"
+    @keydown.meta.enter="$el.requestSubmit()"
+    @keydown.ctrl.enter="$el.requestSubmit()"
+  >
+    <input type="hidden" name="page" value="{{ request.get_full_path }}" />
+    <label class="feedback-label" for="feedback-message">Feedback on the {{ feedback_app }}</label>
+    <textarea id="feedback-message" name="message" x-ref="message" rows="4" maxlength="2000" required></textarea>
+    <div class="feedback-actions">
+      <button type="submit" class="feedback-send">send</button>
+      <button type="button" class="feedback-close" @click="open = false">close</button>
+    </div>
+    <div id="feedback-result" aria-live="polite"></div>
+  </form>
+</div>
