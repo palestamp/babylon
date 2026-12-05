@@ -19,41 +19,58 @@ class PlannerViewTests(TestCase):
     def get(self, name: str, *args: Any) -> Any:  # the test client response, which also carries `context`
         return self.client.get(reverse(name, args=args), HTTP_HOST="127.0.0.1")
 
-    def test_empty_agenda(self) -> None:
-        self.assertContains(self.get("planner:agenda"), "Nothing planned")
+    def test_empty_series_list(self) -> None:
+        self.assertContains(self.get("planner:series_list"), "No series yet")
 
-    def test_agenda_lists_events_and_chain_steps(self) -> None:
+    def test_series_list_links_each_series_and_shows_when_it_is_next(self) -> None:
         tomorrow = timezone.now() + timedelta(days=1)
-        Series.objects.create(
-            title="Dentist", kind=Series.Kind.SINGLE, start=tomorrow, duration_minutes=30, color="#aa0000"
-        )
+        dentist = Series.objects.create(title="Dentist", kind=Series.Kind.SINGLE, start=tomorrow, duration_minutes=30)
         chain = make_chain(2, title="Driving theory", window_start=None, window_end=None)
         replan()
 
-        response = self.get("planner:agenda")
+        response = self.get("planner:series_list")
 
-        self.assertContains(response, "Dentist")
-        self.assertContains(response, '<span class="series">Driving theory</span> <span class="detail">– Step 1')
-        self.assertContains(response, "--series: #aa0000")  # the series colour is the bar on the left
+        self.assertContains(response, reverse("planner:series_detail", args=[dentist.pk]))
         self.assertContains(response, reverse("planner:series_detail", args=[chain.pk]))
+        rows = {row["series"].pk: row for row in response.context["overview"]}
+        self.assertEqual(rows[dentist.pk]["next"], tomorrow)
+        self.assertIsNotNone(rows[chain.pk]["next"])
+        self.assertNotContains(response, "planner-item")  # no day-by-day list: that is the week page
 
-    def test_agenda_marks_suppressed_events(self) -> None:
-        start = timezone.now() + timedelta(days=1)
-        Series.objects.create(title="Big", kind=Series.Kind.SINGLE, priority=9, start=start, duration_minutes=60)
-        Series.objects.create(title="Small", kind=Series.Kind.SINGLE, priority=1, start=start, duration_minutes=60)
+    def test_a_series_with_nothing_coming_shows_a_dash(self) -> None:
+        past = timezone.now() - timedelta(days=3)
+        old = Series.objects.create(title="Old", kind=Series.Kind.SINGLE, start=past, duration_minutes=30)
 
-        response = self.get("planner:agenda")
+        response = self.get("planner:series_list")
 
-        self.assertContains(response, "planner-item suppressed", count=1)
-        self.assertContains(response, "overridden by Big")
+        self.assertIsNone(response.context["overview"][0]["next"])
+        self.assertContains(response, "<td>–</td>", html=True)
+        self.assertContains(response, old.title)
 
-    def test_agenda_warns_about_unplaceable_steps(self) -> None:
+    def test_a_recurring_series_shows_its_next_occurrence(self) -> None:
+        work = make_work(start=timezone.now() - timedelta(days=3), rrule="FREQ=DAILY")
+
+        row = self.get("planner:series_list").context["overview"][0]
+
+        self.assertEqual(row["series"].pk, work.pk)
+        self.assertIsNotNone(row["next"])
+
+    def test_series_list_flags_unplaceable_steps(self) -> None:
         chain = make_chain(1, allowed_weekdays="0123456")
         Step.objects.filter(series=chain).update(duration_minutes=24 * 60 * 2)  # longer than any window
 
-        response = self.get("planner:agenda")
+        response = self.get("planner:series_list")
 
-        self.assertContains(response, "cannot be placed")
+        self.assertContains(response, "can't place")
+        self.assertContains(response, 'class="chip chip-late" title="Step 1')
+
+    def test_a_series_without_trouble_has_no_status(self) -> None:
+        make_chain(1)
+        replan()
+
+        response = self.get("planner:series_list")
+
+        self.assertNotContains(response, "chip-late")
 
     def test_chain_page_lists_steps_in_order(self) -> None:
         chain = make_chain(3)
@@ -91,13 +108,13 @@ class PlannerViewTests(TestCase):
     def test_login_required(self) -> None:
         self.client.logout()
 
-        response = self.get("planner:agenda")
+        response = self.get("planner:series_list")
 
         self.assertEqual(response.status_code, 302)
         self.assertIn("/accounts/login/", response["Location"])
 
     def test_nav_tab_is_active(self) -> None:
-        self.assertContains(self.get("planner:agenda"), 'nav-link active" href="/planner/"')
+        self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/"')
 
 
 class PlannerPageActionTests(TestCase):
@@ -166,7 +183,7 @@ class PlannerPageActionTests(TestCase):
 
         response = self.post("planner:series_delete", series.pk)
 
-        self.assertEqual(response["HX-Redirect"], reverse("planner:agenda"))
+        self.assertEqual(response["HX-Redirect"], reverse("planner:series_list"))
         self.assertFalse(Series.objects.exists())
 
     def test_add_step_and_reject_an_empty_one(self) -> None:
@@ -331,14 +348,14 @@ class PlannerPageActionTests(TestCase):
             with self.subTest(name):
                 self.assertEqual(self.client.get(reverse(f"planner:{name}", args=[pk])).status_code, 405)
 
-    def test_agenda_links_to_the_form_and_shows_progress(self) -> None:
+    def test_series_list_links_to_the_form_and_shows_progress(self) -> None:
         chain = make_chain(2)
         step = chain.steps.first()
         assert step is not None
         step.done_at = timezone.now()
         step.save()
 
-        response = self.client.get(reverse("planner:agenda"))
+        response = self.client.get(reverse("planner:series_list"))
 
         self.assertContains(response, reverse("planner:series_new"))
         self.assertContains(response, "<td>1 of 2</td>")
@@ -357,8 +374,8 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         Step.objects.filter(pk=self.step.pk).update(splittable=True)
         replan()
 
-    def test_the_agenda_numbers_the_parts(self) -> None:
-        response = self.client.get(reverse("planner:agenda"))
+    def test_the_week_numbers_the_parts(self) -> None:
+        response = self.client.get(reverse("planner:week"))
 
         self.assertContains(response, "Practice (1/2)")
         self.assertContains(response, "Practice (2/2)")
@@ -454,11 +471,11 @@ class StalePlanTests(TestCase):
         for part in parts:
             self.assertContains(page, reverse("planner:part_done", args=[part.pk]))
 
-    def test_the_agenda_syncs_too(self) -> None:
+    def test_the_series_list_syncs_too(self) -> None:
         chain = make_chain(1)
         Step.objects.filter(series=chain).update(start=None, end=None)  # nothing stored yet
 
-        self.client.get(reverse("planner:agenda"))
+        self.client.get(reverse("planner:series_list"))
 
         self.assertIsNotNone(chain.steps.get().start)
         self.assertEqual(chain.steps.get().parts.count(), 1)

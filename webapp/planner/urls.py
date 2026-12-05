@@ -5,7 +5,7 @@ from . import views
 app_name = "planner"
 
 urlpatterns = [
-    path("", views.agenda, name="agenda"),
+    path("", views.series_list, name="series_list"),
     path("week/", views.week, name="week"),
     path("priorities/", views.priorities_page, name="priorities"),
     path("settings/", views.settings_page, name="settings"),

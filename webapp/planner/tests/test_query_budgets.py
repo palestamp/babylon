@@ -60,16 +60,16 @@ class PlannerQueryBudgets(QueryBudgetCase):
     def test_agenda(self) -> None:
         self.grow(1)
         # the session and the user, then the series, steps, skips, step parts and chain dependencies
-        self.assert_budget(lambda: self.client.get(reverse("planner:agenda")), 8)
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_list")), 8)
 
     def test_a_stale_plan_is_brought_up_to_date_in_a_constant_number_of_queries(self) -> None:
         self.settled = False  # steps added without a re-plan: the page has to sync the stored plan
         self.grow(1)
         # the usual loads, then the diff, the part and step writes, and the plan read again. Only the ceiling is
         # asserted: which writes happen (update, create, delete) depends on how the clock moved the plan.
-        self.count(lambda: self.client.get(reverse("planner:agenda")))
+        self.count(lambda: self.client.get(reverse("planner:series_list")))
         self.grow(6)
-        queries = self.count(lambda: self.client.get(reverse("planner:agenda")))
+        queries = self.count(lambda: self.client.get(reverse("planner:series_list")))
         self.assertLessEqual(queries, 23)
 
     def test_week(self) -> None:

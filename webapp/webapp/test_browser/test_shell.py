@@ -16,13 +16,17 @@ class TestShell(BrowserTestCase):
         self.assertEqual(self.page.url, self.url(reverse("home")))
 
         self.page.click(".home-card >> text=Planner")
-        self.assertEqual(self.page.url, self.url(reverse("planner:agenda")))
+        self.assertEqual(self.page.url, self.url(reverse("planner:series_list")))
         self.page.click("h2.site-title a")
         self.page.click(".home-card >> text=Library")
         self.assertEqual(self.page.url, self.url(reverse("library:book_list")))
 
     def test_the_planner_has_its_own_tabs(self) -> None:
-        for name, tab in (("planner:agenda", "agenda"), ("planner:week", "week"), ("planner:settings", "settings")):
+        for name, tab in (
+            ("planner:series_list", "series"),
+            ("planner:week", "week"),
+            ("planner:settings", "settings"),
+        ):
             with self.subTest(page=name):
                 self.page.goto(self.url(reverse(name)))
                 self.assertEqual(self.page.locator("ul.nav.nav-tabs a.active").inner_text(), tab)

@@ -58,7 +58,7 @@ Chains are served by priority, but a deadline beats priority when it can.
 - A chain never moves ahead of a fixed event that outranks it, nor ahead of a chain it waits for.
 
 ### Why a deadline is missed
-Under the agenda's late warning and on the series page, each late chain says:
+On the series page (and as a tooltip on the late chip of the series list), each late chain says:
 - what it needs against what is free: "needs 11 h of work before 30 Nov but only 10 h 20 min is free (40 min short)", counting the chain's days, window, higher-priority events and the daily budget; or, when the time is there, that the steps must follow one another with their breaks, rest and limits;
 - what the search tried: "Putting Driving first would make PY1095 – Mill ch3 late instead." (only when an order tied instead of improving).
 
@@ -90,19 +90,19 @@ Under the agenda's late warning and on the series page, each late chain says:
   - **On the week:** each draining block is followed by a hatched strip in its series colour showing its rest (faint; stronger while you drag or resize, when a strip also follows the block you are moving, at the length it would have). Another draining block can't start inside a strip, but a non-draining event can.
 
 ## Explaining the plan
-- **Why here:** every part carries the reason it is where it is: the binding rule when it starts as early as it can ("right after step 2 + 30 min break", "you moved it: not before …", "it waits for Driving", "the chain starts …", "the first free time from now"), or the first thing in its way when it starts later ("Work until 18:00, then 30 min rest", "Tue has no room left in the 300 min daily budget", "this chain's window opens at 18:00", "Monday is not one of this chain's days", "spread evenly: Mon already has its share", "resting after … until …"), or "committed", "under way", "frozen". It shows under each step on the series page, as a tooltip on agenda and week items, and in their menus.
+- **Why here:** every part carries the reason it is where it is: the binding rule when it starts as early as it can ("right after step 2 + 30 min break", "you moved it: not before …", "it waits for Driving", "the chain starts …", "the first free time from now"), or the first thing in its way when it starts later ("Work until 18:00, then 30 min rest", "Tue has no room left in the 300 min daily budget", "this chain's window opens at 18:00", "Monday is not one of this chain's days", "spread evenly: Mon already has its share", "resting after … until …"), or "committed", "under way", "frozen". It shows under each step on the series page, as a tooltip on week items, and in their dialogs.
 - **Plan updated message:** after an action that moves other steps, one message lists the first four ("Plan updated: 3 steps moved: Driving – 2. Ch7 Thu 19:00 → Fri 18:30; …"). A step that is only newly placed isn't a move, and nothing is said when nothing moved.
 
-## Acting from the agenda and the week
-- **Menu on each item (⋯):** on the agenda, and in a dialog that opens when you click a block on the week page (title and step, when and how long, then the When, Length and Why here groups, and Done, start now, open series and skip at the bottom; it closes with Escape, the ×, or a click outside, and saves without reloading the page). The actions come back to the page you were on.
+## Acting from the week
+- **Dialog on each block:** opens when you click a block on the week page (title and step, when and how long, then the When, Length and Why here groups, and Done, start now, open series and skip at the bottom; it closes with Escape, the ×, or a click outside, and saves without reloading the page). The actions come back to the page you were on.
   - **Any unfinished part of a chain:** "move to" (date and time), and "unmark manually moved" when it is held. The **next part** (first unfinished part of the first open step) also has done, start now (or commit if it has begun), and postpone (an hour, tomorrow, next week).
   - **A single or recurring event:** move to, unmark manually moved when it was moved, postpone this one (an hour, a day, a week). A recurring one can also be skipped.
   - Nothing is offered for overridden items, finished items, or items that are over.
-- **Drag and drop (week page):** drag any block you can move to another day or time (it snaps to 5 minutes; a label shows where it will land). Dropping it saves in the background with the same "move to" as the menu, so the same rules apply, and the updated week replaces the old one in place (no page reload). A refusal (chain order) is shown as a message and the block goes back. Click without dragging opens the panel.
+- **Drag and drop (week page):** drag any block you can move to another day or time (it snaps to 5 minutes; a label shows where it will land). Dropping it saves in the background with the same "move to" as the dialog, so the same rules apply, and the updated week replaces the old one in place (no page reload). A refusal (chain order) is shown as a message and the block goes back. Click without dragging opens the panel.
 - **Resize (week page) and end time:** drag the bottom edge of a block you can move, or change the end time in its dialog, to change how long it lasts (5 minute steps, from 5 minutes to a day; a label shows the new end). It saves in the background like a move. **Only a start time you choose counts as placing something by hand:** changing the length alone does not make it manually moved and does not hold it, so the planner still places it (and a higher-priority event can still override it). For a single or recurring event only that occurrence changes length (the rule and the other occurrences keep theirs). For a chain part, the step's work changes by the difference and its other parts and later steps re-plan; a part that was already held stays held. It can't make the step shorter than the work already finished, nor a part of a split step shorter than its shortest part.
 - **Start now:** a part still ahead is brought to the current time and manually moved, so the rest of the chain follows from there. A part that has begun is just committed.
 - **Postpone a step:** sets its "not before" to an hour from now, tomorrow 00:00, or next Monday 00:00 (and releases a commitment). The planner then places it at the first slot after that.
-- **Today card** (top of the agenda): parts under way (and manually moved ones whose time is over) with a Done button, the next three things today, the daily budget used and left (when the budget is on), and how many steps are late or can't be placed.
+- **Series list** (`/planner/`): one row per series with its kind, priority, steps done, when it is next planned, what it waits for, and a status chip: "late" (tooltip: why) or "can't place" (tooltip: the reason per step). It has the new-series button and no day-by-day list: that is the week page.
 
 ## Undo
 - **What it does:** every change you make in the planner (done, moves, resizes, postpones, skips, priorities, settings, and creating, editing or deleting a series or step) can be undone. After a change the message shows an **Undo** button, and **Cmd/Ctrl+Z** undoes the latest change on any planner page (not while you are typing in a field). On the week page it is saved in place, without reloading.
@@ -110,9 +110,8 @@ Under the agenda's late warning and on the series page, each late chain says:
 - **Limits:** undo restores your choices and re-plans from now, so anything that moved only because time passed does not return. A refused change or one that changed nothing is not kept. A button for a change that is no longer the latest says to undo the newer ones first.
 
 ## Storing and showing
-- Writes are followed by a full re-plan. The agenda, series and week pages bring the stored plan up to date if it has gone stale.
+- Writes are followed by a full re-plan. The series list, series and week pages bring the stored plan up to date if it has gone stale.
 - Existing part rows are reused by index, so calendar ids will survive. A finished part row is never deleted.
-- The agenda shows 14 days with warnings for steps that can't be placed and for late steps.
 - The week grid shows 06:00–24:00 with proportional blocks. Each event is a hairline down its left side with a small tick at its start and its text beside it: ink for chain work, grey for fixed events, dotted for overridden ones, accent for late ones, light for finished parts. The planner pages use two colours and one accent, Computer Modern type, and no series colours.
 
 ## Validation

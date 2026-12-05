@@ -155,6 +155,6 @@ class UndoViewTests(FrozenClockMixin, TestCase):
         self.assertEqual(Revision.objects.count(), 2)
 
     def test_the_page_has_the_undo_shortcut_form(self) -> None:
-        page = self.client.get(reverse("planner:agenda"))
+        page = self.client.get(reverse("planner:series_list"))
 
         self.assertContains(page, 'id="undo-form"')
