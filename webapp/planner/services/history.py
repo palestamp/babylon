@@ -56,7 +56,8 @@ def restore(revision: Revision) -> None:
         Series.objects.all().delete()  # steps, parts and changed occurrences go with them
         waits: list[tuple[Series, list[int]]] = []
         for model, records in zip(MODELS, json.loads(revision.data), strict=True):
-            for item in serializers.deserialize("python", records):
+            # ignorenonexistent: a revision saved before a field was dropped still restores
+            for item in serializers.deserialize("python", records, ignorenonexistent=True):
                 if model is Series:
                     series = cast(Series, item.object)
                     series.save_base(raw=True)  # as it was: no clean-up on the way in

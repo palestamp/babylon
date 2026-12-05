@@ -22,13 +22,6 @@ class BindingBoundTests(TestCase):
 
         self.assertEqual(why(run(at(12, 7, 8)), step), "the first free time from now")
 
-    def test_a_later_step_follows_the_previous_one_with_its_break(self) -> None:
-        chain = open_day_chain(min_gap_minutes=30)
-        add_step(chain)
-        second = add_step(chain)
-
-        self.assertEqual(why(run(at(12, 7, 8)), second), "right after step 1 + 30 min break")
-
     def test_without_a_break_it_just_follows(self) -> None:
         chain = open_day_chain()
         add_step(chain)

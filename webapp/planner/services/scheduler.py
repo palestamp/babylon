@@ -753,7 +753,6 @@ def _place_chain(
 ) -> None:
     """Place a chain's steps in order. `floor`: the chain cannot start before this (the chains it waits for
     end then, `needs` are their titles); `blocked`: one of those chains fits nowhere, so neither does this one."""
-    gap = timedelta(minutes=series.min_gap_minutes)
     previous_end: datetime | None = None
     previous_position = 0
     failed = blocked
@@ -837,8 +836,7 @@ def _place_chain(
         if floor:
             bounds.append((floor, f"it waits for {', '.join(needs or ['another chain'])}"))
         if previous_end is not None:
-            pause = f" + {series.min_gap_minutes} min break" if gap else ""
-            bounds.append((previous_end + gap, f"right after step {previous_position}{pause}"))
+            bounds.append((previous_end, f"right after step {previous_position}"))
         if kept:
             bounds.append((kept[-1].end, "right after its earlier part"))
         earliest = max(
@@ -849,7 +847,7 @@ def _place_chain(
             floor or now,
         )
         if previous_end is not None:
-            earliest = max(earliest, previous_end + gap)
+            earliest = max(earliest, previous_end)
         if kept:
             earliest = max(earliest, kept[-1].end)
         earliest = _ceil(earliest)

@@ -31,9 +31,9 @@ class CapacityNoteTests(TestCase):
         )
 
     def test_enough_total_time_but_fragmented_is_said_differently(self) -> None:
-        chain = evenings("Exams", deadline=at(12, 9), min_gap_minutes=24 * 60)  # a day between the two steps
+        chain = evenings("Exams", deadline=at(12, 9))
         add_step(chain)
-        add_step(chain)
+        add_step(chain, not_before=at(12, 8, 19))  # too late for Tuesday's hour: only Wednesday is left
 
         result = run(at(12, 7, 8))
 

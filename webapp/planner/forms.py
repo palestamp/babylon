@@ -16,7 +16,7 @@ WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri")
 # What each kind of series uses; the rest is cleared on save so a series never carries stale settings.
 EVENT_FIELDS = {"start", "duration_minutes"}
 RECURRING_FIELDS = {"rrule", "until"}
-CHAIN_FIELDS = {"not_before", "deadline", "spread", "min_gap_minutes", "window_start", "window_end"}
+CHAIN_FIELDS = {"not_before", "deadline", "spread", "window_start", "window_end"}
 KIND_FIELDS = {
     Series.Kind.SINGLE: EVENT_FIELDS,
     Series.Kind.RECURRING: EVENT_FIELDS | RECURRING_FIELDS,
@@ -91,7 +91,6 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "deadline",
             "spread",
             "depends_on",
-            "min_gap_minutes",
             "window_start",
             "window_end",
         ]
@@ -143,7 +142,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
-                empty = {"rrule": "", "min_gap_minutes": 0, "spread": False}.get(name)
+                empty = {"rrule": "", "spread": False}.get(name)
                 setattr(self.instance, name, empty)
                 cleaned[name] = empty
         return cleaned

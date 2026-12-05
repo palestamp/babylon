@@ -205,7 +205,6 @@ class SpreadFormTests(TestCase):
             "kind": "chain",
             "priority": "3",
             "color": "#336699",
-            "min_gap_minutes": "0",
             "weekdays": ["0", "1"],
             "deadline_0": "2026-12-20",
             **extra,
@@ -233,7 +232,6 @@ class SpreadFormTests(TestCase):
                 "start_0": "2026-12-08",
                 "start_1": "10:00",
                 "duration_minutes": "30",
-                "min_gap_minutes": "0",
                 "spread": "on",
             }
         )
