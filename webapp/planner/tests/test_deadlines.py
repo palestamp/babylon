@@ -206,7 +206,6 @@ class DependencyFormTests(TestCase):
             "kind": "chain",
             "priority": "1",
             "color": "#336699",
-            "min_gap_minutes": "0",
             "weekdays": ["0"],
             **extra,
         }
@@ -255,7 +254,6 @@ class DependencyFormTests(TestCase):
                 "start_0": "2026-12-08",
                 "start_1": "10:00",
                 "duration_minutes": "30",
-                "min_gap_minutes": "0",
                 "deadline_0": "2026-12-20",
                 "deadline_1": "12:00",
                 "depends_on": [other.pk],

@@ -77,12 +77,6 @@ class RestBetweenBlocksTests(TestCase):
         add_step(chain, 30)
         self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 8, 40)])
 
-    def test_the_chains_own_break_and_the_rest_combine_as_the_larger(self) -> None:
-        chain = draining_chain(min_gap_minutes=90)
-        add_step(chain, 60)
-        add_step(chain, 60)
-        self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 10, 30)])
-
     def test_two_draining_chains_rest_between_their_blocks(self) -> None:
         first = draining_chain(title="Theory", priority=20)
         second = draining_chain(title="Reading", priority=10)
@@ -277,7 +271,6 @@ class DrainingMarkerTests(TestCase):
                 "start_1": "09:00",
                 "duration_minutes": "540",
                 "rrule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-                "min_gap_minutes": "0",
             }
         )
 

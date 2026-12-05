@@ -177,16 +177,16 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
-        self.chain = make_chain(2, title="Reading", min_gap_minutes=30)
+        self.chain = make_chain(2, title="Reading")
         replan(NOW)
 
     def test_the_series_page_says_why_each_step_is_where_it_is(self) -> None:
         page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
         self.assertContains(page, "why here: this chain&#x27;s window opens at 18:00")
-        self.assertContains(page, "why here: right after step 1 + 30 min break")
+        self.assertContains(page, "why here: right after step 1")
 
     def test_the_week_carries_the_reason(self) -> None:
         week = self.client.get(reverse("planner:week"))
 
-        self.assertContains(week, "right after step 1 + 30 min break")
+        self.assertContains(week, "right after step 1")
