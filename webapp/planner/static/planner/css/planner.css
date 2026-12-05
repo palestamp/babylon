@@ -326,7 +326,6 @@
 }
 
 /* ---- callouts: a hairline box with a bold run-in label ---- */
-.today-card,
 .note-card,
 .add-step {
   margin: 1.2em 0;
@@ -456,53 +455,6 @@
   color: var(--muted);
   font-size: var(--fs-small);
   white-space: nowrap;
-}
-
-/* ---- agenda ---- */
-.today-head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  margin-bottom: 0.3rem;
-}
-
-.today-head h4 {
-  display: inline;
-  margin: 0;
-  font-size: inherit;
-}
-
-.today-head h4::after {
-  content: ".";
-}
-
-.today-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.9rem;
-  margin: 0.4rem 0 0;
-  font-size: var(--fs-small);
-}
-
-.next-up {
-  font-style: normal;
-}
-
-.agenda-day-head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 1.8em 0 0.35em;
-  font-size: 1.2em;
-  font-weight: 700;
-}
-
-.today-mark {
-  color: var(--accent);
-  font-size: var(--fs-small);
-  font-style: italic;
-  font-weight: 400;
 }
 
 /* an item: a hairline down its left side, with a little air above and below so neighbours stay apart */

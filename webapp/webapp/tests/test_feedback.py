@@ -193,7 +193,7 @@ class FeedbackBoxTests(TestCase):
 
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
     def test_the_box_is_on_library_and_planner_pages(self) -> None:
-        for name in ("library:book_list", "library:list_index", "planner:agenda", "planner:week"):
+        for name in ("library:book_list", "library:list_index", "planner:series_list", "planner:week"):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
 
@@ -203,7 +203,7 @@ class FeedbackBoxTests(TestCase):
 
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
     def test_the_box_names_the_app(self) -> None:
-        self.assertContains(self.client.get(reverse("planner:agenda")), "Feedback on the planner")
+        self.assertContains(self.client.get(reverse("planner:series_list")), "Feedback on the planner")
         self.assertContains(self.client.get(reverse("library:book_list")), "Feedback on the library")
 
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
@@ -212,6 +212,6 @@ class FeedbackBoxTests(TestCase):
 
     @override_settings(FEEDBACK_GITHUB_TOKEN="")
     def test_without_a_token_there_is_no_box(self) -> None:
-        for name in ("library:book_list", "planner:agenda"):
+        for name in ("library:book_list", "planner:series_list"):
             with self.subTest(page=name):
                 self.assertNotContains(self.client.get(reverse(name)), 'class="feedback"')

@@ -87,7 +87,7 @@ class SearchNoteTests(TestCase):
 
 
 class NotePageTests(FrozenClockMixin, TestCase):
-    def test_the_agenda_and_series_page_show_the_notes(self) -> None:
+    def test_the_series_list_and_series_page_show_the_notes(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
         chain = evenings("Exams", deadline=at(12, 9))
@@ -95,8 +95,8 @@ class NotePageTests(FrozenClockMixin, TestCase):
             add_step(chain)
         replan(NOW)
 
-        agenda = self.client.get(reverse("planner:agenda"))
+        overview = self.client.get(reverse("planner:series_list"))
         detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(agenda, "only 2 h is free (1 h short)")
+        self.assertContains(overview, "only 2 h is free (1 h short)")
         self.assertContains(detail, "only 2 h is free (1 h short)")
