@@ -5,6 +5,7 @@ from library.services.book_lifecycle import load_lifecycles
 from library.services.library_stats import (
     CountPoint,
     get_completion_projection,
+    get_daily_pages_read,
     get_library_summary,
     get_library_timeline,
     get_median_shelf_days,
@@ -47,6 +48,7 @@ def stats_page_context() -> dict[str, Any]:
         "yearly_chart_data": [r for r in get_yearly_reading_stats(lifecycles) if r["year"] >= start_year],
         "yearly_purchase_chart_data": [r for r in get_yearly_purchase_stats(lifecycles) if r["year"] >= start_year],
         "monthly_pages_chart_data": get_monthly_pages_read(start_year, reads=reads),
+        "daily_pages_chart_data": get_daily_pages_read(reads=reads),
         "reading_budget": compute_reading_budget(lifecycles, reads),
         "completion_projection": get_completion_projection(lifecycles=lifecycles),
         "median_shelf_days": get_median_shelf_days(lifecycles),

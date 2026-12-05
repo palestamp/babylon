@@ -12,6 +12,35 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
 
         return {r["month"][:7]: r for r in get_monthly_pages_read(start_year, today=today)}
 
+    def _daily_pages(self, today=date(2023, 6, 10), days=365):
+        from library.services.library_stats import get_daily_pages_read
+
+        return {r["date"]: r for r in get_daily_pages_read(today=today, days=days)}
+
+    def test_daily_pages_use_the_same_spread_as_the_months(self):
+        a = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=20)
+        self._add_review(a, date(2023, 3, 1))
+        b = self._make_book("B", date(2023, 1, 1), 100, number_of_pages=400)
+        self._add_review(b, date(2023, 6, 1))  # 20 days at 20 pages
+
+        rows = self._daily_pages()
+
+        self.assertEqual(rows["2023-03-01"]["pages"], 20)
+        self.assertEqual(rows["2023-05-12"]["pages"], 0)
+        self.assertEqual(rows["2023-05-13"]["pages"], 20)
+        self.assertEqual(rows["2023-06-01"]["items"], [{"id": b.pk, "title": "B", "pages": 20}])
+        self.assertEqual(rows["2023-06-02"]["items"], [])
+
+    def test_daily_pages_cover_the_window_ending_today(self):
+        rows = self._daily_pages(days=365)
+
+        self.assertEqual(len(rows), 365)
+        self.assertIn("2023-06-10", rows)
+        self.assertNotIn("2022-06-10", rows)
+        self.assertIn("2022-06-11", rows)
+        self.assertEqual(rows["2023-06-10"]["weekday"], 5)  # a Saturday
+        self.assertEqual(rows["2023-06-10"]["week"], "2023-06-05")
+
     def test_monthly_pages_spread_over_twenty_pages_a_day(self):
         a = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=20)
         self._add_review(a, date(2023, 3, 1))

@@ -19,6 +19,7 @@ class TestGraphs(BrowserTestCase):
         "chart-reading-per-year",
         "chart-books-bought-per-year",
         "chart-monthly-pages",
+        "chart-daily-pages",
         "chart-projected-finish",
         "chart-backlog-flow",
     ]
