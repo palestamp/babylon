@@ -442,7 +442,17 @@ class TestPlanner(BrowserTestCase):
 
     def test_a_refused_drop_explains_itself_and_puts_the_block_back(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
-        first = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        # start next Monday at 09:00 whatever the time now: the week grid only draws 06:00-24:00, and both steps
+        # must land inside it, on the same week
+        today = timezone.localdate()
+        monday_morning = datetime.combine(today + timedelta(days=7 - today.weekday()), time(9))
+        first = Step.objects.create(
+            series=chain,
+            position=1,
+            title="Ch1",
+            duration_minutes=60,
+            not_before=timezone.make_aware(monday_morning),
+        )
         second = Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=60)
         replan()
         first.refresh_from_db()
