@@ -532,7 +532,6 @@
 .week-wrap {
   overflow-x: auto;
   border-top: 1.6px solid var(--ink);
-  border-bottom: 1.6px solid var(--ink);
 }
 
 .week {
