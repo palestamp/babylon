@@ -1,0 +1,38 @@
+{% extends './base.html' %}
+
+{% block title %}
+  Planner
+{% endblock %}
+
+{% block planner_main %}
+  <div class="list-page">
+    <div class="page-head">
+      <h2>Series</h2>
+      <a class="btn btn-primary btn-sm ml-auto" href="{% url 'planner:series_new' %}">new series</a>
+    </div>
+
+    <table class="table series-table">
+      <thead>
+        <tr><th>Series</th><th>Kind</th><th>Priority</th><th>Done</th><th>Next</th><th>Waits for</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for item in overview %}
+          <tr>
+            <td><a href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>{% if item.series.draining %} <em class="text-muted">draining</em>{% endif %}</td>
+            <td>{{ item.series.get_kind_display }}</td>
+            <td>{{ item.series.priority }}</td>
+            <td>{% if item.series.kind == 'chain' and item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>
+            <td>{% if item.next %}{{ item.next|date:"D j M H:i" }}{% else %}–{% endif %}</td>
+            <td>{{ item.waiting_for|join:", " }}</td>
+            <td>
+              {% if item.late %}<span class="chip chip-late"{% if item.late_notes %} title="{{ item.late_notes }}"{% endif %}>late</span>{% endif %}
+              {% if item.cannot is not None %}<span class="chip chip-late" title="{{ item.cannot }}">can't place</span>{% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-muted">No series yet. Create one with the button above.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

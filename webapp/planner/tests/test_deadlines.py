@@ -269,7 +269,7 @@ class DeadlinePageTests(TestCase):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
 
-    def test_the_agenda_warns_about_late_steps_and_waiting_chains(self) -> None:
+    def test_the_series_list_flags_late_steps_and_waiting_chains(self) -> None:
         first = make_chain(1, title="Theory", deadline=None)
         Step.objects.filter(series=first).update(deadline=None)
         late = make_chain(1, title="Practice")
@@ -278,11 +278,10 @@ class DeadlinePageTests(TestCase):
             not_before=None, deadline=NOW - timedelta(days=400)
         )  # a deadline long past: certainly missed
 
-        response = self.client.get(reverse("planner:agenda"))
+        response = self.client.get(reverse("planner:series_list"))
 
-        self.assertContains(response, "will finish after its deadline")
-        self.assertContains(response, "<td>Theory</td>")  # the series table: waits for
-        self.assertContains(response, "after its deadline")
+        self.assertContains(response, ">late</span>")
+        self.assertContains(response, "<td>Theory</td>")  # waits for
 
     def test_the_series_page_shows_the_constraints(self) -> None:
         first = make_chain(0, title="Theory")

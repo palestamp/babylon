@@ -17,10 +17,8 @@ from .forms import MoveStepForm, SeriesForm, SettingsForm, StepForm
 from .models import Series, Skip, Step, StepPart
 from .services import config, editing, history, priorities, scheduler
 from .services.editing import PlannerError
-from .services.scheduler import Occurrence
 from .services.weekview import build_week, monday_of
 
-AGENDA_DAYS = 14
 UPCOMING_OCCURRENCES = 10
 
 
@@ -122,89 +120,38 @@ def _back_to(request: HttpRequest, series_id: int, error: PlannerError | None = 
     return HttpResponseRedirect(_next_url(request) or _detail_url(series_id))
 
 
-def _today_card(result: scheduler.Plan, actionable: set[int], now: datetime) -> dict[str, object]:
-    """What is going on now: parts under way (or committed and overdue), what comes next, the energy left today."""
-    today = timezone.localdate(now)
-    in_progress = [
-        o
-        for o in result.occurrences
-        if o.part_pk in actionable and not o.done and (o.start <= now < o.end or (o.committed and o.end <= now))
-    ]
-    next_up = [
-        o
-        for o in result.occurrences
-        if not o.suppressed and not o.done and o.start > now and timezone.localdate(o.start) == today
-    ][:3]
-    energy = None
-    budget = result.limits.daily
-    if budget is not None:
-        used = sum(
-            (
-                o.end - o.start
-                for o in result.occurrences
-                if o.series.draining and o.step and not o.suppressed and timezone.localdate(o.start) == today
-            ),
-            timedelta(),
-        )
-        energy = {
-            "used": scheduler.hm(used),
-            "budget": scheduler.hm(budget),
-            "left": scheduler.hm(max(timedelta(), budget - used)),
-            "percent": min(100, round(100 * used / budget)),
-        }
-    return {
-        "in_progress": in_progress,
-        "next_up": next_up,
-        "energy": energy,
-        "late": len(result.late),
-        "unplaceable": len(result.unplaceable),
-    }
-
-
-def agenda(request: HttpRequest) -> HttpResponse:
+def series_list(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
-    today = timezone.localdate(now)
-    last = today + timedelta(days=AGENDA_DAYS)
-    days: dict[date, list[Occurrence]] = {}
-    for occurrence in result.occurrences:
-        day = timezone.localdate(occurrence.start)
-        if today <= day < last:
-            days.setdefault(day, []).append(occurrence)
     done: dict[int, int] = {}
     total: dict[int, int] = {}
     for step in snapshot.steps:
         total[step.series_id] = total.get(step.series_id, 0) + 1
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
+    next_start: dict[int, datetime] = {}
+    for occurrence in result.occurrences:  # by start, so the first one seen is the next
+        if not occurrence.suppressed and not occurrence.done and occurrence.end > now:
+            next_start.setdefault(occurrence.series.pk, occurrence.start)
+    late = {s.series_id for s in result.late}
+    cannot: dict[int, list[str]] = {}
+    for step in result.unplaceable:
+        reason = result.placements[step.pk].reason
+        cannot.setdefault(step.series_id, []).append(f"{step.title}: {reason}" if reason else step.title)
     titles = {s.pk: s.title for s in snapshot.series}
     overview = [
         {
             "series": s,
             "steps": total.get(s.pk, 0),
             "done": done.get(s.pk, 0),
+            "next": next_start.get(s.pk),
             "waiting_for": [titles[pk] for pk in result.waiting_for.get(s.pk, [])],
+            "late": s.pk in late,
+            "late_notes": " ".join(result.notes.get(s.pk, [])),
+            "cannot": "; ".join(cannot.get(s.pk, [])) if s.pk in cannot else None,
         }
         for s in snapshot.series
     ]
-    actionable = set(scheduler.next_part_pks(snapshot).values())
-    return render(
-        request,
-        "planner/agenda.html",
-        {
-            "now": now,
-            "today_date": today,
-            "actionable": actionable,
-            "movable": scheduler.movable_part_pks(snapshot),
-            "today": _today_card(result, actionable, now),
-            "days": days.items(),
-            "unplaceable": [{"step": s, "reason": result.placements[s.pk].reason} for s in result.unplaceable],
-            "late": result.late,
-            "late_notes": [
-                {"pk": pk, "title": titles[pk], "notes": notes} for pk, notes in result.notes.items() if pk in titles
-            ],
-            "overview": overview,
-        },
-    )
+    return render(request, "planner/series_list.html", {"overview": overview})
 
 
 def week(request: HttpRequest) -> HttpResponse:
@@ -330,7 +277,7 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
 @undoable("deleted a series")
 def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
     editing.delete_series(get_object_or_404(Series, pk=pk))
-    return HttpResponseClientRedirect(reverse("planner:agenda"))
+    return HttpResponseClientRedirect(reverse("planner:series_list"))
 
 
 @require_http_methods(["POST"])
@@ -600,7 +547,7 @@ def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
 @undoable("resized something")
 def resize(request: HttpRequest) -> HttpResponse:
     """Change how long one block lasts: `kind` is part or occurrence, `minutes` the new length."""
-    here = _next_url(request) or reverse("planner:agenda")
+    here = _next_url(request) or reverse("planner:series_list")
     try:
         minutes = int(request.POST.get("minutes", ""))
     except ValueError:
@@ -637,7 +584,7 @@ def resize(request: HttpRequest) -> HttpResponse:
 def reschedule(request: HttpRequest) -> HttpResponse:
     """Set when one block starts and ends: `kind` is part or occurrence, `when_0` the date, `when_1` the start
     time and `end` the end time (an end that is not after the start means the next day)."""
-    here = _next_url(request) or reverse("planner:agenda")
+    here = _next_url(request) or reverse("planner:series_list")
     form = MoveStepForm(request.POST)
     try:
         end_time = time.fromisoformat(request.POST.get("end", ""))
@@ -688,7 +635,7 @@ def occurrence_restore(request: HttpRequest, pk: int) -> HttpResponse:
 @reports_moves
 def undo(request: HttpRequest) -> HttpResponse:
     """Undo the latest change (`revision`, when it comes from a button, must still be the latest)."""
-    here = _next_url(request) or reverse("planner:agenda")
+    here = _next_url(request) or reverse("planner:series_list")
     try:
         revision = int(request.POST.get("revision", "")) if request.POST.get("revision") else None
         label = history.undo(revision)

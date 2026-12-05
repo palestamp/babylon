@@ -206,11 +206,11 @@ class LimitPageTests(TestCase):
         step = add_step(chain, 600)  # 10 hours, may not be split
         replan()
 
-        agenda = self.client.get(reverse("planner:agenda"))
+        overview = self.client.get(reverse("planner:series_list"))
         detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(agenda, "cannot be placed")
-        self.assertContains(agenda, "120-minute limit")
+        self.assertContains(overview, "can't place")
+        self.assertContains(overview, "120-minute limit")  # the reason, in the chip's tooltip
         self.assertContains(detail, "120-minute limit")
         step.refresh_from_db()
         self.assertTrue(step.unplaceable)

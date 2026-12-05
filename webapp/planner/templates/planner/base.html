@@ -7,7 +7,7 @@
 
 {% block tabs %}
   <li class="nav-item">
-    <a class="nav-link {% if request.resolver_match.url_name == 'agenda' %}active{% endif %}" href="{% url 'planner:agenda' %}">agenda</a>
+    <a class="nav-link {% if request.resolver_match.url_name == 'series_list' %}active{% endif %}" href="{% url 'planner:series_list' %}">series</a>
   </li>
   <li class="nav-item">
     <a class="nav-link {% if request.resolver_match.url_name == 'week' %}active{% endif %}" href="{% url 'planner:week' %}">week</a>

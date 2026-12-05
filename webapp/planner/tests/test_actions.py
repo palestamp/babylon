@@ -1,6 +1,5 @@
 from datetime import datetime
 from typing import Any
-from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -143,52 +142,13 @@ class PageActionTests(FrozenClockMixin, TestCase):
         self.assertEqual(moved["Location"], "/planner/")
         self.assertEqual(Skip.objects.get().moved_to, at(12, 8, 18))
 
-    def test_the_agenda_has_a_menu_only_where_you_can_act(self) -> None:
-        therapy()
-        Series.objects.create(
-            title="Gym", kind=Series.Kind.SINGLE, priority=30, start=at(12, 8, 7), duration_minutes=60
-        )
-
-        page = self.client.get(reverse("planner:agenda"))
-
-        # every movable item has one: both of Reading's parts, Therapy's two occurrences and the single event
-        self.assertContains(page, 'class="planner-menu"', count=5)
-        self.assertContains(page, "start now")
-        self.assertContains(page, "postpone this one")
-
     def test_a_committed_part_offers_release_not_start(self) -> None:
         editing.set_part_committed(self.first.parts.get(), True)
 
-        page = self.client.get(reverse("planner:agenda"))
+        page = self.client.get(reverse("planner:week"))
 
-        self.assertContains(page, ">unmark manually moved<")
+        self.assertContains(page, ">unmark<")
         self.assertNotContains(page, "start now")
-
-    def test_the_today_card_shows_what_is_next_and_the_energy_left(self) -> None:
-        Series.objects.filter(pk=self.chain.pk).update(draining=True)
-        replan(NOW)
-
-        page = self.client.get(reverse("planner:agenda"))
-
-        self.assertContains(page, "next-up")
-        self.assertContains(page, "Reading")
-        self.assertContains(page, "2 h of 5 h used today, 3 h left")
-
-    def test_the_today_card_shows_a_part_under_way_with_a_done_button(self) -> None:
-        with patch("django.utils.timezone.now", return_value=at(12, 7, 18, 30)):
-            page = self.client.get(reverse("planner:agenda"))
-
-        self.assertContains(page, "in progress")
-        self.assertContains(page, reverse("planner:part_done", args=[self.first.parts.get().pk]))
-        self.assertNotContains(page, "Nothing more planned today")
-
-    def test_a_committed_part_that_is_overdue_stays_in_progress(self) -> None:
-        editing.set_part_committed(self.first.parts.get(), True)
-
-        with patch("django.utils.timezone.now", return_value=at(12, 7, 21)):
-            page = self.client.get(reverse("planner:agenda"))
-
-        self.assertContains(page, "in progress")
 
     def test_the_week_opens_a_panel_with_the_same_actions(self) -> None:
         make_work()
@@ -205,7 +165,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
     def test_a_menu_is_not_shown_for_something_that_is_over_or_done(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 18, 30))
 
-        page = self.client.get(reverse("planner:agenda"))
+        page = self.client.get(reverse("planner:week"))
 
         self.assertNotContains(page, reverse("planner:part_done", args=[self.first.parts.get().pk]))
         self.assertTrue(StepPart.objects.filter(step=self.first, done_at__isnull=False).exists())
@@ -226,10 +186,7 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
         self.assertContains(page, "why here: this chain&#x27;s window opens at 18:00")
         self.assertContains(page, "why here: right after step 1")
 
-    def test_the_agenda_and_week_carry_the_reason(self) -> None:
-        agenda = self.client.get(reverse("planner:agenda"))
+    def test_the_week_carries_the_reason(self) -> None:
         week = self.client.get(reverse("planner:week"))
 
-        self.assertContains(agenda, 'title="right after step 1"')
-        self.assertContains(agenda, "why here: this chain&#x27;s window opens at 18:00")  # in the item's menu
         self.assertContains(week, "right after step 1")

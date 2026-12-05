@@ -247,7 +247,7 @@ class DrainingMarkerTests(TestCase):
 
         self.assertContains(self.client.get(reverse("planner:series_detail", args=[series.pk])), "draining")
 
-    def test_the_agenda_has_no_recovery_warning_any_more(self) -> None:
+    def test_the_series_list_has_no_recovery_warning_any_more(self) -> None:
         for title, hour in (("Lecture", 9), ("Meeting", 10)):
             Series.objects.create(
                 title=title,
@@ -257,7 +257,7 @@ class DrainingMarkerTests(TestCase):
                 draining=True,
             )
 
-        self.assertNotContains(self.client.get(reverse("planner:agenda")), "recover")
+        self.assertNotContains(self.client.get(reverse("planner:series_list")), "recover")
 
     def test_the_form_saves_the_flag(self) -> None:
         form = SeriesForm(

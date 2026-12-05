@@ -22,7 +22,7 @@ class HomeTests(TestCase):
 
         self.assertContains(response, "Hi reader")
         self.assertContains(response, reverse("library:book_list"))
-        self.assertContains(response, reverse("planner:agenda"))
+        self.assertContains(response, reverse("planner:series_list"))
         self.assertContains(response, "<strong>Library</strong>")
         self.assertContains(response, "<strong>Planner</strong>")
         self.assertContains(response, 'class="home-card"', count=2)
@@ -37,22 +37,22 @@ class HeaderTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
 
     def test_each_app_title_leads_home(self) -> None:
-        for name in ("library:book_list", "planner:agenda"):
+        for name in ("library:book_list", "planner:series_list"):
             with self.subTest(page=name):
                 self.assertContains(self.client.get(reverse(name)), f'<a href="{reverse("home")}" title="home">')
 
     def test_the_apps_do_not_show_each_others_tabs(self) -> None:
         library = self.client.get(reverse("library:book_list"))
-        planner = self.client.get(reverse("planner:agenda"))
+        planner = self.client.get(reverse("planner:series_list"))
 
-        self.assertNotContains(library, f'href="{reverse("planner:agenda")}"')
+        self.assertNotContains(library, f'href="{reverse("planner:series_list")}"')
         self.assertNotContains(planner, f'href="{reverse("library:book_list")}"')
         self.assertContains(planner, f'href="{reverse("planner:week")}"')
 
     def test_only_planner_pages_load_the_planner_stylesheet(self) -> None:
         sheet = "planner/css/planner.css"
 
-        self.assertContains(self.client.get(reverse("planner:agenda")), sheet)
+        self.assertContains(self.client.get(reverse("planner:series_list")), sheet)
         self.assertNotContains(self.client.get(reverse("library:book_list")), sheet)
 
 
