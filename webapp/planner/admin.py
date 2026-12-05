@@ -6,7 +6,7 @@ from django.db.models import Model, QuerySet
 from django.forms import ModelForm
 from django.http import HttpRequest
 
-from .models import Series, Skip, Step, StepPart
+from .models import Series, SeriesRetime, Skip, Step, StepPart
 from .services.scheduler import replan
 
 
@@ -51,11 +51,16 @@ class SkipInline(admin.TabularInline):
     extra = 0
 
 
+class RetimeInline(admin.TabularInline):
+    model = SeriesRetime
+    extra = 0
+
+
 @admin.register(Series)
 class SeriesAdmin(ReplanAdminMixin):
     list_display = ["title", "kind", "priority", "draining"]
     list_filter = ["kind", "draining"]
-    inlines = [StepInline, SkipInline]
+    inlines = [StepInline, SkipInline, RetimeInline]
     filter_horizontal = ["depends_on"]
 
 

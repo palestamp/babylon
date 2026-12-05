@@ -32,7 +32,7 @@ from dateutil.rrule import rrulestr
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import Series, Skip, Step, StepPart
+from ..models import Series, SeriesRetime, Skip, Step, StepPart
 from . import config
 
 logger = logging.getLogger(__name__)
@@ -84,6 +84,8 @@ class Occurrence:
     late: bool = False  # a step that ends after its deadline
     done: bool = False  # a finished part
     moved_from: datetime | None = None  # a recurring occurrence held at another time this once: where it was
+    key: datetime | None = None  # a single or recurring occurrence: the start its rule gives (what pages post)
+    natural_minutes: int = 0  # ...and the length it has unless you resized this one
     skip_pk: int | None = None  # the stored change behind that, to undo it
     part_pk: int | None = None  # the stored part of a step this is, if it has one
     committed: bool = False  # you committed to this part
@@ -147,6 +149,7 @@ class Snapshot:
     skips: list[Skip]
     parts: list[StepPart]
     dependencies: list[tuple[int, int]]  # (chain, chain it waits for)
+    retimes: list[SeriesRetime] = field(default_factory=list)
 
 
 class _Busy:
@@ -288,6 +291,41 @@ def _occurrence_starts(series: Series, lo: datetime, hi: datetime, tz: tzinfo) -
     for start in candidates:
         if start + length > lo and start <= hi:
             yield start
+
+
+@dataclass(frozen=True)
+class Slot:
+    """One occurrence of a single or recurring series: `key` is the start its rule gives, `start` where the
+    series' time changes ("this and following") put it, `length` how long it lasts there."""
+
+    key: datetime
+    start: datetime
+    length: timedelta
+
+
+def retimed(series: Series, key: datetime, retimes: Iterable[SeriesRetime], tz: tzinfo) -> Slot:
+    """Where the occurrence with rule start `key` is, given the changes of time from some occurrence on."""
+    applying = [r for r in retimes if r.series_id == series.pk and r.effective_from <= key]
+    if not applying:
+        return Slot(key, key, timedelta(minutes=series.duration_minutes or 0))
+    latest = max(applying, key=lambda r: r.effective_from)
+    moved = _local_naive(key, tz) + timedelta(minutes=latest.shift_minutes)
+    return Slot(key, moved.replace(tzinfo=tz).astimezone(UTC), timedelta(minutes=latest.duration_minutes))
+
+
+def _slots(series: Series, lo: datetime, hi: datetime, tz: tzinfo, retimes: Iterable[SeriesRetime]) -> Iterator[Slot]:
+    """The occurrences of a single or recurring series that overlap [lo, hi], where they are planned."""
+    mine = [r for r in retimes if r.series_id == series.pk]
+    if not mine:
+        for key in _occurrence_starts(series, lo, hi, tz):
+            yield retimed(series, key, mine, tz)
+        return
+    # a change of time can put an occurrence a few days from its key and make it longer
+    reach = timedelta(minutes=max(abs(r.shift_minutes) for r in mine) + max(r.duration_minutes for r in mine))
+    for key in _occurrence_starts(series, lo - reach, hi + reach, tz):
+        slot = retimed(series, key, mine, tz)
+        if slot.start + slot.length > lo and slot.start <= hi:
+            yield slot
 
 
 def _gaps(
@@ -939,6 +977,7 @@ class _Inputs:
     steps: dict[int, list[Step]]  # series pk -> its steps
     parts: dict[int, list[StepPart]]  # step pk -> its stored parts, by index
     changes: dict[tuple[int, datetime], Skip]  # (series pk, original start) -> the occurrence you cancelled or moved
+    retimes: list[SeriesRetime]  # "this and following" changes of time
     waits: dict[int, set[int]]  # chain pk -> the chains it waits for
     chains: set[int]  # pks of the chains
     now: datetime
@@ -959,10 +998,11 @@ def _is_moved(change: Skip, original: datetime) -> bool:
     return change.moved_to is not None and change.moved_to != original
 
 
-def _occurrence_length(series: Series, change: Skip | None) -> timedelta:
-    """How long one occurrence lasts: the series' length, unless you resized this one."""
-    minutes = change.duration_minutes if change is not None and change.duration_minutes else series.duration_minutes
-    return timedelta(minutes=minutes or 0)
+def _occurrence_length(slot: Slot, change: Skip | None) -> timedelta:
+    """How long one occurrence lasts: what its series gives it, unless you resized this one."""
+    if change is not None and change.duration_minutes:
+        return timedelta(minutes=change.duration_minutes)
+    return slot.length
 
 
 def _reserve_manual(busy: _Busy, order: list[Series], wanted: _Inputs) -> None:
@@ -988,10 +1028,11 @@ def _reserve_manual(busy: _Busy, order: list[Series], wanted: _Inputs) -> None:
     for series in order:
         if series.pk not in moved or series.kind == Series.Kind.CHAIN:
             continue
-        for original in _occurrence_starts(series, wanted.lo, wanted.hi, wanted.tz):
+        for slot in _slots(series, wanted.lo, wanted.hi, wanted.tz, wanted.retimes):
+            original = slot.key
             change = wanted.changes.get((series.pk, original))
             if change is not None and _is_moved(change, original):
-                length = _occurrence_length(series, change)
+                length = _occurrence_length(slot, change)
                 _take(
                     busy,
                     change.moved_to or original,
@@ -1037,13 +1078,14 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
             if ends:
                 chain_end[series.pk] = max(ends)
             continue
-        for original in _occurrence_starts(series, wanted.lo, wanted.hi, wanted.tz):
+        for slot in _slots(series, wanted.lo, wanted.hi, wanted.tz, wanted.retimes):
+            original = slot.key
             change = wanted.changes.get((series.pk, original))
             if change is not None and change.moved_to is None:
                 continue
-            length = _occurrence_length(series, change)
+            length = _occurrence_length(slot, change)
             by_hand = change is not None and _is_moved(change, original)
-            start = change.moved_to if change is not None and change.moved_to is not None else original
+            start = change.moved_to if change is not None and by_hand and change.moved_to is not None else slot.start
             end = start + length
             suppressed = not by_hand and busy.conflict_end(start, end) is not None
             if not suppressed and not by_hand:  # what was moved by hand is already reserved
@@ -1054,7 +1096,9 @@ def _serve(order: list[Series], wanted: _Inputs) -> Plan:
                     start,
                     end,
                     suppressed=suppressed,
-                    moved_from=original if by_hand else None,
+                    moved_from=slot.start if by_hand else None,
+                    key=original,
+                    natural_minutes=round(slot.length.total_seconds() / 60),
                     skip_pk=change.pk if change is not None else None,
                     why=f"overridden by {busy.conflict_label(start, end) or 'something of higher priority'}"
                     if suppressed
@@ -1172,6 +1216,7 @@ def plan(
     parts: Iterable[StepPart] = (),
     dependencies: Iterable[tuple[int, int]] = (),
     limits: Limits = NO_LIMITS,
+    retimes: Iterable[SeriesRetime] = (),
 ) -> Plan:
     steps_by_series: dict[int, list[Step]] = defaultdict(list)
     for step in steps:
@@ -1190,6 +1235,7 @@ def plan(
         steps=steps_by_series,
         parts=parts_by_step,
         changes={(skip.series_id, skip.original_start): skip for skip in skips},
+        retimes=list(retimes),
         waits=waits,
         chains=chains,
         now=now,
@@ -1232,6 +1278,7 @@ def load() -> Snapshot:
         list(Skip.objects.all()),
         list(StepPart.objects.all()),
         list(Series.depends_on.through.objects.values_list("from_series_id", "to_series_id")),
+        list(SeriesRetime.objects.all()),
     )
 
 
@@ -1260,6 +1307,7 @@ def current(now: datetime | None = None, limits: Limits | None = None) -> tuple[
         parts=snapshot.parts,
         dependencies=snapshot.dependencies,
         limits=limits or _limits(),
+        retimes=snapshot.retimes,
     )
     return snapshot, result
 

@@ -45,7 +45,14 @@
               <input type="hidden" name="kind" value="part" /><input type="hidden" name="id" value="{{ occurrence.part_pk }}" />
             {% else %}
               <input type="hidden" name="kind" value="occurrence" /><input type="hidden" name="id" value="{{ occurrence.series.pk }}" />
-              <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
+              <input type="hidden" name="start" value="{{ occurrence.key|date:'c' }}" />
+            {% endif %}
+            {% if occurrence.series.kind == 'recurring' %}
+              <select name="scope" class="form-control form-control-sm" aria-label="change which events">
+                <option value="one">this event</option>
+                <option value="following">this and following</option>
+                <option value="all">all events</option>
+              </select>
             {% endif %}
             <input type="date" name="when_0" value="{{ occurrence.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date" required />
             <input type="time" name="when_1" value="{{ occurrence.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time" required />
@@ -76,7 +83,7 @@
           {% if block.editable and not occurrence.step and occurrence.series.kind == 'recurring' %}
             <form method="post" action="{% url 'planner:occurrence_skip' occurrence.series.pk %}">
               {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-              <input type="hidden" name="start" value="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" />
+              <input type="hidden" name="start" value="{{ occurrence.key|date:'c' }}" />
               <button type="submit" class="btn btn-outline-danger btn-sm">skip this one</button>
             </form>
           {% endif %}

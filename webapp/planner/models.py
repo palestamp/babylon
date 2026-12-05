@@ -222,6 +222,24 @@ class Skip(models.Model):
         return f"{self.series.title} skipped {self.original_start:%Y-%m-%d %H:%M}"
 
 
+class SeriesRetime(models.Model):
+    """A change of time for "this and following" occurrences of a recurring series: every occurrence whose rule
+    start (the key, what `Skip.original_start` also uses) is `effective_from` or later starts `shift_minutes`
+    of wall-clock time away from it and lasts `duration_minutes`. The latest one that applies wins."""
+
+    series = models.ForeignKey(Series, on_delete=models.CASCADE, related_name="retimes")
+    effective_from = models.DateTimeField()
+    shift_minutes = models.IntegerField(default=0)
+    duration_minutes = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["series_id", "effective_from"]
+        constraints = [models.UniqueConstraint(fields=["series", "effective_from"], name="planner_retime_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.series.title} from {self.effective_from:%Y-%m-%d %H:%M}: {self.shift_minutes:+d} min"
+
+
 class Setting(models.Model):
     """One global planner setting you changed (see `services/config.py`); no row means the default."""
 

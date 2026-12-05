@@ -35,11 +35,11 @@
           <div class="week-col{% if day.today %} today{% endif %}" data-date="{{ day.date|date:'Y-m-d' }}">
             {% for block in day.blocks %}
               {% with occurrence=block.occurrence %}
-                <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done %} done{% endif %}{% if occurrence.manual %} manual{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
+                <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.faded %} faded{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.done or block.over %} done{% endif %}{% if occurrence.manual %} manual{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
                    @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
                    :class="{ selected: selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' }"
                    {% if occurrence.series.draining %}data-draining="1"{% endif %}
-                   {% if block.editable %}{% if occurrence.step %}data-move="{% url 'planner:part_time' occurrence.part_pk %}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part" data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="{% url 'planner:occurrence_move' occurrence.series.pk %}" data-original="{{ occurrence.moved_from|default:occurrence.start|date:'c' }}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
+                   {% if block.editable %}{% if occurrence.step %}data-move="{% url 'planner:part_time' occurrence.part_pk %}" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part" data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="{% url 'planner:occurrence_move' occurrence.series.pk %}" data-original="{{ occurrence.key|date:'c' }}"{% if occurrence.series.kind == 'recurring' %} data-recurring="1"{% endif %} data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
                    style="--series: {{ occurrence.series.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"
                    title="{{ block.label }} – {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.late %} – after its deadline{% endif %}{% if occurrence.why %} – {{ occurrence.why }}{% endif %}">
                   {% if occurrence.manual %}<span class="week-mark" title="manually moved" aria-label="manually moved">*</span>{% endif %}
@@ -211,6 +211,31 @@
         }
       });
 
+      // a recurring event: which of its events the change is for (this one, this and the following, all), like Google Calendar
+      function askScope(x, y) {
+        return new Promise((resolve) => {
+          const box = document.createElement("div");
+          box.className = "week-scope";
+          box.setAttribute("role", "dialog");
+          box.setAttribute("aria-label", "change which events");
+          const done = (value) => { box.remove(); document.removeEventListener("keydown", onKey, true); resolve(value); };
+          const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+          for (const [value, text] of [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = value ? "btn btn-default btn-sm" : "btn btn-link btn-sm";
+            button.textContent = text;
+            button.addEventListener("click", () => done(value));
+            box.appendChild(button);
+          }
+          box.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
+          box.style.top = `${Math.min(y, window.innerHeight - 160)}px`;
+          document.addEventListener("keydown", onKey, true);
+          root.appendChild(box);
+          box.querySelector("button").focus();
+        });
+      }
+
       function finish(event, cancel) {
         if (!drag) return;
         const { block, moved, resize } = drag;
@@ -226,12 +251,20 @@
         }
         const form = root.querySelector("#week-move");
         drag = null;
+        const put = async (url, values) => {
+          if (block.dataset.recurring) {
+            const scope = await askScope(event.clientX, event.clientY);
+            if (!scope) { block.style.transform = ""; block.style.height = block.dataset.height; return; }
+            values.scope = scope;
+          }
+          save(block, url, values);
+        };
         if (resize && moved && !cancel && to && to !== Number(block.dataset.minutes)) {
-          save(block, form.dataset.resizeUrl, {
+          put(form.dataset.resizeUrl, {
             kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", minutes: to,
           });
         } else if (where) {
-          save(block, block.dataset.move, { start: block.dataset.original || "", when_0: where.date, when_1: where.time });
+          put(block.dataset.move, { start: block.dataset.original || "", when_0: where.date, when_1: where.time });
         } else {
           block.style.transform = "";
           block.style.height = block.dataset.height;

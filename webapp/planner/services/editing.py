@@ -1,12 +1,14 @@
 """Changes made from the pages. Each one writes and then re-places everything (see `scheduler.replan`)."""
 
-from datetime import datetime, timedelta
+import re
+from datetime import UTC, datetime, timedelta
 
+from dateutil.rrule import rrulestr
 from django.db import transaction
 from django.utils import timezone
 
 from ..forms import SeriesForm, StepForm
-from ..models import Series, Skip, Step, StepPart
+from ..models import Series, SeriesRetime, Skip, Step, StepPart
 from .scheduler import Occurrence, current, replan
 
 
@@ -299,9 +301,7 @@ def _overridden(start: datetime, end: datetime, exclude: int) -> list[str]:
 def _find_occurrence(series: Series, original: datetime) -> Occurrence:
     """`original` is where the occurrence was before any change (what the pages post)."""
     _, result = current()
-    found = next(
-        (o for o in result.occurrences if o.series.pk == series.pk and (o.moved_from or o.start) == original), None
-    )
+    found = next((o for o in result.occurrences if o.series.pk == series.pk and (o.key or o.start) == original), None)
     if found is None:
         raise PlannerError("No such occurrence.")
     return found
@@ -362,11 +362,14 @@ def move_occurrence(series: Series, original: datetime, to: datetime) -> list[st
     if series.kind == Series.Kind.CHAIN:
         raise PlannerError("The parts of a chain are moved one by one.")
     shown = _find_occurrence(series, original)
+    natural = shown.moved_from or shown.start  # where the series puts it (its rule start, or its changed time)
     existing = Skip.objects.filter(series=series, original_start=original).first()
-    if to == original and (existing is None or existing.moved_to in (None, original)):
+    if to == natural and shown.moved_from is None:
         raise PlannerError("That is where it already is.")
+    if to == original and natural != original:
+        raise PlannerError("The planner can't hold it at the time it was first planned: pick another minute.")
     with transaction.atomic():
-        if to == original and existing is not None:  # back to its own time: it is no longer placed by hand
+        if to == natural and existing is not None:  # back to its own time: it is no longer placed by hand
             if existing.duration_minutes is None:
                 existing.delete()
             else:
@@ -400,7 +403,7 @@ def resize_occurrence(series: Series, original: datetime, minutes: int) -> list[
         raise PlannerError("That is the length it already has.")
     with transaction.atomic():
         skip, _ = Skip.objects.get_or_create(series=series, original_start=original, defaults={"moved_to": original})
-        skip.duration_minutes = None if minutes == series.duration_minutes else minutes
+        skip.duration_minutes = None if minutes == shown.natural_minutes else minutes
         if skip.duration_minutes is None and skip.moved_to == original:
             skip.delete()  # back to its own time and length: nothing left to remember
         else:
@@ -474,6 +477,131 @@ def place_occurrence(series: Series, original: datetime, start: datetime, end: d
         if minutes != shown.minutes:
             overrides = resize_occurrence(series, original, minutes)
     return overrides
+
+
+SCOPES = ("one", "following", "all")
+MAX_SHIFT = timedelta(days=7)
+_DAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+
+
+def _wall(moment: datetime) -> datetime:
+    return timezone.localtime(moment).replace(tzinfo=None)
+
+
+def _on_wall(moment: datetime) -> datetime:
+    """A local wall-clock time as a moment."""
+    return moment.replace(tzinfo=timezone.get_current_timezone()).astimezone(UTC)
+
+
+def _shifted_rule(rule: str, days: int, clock_changes: bool) -> str:
+    """The rule with its weekdays moved `days` later; refuses a rule that names days or times another way."""
+    parts = dict(piece.split("=", 1) for piece in rule.split(";") if "=" in piece)
+    freq = parts.get("FREQ", "")
+    if clock_changes and {"BYHOUR", "BYMINUTE", "BYSECOND"} & parts.keys():
+        raise PlannerError("The rule names the time of day: change the rule, or move the events one by one.")
+    if not days:
+        return rule
+    if freq in ("WEEKLY", "DAILY") and {"BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYSETPOS"} & parts.keys():
+        raise PlannerError("The rule names its days: change the rule, or move the events one by one.")
+    if freq in ("MONTHLY", "YEARLY") and {"BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYSETPOS", "BYDAY"} & parts.keys():
+        raise PlannerError("The rule names its days: change the rule, or move the events one by one.")
+    if "BYDAY" in parts:
+        if not all(re.fullmatch(r"[A-Z]{2}", day) and day in _DAYS for day in parts["BYDAY"].split(",")):
+            raise PlannerError("The rule names its days: change the rule, or move the events one by one.")
+        parts["BYDAY"] = ",".join(_DAYS[(_DAYS.index(day) + days) % 7] for day in parts["BYDAY"].split(","))
+    return ";".join(f"{name}={value}" for name, value in parts.items())
+
+
+def _is_first_occurrence(series: Series, key: datetime) -> bool:
+    assert series.start is not None
+    rule = rrulestr(series.rrule, dtstart=_wall(series.start))
+    return rule.before(_wall(key), inc=False) is None
+
+
+def retime(series: Series, key: datetime, start: datetime, end: datetime, scope: str) -> list[str]:
+    """Put one occurrence of a recurring event at `start` until `end`, and with it (scope) `one`: only this one,
+    `following`: this one and every later one, `all`: every one (the earlier ones are left alone by `following`).
+    What you changed one by one (skipped, moved, resized) stays. Returns the titles of the events it overrides."""
+    if scope not in SCOPES:
+        raise PlannerError("Change this event, this and the following ones, or all of them.")
+    if scope == "one" or series.kind != Series.Kind.RECURRING:
+        return place_occurrence(series, key, start, end)
+    start, end = _floor_minute(start), _floor_minute(end)
+    minutes = round((end - start).total_seconds() / 60)
+    _check_length(minutes)
+    shown = _find_occurrence(series, key)
+    natural = shown.moved_from or shown.start
+    later = SeriesRetime.objects.filter(series=series, effective_from__gt=key).exists()
+    if start == natural and minutes == shown.natural_minutes and not later:
+        raise PlannerError("Nothing changed.")
+    delta = _wall(start) - _wall(key)
+    if abs(delta) >= MAX_SHIFT:
+        raise PlannerError("Move it by less than a week, or change the rule.")
+    with transaction.atomic():
+        Skip.objects.filter(series=series, original_start=key).delete()  # what you set by hand is replaced
+        if scope == "following" and not _is_first_occurrence(series, key):
+            shift = round(delta.total_seconds() / 60)
+            SeriesRetime.objects.filter(series=series, effective_from__gte=key).delete()
+            before = (
+                SeriesRetime.objects.filter(series=series, effective_from__lt=key).order_by("effective_from").last()
+            )
+            current = (before.shift_minutes, before.duration_minutes) if before else (0, series.duration_minutes)
+            if (shift, minutes) != current:
+                SeriesRetime.objects.create(
+                    series=series, effective_from=key, shift_minutes=shift, duration_minutes=minutes
+                )
+        else:
+            _retime_all(series, delta, minutes, start, key)
+        replan()
+    return _overridden(start, end, exclude=series.pk)
+
+
+def retime_start(series: Series, key: datetime, start: datetime, scope: str) -> list[str]:
+    """Like `retime`, keeping the length the occurrence has now (a drag to another time)."""
+    if scope == "one":
+        return move_occurrence(series, key, start)
+    shown = _find_occurrence(series, key)
+    return retime(series, key, start, start + (shown.end - shown.start), scope)
+
+
+def retime_length(series: Series, key: datetime, minutes: int, scope: str) -> list[str]:
+    """Like `retime`, keeping the start the occurrence has now (a drag of its bottom edge)."""
+    if scope == "one":
+        return resize_occurrence(series, key, minutes)
+    shown = _find_occurrence(series, key)
+    return retime(series, key, shown.start, shown.start + timedelta(minutes=minutes), scope)
+
+
+def _retime_all(series: Series, delta: timedelta, minutes: int, start: datetime, key: datetime) -> None:
+    assert series.start is not None
+    days = (_wall(start).date() - _wall(key).date()).days
+    series.rrule = _shifted_rule(series.rrule, days, delta % timedelta(days=1) != timedelta())
+    series.start = _on_wall(_wall(series.start) + delta)
+    if series.until is not None:
+        series.until = _on_wall(_wall(series.until) + delta)
+    series.duration_minutes = minutes
+    series.save(update_fields=["rrule", "start", "until", "duration_minutes", "updated_at"])
+    series.retimes.all().delete()
+    kept = list(series.skips.all())
+    series.skips.all().delete()  # their keys move with the series (deleted first: the new keys may collide)
+    Skip.objects.bulk_create(
+        Skip(
+            series=series,
+            original_start=_on_wall(_wall(skip.original_start) + delta),
+            moved_to=_on_wall(_wall(skip.original_start) + delta)
+            if skip.moved_to == skip.original_start
+            else skip.moved_to,
+            duration_minutes=skip.duration_minutes,
+        )
+        for skip in kept
+    )
+
+
+def remove_retime(retime: SeriesRetime) -> None:
+    """Put the later occurrences back at the time the series gave them before this change."""
+    with transaction.atomic():
+        retime.delete()
+        replan()
 
 
 def restore_occurrence(skip: Skip) -> None:

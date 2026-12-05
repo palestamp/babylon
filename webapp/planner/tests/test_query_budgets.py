@@ -59,8 +59,8 @@ class PlannerQueryBudgets(QueryBudgetCase):
 
     def test_agenda(self) -> None:
         self.grow(1)
-        # the session and the user, then the series, steps, skips, step parts and chain dependencies
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_list")), 8)
+        # the session and the user, then the series, steps, skips, step parts, chain dependencies and retimes
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_list")), 9)
 
     def test_a_stale_plan_is_brought_up_to_date_in_a_constant_number_of_queries(self) -> None:
         self.settled = False  # steps added without a re-plan: the page has to sync the stored plan
@@ -70,18 +70,18 @@ class PlannerQueryBudgets(QueryBudgetCase):
         self.count(lambda: self.client.get(reverse("planner:series_list")))
         self.grow(6)
         queries = self.count(lambda: self.client.get(reverse("planner:series_list")))
-        self.assertLessEqual(queries, 23)
+        self.assertLessEqual(queries, 25)
 
     def test_week(self) -> None:
         self.grow(1)
         # the same loads as the agenda: the grid is laid out in memory
-        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 8)
+        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 9)
 
     def test_series_detail(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         # the same loads: the page picks its series from them
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 8)
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 9)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:
@@ -92,6 +92,6 @@ class PlannerQueryBudgets(QueryBudgetCase):
 
         small, big = run(1), run(6)
         self.assertEqual(small, big)
-        # the savepoint, the five loads, the new parts, the steps' summary and the release; moved or removed
+        # the savepoint, the six loads, the new parts, the steps' summary and the release; moved or removed
         # parts add one update and one delete, never one per row
-        self.assertLessEqual(big, 11)
+        self.assertLessEqual(big, 12)

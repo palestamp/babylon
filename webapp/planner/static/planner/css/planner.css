@@ -1379,6 +1379,15 @@ button.week-event {
   border-left: 7px solid var(--series, transparent);
 }
 
+/* what is over (finished parts, events that have ended) is toned down, bar included */
+.week-event.done .week-time {
+  color: var(--faint);
+}
+
+button.week-event.done {
+  border-left-color: color-mix(in srgb, var(--series, transparent) 40%, transparent);
+}
+
 .planner-item {
   border-left: 3px solid var(--series, transparent);
 }
@@ -1500,4 +1509,18 @@ button.week-event {
 
 .add-step:not([open]) {
   padding-bottom: 0.4em;
+}
+
+/* the choice after changing one event of a recurring series */
+.week-scope {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
