@@ -77,6 +77,14 @@ class MonthlyPagesRow(t.TypedDict):
     items: list[PagesItem]
 
 
+class DailyPagesRow(t.TypedDict):
+    date: str
+    week: str
+    weekday: int
+    pages: int
+    items: list[PagesItem]
+
+
 class YearlyPurchaseRow(t.TypedDict):
     year: int
     books: int
@@ -325,6 +333,68 @@ def load_finished_reads() -> list[FinishedRead]:
     return reads
 
 
+def _spread_pages(reads: list[FinishedRead]) -> Mapping[date, Mapping[tuple[int, str], float]]:
+    """Each finished book's pages spread over the days before it was finished.
+
+    At least MIN_PAGES_PER_DAY a day, and never further back than the previous
+    finished day (reads on the same day share that limit). Returns
+    day -> (book id, title) -> pages.
+    """
+    finished: dict[date, list[tuple[int, str, int]]] = defaultdict(list)
+    for read in reads:
+        finished[read.day].append((read.book_id, read.title, read.pages))
+
+    spread_pages: defaultdict[date, defaultdict[tuple[int, str], float]] = defaultdict(lambda: defaultdict(float))
+    previous: date | None = None
+    for day in sorted(finished):
+        items = finished[day]
+        span = max(1, sum(pages for _, _, pages in items) // MIN_PAGES_PER_DAY)
+        if previous is not None:
+            span = max(1, min(span, (day - previous).days))
+        for offset in range(span):
+            day_pages = spread_pages[day - timedelta(days=offset)]
+            for book_id, title, pages in items:
+                day_pages[(book_id, title)] += pages / span
+        previous = day
+    return spread_pages
+
+
+def get_daily_pages_read(
+    today: date | None = None,
+    reads: list[FinishedRead] | None = None,
+    days: int = 365,
+) -> list[DailyPagesRow]:
+    """Approximate pages read per day for the last `days` days up to and including today.
+
+    Uses the same spreading as get_monthly_pages_read(). Every day is returned,
+    zeros included, with `items`: the books behind its pages, biggest first.
+    `week` is the Monday of the day's week and `weekday` 0 (Monday) to 6.
+    """
+    today = today or date.today()
+    if reads is None:
+        reads = load_finished_reads()
+    spread = _spread_pages(reads)
+
+    rows: list[DailyPagesRow] = []
+    for offset in range(days - 1, -1, -1):
+        day = today - timedelta(days=offset)
+        day_books: Mapping[tuple[int, str], float] = spread.get(day, {})
+        rows.append(
+            DailyPagesRow(
+                date=day.isoformat(),
+                week=(day - timedelta(days=day.weekday())).isoformat(),
+                weekday=day.weekday(),
+                pages=round(sum(day_books.values())),
+                items=[
+                    PagesItem(id=book_id, title=title, pages=round(pages))
+                    for (book_id, title), pages in sorted(day_books.items(), key=lambda kv: -kv[1])
+                    if round(pages) > 0
+                ],
+            )
+        )
+    return rows
+
+
 def get_monthly_pages_read(
     start_year: int,
     today: date | None = None,
@@ -345,11 +415,8 @@ def get_monthly_pages_read(
     if reads is None:
         reads = load_finished_reads()
 
-    # day -> [(book id, title, pages)] of everything finished that day
-    finished: dict[date, list[tuple[int, str, int]]] = defaultdict(list)
     books_per_month: Counter[tuple[int, int]] = Counter()
     for read in reads:
-        finished[read.day].append((read.book_id, read.title, read.pages))
         if read.is_review:
             books_per_month[(read.day.year, read.day.month)] += 1
 
@@ -357,18 +424,10 @@ def get_monthly_pages_read(
     pages_per_month: defaultdict[tuple[int, int], defaultdict[tuple[int, str], float]] = defaultdict(
         lambda: defaultdict(float)
     )
-    previous: date | None = None
-    for day in sorted(finished):
-        items = finished[day]
-        span = max(1, sum(pages for _, _, pages in items) // MIN_PAGES_PER_DAY)
-        if previous is not None:
-            span = max(1, min(span, (day - previous).days))
-        for offset in range(span):
-            spread = day - timedelta(days=offset)
-            month_pages = pages_per_month[(spread.year, spread.month)]
-            for book_id, title, pages in items:
-                month_pages[(book_id, title)] += pages / span
-        previous = day
+    for spread, day_books in _spread_pages(reads).items():
+        month_pages = pages_per_month[(spread.year, spread.month)]
+        for key, pages in day_books.items():
+            month_pages[key] += pages
 
     rows: list[MonthlyPagesRow] = []
     for year in range(start_year, today.year + 1):
