@@ -71,5 +71,12 @@ class SharedAssetsTests(SimpleTestCase):
 
     def test_the_shared_files_live_in_the_project(self) -> None:
         shared = Path(settings.BASE_DIR) / "webapp/static/webapp"
-        for name in ("css/site.css", "css/home.css", "js/htmx.min.js", "js/alpine.min.js", "images/favicon.ico"):
+        for name in (
+            "css/site.css",
+            "css/home.css",
+            "css/feedback.css",
+            "js/htmx.min.js",
+            "js/alpine.min.js",
+            "images/favicon.ico",
+        ):
             self.assertTrue((shared / name).is_file(), name)
