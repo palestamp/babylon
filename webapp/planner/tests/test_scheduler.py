@@ -135,7 +135,7 @@ class OccurrenceTests(TestCase):
     def test_an_invalid_rule_gives_no_occurrences(self) -> None:
         series = make_work(rrule="NOT A RULE")
 
-        with self.assertLogs("planner.services.scheduler", "WARNING"):
+        with self.assertLogs("planner.solver", "WARNING"):
             self.assertEqual(make_plan(NOW).occurrences, [])
         with self.assertRaises(ValidationError):
             series.full_clean()

@@ -1,0 +1,857 @@
+== limits
+occ | Work |  | 1/1 | Mon 07 Dec 09:00 | Mon 07 Dec 18:00 |  |  |  |  | - | Mon 07 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 1 | 1/1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  | D |  | - | - | 0 |  | part |
+occ | Gym |  | 1/1 | Mon 07 Dec 19:00 | Mon 07 Dec 20:00 |  |  |  |  | - | Mon 07 Dec 19:00 | 60 |  |  |
+occ | Work |  | 1/1 | Tue 08 Dec 09:00 | Tue 08 Dec 18:00 |  |  |  |  | - | Tue 08 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 2 | 1/1 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  |  | - | - | 0 |  | part | under way: it keeps its time until you finish it
+occ | Essay | Draft | 1/3 | Tue 08 Dec 19:45 | Tue 08 Dec 21:45 |  |  |  |  | - | - | 0 |  |  | Theory until 19:30, then 15 min rest
+occ | Essay | Draft | 2/3 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | - | - | 0 |  |  |
+occ | Work |  | 1/1 | Wed 09 Dec 09:00 | Wed 09 Dec 18:00 |  |  |  |  | - | Wed 09 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 3 | 1/1 | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |  |  | - | - | 0 |  |  | spread evenly: Tue already has its share
+occ | Essay | Draft | 3/3 | Wed 09 Dec 19:15 | Wed 09 Dec 21:15 |  |  |  |  | - | - | 0 |  |  |
+occ | Work |  | 1/1 | Thu 10 Dec 09:00 | Thu 10 Dec 18:00 |  |  |  |  | - | Thu 10 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 4 | 1/1 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |  |  | - | - | 0 |  |  | spread evenly: Wed already has its share
+occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  |  | - | Thu 10 Dec 20:00 | 120 |  |  |
+occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
+occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |  | C | - | - | 0 |  | part | manually moved: it stays where you put it until you unmark it
+occ | Essay | Edit | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |  |  | - | - | 0 |  |  | the first free stretch of 90 min
+occ | Committed | Step 2 | 1/1 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | - | - | 0 |  |  | Essay until 20:30
+occ | Revision | Step 1 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |  |  | - | - | 0 |  |  | Thursday is not one of this chain's days
+occ | Revision | Step 2 | 1/1 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |  |  | - | - | 0 |  |  | right after step 1
+occ | Urgent | Step 1 | 1/1 | Sat 12 Dec 19:30 | Sat 12 Dec 21:30 |  | L |  |  | - | - | 0 |  |  | Theory until 19:30
+occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  |  |  | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | manually moved: it stays where you put it until you unmark it
+occ | Urgent | Step 2 | 1/1 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | the first free stretch of 120 min
+occ | Work |  | 1/1 | Mon 14 Dec 09:00 | Mon 14 Dec 18:00 |  |  |  |  | - | Mon 14 Dec 09:00 | 540 |  |  |
+occ | Urgent | Step 3 | 1/1 | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | the first free stretch of 120 min
+occ | Work |  | 1/1 | Tue 15 Dec 09:00 | Tue 15 Dec 18:00 |  |  |  |  | - | Tue 15 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 16 Dec 09:00 | Wed 16 Dec 18:00 |  |  |  |  | - | Wed 16 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:30 |  |  |  |  | - | Wed 16 Dec 19:00 | 60 | skip |  |
+occ | Dinner |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:00 | S |  |  |  | - | Wed 16 Dec 19:00 | 60 |  |  | overridden by Gym
+occ | Work |  | 1/1 | Thu 17 Dec 09:00 | Thu 17 Dec 18:00 |  |  |  |  | - | Thu 17 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 18 Dec 09:00 | Fri 18 Dec 18:00 |  |  |  |  | - | Fri 18 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 21 Dec 09:00 | Mon 21 Dec 18:00 |  |  |  |  | - | Mon 21 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 21 Dec 19:30 | Mon 21 Dec 20:15 |  |  |  |  | - | Mon 21 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 22 Dec 09:00 | Tue 22 Dec 18:00 |  |  |  |  | - | Tue 22 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 23 Dec 09:00 | Wed 23 Dec 18:00 |  |  |  |  | - | Wed 23 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 23 Dec 19:30 | Wed 23 Dec 20:15 |  |  |  |  | - | Wed 23 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 24 Dec 09:00 | Thu 24 Dec 18:00 |  |  |  |  | - | Thu 24 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 25 Dec 09:00 | Fri 25 Dec 18:00 |  |  |  |  | - | Fri 25 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 28 Dec 09:00 | Mon 28 Dec 18:00 |  |  |  |  | - | Mon 28 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 28 Dec 19:30 | Mon 28 Dec 20:15 |  |  |  |  | - | Mon 28 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 29 Dec 09:00 | Tue 29 Dec 18:00 |  |  |  |  | - | Tue 29 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 30 Dec 09:00 | Wed 30 Dec 18:00 |  |  |  |  | - | Wed 30 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 30 Dec 19:30 | Wed 30 Dec 20:15 |  |  |  |  | - | Wed 30 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 31 Dec 09:00 | Thu 31 Dec 18:00 |  |  |  |  | - | Thu 31 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 01 Jan 09:00 | Fri 01 Jan 18:00 |  |  |  |  | - | Fri 01 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 04 Jan 09:00 | Mon 04 Jan 18:00 |  |  |  |  | - | Mon 04 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 04 Jan 19:30 | Mon 04 Jan 20:15 |  |  |  |  | - | Mon 04 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 05 Jan 09:00 | Tue 05 Jan 18:00 |  |  |  |  | - | Tue 05 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 06 Jan 09:00 | Wed 06 Jan 18:00 |  |  |  |  | - | Wed 06 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 06 Jan 19:30 | Wed 06 Jan 20:15 |  |  |  |  | - | Wed 06 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 07 Jan 09:00 | Thu 07 Jan 18:00 |  |  |  |  | - | Thu 07 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 08 Jan 09:00 | Fri 08 Jan 18:00 |  |  |  |  | - | Fri 08 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 11 Jan 09:00 | Mon 11 Jan 18:00 |  |  |  |  | - | Mon 11 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 11 Jan 19:30 | Mon 11 Jan 20:15 |  |  |  |  | - | Mon 11 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 12 Jan 09:00 | Tue 12 Jan 18:00 |  |  |  |  | - | Tue 12 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 13 Jan 09:00 | Wed 13 Jan 18:00 |  |  |  |  | - | Wed 13 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 13 Jan 19:30 | Wed 13 Jan 20:15 |  |  |  |  | - | Wed 13 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 14 Jan 09:00 | Thu 14 Jan 18:00 |  |  |  |  | - | Thu 14 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 15 Jan 09:00 | Fri 15 Jan 18:00 |  |  |  |  | - | Fri 15 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 18 Jan 09:00 | Mon 18 Jan 18:00 |  |  |  |  | - | Mon 18 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 18 Jan 19:30 | Mon 18 Jan 20:15 |  |  |  |  | - | Mon 18 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 19 Jan 09:00 | Tue 19 Jan 18:00 |  |  |  |  | - | Tue 19 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 20 Jan 09:00 | Wed 20 Jan 18:00 |  |  |  |  | - | Wed 20 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 20 Jan 19:30 | Wed 20 Jan 20:15 |  |  |  |  | - | Wed 20 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 21 Jan 09:00 | Thu 21 Jan 18:00 |  |  |  |  | - | Thu 21 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 22 Jan 09:00 | Fri 22 Jan 18:00 |  |  |  |  | - | Fri 22 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 25 Jan 09:00 | Mon 25 Jan 18:00 |  |  |  |  | - | Mon 25 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 25 Jan 19:30 | Mon 25 Jan 20:15 |  |  |  |  | - | Mon 25 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 26 Jan 09:00 | Tue 26 Jan 18:00 |  |  |  |  | - | Tue 26 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 27 Jan 09:00 | Wed 27 Jan 18:00 |  |  |  |  | - | Wed 27 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 27 Jan 19:30 | Wed 27 Jan 20:15 |  |  |  |  | - | Wed 27 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 28 Jan 09:00 | Thu 28 Jan 18:00 |  |  |  |  | - | Thu 28 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 29 Jan 09:00 | Fri 29 Jan 18:00 |  |  |  |  | - | Fri 29 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 01 Feb 09:00 | Mon 01 Feb 18:00 |  |  |  |  | - | Mon 01 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 01 Feb 19:30 | Mon 01 Feb 20:15 |  |  |  |  | - | Mon 01 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 02 Feb 09:00 | Tue 02 Feb 18:00 |  |  |  |  | - | Tue 02 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 03 Feb 09:00 | Wed 03 Feb 18:00 |  |  |  |  | - | Wed 03 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 03 Feb 19:30 | Wed 03 Feb 20:15 |  |  |  |  | - | Wed 03 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 04 Feb 09:00 | Thu 04 Feb 18:00 |  |  |  |  | - | Thu 04 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 05 Feb 09:00 | Fri 05 Feb 18:00 |  |  |  |  | - | Fri 05 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 08 Feb 09:00 | Mon 08 Feb 18:00 |  |  |  |  | - | Mon 08 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 08 Feb 19:30 | Mon 08 Feb 20:15 |  |  |  |  | - | Mon 08 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 09 Feb 09:00 | Tue 09 Feb 18:00 |  |  |  |  | - | Tue 09 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 10 Feb 09:00 | Wed 10 Feb 18:00 |  |  |  |  | - | Wed 10 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 10 Feb 19:30 | Wed 10 Feb 20:15 |  |  |  |  | - | Wed 10 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 11 Feb 09:00 | Thu 11 Feb 18:00 |  |  |  |  | - | Thu 11 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 12 Feb 09:00 | Fri 12 Feb 18:00 |  |  |  |  | - | Fri 12 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 15 Feb 09:00 | Mon 15 Feb 18:00 |  |  |  |  | - | Mon 15 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 15 Feb 19:30 | Mon 15 Feb 20:15 |  |  |  |  | - | Mon 15 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 16 Feb 09:00 | Tue 16 Feb 18:00 |  |  |  |  | - | Tue 16 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 17 Feb 09:00 | Wed 17 Feb 18:00 |  |  |  |  | - | Wed 17 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 17 Feb 19:30 | Wed 17 Feb 20:15 |  |  |  |  | - | Wed 17 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 18 Feb 09:00 | Thu 18 Feb 18:00 |  |  |  |  | - | Thu 18 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 19 Feb 09:00 | Fri 19 Feb 18:00 |  |  |  |  | - | Fri 19 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 22 Feb 09:00 | Mon 22 Feb 18:00 |  |  |  |  | - | Mon 22 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 22 Feb 19:30 | Mon 22 Feb 20:15 |  |  |  |  | - | Mon 22 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 23 Feb 09:00 | Tue 23 Feb 18:00 |  |  |  |  | - | Tue 23 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 24 Feb 09:00 | Wed 24 Feb 18:00 |  |  |  |  | - | Wed 24 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 24 Feb 19:30 | Wed 24 Feb 20:15 |  |  |  |  | - | Wed 24 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 25 Feb 09:00 | Thu 25 Feb 18:00 |  |  |  |  | - | Thu 25 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 26 Feb 09:00 | Fri 26 Feb 18:00 |  |  |  |  | - | Fri 26 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 01 Mar 09:00 | Mon 01 Mar 18:00 |  |  |  |  | - | Mon 01 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 01 Mar 19:30 | Mon 01 Mar 20:15 |  |  |  |  | - | Mon 01 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 02 Mar 09:00 | Tue 02 Mar 18:00 |  |  |  |  | - | Tue 02 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 03 Mar 09:00 | Wed 03 Mar 18:00 |  |  |  |  | - | Wed 03 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 03 Mar 19:30 | Wed 03 Mar 20:15 |  |  |  |  | - | Wed 03 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 04 Mar 09:00 | Thu 04 Mar 18:00 |  |  |  |  | - | Thu 04 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 05 Mar 09:00 | Fri 05 Mar 18:00 |  |  |  |  | - | Fri 05 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 08 Mar 09:00 | Mon 08 Mar 18:00 |  |  |  |  | - | Mon 08 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 08 Mar 19:30 | Mon 08 Mar 20:15 |  |  |  |  | - | Mon 08 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 09 Mar 09:00 | Tue 09 Mar 18:00 |  |  |  |  | - | Tue 09 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 10 Mar 09:00 | Wed 10 Mar 18:00 |  |  |  |  | - | Wed 10 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 10 Mar 19:30 | Wed 10 Mar 20:15 |  |  |  |  | - | Wed 10 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 11 Mar 09:00 | Thu 11 Mar 18:00 |  |  |  |  | - | Thu 11 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 12 Mar 09:00 | Fri 12 Mar 18:00 |  |  |  |  | - | Fri 12 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 15 Mar 09:00 | Mon 15 Mar 18:00 |  |  |  |  | - | Mon 15 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 15 Mar 19:30 | Mon 15 Mar 20:15 |  |  |  |  | - | Mon 15 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 16 Mar 09:00 | Tue 16 Mar 18:00 |  |  |  |  | - | Tue 16 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 17 Mar 09:00 | Wed 17 Mar 18:00 |  |  |  |  | - | Wed 17 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 17 Mar 19:30 | Wed 17 Mar 20:15 |  |  |  |  | - | Wed 17 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 18 Mar 09:00 | Thu 18 Mar 18:00 |  |  |  |  | - | Thu 18 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 19 Mar 09:00 | Fri 19 Mar 18:00 |  |  |  |  | - | Fri 19 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 22 Mar 09:00 | Mon 22 Mar 18:00 |  |  |  |  | - | Mon 22 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 22 Mar 19:30 | Mon 22 Mar 20:15 |  |  |  |  | - | Mon 22 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 23 Mar 09:00 | Tue 23 Mar 18:00 |  |  |  |  | - | Tue 23 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 24 Mar 09:00 | Wed 24 Mar 18:00 |  |  |  |  | - | Wed 24 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 24 Mar 19:30 | Wed 24 Mar 20:15 |  |  |  |  | - | Wed 24 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 25 Mar 09:00 | Thu 25 Mar 18:00 |  |  |  |  | - | Thu 25 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 26 Mar 09:00 | Fri 26 Mar 18:00 |  |  |  |  | - | Fri 26 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 29 Mar 09:00 | Mon 29 Mar 18:00 |  |  |  |  | - | Mon 29 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 29 Mar 19:30 | Mon 29 Mar 20:15 |  |  |  |  | - | Mon 29 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 30 Mar 09:00 | Tue 30 Mar 18:00 |  |  |  |  | - | Tue 30 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 31 Mar 09:00 | Wed 31 Mar 18:00 |  |  |  |  | - | Wed 31 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 31 Mar 19:30 | Wed 31 Mar 20:15 |  |  |  |  | - | Wed 31 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 01 Apr 09:00 | Thu 01 Apr 18:00 |  |  |  |  | - | Thu 01 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 02 Apr 09:00 | Fri 02 Apr 18:00 |  |  |  |  | - | Fri 02 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 05 Apr 09:00 | Mon 05 Apr 18:00 |  |  |  |  | - | Mon 05 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 05 Apr 19:30 | Mon 05 Apr 20:15 |  |  |  |  | - | Mon 05 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 06 Apr 09:00 | Tue 06 Apr 18:00 |  |  |  |  | - | Tue 06 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 07 Apr 09:00 | Wed 07 Apr 18:00 |  |  |  |  | - | Wed 07 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 07 Apr 19:30 | Wed 07 Apr 20:15 |  |  |  |  | - | Wed 07 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 08 Apr 09:00 | Thu 08 Apr 18:00 |  |  |  |  | - | Thu 08 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 09 Apr 09:00 | Fri 09 Apr 18:00 |  |  |  |  | - | Fri 09 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 12 Apr 09:00 | Mon 12 Apr 18:00 |  |  |  |  | - | Mon 12 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 12 Apr 19:30 | Mon 12 Apr 20:15 |  |  |  |  | - | Mon 12 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 13 Apr 09:00 | Tue 13 Apr 18:00 |  |  |  |  | - | Tue 13 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 14 Apr 09:00 | Wed 14 Apr 18:00 |  |  |  |  | - | Wed 14 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 14 Apr 19:30 | Wed 14 Apr 20:15 |  |  |  |  | - | Wed 14 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 15 Apr 09:00 | Thu 15 Apr 18:00 |  |  |  |  | - | Thu 15 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 16 Apr 09:00 | Fri 16 Apr 18:00 |  |  |  |  | - | Fri 16 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 19 Apr 09:00 | Mon 19 Apr 18:00 |  |  |  |  | - | Mon 19 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 19 Apr 19:30 | Mon 19 Apr 20:15 |  |  |  |  | - | Mon 19 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 20 Apr 09:00 | Tue 20 Apr 18:00 |  |  |  |  | - | Tue 20 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 21 Apr 09:00 | Wed 21 Apr 18:00 |  |  |  |  | - | Wed 21 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 21 Apr 19:30 | Wed 21 Apr 20:15 |  |  |  |  | - | Wed 21 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 22 Apr 09:00 | Thu 22 Apr 18:00 |  |  |  |  | - | Thu 22 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 23 Apr 09:00 | Fri 23 Apr 18:00 |  |  |  |  | - | Fri 23 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 26 Apr 09:00 | Mon 26 Apr 18:00 |  |  |  |  | - | Mon 26 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 26 Apr 19:30 | Mon 26 Apr 20:15 |  |  |  |  | - | Mon 26 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 27 Apr 09:00 | Tue 27 Apr 18:00 |  |  |  |  | - | Tue 27 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 28 Apr 09:00 | Wed 28 Apr 18:00 |  |  |  |  | - | Wed 28 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 28 Apr 19:30 | Wed 28 Apr 20:15 |  |  |  |  | - | Wed 28 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 29 Apr 09:00 | Thu 29 Apr 18:00 |  |  |  |  | - | Thu 29 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 30 Apr 09:00 | Fri 30 Apr 18:00 |  |  |  |  | - | Fri 30 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 03 May 09:00 | Mon 03 May 18:00 |  |  |  |  | - | Mon 03 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 03 May 19:30 | Mon 03 May 20:15 |  |  |  |  | - | Mon 03 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 04 May 09:00 | Tue 04 May 18:00 |  |  |  |  | - | Tue 04 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 05 May 09:00 | Wed 05 May 18:00 |  |  |  |  | - | Wed 05 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 05 May 19:30 | Wed 05 May 20:15 |  |  |  |  | - | Wed 05 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 06 May 09:00 | Thu 06 May 18:00 |  |  |  |  | - | Thu 06 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 07 May 09:00 | Fri 07 May 18:00 |  |  |  |  | - | Fri 07 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 10 May 09:00 | Mon 10 May 18:00 |  |  |  |  | - | Mon 10 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 10 May 19:30 | Mon 10 May 20:15 |  |  |  |  | - | Mon 10 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 11 May 09:00 | Tue 11 May 18:00 |  |  |  |  | - | Tue 11 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 12 May 09:00 | Wed 12 May 18:00 |  |  |  |  | - | Wed 12 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 12 May 19:30 | Wed 12 May 20:15 |  |  |  |  | - | Wed 12 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 13 May 09:00 | Thu 13 May 18:00 |  |  |  |  | - | Thu 13 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 14 May 09:00 | Fri 14 May 18:00 |  |  |  |  | - | Fri 14 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 17 May 09:00 | Mon 17 May 18:00 |  |  |  |  | - | Mon 17 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 17 May 19:30 | Mon 17 May 20:15 |  |  |  |  | - | Mon 17 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 18 May 09:00 | Tue 18 May 18:00 |  |  |  |  | - | Tue 18 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 19 May 09:00 | Wed 19 May 18:00 |  |  |  |  | - | Wed 19 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 19 May 19:30 | Wed 19 May 20:15 |  |  |  |  | - | Wed 19 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 20 May 09:00 | Thu 20 May 18:00 |  |  |  |  | - | Thu 20 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 21 May 09:00 | Fri 21 May 18:00 |  |  |  |  | - | Fri 21 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 24 May 09:00 | Mon 24 May 18:00 |  |  |  |  | - | Mon 24 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 24 May 19:30 | Mon 24 May 20:15 |  |  |  |  | - | Mon 24 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 25 May 09:00 | Tue 25 May 18:00 |  |  |  |  | - | Tue 25 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 26 May 09:00 | Wed 26 May 18:00 |  |  |  |  | - | Wed 26 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 26 May 19:30 | Wed 26 May 20:15 |  |  |  |  | - | Wed 26 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 27 May 09:00 | Thu 27 May 18:00 |  |  |  |  | - | Thu 27 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 28 May 09:00 | Fri 28 May 18:00 |  |  |  |  | - | Fri 28 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 31 May 09:00 | Mon 31 May 18:00 |  |  |  |  | - | Mon 31 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 31 May 19:30 | Mon 31 May 20:15 |  |  |  |  | - | Mon 31 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 01 Jun 09:00 | Tue 01 Jun 18:00 |  |  |  |  | - | Tue 01 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 02 Jun 09:00 | Wed 02 Jun 18:00 |  |  |  |  | - | Wed 02 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 02 Jun 19:30 | Wed 02 Jun 20:15 |  |  |  |  | - | Wed 02 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 03 Jun 09:00 | Thu 03 Jun 18:00 |  |  |  |  | - | Thu 03 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 04 Jun 09:00 | Fri 04 Jun 18:00 |  |  |  |  | - | Fri 04 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 07 Jun 09:00 | Mon 07 Jun 18:00 |  |  |  |  | - | Mon 07 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 07 Jun 19:30 | Mon 07 Jun 20:15 |  |  |  |  | - | Mon 07 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 08 Jun 09:00 | Tue 08 Jun 18:00 |  |  |  |  | - | Tue 08 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 09 Jun 09:00 | Wed 09 Jun 18:00 |  |  |  |  | - | Wed 09 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 09 Jun 19:30 | Wed 09 Jun 20:15 |  |  |  |  | - | Wed 09 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 10 Jun 09:00 | Thu 10 Jun 18:00 |  |  |  |  | - | Thu 10 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 11 Jun 09:00 | Fri 11 Jun 18:00 |  |  |  |  | - | Fri 11 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 14 Jun 09:00 | Mon 14 Jun 18:00 |  |  |  |  | - | Mon 14 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 14 Jun 19:30 | Mon 14 Jun 20:15 |  |  |  |  | - | Mon 14 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 15 Jun 09:00 | Tue 15 Jun 18:00 |  |  |  |  | - | Tue 15 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 16 Jun 09:00 | Wed 16 Jun 18:00 |  |  |  |  | - | Wed 16 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 16 Jun 19:30 | Wed 16 Jun 20:15 |  |  |  |  | - | Wed 16 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 17 Jun 09:00 | Thu 17 Jun 18:00 |  |  |  |  | - | Thu 17 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 18 Jun 09:00 | Fri 18 Jun 18:00 |  |  |  |  | - | Fri 18 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 21 Jun 09:00 | Mon 21 Jun 18:00 |  |  |  |  | - | Mon 21 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 21 Jun 19:30 | Mon 21 Jun 20:15 |  |  |  |  | - | Mon 21 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 22 Jun 09:00 | Tue 22 Jun 18:00 |  |  |  |  | - | Tue 22 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 23 Jun 09:00 | Wed 23 Jun 18:00 |  |  |  |  | - | Wed 23 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 23 Jun 19:30 | Wed 23 Jun 20:15 |  |  |  |  | - | Wed 23 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 24 Jun 09:00 | Thu 24 Jun 18:00 |  |  |  |  | - | Thu 24 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 25 Jun 09:00 | Fri 25 Jun 18:00 |  |  |  |  | - | Fri 25 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 28 Jun 09:00 | Mon 28 Jun 18:00 |  |  |  |  | - | Mon 28 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 28 Jun 19:30 | Mon 28 Jun 20:15 |  |  |  |  | - | Mon 28 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 29 Jun 09:00 | Tue 29 Jun 18:00 |  |  |  |  | - | Tue 29 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 30 Jun 09:00 | Wed 30 Jun 18:00 |  |  |  |  | - | Wed 30 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 30 Jun 19:30 | Wed 30 Jun 20:15 |  |  |  |  | - | Wed 30 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 01 Jul 09:00 | Thu 01 Jul 18:00 |  |  |  |  | - | Thu 01 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 02 Jul 09:00 | Fri 02 Jul 18:00 |  |  |  |  | - | Fri 02 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 05 Jul 09:00 | Mon 05 Jul 18:00 |  |  |  |  | - | Mon 05 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 05 Jul 19:30 | Mon 05 Jul 20:15 |  |  |  |  | - | Mon 05 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 06 Jul 09:00 | Tue 06 Jul 18:00 |  |  |  |  | - | Tue 06 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 07 Jul 09:00 | Wed 07 Jul 18:00 |  |  |  |  | - | Wed 07 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 07 Jul 19:30 | Wed 07 Jul 20:15 |  |  |  |  | - | Wed 07 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 08 Jul 09:00 | Thu 08 Jul 18:00 |  |  |  |  | - | Thu 08 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 09 Jul 09:00 | Fri 09 Jul 18:00 |  |  |  |  | - | Fri 09 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 12 Jul 09:00 | Mon 12 Jul 18:00 |  |  |  |  | - | Mon 12 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 12 Jul 19:30 | Mon 12 Jul 20:15 |  |  |  |  | - | Mon 12 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 13 Jul 09:00 | Tue 13 Jul 18:00 |  |  |  |  | - | Tue 13 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 14 Jul 09:00 | Wed 14 Jul 18:00 |  |  |  |  | - | Wed 14 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 14 Jul 19:30 | Wed 14 Jul 20:15 |  |  |  |  | - | Wed 14 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 15 Jul 09:00 | Thu 15 Jul 18:00 |  |  |  |  | - | Thu 15 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 16 Jul 09:00 | Fri 16 Jul 18:00 |  |  |  |  | - | Fri 16 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 19 Jul 09:00 | Mon 19 Jul 18:00 |  |  |  |  | - | Mon 19 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 19 Jul 19:30 | Mon 19 Jul 20:15 |  |  |  |  | - | Mon 19 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 20 Jul 09:00 | Tue 20 Jul 18:00 |  |  |  |  | - | Tue 20 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 21 Jul 09:00 | Wed 21 Jul 18:00 |  |  |  |  | - | Wed 21 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 21 Jul 19:30 | Wed 21 Jul 20:15 |  |  |  |  | - | Wed 21 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 22 Jul 09:00 | Thu 22 Jul 18:00 |  |  |  |  | - | Thu 22 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 23 Jul 09:00 | Fri 23 Jul 18:00 |  |  |  |  | - | Fri 23 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 26 Jul 09:00 | Mon 26 Jul 18:00 |  |  |  |  | - | Mon 26 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 26 Jul 19:30 | Mon 26 Jul 20:15 |  |  |  |  | - | Mon 26 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 27 Jul 09:00 | Tue 27 Jul 18:00 |  |  |  |  | - | Tue 27 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 28 Jul 09:00 | Wed 28 Jul 18:00 |  |  |  |  | - | Wed 28 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 28 Jul 19:30 | Wed 28 Jul 20:15 |  |  |  |  | - | Wed 28 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 29 Jul 09:00 | Thu 29 Jul 18:00 |  |  |  |  | - | Thu 29 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 30 Jul 09:00 | Fri 30 Jul 18:00 |  |  |  |  | - | Fri 30 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 02 Aug 09:00 | Mon 02 Aug 18:00 |  |  |  |  | - | Mon 02 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 02 Aug 19:30 | Mon 02 Aug 20:15 |  |  |  |  | - | Mon 02 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 03 Aug 09:00 | Tue 03 Aug 18:00 |  |  |  |  | - | Tue 03 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 04 Aug 09:00 | Wed 04 Aug 18:00 |  |  |  |  | - | Wed 04 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 04 Aug 19:30 | Wed 04 Aug 20:15 |  |  |  |  | - | Wed 04 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 05 Aug 09:00 | Thu 05 Aug 18:00 |  |  |  |  | - | Thu 05 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 06 Aug 09:00 | Fri 06 Aug 18:00 |  |  |  |  | - | Fri 06 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 09 Aug 09:00 | Mon 09 Aug 18:00 |  |  |  |  | - | Mon 09 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 09 Aug 19:30 | Mon 09 Aug 20:15 |  |  |  |  | - | Mon 09 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 10 Aug 09:00 | Tue 10 Aug 18:00 |  |  |  |  | - | Tue 10 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 11 Aug 09:00 | Wed 11 Aug 18:00 |  |  |  |  | - | Wed 11 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 11 Aug 19:30 | Wed 11 Aug 20:15 |  |  |  |  | - | Wed 11 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 12 Aug 09:00 | Thu 12 Aug 18:00 |  |  |  |  | - | Thu 12 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 13 Aug 09:00 | Fri 13 Aug 18:00 |  |  |  |  | - | Fri 13 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 16 Aug 09:00 | Mon 16 Aug 18:00 |  |  |  |  | - | Mon 16 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 16 Aug 19:30 | Mon 16 Aug 20:15 |  |  |  |  | - | Mon 16 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 17 Aug 09:00 | Tue 17 Aug 18:00 |  |  |  |  | - | Tue 17 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 18 Aug 09:00 | Wed 18 Aug 18:00 |  |  |  |  | - | Wed 18 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 18 Aug 19:30 | Wed 18 Aug 20:15 |  |  |  |  | - | Wed 18 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 19 Aug 09:00 | Thu 19 Aug 18:00 |  |  |  |  | - | Thu 19 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 20 Aug 09:00 | Fri 20 Aug 18:00 |  |  |  |  | - | Fri 20 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 23 Aug 09:00 | Mon 23 Aug 18:00 |  |  |  |  | - | Mon 23 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 23 Aug 19:30 | Mon 23 Aug 20:15 |  |  |  |  | - | Mon 23 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 24 Aug 09:00 | Tue 24 Aug 18:00 |  |  |  |  | - | Tue 24 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 25 Aug 09:00 | Wed 25 Aug 18:00 |  |  |  |  | - | Wed 25 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 25 Aug 19:30 | Wed 25 Aug 20:15 |  |  |  |  | - | Wed 25 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 26 Aug 09:00 | Thu 26 Aug 18:00 |  |  |  |  | - | Thu 26 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 27 Aug 09:00 | Fri 27 Aug 18:00 |  |  |  |  | - | Fri 27 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 30 Aug 09:00 | Mon 30 Aug 18:00 |  |  |  |  | - | Mon 30 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 30 Aug 19:30 | Mon 30 Aug 20:15 |  |  |  |  | - | Mon 30 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 31 Aug 09:00 | Tue 31 Aug 18:00 |  |  |  |  | - | Tue 31 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 01 Sep 09:00 | Wed 01 Sep 18:00 |  |  |  |  | - | Wed 01 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 01 Sep 19:30 | Wed 01 Sep 20:15 |  |  |  |  | - | Wed 01 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 02 Sep 09:00 | Thu 02 Sep 18:00 |  |  |  |  | - | Thu 02 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 03 Sep 09:00 | Fri 03 Sep 18:00 |  |  |  |  | - | Fri 03 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 06 Sep 09:00 | Mon 06 Sep 18:00 |  |  |  |  | - | Mon 06 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 06 Sep 19:30 | Mon 06 Sep 20:15 |  |  |  |  | - | Mon 06 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 07 Sep 09:00 | Tue 07 Sep 18:00 |  |  |  |  | - | Tue 07 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 08 Sep 09:00 | Wed 08 Sep 18:00 |  |  |  |  | - | Wed 08 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 08 Sep 19:30 | Wed 08 Sep 20:15 |  |  |  |  | - | Wed 08 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 09 Sep 09:00 | Thu 09 Sep 18:00 |  |  |  |  | - | Thu 09 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 10 Sep 09:00 | Fri 10 Sep 18:00 |  |  |  |  | - | Fri 10 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 13 Sep 09:00 | Mon 13 Sep 18:00 |  |  |  |  | - | Mon 13 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 13 Sep 19:30 | Mon 13 Sep 20:15 |  |  |  |  | - | Mon 13 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 14 Sep 09:00 | Tue 14 Sep 18:00 |  |  |  |  | - | Tue 14 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 15 Sep 09:00 | Wed 15 Sep 18:00 |  |  |  |  | - | Wed 15 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 15 Sep 19:30 | Wed 15 Sep 20:15 |  |  |  |  | - | Wed 15 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 16 Sep 09:00 | Thu 16 Sep 18:00 |  |  |  |  | - | Thu 16 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 17 Sep 09:00 | Fri 17 Sep 18:00 |  |  |  |  | - | Fri 17 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 20 Sep 09:00 | Mon 20 Sep 18:00 |  |  |  |  | - | Mon 20 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 20 Sep 19:30 | Mon 20 Sep 20:15 |  |  |  |  | - | Mon 20 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 21 Sep 09:00 | Tue 21 Sep 18:00 |  |  |  |  | - | Tue 21 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 22 Sep 09:00 | Wed 22 Sep 18:00 |  |  |  |  | - | Wed 22 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 22 Sep 19:30 | Wed 22 Sep 20:15 |  |  |  |  | - | Wed 22 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 23 Sep 09:00 | Thu 23 Sep 18:00 |  |  |  |  | - | Thu 23 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 24 Sep 09:00 | Fri 24 Sep 18:00 |  |  |  |  | - | Fri 24 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 27 Sep 09:00 | Mon 27 Sep 18:00 |  |  |  |  | - | Mon 27 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 27 Sep 19:30 | Mon 27 Sep 20:15 |  |  |  |  | - | Mon 27 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 28 Sep 09:00 | Tue 28 Sep 18:00 |  |  |  |  | - | Tue 28 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 29 Sep 09:00 | Wed 29 Sep 18:00 |  |  |  |  | - | Wed 29 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 29 Sep 19:30 | Wed 29 Sep 20:15 |  |  |  |  | - | Wed 29 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 30 Sep 09:00 | Thu 30 Sep 18:00 |  |  |  |  | - | Thu 30 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 01 Oct 09:00 | Fri 01 Oct 18:00 |  |  |  |  | - | Fri 01 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 04 Oct 09:00 | Mon 04 Oct 18:00 |  |  |  |  | - | Mon 04 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 04 Oct 19:30 | Mon 04 Oct 20:15 |  |  |  |  | - | Mon 04 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 05 Oct 09:00 | Tue 05 Oct 18:00 |  |  |  |  | - | Tue 05 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 06 Oct 09:00 | Wed 06 Oct 18:00 |  |  |  |  | - | Wed 06 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 06 Oct 19:30 | Wed 06 Oct 20:15 |  |  |  |  | - | Wed 06 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 07 Oct 09:00 | Thu 07 Oct 18:00 |  |  |  |  | - | Thu 07 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 08 Oct 09:00 | Fri 08 Oct 18:00 |  |  |  |  | - | Fri 08 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 11 Oct 09:00 | Mon 11 Oct 18:00 |  |  |  |  | - | Mon 11 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 11 Oct 19:30 | Mon 11 Oct 20:15 |  |  |  |  | - | Mon 11 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 12 Oct 09:00 | Tue 12 Oct 18:00 |  |  |  |  | - | Tue 12 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 13 Oct 09:00 | Wed 13 Oct 18:00 |  |  |  |  | - | Wed 13 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 13 Oct 19:30 | Wed 13 Oct 20:15 |  |  |  |  | - | Wed 13 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 14 Oct 09:00 | Thu 14 Oct 18:00 |  |  |  |  | - | Thu 14 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 15 Oct 09:00 | Fri 15 Oct 18:00 |  |  |  |  | - | Fri 15 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 18 Oct 09:00 | Mon 18 Oct 18:00 |  |  |  |  | - | Mon 18 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 18 Oct 19:30 | Mon 18 Oct 20:15 |  |  |  |  | - | Mon 18 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 19 Oct 09:00 | Tue 19 Oct 18:00 |  |  |  |  | - | Tue 19 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 20 Oct 09:00 | Wed 20 Oct 18:00 |  |  |  |  | - | Wed 20 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 20 Oct 19:30 | Wed 20 Oct 20:15 |  |  |  |  | - | Wed 20 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 21 Oct 09:00 | Thu 21 Oct 18:00 |  |  |  |  | - | Thu 21 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 22 Oct 09:00 | Fri 22 Oct 18:00 |  |  |  |  | - | Fri 22 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 25 Oct 09:00 | Mon 25 Oct 18:00 |  |  |  |  | - | Mon 25 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 25 Oct 19:30 | Mon 25 Oct 20:15 |  |  |  |  | - | Mon 25 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 26 Oct 09:00 | Tue 26 Oct 18:00 |  |  |  |  | - | Tue 26 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 27 Oct 09:00 | Wed 27 Oct 18:00 |  |  |  |  | - | Wed 27 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 27 Oct 19:30 | Wed 27 Oct 20:15 |  |  |  |  | - | Wed 27 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 28 Oct 09:00 | Thu 28 Oct 18:00 |  |  |  |  | - | Thu 28 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 29 Oct 09:00 | Fri 29 Oct 18:00 |  |  |  |  | - | Fri 29 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 01 Nov 09:00 | Mon 01 Nov 18:00 |  |  |  |  | - | Mon 01 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 01 Nov 19:30 | Mon 01 Nov 20:15 |  |  |  |  | - | Mon 01 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 02 Nov 09:00 | Tue 02 Nov 18:00 |  |  |  |  | - | Tue 02 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 03 Nov 09:00 | Wed 03 Nov 18:00 |  |  |  |  | - | Wed 03 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 03 Nov 19:30 | Wed 03 Nov 20:15 |  |  |  |  | - | Wed 03 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 04 Nov 09:00 | Thu 04 Nov 18:00 |  |  |  |  | - | Thu 04 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 05 Nov 09:00 | Fri 05 Nov 18:00 |  |  |  |  | - | Fri 05 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 08 Nov 09:00 | Mon 08 Nov 18:00 |  |  |  |  | - | Mon 08 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 08 Nov 19:30 | Mon 08 Nov 20:15 |  |  |  |  | - | Mon 08 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 09 Nov 09:00 | Tue 09 Nov 18:00 |  |  |  |  | - | Tue 09 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 10 Nov 09:00 | Wed 10 Nov 18:00 |  |  |  |  | - | Wed 10 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 10 Nov 19:30 | Wed 10 Nov 20:15 |  |  |  |  | - | Wed 10 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 11 Nov 09:00 | Thu 11 Nov 18:00 |  |  |  |  | - | Thu 11 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 12 Nov 09:00 | Fri 12 Nov 18:00 |  |  |  |  | - | Fri 12 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 15 Nov 09:00 | Mon 15 Nov 18:00 |  |  |  |  | - | Mon 15 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 15 Nov 19:30 | Mon 15 Nov 20:15 |  |  |  |  | - | Mon 15 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 16 Nov 09:00 | Tue 16 Nov 18:00 |  |  |  |  | - | Tue 16 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 17 Nov 09:00 | Wed 17 Nov 18:00 |  |  |  |  | - | Wed 17 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 17 Nov 19:30 | Wed 17 Nov 20:15 |  |  |  |  | - | Wed 17 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 18 Nov 09:00 | Thu 18 Nov 18:00 |  |  |  |  | - | Thu 18 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 19 Nov 09:00 | Fri 19 Nov 18:00 |  |  |  |  | - | Fri 19 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 22 Nov 09:00 | Mon 22 Nov 18:00 |  |  |  |  | - | Mon 22 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 22 Nov 19:30 | Mon 22 Nov 20:15 |  |  |  |  | - | Mon 22 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 23 Nov 09:00 | Tue 23 Nov 18:00 |  |  |  |  | - | Tue 23 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 24 Nov 09:00 | Wed 24 Nov 18:00 |  |  |  |  | - | Wed 24 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 24 Nov 19:30 | Wed 24 Nov 20:15 |  |  |  |  | - | Wed 24 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 25 Nov 09:00 | Thu 25 Nov 18:00 |  |  |  |  | - | Thu 25 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 26 Nov 09:00 | Fri 26 Nov 18:00 |  |  |  |  | - | Fri 26 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 29 Nov 09:00 | Mon 29 Nov 18:00 |  |  |  |  | - | Mon 29 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 29 Nov 19:30 | Mon 29 Nov 20:15 |  |  |  |  | - | Mon 29 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 30 Nov 09:00 | Tue 30 Nov 18:00 |  |  |  |  | - | Tue 30 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 01 Dec 09:00 | Wed 01 Dec 18:00 |  |  |  |  | - | Wed 01 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 01 Dec 19:30 | Wed 01 Dec 20:15 |  |  |  |  | - | Wed 01 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 02 Dec 09:00 | Thu 02 Dec 18:00 |  |  |  |  | - | Thu 02 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 03 Dec 09:00 | Fri 03 Dec 18:00 |  |  |  |  | - | Fri 03 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 06 Dec 09:00 | Mon 06 Dec 18:00 |  |  |  |  | - | Mon 06 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 06 Dec 19:30 | Mon 06 Dec 20:15 |  |  |  |  | - | Mon 06 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 07 Dec 09:00 | Tue 07 Dec 18:00 |  |  |  |  | - | Tue 07 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 08 Dec 09:00 | Wed 08 Dec 18:00 |  |  |  |  | - | Wed 08 Dec 09:00 | 540 |  |  |
+step | After essay | Step 1 | - | - | U |  |
+step | After essay | Step 2 | - | - | U |  |
+step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
+  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | manually moved: it stays where you put it until you unmark it
+step | Committed | Step 2 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |
+  part | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | Essay until 20:30
+step | Essay | Draft | Tue 08 Dec 19:45 | Wed 09 Dec 21:15 |  |  |
+  part | Tue 08 Dec 19:45 | Tue 08 Dec 21:45 |  |  |  |  | Theory until 19:30, then 15 min rest
+  part | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  |
+  part | Wed 09 Dec 19:15 | Wed 09 Dec 21:15 |  |  |  |  |
+step | Essay | Edit | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |
+  part | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |  |  | the first free stretch of 90 min
+step | Essay | Too long | - | - | U |  | longer than the 120-minute limit for one block: allow splitting or shorten it
+step | Revision | Step 1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |
+  part | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |  |  | Thursday is not one of this chain's days
+step | Revision | Step 2 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |
+  part | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |  |  | right after step 1
+step | Theory | Step 1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  |
+  part | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 | D |  |  | stored |
+step | Theory | Step 2 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |
+  part | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | stored | under way: it keeps its time until you finish it
+step | Theory | Step 3 | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |
+  part | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |  |  | spread evenly: Tue already has its share
+step | Theory | Step 4 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |
+  part | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |  |  | spread evenly: Wed already has its share
+step | Urgent | Step 1 | Sat 12 Dec 19:30 | Sat 12 Dec 21:30 |  | L |
+  part | Sat 12 Dec 19:30 | Sat 12 Dec 21:30 |  |  | L |  | Theory until 19:30
+step | Urgent | Step 2 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |
+  part | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  |  | L |  | the first free stretch of 120 min
+step | Urgent | Step 3 | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  | L |
+  part | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  |  | L |  | the first free stretch of 120 min
+unplaceable | Step 1@After essay, Step 2@After essay, Too long@Essay
+late | Step 1@Urgent, Step 2@Urgent, Step 3@Urgent
+waits | After essay | Essay
+waits | Revision | Theory
+capacity | After essay | 1:00:00 | 1:30:00
+capacity | Essay | 9:30:00 | 15:00:00
+capacity | Theory | 3:00:00 | 1 day, 14:50:00
+capacity | Urgent | 6:00:00 | 1:30:00
+note | Urgent | needs 6 h of work before Wed 9 Dec 22:00 but only 1 h 30 min is free (4 h 30 min short)
+== no limits
+occ | Work |  | 1/1 | Mon 07 Dec 09:00 | Mon 07 Dec 18:00 |  |  |  |  | - | Mon 07 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 1 | 1/1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  | D |  | - | - | 0 |  | part |
+occ | Gym |  | 1/1 | Mon 07 Dec 19:00 | Mon 07 Dec 20:00 |  |  |  |  | - | Mon 07 Dec 19:00 | 60 |  |  |
+occ | Work |  | 1/1 | Tue 08 Dec 09:00 | Tue 08 Dec 18:00 |  |  |  |  | - | Tue 08 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 2 | 1/1 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  |  | - | - | 0 |  | part | under way: it keeps its time until you finish it
+occ | Essay | Draft | 1/3 | Tue 08 Dec 19:30 | Tue 08 Dec 22:00 |  |  |  |  | - | - | 0 |  |  | Theory until 19:30
+occ | Essay | Draft | 2/3 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | - | - | 0 |  |  |
+occ | Work |  | 1/1 | Wed 09 Dec 09:00 | Wed 09 Dec 18:00 |  |  |  |  | - | Wed 09 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 3 | 1/1 | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |  |  | - | - | 0 |  |  | spread evenly: Tue already has its share
+occ | Essay | Draft | 3/3 | Wed 09 Dec 19:00 | Wed 09 Dec 20:30 |  |  |  |  | - | - | 0 |  |  |
+occ | Work |  | 1/1 | Thu 10 Dec 09:00 | Thu 10 Dec 18:00 |  |  |  |  | - | Thu 10 Dec 09:00 | 540 |  |  |
+occ | Theory | Step 4 | 1/1 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |  |  | - | - | 0 |  |  | spread evenly: Wed already has its share
+occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  |  | - | Thu 10 Dec 20:00 | 120 |  |  |
+occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
+occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |  | C | - | - | 0 |  | part | manually moved: it stays where you put it until you unmark it
+occ | Essay | Edit | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |  |  | - | - | 0 |  |  | the first free stretch of 90 min
+occ | Committed | Step 2 | 1/1 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | - | - | 0 |  |  | Essay until 20:30
+occ | Essay | Too long | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  |  | - | - | 0 |  |  | the first free stretch of 180 min
+occ | Revision | Step 1 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |  |  | - | - | 0 |  |  | Thursday is not one of this chain's days
+occ | Revision | Step 2 | 1/1 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |  |  | - | - | 0 |  |  | right after step 1
+occ | After essay | Step 1 | 1/1 | Sat 12 Dec 19:30 | Sat 12 Dec 20:00 |  | L |  |  | - | - | 0 |  |  | this chain's window opens at 18:00
+occ | After essay | Step 2 | 1/1 | Sat 12 Dec 20:00 | Sat 12 Dec 20:30 |  | L |  |  | - | - | 0 |  |  | right after step 1
+occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  |  |  | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | manually moved: it stays where you put it until you unmark it
+occ | Urgent | Step 1 | 1/1 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | Theory until 19:30
+occ | Work |  | 1/1 | Mon 14 Dec 09:00 | Mon 14 Dec 18:00 |  |  |  |  | - | Mon 14 Dec 09:00 | 540 |  |  |
+occ | Urgent | Step 2 | 1/1 | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | the first free stretch of 120 min
+occ | Work |  | 1/1 | Tue 15 Dec 09:00 | Tue 15 Dec 18:00 |  |  |  |  | - | Tue 15 Dec 09:00 | 540 |  |  |
+occ | Urgent | Step 3 | 1/1 | Tue 15 Dec 19:00 | Tue 15 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | the first free stretch of 120 min
+occ | Work |  | 1/1 | Wed 16 Dec 09:00 | Wed 16 Dec 18:00 |  |  |  |  | - | Wed 16 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:30 |  |  |  |  | - | Wed 16 Dec 19:00 | 60 | skip |  |
+occ | Dinner |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:00 | S |  |  |  | - | Wed 16 Dec 19:00 | 60 |  |  | overridden by Gym
+occ | Work |  | 1/1 | Thu 17 Dec 09:00 | Thu 17 Dec 18:00 |  |  |  |  | - | Thu 17 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 18 Dec 09:00 | Fri 18 Dec 18:00 |  |  |  |  | - | Fri 18 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 21 Dec 09:00 | Mon 21 Dec 18:00 |  |  |  |  | - | Mon 21 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 21 Dec 19:30 | Mon 21 Dec 20:15 |  |  |  |  | - | Mon 21 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 22 Dec 09:00 | Tue 22 Dec 18:00 |  |  |  |  | - | Tue 22 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 23 Dec 09:00 | Wed 23 Dec 18:00 |  |  |  |  | - | Wed 23 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 23 Dec 19:30 | Wed 23 Dec 20:15 |  |  |  |  | - | Wed 23 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 24 Dec 09:00 | Thu 24 Dec 18:00 |  |  |  |  | - | Thu 24 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 25 Dec 09:00 | Fri 25 Dec 18:00 |  |  |  |  | - | Fri 25 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 28 Dec 09:00 | Mon 28 Dec 18:00 |  |  |  |  | - | Mon 28 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 28 Dec 19:30 | Mon 28 Dec 20:15 |  |  |  |  | - | Mon 28 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 29 Dec 09:00 | Tue 29 Dec 18:00 |  |  |  |  | - | Tue 29 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 30 Dec 09:00 | Wed 30 Dec 18:00 |  |  |  |  | - | Wed 30 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 30 Dec 19:30 | Wed 30 Dec 20:15 |  |  |  |  | - | Wed 30 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 31 Dec 09:00 | Thu 31 Dec 18:00 |  |  |  |  | - | Thu 31 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 01 Jan 09:00 | Fri 01 Jan 18:00 |  |  |  |  | - | Fri 01 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 04 Jan 09:00 | Mon 04 Jan 18:00 |  |  |  |  | - | Mon 04 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 04 Jan 19:30 | Mon 04 Jan 20:15 |  |  |  |  | - | Mon 04 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 05 Jan 09:00 | Tue 05 Jan 18:00 |  |  |  |  | - | Tue 05 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 06 Jan 09:00 | Wed 06 Jan 18:00 |  |  |  |  | - | Wed 06 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 06 Jan 19:30 | Wed 06 Jan 20:15 |  |  |  |  | - | Wed 06 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 07 Jan 09:00 | Thu 07 Jan 18:00 |  |  |  |  | - | Thu 07 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 08 Jan 09:00 | Fri 08 Jan 18:00 |  |  |  |  | - | Fri 08 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 11 Jan 09:00 | Mon 11 Jan 18:00 |  |  |  |  | - | Mon 11 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 11 Jan 19:30 | Mon 11 Jan 20:15 |  |  |  |  | - | Mon 11 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 12 Jan 09:00 | Tue 12 Jan 18:00 |  |  |  |  | - | Tue 12 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 13 Jan 09:00 | Wed 13 Jan 18:00 |  |  |  |  | - | Wed 13 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 13 Jan 19:30 | Wed 13 Jan 20:15 |  |  |  |  | - | Wed 13 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 14 Jan 09:00 | Thu 14 Jan 18:00 |  |  |  |  | - | Thu 14 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 15 Jan 09:00 | Fri 15 Jan 18:00 |  |  |  |  | - | Fri 15 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 18 Jan 09:00 | Mon 18 Jan 18:00 |  |  |  |  | - | Mon 18 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 18 Jan 19:30 | Mon 18 Jan 20:15 |  |  |  |  | - | Mon 18 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 19 Jan 09:00 | Tue 19 Jan 18:00 |  |  |  |  | - | Tue 19 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 20 Jan 09:00 | Wed 20 Jan 18:00 |  |  |  |  | - | Wed 20 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 20 Jan 19:30 | Wed 20 Jan 20:15 |  |  |  |  | - | Wed 20 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 21 Jan 09:00 | Thu 21 Jan 18:00 |  |  |  |  | - | Thu 21 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 22 Jan 09:00 | Fri 22 Jan 18:00 |  |  |  |  | - | Fri 22 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 25 Jan 09:00 | Mon 25 Jan 18:00 |  |  |  |  | - | Mon 25 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 25 Jan 19:30 | Mon 25 Jan 20:15 |  |  |  |  | - | Mon 25 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 26 Jan 09:00 | Tue 26 Jan 18:00 |  |  |  |  | - | Tue 26 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 27 Jan 09:00 | Wed 27 Jan 18:00 |  |  |  |  | - | Wed 27 Jan 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 27 Jan 19:30 | Wed 27 Jan 20:15 |  |  |  |  | - | Wed 27 Jan 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 28 Jan 09:00 | Thu 28 Jan 18:00 |  |  |  |  | - | Thu 28 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 29 Jan 09:00 | Fri 29 Jan 18:00 |  |  |  |  | - | Fri 29 Jan 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 01 Feb 09:00 | Mon 01 Feb 18:00 |  |  |  |  | - | Mon 01 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 01 Feb 19:30 | Mon 01 Feb 20:15 |  |  |  |  | - | Mon 01 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 02 Feb 09:00 | Tue 02 Feb 18:00 |  |  |  |  | - | Tue 02 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 03 Feb 09:00 | Wed 03 Feb 18:00 |  |  |  |  | - | Wed 03 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 03 Feb 19:30 | Wed 03 Feb 20:15 |  |  |  |  | - | Wed 03 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 04 Feb 09:00 | Thu 04 Feb 18:00 |  |  |  |  | - | Thu 04 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 05 Feb 09:00 | Fri 05 Feb 18:00 |  |  |  |  | - | Fri 05 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 08 Feb 09:00 | Mon 08 Feb 18:00 |  |  |  |  | - | Mon 08 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 08 Feb 19:30 | Mon 08 Feb 20:15 |  |  |  |  | - | Mon 08 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 09 Feb 09:00 | Tue 09 Feb 18:00 |  |  |  |  | - | Tue 09 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 10 Feb 09:00 | Wed 10 Feb 18:00 |  |  |  |  | - | Wed 10 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 10 Feb 19:30 | Wed 10 Feb 20:15 |  |  |  |  | - | Wed 10 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 11 Feb 09:00 | Thu 11 Feb 18:00 |  |  |  |  | - | Thu 11 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 12 Feb 09:00 | Fri 12 Feb 18:00 |  |  |  |  | - | Fri 12 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 15 Feb 09:00 | Mon 15 Feb 18:00 |  |  |  |  | - | Mon 15 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 15 Feb 19:30 | Mon 15 Feb 20:15 |  |  |  |  | - | Mon 15 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 16 Feb 09:00 | Tue 16 Feb 18:00 |  |  |  |  | - | Tue 16 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 17 Feb 09:00 | Wed 17 Feb 18:00 |  |  |  |  | - | Wed 17 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 17 Feb 19:30 | Wed 17 Feb 20:15 |  |  |  |  | - | Wed 17 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 18 Feb 09:00 | Thu 18 Feb 18:00 |  |  |  |  | - | Thu 18 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 19 Feb 09:00 | Fri 19 Feb 18:00 |  |  |  |  | - | Fri 19 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 22 Feb 09:00 | Mon 22 Feb 18:00 |  |  |  |  | - | Mon 22 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 22 Feb 19:30 | Mon 22 Feb 20:15 |  |  |  |  | - | Mon 22 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 23 Feb 09:00 | Tue 23 Feb 18:00 |  |  |  |  | - | Tue 23 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 24 Feb 09:00 | Wed 24 Feb 18:00 |  |  |  |  | - | Wed 24 Feb 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 24 Feb 19:30 | Wed 24 Feb 20:15 |  |  |  |  | - | Wed 24 Feb 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 25 Feb 09:00 | Thu 25 Feb 18:00 |  |  |  |  | - | Thu 25 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 26 Feb 09:00 | Fri 26 Feb 18:00 |  |  |  |  | - | Fri 26 Feb 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 01 Mar 09:00 | Mon 01 Mar 18:00 |  |  |  |  | - | Mon 01 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 01 Mar 19:30 | Mon 01 Mar 20:15 |  |  |  |  | - | Mon 01 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 02 Mar 09:00 | Tue 02 Mar 18:00 |  |  |  |  | - | Tue 02 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 03 Mar 09:00 | Wed 03 Mar 18:00 |  |  |  |  | - | Wed 03 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 03 Mar 19:30 | Wed 03 Mar 20:15 |  |  |  |  | - | Wed 03 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 04 Mar 09:00 | Thu 04 Mar 18:00 |  |  |  |  | - | Thu 04 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 05 Mar 09:00 | Fri 05 Mar 18:00 |  |  |  |  | - | Fri 05 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 08 Mar 09:00 | Mon 08 Mar 18:00 |  |  |  |  | - | Mon 08 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 08 Mar 19:30 | Mon 08 Mar 20:15 |  |  |  |  | - | Mon 08 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 09 Mar 09:00 | Tue 09 Mar 18:00 |  |  |  |  | - | Tue 09 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 10 Mar 09:00 | Wed 10 Mar 18:00 |  |  |  |  | - | Wed 10 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 10 Mar 19:30 | Wed 10 Mar 20:15 |  |  |  |  | - | Wed 10 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 11 Mar 09:00 | Thu 11 Mar 18:00 |  |  |  |  | - | Thu 11 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 12 Mar 09:00 | Fri 12 Mar 18:00 |  |  |  |  | - | Fri 12 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 15 Mar 09:00 | Mon 15 Mar 18:00 |  |  |  |  | - | Mon 15 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 15 Mar 19:30 | Mon 15 Mar 20:15 |  |  |  |  | - | Mon 15 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 16 Mar 09:00 | Tue 16 Mar 18:00 |  |  |  |  | - | Tue 16 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 17 Mar 09:00 | Wed 17 Mar 18:00 |  |  |  |  | - | Wed 17 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 17 Mar 19:30 | Wed 17 Mar 20:15 |  |  |  |  | - | Wed 17 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 18 Mar 09:00 | Thu 18 Mar 18:00 |  |  |  |  | - | Thu 18 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 19 Mar 09:00 | Fri 19 Mar 18:00 |  |  |  |  | - | Fri 19 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 22 Mar 09:00 | Mon 22 Mar 18:00 |  |  |  |  | - | Mon 22 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 22 Mar 19:30 | Mon 22 Mar 20:15 |  |  |  |  | - | Mon 22 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 23 Mar 09:00 | Tue 23 Mar 18:00 |  |  |  |  | - | Tue 23 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 24 Mar 09:00 | Wed 24 Mar 18:00 |  |  |  |  | - | Wed 24 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 24 Mar 19:30 | Wed 24 Mar 20:15 |  |  |  |  | - | Wed 24 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 25 Mar 09:00 | Thu 25 Mar 18:00 |  |  |  |  | - | Thu 25 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 26 Mar 09:00 | Fri 26 Mar 18:00 |  |  |  |  | - | Fri 26 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 29 Mar 09:00 | Mon 29 Mar 18:00 |  |  |  |  | - | Mon 29 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 29 Mar 19:30 | Mon 29 Mar 20:15 |  |  |  |  | - | Mon 29 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 30 Mar 09:00 | Tue 30 Mar 18:00 |  |  |  |  | - | Tue 30 Mar 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 31 Mar 09:00 | Wed 31 Mar 18:00 |  |  |  |  | - | Wed 31 Mar 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 31 Mar 19:30 | Wed 31 Mar 20:15 |  |  |  |  | - | Wed 31 Mar 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 01 Apr 09:00 | Thu 01 Apr 18:00 |  |  |  |  | - | Thu 01 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 02 Apr 09:00 | Fri 02 Apr 18:00 |  |  |  |  | - | Fri 02 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 05 Apr 09:00 | Mon 05 Apr 18:00 |  |  |  |  | - | Mon 05 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 05 Apr 19:30 | Mon 05 Apr 20:15 |  |  |  |  | - | Mon 05 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 06 Apr 09:00 | Tue 06 Apr 18:00 |  |  |  |  | - | Tue 06 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 07 Apr 09:00 | Wed 07 Apr 18:00 |  |  |  |  | - | Wed 07 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 07 Apr 19:30 | Wed 07 Apr 20:15 |  |  |  |  | - | Wed 07 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 08 Apr 09:00 | Thu 08 Apr 18:00 |  |  |  |  | - | Thu 08 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 09 Apr 09:00 | Fri 09 Apr 18:00 |  |  |  |  | - | Fri 09 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 12 Apr 09:00 | Mon 12 Apr 18:00 |  |  |  |  | - | Mon 12 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 12 Apr 19:30 | Mon 12 Apr 20:15 |  |  |  |  | - | Mon 12 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 13 Apr 09:00 | Tue 13 Apr 18:00 |  |  |  |  | - | Tue 13 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 14 Apr 09:00 | Wed 14 Apr 18:00 |  |  |  |  | - | Wed 14 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 14 Apr 19:30 | Wed 14 Apr 20:15 |  |  |  |  | - | Wed 14 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 15 Apr 09:00 | Thu 15 Apr 18:00 |  |  |  |  | - | Thu 15 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 16 Apr 09:00 | Fri 16 Apr 18:00 |  |  |  |  | - | Fri 16 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 19 Apr 09:00 | Mon 19 Apr 18:00 |  |  |  |  | - | Mon 19 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 19 Apr 19:30 | Mon 19 Apr 20:15 |  |  |  |  | - | Mon 19 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 20 Apr 09:00 | Tue 20 Apr 18:00 |  |  |  |  | - | Tue 20 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 21 Apr 09:00 | Wed 21 Apr 18:00 |  |  |  |  | - | Wed 21 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 21 Apr 19:30 | Wed 21 Apr 20:15 |  |  |  |  | - | Wed 21 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 22 Apr 09:00 | Thu 22 Apr 18:00 |  |  |  |  | - | Thu 22 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 23 Apr 09:00 | Fri 23 Apr 18:00 |  |  |  |  | - | Fri 23 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 26 Apr 09:00 | Mon 26 Apr 18:00 |  |  |  |  | - | Mon 26 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 26 Apr 19:30 | Mon 26 Apr 20:15 |  |  |  |  | - | Mon 26 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 27 Apr 09:00 | Tue 27 Apr 18:00 |  |  |  |  | - | Tue 27 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 28 Apr 09:00 | Wed 28 Apr 18:00 |  |  |  |  | - | Wed 28 Apr 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 28 Apr 19:30 | Wed 28 Apr 20:15 |  |  |  |  | - | Wed 28 Apr 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 29 Apr 09:00 | Thu 29 Apr 18:00 |  |  |  |  | - | Thu 29 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 30 Apr 09:00 | Fri 30 Apr 18:00 |  |  |  |  | - | Fri 30 Apr 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 03 May 09:00 | Mon 03 May 18:00 |  |  |  |  | - | Mon 03 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 03 May 19:30 | Mon 03 May 20:15 |  |  |  |  | - | Mon 03 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 04 May 09:00 | Tue 04 May 18:00 |  |  |  |  | - | Tue 04 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 05 May 09:00 | Wed 05 May 18:00 |  |  |  |  | - | Wed 05 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 05 May 19:30 | Wed 05 May 20:15 |  |  |  |  | - | Wed 05 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 06 May 09:00 | Thu 06 May 18:00 |  |  |  |  | - | Thu 06 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 07 May 09:00 | Fri 07 May 18:00 |  |  |  |  | - | Fri 07 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 10 May 09:00 | Mon 10 May 18:00 |  |  |  |  | - | Mon 10 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 10 May 19:30 | Mon 10 May 20:15 |  |  |  |  | - | Mon 10 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 11 May 09:00 | Tue 11 May 18:00 |  |  |  |  | - | Tue 11 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 12 May 09:00 | Wed 12 May 18:00 |  |  |  |  | - | Wed 12 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 12 May 19:30 | Wed 12 May 20:15 |  |  |  |  | - | Wed 12 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 13 May 09:00 | Thu 13 May 18:00 |  |  |  |  | - | Thu 13 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 14 May 09:00 | Fri 14 May 18:00 |  |  |  |  | - | Fri 14 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 17 May 09:00 | Mon 17 May 18:00 |  |  |  |  | - | Mon 17 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 17 May 19:30 | Mon 17 May 20:15 |  |  |  |  | - | Mon 17 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 18 May 09:00 | Tue 18 May 18:00 |  |  |  |  | - | Tue 18 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 19 May 09:00 | Wed 19 May 18:00 |  |  |  |  | - | Wed 19 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 19 May 19:30 | Wed 19 May 20:15 |  |  |  |  | - | Wed 19 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 20 May 09:00 | Thu 20 May 18:00 |  |  |  |  | - | Thu 20 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 21 May 09:00 | Fri 21 May 18:00 |  |  |  |  | - | Fri 21 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 24 May 09:00 | Mon 24 May 18:00 |  |  |  |  | - | Mon 24 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 24 May 19:30 | Mon 24 May 20:15 |  |  |  |  | - | Mon 24 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 25 May 09:00 | Tue 25 May 18:00 |  |  |  |  | - | Tue 25 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 26 May 09:00 | Wed 26 May 18:00 |  |  |  |  | - | Wed 26 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 26 May 19:30 | Wed 26 May 20:15 |  |  |  |  | - | Wed 26 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 27 May 09:00 | Thu 27 May 18:00 |  |  |  |  | - | Thu 27 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 28 May 09:00 | Fri 28 May 18:00 |  |  |  |  | - | Fri 28 May 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 31 May 09:00 | Mon 31 May 18:00 |  |  |  |  | - | Mon 31 May 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 31 May 19:30 | Mon 31 May 20:15 |  |  |  |  | - | Mon 31 May 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 01 Jun 09:00 | Tue 01 Jun 18:00 |  |  |  |  | - | Tue 01 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 02 Jun 09:00 | Wed 02 Jun 18:00 |  |  |  |  | - | Wed 02 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 02 Jun 19:30 | Wed 02 Jun 20:15 |  |  |  |  | - | Wed 02 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 03 Jun 09:00 | Thu 03 Jun 18:00 |  |  |  |  | - | Thu 03 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 04 Jun 09:00 | Fri 04 Jun 18:00 |  |  |  |  | - | Fri 04 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 07 Jun 09:00 | Mon 07 Jun 18:00 |  |  |  |  | - | Mon 07 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 07 Jun 19:30 | Mon 07 Jun 20:15 |  |  |  |  | - | Mon 07 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 08 Jun 09:00 | Tue 08 Jun 18:00 |  |  |  |  | - | Tue 08 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 09 Jun 09:00 | Wed 09 Jun 18:00 |  |  |  |  | - | Wed 09 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 09 Jun 19:30 | Wed 09 Jun 20:15 |  |  |  |  | - | Wed 09 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 10 Jun 09:00 | Thu 10 Jun 18:00 |  |  |  |  | - | Thu 10 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 11 Jun 09:00 | Fri 11 Jun 18:00 |  |  |  |  | - | Fri 11 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 14 Jun 09:00 | Mon 14 Jun 18:00 |  |  |  |  | - | Mon 14 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 14 Jun 19:30 | Mon 14 Jun 20:15 |  |  |  |  | - | Mon 14 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 15 Jun 09:00 | Tue 15 Jun 18:00 |  |  |  |  | - | Tue 15 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 16 Jun 09:00 | Wed 16 Jun 18:00 |  |  |  |  | - | Wed 16 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 16 Jun 19:30 | Wed 16 Jun 20:15 |  |  |  |  | - | Wed 16 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 17 Jun 09:00 | Thu 17 Jun 18:00 |  |  |  |  | - | Thu 17 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 18 Jun 09:00 | Fri 18 Jun 18:00 |  |  |  |  | - | Fri 18 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 21 Jun 09:00 | Mon 21 Jun 18:00 |  |  |  |  | - | Mon 21 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 21 Jun 19:30 | Mon 21 Jun 20:15 |  |  |  |  | - | Mon 21 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 22 Jun 09:00 | Tue 22 Jun 18:00 |  |  |  |  | - | Tue 22 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 23 Jun 09:00 | Wed 23 Jun 18:00 |  |  |  |  | - | Wed 23 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 23 Jun 19:30 | Wed 23 Jun 20:15 |  |  |  |  | - | Wed 23 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 24 Jun 09:00 | Thu 24 Jun 18:00 |  |  |  |  | - | Thu 24 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 25 Jun 09:00 | Fri 25 Jun 18:00 |  |  |  |  | - | Fri 25 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 28 Jun 09:00 | Mon 28 Jun 18:00 |  |  |  |  | - | Mon 28 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 28 Jun 19:30 | Mon 28 Jun 20:15 |  |  |  |  | - | Mon 28 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 29 Jun 09:00 | Tue 29 Jun 18:00 |  |  |  |  | - | Tue 29 Jun 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 30 Jun 09:00 | Wed 30 Jun 18:00 |  |  |  |  | - | Wed 30 Jun 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 30 Jun 19:30 | Wed 30 Jun 20:15 |  |  |  |  | - | Wed 30 Jun 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 01 Jul 09:00 | Thu 01 Jul 18:00 |  |  |  |  | - | Thu 01 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 02 Jul 09:00 | Fri 02 Jul 18:00 |  |  |  |  | - | Fri 02 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 05 Jul 09:00 | Mon 05 Jul 18:00 |  |  |  |  | - | Mon 05 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 05 Jul 19:30 | Mon 05 Jul 20:15 |  |  |  |  | - | Mon 05 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 06 Jul 09:00 | Tue 06 Jul 18:00 |  |  |  |  | - | Tue 06 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 07 Jul 09:00 | Wed 07 Jul 18:00 |  |  |  |  | - | Wed 07 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 07 Jul 19:30 | Wed 07 Jul 20:15 |  |  |  |  | - | Wed 07 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 08 Jul 09:00 | Thu 08 Jul 18:00 |  |  |  |  | - | Thu 08 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 09 Jul 09:00 | Fri 09 Jul 18:00 |  |  |  |  | - | Fri 09 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 12 Jul 09:00 | Mon 12 Jul 18:00 |  |  |  |  | - | Mon 12 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 12 Jul 19:30 | Mon 12 Jul 20:15 |  |  |  |  | - | Mon 12 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 13 Jul 09:00 | Tue 13 Jul 18:00 |  |  |  |  | - | Tue 13 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 14 Jul 09:00 | Wed 14 Jul 18:00 |  |  |  |  | - | Wed 14 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 14 Jul 19:30 | Wed 14 Jul 20:15 |  |  |  |  | - | Wed 14 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 15 Jul 09:00 | Thu 15 Jul 18:00 |  |  |  |  | - | Thu 15 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 16 Jul 09:00 | Fri 16 Jul 18:00 |  |  |  |  | - | Fri 16 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 19 Jul 09:00 | Mon 19 Jul 18:00 |  |  |  |  | - | Mon 19 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 19 Jul 19:30 | Mon 19 Jul 20:15 |  |  |  |  | - | Mon 19 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 20 Jul 09:00 | Tue 20 Jul 18:00 |  |  |  |  | - | Tue 20 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 21 Jul 09:00 | Wed 21 Jul 18:00 |  |  |  |  | - | Wed 21 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 21 Jul 19:30 | Wed 21 Jul 20:15 |  |  |  |  | - | Wed 21 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 22 Jul 09:00 | Thu 22 Jul 18:00 |  |  |  |  | - | Thu 22 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 23 Jul 09:00 | Fri 23 Jul 18:00 |  |  |  |  | - | Fri 23 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 26 Jul 09:00 | Mon 26 Jul 18:00 |  |  |  |  | - | Mon 26 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 26 Jul 19:30 | Mon 26 Jul 20:15 |  |  |  |  | - | Mon 26 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 27 Jul 09:00 | Tue 27 Jul 18:00 |  |  |  |  | - | Tue 27 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 28 Jul 09:00 | Wed 28 Jul 18:00 |  |  |  |  | - | Wed 28 Jul 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 28 Jul 19:30 | Wed 28 Jul 20:15 |  |  |  |  | - | Wed 28 Jul 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 29 Jul 09:00 | Thu 29 Jul 18:00 |  |  |  |  | - | Thu 29 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 30 Jul 09:00 | Fri 30 Jul 18:00 |  |  |  |  | - | Fri 30 Jul 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 02 Aug 09:00 | Mon 02 Aug 18:00 |  |  |  |  | - | Mon 02 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 02 Aug 19:30 | Mon 02 Aug 20:15 |  |  |  |  | - | Mon 02 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 03 Aug 09:00 | Tue 03 Aug 18:00 |  |  |  |  | - | Tue 03 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 04 Aug 09:00 | Wed 04 Aug 18:00 |  |  |  |  | - | Wed 04 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 04 Aug 19:30 | Wed 04 Aug 20:15 |  |  |  |  | - | Wed 04 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 05 Aug 09:00 | Thu 05 Aug 18:00 |  |  |  |  | - | Thu 05 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 06 Aug 09:00 | Fri 06 Aug 18:00 |  |  |  |  | - | Fri 06 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 09 Aug 09:00 | Mon 09 Aug 18:00 |  |  |  |  | - | Mon 09 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 09 Aug 19:30 | Mon 09 Aug 20:15 |  |  |  |  | - | Mon 09 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 10 Aug 09:00 | Tue 10 Aug 18:00 |  |  |  |  | - | Tue 10 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 11 Aug 09:00 | Wed 11 Aug 18:00 |  |  |  |  | - | Wed 11 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 11 Aug 19:30 | Wed 11 Aug 20:15 |  |  |  |  | - | Wed 11 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 12 Aug 09:00 | Thu 12 Aug 18:00 |  |  |  |  | - | Thu 12 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 13 Aug 09:00 | Fri 13 Aug 18:00 |  |  |  |  | - | Fri 13 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 16 Aug 09:00 | Mon 16 Aug 18:00 |  |  |  |  | - | Mon 16 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 16 Aug 19:30 | Mon 16 Aug 20:15 |  |  |  |  | - | Mon 16 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 17 Aug 09:00 | Tue 17 Aug 18:00 |  |  |  |  | - | Tue 17 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 18 Aug 09:00 | Wed 18 Aug 18:00 |  |  |  |  | - | Wed 18 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 18 Aug 19:30 | Wed 18 Aug 20:15 |  |  |  |  | - | Wed 18 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 19 Aug 09:00 | Thu 19 Aug 18:00 |  |  |  |  | - | Thu 19 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 20 Aug 09:00 | Fri 20 Aug 18:00 |  |  |  |  | - | Fri 20 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 23 Aug 09:00 | Mon 23 Aug 18:00 |  |  |  |  | - | Mon 23 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 23 Aug 19:30 | Mon 23 Aug 20:15 |  |  |  |  | - | Mon 23 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 24 Aug 09:00 | Tue 24 Aug 18:00 |  |  |  |  | - | Tue 24 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 25 Aug 09:00 | Wed 25 Aug 18:00 |  |  |  |  | - | Wed 25 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 25 Aug 19:30 | Wed 25 Aug 20:15 |  |  |  |  | - | Wed 25 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 26 Aug 09:00 | Thu 26 Aug 18:00 |  |  |  |  | - | Thu 26 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 27 Aug 09:00 | Fri 27 Aug 18:00 |  |  |  |  | - | Fri 27 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 30 Aug 09:00 | Mon 30 Aug 18:00 |  |  |  |  | - | Mon 30 Aug 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 30 Aug 19:30 | Mon 30 Aug 20:15 |  |  |  |  | - | Mon 30 Aug 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 31 Aug 09:00 | Tue 31 Aug 18:00 |  |  |  |  | - | Tue 31 Aug 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 01 Sep 09:00 | Wed 01 Sep 18:00 |  |  |  |  | - | Wed 01 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 01 Sep 19:30 | Wed 01 Sep 20:15 |  |  |  |  | - | Wed 01 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 02 Sep 09:00 | Thu 02 Sep 18:00 |  |  |  |  | - | Thu 02 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 03 Sep 09:00 | Fri 03 Sep 18:00 |  |  |  |  | - | Fri 03 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 06 Sep 09:00 | Mon 06 Sep 18:00 |  |  |  |  | - | Mon 06 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 06 Sep 19:30 | Mon 06 Sep 20:15 |  |  |  |  | - | Mon 06 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 07 Sep 09:00 | Tue 07 Sep 18:00 |  |  |  |  | - | Tue 07 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 08 Sep 09:00 | Wed 08 Sep 18:00 |  |  |  |  | - | Wed 08 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 08 Sep 19:30 | Wed 08 Sep 20:15 |  |  |  |  | - | Wed 08 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 09 Sep 09:00 | Thu 09 Sep 18:00 |  |  |  |  | - | Thu 09 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 10 Sep 09:00 | Fri 10 Sep 18:00 |  |  |  |  | - | Fri 10 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 13 Sep 09:00 | Mon 13 Sep 18:00 |  |  |  |  | - | Mon 13 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 13 Sep 19:30 | Mon 13 Sep 20:15 |  |  |  |  | - | Mon 13 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 14 Sep 09:00 | Tue 14 Sep 18:00 |  |  |  |  | - | Tue 14 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 15 Sep 09:00 | Wed 15 Sep 18:00 |  |  |  |  | - | Wed 15 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 15 Sep 19:30 | Wed 15 Sep 20:15 |  |  |  |  | - | Wed 15 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 16 Sep 09:00 | Thu 16 Sep 18:00 |  |  |  |  | - | Thu 16 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 17 Sep 09:00 | Fri 17 Sep 18:00 |  |  |  |  | - | Fri 17 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 20 Sep 09:00 | Mon 20 Sep 18:00 |  |  |  |  | - | Mon 20 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 20 Sep 19:30 | Mon 20 Sep 20:15 |  |  |  |  | - | Mon 20 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 21 Sep 09:00 | Tue 21 Sep 18:00 |  |  |  |  | - | Tue 21 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 22 Sep 09:00 | Wed 22 Sep 18:00 |  |  |  |  | - | Wed 22 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 22 Sep 19:30 | Wed 22 Sep 20:15 |  |  |  |  | - | Wed 22 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 23 Sep 09:00 | Thu 23 Sep 18:00 |  |  |  |  | - | Thu 23 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 24 Sep 09:00 | Fri 24 Sep 18:00 |  |  |  |  | - | Fri 24 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 27 Sep 09:00 | Mon 27 Sep 18:00 |  |  |  |  | - | Mon 27 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 27 Sep 19:30 | Mon 27 Sep 20:15 |  |  |  |  | - | Mon 27 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 28 Sep 09:00 | Tue 28 Sep 18:00 |  |  |  |  | - | Tue 28 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 29 Sep 09:00 | Wed 29 Sep 18:00 |  |  |  |  | - | Wed 29 Sep 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 29 Sep 19:30 | Wed 29 Sep 20:15 |  |  |  |  | - | Wed 29 Sep 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 30 Sep 09:00 | Thu 30 Sep 18:00 |  |  |  |  | - | Thu 30 Sep 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 01 Oct 09:00 | Fri 01 Oct 18:00 |  |  |  |  | - | Fri 01 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 04 Oct 09:00 | Mon 04 Oct 18:00 |  |  |  |  | - | Mon 04 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 04 Oct 19:30 | Mon 04 Oct 20:15 |  |  |  |  | - | Mon 04 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 05 Oct 09:00 | Tue 05 Oct 18:00 |  |  |  |  | - | Tue 05 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 06 Oct 09:00 | Wed 06 Oct 18:00 |  |  |  |  | - | Wed 06 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 06 Oct 19:30 | Wed 06 Oct 20:15 |  |  |  |  | - | Wed 06 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 07 Oct 09:00 | Thu 07 Oct 18:00 |  |  |  |  | - | Thu 07 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 08 Oct 09:00 | Fri 08 Oct 18:00 |  |  |  |  | - | Fri 08 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 11 Oct 09:00 | Mon 11 Oct 18:00 |  |  |  |  | - | Mon 11 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 11 Oct 19:30 | Mon 11 Oct 20:15 |  |  |  |  | - | Mon 11 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 12 Oct 09:00 | Tue 12 Oct 18:00 |  |  |  |  | - | Tue 12 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 13 Oct 09:00 | Wed 13 Oct 18:00 |  |  |  |  | - | Wed 13 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 13 Oct 19:30 | Wed 13 Oct 20:15 |  |  |  |  | - | Wed 13 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 14 Oct 09:00 | Thu 14 Oct 18:00 |  |  |  |  | - | Thu 14 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 15 Oct 09:00 | Fri 15 Oct 18:00 |  |  |  |  | - | Fri 15 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 18 Oct 09:00 | Mon 18 Oct 18:00 |  |  |  |  | - | Mon 18 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 18 Oct 19:30 | Mon 18 Oct 20:15 |  |  |  |  | - | Mon 18 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 19 Oct 09:00 | Tue 19 Oct 18:00 |  |  |  |  | - | Tue 19 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 20 Oct 09:00 | Wed 20 Oct 18:00 |  |  |  |  | - | Wed 20 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 20 Oct 19:30 | Wed 20 Oct 20:15 |  |  |  |  | - | Wed 20 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 21 Oct 09:00 | Thu 21 Oct 18:00 |  |  |  |  | - | Thu 21 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 22 Oct 09:00 | Fri 22 Oct 18:00 |  |  |  |  | - | Fri 22 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 25 Oct 09:00 | Mon 25 Oct 18:00 |  |  |  |  | - | Mon 25 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 25 Oct 19:30 | Mon 25 Oct 20:15 |  |  |  |  | - | Mon 25 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 26 Oct 09:00 | Tue 26 Oct 18:00 |  |  |  |  | - | Tue 26 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 27 Oct 09:00 | Wed 27 Oct 18:00 |  |  |  |  | - | Wed 27 Oct 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 27 Oct 19:30 | Wed 27 Oct 20:15 |  |  |  |  | - | Wed 27 Oct 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 28 Oct 09:00 | Thu 28 Oct 18:00 |  |  |  |  | - | Thu 28 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 29 Oct 09:00 | Fri 29 Oct 18:00 |  |  |  |  | - | Fri 29 Oct 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 01 Nov 09:00 | Mon 01 Nov 18:00 |  |  |  |  | - | Mon 01 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 01 Nov 19:30 | Mon 01 Nov 20:15 |  |  |  |  | - | Mon 01 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 02 Nov 09:00 | Tue 02 Nov 18:00 |  |  |  |  | - | Tue 02 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 03 Nov 09:00 | Wed 03 Nov 18:00 |  |  |  |  | - | Wed 03 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 03 Nov 19:30 | Wed 03 Nov 20:15 |  |  |  |  | - | Wed 03 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 04 Nov 09:00 | Thu 04 Nov 18:00 |  |  |  |  | - | Thu 04 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 05 Nov 09:00 | Fri 05 Nov 18:00 |  |  |  |  | - | Fri 05 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 08 Nov 09:00 | Mon 08 Nov 18:00 |  |  |  |  | - | Mon 08 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 08 Nov 19:30 | Mon 08 Nov 20:15 |  |  |  |  | - | Mon 08 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 09 Nov 09:00 | Tue 09 Nov 18:00 |  |  |  |  | - | Tue 09 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 10 Nov 09:00 | Wed 10 Nov 18:00 |  |  |  |  | - | Wed 10 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 10 Nov 19:30 | Wed 10 Nov 20:15 |  |  |  |  | - | Wed 10 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 11 Nov 09:00 | Thu 11 Nov 18:00 |  |  |  |  | - | Thu 11 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 12 Nov 09:00 | Fri 12 Nov 18:00 |  |  |  |  | - | Fri 12 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 15 Nov 09:00 | Mon 15 Nov 18:00 |  |  |  |  | - | Mon 15 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 15 Nov 19:30 | Mon 15 Nov 20:15 |  |  |  |  | - | Mon 15 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 16 Nov 09:00 | Tue 16 Nov 18:00 |  |  |  |  | - | Tue 16 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 17 Nov 09:00 | Wed 17 Nov 18:00 |  |  |  |  | - | Wed 17 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 17 Nov 19:30 | Wed 17 Nov 20:15 |  |  |  |  | - | Wed 17 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 18 Nov 09:00 | Thu 18 Nov 18:00 |  |  |  |  | - | Thu 18 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 19 Nov 09:00 | Fri 19 Nov 18:00 |  |  |  |  | - | Fri 19 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 22 Nov 09:00 | Mon 22 Nov 18:00 |  |  |  |  | - | Mon 22 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 22 Nov 19:30 | Mon 22 Nov 20:15 |  |  |  |  | - | Mon 22 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 23 Nov 09:00 | Tue 23 Nov 18:00 |  |  |  |  | - | Tue 23 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 24 Nov 09:00 | Wed 24 Nov 18:00 |  |  |  |  | - | Wed 24 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 24 Nov 19:30 | Wed 24 Nov 20:15 |  |  |  |  | - | Wed 24 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 25 Nov 09:00 | Thu 25 Nov 18:00 |  |  |  |  | - | Thu 25 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 26 Nov 09:00 | Fri 26 Nov 18:00 |  |  |  |  | - | Fri 26 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 29 Nov 09:00 | Mon 29 Nov 18:00 |  |  |  |  | - | Mon 29 Nov 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 29 Nov 19:30 | Mon 29 Nov 20:15 |  |  |  |  | - | Mon 29 Nov 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 30 Nov 09:00 | Tue 30 Nov 18:00 |  |  |  |  | - | Tue 30 Nov 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 01 Dec 09:00 | Wed 01 Dec 18:00 |  |  |  |  | - | Wed 01 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Wed 01 Dec 19:30 | Wed 01 Dec 20:15 |  |  |  |  | - | Wed 01 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Thu 02 Dec 09:00 | Thu 02 Dec 18:00 |  |  |  |  | - | Thu 02 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Fri 03 Dec 09:00 | Fri 03 Dec 18:00 |  |  |  |  | - | Fri 03 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Mon 06 Dec 09:00 | Mon 06 Dec 18:00 |  |  |  |  | - | Mon 06 Dec 09:00 | 540 |  |  |
+occ | Gym |  | 1/1 | Mon 06 Dec 19:30 | Mon 06 Dec 20:15 |  |  |  |  | - | Mon 06 Dec 19:00 | 45 |  |  |
+occ | Work |  | 1/1 | Tue 07 Dec 09:00 | Tue 07 Dec 18:00 |  |  |  |  | - | Tue 07 Dec 09:00 | 540 |  |  |
+occ | Work |  | 1/1 | Wed 08 Dec 09:00 | Wed 08 Dec 18:00 |  |  |  |  | - | Wed 08 Dec 09:00 | 540 |  |  |
+step | After essay | Step 1 | Sat 12 Dec 19:30 | Sat 12 Dec 20:00 |  | L |
+  part | Sat 12 Dec 19:30 | Sat 12 Dec 20:00 |  |  | L |  | this chain's window opens at 18:00
+step | After essay | Step 2 | Sat 12 Dec 20:00 | Sat 12 Dec 20:30 |  | L |
+  part | Sat 12 Dec 20:00 | Sat 12 Dec 20:30 |  |  | L |  | right after step 1
+step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
+  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | manually moved: it stays where you put it until you unmark it
+step | Committed | Step 2 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |
+  part | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | Essay until 20:30
+step | Essay | Draft | Tue 08 Dec 19:30 | Wed 09 Dec 20:30 |  |  |
+  part | Tue 08 Dec 19:30 | Tue 08 Dec 22:00 |  |  |  |  | Theory until 19:30
+  part | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  |
+  part | Wed 09 Dec 19:00 | Wed 09 Dec 20:30 |  |  |  |  |
+step | Essay | Edit | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |
+  part | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |  |  | the first free stretch of 90 min
+step | Essay | Too long | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |
+  part | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  |  | the first free stretch of 180 min
+step | Revision | Step 1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |
+  part | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |  |  | Thursday is not one of this chain's days
+step | Revision | Step 2 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |
+  part | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |  |  | right after step 1
+step | Theory | Step 1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  |
+  part | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 | D |  |  | stored |
+step | Theory | Step 2 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |
+  part | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | stored | under way: it keeps its time until you finish it
+step | Theory | Step 3 | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |
+  part | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |  |  | spread evenly: Tue already has its share
+step | Theory | Step 4 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |
+  part | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |  |  | spread evenly: Wed already has its share
+step | Urgent | Step 1 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |
+  part | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  |  | L |  | Theory until 19:30
+step | Urgent | Step 2 | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  | L |
+  part | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  |  | L |  | the first free stretch of 120 min
+step | Urgent | Step 3 | Tue 15 Dec 19:00 | Tue 15 Dec 21:00 |  | L |
+  part | Tue 15 Dec 19:00 | Tue 15 Dec 21:00 |  |  | L |  | the first free stretch of 120 min
+unplaceable |
+late | Step 1@After essay, Step 1@Urgent, Step 2@After essay, Step 2@Urgent, Step 3@Urgent
+waits | After essay | Essay
+waits | Revision | Theory
+capacity | After essay | 1:00:00 | 0:00:00
+capacity | Essay | 9:30:00 | 16:30:00
+capacity | Theory | 3:00:00 | 1 day, 15:50:00
+capacity | Urgent | 6:00:00 | 1:30:00
+note | After essay | needs 1 h of work before Fri 11 Dec 22:00 but only 0 min is free (1 h short)
+note | Urgent | needs 6 h of work before Wed 9 Dec 22:00 but only 1 h 30 min is free (4 h 30 min short)

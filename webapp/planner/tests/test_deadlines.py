@@ -179,7 +179,7 @@ class DependencyTests(TestCase):
     def test_a_cycle_is_broken_instead_of_failing(self) -> None:
         self.first.depends_on.add(self.second)
 
-        with self.assertLogs("planner.services.scheduler", "WARNING"):
+        with self.assertLogs("planner.solver", "WARNING"):
             replan(NOW)
 
         self.assertTrue(all(s.start is not None for s in Step.objects.all()))

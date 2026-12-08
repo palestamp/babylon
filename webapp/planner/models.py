@@ -12,7 +12,7 @@ DEFAULT_MIN_PART_MINUTES = 30
 class Series(models.Model):
     """Something on the calendar: a single event, a recurring stream, or a chain of ordered steps.
 
-    Every series has a priority. The scheduler (`services/scheduler.py`) gives time to higher priorities
+    Every series has a priority. The solver (`planner/solver/`) gives time to higher priorities
     first; a lower-priority event that collides is suppressed, a chain step moves to the next free slot.
     """
 
