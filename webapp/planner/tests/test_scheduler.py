@@ -92,9 +92,8 @@ class OccurrenceTests(TestCase):
         trip = next(o for o in occurrences if o.series.title == "Trip")
 
         self.assertFalse(first.suppressed)
-        self.assertTrue(first.manual)
-        self.assertTrue(trip.suppressed)  # what you placed by hand overrides it
-        self.assertEqual(trip.why, "overridden by Therapy")
+        self.assertTrue(first.pinned)
+        self.assertFalse(trip.suppressed)  # what you pinned overlaps it: both stay
 
     def test_a_skipped_occurrence_is_dropped(self) -> None:
         work = make_work(until=at(12, 9, 9))

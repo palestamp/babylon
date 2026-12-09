@@ -102,7 +102,7 @@ class StepSpec:
 
 @dataclass(frozen=True)
 class PartSpec:
-    """A stored piece of a step, from an earlier plan or placed by hand (`committed`)."""
+    """A stored piece of a step, from an earlier plan or put somewhere by you (`pinned`)."""
 
     id: int
     step_id: int
@@ -110,7 +110,7 @@ class PartSpec:
     start: datetime
     end: datetime
     done_at: datetime | None = None
-    committed: bool = False
+    pinned: bool = False  # you put it here: it stays, whatever is there
 
     @property
     def length(self) -> timedelta:

@@ -8,7 +8,7 @@ from typing import Any
 from unittest import TestCase
 
 from planner import solver
-from planner.solver import Kind, Problem, SeriesSpec, StepSpec, solve
+from planner.solver import Kind, Limits, OccurrenceChange, PartSpec, Problem, SeriesSpec, StepSpec, solve
 
 from .helpers import AMS, at
 
@@ -106,3 +106,59 @@ class SolveTests(TestCase):
         plan = solve(Problem(NOW.astimezone(UTC), AMS, [chain], [step]))
 
         self.assertEqual(plan.placements[step.id].start, datetime(2026, 12, 7, 17, tzinfo=UTC))
+
+
+class PinnedTests(TestCase):
+    """What you pinned stays where you put it; it may overlap anything and never pushes anything out."""
+
+    CHAIN = SeriesSpec(2, "Theory", Kind.CHAIN, priority=10)
+
+    def spans(self, plan: solver.Plan, step: int) -> list[tuple[datetime, datetime, bool]]:
+        return [(p.start, p.end, p.pinned) for p in plan.placements[step].parts]
+
+    def test_a_pinned_part_overlaps_an_event_and_both_stay(self) -> None:
+        step = StepSpec(10, self.CHAIN.id, 1)
+        part = PartSpec(100, step.id, 0, at(12, 7, 10), at(12, 7, 11), pinned=True)
+
+        plan = solve(Problem(NOW, AMS, [WORK, self.CHAIN], [step], [part], horizon=timedelta(days=1)))
+
+        work = next(e for e in plan.events if e.series_id == WORK.id and e.start == at(12, 7, 9))
+        self.assertFalse(work.suppressed)
+        self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 10), at(12, 7, 11), True)])
+
+    def test_a_moved_occurrence_does_not_use_the_daily_budget(self) -> None:
+        gym = SeriesSpec(3, "Gym", Kind.SINGLE, priority=90, start=at(12, 7, 8), duration_minutes=60, draining=True)
+        moved = OccurrenceChange(1, gym.id, at(12, 7, 8), moved_to=at(12, 7, 12))
+        chain = evening_chain(2, "Study", 10, draining=True)
+        step = StepSpec(10, chain.id, 1)
+
+        plan = solve(Problem(NOW, AMS, [gym, chain], [step], changes=[moved], limits=Limits(daily=timedelta(hours=1))))
+
+        self.assertEqual(plan.placements[step.id].start, at(12, 7, 18))  # not pushed to Tuesday
+
+    def test_a_pinned_part_longer_than_its_step_is_trimmed_in_place(self) -> None:
+        step = StepSpec(10, self.CHAIN.id, 1, duration_minutes=30)  # shortened after it was pinned
+        part = PartSpec(100, step.id, 0, at(12, 7, 10), at(12, 7, 11), pinned=True)
+
+        plan = solve(Problem(NOW, AMS, [self.CHAIN], [step], [part]))
+
+        self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 10), at(12, 7, 10, 30), True)])
+
+    def test_the_rest_of_a_pinned_step_is_never_pinned(self) -> None:
+        step = StepSpec(10, self.CHAIN.id, 1, duration_minutes=120, splittable=True)
+        parts = [
+            PartSpec(100, step.id, 0, at(12, 7, 10), at(12, 7, 11), pinned=True),
+            PartSpec(101, step.id, 1, at(12, 7, 15), at(12, 7, 16)),
+        ]
+
+        plan = solve(Problem(NOW, AMS, [self.CHAIN], [step], parts))
+
+        self.assertEqual([p.pinned for p in plan.placements[step.id].parts], [True, False])
+
+    def test_an_unpinned_part_whose_time_has_begun_slides_from_now(self) -> None:
+        step = StepSpec(10, self.CHAIN.id, 1)
+        part = PartSpec(100, step.id, 0, at(12, 7, 9), at(12, 7, 10))
+
+        plan = solve(Problem(at(12, 7, 9, 30), AMS, [self.CHAIN], [step], [part]))
+
+        self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 9, 30), at(12, 7, 10, 30), False)])

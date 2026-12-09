@@ -161,3 +161,32 @@ class Timeline:
         if index < len(self.starts):
             return self.starts[index], self.ends[index], self.draining[index]
         return None
+
+
+class Board:
+    """The time taken while a plan is made, seen two ways.
+
+    `busy` holds everything: unpinned chain work is placed around it. `claimed` holds only what the planner
+    placed in priority order: an occurrence that overlaps it is suppressed. Pinned and finished work is in
+    `busy` only, so it never pushes an event out (the two may overlap: that is what you chose)."""
+
+    def __init__(self, tz: tzinfo) -> None:
+        self.busy = Timeline(tz)
+        self.claimed = Timeline(tz)
+
+    @property
+    def tz(self) -> tzinfo:
+        return self.busy.tz
+
+    def pin(
+        self, start: datetime, end: datetime, draining: bool, limits: Limits, label: str, charge: bool = True
+    ) -> None:
+        """Take time you fixed (pinned or finished): it stays, whatever else is there."""
+        self.busy.reserve(start, end, draining, limits, label, charge)
+
+    def claim(
+        self, start: datetime, end: datetime, draining: bool, limits: Limits, label: str, charge: bool = True
+    ) -> None:
+        """Take free time for something placed by priority (it is free in `claimed` by construction)."""
+        self.busy.reserve(start, end, draining, limits, label, charge)
+        self.claimed.add(start, end, label=label)

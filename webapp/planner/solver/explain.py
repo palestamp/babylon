@@ -10,7 +10,7 @@ from .result import Plan
 from .search import SearchRules, gaps
 from .timeline import Timeline, at_local, local_day
 
-MANUALLY_MOVED = "manually moved: it stays where you put it until you unmark it"
+PINNED = "pinned: it stays where you put it until you unpin it"
 
 
 def hm(span: timedelta) -> str:
@@ -30,17 +30,15 @@ def clock(moment: datetime, tz: tzinfo) -> str:
     return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
 
 
-def why_held(part: PartSpec, now: datetime, limits: Limits) -> str:
-    if part.committed:
-        return MANUALLY_MOVED
-    if part.start <= now:
-        return "under way: it keeps its time until you finish it"
-    return f"frozen: it starts within the next {minutes(limits.freeze) // 60} h, so it stays put"
+def why_held(part: PartSpec, limits: Limits) -> str:
+    if part.pinned:
+        return PINNED
+    return f"frozen: it is within the next {minutes(limits.freeze) // 60} h, so it stays put"
 
 
 def order_note(part: PartSpec, previous_end: datetime | None, previous_position: int, tz: tzinfo) -> str:
-    """A part you placed by hand stays even when the plan changed and the step before it now ends later."""
-    if part.committed and previous_end is not None and part.start < previous_end:
+    """A part you pinned stays even when the plan changed and the step before it now ends later."""
+    if part.pinned and previous_end is not None and part.start < previous_end:
         return f" (step {previous_position} now ends {clock(previous_end, tz)}, after it)"
     return ""
 

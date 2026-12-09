@@ -78,7 +78,7 @@ class Occurrence:
     natural_minutes: int = 0  # ...and the length it has unless you resized this one
     skip_pk: int | None = None  # the stored change behind that, to undo it
     part_pk: int | None = None  # the stored part of a step this is, if it has one
-    committed: bool = False  # you committed to this part
+    pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why this part is where it is
 
     @property
@@ -90,11 +90,6 @@ class Occurrence:
     def minutes(self) -> int:
         """Length in minutes."""
         return round((self.end - self.start).total_seconds() / 60)
-
-    @property
-    def manual(self) -> bool:
-        """You placed it yourself (a held part, or an occurrence moved by hand): automatic planning leaves it."""
-        return not self.done and (self.committed or self.moved_from is not None)
 
 
 @dataclass
@@ -156,7 +151,7 @@ def _step_spec(step: Step) -> solver.StepSpec:
 
 
 def _part_spec(part: StepPart) -> solver.PartSpec:
-    return solver.PartSpec(part.pk, part.step_id, part.index, part.start, part.end, part.done_at, part.committed)
+    return solver.PartSpec(part.pk, part.step_id, part.index, part.start, part.end, part.done_at, part.pinned)
 
 
 def _change(skip: Skip) -> solver.OccurrenceChange:
@@ -204,7 +199,7 @@ def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occur
         natural_minutes=event.natural_minutes,
         skip_pk=event.change_id,
         part_pk=event.part_id,
-        committed=event.committed,
+        pinned=event.pinned,
         why=event.why,
     )
 

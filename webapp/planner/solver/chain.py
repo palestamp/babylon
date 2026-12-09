@@ -1,13 +1,14 @@
-"""Placing the steps of one chain, in order, into the time the series served before it left free.
+"""Placing the steps of one chain, in order, around the time already taken.
 
 Per step, in position order:
 
 * a **finished** step keeps the time it had (history);
-* an **open** step keeps its finished parts and its *held* parts (committed, under way or frozen), and the
-  rest of it is searched for (`search.choose`) from its earliest start: after the step before it, its own
-  and its chain's "not before", and the end of the chains it waits for.
+* an **open** step keeps its finished parts, its **pinned** parts (`pinned_parts`) and, with a freeze
+  horizon, its **frozen** ones; the rest of it is searched for (`search.choose`) from its earliest start:
+  after the step before it, its own and its chain's "not before", and the end of the chains it waits for.
 
-Once a step fits nowhere, every later step of the chain is unplaceable too.
+Finished and pinned time was reserved before any series was served (`pipeline.reserve_fixed_time`), so here
+it is only recorded. Once a step fits nowhere, every later step of the chain is unplaceable too.
 """
 
 import math
@@ -21,7 +22,7 @@ from .explain import clock, free_time, minutes, order_note, why_held, why_later
 from .problem import MAX_SPREAD_DAYS, SLOT, Limits, PartSpec, SeriesSpec, StepSpec
 from .result import Event, PartPlan, Placement, Plan
 from .search import SearchRules, Span, choose, too_long
-from .timeline import Timeline, at_local, ceil_to_slot, local_day
+from .timeline import Board, Timeline, at_local, ceil_to_slot, local_day
 
 
 def total(spans: Sequence[PartPlan] | Sequence[PartSpec]) -> timedelta:
@@ -39,18 +40,8 @@ def deadline_of(step: StepSpec, series: SeriesSpec) -> datetime | None:
 
 
 def assemble(parts: list[PartPlan], stored: Sequence[PartSpec]) -> Placement:
-    """A placement from its parts, each reusing the stored part at its index (and its committed flag)."""
-    numbered = [
-        PartPlan(
-            p.start,
-            p.end,
-            p.done,
-            stored[i].id if i < len(stored) else None,
-            committed=stored[i].committed if i < len(stored) else False,
-            why=p.why,
-        )
-        for i, p in enumerate(parts)
-    ]
+    """A placement from its parts, each reusing the stored part at its index."""
+    numbered = [replace(p, pk=stored[i].id if i < len(stored) else None) for i, p in enumerate(parts)]
     if not numbered:
         return Placement(None, None)
     return Placement(numbered[0].start, numbered[-1].end, parts=tuple(numbered))
@@ -70,53 +61,54 @@ def mark_late(placement: Placement, step: StepSpec, series: SeriesSpec) -> Place
     return replace(placement, late=True, parts=parts)
 
 
-def held_parts(
+def pinned_parts(step: StepSpec, own: Sequence[PartSpec]) -> list[PartSpec]:
+    """The pinned parts of an open step that count: the unfinished parts from the first one on, while they are
+    pinned. A pin never makes a step longer: a part is cut to what is left of the step (it keeps its start),
+    and one with nothing left is dropped."""
+    left = work_left(step, own)
+    pinned: list[PartSpec] = []
+    for part in own:
+        if part.done_at is not None:
+            continue
+        if not part.pinned or left <= timedelta():
+            break
+        length = min(part.length, left)
+        pinned.append(replace(part, end=part.start + length))
+        left -= length
+    return pinned
+
+
+def frozen_parts(
     step: StepSpec,
-    own: Sequence[PartSpec],
+    after: Sequence[PartSpec],
+    left: timedelta,
     series: SeriesSpec,
     now: datetime,
-    left: timedelta,
-    previous_end: datetime | None,
+    follows: datetime | None,
     timeline: Timeline,
     limits: Limits,
-    working: bool,
-    settled: bool,
 ) -> list[PartSpec]:
-    """The unfinished parts of a step that keep their stored time, in order from the first one; the rest of the
-    step is placed after them. A part holds when it is
-
-    * committed (placed by hand, in any open step): always, even once its time is over;
-    * under way (`working`: the step you are on): started and not over;
-    * frozen (`settled`: every step before it is placed for good): starting within the freeze horizon, with
-      everything before it held, unless something of higher priority now sits on its time.
-
-    Under-way and frozen parts let go when the step was moved or shortened since they were placed."""
-    held: list[PartSpec] = []
+    """The parts `after` the pinned ones that keep their stored time because they are within the freeze
+    horizon: in order, each after the one before it (the first after `follows`), and only where nothing else
+    now sits. `left`: the work the step still needs beyond its finished and pinned parts."""
+    if limits.freeze <= timedelta():
+        return []
+    frozen: list[PartSpec] = []
     used = timedelta()
     earliest = max(
         (d for d in (series.not_before, step.not_before, step.pinned_not_before) if d is not None), default=None
     )
-    for part in own:
-        if part.done_at is not None:
-            continue
+    for part in after:
         if used + part.length > left:
             break
-        if not part.committed:
-            in_order = (previous_end is None or part.start >= previous_end) and (not held or part.start >= held[-1].end)
-            allowed = earliest is None or part.start >= earliest
-            running = working and not held and part.start <= now < part.end
-            frozen = (
-                settled
-                and limits.freeze > timedelta()
-                and part.end > now
-                and part.start < now + limits.freeze
-                and timeline.conflict_end(part.start, part.end) is None
-            )
-            if not ((running or frozen) and in_order and allowed):
-                break
-        held.append(part)
+        in_order = (follows is None or part.start >= follows) and (not frozen or part.start >= frozen[-1].end)
+        allowed = earliest is None or part.start >= earliest
+        near = part.end > now and part.start < now + limits.freeze
+        if not (in_order and allowed and near and timeline.conflict_end(part.start, part.end) is None):
+            break
+        frozen.append(part)
         used += part.length
-    return held
+    return frozen
 
 
 def pacing(
@@ -168,6 +160,19 @@ def pacing(
     return may_take
 
 
+def finished_parts(own: Sequence[PartSpec]) -> list[PartPlan]:
+    """The finished parts of a step: history, they keep their time."""
+    return [PartPlan(p.start, p.end, True) for p in own if p.done_at is not None]
+
+
+def finished_step(step: StepSpec, own: Sequence[PartSpec]) -> Placement:
+    """A finished step keeps the time it had (its parts, or the span it was planned at if it has none)."""
+    fixed = [PartPlan(p.start, p.end, True) for p in own]
+    if not fixed and step.start is not None and step.end is not None:
+        fixed = [PartPlan(step.start, step.end, True)]
+    return assemble(fixed, own)
+
+
 @dataclass
 class ChainProgress:
     """What changes while a chain's steps are placed one after another."""
@@ -175,8 +180,7 @@ class ChainProgress:
     previous_end: datetime | None = None  # where the last placed step ends: the next one starts after it
     previous_position: int = 0
     failed: bool = False  # a step fits nowhere, so neither does any later one
-    first_open: bool = True  # the next open step is the first one, the step you are working on
-    settled: bool = True  # every step so far is finished or fully held, so a later part may be frozen
+    settled: bool = True  # every step so far is finished or fully kept, so a later part may be frozen
     starts_per_day: dict[date, int] = field(default_factory=lambda: defaultdict(int))  # for pacing
 
     def advance(self, step: StepSpec, placement: Placement, tz: tzinfo) -> None:
@@ -189,11 +193,11 @@ class ChainProgress:
 
 @dataclass
 class ChainPlacer:
-    """Places one chain's steps into `timeline` and records them in `result`."""
+    """Places one chain's steps on `board` and records them in `result`."""
 
     series: SeriesSpec
     parts: Mapping[int, Sequence[PartSpec]]  # step id -> its stored parts, by index
-    timeline: Timeline
+    board: Board
     now: datetime
     horizon: datetime
     limits: Limits
@@ -206,7 +210,12 @@ class ChainPlacer:
 
     @property
     def tz(self) -> tzinfo:
-        return self.timeline.tz
+        return self.board.tz
+
+    @property
+    def timeline(self) -> Timeline:
+        """Everything taken so far: what the chain is placed around."""
+        return self.board.busy
 
     def place(self, steps: Sequence[StepSpec]) -> None:
         self.progress = ChainProgress(failed=self.blocked)
@@ -222,7 +231,7 @@ class ChainPlacer:
         self._note_capacity(steps)
         for step in sorted(steps, key=lambda s: s.position):
             own = self.parts.get(step.id, [])
-            placement = self._keep_finished(step, own) if step.done_at is not None else self._place_open(step, own)
+            placement = finished_step(step, own) if step.done_at is not None else self._place_open(step, own)
             if placement.unplaceable:
                 self.result.placements[step.id] = placement
                 self.result.unplaceable.append(step.id)
@@ -248,50 +257,43 @@ class ChainPlacer:
         )
         self.result.capacity[series.id] = (todo, free)
 
-    def _reserve(self, parts: Sequence[PartPlan] | Sequence[PartSpec]) -> None:
-        for part in parts:
-            self.timeline.reserve(part.start, part.end, self.series.draining, self.limits, self.series.title)
-
-    def _keep_finished(self, step: StepSpec, own: Sequence[PartSpec]) -> Placement:
-        """A finished step keeps the time it had, whatever happens to the chains around it."""
-        fixed = [PartPlan(p.start, p.end, True) for p in own]
-        if not fixed and step.start is not None and step.end is not None:
-            fixed = [PartPlan(step.start, step.end, True)]
-        self._reserve(fixed)
-        return assemble(fixed, own)
+    def _claim(self, spans: Sequence[PartPlan] | Sequence[PartSpec]) -> None:
+        for span in spans:
+            self.board.claim(span.start, span.end, self.series.draining, self.limits, self.series.title)
 
     def _place_open(self, step: StepSpec, own: Sequence[PartSpec]) -> Placement:
         progress = self.progress
-        # finished parts are history too: they stay put and count for rest and the day's budget
-        finished = [PartPlan(p.start, p.end, True) for p in own if p.done_at is not None]
-        self._reserve(finished)
-        working, progress.first_open = progress.first_open, False
+        finished = finished_parts(own)  # already on the board, like the pinned ones
         if progress.failed:
             return without_time(finished, own)
-
-        held = held_parts(
-            step,
-            own,
-            self.series,
-            self.now,
-            work_left(step, own),
-            progress.previous_end,
-            self.timeline,
-            self.limits,
-            working,
-            progress.settled,
+        pinned = pinned_parts(step, own)
+        unfinished = [part for part in own if part.done_at is None]
+        frozen = (
+            frozen_parts(
+                step,
+                unfinished[len(pinned) :],
+                work_left(step, own) - total(pinned),
+                self.series,
+                self.now,
+                max((m for m in (progress.previous_end, pinned[-1].end if pinned else None) if m), default=None),
+                self.timeline,
+                self.limits,
+            )
+            if progress.settled
+            else []
         )
-        self._reserve(held)
+        self._claim(frozen)
         kept = [
             *finished,
             *(
                 PartPlan(
                     p.start,
                     p.end,
-                    why=why_held(p, self.now, self.limits)
+                    pinned=p.pinned,
+                    why=why_held(p, self.limits)
                     + order_note(p, progress.previous_end, progress.previous_position, self.tz),
                 )
-                for p in held
+                for p in [*pinned, *frozen]
             ),
         ]
         remaining = step.length - total(kept)
@@ -338,7 +340,7 @@ class ChainPlacer:
                     f"longer than the {minutes(rules.block)}-minute limit for one block: allow splitting or shorten it"
                 )
             return without_time(kept, own, why)
-        self._reserve([PartPlan(start, end) for start, end in chosen])
+        self._claim([PartPlan(start, end) for start, end in chosen])
         first_start, first_end = chosen[0]
         if first_start > earliest + SLOT:
             reason = why_later(
@@ -368,7 +370,7 @@ class ChainPlacer:
                 late=part.late,
                 done=part.done,
                 part_id=part.pk,
-                committed=part.committed,
+                pinned=part.pinned,
                 why=part.why,
             )
             for number, part in enumerate(placement.parts, start=1)

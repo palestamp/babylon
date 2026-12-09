@@ -39,25 +39,12 @@ class NextPartTests(FrozenClockMixin, TestCase):
         self.assertEqual(len(found), 2)
 
 
-class StartAndPostponeTests(FrozenClockMixin, TestCase):
+class PostponeTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.chain = make_chain(2)
         replan(NOW)
         self.first, self.second = self.chain.steps.order_by("position")
-
-    def test_start_now_brings_a_future_part_to_now_and_commits_it(self) -> None:
-        editing.start_part(self.first.parts.get(), at(12, 7, 9, 10))
-
-        part = self.first.parts.get()
-        self.assertEqual((part.start, part.committed), (at(12, 7, 9, 10), True))
-        self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 18))  # the tail follows
-
-    def test_start_on_a_part_that_has_started_just_commits_it(self) -> None:
-        editing.start_part(self.first.parts.get(), at(12, 7, 18, 20))
-
-        part = self.first.parts.get()
-        self.assertEqual((part.start, part.committed), (at(12, 7, 18), True))
 
     def test_postpone_a_step(self) -> None:
         now = at(12, 7, 9, 15)
@@ -70,12 +57,13 @@ class StartAndPostponeTests(FrozenClockMixin, TestCase):
                 editing.postpone_step(self.first, how, now)
                 self.assertEqual(Step.objects.get(pk=self.first.pk).pinned_not_before, expected)
 
-    def test_a_postponed_step_is_released_and_placed_after_the_time(self) -> None:
-        editing.set_part_committed(self.first.parts.get(), True)
+    def test_a_postponed_step_is_unpinned_and_placed_after_the_time(self) -> None:
+        part = self.first.parts.get()
+        editing.set_part_time(part, part.start)
 
         editing.postpone_step(self.first, "tomorrow", at(12, 7, 9))
 
-        self.assertFalse(self.first.parts.get().committed)
+        self.assertFalse(self.first.parts.get().pinned)
         self.assertEqual(Step.objects.get(pk=self.first.pk).start, at(12, 8, 18))
 
     def test_postponing_by_nonsense_is_refused(self) -> None:
@@ -108,8 +96,8 @@ class PageActionTests(FrozenClockMixin, TestCase):
     def test_an_action_returns_to_the_page_it_was_made_on(self) -> None:
         part = self.first.parts.get()
 
-        week = self.post("part_commit", part.pk, commit="1", next="/planner/week/?start=2026-12-07")
-        agenda = self.post("part_commit", part.pk, commit="0", next="/planner/")
+        week = self.post("part_unpin", part.pk, next="/planner/week/?start=2026-12-07")
+        agenda = self.post("part_unpin", part.pk, next="/planner/")
 
         self.assertEqual(week["Location"], "/planner/week/?start=2026-12-07")
         self.assertEqual(agenda["Location"], "/planner/")
@@ -118,15 +106,13 @@ class PageActionTests(FrozenClockMixin, TestCase):
         part = self.first.parts.get()
         for target in ("https://evil.example/planner/", "//evil.example/planner/", "/accounts/login/", "planner/", ""):
             with self.subTest(target):
-                response = self.post("part_commit", part.pk, commit="1", next=target)
+                response = self.post("part_unpin", part.pk, next=target)
                 self.assertEqual(response["Location"], reverse("planner:series_detail", args=[self.chain.pk]))
 
-    def test_start_and_postpone_views(self) -> None:
-        self.post("part_start", self.first.parts.get().pk, next="/planner/")
+    def test_postpone_views(self) -> None:
         self.post("postpone", kind="step", id=self.second.pk, how="tomorrow", next="/planner/")
         bad = self.post("postpone", kind="step", id=self.second.pk, how="never", next="/planner/")
 
-        self.assertTrue(self.first.parts.get().committed)
         self.assertEqual(Step.objects.get(pk=self.second.pk).pinned_not_before, at(12, 8))
         self.assertEqual(bad["Location"], "/planner/")
         garbage = self.post("postpone", kind="occurrence", id=therapy().pk, start="soon", how="hour", next="/planner/")
@@ -142,13 +128,14 @@ class PageActionTests(FrozenClockMixin, TestCase):
         self.assertEqual(moved["Location"], "/planner/")
         self.assertEqual(Skip.objects.get().moved_to, at(12, 8, 18))
 
-    def test_a_committed_part_offers_release_not_start(self) -> None:
-        editing.set_part_committed(self.first.parts.get(), True)
+    def test_a_pinned_part_offers_unpin(self) -> None:
+        part = self.first.parts.get()
+        editing.set_part_time(part, part.start)
 
         page = self.client.get(reverse("planner:week"))
 
-        self.assertContains(page, ">unmark<")
-        self.assertNotContains(page, "start now")
+        self.assertContains(page, ">unpin<")
+        self.assertContains(page, ">pinned")
 
     def test_the_week_opens_a_panel_with_the_same_actions(self) -> None:
         make_work()
@@ -159,7 +146,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
         self.assertContains(page, "<h4>When</h4>")
         self.assertContains(page, 'name="end"')  # start and end time
         self.assertContains(page, "open series")
-        self.assertContains(page, "start now")  # for the chain's next part
+        self.assertNotContains(page, "start now")  # parts are pinned only by moving them
         self.assertContains(page, 'name="next" value="/planner/week/"')
 
     def test_a_menu_is_not_shown_for_something_that_is_over_or_done(self) -> None:

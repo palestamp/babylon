@@ -180,10 +180,10 @@ class StepPart(models.Model):
     start = models.DateTimeField()
     end = models.DateTimeField()
     done_at = models.DateTimeField(null=True, blank=True)
-    committed = models.BooleanField(
+    pinned = models.BooleanField(
         default=False,
         editable=False,
-        help_text="You will do this part at its planned time: it never moves, and once its time comes it is in progress until you finish it.",
+        help_text="You put this part here (drag or move to): the planner never moves it until you unpin it.",
     )
 
     # reserved for the Google Calendar sync

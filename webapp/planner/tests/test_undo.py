@@ -28,12 +28,12 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
         revision = self.change("moved a part", lambda: editing.set_part_time(part, at(12, 9, 19)))
         assert revision is not None
         part.refresh_from_db()
-        self.assertTrue(part.committed)
+        self.assertTrue(part.pinned)
 
         self.assertEqual(history.undo(revision.pk), "moved a part")
 
         part.refresh_from_db()
-        self.assertEqual((part.start, part.committed), (automatic, False))
+        self.assertEqual((part.start, part.pinned), (automatic, False))
         self.assertFalse(Revision.objects.exists())
 
     def test_a_change_saved_before_a_field_was_dropped_still_undoes(self) -> None:

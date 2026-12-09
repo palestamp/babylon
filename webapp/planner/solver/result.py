@@ -24,7 +24,7 @@ class Event:
     natural_minutes: int = 0  # ...and the length it has unless you resized this one
     change_id: int | None = None  # the `OccurrenceChange` behind it, if any
     part_id: int | None = None  # the stored part of a step this is, if it has one
-    committed: bool = False  # you placed this part by hand
+    pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why it is where it is
 
 
@@ -34,7 +34,7 @@ class PartPlan:
     end: datetime
     done: bool = False
     pk: int | None = None  # the stored part this one reuses, if any
-    committed: bool = False  # you committed to doing it at this time
+    pinned: bool = False  # you put it here
     why: str = ""  # why it is where it is
     late: bool = False  # ends after the step's deadline (a split step is late only on its later parts)
 

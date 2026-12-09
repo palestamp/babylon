@@ -121,27 +121,29 @@ class FinishedWorkIsHistoryTests(TestCase):
         self.assertEqual(spans(result, later), [(at(12, 7, 9, 45), at(12, 7, 10, 45))])  # 15 minutes of rest
 
 
-class StepInProgressTests(TestCase):
+class UnpinnedPartTests(TestCase):
+    """A part you haven't pinned or finished is just work still to do: it is planned from now, even once its
+    planned time has begun (pin it, or use a freeze horizon, to keep it put)."""
+
     def setUp(self) -> None:
         self.chain = open_day_chain()
         self.first = add_step(self.chain)
         self.second = add_step(self.chain)
         add_part(self.first, 0, at(12, 7, 9), at(12, 7, 10))  # planned 09:00-10:00, not ticked yet
 
-    def test_a_step_that_has_started_keeps_its_time(self) -> None:
+    def test_a_part_whose_time_has_begun_is_planned_from_now(self) -> None:
         result = run(at(12, 7, 9, 30))
 
+        self.assertEqual(spans(result, self.first), [(at(12, 7, 9, 30), at(12, 7, 10, 30))])
+        self.assertEqual(spans(result, self.second), [(at(12, 7, 10, 30), at(12, 7, 11, 30))])  # the tail follows
+
+    def test_a_freeze_horizon_keeps_it_put_while_you_work(self) -> None:
+        freeze = Limits(freeze=timedelta(hours=1))
+
+        result = run(at(12, 7, 9, 30), freeze)
+
         self.assertEqual(spans(result, self.first), [(at(12, 7, 9), at(12, 7, 10))])
-        self.assertEqual(spans(result, self.second), [(at(12, 7, 10), at(12, 7, 11))])  # the tail does not slide
-
-    def test_a_stored_plan_stays_put_while_you_work(self) -> None:
-        Step.objects.filter(pk=self.first.pk).update(start=at(12, 7, 9), end=at(12, 7, 10))
-
-        replan(at(12, 7, 9, 30))
-        replan(at(12, 7, 9, 45))
-
-        self.assertEqual(Step.objects.get(pk=self.first.pk).start, at(12, 7, 9))
-        self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 10))
+        self.assertEqual(spans(result, self.second), [(at(12, 7, 10), at(12, 7, 11))])
 
     def test_when_its_time_is_over_it_is_missed_and_placed_again_from_now(self) -> None:
         result = run(at(12, 7, 10, 30))
@@ -168,22 +170,20 @@ class StepInProgressTests(TestCase):
 
         self.assertEqual(spans(result, self.first), [(at(12, 7, 9, 30), at(12, 7, 10))])
 
-    def test_only_the_step_being_worked_on_can_be_running(self) -> None:
-        add_part(self.second, 0, at(12, 7, 9, 30), at(12, 7, 10, 30))  # planned in parallel: it cannot be running
-        Step.objects.filter(pk=self.first.pk).update(done_at=None)
+    def test_a_later_step_never_runs_ahead_of_the_one_before_it(self) -> None:
+        add_part(self.second, 0, at(12, 7, 9, 30), at(12, 7, 10, 30))  # planned in parallel
 
         result = run(at(12, 7, 9, 45))
 
-        self.assertEqual(spans(result, self.second), [(at(12, 7, 10), at(12, 7, 11))])
+        self.assertEqual(spans(result, self.second), [(at(12, 7, 10, 45), at(12, 7, 11, 45))])
 
-    def test_a_split_step_keeps_its_running_part_and_places_the_rest_after_it(self) -> None:
+    def test_a_split_step_is_planned_again_from_now(self) -> None:
         Step.objects.filter(pk=self.first.pk).update(duration_minutes=180, splittable=True)
-        StepPart.objects.filter(step=self.first).update(start=at(12, 7, 9), end=at(12, 7, 10))
         add_part(self.first, 1, at(12, 7, 14), at(12, 7, 16))
 
         result = run(at(12, 7, 9, 30))
 
-        self.assertEqual(spans(result, self.first), [(at(12, 7, 9), at(12, 7, 10)), (at(12, 7, 10), at(12, 7, 12))])
+        self.assertEqual(spans(result, self.first), [(at(12, 7, 9, 30), at(12, 7, 12, 30))])  # one slot now fits
 
     def test_a_running_step_past_its_deadline_is_late(self) -> None:
         Step.objects.filter(pk=self.first.pk).update(deadline=at(12, 7, 9, 45))
@@ -194,15 +194,15 @@ class StepInProgressTests(TestCase):
         self.assertEqual([step.pk for step in result.late], [self.first.pk])
 
 
-class CommittedStepTests(TestCase):
+class PinnedStepTests(TestCase):
     def setUp(self) -> None:
         self.chain = open_day_chain()
         self.first = add_step(self.chain)
         self.second = add_step(self.chain)
         add_part(self.first, 0, at(12, 7, 9), at(12, 7, 10))
-        StepPart.objects.filter(step=self.first).update(committed=True)
+        StepPart.objects.filter(step=self.first).update(pinned=True)
 
-    def test_a_committed_step_stays_put_before_its_time(self) -> None:
+    def test_a_pinned_step_stays_put_before_its_time(self) -> None:
         result = run(at(12, 7, 8))
 
         self.assertEqual(spans(result, self.first), [(at(12, 7, 9), at(12, 7, 10))])  # not pulled up to 08:00
@@ -213,16 +213,16 @@ class CommittedStepTests(TestCase):
         self.assertEqual(spans(result, self.first), [(at(12, 7, 9), at(12, 7, 10))])
         self.assertEqual(spans(result, self.second), [(at(12, 7, 11, 30), at(12, 7, 12, 30))])  # the rest goes on
 
-    def test_without_the_commitment_it_is_missed_and_moved(self) -> None:
-        StepPart.objects.filter(step=self.first).update(committed=False)
+    def test_without_the_pin_it_is_missed_and_moved(self) -> None:
+        StepPart.objects.filter(step=self.first).update(pinned=False)
 
         self.assertEqual(spans(run(at(12, 7, 11, 30)), self.first), [(at(12, 7, 11, 30), at(12, 7, 12, 30))])
 
-    def test_only_the_committed_part_of_a_split_step_is_held(self) -> None:
+    def test_only_the_pinned_part_of_a_split_step_is_held(self) -> None:
         Step.objects.filter(pk=self.first.pk).update(duration_minutes=120, splittable=True)
         add_part(self.first, 1, at(12, 7, 14), at(12, 7, 15))
 
         result = run(at(12, 7, 8))
 
-        self.assertEqual(spans(result, self.first)[0], (at(12, 7, 9), at(12, 7, 10)))  # the committed one stays
+        self.assertEqual(spans(result, self.first)[0], (at(12, 7, 9), at(12, 7, 10)))  # the pinned one stays
         self.assertEqual(spans(result, self.first)[1], (at(12, 7, 10), at(12, 7, 11)))  # the other is placed after it

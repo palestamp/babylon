@@ -5,15 +5,15 @@ import logging
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, tzinfo
 from typing import Any
 
-from .chain import ChainPlacer, work_left
-from .explain import MANUALLY_MOVED, explain_lateness
+from .chain import ChainPlacer, finished_parts, finished_step, pinned_parts
+from .explain import PINNED, explain_lateness
 from .problem import LOOKBACK, Limits, OccurrenceChange, PartSpec, Problem, Retime, SeriesSpec, StepSpec
 from .recurrence import Slot, is_moved, occurrence_length, slots
 from .result import Event, Plan
-from .timeline import Timeline
+from .timeline import Board
 
 logger = logging.getLogger(__name__)
 
@@ -119,25 +119,22 @@ def serving_order(series_list: list[SeriesSpec], waits: dict[int, set[int]]) -> 
 # --- 2. serving one order
 
 
-def reserve_manual(timeline: Timeline, order: list[SeriesSpec], inputs: Inputs) -> None:
-    """What you placed by hand comes before everything else, whatever its priority: the parts you committed to
-    (which stay where they are until you unmark them) and the occurrences you moved. The rest plans around it."""
+def reserve_fixed_time(board: Board, order: list[SeriesSpec], inputs: Inputs) -> None:
+    """Time nobody may move goes on the board first: finished work, the parts you pinned and the occurrences
+    you moved. Unpinned chain work is placed around it; it never suppresses an event (see `Board`)."""
+    limits = inputs.limits
     for series in order:
         if not series.is_chain:
             continue
         for step in inputs.steps[series.id]:
-            if step.done_at is not None:
-                continue
             own = inputs.parts.get(step.id, [])
-            left = work_left(step, own)
-            used = timedelta()
-            for part in own:
-                if part.done_at is not None:
-                    continue
-                if not part.committed or used + part.length > left:
-                    break
-                used += part.length
-                timeline.reserve(part.start, part.end, series.draining, inputs.limits, series.title, charge=False)
+            if step.done_at is not None:
+                fixed = [(p.start, p.end) for p in finished_step(step, own).parts]
+            else:
+                fixed = [(p.start, p.end) for p in finished_parts(own)]
+                fixed += [(p.start, p.end) for p in pinned_parts(step, own)]
+            for start, end in fixed:
+                board.pin(start, end, series.draining, limits, series.title)
     moved = {pk for (pk, original), change in inputs.occurrence_changes.items() if is_moved(change, original)}
     for series in order:
         if series.id not in moved or series.is_chain:
@@ -147,28 +144,28 @@ def reserve_manual(timeline: Timeline, order: list[SeriesSpec], inputs: Inputs) 
             if change is not None and change.moved_to is not None and is_moved(change, slot.key):
                 start = change.moved_to
                 length = occurrence_length(slot, change)
-                timeline.reserve(start, start + length, series.draining, inputs.limits, series.title)
+                board.pin(start, start + length, series.draining, limits, series.title, charge=False)
 
 
 def place_occurrence(
-    series: SeriesSpec, slot: Slot, change: OccurrenceChange | None, timeline: Timeline, limits: Limits
+    series: SeriesSpec, slot: Slot, change: OccurrenceChange | None, board: Board, limits: Limits
 ) -> Event | None:
-    """One occurrence of a single or recurring series: cancelled (None), moved by hand (already reserved by
-    `reserve_manual`), suppressed by what holds its time, or taking its time."""
+    """One occurrence of a single or recurring series: cancelled (None), moved by you (pinned: already on the
+    board), suppressed by what was placed before it, or taking its time."""
     if change is not None and change.moved_to is None:
         return None
     length = occurrence_length(slot, change)
     moved_to = change.moved_to if change is not None and is_moved(change, slot.key) else None
     start = moved_to or slot.start
     end = start + length
-    suppressed = moved_to is None and timeline.conflict_end(start, end) is not None
+    suppressed = moved_to is None and board.claimed.conflict_end(start, end) is not None
     if suppressed:
-        why = f"overridden by {timeline.conflict_label(start, end) or 'something of higher priority'}"
+        why = f"overridden by {board.claimed.conflict_label(start, end) or 'something of higher priority'}"
     elif moved_to is not None:
-        why = MANUALLY_MOVED
+        why = PINNED
     else:
         why = ""
-        timeline.reserve(start, end, series.draining, limits, series.title, charge=False)
+        board.claim(start, end, series.draining, limits, series.title, charge=False)  # fixed events use no budget
     return Event(
         series.id,
         start,
@@ -178,14 +175,15 @@ def place_occurrence(
         key=slot.key,
         natural_minutes=round(slot.length.total_seconds() / 60),
         change_id=change.id if change is not None else None,
+        pinned=moved_to is not None,
         why=why,
     )
 
 
 def serve(order: list[SeriesSpec], inputs: Inputs) -> Plan:
     """Place every series in this order: each takes the time it needs from what the ones before it left."""
-    timeline = Timeline(inputs.tz)
-    reserve_manual(timeline, order, inputs)
+    board = Board(inputs.tz)
+    reserve_fixed_time(board, order, inputs)
     result = Plan(waiting_for={pk: sorted(needs) for pk, needs in inputs.waits.items() if needs}, limits=inputs.limits)
     chain_end: dict[int, datetime] = {}  # when each placed chain's last step ends
     chain_failed: set[int] = set()  # chains with a step that fits nowhere
@@ -193,7 +191,7 @@ def serve(order: list[SeriesSpec], inputs: Inputs) -> Plan:
         if not series.is_chain:
             for slot in slots(series, inputs.lo, inputs.hi, inputs.tz, inputs.retimes):
                 change = inputs.occurrence_changes.get((series.id, slot.key))
-                event = place_occurrence(series, slot, change, timeline, inputs.limits)
+                event = place_occurrence(series, slot, change, board, inputs.limits)
                 if event is not None:
                     result.events.append(event)
             continue
@@ -202,7 +200,7 @@ def serve(order: list[SeriesSpec], inputs: Inputs) -> Plan:
         ChainPlacer(
             series,
             inputs.parts,
-            timeline,
+            board,
             inputs.now,
             inputs.hi,
             inputs.limits,

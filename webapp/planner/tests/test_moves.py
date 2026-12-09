@@ -84,9 +84,7 @@ class MoveMessageTests(FrozenClockMixin, TestCase):
         self.assertContains(response, "Reading – 2. Step 2 Mon 7 Dec 19:00")
 
     def test_an_action_that_moves_nothing_says_nothing(self) -> None:
-        response = self.client.post(
-            reverse("planner:part_commit", args=[self.first.parts.get().pk]), {"commit": "1"}, follow=True
-        )
+        response = self.client.post(reverse("planner:part_unpin", args=[self.first.parts.get().pk]), follow=True)
 
         self.assertNotContains(response, "Plan updated")
 

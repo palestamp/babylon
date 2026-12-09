@@ -5,6 +5,7 @@ from django.utils import timezone
 from playwright.sync_api import expect
 
 from planner.models import Series, Skip, Step, StepPart
+from planner.services import editing
 from planner.services.scheduler import replan
 from webapp.harness import BrowserTestCase, browser_test
 
@@ -104,7 +105,7 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".step-when")).to_contain_text("17:30")  # the row shows the new time
         self.page.locator(".step-more summary").click()
         expect(self.page.locator(".part-when").first).to_contain_text("17:30")
-        expect(self.page.get_by_role("button", name="unmark")).to_be_visible()
+        expect(self.page.get_by_role("button", name="unpin")).to_be_visible()
         self.assert_no_js_errors()
 
     def test_move_one_occurrence_of_a_recurring_event(self) -> None:
@@ -161,21 +162,23 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.get_by_text("1 of 2")).to_be_visible()
         self.assert_no_js_errors()
 
-    def test_start_a_part_from_the_week_panel(self) -> None:
+    def test_unpin_a_part_from_the_week_panel(self) -> None:
         chain = Series.objects.create(
             title="Reading", kind=Series.Kind.CHAIN, window_start=time(9), window_end=time(11)
         )
         Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=30)
         replan()
+        part = chain.steps.get().parts.get()
+        editing.set_part_time(part, part.start)  # pinned where it is
         placed = timezone.localdate(chain.steps.get().start)  # whichever day it landed on
         monday = placed - timedelta(days=placed.weekday())
         self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
-        self.page.locator(".week-detail:visible").get_by_role("button", name="start now").click()
+        self.page.locator(".week-detail:visible").get_by_role("button", name="unpin").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # back on the week, panel closed
-        self.assertTrue(chain.steps.get().parts.get().committed)
+        self.assertFalse(chain.steps.get().parts.get().pinned)
         self.assert_no_js_errors()
 
     def test_a_missed_deadline_is_flagged(self) -> None:
@@ -277,7 +280,7 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.move(friday["x"] + friday["width"] / 2, grab_y + 2 * friday["height"] / 18, steps=8)
         self.page.mouse.up()
 
-        expect(self.page.locator(".week-col").nth(4).locator(".week-event.manual", has_text="Dentist")).to_have_count(1)
+        expect(self.page.locator(".week-col").nth(4).locator(".week-event.pinned", has_text="Dentist")).to_have_count(1)
         moved = Skip.objects.get(series=dentist).moved_to
         self.assertEqual(moved, datetime.combine(monday + timedelta(days=4), time(12), tzinfo=tz))
         self.assertTrue(self.page.evaluate("window.__loaded === true"))  # saved in the background: no reload
@@ -478,7 +481,7 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.up()
 
         expect(self.page.locator(".week-event", has_text="Dentist")).to_have_attribute("data-minutes", "120")  # saved
-        self.assertEqual(self.page.locator(".week-event.manual", has_text="Dentist").count(), 0)  # only a start counts
+        self.assertEqual(self.page.locator(".week-event.pinned", has_text="Dentist").count(), 0)  # only a start counts
         skip = Skip.objects.get(series=dentist)
         self.assertEqual(skip.duration_minutes, 120)
         self.assertEqual(skip.moved_to, skip.original_start)  # only its length changed
@@ -524,7 +527,7 @@ class TestPlanner(BrowserTestCase):
         self.assertTrue(self.page.evaluate("window.__loaded === true"))
         second.refresh_from_db()
         self.assertEqual(second.start, StepPart.objects.get(step=second).start)
-        self.assertFalse(StepPart.objects.get(step=second).committed)
+        self.assertFalse(StepPart.objects.get(step=second).pinned)
         self.assert_no_js_errors()
 
     def test_the_week_can_be_paged(self) -> None:

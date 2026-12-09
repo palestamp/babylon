@@ -77,7 +77,7 @@ def build() -> None:
     step.save()
     tail = make_chain(2, 60, title="Committed", priority=2)
     StepPart.objects.create(
-        step=tail.steps.get(position=1), index=0, start=at(12, 11, 18), end=at(12, 11, 19), committed=True
+        step=tail.steps.get(position=1), index=0, start=at(12, 11, 18), end=at(12, 11, 19), pinned=True
     )
     after = make_chain(2, 30, title="After essay", priority=3, deadline=at(12, 11, 22))
     after.depends_on.add(essay)
@@ -94,7 +94,7 @@ def _occurrence_line(o: Occurrence) -> str:
         "S" if o.suppressed else "",
         "L" if o.late else "",
         "D" if o.done else "",
-        "C" if o.committed else "",
+        "C" if o.pinned else "",
         _t(o.moved_from),
         _t(o.key),
         str(o.natural_minutes),
@@ -112,7 +112,7 @@ def _placement_lines(step: Step, placement: Placement) -> list[str]:
     )
     return [head] + [
         f"  part | {_t(part.start)} | {_t(part.end)} | {'D' if part.done else ''} | "
-        f"{'C' if part.committed else ''} | {'L' if part.late else ''} | "
+        f"{'C' if part.pinned else ''} | {'L' if part.late else ''} | "
         f"{'stored' if part.pk is not None else ''} | {part.why}"
         for part in placement.parts
     ]

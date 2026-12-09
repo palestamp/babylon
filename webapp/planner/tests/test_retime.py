@@ -103,7 +103,7 @@ class RetimeTests(FrozenClockMixin, TestCase):
         editing.retime(self.series, at(12, 14, 9), at(12, 14, 10), at(12, 14, 11), "all")
 
         plan = make_plan(NOW)
-        held = next(o for o in plan.occurrences if o.series.pk == self.series.pk and o.manual)
+        held = next(o for o in plan.occurrences if o.series.pk == self.series.pk and o.pinned)
         self.assertEqual(held.start, at(12, 17, 15))
         self.assertEqual(held.moved_from, at(12, 16, 10))
 
@@ -112,11 +112,11 @@ class RetimeTests(FrozenClockMixin, TestCase):
         key = at(12, 14, 9)
 
         editing.move_occurrence(self.series, key, at(12, 14, 16))
-        self.assertTrue(next(o for o in make_plan(NOW).occurrences if o.key == key).manual)
+        self.assertTrue(next(o for o in make_plan(NOW).occurrences if o.key == key).pinned)
 
         editing.move_occurrence(self.series, key, at(12, 14, 10))  # its own (changed) time again
         self.assertFalse(Skip.objects.exists())
-        self.assertFalse(next(o for o in make_plan(NOW).occurrences if o.key == key).manual)
+        self.assertFalse(next(o for o in make_plan(NOW).occurrences if o.key == key).pinned)
 
     def test_resizing_one_back_to_the_changed_length_clears_it(self) -> None:
         editing.retime(self.series, at(12, 9, 9), at(12, 9, 9), at(12, 9, 10, 30), "following")

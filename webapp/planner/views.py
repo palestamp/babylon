@@ -366,27 +366,10 @@ def part_done(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @reports_moves
-@undoable("changed what is held")
-def part_commit(request: HttpRequest, pk: int) -> HttpResponse:
+@undoable("unpinned a part")
+def part_unpin(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
-    try:
-        editing.set_part_committed(part, committed=request.POST.get("commit") == "1")
-    except PlannerError as error:
-        return _back_to(request, part.step.series_id, error)
-    return _back_to(request, part.step.series_id)
-
-
-@require_http_methods(["POST"])
-@reports_moves
-@undoable("started a part")
-def part_start(request: HttpRequest, pk: int) -> HttpResponse:
-    part = get_object_or_404(StepPart.objects.select_related("step__series"), pk=pk)
-    try:
-        overlaps = editing.start_part(part)
-    except PlannerError as error:
-        return _back_to(request, part.step.series_id, error)
-    if overlaps:
-        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+    editing.unpin_part(part)
     return _back_to(request, part.step.series_id)
 
 
@@ -415,7 +398,7 @@ def postpone(request: HttpRequest) -> HttpResponse:
         return _back_to(request, series.pk, error)
     else:
         if overlaps:
-            messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+            messages.warning(request, f"It overlaps {', '.join(overlaps)} there.")
     return _back_to(request, series.pk)
 
 
@@ -478,7 +461,7 @@ def part_time(request: HttpRequest, pk: int) -> HttpResponse:
     except PlannerError as error:
         return _back_to(request, part.step.series_id, error)
     if overlaps:
-        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+        messages.warning(request, f"It overlaps {', '.join(overlaps)} there.")
     return _back_to(request, part.step.series_id)
 
 
@@ -539,7 +522,7 @@ def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
         return _back_to(request, pk, error)
     else:
         if overlaps:
-            messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+            messages.warning(request, f"It overlaps {', '.join(overlaps)} there.")
     return _back_to(request, pk)
 
 
@@ -575,7 +558,7 @@ def resize(request: HttpRequest) -> HttpResponse:
             return _back_to(request, series.pk, error)
         series_id = series.pk
     if overlaps:
-        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+        messages.warning(request, f"It overlaps {', '.join(overlaps)} there.")
     return _back_to(request, series_id)
 
 
@@ -619,7 +602,7 @@ def reschedule(request: HttpRequest) -> HttpResponse:
             return _back_to(request, series.pk, error)
         series_id = series.pk
     if overlaps:
-        messages.warning(request, f"It overrides {', '.join(overlaps)} there.")
+        messages.warning(request, f"It overlaps {', '.join(overlaps)} there.")
     return _back_to(request, series_id)
 
 

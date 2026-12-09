@@ -3,7 +3,7 @@ occ | Work |  | 1/1 | Mon 07 Dec 09:00 | Mon 07 Dec 18:00 |  |  |  |  | - | Mon 
 occ | Theory | Step 1 | 1/1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  | D |  | - | - | 0 |  | part |
 occ | Gym |  | 1/1 | Mon 07 Dec 19:00 | Mon 07 Dec 20:00 |  |  |  |  | - | Mon 07 Dec 19:00 | 60 |  |  |
 occ | Work |  | 1/1 | Tue 08 Dec 09:00 | Tue 08 Dec 18:00 |  |  |  |  | - | Tue 08 Dec 09:00 | 540 |  |  |
-occ | Theory | Step 2 | 1/1 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  |  | - | - | 0 |  | part | under way: it keeps its time until you finish it
+occ | Theory | Step 2 | 1/1 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  |  | - | - | 0 |  | part | frozen: it is within the next 2 h, so it stays put
 occ | Essay | Draft | 1/3 | Tue 08 Dec 19:45 | Tue 08 Dec 21:45 |  |  |  |  | - | - | 0 |  |  | Theory until 19:30, then 15 min rest
 occ | Essay | Draft | 2/3 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | - | - | 0 |  |  |
 occ | Work |  | 1/1 | Wed 09 Dec 09:00 | Wed 09 Dec 18:00 |  |  |  |  | - | Wed 09 Dec 09:00 | 540 |  |  |
@@ -13,13 +13,13 @@ occ | Work |  | 1/1 | Thu 10 Dec 09:00 | Thu 10 Dec 18:00 |  |  |  |  | - | Thu 
 occ | Theory | Step 4 | 1/1 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |  |  | - | - | 0 |  |  | spread evenly: Wed already has its share
 occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  |  | - | Thu 10 Dec 20:00 | 120 |  |  |
 occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
-occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |  | C | - | - | 0 |  | part | manually moved: it stays where you put it until you unmark it
+occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |  | C | - | - | 0 |  | part | pinned: it stays where you put it until you unpin it
 occ | Essay | Edit | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |  |  | - | - | 0 |  |  | the first free stretch of 90 min
 occ | Committed | Step 2 | 1/1 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | - | - | 0 |  |  | Essay until 20:30
 occ | Revision | Step 1 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |  |  | - | - | 0 |  |  | Thursday is not one of this chain's days
 occ | Revision | Step 2 | 1/1 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |  |  | - | - | 0 |  |  | right after step 1
 occ | Urgent | Step 1 | 1/1 | Sat 12 Dec 19:30 | Sat 12 Dec 21:30 |  | L |  |  | - | - | 0 |  |  | Theory until 19:30
-occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  |  |  | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | manually moved: it stays where you put it until you unmark it
+occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  |  | C | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | pinned: it stays where you put it until you unpin it
 occ | Urgent | Step 2 | 1/1 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | the first free stretch of 120 min
 occ | Work |  | 1/1 | Mon 14 Dec 09:00 | Mon 14 Dec 18:00 |  |  |  |  | - | Mon 14 Dec 09:00 | 540 |  |  |
 occ | Urgent | Step 3 | 1/1 | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | the first free stretch of 120 min
@@ -386,7 +386,7 @@ occ | Work |  | 1/1 | Wed 08 Dec 09:00 | Wed 08 Dec 18:00 |  |  |  |  | - | Wed 
 step | After essay | Step 1 | - | - | U |  |
 step | After essay | Step 2 | - | - | U |  |
 step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
-  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | manually moved: it stays where you put it until you unmark it
+  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | pinned: it stays where you put it until you unpin it
 step | Committed | Step 2 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |
   part | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | Essay until 20:30
 step | Essay | Draft | Tue 08 Dec 19:45 | Wed 09 Dec 21:15 |  |  |
@@ -403,7 +403,7 @@ step | Revision | Step 2 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |
 step | Theory | Step 1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  |
   part | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 | D |  |  | stored |
 step | Theory | Step 2 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |
-  part | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | stored | under way: it keeps its time until you finish it
+  part | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | stored | frozen: it is within the next 2 h, so it stays put
 step | Theory | Step 3 | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |
   part | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |  |  | spread evenly: Tue already has its share
 step | Theory | Step 4 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |
@@ -420,7 +420,7 @@ waits | After essay | Essay
 waits | Revision | Theory
 capacity | After essay | 1:00:00 | 1:30:00
 capacity | Essay | 9:30:00 | 15:00:00
-capacity | Theory | 3:00:00 | 1 day, 14:50:00
+capacity | Theory | 3:00:00 | 1 day, 15:50:00
 capacity | Urgent | 6:00:00 | 1:30:00
 note | Urgent | needs 6 h of work before Wed 9 Dec 22:00 but only 1 h 30 min is free (4 h 30 min short)
 == no limits
@@ -428,17 +428,17 @@ occ | Work |  | 1/1 | Mon 07 Dec 09:00 | Mon 07 Dec 18:00 |  |  |  |  | - | Mon 
 occ | Theory | Step 1 | 1/1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  | D |  | - | - | 0 |  | part |
 occ | Gym |  | 1/1 | Mon 07 Dec 19:00 | Mon 07 Dec 20:00 |  |  |  |  | - | Mon 07 Dec 19:00 | 60 |  |  |
 occ | Work |  | 1/1 | Tue 08 Dec 09:00 | Tue 08 Dec 18:00 |  |  |  |  | - | Tue 08 Dec 09:00 | 540 |  |  |
-occ | Theory | Step 2 | 1/1 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  |  | - | - | 0 |  | part | under way: it keeps its time until you finish it
-occ | Essay | Draft | 1/3 | Tue 08 Dec 19:30 | Tue 08 Dec 22:00 |  |  |  |  | - | - | 0 |  |  | Theory until 19:30
+occ | Theory | Step 2 | 1/1 | Tue 08 Dec 19:10 | Tue 08 Dec 20:10 |  |  |  |  | - | - | 0 |  | part | the first free time from now
+occ | Essay | Draft | 1/3 | Tue 08 Dec 20:10 | Tue 08 Dec 22:00 |  |  |  |  | - | - | 0 |  |  | Theory until 20:10
 occ | Essay | Draft | 2/3 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | - | - | 0 |  |  |
 occ | Work |  | 1/1 | Wed 09 Dec 09:00 | Wed 09 Dec 18:00 |  |  |  |  | - | Wed 09 Dec 09:00 | 540 |  |  |
 occ | Theory | Step 3 | 1/1 | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |  |  | - | - | 0 |  |  | spread evenly: Tue already has its share
-occ | Essay | Draft | 3/3 | Wed 09 Dec 19:00 | Wed 09 Dec 20:30 |  |  |  |  | - | - | 0 |  |  |
+occ | Essay | Draft | 3/3 | Wed 09 Dec 19:00 | Wed 09 Dec 21:10 |  |  |  |  | - | - | 0 |  |  |
 occ | Work |  | 1/1 | Thu 10 Dec 09:00 | Thu 10 Dec 18:00 |  |  |  |  | - | Thu 10 Dec 09:00 | 540 |  |  |
 occ | Theory | Step 4 | 1/1 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |  |  | - | - | 0 |  |  | spread evenly: Wed already has its share
 occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  |  | - | Thu 10 Dec 20:00 | 120 |  |  |
 occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
-occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |  | C | - | - | 0 |  | part | manually moved: it stays where you put it until you unmark it
+occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |  | C | - | - | 0 |  | part | pinned: it stays where you put it until you unpin it
 occ | Essay | Edit | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |  |  | - | - | 0 |  |  | the first free stretch of 90 min
 occ | Committed | Step 2 | 1/1 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | - | - | 0 |  |  | Essay until 20:30
 occ | Essay | Too long | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  |  | - | - | 0 |  |  | the first free stretch of 180 min
@@ -446,8 +446,8 @@ occ | Revision | Step 1 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:45 |  |  |  |  
 occ | Revision | Step 2 | 1/1 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |  |  | - | - | 0 |  |  | right after step 1
 occ | After essay | Step 1 | 1/1 | Sat 12 Dec 19:30 | Sat 12 Dec 20:00 |  | L |  |  | - | - | 0 |  |  | this chain's window opens at 18:00
 occ | After essay | Step 2 | 1/1 | Sat 12 Dec 20:00 | Sat 12 Dec 20:30 |  | L |  |  | - | - | 0 |  |  | right after step 1
-occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  |  |  | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | manually moved: it stays where you put it until you unmark it
-occ | Urgent | Step 1 | 1/1 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | Theory until 19:30
+occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  |  | C | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | pinned: it stays where you put it until you unpin it
+occ | Urgent | Step 1 | 1/1 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | Theory until 20:10
 occ | Work |  | 1/1 | Mon 14 Dec 09:00 | Mon 14 Dec 18:00 |  |  |  |  | - | Mon 14 Dec 09:00 | 540 |  |  |
 occ | Urgent | Step 2 | 1/1 | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  | L |  |  | - | - | 0 |  |  | the first free stretch of 120 min
 occ | Work |  | 1/1 | Tue 15 Dec 09:00 | Tue 15 Dec 18:00 |  |  |  |  | - | Tue 15 Dec 09:00 | 540 |  |  |
@@ -816,13 +816,13 @@ step | After essay | Step 1 | Sat 12 Dec 19:30 | Sat 12 Dec 20:00 |  | L |
 step | After essay | Step 2 | Sat 12 Dec 20:00 | Sat 12 Dec 20:30 |  | L |
   part | Sat 12 Dec 20:00 | Sat 12 Dec 20:30 |  |  | L |  | right after step 1
 step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
-  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | manually moved: it stays where you put it until you unmark it
+  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | pinned: it stays where you put it until you unpin it
 step | Committed | Step 2 | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |
   part | Fri 11 Dec 20:30 | Fri 11 Dec 21:30 |  |  |  |  | Essay until 20:30
-step | Essay | Draft | Tue 08 Dec 19:30 | Wed 09 Dec 20:30 |  |  |
-  part | Tue 08 Dec 19:30 | Tue 08 Dec 22:00 |  |  |  |  | Theory until 19:30
+step | Essay | Draft | Tue 08 Dec 20:10 | Wed 09 Dec 21:10 |  |  |
+  part | Tue 08 Dec 20:10 | Tue 08 Dec 22:00 |  |  |  |  | Theory until 20:10
   part | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  |
-  part | Wed 09 Dec 19:00 | Wed 09 Dec 20:30 |  |  |  |  |
+  part | Wed 09 Dec 19:00 | Wed 09 Dec 21:10 |  |  |  |  |
 step | Essay | Edit | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |
   part | Fri 11 Dec 19:00 | Fri 11 Dec 20:30 |  |  |  |  | the first free stretch of 90 min
 step | Essay | Too long | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |
@@ -833,14 +833,14 @@ step | Revision | Step 2 | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |
   part | Sat 12 Dec 18:45 | Sat 12 Dec 19:30 |  |  |  |  | right after step 1
 step | Theory | Step 1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  |
   part | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 | D |  |  | stored |
-step | Theory | Step 2 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |
-  part | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | stored | under way: it keeps its time until you finish it
+step | Theory | Step 2 | Tue 08 Dec 19:10 | Tue 08 Dec 20:10 |  |  |
+  part | Tue 08 Dec 19:10 | Tue 08 Dec 20:10 |  |  |  | stored | the first free time from now
 step | Theory | Step 3 | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |
   part | Wed 09 Dec 18:00 | Wed 09 Dec 19:00 |  |  |  |  | spread evenly: Tue already has its share
 step | Theory | Step 4 | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |
   part | Thu 10 Dec 18:00 | Thu 10 Dec 19:00 |  |  |  |  | spread evenly: Wed already has its share
 step | Urgent | Step 1 | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  | L |
-  part | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  |  | L |  | Theory until 19:30
+  part | Sun 13 Dec 19:00 | Sun 13 Dec 21:00 |  |  | L |  | Theory until 20:10
 step | Urgent | Step 2 | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  | L |
   part | Mon 14 Dec 19:00 | Mon 14 Dec 21:00 |  |  | L |  | the first free stretch of 120 min
 step | Urgent | Step 3 | Tue 15 Dec 19:00 | Tue 15 Dec 21:00 |  | L |
@@ -850,8 +850,8 @@ late | Step 1@After essay, Step 1@Urgent, Step 2@After essay, Step 2@Urgent, Ste
 waits | After essay | Essay
 waits | Revision | Theory
 capacity | After essay | 1:00:00 | 0:00:00
-capacity | Essay | 9:30:00 | 16:30:00
+capacity | Essay | 9:30:00 | 15:50:00
 capacity | Theory | 3:00:00 | 1 day, 15:50:00
-capacity | Urgent | 6:00:00 | 1:30:00
+capacity | Urgent | 6:00:00 | 0:50:00
 note | After essay | needs 1 h of work before Fri 11 Dec 22:00 but only 0 min is free (1 h short)
-note | Urgent | needs 6 h of work before Wed 9 Dec 22:00 but only 1 h 30 min is free (4 h 30 min short)
+note | Urgent | needs 6 h of work before Wed 9 Dec 22:00 but only 50 min is free (5 h 10 min short)

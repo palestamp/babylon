@@ -1,13 +1,9 @@
-{# keep a part where it is, and move it: `part`, `row`. Any unfinished part can be moved; "commit" is for the next one #}
+{# move a part (which pins it there) or unpin it: `part`, `row`. Any unfinished part can be moved #}
 {% if part.pk and not part.done and not row.step.done_at %}
-  {% if part.committed or part.pk == row.next_part %}
-    <form method="post" action="{% url 'planner:part_commit' part.pk %}" class="planner-inline">
+  {% if part.pinned %}
+    <form method="post" action="{% url 'planner:part_unpin' part.pk %}" class="planner-inline">
       {% csrf_token %}
-      {% if part.committed %}
-        <button type="submit" name="commit" value="0" class="btn btn-link btn-sm p-0" title="let the planner place it again">unmark</button>
-      {% else %}
-        <button type="submit" name="commit" value="1" class="btn btn-link btn-sm p-0" title="keep this time: it never moves until you finish it or unmark it">commit</button>
-      {% endif %}
+      <button type="submit" class="btn btn-link btn-sm p-0" title="let the planner place it again">unpin</button>
     </form>
   {% endif %}
   <span x-data="{ open: false }" class="planner-inline">
