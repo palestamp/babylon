@@ -26,7 +26,7 @@ class Block:
     lane: int = 0
     lanes: int = 1
     over: bool = False  # a fixed event that has ended
-    editable: bool = False  # you can move and resize it: not finished, over or overridden
+    editable: bool = False  # you can move, resize or finish it: not finished or overridden, and not over unless pinned
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
 
     @property
@@ -114,11 +114,12 @@ def _rest(occurrence: Occurrence, limits: Limits) -> int:
 
 
 def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -> bool:
-    if occurrence.suppressed or occurrence.done or occurrence.end <= now:
+    if occurrence.suppressed or occurrence.done:
         return False
     if occurrence.step is not None:
-        return occurrence.part_pk in movable
-    return occurrence.series.kind != Series.Kind.CHAIN
+        # a pinned part stays where you put it, even once its time is over: it still needs ticking off
+        return occurrence.part_pk in movable and (occurrence.end > now or occurrence.pinned)
+    return occurrence.series.kind != Series.Kind.CHAIN and occurrence.end > now
 
 
 def _lanes(blocks: list[Block]) -> None:

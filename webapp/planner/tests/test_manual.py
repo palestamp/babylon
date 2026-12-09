@@ -364,6 +364,17 @@ class DialogTests(FrozenClockMixin, TestCase):
         self.assertEqual(page.count('name="done" value="1"'), 1)
         self.assertNotIn("start now", page)
 
+    def test_a_pinned_part_whose_time_is_over_can_still_be_finished(self) -> None:
+        chain = make_chain(1)
+        replan(NOW)
+        part = chain.steps.get().parts.get()
+        editing.set_part_time(part, at(12, 7, 6))  # 06:00-07:00, over by NOW: you worked on it, now tick it
+
+        page = self.week()
+
+        self.assertIn(f'action="/planner/parts/{part.pk}/done/"', page)
+        self.assertIn(">unpin</button>", page)
+
     def test_unpin_and_skip_appear_only_where_they_apply(self) -> None:
         chain = make_chain(1)
         replan(NOW)
