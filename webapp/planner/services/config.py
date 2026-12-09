@@ -64,8 +64,8 @@ def definitions() -> list[Definition]:
             "history_days",
             "History kept",
             "days",
-            "What ended longer ago than this is deleted every night: finished steps, past events, old undo "
-            "snapshots. 0 keeps everything.",
+            "What ended longer ago than this is deleted every night: completed chains, past events, old undo "
+            "snapshots. A chain in progress is never deleted. 0 keeps everything.",
             30,
         ),
         Definition(

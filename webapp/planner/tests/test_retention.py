@@ -20,40 +20,36 @@ def finish(step: Step, start: datetime, end: datetime) -> None:
 
 
 class RetentionTests(TestCase):
-    def test_finished_steps_at_the_front_go_and_the_rest_are_numbered_again(self) -> None:
-        chain = make_chain(4)
-        first, second, third, fourth = chain.steps.order_by("position")
-        finish(first, at(10, 1, 18), at(10, 1, 19))
-        finish(second, at(11, 1, 18), at(11, 1, 19))
-        finish(third, at(12, 1, 18), at(12, 1, 19))  # within the 30 days: kept
-
-        purged = purge(NOW)
-
-        self.assertEqual(purged.steps, 2)
-        self.assertEqual(
-            list(chain.steps.order_by("position").values_list("title", "position")), [("Step 3", 1), ("Step 4", 2)]
-        )
-        self.assertEqual(StepPart.objects.filter(step=third).count(), 1)
-        self.assertIsNotNone(Step.objects.get(pk=fourth.pk).start)  # re-planned
-
-    def test_a_finished_part_of_an_open_step_stays(self) -> None:
-        chain = make_chain(1, 120)
-        step = chain.steps.get()
-        Step.objects.filter(pk=step.pk).update(splittable=True)
+    def test_a_chain_in_progress_is_never_touched(self) -> None:
+        chain = make_chain(3)
+        first, second, _ = chain.steps.order_by("position")
+        finish(first, at(9, 1, 18), at(9, 1, 19))
+        finish(second, at(10, 1, 18), at(10, 1, 19))  # both long ago, but step 3 is still open
+        split = make_chain(1, 120, title="Split")
+        step = split.steps.get()
         StepPart.objects.create(step=step, index=0, start=at(10, 1, 18), end=at(10, 1, 19), done_at=at(10, 1, 19))
 
         purge(NOW)
 
-        self.assertEqual(StepPart.objects.filter(step=step, done_at__isnull=False).count(), 1)  # 1 h of 2 is done
+        self.assertEqual(list(chain.steps.order_by("position").values_list("position", flat=True)), [1, 2, 3])
+        self.assertEqual(StepPart.objects.filter(done_at__isnull=False).count(), 3)
 
-    def test_a_chain_whose_steps_all_ended_long_ago_goes(self) -> None:
-        chain = make_chain(1)
-        finish(chain.steps.get(), at(10, 1, 18), at(10, 1, 19))
-        empty = make_chain(0, title="Not started yet")
+    def test_a_completed_chain_goes_once_its_last_step_ended_before_the_cutoff(self) -> None:
+        done = make_chain(2, title="Done long ago")
+        first, second = done.steps.order_by("position")
+        finish(first, at(9, 1, 18), at(9, 1, 19))
+        finish(second, at(10, 1, 18), at(10, 1, 19))
+        recent = make_chain(2, title="Done recently")
+        first, second = recent.steps.order_by("position")
+        finish(first, at(9, 1, 18), at(9, 1, 19))
+        finish(second, at(12, 1, 18), at(12, 1, 19))
+        make_chain(0, title="Not started yet")
 
-        purge(NOW)
+        purged = purge(NOW)
 
-        self.assertEqual(list(Series.objects.values_list("title", flat=True)), [empty.title])
+        self.assertEqual(purged.series, 1)
+        self.assertEqual(set(Series.objects.values_list("title", flat=True)), {"Done recently", "Not started yet"})
+        self.assertFalse(StepPart.objects.filter(step__series=done).exists())
 
     def test_past_events_go_and_current_ones_keep_only_recent_changes(self) -> None:
         Series.objects.create(title="Old", kind=Series.Kind.SINGLE, start=at(10, 1, 9), duration_minutes=60)

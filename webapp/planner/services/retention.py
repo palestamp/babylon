@@ -2,9 +2,8 @@
 
 Nothing past changes, so keeping it only makes every undo snapshot (`history.capture`) bigger. Deleted:
 
-* finished chain steps at the front of their chain (steps finish in order), with their parts; the steps left
-  are numbered 1..N again, and a chain whose steps all went goes too. The finished parts of a step that is
-  still open stay: they say how much of it is done;
+* completed chains: every step finished, the last one before the cutoff. A chain in progress is never
+  touched, not even its old finished steps;
 * single events, and recurring ones whose last start (`until`) has passed, with everything of theirs;
 * the changed occurrences (`Skip`) of the recurring events that go on;
 * undo snapshots older than that (undoing them would bring the old rows back).
@@ -21,20 +20,18 @@ from django.utils import timezone
 
 from ..models import Revision, Series, Skip, Step, StepPart
 from . import config
-from .editing import _renumber
 from .scheduler import replan
 
 
 @dataclass(frozen=True)
 class Purged:
     series: int = 0
-    steps: int = 0
     occurrences: int = 0
     revisions: int = 0
 
     def __str__(self) -> str:
         return (
-            f"Deleted {self.series} series, {self.steps} step(s), {self.occurrences} changed occurrence(s) "
+            f"Deleted {self.series} series, {self.occurrences} changed occurrence(s) "
             f"and {self.revisions} undo snapshot(s)."
         )
 
@@ -51,22 +48,19 @@ def _ended(step: Step, parts: list[StepPart]) -> datetime | None:
     return max(ends, default=None)
 
 
-def _old_steps(before: datetime) -> tuple[list[int], set[int]]:
-    """The finished steps at the front of each chain that ended before `before`, and the chains they belong to."""
-    steps = Step.objects.filter(series__kind=Series.Kind.CHAIN).order_by("series_id", "position")
+def _old_chains(before: datetime) -> list[int]:
+    """Chains whose steps are all finished and whose last one ended before `before`. A chain still in progress
+    is never touched, however old its finished steps are."""
     parts: dict[int, list[StepPart]] = {}
     for part in StepPart.objects.filter(step__done_at__isnull=False):
         parts.setdefault(part.step_id, []).append(part)
-    old: list[int] = []
-    chains: set[int] = set()
+    steps = Step.objects.filter(series__kind=Series.Kind.CHAIN).order_by("series_id")
+    old = []
     for series_id, chain in groupby(steps, key=lambda step: step.series_id):
-        for step in chain:
-            ended = _ended(step, parts.get(step.pk, []))
-            if step.done_at is None or ended is None or ended >= before:
-                break
-            old.append(step.pk)
-            chains.add(series_id)
-    return old, chains
+        ends = [_ended(step, parts.get(step.pk, [])) if step.done_at is not None else None for step in chain]
+        if all(end is not None and end < before for end in ends):
+            old.append(series_id)
+    return old
 
 
 def _length(series: Series, skip: Skip | None = None) -> timedelta:
@@ -109,18 +103,12 @@ def purge(now: datetime | None = None) -> Purged:
     if before is None:
         return Purged()
     with transaction.atomic():
-        steps, chains = _old_steps(before)
-        Step.objects.filter(pk__in=steps).delete()
-        emptied = list(Series.objects.filter(pk__in=chains, steps__isnull=True).values_list("pk", flat=True))
-        for series_id in chains.difference(emptied):
-            _renumber(list(Step.objects.filter(series_id=series_id).order_by("position")))
-        events = _old_events(before)
-        series = emptied + events
-        Series.objects.filter(pk__in=series).delete()
+        series = _old_chains(before) + _old_events(before)
+        Series.objects.filter(pk__in=series).delete()  # their steps, parts and changes go with them
         changes = _old_changes(before)
         Skip.objects.filter(pk__in=changes).delete()
         revisions, _ = Revision.objects.filter(created__lt=before).delete()
-        purged = Purged(len(series), len(steps), len(changes), revisions)
-        if steps or series or changes:
+        purged = Purged(len(series), len(changes), revisions)
+        if series or changes:
             replan(now)
     return purged
