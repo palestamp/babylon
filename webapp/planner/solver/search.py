@@ -83,28 +83,12 @@ def gaps(
         day += timedelta(days=1)
 
 
-def find_slot(timeline: Timeline, earliest: datetime, length: timedelta, rules: SearchRules) -> datetime | None:
-    """The first start at or after `earliest` where `length` fits in one free gap (and in the day's room), with
-    the rest it earns over before the next draining block."""
-    rest_for, tz = rules.rest_for, rules.tz
-    for start, end, next_draining in gaps(timeline, rules.series, earliest, rules.horizon, tz, rest_for is not None):
-        if rules.pace is not None and not rules.pace(local_day(start, tz)):
-            continue
-        if end - start < length:
-            continue
-        if rest_for is not None and next_draining is not None and start + length + rest_for(length) > next_draining:
-            continue
-        left = rules.room(local_day(start, tz)) if rules.room is not None else None
-        if left is None or left >= length:
-            return start
-    return None
-
-
 def find_parts(
     timeline: Timeline, earliest: datetime, remaining: timedelta, min_part: timedelta, rules: SearchRules
 ) -> list[Span] | None:
     """Fill the earliest gaps with pieces of at least `min_part` (and at most `block`) until `remaining` is
-    covered, never putting more on a day than its room allows.
+    covered, never putting more on a day than its room allows. With `min_part == remaining` that is the first
+    single slot where the whole of it fits.
 
     A draining step rests after every piece before the next one, and before the next draining block."""
     zero = timedelta()
@@ -146,7 +130,8 @@ def find_parts(
 
 
 def too_long(step: StepSpec, remaining: timedelta, block: timedelta | None) -> bool:
-    """The step can't fit under the block limit: it may not be split, or not into few enough parts."""
+    """The step can't fit under the block limit: it may not be split, or not into few enough parts (to say why it
+    is unplaceable; the search finds no place for it anyway)."""
     return block is not None and (remaining > block * MAX_PARTS or (remaining > block and not step.splittable))
 
 
@@ -155,9 +140,9 @@ def choose(
 ) -> list[Span] | None:
     """Where a step goes: one slot, or (if it may be split, and that finishes it strictly sooner) several."""
     block = rules.block
-    whole = None if block is not None and remaining > block else find_slot(timeline, earliest, remaining, rules)
-    chosen = None if whole is None else [(whole, whole + remaining)]
-    if step.splittable and not too_long(step, remaining, block):
+    fits_one_block = block is None or remaining <= block
+    chosen = find_parts(timeline, earliest, remaining, remaining, rules) if fits_one_block else None
+    if step.splittable:
         shortest = timedelta(minutes=step.min_part_minutes)
         min_part = min(shortest, block) if block is not None else shortest
         pieces = find_parts(timeline, earliest, remaining, min_part, rules)

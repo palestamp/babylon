@@ -68,19 +68,12 @@ class Timeline:
             self.daily[day] = self.daily.get(day, timedelta()) + (piece_end - cursor)
             cursor = piece_end
 
-    def reserve_placed(self, start: datetime, end: datetime, draining: bool, limits: Limits, label: str = "") -> None:
-        """Take time the solver just chose for a step (it is free); draining steps also earn rest and count
-        against the day's budget."""
-        self.add(start, end, draining, limits.rest_for(end - start), label)
-        if draining:
-            self.charge(start, end)
-
-    def reserve_fixed(
+    def reserve(
         self, start: datetime, end: datetime, draining: bool, limits: Limits, label: str = "", charge: bool = True
     ) -> None:
-        """Take time that is already fixed (finished, running or manually placed work). Time that something of
-        higher priority holds is not taken twice, but draining work still counts towards the day's budget
-        (unless `charge` is off), and earns its rest when its end is free."""
+        """Take [start, end) for `label`. Time already taken (fixed work can overlap what holds it) is not taken
+        twice; a draining block earns its rest when its end is free, and counts towards the day's budget unless
+        `charge` is off (fixed events don't use the budget)."""
         cursor = start
         while cursor < end:
             taken = self.next_overlap(cursor)

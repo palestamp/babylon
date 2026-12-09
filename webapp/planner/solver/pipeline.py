@@ -137,7 +137,7 @@ def reserve_manual(timeline: Timeline, order: list[SeriesSpec], inputs: Inputs) 
                 if not part.committed or used + part.length > left:
                     break
                 used += part.length
-                timeline.reserve_fixed(part.start, part.end, series.draining, inputs.limits, series.title, charge=False)
+                timeline.reserve(part.start, part.end, series.draining, inputs.limits, series.title, charge=False)
     moved = {pk for (pk, original), change in inputs.occurrence_changes.items() if is_moved(change, original)}
     for series in order:
         if series.id not in moved or series.is_chain:
@@ -147,7 +147,7 @@ def reserve_manual(timeline: Timeline, order: list[SeriesSpec], inputs: Inputs) 
             if change is not None and change.moved_to is not None and is_moved(change, slot.key):
                 start = change.moved_to
                 length = occurrence_length(slot, change)
-                timeline.reserve_fixed(start, start + length, series.draining, inputs.limits, series.title)
+                timeline.reserve(start, start + length, series.draining, inputs.limits, series.title)
 
 
 def place_occurrence(
@@ -168,7 +168,7 @@ def place_occurrence(
         why = MANUALLY_MOVED
     else:
         why = ""
-        timeline.add(start, end, series.draining, limits.rest_for(length), series.title)
+        timeline.reserve(start, end, series.draining, limits, series.title, charge=False)
     return Event(
         series.id,
         start,

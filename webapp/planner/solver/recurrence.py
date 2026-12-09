@@ -58,12 +58,9 @@ def retimed(series: SeriesSpec, key: datetime, retimes: Iterable[Retime], tz: tz
 def slots(series: SeriesSpec, lo: datetime, hi: datetime, tz: tzinfo, retimes: Iterable[Retime]) -> Iterator[Slot]:
     """The occurrences of a single or recurring series that overlap [lo, hi], where they are planned."""
     mine = [r for r in retimes if r.series_id == series.id]
-    if not mine:
-        for key in occurrence_starts(series, lo, hi, tz):
-            yield retimed(series, key, mine, tz)
-        return
     # a change of time can put an occurrence a few days from its key and make it longer
-    reach = timedelta(minutes=max(abs(r.shift_minutes) for r in mine) + max(r.duration_minutes for r in mine))
+    shift = max((abs(r.shift_minutes) for r in mine), default=0)
+    reach = timedelta(minutes=shift + max((r.duration_minutes for r in mine), default=0))
     for key in occurrence_starts(series, lo - reach, hi + reach, tz):
         slot = retimed(series, key, mine, tz)
         if slot.start + slot.length > lo and slot.start <= hi:

@@ -248,23 +248,23 @@ class ChainPlacer:
         )
         self.result.capacity[series.id] = (todo, free)
 
-    def _reserve_fixed(self, parts: Sequence[PartPlan] | Sequence[PartSpec]) -> None:
+    def _reserve(self, parts: Sequence[PartPlan] | Sequence[PartSpec]) -> None:
         for part in parts:
-            self.timeline.reserve_fixed(part.start, part.end, self.series.draining, self.limits, self.series.title)
+            self.timeline.reserve(part.start, part.end, self.series.draining, self.limits, self.series.title)
 
     def _keep_finished(self, step: StepSpec, own: Sequence[PartSpec]) -> Placement:
         """A finished step keeps the time it had, whatever happens to the chains around it."""
         fixed = [PartPlan(p.start, p.end, True) for p in own]
         if not fixed and step.start is not None and step.end is not None:
             fixed = [PartPlan(step.start, step.end, True)]
-        self._reserve_fixed(fixed)
+        self._reserve(fixed)
         return assemble(fixed, own)
 
     def _place_open(self, step: StepSpec, own: Sequence[PartSpec]) -> Placement:
         progress = self.progress
         # finished parts are history too: they stay put and count for rest and the day's budget
         finished = [PartPlan(p.start, p.end, True) for p in own if p.done_at is not None]
-        self._reserve_fixed(finished)
+        self._reserve(finished)
         working, progress.first_open = progress.first_open, False
         if progress.failed:
             return without_time(finished, own)
@@ -281,7 +281,7 @@ class ChainPlacer:
             working,
             progress.settled,
         )
-        self._reserve_fixed(held)
+        self._reserve(held)
         kept = [
             *finished,
             *(
@@ -297,8 +297,7 @@ class ChainPlacer:
         remaining = step.length - total(kept)
         progress.settled = progress.settled and remaining <= timedelta()
         if remaining <= timedelta():
-            placement = assemble(kept, own)
-            return mark_late(placement, step, self.series) if held else placement
+            return mark_late(assemble(kept, own), step, self.series)
         return self._search(step, own, kept, remaining)
 
     def _earliest_start(self, step: StepSpec, kept: Sequence[PartPlan]) -> tuple[datetime, str]:
@@ -339,8 +338,7 @@ class ChainPlacer:
                     f"longer than the {minutes(rules.block)}-minute limit for one block: allow splitting or shorten it"
                 )
             return without_time(kept, own, why)
-        for start, end in chosen:
-            self.timeline.reserve_placed(start, end, series.draining, self.limits, series.title)
+        self._reserve([PartPlan(start, end) for start, end in chosen])
         first_start, first_end = chosen[0]
         if first_start > earliest + SLOT:
             reason = why_later(
