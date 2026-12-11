@@ -273,6 +273,74 @@ class WriteTests(PlannerToolCase):
                 self.assertTrue(is_error)
                 self.assertIn(message, text)
 
+    def test_set_and_clear_a_step_deadline(self) -> None:
+        Step.objects.filter(pk=self.first.pk).update(description="Chapter one")
+
+        text = self.text("planner_update_step", step=f"t{self.first.pk}", deadline="2026-12-07 18:30")
+
+        step = Step.objects.get(pk=self.first.pk)
+        self.assertEqual(step.deadline, at(12, 7, 18, 30))
+        self.assertEqual((step.title, step.description, step.duration_minutes), ("Step 1", "Chapter one", 60))
+        self.assertIn("by 2026-12-07 18:30: planned 2026-12-07 18:00-2026-12-07 19:00 (late", text)
+        self.assertEqual(Revision.objects.get().label, "edited Step 1 (by the assistant)")
+
+        self.assertIn(
+            "no deadline of its own", self.text("planner_update_step", step=f"t{self.first.pk}", deadline=None)
+        )
+        self.assertIsNone(Step.objects.get(pk=self.first.pk).deadline)
+
+    def test_a_longer_step_pushes_the_next_one(self) -> None:
+        text = self.text("planner_update_step", step=f"t{self.first.pk}", minutes=90)
+
+        self.assertIn("Plan updated: 1 step moved", text)
+        self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 19, 30))
+
+    def test_step_updates_that_make_no_sense_are_refused(self) -> None:
+        self.text("planner_set_done", id=f"t{self.first.pk}")
+        attempts: list[tuple[dict[str, Any], str]] = [
+            ({"step": f"t{self.second.pk}"}, "at least one field"),
+            ({"step": f"t{self.first.pk}", "minutes": 30}, "is finished"),
+            ({"step": f"t{self.second.pk}", "splittable": True, "min_part_minutes": 90}, "was not saved"),
+            ({"step": f"t{self.second.pk}", "deadline": "Friday"}, '"deadline" must be a time'),
+        ]
+        for arguments, message in attempts:
+            with self.subTest(arguments):
+                text, is_error = self.call("planner_update_step", **arguments)
+                self.assertTrue(is_error)
+                self.assertIn(message, text)
+        self.text("planner_update_step", step=f"t{self.first.pk}", title="Read chapter 1")  # a name can change
+        self.assertEqual(Step.objects.get(pk=self.first.pk).title, "Read chapter 1")
+
+    def test_update_a_chain_and_an_event(self) -> None:
+        Series.objects.filter(pk=self.chain.pk).update(color="#123456")
+
+        text = self.text("planner_update_series", series=f"s{self.chain.pk}", deadline="2026-12-07 19:30", priority=60)
+
+        chain = Series.objects.get(pk=self.chain.pk)
+        self.assertEqual((chain.deadline, chain.priority, chain.color), (at(12, 7, 19, 30), 60, "#123456"))
+        self.assertEqual((chain.window_start, chain.allowed_weekdays), (self.chain.window_start, "0123456"))
+        self.assertIn("Changed deadline, priority of s", text)
+        self.text("planner_update_series", series=f"s{self.chain.pk}", deadline=None)
+        self.assertIsNone(Series.objects.get(pk=self.chain.pk).deadline)
+
+        self.text("planner_update_series", series=f"s{self.work.pk}", minutes=480, until="2026-12-31 09:00")
+        work = Series.objects.get(pk=self.work.pk)
+        self.assertEqual((work.duration_minutes, work.until, work.rrule), (480, at(12, 31, 9), self.work.rrule))
+
+    def test_series_updates_that_make_no_sense_are_refused(self) -> None:
+        attempts: list[tuple[dict[str, Any], str]] = [
+            ({"series": f"s{self.chain.pk}"}, "at least one field"),
+            ({"series": f"s{self.chain.pk}", "kind": "single"}, '"kind" cannot be changed'),
+            ({"series": f"s{self.chain.pk}", "steps": []}, '"steps" cannot be changed'),
+            ({"series": f"s{self.chain.pk}", "spread": True}, "needs a chain with a deadline"),
+            ({"series": f"s{self.work.pk}", "rrule": None}, "needs an"),
+        ]
+        for arguments, message in attempts:
+            with self.subTest(arguments):
+                text, is_error = self.call("planner_update_series", **arguments)
+                self.assertTrue(is_error)
+                self.assertIn(message, text)
+
     def test_undo_with_nothing_to_undo(self) -> None:
         text, is_error = self.call("planner_undo")
 

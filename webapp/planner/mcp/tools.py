@@ -412,6 +412,7 @@ def planner_free_time(args: Args) -> str:
 class StepInput:
     title: str
     minutes: int
+    description: str = ""
     splittable: bool = False
     min_part_minutes: int | None = None
     not_before: datetime | None = None
@@ -425,6 +426,7 @@ class SeriesInput:
     priority: int = 0
     draining: bool = False
     description: str = ""
+    color: str = "#6c757d"
     start: datetime | None = None
     minutes: int | None = None
     rrule: str = ""
@@ -445,6 +447,7 @@ def _step_input(item: object, n: int) -> StepInput:
     return StepInput(
         title=_text(item, "title", required=True),
         minutes=_minutes(item, "minutes", required=True) or 0,
+        description=_text(item, "description"),
         splittable=_flag(item, "splittable"),
         min_part_minutes=_minutes(item, "min_part_minutes"),
         not_before=_optional_moment(item, "not_before"),
@@ -511,7 +514,7 @@ def _series_form_data(given: SeriesInput) -> dict[str, object]:
         "title": given.title,
         "kind": given.kind,
         "priority": given.priority,
-        "color": "#6c757d",
+        "color": given.color,
         "description": given.description,
         "duration_minutes": given.minutes or "",
         "rrule": given.rrule,
@@ -532,6 +535,7 @@ def _series_form_data(given: SeriesInput) -> dict[str, object]:
 def _step_form_data(step: StepInput) -> dict[str, object]:
     data: dict[str, object] = {
         "title": step.title,
+        "description": step.description,
         "duration_minutes": step.minutes,
         "min_part_minutes": step.min_part_minutes or "",
     }
@@ -615,6 +619,86 @@ def planner_add_step(args: Args) -> str:
         return f"Added t{step.pk} {_step_label(step)} to s{series.pk} {series.title}: {_placed(step)}."
 
     return _change(f"added a step to {series.title}", work)
+
+
+def _changes(args: Args, key: str, fixed: tuple[str, ...]) -> Args:
+    """The fields to change: every argument but the id (`key`); `fixed` ones can't be changed."""
+    changes = {name: value for name, value in args.items() if name != key}
+    if not changes:
+        raise ToolError("Give at least one field to change (null clears an optional one).")
+    for name in fixed:
+        if name in changes:
+            raise ToolError(f'"{name}" cannot be changed here.')
+    return changes
+
+
+def _step_args(step: Step) -> Args:
+    """A step as the arguments of planner_add_step, so an update can start from what it is now."""
+    return {
+        "title": step.title,
+        "description": step.description,
+        "minutes": step.duration_minutes,
+        "splittable": step.splittable,
+        "min_part_minutes": step.min_part_minutes,
+        "not_before": _when(step.not_before) or None,
+        "deadline": _when(step.deadline) or None,
+    }
+
+
+def _series_args(series: Series) -> Args:
+    """A series as the arguments of planner_add_series."""
+    return {
+        "title": series.title,
+        "kind": series.kind,
+        "priority": series.priority,
+        "draining": series.draining,
+        "description": series.description,
+        "start": _when(series.start) or None,
+        "minutes": series.duration_minutes,
+        "rrule": series.rrule,
+        "until": _when(series.until) or None,
+        "weekdays": [WEEKDAYS[int(day)] for day in series.allowed_weekdays],
+        "window_start": f"{series.window_start:%H:%M}" if series.window_start else None,
+        "window_end": f"{series.window_end:%H:%M}" if series.window_end else None,
+        "not_before": _when(series.not_before) or None,
+        "deadline": _when(series.deadline) or None,
+        "spread": series.spread,
+        "depends_on": [f"s{pk}" for pk in series.depends_on.values_list("pk", flat=True)],
+    }
+
+
+def planner_update_step(args: Args) -> str:
+    step = _step(args.get("step"))
+    changes = _changes(args, "step", ())
+    given = _step_input({**_step_args(step), **changes}, 1)
+    if step.done_at is not None and set(changes) - {"title", "description"}:
+        raise ToolError(f"t{step.pk} is finished: only its title and description can change.")
+
+    def work() -> str:
+        form = StepForm(data=_step_form_data(given), instance=step)
+        if not form.is_valid():
+            raise _form_errors(form, "step")
+        saved = editing.save_step(form)
+        deadline = f", by {_when(saved.deadline)}" if saved.deadline else ", no deadline of its own"
+        return f"Changed t{saved.pk} {saved.series.title} – {_step_label(saved)}{deadline}: {_placed(saved)}."
+
+    return _change(f"edited {step.title}", work)
+
+
+def planner_update_series(args: Args) -> str:
+    series = _series(args)
+    changes = _changes(args, "series", ("kind", "steps"))
+    given = replace(_series_input({**_series_args(series), **changes}), color=series.color)
+
+    def work() -> str:
+        form = SeriesForm(data=_series_form_data(given), instance=series)
+        if not form.is_valid():
+            raise _form_errors(form, "series")
+        saved = editing.save_series(form)
+        changed = ", ".join(sorted(changes))
+        return f"Changed {changed} of s{saved.pk} {saved.title}."
+
+    return _change(f"edited {series.title}", work)
 
 
 def planner_set_done(args: Args) -> str:
@@ -1009,6 +1093,27 @@ TOOLS: list[Tool] = [
         },
         ["series", "title", "minutes"],
         planner_add_step,
+    ),
+    _write(
+        "planner_update_step",
+        "Change a step of a chain (t<n>): only the fields given change; null clears not_before or deadline. "
+        "A step's deadline counts alongside its chain's: the earlier one applies. A finished step only takes a "
+        "new title or description. Says where the step is planned now.",
+        {"step": {**ID, "description": "t<n>."}, **STEP_PROPERTIES, "description": {"type": "string"}},
+        ["step"],
+        planner_update_step,
+    ),
+    _write(
+        "planner_update_series",
+        "Change a series (s<n>): only the fields given change (same fields as planner_add_series, but not kind "
+        "or steps); null clears an optional one, e.g. a chain's deadline. Moving a single event's start drops "
+        "the moves made to it by hand.",
+        {
+            "series": {**ID, "description": "s<n>."},
+            **{name: value for name, value in SERIES_PROPERTIES.items() if name not in ("kind", "steps")},
+        },
+        ["series"],
+        planner_update_series,
     ),
     _write(
         "planner_set_done",
