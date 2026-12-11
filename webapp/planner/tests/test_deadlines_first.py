@@ -7,8 +7,8 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from planner.models import Series, Setting, Step
-from planner.services import scheduler as sch
 from planner.services.scheduler import replan
+from planner.solver import pipeline
 
 from .helpers import AMS, NOW, at, make_chain, make_plan
 
@@ -124,7 +124,7 @@ class DeadlinesFirstTests(TestCase):
     def test_no_deadline_missed_means_no_search(self) -> None:
         Step.objects.filter(series=self.application).update(deadline=None)
 
-        with patch.object(sch, "_serve", wraps=sch._serve) as serve:
+        with patch.object(pipeline, "serve", wraps=pipeline.serve) as serve:
             replan(NOW)
 
         self.assertEqual(serve.call_count, 1)  # the priority order was good enough: one plan

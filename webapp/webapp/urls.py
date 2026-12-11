@@ -22,6 +22,7 @@ from oauth2_provider import urls as oauth2_urls
 from oauth2_provider import views as oauth2_views
 
 from .feedback import feedback
+from .mcp_server.views import mcp_endpoint
 
 # Only what the MCP connector needs of django-oauth-toolkit: the metadata documents, authorize
 # (behind the normal login), token and revoke. Its application and token management pages stay off.
@@ -35,6 +36,7 @@ oauth2_patterns = [
 urlpatterns = [
     path("", include((oauth2_patterns, "oauth2_provider"))),
     path("admin/", admin.site.urls),
+    path("library/mcp", mcp_endpoint, name="mcp"),  # under library/ for the connectors already set up
     path("library/", include("library.urls", namespace="library")),
     path("planner/", include("planner.urls", namespace="planner")),
     path("accounts/", include("django.contrib.auth.urls")),

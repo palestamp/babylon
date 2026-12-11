@@ -132,18 +132,18 @@ class PushedLaterTests(TestCase):
 
 
 class HeldTests(TestCase):
-    def test_committed_under_way_and_frozen_parts_say_so(self) -> None:
+    def test_pinned_and_frozen_parts_say_so(self) -> None:
         chain = open_day_chain()
         first, second, third = (add_step(chain) for _ in range(3))
-        add_part(first, 0, at(12, 7, 9), at(12, 7, 10)).__class__.objects.filter(step=first).update(committed=True)
+        add_part(first, 0, at(12, 7, 9), at(12, 7, 10)).__class__.objects.filter(step=first).update(pinned=True)
         add_part(second, 0, at(12, 7, 10), at(12, 7, 11))
         add_part(third, 0, at(12, 7, 11), at(12, 7, 12))
 
-        committed = run(at(12, 7, 8))
-        under_way = run(at(12, 7, 9, 30))
+        before = run(at(12, 7, 8))
+        during = run(at(12, 7, 9, 30))
         frozen = run(at(12, 7, 9, 30), Limits(freeze=timedelta(hours=12)))
 
-        self.assertIn("manually moved", why(committed, first))
-        self.assertIn("manually moved", why(under_way, first))
-        self.assertIn("frozen: it starts within the next 12 h", why(frozen, second))
-        self.assertNotIn("frozen", why(under_way, third))
+        self.assertIn("pinned: it stays where you put it", why(before, first))
+        self.assertIn("pinned: it stays where you put it", why(during, first))
+        self.assertIn("frozen: it is within the next 12 h", why(frozen, second))
+        self.assertNotIn("frozen", why(during, third))

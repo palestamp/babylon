@@ -64,8 +64,8 @@ class FreezeTests(TestCase):
         self.assertEqual(spans(result, self.steps[0]), [(at(12, 7, 8), at(12, 7, 9))])
         self.assertEqual(spans(result, self.steps[1]), [(at(12, 7, 9), at(12, 7, 10))])  # not held at 14:00
 
-    def test_a_committed_part_still_holds_over_the_horizon_rules(self) -> None:
-        self.steps[0].parts.update(committed=True)
+    def test_a_pinned_part_still_holds_over_the_horizon_rules(self) -> None:
+        self.steps[0].parts.update(pinned=True)
 
         self.assertEqual(spans(run(NOW), self.steps[0]), [(at(12, 7, 9), at(12, 7, 10))])  # no horizon needed
 

@@ -5,13 +5,12 @@ The server only returns facts: it never ranks or recommends.
 """
 
 import json
-import typing as t
-from collections.abc import Callable
-from dataclasses import dataclass
 
 from graphql import OperationType, parse
 from graphql.error import GraphQLError
 from graphql.language import OperationDefinitionNode
+
+from webapp.mcp_server.registry import Args, Tool
 
 from ..graphql.schema import schema
 from ..services import catalogue, matching
@@ -26,33 +25,6 @@ MAX_CHECK_ITEMS = 100
 MAX_HISTORY = 50
 REVIEW_CHARS = 600
 GRAPHQL_MAX_CHARS = 15000  # about 5k tokens
-
-Args = dict[str, t.Any]
-
-
-@dataclass(frozen=True)
-class Tool:
-    name: str
-    description: str
-    input_schema: dict[str, t.Any]
-    handler: Callable[[Args], str]
-    scope: str = READ_SCOPE
-    read_only: bool = True
-    idempotent: bool = True
-
-    def listing(self) -> dict[str, t.Any]:
-        return {
-            "name": self.name,
-            "description": self.description,
-            "inputSchema": self.input_schema,
-            "annotations": {
-                "readOnlyHint": self.read_only,
-                "destructiveHint": False,
-                "idempotentHint": self.idempotent,
-                "openWorldHint": False,
-            },
-        }
-
 
 # --- argument helpers -------------------------------------------------------
 
@@ -309,6 +281,15 @@ def graphql_query(args: Args) -> str:
 
 # --- registry ---------------------------------------------------------------
 
+INSTRUCTIONS = (
+    "Library: the user's books. It is the source of truth for facts: what they own, have read, want, and what "
+    "was rated or written about a book. You do the judging; the library tools never rank or recommend.\n"
+    "Ids: b<n> is a book (a volume the user has or had), w<n> is a work inside a book. "
+    "Ownership state is explicit and never inferred: owned, given away, read-not-owned, wanted.\n"
+    "Use find for 'do I own X?', check_many to drop books already known before suggesting them, "
+    "library_snapshot for candidates (e.g. states owned, status unread) and reading_history for recent taste."
+)
+
 _STATES_HELP = (
     "owned = bought and still on the shelf; given away = sold; read-not-owned = read but never bought; "
     "wanted = never bought and not read."
@@ -353,6 +334,7 @@ TOOLS: list[Tool] = [
             },
         },
         handler=library_snapshot,
+        scope=READ_SCOPE,
     ),
     Tool(
         name="find",
@@ -373,6 +355,7 @@ TOOLS: list[Tool] = [
             "required": ["query"],
         },
         handler=find,
+        scope=READ_SCOPE,
     ),
     Tool(
         name="check_many",
@@ -398,6 +381,7 @@ TOOLS: list[Tool] = [
             "required": ["items"],
         },
         handler=check_many,
+        scope=READ_SCOPE,
     ),
     Tool(
         name="reading_history",
@@ -419,6 +403,7 @@ TOOLS: list[Tool] = [
             },
         },
         handler=reading_history,
+        scope=READ_SCOPE,
     ),
     Tool(
         name="graphql_query",
@@ -443,7 +428,6 @@ TOOLS: list[Tool] = [
             "required": ["query"],
         },
         handler=graphql_query,
+        scope=READ_SCOPE,
     ),
 ]
-
-TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}

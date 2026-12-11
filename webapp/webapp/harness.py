@@ -5,9 +5,11 @@ Browser tests are skipped unless ``BROWSER_TESTS=1``; run them with
 Set ``BROWSER_HEADED=1`` to watch the browser.
 """
 
+import json
 import os
 import unittest
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any, TypeVar
 
 from django.contrib.auth import get_user_model
@@ -16,7 +18,11 @@ from django.db import connection
 from django.http.response import HttpResponseBase
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from oauth2_provider.models import AccessToken, get_application_model
 from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, sync_playwright
+
+from library.models import ApiToken
 
 T = TypeVar("T")
 
@@ -120,3 +126,61 @@ class QueryBudgetCase(TestCase):
         after = self.count(call)
         self.assertEqual(before, after, "query count grows with the amount of data (N+1)")
         self.assertLessEqual(after, budget, f"{after} queries, budget {budget}")
+
+
+MCP_URL = "/library/mcp"
+
+
+def api_token(user: Any) -> str:
+    """A read-only API token for `user` (what scripts call the MCP server with)."""
+    _, key = ApiToken.issue(user)
+    return key
+
+
+class McpCase(TestCase):
+    """Calls to the MCP server with an API token (every read scope), or with OAuth `scopes` when a test grants
+    them (`grant`)."""
+
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user("reader", password="p")
+        self.key = api_token(self.user)
+        self.authorization = f"Token {self.key}"
+
+    def grant(self, *scopes: str) -> None:
+        """Call from now on as claude.ai would, with an OAuth token carrying these scopes."""
+        application = get_application_model().objects.create(
+            name="Claude",
+            client_type="confidential",
+            authorization_grant_type="authorization-code",
+            redirect_uris="https://claude.ai/api/mcp/auth_callback",
+        )
+        AccessToken.objects.create(
+            user=self.user,
+            application=application,
+            token="granted-token",
+            expires=timezone.now() + timedelta(hours=1),
+            scope=" ".join(scopes),
+        )
+        self.authorization = "Bearer granted-token"
+
+    def rpc(self, method: str, params: dict[str, Any] | None = None, key: str | None = None, **extra: Any) -> Any:
+        body: dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "method": method}
+        if params is not None:
+            body["params"] = params
+        return self.client.post(
+            MCP_URL,
+            json.dumps(body),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Token {key}" if key else self.authorization,
+            **extra,
+        )
+
+    def call(self, name: str, **arguments: Any) -> tuple[str, bool]:
+        """(text, is_error) of a tool call."""
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments}).json()["result"]
+        return result["content"][0]["text"], result["isError"]
+
+    def text(self, name: str, **arguments: Any) -> str:
+        text, is_error = self.call(name, **arguments)
+        self.assertFalse(is_error, text)
+        return text

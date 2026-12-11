@@ -12,7 +12,7 @@ DEFAULT_MIN_PART_MINUTES = 30
 class Series(models.Model):
     """Something on the calendar: a single event, a recurring stream, or a chain of ordered steps.
 
-    Every series has a priority. The scheduler (`services/scheduler.py`) gives time to higher priorities
+    Every series has a priority. The solver (`planner/solver/`) gives time to higher priorities
     first; a lower-priority event that collides is suppressed, a chain step moves to the next free slot.
     """
 
@@ -180,10 +180,10 @@ class StepPart(models.Model):
     start = models.DateTimeField()
     end = models.DateTimeField()
     done_at = models.DateTimeField(null=True, blank=True)
-    committed = models.BooleanField(
+    pinned = models.BooleanField(
         default=False,
         editable=False,
-        help_text="You will do this part at its planned time: it never moves, and once its time comes it is in progress until you finish it.",
+        help_text="You put this part here (drag or move to): the planner never moves it until you unpin it.",
     )
 
     # reserved for the Google Calendar sync

@@ -5,20 +5,23 @@ and asserts a ceiling that is documented next to the test. When a budget fails a
 raise the ceiling and say why.
 """
 
+import json
+from collections.abc import Callable
 from datetime import time
 
 from django.contrib.auth import get_user_model
 from django.db import connection
+from django.http.response import HttpResponseBase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import Series, Skip, Step
 from planner.services.scheduler import replan
-from webapp.harness import QueryBudgetCase
+from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
 
-class PlannerQueryBudgets(QueryBudgetCase):
+class PlannerData(QueryBudgetCase):
     settled = True  # re-plan after growing, like the writes in the app do; a page then only reads
 
     def setUp(self) -> None:
@@ -57,6 +60,8 @@ class PlannerQueryBudgets(QueryBudgetCase):
         if self.settled:
             replan()
 
+
+class PlannerQueryBudgets(PlannerData):
     def test_agenda(self) -> None:
         self.grow(1)
         # the session and the user, then the series, steps, skips, step parts, chain dependencies and retimes
@@ -95,3 +100,48 @@ class PlannerQueryBudgets(QueryBudgetCase):
         # the savepoint, the six loads, the new parts, the steps' summary and the release; moved or removed
         # parts add one update and one delete, never one per row
         self.assertLessEqual(big, 12)
+
+
+class PlannerMcpQueryBudgets(PlannerData):
+    """The read tools: the token check, then the same loads as the pages (what-if solves twice in memory)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.key = api_token(get_user_model().objects.get(username="u"))
+
+    def tool(self, name: str, **arguments: object) -> Callable[[], HttpResponseBase]:
+        def post() -> HttpResponseBase:
+            body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+            response = self.client.post(
+                MCP_URL, json.dumps(body), content_type="application/json", HTTP_AUTHORIZATION=f"Token {self.key}"
+            )
+            self.assertFalse(response.json()["result"]["isError"], response.json())
+            return response
+
+        return post
+
+    def test_plan(self) -> None:
+        self.grow(1)
+        self.assert_budget(self.tool("planner_plan"), 8)  # the token and its user, the settings, then the six loads
+
+    def test_series(self) -> None:
+        self.grow(1)
+        self.assert_budget(self.tool("planner_series"), 8)  # the same
+
+    def test_steps(self) -> None:
+        self.grow(1)
+        chain = Series.objects.get(title="Chain 1")
+        self.assert_budget(
+            self.tool("planner_steps", series=f"s{chain.pk}"), 9
+        )  # the same, and the chain looked up by its id
+
+    def test_free_time(self) -> None:
+        self.grow(1)
+        self.assert_budget(self.tool("planner_free_time"), 8)  # the same: the gaps are found in memory
+
+    def test_what_if(self) -> None:
+        self.grow(1)
+        concert = {"title": "Concert", "kind": "single", "priority": 90, "start": "2030-01-07 18:00", "minutes": 60}
+        self.assert_budget(
+            self.tool("planner_what_if", add=[concert]), 8
+        )  # the same: both plans are solved in memory, nothing is written

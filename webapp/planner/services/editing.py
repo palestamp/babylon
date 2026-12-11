@@ -151,9 +151,9 @@ def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
             under_way = [p for p in parts if p not in over]
             for part in over:
                 part.done_at = part.done_at or now
-                part.committed = False
+                part.pinned = False
             if over:
-                StepPart.objects.bulk_update(over, ["done_at", "committed"])
+                StepPart.objects.bulk_update(over, ["done_at", "pinned"])
             left = sum((p.length for p in under_way), timedelta())
             if not parts:
                 left = step.length  # never placed: it happened just now
@@ -200,8 +200,8 @@ def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> No
                 part.start = part.end - length
                 fields += ["start", "end"]
             part.done_at = now
-            part.committed = False
-            part.save(update_fields=[*fields, "committed"])
+            part.pinned = False
+            part.save(update_fields=[*fields, "pinned"])
             if not step.parts.filter(done_at__isnull=True).exists():
                 step.done_at = now
                 step.unplaceable = False
@@ -226,7 +226,7 @@ def move_step(step: Step, when: datetime | None) -> None:
     with transaction.atomic():
         step.pinned_not_before = when
         step.save(update_fields=["pinned_not_before"])
-        step.parts.update(committed=False)  # moving it releases it
+        step.parts.update(pinned=False)  # moving it unpins its parts
         replan()
 
 
@@ -257,21 +257,19 @@ def _earliest_by_order(part: StepPart) -> tuple[datetime, str] | None:
     return best
 
 
-def set_part_committed(part: StepPart, committed: bool) -> None:
-    """Keep a part where it is planned (it then never moves until you unmark it), or unmark it."""
+def unpin_part(part: StepPart) -> None:
+    """Let the planner place a part you pinned again."""
     with transaction.atomic():
-        part = StepPart.objects.select_related("step__series").get(pk=part.pk)
-        if committed:
-            _movable_check(part)
-        part.committed = committed
-        part.save(update_fields=["committed"])
+        part = StepPart.objects.get(pk=part.pk)
+        part.pinned = False
+        part.save(update_fields=["pinned"])
         replan()
 
 
 def set_part_time(part: StepPart, start: datetime) -> list[str]:
     """Put any unfinished part at `start` (its length kept) and keep it there, then re-plan around it. It
-    can't go before the work in front of it, so the chain stays in order. Returns the titles of the events it
-    now overrides (it wins whatever their priority)."""
+    can't go before the work in front of it, so the chain stays in order. Returns the titles of what it now
+    overlaps (both stay: pinned time may overlap anything)."""
     start = _floor_minute(start)
     with transaction.atomic():
         part = StepPart.objects.select_related("step__series").get(pk=part.pk)
@@ -280,20 +278,23 @@ def set_part_time(part: StepPart, start: datetime) -> list[str]:
         if before is not None and start < before[0]:
             raise PlannerError(f"{before[1].capitalize()} ends {_clock(before[0])}. Move it there or later.")
         length = part.length
-        part.start, part.end, part.committed = start, start + length, True
-        part.save(update_fields=["start", "end", "committed"])
+        part.start, part.end, part.pinned = start, start + length, True
+        part.save(update_fields=["start", "end", "pinned"])
         replan()
-    return _overridden(start, start + length, exclude=part.step.series_id)
+    return _overlapping(start, start + length, exclude=part.step.series_id)
 
 
-def _overridden(start: datetime, end: datetime, exclude: int) -> list[str]:
-    """Titles of the events a manual placement now overrides at [start, end)."""
+def _overlapping(start: datetime, end: datetime, exclude: int) -> list[str]:
+    """Titles of what a placement now overlaps at [start, end) (both stay: you chose it). Nothing when it
+    is itself suppressed there (a length-only change keeps its priority)."""
     _, result = current()
+    if any(o.series.pk == exclude and o.suppressed and o.start == start for o in result.occurrences):
+        return []
     return sorted(
         {
             o.series.title
             for o in result.occurrences
-            if o.series.pk != exclude and o.suppressed and o.start < end and o.end > start
+            if o.series.pk != exclude and not o.suppressed and o.start < end and o.end > start
         }
     )
 
@@ -337,17 +338,6 @@ def postpone_occurrence(series: Series, original: datetime, how: str) -> list[st
     return move_occurrence(series, original, timezone.localtime(shown) + delta)
 
 
-def start_part(part: StepPart, now: datetime | None = None) -> list[str]:
-    """ "I'm at it": a part that has started is committed where it is; one still ahead is brought to now (and
-    committed), so the rest of the chain follows from there. Returns what it overlaps, like `set_part_time`."""
-    now = now or timezone.now()
-    part = StepPart.objects.get(pk=part.pk)
-    if part.start <= now:
-        set_part_committed(part, True)
-        return []
-    return set_part_time(part, now)
-
-
 def skip_occurrence(series: Series, start: datetime) -> None:
     _find_occurrence(series, start)
     with transaction.atomic():
@@ -357,7 +347,7 @@ def skip_occurrence(series: Series, start: datetime) -> None:
 
 def move_occurrence(series: Series, original: datetime, to: datetime) -> list[str]:
     """Hold one occurrence of a single or recurring series at `to` this once. It wins that time whatever the
-    priority; returns the titles of the events it overrides there."""
+    priority; returns the titles of what it overlaps there."""
     to = _floor_minute(to)
     if series.kind == Series.Kind.CHAIN:
         raise PlannerError("The parts of a chain are moved one by one.")
@@ -378,7 +368,7 @@ def move_occurrence(series: Series, original: datetime, to: datetime) -> list[st
         else:
             Skip.objects.update_or_create(series=series, original_start=original, defaults={"moved_to": to})
         replan()
-    return _overridden(to, to + (shown.end - shown.start), exclude=series.pk)
+    return _overlapping(to, to + (shown.end - shown.start), exclude=series.pk)
 
 
 MIN_RESIZE = 5  # minutes
@@ -394,7 +384,7 @@ def _check_length(minutes: int) -> None:
 
 def resize_occurrence(series: Series, original: datetime, minutes: int) -> list[str]:
     """Make one occurrence of a single or recurring event last `minutes` (the rest of the series is left
-    alone). It is then placed by hand, like a move. Returns the titles of the events it overrides."""
+    alone). It is then placed by hand, like a move. Returns the titles of what it overlaps."""
     if series.kind == Series.Kind.CHAIN:
         raise PlannerError("The parts of a chain are resized one by one.")
     _check_length(minutes)
@@ -409,13 +399,13 @@ def resize_occurrence(series: Series, original: datetime, minutes: int) -> list[
         else:
             skip.save(update_fields=["duration_minutes"])
         replan()
-    return _overridden(shown.start, shown.start + timedelta(minutes=minutes), exclude=series.pk)
+    return _overlapping(shown.start, shown.start + timedelta(minutes=minutes), exclude=series.pk)
 
 
 def resize_part(part: StepPart, minutes: int) -> list[str]:
     """Make an unfinished part last `minutes`. The step's work changes by the difference (so its other parts and
     the steps after it re-plan). Only a start time you set counts as placing it by hand: if it was held it stays
-    held, otherwise the planner places it. Returns the titles of the events it overrides."""
+    held, otherwise the planner places it. Returns the titles of what it overlaps."""
     _check_length(minutes)
     with transaction.atomic():
         part = StepPart.objects.select_related("step__series").get(pk=part.pk)
@@ -435,12 +425,12 @@ def resize_part(part: StepPart, minutes: int) -> list[str]:
         part.end = part.start + timedelta(minutes=minutes)
         part.save(update_fields=["end"])  # its length changes; whether it is held stays as it was
         replan()
-    return _overridden(part.start, part.end, exclude=step.series_id)
+    return _overlapping(part.start, part.end, exclude=step.series_id)
 
 
 def place_part(part: StepPart, start: datetime, end: datetime) -> list[str]:
     """Put an unfinished part at exactly `start` until `end`, as one change (its step's work changes by the
-    difference in length). Returns the titles of the events it overrides."""
+    difference in length). Returns the titles of what it overlaps."""
     start, end = _floor_minute(start), _floor_minute(end)
     minutes = round((end - start).total_seconds() / 60)
     _check_length(minutes)
@@ -453,13 +443,13 @@ def place_part(part: StepPart, start: datetime, end: datetime) -> list[str]:
             changed = True
             part = StepPart.objects.select_related("step__series").get(pk=part.pk)
         if part.start != start:
-            overrides = set_part_time(part, start)
+            overlaps = set_part_time(part, start)
             changed = True
         else:
-            overrides = _overridden(start, end, exclude=part.step.series_id)
+            overlaps = _overlapping(start, end, exclude=part.step.series_id)
         if not changed:
             raise PlannerError("Nothing changed.")
-    return overrides
+    return overlaps
 
 
 def place_occurrence(series: Series, original: datetime, start: datetime, end: datetime) -> list[str]:
@@ -470,13 +460,13 @@ def place_occurrence(series: Series, original: datetime, start: datetime, end: d
     shown = _find_occurrence(series, original)
     if start == shown.start and minutes == shown.minutes:
         raise PlannerError("Nothing changed.")
-    overrides: list[str] = []
+    overlaps: list[str] = []
     with transaction.atomic():
         if start != shown.start:
-            overrides = move_occurrence(series, original, start)
+            overlaps = move_occurrence(series, original, start)
         if minutes != shown.minutes:
-            overrides = resize_occurrence(series, original, minutes)
-    return overrides
+            overlaps = resize_occurrence(series, original, minutes)
+    return overlaps
 
 
 SCOPES = ("one", "following", "all")
@@ -521,7 +511,7 @@ def _is_first_occurrence(series: Series, key: datetime) -> bool:
 def retime(series: Series, key: datetime, start: datetime, end: datetime, scope: str) -> list[str]:
     """Put one occurrence of a recurring event at `start` until `end`, and with it (scope) `one`: only this one,
     `following`: this one and every later one, `all`: every one (the earlier ones are left alone by `following`).
-    What you changed one by one (skipped, moved, resized) stays. Returns the titles of the events it overrides."""
+    What you changed one by one (skipped, moved, resized) stays. Returns the titles of what it overlaps."""
     if scope not in SCOPES:
         raise PlannerError("Change this event, this and the following ones, or all of them.")
     if scope == "one" or series.kind != Series.Kind.RECURRING:
@@ -553,7 +543,7 @@ def retime(series: Series, key: datetime, start: datetime, end: datetime, scope:
         else:
             _retime_all(series, delta, minutes, start, key)
         replan()
-    return _overridden(start, end, exclude=series.pk)
+    return _overlapping(start, end, exclude=series.pk)
 
 
 def retime_start(series: Series, key: datetime, start: datetime, scope: str) -> list[str]:

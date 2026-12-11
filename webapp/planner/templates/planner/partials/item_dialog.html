@@ -12,20 +12,20 @@
           <p class="modal-sub">{{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} – part {{ occurrence.part }} of {{ occurrence.parts }}{% endif %}</p>
         {% endif %}
         <p class="modal-when">{{ occurrence.start|date:"D j M, H:i" }}–{{ occurrence.end|date:"H:i" }} – {{ occurrence.length_text }}{% if occurrence.why and not block.faded %} <span class="modal-tip" tabindex="0" role="note" data-tip="{{ occurrence.why }}" aria-label="why here: {{ occurrence.why }}">?</span>{% endif %}</p>
-        {% if occurrence.manual or occurrence.late or block.faded %}
+        {% if occurrence.pinned or occurrence.late or block.faded %}
           <p class="chips modal-status">
-            {% if occurrence.manual %}
-              <span class="chip">manually moved{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
+            {% if occurrence.pinned %}
+              <span class="chip">pinned{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
               {% if block.editable %}
                 {% if occurrence.step %}
-                  <form method="post" action="{% url 'planner:part_commit' occurrence.part_pk %}" class="planner-inline">
+                  <form method="post" action="{% url 'planner:part_unpin' occurrence.part_pk %}" class="planner-inline">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" name="commit" value="0" class="btn btn-link btn-sm p-0" title="let the planner place it again">unmark</button>
+                    <button type="submit" class="btn btn-link btn-sm p-0" title="let the planner place it again">unpin</button>
                   </form>
                 {% elif occurrence.skip_pk %}
                   <form method="post" action="{% url 'planner:occurrence_restore' occurrence.skip_pk %}" class="planner-inline">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">unmark</button>
+                    <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">unpin</button>
                   </form>
                 {% endif %}
               {% endif %}
@@ -70,12 +70,6 @@
               {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
               <button type="submit" name="done" value="1" class="btn btn-primary btn-sm">Done</button>
             </form>
-            {% if not occurrence.committed %}
-              <form method="post" action="{% url 'planner:part_start' occurrence.part_pk %}">
-                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                <button type="submit" class="btn btn-default btn-sm" title="{% if occurrence.start > now %}put it at the current time and keep it there{% else %}keep it where it is until you finish it{% endif %}">{% if occurrence.start > now %}start now{% else %}commit{% endif %}</button>
-              </form>
-            {% endif %}
           {% endif %}
         </div>
         <div class="modal-quiet">

@@ -72,44 +72,45 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual(sum((p.length for p in parts), timedelta()), timedelta(minutes=300))
         self.assertTrue(all(p.done_at is not None for p in parts))
 
-    def test_committing_keeps_the_part_and_finishing_or_moving_releases_it(self) -> None:
+    def test_moving_a_part_pins_it_and_finishing_or_moving_the_step_unpins_it(self) -> None:
         first = self.first.parts.get()
         second = self.second.parts.get()
-        editing.set_part_committed(second, True)  # any unfinished part can be held, not only the next one
-        self.assertTrue(StepPart.objects.get(pk=second.pk).committed)
-        editing.set_part_committed(second, False)
+        editing.set_part_time(second, second.start)  # any unfinished part can be pinned, not only the next one
+        self.assertTrue(StepPart.objects.get(pk=second.pk).pinned)
+        editing.unpin_part(second)
+        self.assertFalse(StepPart.objects.get(pk=second.pk).pinned)
 
-        editing.set_part_committed(first, True)
-        self.assertTrue(StepPart.objects.get(pk=first.pk).committed)
-        editing.set_part_committed(first, False)
-        editing.set_part_committed(first, True)
+        editing.set_part_time(first, first.start)
+        self.assertTrue(StepPart.objects.get(pk=first.pk).pinned)
         editing.move_step(self.first, at(12, 8, 18))
-        self.assertFalse(StepPart.objects.get(pk=first.pk).committed)
+        self.assertFalse(StepPart.objects.get(pk=first.pk).pinned)
 
-        editing.set_part_committed(self.first.parts.get(), True)
+        part = self.first.parts.get()
+        editing.set_part_time(part, part.start)
         editing.set_done(self.first, True, at(12, 8, 19))
-        self.assertFalse(self.first.parts.get().committed)
+        self.assertFalse(self.first.parts.get().pinned)
 
-    def test_committing_one_part_of_a_split_step_leaves_the_others_free(self) -> None:
+    def test_pinning_one_part_of_a_split_step_leaves_the_others_free(self) -> None:
         series = make_chain(0, title="Split", window_start=None, window_end=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         one = StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
 
-        editing.set_part_committed(one, True)
+        editing.set_part_time(one, one.start)
 
-        self.assertEqual(list(StepPart.objects.filter(committed=True)), [one])
-        editing.set_part_committed(two, True)
-        self.assertEqual(set(StepPart.objects.filter(committed=True)), {one, two})
+        self.assertEqual(list(StepPart.objects.filter(pinned=True)), [one])
+        two.refresh_from_db()
+        editing.set_part_time(two, two.start)
+        self.assertEqual(set(StepPart.objects.filter(pinned=True)), {one, two})
 
-    def test_setting_the_time_of_a_part_places_and_commits_it(self) -> None:
+    def test_setting_the_time_of_a_part_places_and_pins_it(self) -> None:
         part = self.first.parts.get()
 
         overlaps = editing.set_part_time(part, at(12, 7, 17, 30))
 
         part.refresh_from_db()
         self.assertEqual((part.start, part.end), (at(12, 7, 17, 30), at(12, 7, 18, 30)))
-        self.assertTrue(part.committed)
+        self.assertTrue(part.pinned)
         self.assertEqual(overlaps, [])
         self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 18, 30))  # the rest follows it
 
@@ -121,7 +122,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         overlaps = editing.set_part_time(self.first.parts.get(), at(12, 7, 18, 30))
 
         self.assertEqual(overlaps, ["Gym"])
-        self.assertTrue(self.first.parts.get().committed)
+        self.assertTrue(self.first.parts.get().pinned)
 
     def test_a_time_keeps_the_chain_in_order_and_follows_finished_work(self) -> None:
         with self.assertRaisesMessage(PlannerError, "Step 1 ends"):

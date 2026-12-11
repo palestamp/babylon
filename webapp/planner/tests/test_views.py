@@ -140,10 +140,11 @@ class PlannerViewTests(TestCase):
         self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/"')
 
 
-class PlannerPageActionTests(TestCase):
+class PlannerPageActionTests(FrozenClockMixin, TestCase):
     """The forms and buttons on the pages."""
 
     def setUp(self) -> None:
+        super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
 
@@ -311,7 +312,7 @@ class PlannerPageActionTests(TestCase):
         self.assertContains(bad, "Pick a date and a time")
         self.assertEqual(Skip.objects.get().moved_to, at(12, 11, 10))
         self.assertContains(page, "moved from")
-        self.assertContains(page, "unmark manually moved")
+        self.assertContains(page, ">unpin<")
         self.post("planner:occurrence_restore", Skip.objects.get().pk)
         self.assertFalse(Skip.objects.exists())
 
@@ -326,17 +327,20 @@ class PlannerPageActionTests(TestCase):
             self.assertContains(response, "No such occurrence")
         self.assertFalse(Skip.objects.exists())
 
-    def test_commit_and_release_buttons(self) -> None:
+    def test_a_moved_part_is_pinned_and_can_be_unpinned(self) -> None:
         chain = make_chain(2)
         first, second = chain.steps.order_by("position")
         replan()
+        part = first.parts.get()
+        local = timezone.localtime(part.start)
 
-        self.post("planner:part_commit", first.parts.get().pk, commit="1")
+        self.post("planner:part_time", part.pk, when_0=f"{local:%Y-%m-%d}", when_1=f"{local:%H:%M}")
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        self.assertTrue(first.parts.get().pinned)
+        self.assertContains(page, ">unpin<", count=1)  # only the pinned part offers it
 
-        self.assertTrue(first.parts.get().committed)
-        self.assertContains(page, 'name="commit" value="0"')
-        self.assertNotContains(page, 'name="commit" value="1"')  # only the next part can be committed
+        self.post("planner:part_unpin", part.pk)
+        self.assertFalse(first.parts.get().pinned)
 
     def test_set_time_form_and_view(self) -> None:
         chain = make_chain(1)
@@ -351,7 +355,7 @@ class PlannerPageActionTests(TestCase):
         self.assertContains(page, "move to")
         self.assertContains(bad, "Pick a date and a time")
         part.refresh_from_db()
-        self.assertTrue(part.committed)
+        self.assertTrue(part.pinned)
         self.assertEqual(timezone.localtime(part.start).strftime("%Y-%m-%d %H:%M"), "2030-01-07 17:30")
 
     def test_actions_only_accept_post(self) -> None:
@@ -360,7 +364,7 @@ class PlannerPageActionTests(TestCase):
 
         for name, pk in [
             ("step_done", step.pk),
-            ("part_commit", 1),
+            ("part_unpin", 1),
             ("part_time", 1),
             ("occurrence_move", 1),
             ("step_move", step.pk),

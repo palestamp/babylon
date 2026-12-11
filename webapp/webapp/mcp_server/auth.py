@@ -1,14 +1,18 @@
 """Who is calling the MCP endpoint: an OAuth access token (claude.ai) or an `ApiToken` (scripts)."""
 
+import typing as t
+
+from django.conf import settings
 from django.http import HttpRequest, JsonResponse
 from django.urls import reverse
 from oauth2_provider.oauth2_backends import get_oauthlib_core
 
-from ..models import ApiToken
-from .protocol import Caller
-from .tools import READ_SCOPE, WRITE_SCOPE
+from library.models import ApiToken
 
-KNOWN_SCOPES = frozenset({READ_SCOPE, WRITE_SCOPE})
+from .protocol import Caller
+
+KNOWN_SCOPES = frozenset(t.cast(dict[str, str], settings.OAUTH2_PROVIDER["SCOPES"]))
+READ_SCOPES = frozenset(scope for scope in KNOWN_SCOPES if scope.endswith(":read"))
 RESOURCE_PATH = "library/mcp"  # the endpoint's path, which names the resource in the OAuth metadata
 
 
@@ -16,13 +20,13 @@ def authenticate(request: HttpRequest) -> Caller | None:
     """The caller behind the Authorization header, or None.
 
     `Bearer <access token>` carries the scopes the user granted; `Token <key>` (see `ApiToken`)
-    is read-only. Sessions are not accepted: a browser cookie must never drive this endpoint.
+    reads everything and writes nothing. Sessions are not accepted: a browser cookie must never drive this endpoint.
     """
     scheme, _, credential = request.META.get("HTTP_AUTHORIZATION", "").partition(" ")
     scheme = scheme.lower()
     if scheme == "token":
         user = ApiToken.authenticate(credential.strip())
-        return Caller(user, frozenset({READ_SCOPE})) if user else None
+        return Caller(user, READ_SCOPES) if user else None
     if scheme == "bearer":
         valid, oauth_request = get_oauthlib_core().verify_request(request, scopes=[])
         if valid and oauth_request.user and oauth_request.user.is_active:

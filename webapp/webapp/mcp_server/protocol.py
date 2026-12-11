@@ -9,20 +9,16 @@ import json
 import typing as t
 from dataclasses import dataclass
 
-from ..services.catalogue import CatalogueError
-from .tools import TOOLS, TOOLS_BY_NAME
+from .registry import ToolError, all_tools, tools_by_name, toolsets
 
 SUPPORTED_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SERVER_NAME = "babylon"
 
-INSTRUCTIONS = (
-    "Babylon is the user's personal library. It is the source of truth for facts: what they own, have read, "
-    "want, and what was rated or written about a book. You do the judging; the tools never rank or recommend.\n"
-    "Ids: b<n> is a book (a volume the user has or had), w<n> is a work inside a book. "
-    "Ownership state is explicit and never inferred: owned, given away, read-not-owned, wanted.\n"
-    "Use find for 'do I own X?', check_many to drop books already known before suggesting them, "
-    "library_snapshot for candidates (e.g. states owned, status unread) and reading_history for recent taste."
-)
+
+def instructions() -> str:
+    """What the assistant should know: one paragraph per app that offers tools."""
+    return "\n\n".join(toolset.instructions for toolset in toolsets())
+
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -53,8 +49,8 @@ def _initialize(params: dict[str, t.Any]) -> dict[str, t.Any]:
     return {
         "protocolVersion": requested if requested in SUPPORTED_VERSIONS else SUPPORTED_VERSIONS[0],
         "capabilities": {"tools": {"listChanged": False}},
-        "serverInfo": {"name": SERVER_NAME, "title": "Babylon library", "version": "1.0"},
-        "instructions": INSTRUCTIONS,
+        "serverInfo": {"name": SERVER_NAME, "title": "Babylon", "version": "1.0"},
+        "instructions": instructions(),
     }
 
 
@@ -64,7 +60,7 @@ def _tool_result(text: str, is_error: bool = False) -> dict[str, t.Any]:
 
 def _call_tool(params: dict[str, t.Any], caller: Caller) -> dict[str, t.Any]:
     name = params.get("name")
-    tool = TOOLS_BY_NAME.get(name) if isinstance(name, str) else None
+    tool = tools_by_name().get(name) if isinstance(name, str) else None
     if tool is None:
         raise RpcError(INVALID_PARAMS, f"Unknown tool: {name}")
     arguments = params.get("arguments") or {}
@@ -78,7 +74,7 @@ def _call_tool(params: dict[str, t.Any], caller: Caller) -> dict[str, t.Any]:
         )
     try:
         return _tool_result(tool.handler(arguments))
-    except CatalogueError as error:
+    except ToolError as error:
         return _tool_result(str(error), is_error=True)
 
 
@@ -88,7 +84,7 @@ def _dispatch(method: str, params: dict[str, t.Any], caller: Caller) -> dict[str
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [tool.listing() for tool in TOOLS if tool.scope in caller.scopes]}
+        return {"tools": [tool.listing() for tool in all_tools() if tool.scope in caller.scopes]}
     if method == "tools/call":
         return _call_tool(params, caller)
     raise RpcError(METHOD_NOT_FOUND, f"Method not found: {method}")

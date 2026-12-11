@@ -11,7 +11,7 @@ from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan, make_work
 
 
 class ManualPartTests(FrozenClockMixin, TestCase):
-    """What you place by hand stays, whatever its step or priority, until you unmark it."""
+    """What you place by hand is pinned: it stays, whatever its step or priority, until you unpin it."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -25,7 +25,7 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         replan(NOW)
 
         part = self.third.parts.get()
-        self.assertEqual((part.start, part.committed), (at(12, 9, 19), True))
+        self.assertEqual((part.start, part.pinned), (at(12, 9, 19), True))
         self.assertEqual(Step.objects.get(pk=self.first.pk).start, at(12, 7, 18))  # the others plan before it
         self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 19))
 
@@ -33,26 +33,25 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         with self.assertRaisesMessage(PlannerError, "Step 2 ends"):
             editing.set_part_time(self.third.parts.get(), at(12, 7, 18))
 
-    def test_unmarking_gives_it_back_to_the_planner(self) -> None:
+    def test_unpinning_gives_it_back_to_the_planner(self) -> None:
         editing.set_part_time(self.third.parts.get(), at(12, 9, 19))
 
-        editing.set_part_committed(self.third.parts.get(), False)
+        editing.unpin_part(self.third.parts.get())
 
         self.assertEqual(self.third.parts.get().start, at(12, 7, 20))
-        self.assertFalse(self.third.parts.get().committed)
+        self.assertFalse(self.third.parts.get().pinned)
 
-    def test_a_part_you_placed_beats_an_event_of_higher_priority(self) -> None:
+    def test_a_part_you_pinned_overlaps_an_event_of_higher_priority(self) -> None:
         make_work(priority=90)  # Work on Tuesday 8 December, 09:00-18:00
-        overrides = editing.set_part_time(self.first.parts.get(), at(12, 8, 10))
+        overlaps = editing.set_part_time(self.first.parts.get(), at(12, 8, 10))
 
         plan = make_plan(NOW)
 
-        self.assertEqual(overrides, ["Work"])
+        self.assertEqual(overlaps, ["Work"])
         work = next(o for o in plan.occurrences if o.start == at(12, 8, 9) and o.series.title == "Work")
-        self.assertTrue(work.suppressed)
-        self.assertEqual(work.why, "overridden by Driving theory")
+        self.assertFalse(work.suppressed)  # events never give way to what you pinned: both stay
         mine = next(o for o in plan.occurrences if o.step == self.first)
-        self.assertTrue(mine.manual)
+        self.assertTrue(mine.pinned)
         self.assertEqual(mine.start, at(12, 8, 10))
 
     def test_finished_work_cannot_be_moved(self) -> None:
@@ -88,7 +87,7 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
         editing.move_occurrence(dentist, at(12, 9, 10), at(12, 10, 15))
 
         moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
-        self.assertEqual((moved.start, moved.manual), (at(12, 10, 15), True))
+        self.assertEqual((moved.start, moved.pinned), (at(12, 10, 15), True))
         editing.restore_occurrence(Skip.objects.get())
         self.assertEqual(next(o for o in make_plan(NOW).occurrences if o.series == dentist).start, at(12, 9, 10))
 
@@ -108,7 +107,7 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
 
         self.assertFalse(Skip.objects.exists())
 
-    def test_a_moved_occurrence_overrides_a_higher_priority_event(self) -> None:
+    def test_a_moved_occurrence_overlaps_a_higher_priority_event(self) -> None:
         make_work(priority=10)
         trip = Series.objects.create(
             title="Trip", kind=Series.Kind.SINGLE, priority=90, start=at(12, 10, 10), duration_minutes=120
@@ -117,7 +116,9 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
         editing.move_occurrence(make_work(title="Gym", priority=1, duration_minutes=60), at(12, 7, 9), at(12, 10, 10))
 
         plan = make_plan(NOW)
-        self.assertTrue(next(o for o in plan.occurrences if o.series == trip).suppressed)
+        self.assertFalse(next(o for o in plan.occurrences if o.series == trip).suppressed)
+        gym = next(o for o in plan.occurrences if o.series.title == "Gym" and o.start == at(12, 10, 10))
+        self.assertFalse(gym.suppressed)
 
     def test_chains_are_not_moved_as_occurrences(self) -> None:
         chain = make_chain(1)
@@ -132,7 +133,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
 
-    def test_week_blocks_you_can_move_are_draggable_and_manual_ones_are_marked(self) -> None:
+    def test_week_blocks_you_can_move_are_draggable_and_pinned_ones_are_marked(self) -> None:
         chain = make_chain(2)
         replan(NOW)
         first = chain.steps.order_by("position").first()
@@ -142,9 +143,9 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
         self.assertEqual(page.count("data-move="), 2)  # both parts: they are later than NOW
-        self.assertIn("week-event manual", page)
+        self.assertIn("week-event pinned", page)
         self.assertEqual(page.count('class="week-mark"'), 1)  # only the block you placed by hand
-        self.assertIn("manually moved", page)
+        self.assertIn(">pinned", page)
 
     def test_the_week_can_be_swapped_in_place(self) -> None:
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
@@ -204,7 +205,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         self.assertEqual(lengths[8], 120)
         self.assertEqual({lengths[7], lengths[9]}, {540})
         resized = next(o for o in make_plan(NOW).occurrences if o.series == work and o.start.day == 8)
-        self.assertFalse(resized.manual)  # only a start you chose counts as placed by hand
+        self.assertFalse(resized.pinned)  # only a start you chose counts as placed by hand
         self.assertEqual(resized.start, at(12, 8, 9))  # only its length changed
 
     def test_a_resize_can_be_undone_and_going_back_to_the_series_length_clears_it(self) -> None:
@@ -240,10 +241,10 @@ class ResizeTests(FrozenClockMixin, TestCase):
         self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), [])  # it is still the lower priority
 
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
-        self.assertEqual((shown.suppressed, shown.manual), (True, False))
+        self.assertEqual((shown.suppressed, shown.pinned), (True, False))
         editing.place_occurrence(dentist, at(12, 9, 10), at(12, 9, 10, 30), at(12, 9, 12, 30))  # a start you chose does
         moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
-        self.assertEqual((moved.manual, moved.suppressed), (True, False))
+        self.assertEqual((moved.pinned, moved.suppressed), (True, False))
 
     def test_moving_back_to_its_own_time_is_no_longer_placed_by_hand(self) -> None:
         work = make_work()
@@ -255,7 +256,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         shown = next(
             o for o in make_plan(NOW).occurrences if o.series == work and o.start.month == 12 and o.start.day == 8
         )
-        self.assertEqual((shown.start, shown.minutes, shown.manual), (at(12, 8, 9), 120, False))  # the length stays
+        self.assertEqual((shown.start, shown.minutes, shown.pinned), (at(12, 8, 9), 120, False))  # the length stays
 
     def test_resizing_is_checked(self) -> None:
         work = make_work()
@@ -276,7 +277,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         first.refresh_from_db()
         part = first.parts.get()
         self.assertEqual(
-            (first.duration_minutes, part.start, part.end, part.committed),
+            (first.duration_minutes, part.start, part.end, part.pinned),
             (90, at(12, 7, 18), at(12, 7, 19, 30), False),
         )
         self.assertEqual(Step.objects.get(pk=second.pk).start, at(12, 7, 19, 30))  # the next step follows the new end
@@ -354,16 +355,27 @@ class DialogTests(FrozenClockMixin, TestCase):
         self.assertIn('class="modal-sub">1. Step 1', page)
         self.assertIn("– 1 h", page)  # the length in words
 
-    def test_only_the_next_part_can_be_finished_or_started(self) -> None:
+    def test_only_the_next_part_can_be_finished(self) -> None:
         make_chain(2)
         replan(NOW)
 
         page = self.week()
 
         self.assertEqual(page.count('name="done" value="1"'), 1)
-        self.assertEqual(page.count("start now"), 1)
+        self.assertNotIn("start now", page)
 
-    def test_unmark_and_skip_appear_only_where_they_apply(self) -> None:
+    def test_a_pinned_part_whose_time_is_over_can_still_be_finished(self) -> None:
+        chain = make_chain(1)
+        replan(NOW)
+        part = chain.steps.get().parts.get()
+        editing.set_part_time(part, at(12, 7, 6))  # 06:00-07:00, over by NOW: you worked on it, now tick it
+
+        page = self.week()
+
+        self.assertIn(f'action="/planner/parts/{part.pk}/done/"', page)
+        self.assertIn(">unpin</button>", page)
+
+    def test_unpin_and_skip_appear_only_where_they_apply(self) -> None:
         chain = make_chain(1)
         replan(NOW)
         editing.set_part_time(chain.steps.get().parts.get(), at(12, 9, 19))
@@ -371,7 +383,7 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.week()
 
-        self.assertIn(">unmark</button>", page)
+        self.assertIn(">unpin</button>", page)
         self.assertEqual(page.count("skip this one"), 5)  # Work's five occurrences, not the chain part
 
     def test_something_over_has_no_fields(self) -> None:
@@ -397,7 +409,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         editing.place_part(first.parts.get(), at(12, 7, 18, 15), at(12, 7, 20))
 
         part = first.parts.get()
-        self.assertEqual((part.start, part.end, part.committed), (at(12, 7, 18, 15), at(12, 7, 20), True))
+        self.assertEqual((part.start, part.end, part.pinned), (at(12, 7, 18, 15), at(12, 7, 20), True))
         self.assertEqual(Step.objects.get(pk=first.pk).duration_minutes, 105)
         self.assertEqual(Step.objects.get(pk=second.pk).start, at(12, 7, 20))
 
@@ -408,11 +420,11 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         assert first is not None
 
         editing.place_part(first.parts.get(), at(12, 7, 18), at(12, 7, 19, 30))
-        self.assertFalse(first.parts.get().committed)
+        self.assertFalse(first.parts.get().pinned)
         editing.set_part_time(first.parts.get(), at(12, 7, 18, 15))
         editing.place_part(first.parts.get(), at(12, 7, 18, 15), at(12, 7, 20))
 
-        self.assertTrue(first.parts.get().committed)
+        self.assertTrue(first.parts.get().pinned)
 
     def test_nothing_changed_and_a_refusal_leave_everything_alone(self) -> None:
         chain = make_chain(2)
@@ -427,7 +439,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
             editing.place_part(part, at(12, 9, 19), at(12, 9, 19, 2))
 
         self.assertEqual(Step.objects.get(pk=second.pk).duration_minutes, 60)
-        self.assertFalse(StepPart.objects.get(pk=part.pk).committed)
+        self.assertFalse(StepPart.objects.get(pk=part.pk).pinned)
 
     def test_an_occurrence_moves_and_resizes_together(self) -> None:
         work = make_work()
@@ -437,7 +449,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         shown = next(
             o for o in make_plan(NOW).occurrences if o.series == work and o.start.month == 12 and o.start.day == 8
         )
-        self.assertEqual((shown.start, shown.end, shown.manual), (at(12, 8, 10), at(12, 8, 12), True))
+        self.assertEqual((shown.start, shown.end, shown.pinned), (at(12, 8, 10), at(12, 8, 12), True))
         with self.assertRaisesMessage(PlannerError, "Nothing changed"):
             editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10), at(12, 8, 12))
 

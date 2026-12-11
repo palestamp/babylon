@@ -70,7 +70,7 @@
                   </span>
                   {% if placement.late and not step.done_at %}<span class="chip chip-late planner-late">late</span>{% endif %}
                   {% if placement.unplaceable %}<span class="chip chip-late">no free slot</span>{% endif %}
-                  {% if first.committed and not step.done_at %}<span class="chip chip-keep">moved</span>{% endif %}
+                  {% if first.pinned and not step.done_at %}<span class="chip chip-keep">pinned</span>{% endif %}
                   <span class="step-action">
                     {% if placement.parts|length < 2 or step.done_at %}
                       <form method="post" action="{% url 'planner:step_done' step.pk %}">
@@ -111,7 +111,7 @@
                           <div class="part-main">
                             <span class="part-when">{{ part.start|date:"D j M" }} <strong>{{ part.start|date:"H:i" }}–{{ part.end|date:"H:i" }}</strong></span>
                             {% if part.late and placement.parts|length > 1 %}<span class="chip chip-late planner-late">late</span>{% endif %}
-                            {% if part.committed and not part.done %}<span class="chip chip-keep">manually moved</span>{% endif %}
+                            {% if part.pinned and not part.done %}<span class="chip chip-keep">pinned</span>{% endif %}
                             {% if part.done %}<span class="chip chip-keep">done</span>{% endif %}
                             {% if part.why and not part.done %}<span class="part-why">why here: {{ part.why }}</span>{% endif %}
                           </div>
@@ -269,7 +269,7 @@
               {% if occurrence.moved_from %}
                 <form method="post" action="{% url 'planner:occurrence_restore' occurrence.skip_pk %}" class="planner-inline">
                   {% csrf_token %}
-                  <button type="submit" class="btn btn-link btn-sm p-0">unmark manually moved</button>
+                  <button type="submit" class="btn btn-link btn-sm p-0">unpin</button>
                 </form>
               {% endif %}
               {% if series.kind == 'recurring' %}

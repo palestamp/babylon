@@ -112,8 +112,10 @@ OAUTH2_PROVIDER = {
     "SCOPES": {
         "library:read": "See your books, reads, reviews and lists",
         "library:write": "Add books, log reads and record recommendations",
+        "planner:read": "See your plan: events, chains, steps and free time",
+        "planner:write": "Add and change events and chains, tick work off, move and undo",
     },
-    "DEFAULT_SCOPES": ["library:read"],
+    "DEFAULT_SCOPES": ["library:read", "planner:read"],
     "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
     "REFRESH_TOKEN_EXPIRE_SECONDS": 90 * 24 * 60 * 60,
     "ROTATE_REFRESH_TOKEN": True,
