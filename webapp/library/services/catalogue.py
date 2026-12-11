@@ -13,12 +13,14 @@ from functools import cached_property
 from django.db.models import Avg, Count, Max
 from django.utils import timezone
 
+from webapp.mcp_server.registry import ToolError
+
 from ..models import Book, ListAssignment, Review, Work
 from . import matching
 from .book_status import OWNERSHIP_STATES, ownership_state_expr
 
 
-class CatalogueError(ValueError):
+class CatalogueError(ToolError, ValueError):  # a ValueError for the callers that catch one
     """A request the library can't answer; the message says what to ask instead."""
 
 

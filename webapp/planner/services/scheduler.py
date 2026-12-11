@@ -321,6 +321,32 @@ def record_moves() -> Iterator[list[Moved]]:
         _move_log.reset(token)
 
 
+def describe_moves(moves: list[Moved], shown_at_most: int = 4) -> str | None:
+    """ "Plan updated: 3 steps moved: Driving – 2. Ch7 Thu 19:00 → Fri 18:30; …", or None if nothing moved."""
+
+    def when(moment: datetime | None) -> str:
+        if moment is None:
+            return "no time"
+        local = timezone.localtime(moment)
+        return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
+
+    unique = {move.step_pk: move for move in moves}  # a step moved twice in one action counts once, from where it began
+    first_seen: dict[int, datetime | None] = {}
+    for move in moves:
+        first_seen.setdefault(move.step_pk, move.before)
+    shown = [
+        Moved(m.step_pk, m.label, first_seen[m.step_pk], m.after)
+        for m in unique.values()
+        if first_seen[m.step_pk] is not None and first_seen[m.step_pk] != m.after  # a new step isn't a move
+    ]
+    if not shown:
+        return None
+    parts = [f"{m.label} {when(m.before)} \u2192 {when(m.after)}" for m in shown[:shown_at_most]]
+    more = f"; and {len(shown) - shown_at_most} more" if len(shown) > shown_at_most else ""
+    plural = "s" if len(shown) != 1 else ""
+    return f"Plan updated: {len(shown)} step{plural} moved: {'; '.join(parts)}{more}."
+
+
 @dataclass
 class _Changes:
     """What differs between the stored steps and parts and a fresh plan."""

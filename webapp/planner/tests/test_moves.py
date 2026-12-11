@@ -2,7 +2,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from planner import views
 from planner.models import Step
 from planner.services import scheduler
 from planner.services.scheduler import Moved, replan
@@ -45,22 +44,22 @@ class DescribeTests(TestCase):
         ]
 
         self.assertEqual(
-            views._describe_moves(moves), "Plan updated: 1 step moved: A – 1. x Mon 7 Dec 18:00 → Wed 9 Dec 18:00."
+            scheduler.describe_moves(moves), "Plan updated: 1 step moved: A – 1. x Mon 7 Dec 18:00 → Wed 9 Dec 18:00."
         )
 
     def test_a_step_that_ends_up_where_it_began_is_not_reported(self) -> None:
         moves = [Moved(1, "A", at(12, 7, 18), at(12, 8, 18)), Moved(1, "A", at(12, 8, 18), at(12, 7, 18))]
 
-        self.assertIsNone(views._describe_moves(moves))
+        self.assertIsNone(scheduler.describe_moves(moves))
 
     def test_a_new_step_is_not_a_move_but_losing_its_time_is(self) -> None:
-        self.assertIsNone(views._describe_moves([Moved(1, "A", None, at(12, 7, 18))]))
-        self.assertIn("no time", views._describe_moves([Moved(1, "A", at(12, 7, 18), None)]) or "")
+        self.assertIsNone(scheduler.describe_moves([Moved(1, "A", None, at(12, 7, 18))]))
+        self.assertIn("no time", scheduler.describe_moves([Moved(1, "A", at(12, 7, 18), None)]) or "")
 
     def test_only_a_few_are_listed(self) -> None:
         moves = [Moved(i, f"S{i}", at(12, 7, 18), at(12, 8, 18)) for i in range(7)]
 
-        text = views._describe_moves(moves) or ""
+        text = scheduler.describe_moves(moves) or ""
 
         self.assertIn("7 steps moved", text)
         self.assertIn("S3", text)

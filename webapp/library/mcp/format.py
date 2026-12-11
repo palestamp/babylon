@@ -1,20 +1,12 @@
 """Compact tab-separated output for the MCP tools (a row costs about 15 tokens, JSON about 60)."""
 
-from collections.abc import Iterable, Sequence
+from webapp.mcp_server.text import cell, tsv
 
 from ..services.catalogue import CatalogueError
 
+__all__ = ["cell", "count", "page_lines", "parse_cursor", "tsv"]
+
 PAGE_ROWS = 1000  # rows per library_snapshot page, about 15k tokens
-
-
-def cell(value: object) -> str:
-    """One TSV cell: `-` for nothing, tabs and line breaks flattened to spaces."""
-    text = "" if value is None else str(value)
-    return " ".join(text.split()) or "-"
-
-
-def tsv(header: Sequence[str], rows: Iterable[Sequence[object]]) -> str:
-    return "\n".join("\t".join(cell(v) for v in row) for row in (header, *rows))
 
 
 def count(n: int) -> str:

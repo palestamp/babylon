@@ -76,6 +76,8 @@ module = [
     "planner.urls",
     "planner.services.*",
     "planner.solver.*",
+    "planner.mcp.*",
+    "planner.management.*",
     "library.admin",
     "library.browser",
     "webapp.*",
