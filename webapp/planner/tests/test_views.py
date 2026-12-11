@@ -140,10 +140,11 @@ class PlannerViewTests(TestCase):
         self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/"')
 
 
-class PlannerPageActionTests(TestCase):
+class PlannerPageActionTests(FrozenClockMixin, TestCase):
     """The forms and buttons on the pages."""
 
     def setUp(self) -> None:
+        super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
 
