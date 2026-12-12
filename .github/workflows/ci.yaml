@@ -45,15 +45,42 @@ jobs:
       - run: uv sync --locked
       - run: uv run mypy . --config-file=../pyproject.toml
 
-  tests:
+  changes:
+    # Which apps a change affects (webapp/webapp/affected_apps.py): tests and browser tests run only for those.
+    # Pushes to main and the nightly run test everything.
     runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.affected.outputs.tests }}
+      coverage: ${{ steps.affected.outputs.coverage }}
+      browser: ${{ steps.affected.outputs.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - id: affected
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | uv run --no-project python -m webapp.affected_apps
+          else
+            uv run --no-project python -m webapp.affected_apps --all
+          fi | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    needs: changes
+    if: needs.changes.outputs.tests != ''
+    runs-on: ubuntu-latest
+    env:
+      TEST_LABELS: ${{ needs.changes.outputs.tests }}
+      COVERAGE_SOURCE: ${{ needs.changes.outputs.coverage }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run coverage run --rcfile=../pyproject.toml manage.py test library planner training webapp --durations=10
+      # the coverage floor applies to the apps tested (an app whose tests did not run would count as uncovered)
+      - run: uv run coverage run --rcfile=../pyproject.toml --source="$COVERAGE_SOURCE" manage.py test $TEST_LABELS --durations=10
       - run: uv run coverage report --rcfile=../pyproject.toml
 
   migrations:
@@ -124,31 +151,13 @@ jobs:
           css=$(curl -s http://127.0.0.1:8000/accounts/login/ | grep -o '/static/[^"]*\.css' | head -1)
           curl -sf -o /dev/null "http://127.0.0.1:8000$css"
 
-  ui-changes:
-    # Browser tests are slow: on PRs only when something they exercise changed.
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.diff.outputs.run }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - id: diff
-        working-directory: .
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" \
-              | grep -E '^(webapp/library/(templates|static|views\.py|urls\.py|forms\.py|browser\.py|test_browser/)|webapp/planner/(templates|static|views\.py|urls\.py|forms\.py|test_browser/)|webapp/training/(templates|static|views\.py|urls\.py|test_browser/)|webapp/webapp/(templates|static|forms\.py|harness\.py|test_browser/)|uv\.lock$|\.github/workflows/ci\.yaml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
   browser-tests:
-    needs: ui-changes
-    if: needs.ui-changes.outputs.run == 'true'
+    # Slow: on PRs only for the apps whose pages changed (or everything, when what they share changed).
+    needs: changes
+    if: needs.changes.outputs.browser != ''
     runs-on: ubuntu-latest
+    env:
+      BROWSER_LABELS: ${{ needs.changes.outputs.browser }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -167,6 +176,6 @@ jobs:
         run: uv run playwright install --with-deps chromium
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: uv run playwright install-deps chromium
-      - run: uv run python manage.py test library.test_browser planner.test_browser training.test_browser webapp.test_browser --durations=10
+      - run: uv run python manage.py test $BROWSER_LABELS --durations=10
         env:
           BROWSER_TESTS: "1"

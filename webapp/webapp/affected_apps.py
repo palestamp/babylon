@@ -1,0 +1,129 @@
+"""Which apps' tests a change needs: CI runs only those (the `changes` job in `.github/workflows/ci.yaml`).
+
+Reads changed paths (relative to the repository root, one per line) on stdin and prints `GITHUB_OUTPUT` lines:
+
+    tests=planner webapp                         labels for `manage.py test`; empty: no unit tests needed
+    coverage=planner                             `coverage run --source` for those tests
+    browser=planner.test_browser webapp.test_browser   empty: no browser tests needed
+
+Run from `webapp/`: `git diff --name-only origin/main...HEAD | python -m webapp.affected_apps`;
+`--all` selects everything (pushes to main and the nightly run). Standard library only: CI runs it before `uv sync`.
+
+The rules follow how the apps depend on each other (`ImportRulesTests` in `webapp/tests/test_affected_apps.py`
+keeps them true): no app imports another, every app imports the project package `webapp`, and the project
+imports only the app modules listed in `PROJECT_IMPORTS`.
+- A file of an app affects that app, plus the project's own tests, which open every app's pages.
+- Browser tests run for an app only when its pages or its browser tests changed (`UI_PATHS`).
+- Everything else affects every app: the project package, migrations (every test database runs all of them),
+  `apps.py`, the modules the project imports, dependencies, CI, and any path not known to be inert (`INERT`).
+"""
+
+import sys
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
+from fnmatch import fnmatch
+from pathlib import Path
+
+PROJECT = "webapp"
+SOURCE_ROOT = "webapp/"  # where the apps live, relative to the repository root
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Paths no test reads (fnmatch patterns, `*` crosses `/`). The Docker job always runs, whatever changed.
+INERT = (
+    "*.md",
+    ".claude/*",
+    ".vscode/*",
+    ".github/dependabot.yml",
+    ".github/workflows/docker-build-push.yaml",
+    ".github/workflows/release.yaml",
+    ".github/workflows/secrets.yaml",
+    ".dockerignore",
+    ".gitignore",
+    ".gitleaks.toml",
+    ".mcp.json",
+    ".pre-commit-config.yaml",
+    "Dockerfile",
+    "scripts/claude-issues.sh",
+    "webapp/dev-reset.sh",
+    "webapp/docker-entrypoint.sh",
+)
+
+# Inside an app: what every app's tests load (paths relative to the app's folder).
+EVERY_APP = ("apps.py", "migrations/*")
+
+# Modules of an app that the project package imports, so every app's tests load them.
+PROJECT_IMPORTS = {
+    "library": ("models.py", "http_client.py"),
+}
+
+# Inside an app: what its browser tests exercise.
+UI_PATHS = (
+    "templates/*",
+    "static/*",
+    "templatetags/*",
+    "views.py",
+    "views/*",
+    "urls.py",
+    "forms.py",
+    "browser.py",
+    "test_browser/*",
+)
+
+
+@dataclass(frozen=True)
+class Affected:
+    tests: frozenset[str]
+    browser: frozenset[str]
+
+    def output(self) -> str:
+        apps = sorted(self.tests - {PROJECT})
+        return "\n".join(
+            [
+                f"tests={' '.join([*apps, PROJECT] if self.tests else [])}",
+                f"coverage={','.join(apps)}",
+                f"browser={' '.join(f'{label}.test_browser' for label in self._browser_labels())}",
+            ]
+        )
+
+    def _browser_labels(self) -> list[str]:
+        apps = sorted(self.browser - {PROJECT})
+        return [*apps, PROJECT] if self.browser else []
+
+
+def discover_apps(base: Path = BASE_DIR) -> frozenset[str]:
+    """The Django apps of the project: the folders next to `webapp/` that have an `apps.py`."""
+    return frozenset(path.parent.name for path in base.glob("*/apps.py") if path.parent.name != PROJECT)
+
+
+def everything(apps: Collection[str]) -> Affected:
+    return Affected(frozenset([*apps, PROJECT]), frozenset([*apps, PROJECT]))
+
+
+def affected(paths: Iterable[str], apps: Collection[str]) -> Affected:
+    tests: set[str] = set()
+    browser: set[str] = set()
+    for path in filter(None, (line.strip() for line in paths)):
+        if any(fnmatch(path, pattern) for pattern in INERT):
+            continue
+        app, _, inner = path.removeprefix(SOURCE_ROOT).partition("/") if path.startswith(SOURCE_ROOT) else ("", "", "")
+        if app not in apps or not inner:
+            return everything(apps)
+        if any(fnmatch(inner, pattern) for pattern in (*EVERY_APP, *PROJECT_IMPORTS.get(app, ()))):
+            return everything(apps)
+        tests.add(app)
+        if any(fnmatch(inner, pattern) for pattern in UI_PATHS):
+            browser.add(app)
+    # the project's tests open every app's pages (Home, the header, MCP tools), so they follow any app change
+    return Affected(
+        frozenset(tests | {PROJECT}) if tests else frozenset(),
+        frozenset(browser | {PROJECT}) if browser else frozenset(),
+    )
+
+
+def main(argv: list[str]) -> None:
+    apps = discover_apps()
+    print((everything(apps) if "--all" in argv else affected(sys.stdin.read().splitlines(), apps)).output())
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
