@@ -106,13 +106,11 @@ def add_planned_exercise(workout: Workout, exercise: Exercise) -> PlannedExercis
     return planned
 
 
-def save_planned_sets(planned: PlannedExercise, rows: Sequence[SetRow], note: str) -> None:
-    """Replace the planned sets with `rows`, in that order, and set the cue."""
+def save_planned_sets(planned: PlannedExercise, rows: Sequence[SetRow]) -> None:
+    """Replace the planned sets with `rows`, in that order."""
     if not rows:
         raise TrainingError("Keep at least one set, or remove the exercise.")
     with transaction.atomic():
-        planned.note = note.strip()
-        planned.save(update_fields=["note"])
         planned.sets.all().delete()
         PlannedSet.objects.bulk_create(
             PlannedSet(

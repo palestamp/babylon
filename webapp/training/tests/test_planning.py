@@ -97,21 +97,17 @@ class PlannedExerciseTests(TestCase):
             [(1, SetType.WORKING, 8, 12), (2, SetType.WORKING, 8, 12), (3, SetType.WORKING, 8, 12)],
         )
 
-    def test_saving_replaces_the_sets_in_order_and_sets_the_cue(self) -> None:
+    def test_saving_replaces_the_sets_in_order(self) -> None:
         planned = add_planned_exercise(self.workout, make_exercise("Bench press"))
 
-        save_planned_sets(
-            planned, [SetRow(SetType.WARMUP, 10, 10), SetRow(SetType.WORKING, 5, 5)], "  pause on the chest "
-        )
+        save_planned_sets(planned, [SetRow(SetType.WARMUP, 10, 10), SetRow(SetType.WORKING, 5, 5)])
 
         self.assertEqual(
             list(planned.sets.values_list("position", "type", "reps_min", "reps_max")),
             [(1, SetType.WARMUP, 10, 10), (2, SetType.WORKING, 5, 5)],
         )
-        planned.refresh_from_db()
-        self.assertEqual(planned.note, "pause on the chest")
         with self.assertRaisesMessage(TrainingError, "at least one set"):
-            save_planned_sets(planned, [], "")
+            save_planned_sets(planned, [])
 
     def test_moving_and_removing_keep_places_dense(self) -> None:
         bench, row, curl = (

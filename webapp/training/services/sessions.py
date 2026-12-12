@@ -36,8 +36,8 @@ def open_session() -> WorkoutSession | None:
 
 
 def start_session(workout: Workout | None, now: datetime | None = None) -> WorkoutSession:
-    """Start a gym visit. From a workout, the session gets its name, one exercise per planned exercise (with its
-    cue) and one set per planned set (its type and reps target, nothing done). Without one it starts empty."""
+    """Start a gym visit. From a workout, the session gets its name, one exercise per planned exercise and one
+    set per planned set (its type and reps target, nothing done). Without one it starts empty."""
     with transaction.atomic():
         if WorkoutSession.objects.filter(finished_at__isnull=True).exists():
             raise TrainingError("A session is already open: finish it first.")
@@ -48,7 +48,7 @@ def start_session(workout: Workout | None, now: datetime | None = None) -> Worko
             return session
         planned = list(workout.exercises.prefetch_related("sets"))
         exercises = SessionExercise.objects.bulk_create(
-            SessionExercise(session=session, position=place, exercise_id=item.exercise_id, planned=item, note=item.note)
+            SessionExercise(session=session, position=place, exercise_id=item.exercise_id, planned=item)
             for place, item in enumerate(planned, start=1)
         )
         SessionSet.objects.bulk_create(

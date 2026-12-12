@@ -19,7 +19,7 @@ class TestSession(BrowserTestCase):
             ("Barbell row", Exercise.Kind.WEIGHTED, 1),
         ):
             planned = add_planned_exercise(self.upper, Exercise.objects.create(name=name, kind=kind))
-            save_planned_sets(planned, [SetRow(SetType.WORKING, 6, 8)] * sets, "")
+            save_planned_sets(planned, [SetRow(SetType.WORKING, 6, 8)] * sets)
         self.set_viewport("mobile")
 
     def open(self, path: str) -> None:

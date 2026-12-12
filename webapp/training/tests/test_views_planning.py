@@ -153,7 +153,6 @@ class PlanningViewTests(TestCase):
             type=["warmup", "working", "working"],
             reps_min=["10", "5", "5"],
             reps_max=["", "5", "8"],
-            note="Pause",
         )
 
         self.assertTemplateUsed(response, "training/partials/exercise_card.html")
@@ -167,7 +166,7 @@ class PlanningViewTests(TestCase):
         planned = self.planned(self.bench)
 
         response = self.post(
-            "planned_save", planned.pk, type=["working", "working"], reps_min=["8", ""], reps_max=["6", ""], note="x"
+            "planned_save", planned.pk, type=["working", "working"], reps_min=["8", ""], reps_max=["6", ""]
         )
 
         card = response.context["card"]
@@ -182,7 +181,7 @@ class PlanningViewTests(TestCase):
     def test_no_rows_or_ragged_rows_are_refused(self) -> None:
         planned = self.planned(self.bench)
 
-        empty = self.post("planned_save", planned.pk, note="")
+        empty = self.post("planned_save", planned.pk)
         ragged = self.post("planned_save", planned.pk, type=["working"], reps_min=["8", "9"], reps_max=[""])
 
         self.assertContains(empty, "Keep at least one set")

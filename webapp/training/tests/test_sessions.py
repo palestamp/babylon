@@ -40,7 +40,6 @@ class StartSessionTests(TestCase):
         self.workout = make_workout(
             make_program(), "Upper A", [(self.bench, [WARMUP_10, WORK_6_8, WORK_6_8]), (self.row, [WORK_6_8])]
         )
-        PlannedExercise.objects.filter(exercise=self.bench).update(note="Pause on the chest")
 
     def test_starting_from_a_workout_copies_its_exercises_and_sets(self) -> None:
         session = start_session(self.workout, now=day(0))
@@ -50,11 +49,8 @@ class StartSessionTests(TestCase):
         self.assertIsNone(session.finished_at)
         exercises = list(session.exercises.all())
         self.assertEqual(
-            [(e.position, e.exercise, e.note) for e in exercises],
-            [
-                (1, self.bench, "Pause on the chest"),
-                (2, self.row, ""),
-            ],
+            [(e.position, e.exercise) for e in exercises],
+            [(1, self.bench), (2, self.row)],
         )
         self.assertEqual([e.planned for e in exercises], list(PlannedExercise.objects.filter(workout=self.workout)))
         sets = SessionSet.objects.filter(session_exercise__session=session)

@@ -79,7 +79,6 @@ class PlannedExercise(models.Model):
     workout = models.ForeignKey(Workout, on_delete=models.CASCADE, related_name="exercises")
     position = models.PositiveIntegerField(help_text="1 is the first.")
     exercise = models.ForeignKey(Exercise, on_delete=models.PROTECT, related_name="planned")
-    note = models.TextField(blank=True, help_text="A cue shown in the gym, e.g. 'pause at the bottom'.")
 
     class Meta:
         ordering = ["workout_id", "position"]
@@ -139,7 +138,6 @@ class SessionExercise(models.Model):
     planned = models.ForeignKey(
         PlannedExercise, on_delete=models.SET_NULL, null=True, blank=True, related_name="session_exercises"
     )
-    note = models.TextField(blank=True)
     skipped = models.BooleanField(default=False)
 
     class Meta:

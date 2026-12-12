@@ -1,5 +1,5 @@
 {% load training_extras %}
-{% comment %}One set of a session. Not done: weight and reps inputs (empty, last time as a hint) and ✓, which
+{% comment %}One set of a session. Not done: weight and reps inputs (empty, last time as a hint) and a tick, which
 saves at once and answers with this row. Done: what you did, with edit (back to the inputs) and undo.{% endcomment %}
 {% with set=row.set last=row.last %}
   <li class="training-set {% if set.done_at %}training-set-done{% endif %}" id="set-{{ set.pk }}"
@@ -18,7 +18,7 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
         <span class="training-set-value">
           {% if set.weight is not None %}{{ set.weight|kg }} kg{% elif row.bodyweight %}BW{% endif %} &times; {{ set.reps }}
         </span>
-        <span class="training-set-tick" aria-label="done">&#10003;</span>
+        <span class="training-set-tick" role="img" aria-label="done">{% include 'training/partials/icon_check.html' %}</span>
         <button type="button" class="btn btn-default training-icon-btn" @click="editing = true">edit</button>
         <button type="button" class="btn btn-default training-icon-btn" hx-post="{% url 'training:set_unlog' set.pk %}"
                 hx-target="closest li.training-set" hx-swap="outerHTML">undo</button>
@@ -37,7 +37,7 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
         <input class="form-control" name="reps" type="number" min="0" max="999" inputmode="numeric" value="{{ row.values.reps }}"
                placeholder="{% if last %}{{ last.reps }}{% elif set.target_reps_min %}{{ set.target_reps_min }}{% endif %}" aria-label="Set {{ set.position }} reps" />
       </label>
-      <button type="submit" class="btn btn-primary training-icon-btn training-set-save" aria-label="Log set {{ set.position }}">&#10003;</button>
+      <button type="submit" class="btn btn-primary training-icon-btn training-set-save" aria-label="Log set {{ set.position }}">{% include 'training/partials/icon_check.html' %}</button>
       {% if not set.done_at and not set.target_reps_min %}
         <button type="button" class="btn btn-default training-icon-btn training-danger" aria-label="Remove set {{ set.position }}"
                 hx-post="{% url 'training:set_remove' set.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML">&times;</button>

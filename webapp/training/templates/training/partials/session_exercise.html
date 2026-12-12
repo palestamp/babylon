@@ -25,7 +25,6 @@ a set's log / undo answer with its row only (partials/session_set.html).{% endco
     </div>
 
     {% if card.swapped_from %}<p class="training-row-detail">instead of {{ card.swapped_from }}</p>{% endif %}
-    {% if item.note and not item.skipped %}<p class="training-row-detail">{{ item.note }}</p>{% endif %}
     {% if card.error %}<div class="alert alert-warning" role="alert">{{ card.error }}</div>{% endif %}
 
     <form class="training-swap" x-show="swapping" x-cloak hx-post="{% url 'training:session_exercise_swap' item.pk %}"

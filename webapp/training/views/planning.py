@@ -124,7 +124,6 @@ def _card(
     editing: bool = False,
     errors: list[str] | None = None,
     rows: list[dict[str, Any]] | None = None,
-    note: str | None = None,
 ) -> dict[str, Any]:
     """What `partials/exercise_card.html` shows: the saved sets, and what the editor starts from."""
     sets = list(planned.sets.all())
@@ -137,7 +136,6 @@ def _card(
         "editing": editing,
         "errors": errors or [],
         "rows": rows if rows is not None else [{"type": s.type, "min": s.reps_min, "max": s.reps_max} for s in sets],
-        "note": planned.note if note is None else note,
     }
 
 
@@ -184,10 +182,9 @@ def planned_save(request: HttpRequest, pk: int) -> HttpResponse:
     is_first = planned.position == 1
     is_last = not PlannedExercise.objects.filter(workout_id=planned.workout_id, position__gt=planned.position).exists()
     rows, errors = set_rows_from(request.POST)
-    note = request.POST.get("note", "")
     if not errors:
         try:
-            planning.save_planned_sets(planned, rows, note)
+            planning.save_planned_sets(planned, rows)
         except TrainingError as error:
             errors = [str(error)]
     if errors:
@@ -200,7 +197,7 @@ def planned_save(request: HttpRequest, pk: int) -> HttpResponse:
                 strict=False,
             )
         ]
-        card = _card(planned, is_first=is_first, is_last=is_last, editing=True, errors=errors, rows=sent, note=note)
+        card = _card(planned, is_first=is_first, is_last=is_last, editing=True, errors=errors, rows=sent)
     else:
         card = _card(planned, is_first=is_first, is_last=is_last)
     return render(request, "training/partials/exercise_card.html", {"card": card})

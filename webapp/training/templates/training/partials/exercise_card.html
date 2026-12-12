@@ -19,7 +19,6 @@ posts the whole card, which the server answers with this partial again (HTMX, ou
     </div>
 
     <div x-show="!editing" {% if card.editing %}x-cloak{% endif %}>
-      {% if planned.note %}<p class="training-row-detail">{{ planned.note }}</p>{% endif %}
       <ul class="training-sets">
         {% for set in card.sets %}
           <li class="training-chip {% if set.type == 'warmup' %}training-chip-muted{% endif %}">{% if set.type == 'warmup' %}warm-up {% endif %}{{ set.reps_min }}{% if set.reps_max != set.reps_min %}&ndash;{{ set.reps_max }}{% endif %}</li>
@@ -47,8 +46,6 @@ posts the whole card, which the server answers with this partial again (HTMX, ou
         </template>
       </div>
       <button type="button" class="btn btn-default" @click="add()">+ set</button>
-      <label class="training-label" for="note-{{ planned.pk }}">Cue</label>
-      <input id="note-{{ planned.pk }}" class="form-control" name="note" value="{{ card.note }}" placeholder="e.g. pause at the bottom" />
       <div class="training-actions">
         <button type="submit" class="btn btn-primary">save</button>
         <button type="button" class="btn btn-default" @click="cancel()">cancel</button>
