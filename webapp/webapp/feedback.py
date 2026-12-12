@@ -16,7 +16,7 @@ from django.shortcuts import render
 from django.urls import Resolver404, resolve
 from django.views.decorators.http import require_POST
 
-from library import http_client
+from webapp import http_client
 
 logger = logging.getLogger(__name__)
 

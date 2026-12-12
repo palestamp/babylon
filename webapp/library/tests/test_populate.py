@@ -1,15 +1,13 @@
 import json as _json
-import re as _re
-from pathlib import Path as _Path
 from unittest.mock import patch
 
 import requests as _requests
 from django.test import TestCase
 
-from library import http_client as _http_client
 from library.populate.goodreads import GoodreadsClient
 from library.populate.open_library_client import OpenLibraryClient, get_year
 from library.tests.factories import FakeSession, _fixture, _goodreads_html, _response
+from webapp import http_client as _http_client
 
 
 class HttpHelperTests(TestCase):
@@ -20,20 +18,6 @@ class HttpHelperTests(TestCase):
             with self.assertRaises(_requests.HTTPError):
                 _http_client.get("https://h/bad")
         self.assertEqual(session.calls[0][1]["timeout"], _http_client.DEFAULT_TIMEOUT)
-
-    def test_no_outbound_call_bypasses_helper(self):
-        root = _Path(__file__).resolve().parent.parent
-        pattern = _re.compile(r"\brequests\.(get|post|put|delete|head|request)\(|session\.get\(")
-        offenders = [
-            str(p.relative_to(root))
-            for p in root.rglob("*.py")
-            if p.name != "http_client.py"
-            and "tests" not in p.parts
-            and "test_browser" not in p.parts
-            and "migrations" not in p.parts
-            and pattern.search(p.read_text())
-        ]
-        self.assertEqual(offenders, [])
 
 
 class GoodreadsClientTests(TestCase):

@@ -53,7 +53,7 @@ EVERY_APP = ("apps.py", "migrations/*")
 
 # Modules of an app that the project package imports, so every app's tests load them.
 PROJECT_IMPORTS = {
-    "library": ("models.py", "http_client.py"),
+    "library": ("models.py",),
 }
 
 # Inside an app: what its browser tests exercise.

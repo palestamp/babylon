@@ -18,7 +18,7 @@ from urllib.parse import urljoin, urlsplit
 
 from PIL import Image
 
-from .. import http_client
+from webapp import http_client
 
 logger = logging.getLogger(__name__)
 

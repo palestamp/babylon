@@ -49,7 +49,6 @@ class SelectionTests(SimpleTestCase):
             "webapp/planner/migrations/0015_something.py",
             "webapp/training/apps.py",
             "webapp/library/models.py",
-            "webapp/library/http_client.py",
             "pyproject.toml",
             "uv.lock",
             ".github/workflows/ci.yaml",
