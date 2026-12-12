@@ -1,0 +1,73 @@
+{% extends 'training/base.html' %}
+{% load training_extras %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">Today</h1>
+
+    {% if current %}
+      <a class="btn btn-primary training-continue" href="{% url 'training:session' current.pk %}">
+        Continue {{ current.title|default:'the free session' }}
+        <span>started {{ current.started_at|time:'H:i' }}</span>
+      </a>
+    {% else %}
+      {% if suggested %}
+        <article class="training-box">
+          <span class="training-row-detail">next in {{ program.name }}</span>
+          <h2 class="training-box-title">{{ suggested.name }}</h2>
+          <p class="training-row-detail">
+            {% for item in suggested.exercises.all %}{{ item.exercise.name }}{% if not forloop.last %} · {% endif %}{% empty %}no exercises yet{% endfor %}
+          </p>
+          <form method="post" action="{% url 'training:session_start' %}">
+            {% csrf_token %}
+            <input type="hidden" name="workout" value="{{ suggested.pk }}" />
+            <button type="submit" class="btn btn-primary">start {{ suggested.name }}</button>
+          </form>
+        </article>
+      {% elif not program %}
+        <p class="training-empty">No active program yet: <a href="{% url 'training:plan' %}">plan your workouts</a>, or start an empty session.</p>
+      {% endif %}
+
+      {% if others %}
+        <div>
+          <h2 class="training-label">or another workout</h2>
+          <ul class="training-rows">
+            {% for workout in others %}
+              <li class="training-row">
+                <span class="training-row-main"><span class="training-row-name">{{ workout.name }}</span></span>
+                <form class="training-row-actions" method="post" action="{% url 'training:session_start' %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="workout" value="{{ workout.pk }}" />
+                  <button type="submit" class="btn btn-default training-icon-btn">start</button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'training:session_start' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-default">start an empty session</button>
+      </form>
+    {% endif %}
+
+    {% if recent %}
+      <div>
+        <h2 class="training-label">Recent sessions</h2>
+        <ul class="training-rows">
+          {% for past in recent %}
+            <li class="training-row">
+              <a class="training-row-main" href="{% url 'training:session' past.pk %}">
+                <span class="training-row-name">{{ past.title|default:'Free session' }}</span>
+                <span class="training-row-detail">{{ past.started_at|date:'D j M' }} · {{ past.done }} set{{ past.done|pluralize }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% elif not current %}
+      <p class="training-empty">No workouts yet.</p>
+    {% endif %}
+  </section>
+{% endblock %}

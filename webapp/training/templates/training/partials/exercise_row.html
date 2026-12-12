@@ -1,0 +1,35 @@
+{# One exercise of the catalogue, with its ⋯ menu; editing it reloads the page. #}
+<li class="training-row" id="exercise-{{ exercise.pk }}" x-data="{ editing: false }">
+  <div class="training-row-main" x-show="!editing">
+    <span class="training-row-name">{{ exercise.name }}</span>
+    <span class="training-row-detail">
+      {% if exercise.kind == 'bodyweight' %}bodyweight reps{% else %}weight &times; reps{% endif %}
+      &middot; {% if exercise.workouts %}in {{ exercise.workouts }} workout{{ exercise.workouts|pluralize }}{% else %}in no workout{% endif %}
+    </span>
+  </div>
+  <form class="training-inline-form training-row-main" method="post" action="{% url 'training:exercise_edit' exercise.pk %}" x-show="editing" x-cloak>
+    {% csrf_token %}
+    <input class="form-control" name="name" value="{{ exercise.name }}" maxlength="100" aria-label="Name" required />
+    <select class="form-control" name="kind" aria-label="What you log">
+      <option value="weighted" {% if exercise.kind == 'weighted' %}selected{% endif %}>weight &times; reps</option>
+      <option value="bodyweight" {% if exercise.kind == 'bodyweight' %}selected{% endif %}>bodyweight reps</option>
+    </select>
+    <button type="submit" class="btn btn-primary">save</button>
+    <button type="button" class="btn btn-default" @click="editing = false">cancel</button>
+  </form>
+  <div class="training-menu" x-show="!editing" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+    <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ exercise.name }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
+    <div class="training-menu-items" x-show="open" x-cloak>
+      <button type="button" @click="editing = true; open = false">rename or change kind</button>
+      <form method="post" action="{% url 'training:exercise_archive' exercise.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="archived" value="{{ exercise.archived|yesno:'0,1' }}" />
+        <button type="submit">{{ exercise.archived|yesno:'restore,archive' }}</button>
+      </form>
+      {% if not exercise.workouts and not exercise.logged %}
+        <button type="button" class="training-menu-danger" hx-post="{% url 'training:exercise_delete' exercise.pk %}"
+                hx-confirm="Delete {{ exercise.name }}?">delete</button>
+      {% endif %}
+    </div>
+  </div>
+</li>

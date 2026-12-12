@@ -1,0 +1,131 @@
+"""CI runs only the tests a change needs (`webapp/affected_apps.py`); these keep that choice right."""
+
+import ast
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase
+
+from webapp import affected_apps
+from webapp.affected_apps import PROJECT, PROJECT_IMPORTS, affected, discover_apps, everything
+
+APPS = frozenset({"library", "planner", "training"})
+
+
+def select(*paths: str) -> affected_apps.Affected:
+    return affected(paths, APPS)
+
+
+class SelectionTests(SimpleTestCase):
+    def test_a_change_inside_one_app_runs_that_app_and_the_project_tests(self) -> None:
+        result = select("webapp/planner/services/editing.py")
+
+        self.assertEqual(result.tests, {"planner", PROJECT})
+        self.assertEqual(result.browser, set())
+
+    def test_a_page_change_also_runs_that_apps_browser_tests(self) -> None:
+        for path in (
+            "webapp/training/templates/training/home.html",
+            "webapp/training/static/training/css/training.css",
+            "webapp/library/views/books.py",
+            "webapp/planner/views.py",
+            "webapp/library/test_browser/test_books.py",
+        ):
+            with self.subTest(path=path):
+                app = path.split("/")[1]
+                self.assertEqual(select(path).browser, {app, PROJECT})
+
+    def test_changes_in_two_apps_run_both(self) -> None:
+        result = select("webapp/planner/models.py", "webapp/training/templates/training/home.html")
+
+        self.assertEqual(result.tests, {"planner", "training", PROJECT})
+        self.assertEqual(result.browser, {"training", PROJECT})
+
+    def test_what_every_app_loads_runs_everything(self) -> None:
+        for path in (
+            "webapp/webapp/settings.py",
+            "webapp/webapp/templates/app_base.html",
+            "webapp/manage.py",
+            "webapp/planner/migrations/0015_something.py",
+            "webapp/training/apps.py",
+            "webapp/library/models.py",
+            "webapp/library/http_client.py",
+            "pyproject.toml",
+            "uv.lock",
+            ".github/workflows/ci.yaml",
+            "some/new/file.txt",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(select(path), everything(APPS))
+
+    def test_documentation_and_tooling_run_nothing(self) -> None:
+        result = select("README.md", "CLAUDE.md", ".claude/settings.json", "Dockerfile", ".github/dependabot.yml", "")
+
+        self.assertEqual(result.tests, set())
+        self.assertEqual(result.browser, set())
+
+    def test_output_lines_for_the_workflow(self) -> None:
+        self.assertEqual(
+            select("webapp/training/views.py", "webapp/planner/services/editing.py").output().splitlines(),
+            [
+                "tests=planner training webapp",
+                "coverage=planner,training",
+                "browser=training.test_browser webapp.test_browser",
+            ],
+        )
+        self.assertEqual(select("README.md").output().splitlines(), ["tests=", "coverage=", "browser="])
+
+    def test_everything_runs_every_app(self) -> None:
+        self.assertEqual(
+            everything(APPS).output().splitlines(),
+            [
+                "tests=library planner training webapp",
+                "coverage=library,planner,training",
+                "browser=library.test_browser planner.test_browser training.test_browser webapp.test_browser",
+            ],
+        )
+
+    def test_apps_are_found_in_the_project(self) -> None:
+        installed = {name.split(".")[0] for name in settings.INSTALLED_APPS}
+
+        self.assertEqual(discover_apps(), APPS)
+        self.assertLessEqual(discover_apps(), installed)
+
+
+def imports_of(folder: Path) -> set[tuple[Path, str]]:
+    """(file, dotted name) for every absolute import in a folder: `from a.b import c` gives `a.b.c`."""
+    found: set[tuple[Path, str]] = set()
+    for path in folder.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                found.update((path, f"{node.module}.{alias.name}") for alias in node.names)
+            elif isinstance(node, ast.Import):
+                found.update((path, alias.name) for alias in node.names)
+    return found
+
+
+class ImportRulesTests(SimpleTestCase):
+    """The selection is right only while these hold: change the rules in `affected_apps` along with them."""
+
+    base = Path(settings.BASE_DIR)
+
+    def test_no_app_imports_another(self) -> None:
+        offenders = [
+            f"{path.relative_to(self.base)} imports {module}"
+            for app in sorted(discover_apps())
+            for path, module in imports_of(self.base / app)
+            if "migrations" not in path.parts and module.split(".")[0] in discover_apps() - {app}
+        ]
+        self.assertEqual(offenders, [])
+
+    def test_the_project_imports_only_the_app_modules_listed(self) -> None:
+        listed = {f"{app}.{name.removesuffix('.py')}" for app, names in PROJECT_IMPORTS.items() for name in names}
+        project = self.base / PROJECT
+        offenders = [
+            f"{path.relative_to(self.base)} imports {module}"
+            for path, module in imports_of(project)
+            if "tests" not in path.relative_to(project).parts
+            and module.split(".")[0] in discover_apps()
+            and not any(module == name or module.startswith(f"{name}.") for name in listed)
+        ]
+        self.assertEqual(offenders, [])

@@ -1,0 +1,55 @@
+{% comment %}One planned exercise. Viewing shows its sets; editing (Alpine `setEditor`) changes rows locally and Save
+posts the whole card, which the server answers with this partial again (HTMX, outerHTML).{% endcomment %}
+{% with planned=card.planned %}
+  <li class="training-card" id="planned-{{ planned.pk }}" x-data="setEditor('{{ card.seed_id }}', {{ card.editing|yesno:'true,false' }})">
+    {{ card.rows|json_script:card.seed_id }}
+    <div class="training-card-head">
+      <span class="training-row-place">{{ planned.position }}</span>
+      <h2 class="training-card-title">{{ planned.exercise.name }}{% if planned.exercise.kind == 'bodyweight' %} <span class="training-chip">bodyweight</span>{% endif %}</h2>
+      <div class="training-row-actions" x-show="!editing">
+        <button type="button" class="btn btn-default training-icon-btn" @click="editing = true">edit</button>
+        <button type="button" class="btn btn-default training-icon-btn" aria-label="Move up" {% if card.is_first %}disabled{% endif %}
+                hx-post="{% url 'training:planned_reorder' planned.pk %}" hx-vals='{"direction": "up"}' hx-target="#exercises" hx-swap="outerHTML">&#9650;</button>
+        <button type="button" class="btn btn-default training-icon-btn" aria-label="Move down" {% if card.is_last %}disabled{% endif %}
+                hx-post="{% url 'training:planned_reorder' planned.pk %}" hx-vals='{"direction": "down"}' hx-target="#exercises" hx-swap="outerHTML">&#9660;</button>
+        <button type="button" class="btn btn-default training-icon-btn training-danger" aria-label="Remove"
+                hx-post="{% url 'training:planned_delete' planned.pk %}" hx-target="#exercises" hx-swap="outerHTML"
+                hx-confirm="Remove {{ planned.exercise.name }} from this workout?">&times;</button>
+      </div>
+    </div>
+
+    <div x-show="!editing" {% if card.editing %}x-cloak{% endif %}>
+      <ul class="training-sets">
+        {% for set in card.sets %}
+          <li class="training-chip {% if set.type == 'warmup' %}training-chip-muted{% endif %}">{% if set.type == 'warmup' %}warm-up {% endif %}{{ set.reps_min }}{% if set.reps_max != set.reps_min %}&ndash;{{ set.reps_max }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <form x-show="editing" {% if not card.editing %}x-cloak{% endif %} hx-post="{% url 'training:planned_save' planned.pk %}" hx-target="closest li" hx-swap="outerHTML">
+      {% for error in card.errors %}<div class="alert alert-warning" role="alert">{{ error }}</div>{% endfor %}
+      <div class="training-set-grid" role="table" aria-label="Sets of {{ planned.exercise.name }}">
+        <div class="training-set-row training-set-labels" role="row">
+          <span role="columnheader">set</span><span role="columnheader">type</span><span role="columnheader">reps from</span><span role="columnheader">to</span><span></span>
+        </div>
+        <template x-for="(row, index) in rows" :key="index">
+          <div class="training-set-row" role="row">
+            <span class="training-row-place" x-text="index + 1"></span>
+            <select class="form-control" name="type" x-model="row.type" :aria-label="`Set ${index + 1} type`">
+              <option value="warmup">warm-up</option>
+              <option value="working">working</option>
+            </select>
+            <input class="form-control" name="reps_min" type="number" min="1" max="999" inputmode="numeric" required x-model="row.min" :aria-label="`Set ${index + 1} fewest reps`" />
+            <input class="form-control" name="reps_max" type="number" min="1" max="999" inputmode="numeric" x-model="row.max" placeholder="same" :aria-label="`Set ${index + 1} most reps`" />
+            <button type="button" class="btn btn-default training-icon-btn training-danger" @click="remove(index)" :aria-label="`Remove set ${index + 1}`" :disabled="rows.length === 1">&times;</button>
+          </div>
+        </template>
+      </div>
+      <button type="button" class="btn btn-default" @click="add()">+ set</button>
+      <div class="training-actions">
+        <button type="submit" class="btn btn-primary">save</button>
+        <button type="button" class="btn btn-default" @click="cancel()">cancel</button>
+      </div>
+    </form>
+  </li>
+{% endwith %}

@@ -1,0 +1,36 @@
+{% extends 'training/base.html' %}
+
+{% block title %}{{ workout.name }} · Training{% endblock %}
+{% block training_class %}training-wide{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel" x-data="{ renaming: false }">
+    <header class="training-box-head">
+      <div>
+        <a class="training-crumb" href="{% url 'training:plan' %}#program-{{ workout.program_id }}">{{ workout.program.name }}</a>
+        <h1 class="training-title">{{ workout.name }}</h1>
+        {% if workout.note %}<p class="training-row-detail">{{ workout.note|linebreaksbr }}</p>{% endif %}
+      </div>
+      <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+        <button type="button" class="btn btn-default training-icon-btn" aria-label="Workout actions" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
+        <div class="training-menu-items" x-show="open" x-cloak>
+          <button type="button" @click="renaming = true; open = false">rename or add a note</button>
+          <button type="button" class="training-menu-danger" hx-post="{% url 'training:workout_delete' workout.pk %}"
+                  hx-confirm="Delete the workout '{{ workout.name }}'? Past sessions stay.">delete</button>
+        </div>
+      </div>
+    </header>
+
+    <form class="training-box" method="post" action="{% url 'training:workout_edit' workout.pk %}" x-show="renaming" x-cloak>
+      {% csrf_token %}
+      {% include 'training/partials/field.html' with field=form.name %}
+      {% include 'training/partials/field.html' with field=form.note %}
+      <div class="training-actions">
+        <button type="submit" class="btn btn-primary">save</button>
+        <button type="button" class="btn btn-default" @click="renaming = false">cancel</button>
+      </div>
+    </form>
+
+    {% include 'training/partials/exercise_list.html' %}
+  </section>
+{% endblock %}

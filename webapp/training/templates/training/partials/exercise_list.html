@@ -1,0 +1,34 @@
+{# The workout editor's body; adding, moving and removing an exercise answer with it (HTMX, outerHTML). #}
+<div id="exercises" class="training-panel">
+  {% if list_error %}<div class="alert alert-warning" role="alert">{{ list_error }}</div>{% endif %}
+
+  {% if cards %}
+    <ol class="training-cards">
+      {% for card in cards %}
+        {% include 'training/partials/exercise_card.html' %}
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="training-empty">No exercises yet: add the first one below.</p>
+  {% endif %}
+
+  {{ names|json_script:'exercise-names' }}
+  <form class="training-box training-add-exercise" hx-post="{% url 'training:planned_add' workout.pk %}" hx-target="#exercises" hx-swap="outerHTML"
+        x-data="exercisePicker('exercise-names')">
+    <label class="training-label" for="add-exercise-name">Add an exercise</label>
+    {% if add_error %}<div class="alert alert-warning" role="alert">{{ add_error }}</div>{% endif %}
+    <div class="training-inline-form">
+      <input id="add-exercise-name" class="form-control" name="name" list="exercise-catalogue" maxlength="100" autocomplete="off"
+             placeholder="e.g. Bench press" x-model="name" required />
+      <button type="submit" class="btn btn-primary">add</button>
+    </div>
+    <datalist id="exercise-catalogue">
+      {% for name in names %}<option value="{{ name }}"></option>{% endfor %}
+    </datalist>
+    <fieldset class="training-choice" x-show="isNew" x-cloak>
+      <legend class="training-row-detail">New exercise: what do you log?</legend>
+      <label><input type="radio" name="kind" value="weighted" checked /> weight &times; reps</label>
+      <label><input type="radio" name="kind" value="bodyweight" /> bodyweight reps</label>
+    </fieldset>
+  </form>
+</div>

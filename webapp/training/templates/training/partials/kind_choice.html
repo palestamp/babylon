@@ -1,0 +1,6 @@
+{# Shown (Alpine `exercisePicker`) when the typed name isn't in the catalogue: what kind of exercise to create. #}
+<fieldset class="training-choice" x-show="isNew" x-cloak>
+  <legend class="training-row-detail">New exercise: what do you log?</legend>
+  <label><input type="radio" name="kind" value="weighted" checked /> weight &times; reps</label>
+  <label><input type="radio" name="kind" value="bodyweight" /> bodyweight reps</label>
+</fieldset>

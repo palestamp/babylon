@@ -39,6 +39,7 @@ urlpatterns = [
     path("library/mcp", mcp_endpoint, name="mcp"),  # under library/ for the connectors already set up
     path("library/", include("library.urls", namespace="library")),
     path("planner/", include("planner.urls", namespace="planner")),
+    path("training/", include("training.urls", namespace="training")),
     path("accounts/", include("django.contrib.auth.urls")),
     path("feedback/", feedback, name="feedback"),
     path("", TemplateView.as_view(template_name="index.html"), name="home"),

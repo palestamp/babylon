@@ -1433,6 +1433,13 @@ a.text-danger:focus {
         flex-wrap: wrap
     }
 
+    /* thumb-sized tabs on a phone, in every app */
+    .header-tabbed .nav .nav-link {
+        display: flex;
+        align-items: center;
+        min-height: 44px
+    }
+
     .header-tabbed .nav li {
         align-self: flex-start;
         margin: 0

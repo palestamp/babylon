@@ -1,0 +1,574 @@
+/* Training: mobile first. Every rule is written for a phone held in one hand at the gym (~360px wide);
+   the min-width queries only widen and centre the page on larger screens. It follows the shared theme
+   (webapp site.css, "minimal brutalist"): square corners, ink borders, one hard shadow per object, the
+   shared header untouched and the library's page widths. */
+
+/* ---- tokens and page ---- */
+.training {
+  --training-gap: 1rem;
+  --training-tap: 44px;              /* smallest comfortable touch target */
+  --training-ink: var(--ink, #212529);
+  --training-subtle: var(--text-subtle, #52514e);
+  --training-accent: var(--accent, #a6381f);
+  --training-surface: var(--surface, #fff);
+  --training-border: color-mix(in srgb, var(--ink, #3b3a37) 55%, var(--paper, #eeece8));  /* as .event */
+
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 env(safe-area-inset-right) calc(var(--training-gap) + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  color: var(--training-ink);
+  font-size: 1rem;
+  line-height: 1.4;
+  touch-action: manipulation;        /* no double-tap zoom delay on buttons */
+  overflow-wrap: anywhere;
+}
+
+.training *,
+.training *::before,
+.training *::after {
+  box-sizing: border-box;
+}
+
+.training-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--training-gap);
+}
+
+.training-title {
+  margin: 0;
+  color: var(--heading, inherit);
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.training-empty {
+  margin: 0;
+  color: var(--training-subtle);
+}
+
+/* ---- controls: full width and thumb-sized on a phone ---- */
+.training button,
+.training .btn,
+.training input,
+.training select,
+.training textarea {
+  min-height: var(--training-tap);
+  font-size: 16px;                   /* below 16px iOS zooms in on focus */
+}
+
+.training button,
+.training .btn {
+  width: 100%;
+}
+
+/* weights and reps: large, with digits that line up */
+.training .training-number {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* ---- the plan: boxes, rows, cards (planned mostly at a desk, still usable on a phone) ---- */
+.training-box {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: 1rem;
+  background: var(--training-surface);
+  border: 1px solid var(--training-border);
+  box-shadow: var(--shadow-hard);
+}
+
+/* one shadow per object (as in .event): controls inside a box or card cast none */
+.training-box .btn,
+.training-box .form-control,
+.training-card .btn,
+.training-card .form-control {
+  box-shadow: none;
+}
+
+.training-box-head,
+.training-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+}
+
+.training-card-head {
+  flex-wrap: wrap;                   /* on a phone the buttons drop below a long name */
+  align-items: center;
+}
+
+.training-box-head > :first-child,
+.training-card-title {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.training-box-title,
+.training-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  min-height: var(--training-tap);
+  margin: 0;
+  color: var(--heading, inherit);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.training-card-title {
+  font-size: 1.1rem;
+}
+
+.training-crumb {
+  color: var(--training-subtle);
+}
+
+.training-label {
+  margin: 0;
+  font-size: 1rem;                   /* also on h2 labels, over Bootstrap's heading size */
+  font-weight: 600;
+}
+
+a.training-row-main,
+a.training-row-main:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.training-row-main .training-row-name {
+  color: var(--training-accent);
+}
+
+.training-chip {
+  display: inline-block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  padding: .1rem .5rem;
+  border: 1px solid var(--border-muted, #adb8c2);
+  font-size: .875rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.training-chip-accent {
+  color: var(--training-accent);
+  border-color: var(--training-accent);
+}
+
+.training-chip-muted {
+  color: var(--training-subtle);
+  border-style: dashed;
+}
+
+.training-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 0;
+}
+
+.training-inline-form .form-control {
+  flex: 1 1 12rem;
+  width: auto;
+}
+
+.training-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+/* small buttons inside rows and cards: thumb-tall, never full width */
+.training .training-icon-btn {
+  width: auto;
+  min-width: var(--training-tap);
+  padding: 0 .6rem;
+}
+
+.training .training-danger {
+  color: var(--danger, #dc3545);
+}
+
+.training-rows,
+.training-cards,
+.training-sets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.training-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.training-row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem 0;
+  border-top: 1px solid var(--border-muted, #adb8c2);
+}
+
+.training-row:first-child {
+  border-top: 0;
+}
+
+.training-row-place {
+  flex: 0 0 1.5rem;
+  color: var(--training-subtle);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--training-tap);
+}
+
+.training-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.training-row-name {
+  font-weight: 600;
+}
+
+.training-row-detail {
+  margin: 0;
+  color: var(--training-subtle);
+  font-size: .875rem;
+}
+
+.training-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: .25rem;
+  margin: 0;
+}
+
+.training-add summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--training-tap);
+  color: var(--training-accent);
+  cursor: pointer;
+}
+
+.training-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  margin: 0;
+}
+
+.training-choice label {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: var(--training-tap);
+  margin: 0;
+}
+
+.training-choice input {
+  min-height: 0;
+}
+
+/* the ⋯ menu, like the library's */
+.training-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.training-menu-items {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + .25rem);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 12rem;
+  background: var(--training-surface);
+  border: 1px solid var(--ink, #3b3a37);
+  box-shadow: var(--shadow-toast, 4px 4px 0 #3b3a37);
+}
+
+.training-menu-items form {
+  margin: 0;
+}
+
+.training .training-menu-items button {
+  width: 100%;
+  padding: 0 .9rem;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.training .training-menu-items button:hover {
+  background: var(--backdrop, #dedddd);
+}
+
+.training .training-menu-items .training-menu-danger {
+  color: var(--danger, #dc3545);
+  border-top: 1px solid var(--border-muted, #adb8c2);
+}
+
+/* the workout editor's cards */
+.training-cards {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.training-card {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .75rem;
+  background: var(--training-surface);
+  border: 1px solid var(--training-border);
+  box-shadow: var(--shadow-hard);
+}
+
+.training-card form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .5rem;
+  margin: 0;
+}
+
+.training-card form .form-control,
+.training-set-grid {
+  width: 100%;
+}
+
+.training-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.training-set-grid {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+}
+
+.training-set-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(6rem, 1fr) 4.25rem 4.25rem var(--training-tap);
+  align-items: center;
+  gap: .4rem;
+}
+
+.training-set-labels {
+  color: var(--training-subtle);
+  font-size: .8rem;
+}
+
+.training-card form .training-set-row .form-control {
+  width: 100%;
+  min-width: 0;
+  padding-left: .4rem;
+  padding-right: .4rem;
+}
+
+/* ---- in the gym: today and the session (one hand, one tap per set) ---- */
+.training .training-continue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: .75rem 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.training-continue span {
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.training-summary p {
+  margin: 0;
+}
+
+.training-summary-sets {
+  display: flex;
+  align-items: baseline;
+  gap: .4rem;
+}
+
+.training-card-skipped {
+  color: var(--training-subtle);
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.training-session-sets {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.training-set {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  padding: .5rem 0;
+  border-top: 1px solid var(--border-muted, #adb8c2);
+}
+
+.training-set:first-child {
+  border-top: 0;
+}
+
+.training-set-head {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+
+.training-set-number {
+  min-width: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.training-set-result {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.training-set-value {
+  flex: 1 1 auto;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the tick (partials/icon_check.html): drawn in the text colour */
+.training-icon {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* a done set: a white tick on an accent disc */
+.training-set-tick {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  color: #fff;
+  background: var(--training-accent);
+  border-radius: 50%;
+}
+
+.training-set-tick .training-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.training-set-done .training-set-head {
+  color: var(--training-subtle);
+}
+
+/* weight and reps side by side, then the tick: fits a 360px phone */
+.training .training-set-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--training-tap);
+  grid-auto-columns: var(--training-tap);
+  grid-auto-flow: column;
+  align-items: end;
+  gap: .4rem;
+  margin: 0;
+}
+
+.training-set-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  color: var(--training-subtle);
+  font-size: .75rem;
+}
+
+.training-set-field .form-control {
+  width: 100%;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.training .training-set-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.training-set-error {
+  margin: 0;
+  color: var(--danger, #dc3545);
+  font-size: .875rem;
+}
+
+.training-swap {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+.training .training-finish {
+  width: 100%;
+  font-size: 1.1rem;
+}
+
+/* ---- wider screens ---- */
+@media (min-width: 576px) {
+  .training button,
+  .training .btn {
+    width: auto;
+  }
+}
+
+@media (min-width: 768px) {
+  /* planning pages: written at a desk, so they use the width */
+  .training {
+    margin-top: 1.5rem;
+  }
+
+  .training.training-wide {
+    max-width: 56rem;
+  }
+
+  .training-set-row {
+    grid-template-columns: 2rem 10rem 5.5rem 5.5rem var(--training-tap);
+  }
+
+  .training-card form .training-set-grid {
+    width: auto;
+  }
+
+  .training {
+    --training-gap: 1.5rem;
+  }
+
+  .training-title {
+    font-size: 1.75rem;
+  }
+}

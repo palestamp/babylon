@@ -1,7 +1,7 @@
 """Test harness shared by every app: a Playwright browser case and the query-budget case.
 
 Browser tests are skipped unless ``BROWSER_TESTS=1``; run them with
-``BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser planner.test_browser``.
+``BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser planner.test_browser training.test_browser webapp.test_browser``.
 Set ``BROWSER_HEADED=1`` to watch the browser.
 """
 

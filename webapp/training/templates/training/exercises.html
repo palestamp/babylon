@@ -1,0 +1,41 @@
+{% extends 'training/base.html' %}
+
+{% block title %}Exercises · Training{% endblock %}
+{% block training_class %}training-wide{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">Exercises</h1>
+
+    <form class="training-inline-form" method="post" action="{% url 'training:exercise_new' %}">
+      {% csrf_token %}
+      <input class="form-control" name="name" maxlength="100" placeholder="New exercise" aria-label="New exercise name" required />
+      <select class="form-control" name="kind" aria-label="What you log">
+        <option value="weighted">weight &times; reps</option>
+        <option value="bodyweight">bodyweight reps</option>
+      </select>
+      <button type="submit" class="btn btn-primary">add</button>
+    </form>
+
+    {% if active %}
+      <ul class="training-rows">
+        {% for exercise in active %}
+          {% include 'training/partials/exercise_row.html' %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="training-empty">No exercises yet: add them here, or as you build a workout.</p>
+    {% endif %}
+
+    {% if archived %}
+      <details class="training-add">
+        <summary>archived ({{ archived|length }})</summary>
+        <ul class="training-rows">
+          {% for exercise in archived %}
+            {% include 'training/partials/exercise_row.html' %}
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+  </section>
+{% endblock %}
