@@ -626,14 +626,15 @@ a.training-row-main .training-row-name {
   font-size: .875rem;
 }
 
-.training-area {
-  stroke: var(--ink, #3b3a37);
-  stroke-width: .6;
-  stroke-linejoin: round;
+/* Muscle areas on the page, no outline: a ready muscle is pale grey, a tired one takes the accent. */
+.training-area.training-level-0,
+.training-legend .training-level-0 {
+  fill: color-mix(in srgb, var(--ink, #3b3a37) 16%, var(--training-surface));
+  background: color-mix(in srgb, var(--ink, #3b3a37) 16%, var(--training-surface));
 }
 
 .training-area-plain {
-  fill: var(--paper, #eeece8);
+  fill: color-mix(in srgb, var(--ink, #3b3a37) 16%, var(--training-surface));
 }
 
 .training-legend {

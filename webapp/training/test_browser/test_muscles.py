@@ -43,7 +43,7 @@ class TestMuscles(BrowserTestCase):
         self.open(reverse("training:muscles"))
 
         expect(self.page.locator(".training-figure svg")).to_have_count(2)
-        expect(self.page.locator("polygon.training-level-3").first).to_be_visible()  # chest: 2 sets at RIR 1
+        expect(self.page.locator("path.training-level-3").first).to_be_visible()  # chest: 2 sets at RIR 1
         expect(self.page.locator(".training-box").first).to_contain_text("Chest")
         self.assert_fits_the_screen()
         self.assert_no_js_errors()

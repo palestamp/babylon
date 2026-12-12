@@ -55,8 +55,7 @@ def muscles(request: HttpRequest) -> HttpResponse:
         "training/muscles.html",
         {
             "overview": overview,
-            "figures": [(view, body_map.figure(view, levels, titles)) for view in body_map.VIEWS],
-            "box": f"0 0 {body_map.WIDTH} {body_map.HEIGHT}",
+            "figures": [body_map.figure(view, levels, titles) for view in body_map.VIEWS],
             "rows": rows,
             "recovering": sorted((r for r in rows if not r["row"].state.ready), key=lambda r: r["row"].state.ready_at),
             "band_left": f"{_percent(low):.1f}",

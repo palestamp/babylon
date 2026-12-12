@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from training.models import ExerciseMuscle, SessionSet, SetType
+from training.services import body_map
 from training.services.planning import find_or_create_exercise
 from training.services.sessions import log_set, start_session
 
@@ -56,7 +57,8 @@ class MuscleViewTests(TestCase):
             response = self.get("muscles")
 
         self.assertNotContains(response, "No exercise has muscles yet")
-        self.assertContains(response, "<polygon", count=2 * 29)  # both halves of 15 front and 14 back areas
+        areas = sum(len(areas) for areas in body_map.VIEWS.values())
+        self.assertContains(response, "<path", count=areas)  # every area of both figures, once
         self.assertContains(response, 'class="training-area training-level-4"')
         self.assertContains(response, "<title>Chest: ready")
         recovering = [item["row"].muscle for item in response.context["recovering"]]

@@ -15,14 +15,14 @@
     <article class="training-box">
       <h2 class="training-box-title">Recovery</h2>
       <div class="training-body-map">
-        {% for view, areas in figures %}
+        {% for figure in figures %}
           <figure class="training-figure">
-            <svg viewBox="{{ box }}" role="img" aria-label="Muscles, {{ view }}">
-              {% for area in areas %}
-                <polygon points="{{ area.points }}" class="training-area {% if area.muscle %}training-level-{{ area.level }}{% else %}training-area-plain{% endif %}">{% if area.title %}<title>{{ area.title }}</title>{% endif %}</polygon>
+            <svg viewBox="{{ figure.box }}" role="img" aria-label="Muscles, {{ figure.view }}">
+              {% for area in figure.areas %}
+                <path d="{{ area.path }}" class="training-area {% if area.muscle %}training-level-{{ area.level }}{% else %}training-area-plain{% endif %}">{% if area.title %}<title>{{ area.title }}</title>{% endif %}</path>
               {% endfor %}
             </svg>
-            <figcaption>{{ view }}</figcaption>
+            <figcaption>{{ figure.view }}</figcaption>
           </figure>
         {% endfor %}
       </div>
