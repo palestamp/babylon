@@ -1,0 +1,72 @@
+{% extends 'training/base.html' %}
+
+{% block title %}Plan · Training{% endblock %}
+{% block training_class %}training-wide{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">Plan</h1>
+
+    {% for program in programs %}
+      {% with workouts=program.workouts.all %}
+        <article class="training-box" id="program-{{ program.pk }}" x-data="{ renaming: false }">
+          <header class="training-box-head">
+            <h2 class="training-box-title" x-show="!renaming">
+              {{ program.name }}
+              {% if program.active %}<span class="training-chip training-chip-accent">active</span>{% endif %}
+            </h2>
+            <form class="training-inline-form" method="post" action="{% url 'training:program_rename' program.pk %}" x-show="renaming" x-cloak>
+              {% csrf_token %}
+              <input class="form-control" name="name" value="{{ program.name }}" maxlength="100" aria-label="Program name" required />
+              <button type="submit" class="btn btn-primary">rename</button>
+              <button type="button" class="btn btn-default" @click="renaming = false">cancel</button>
+            </form>
+            {% include 'training/partials/program_menu.html' %}
+          </header>
+
+          {% if workouts %}
+            <ol class="training-rows">
+              {% for workout in workouts %}
+                {% with planned=workout.exercises.all %}
+                  <li class="training-row">
+                    <span class="training-row-place">{{ forloop.counter }}</span>
+                    <div class="training-row-main">
+                      <a class="training-row-name" href="{% url 'training:workout' workout.pk %}">{{ workout.name }}</a>
+                      <span class="training-row-detail">
+                        {% for item in planned|slice:':3' %}{{ item.exercise.name }}{% if not forloop.last %}, {% endif %}{% empty %}no exercises yet{% endfor %}{% if planned|length > 3 %} +{{ planned|length|add:'-3' }} more{% endif %}
+                      </span>
+                    </div>
+                    <form class="training-row-actions" method="post" action="{% url 'training:workout_reorder' workout.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-default training-icon-btn" name="direction" value="up" aria-label="Earlier in the rotation" {% if forloop.first %}disabled{% endif %}>&#9650;</button>
+                      <button type="submit" class="btn btn-default training-icon-btn" name="direction" value="down" aria-label="Later in the rotation" {% if forloop.last %}disabled{% endif %}>&#9660;</button>
+                    </form>
+                  </li>
+                {% endwith %}
+              {% endfor %}
+            </ol>
+          {% else %}
+            <p class="training-empty">No workouts yet.</p>
+          {% endif %}
+
+          <details class="training-add">
+            <summary>add a workout</summary>
+            <form class="training-inline-form" method="post" action="{% url 'training:workout_add' program.pk %}">
+              {% csrf_token %}
+              <input class="form-control" name="name" maxlength="100" placeholder="e.g. Upper A" aria-label="Workout name" required />
+              <button type="submit" class="btn btn-primary">add</button>
+            </form>
+          </details>
+        </article>
+      {% endwith %}
+    {% empty %}
+      <p class="training-empty">No programs yet: a program is the rotation of workouts you run, e.g. Upper A, Lower A, Upper B, Lower B.</p>
+    {% endfor %}
+
+    <form class="training-inline-form" method="post" action="{% url 'training:program_new' %}">
+      {% csrf_token %}
+      <input class="form-control" name="name" maxlength="100" placeholder="New program" aria-label="New program name" required />
+      <button type="submit" class="btn btn-primary">add program</button>
+    </form>
+  </section>
+{% endblock %}

@@ -1,0 +1,226 @@
+from typing import Any
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from training.models import Exercise, PlannedExercise, Program, SetType, Workout
+
+from .factories import WARMUP_10, WORK_6_8, day, make_exercise, make_program, make_workout, train
+
+
+class PlanningViewTests(TestCase):
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(get_user_model().objects.create_user("lifter", password="pw"))
+        self.bench = make_exercise("Bench press")
+        self.row = make_exercise("Barbell row")
+        self.program = make_program("Upper/Lower")
+        self.workout = make_workout(
+            self.program, "Upper A", [(self.bench, [WARMUP_10, WORK_6_8]), (self.row, [WORK_6_8])]
+        )
+
+    def get(self, view: str, *args: Any) -> Any:  # the test client response, which also carries `context`
+        return self.client.get(reverse(f"training:{view}", args=args))
+
+    def post(self, view: str, *args: Any, follow: bool = False, **data: Any) -> Any:
+        return self.client.post(reverse(f"training:{view}", args=args), data, follow=follow)
+
+    def planned(self, exercise: Exercise) -> PlannedExercise:
+        return PlannedExercise.objects.get(workout=self.workout, exercise=exercise)
+
+    # ---- pages ----
+
+    def test_pages_need_a_login(self) -> None:
+        self.client.logout()
+
+        for url in (
+            reverse("training:plan"),
+            reverse("training:workout", args=[self.workout.pk]),
+            reverse("training:exercises"),
+        ):
+            with self.subTest(url=url):
+                self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
+
+    def test_plan_shows_programs_with_their_rotation(self) -> None:
+        make_program("5/3/1", active=False)
+
+        response = self.get("plan")
+
+        self.assertContains(response, "Upper/Lower")
+        self.assertContains(response, "5/3/1")
+        self.assertContains(response, reverse("training:workout", args=[self.workout.pk]))
+        self.assertContains(response, "Bench press, Barbell row")
+        self.assertContains(response, "make active")
+        self.assertContains(response, "training-wide")
+
+    def test_the_workout_editor_shows_each_exercise_and_its_sets(self) -> None:
+        response = self.get("workout", self.workout.pk)
+
+        self.assertContains(response, "Bench press")
+        self.assertContains(response, "warm-up 10")
+        self.assertContains(response, "6&ndash;8")
+        self.assertContains(response, 'id="sets-')
+        self.assertContains(response, '<option value="Barbell row">', html=False)
+
+    def test_exercises_lists_active_and_archived_and_offers_delete_only_when_unused(self) -> None:
+        curl = make_exercise("Curl")
+        old = make_exercise("Upright row")
+        old.archived = True
+        old.save()
+
+        response = self.get("exercises")
+
+        self.assertEqual([e.name for e in response.context["active"]], ["Barbell row", "Bench press", "Curl"])
+        self.assertEqual([e.name for e in response.context["archived"]], ["Upright row"])
+        self.assertContains(response, "in 1 workout")
+        self.assertContains(response, reverse("training:exercise_delete", args=[curl.pk]))
+        self.assertNotContains(response, reverse("training:exercise_delete", args=[self.bench.pk]))
+
+    # ---- programs and workouts: posts and a reload ----
+
+    def test_program_actions(self) -> None:
+        response = self.post("program_new", name="5/3/1")
+        other = Program.objects.get(name="5/3/1")
+        self.assertRedirects(response, f"{reverse('training:plan')}#program-{other.pk}", fetch_redirect_response=False)
+
+        self.post("program_rename", other.pk, name="Wendler 5/3/1")
+        self.post("program_activate", other.pk)
+        other.refresh_from_db()
+        self.assertEqual((other.name, other.active), ("Wendler 5/3/1", True))
+
+        response = self.post("program_delete", other.pk)
+        self.assertEqual(response["HX-Redirect"], reverse("training:plan"))
+        self.assertFalse(Program.objects.filter(pk=other.pk).exists())
+
+    def test_a_nameless_program_or_workout_is_refused_with_a_message(self) -> None:
+        self.assertContains(self.post("program_new", name="", follow=True), "A program needs a name.")
+        self.assertContains(self.post("workout_add", self.program.pk, name=" ", follow=True), "A workout needs a name.")
+        self.assertContains(
+            self.post("program_rename", self.program.pk, name="", follow=True), "A program needs a name."
+        )
+        self.assertContains(self.post("workout_edit", self.workout.pk, name="", follow=True), "A workout needs a name.")
+
+    def test_adding_a_workout_opens_its_editor(self) -> None:
+        response = self.post("workout_add", self.program.pk, name="Lower A")
+
+        added = Workout.objects.get(name="Lower A")
+        self.assertRedirects(response, reverse("training:workout", args=[added.pk]))
+        self.assertEqual(added.position, 2)
+
+    def test_workout_edit_reorder_and_delete(self) -> None:
+        lower = make_workout(self.program, "Lower A")
+
+        self.post("workout_edit", self.workout.pk, name="Upper A (heavy)", note="Long rests")
+        self.post("workout_reorder", lower.pk, direction="up")
+        warned = self.post("workout_reorder", lower.pk, direction="up", follow=True)
+
+        self.assertContains(warned, "It is already first.")
+        self.assertEqual(list(self.program.workouts.values_list("name", flat=True)), ["Lower A", "Upper A (heavy)"])
+        self.assertEqual(Workout.objects.get(pk=self.workout.pk).note, "Long rests")
+        response = self.post("workout_delete", lower.pk)
+        self.assertEqual(response["HX-Redirect"], reverse("training:plan"))
+        self.assertEqual(list(self.program.workouts.values_list("position", flat=True)), [1])
+
+    # ---- the workout editor: HTMX partials ----
+
+    def test_adding_a_known_exercise_returns_the_list_with_its_card_open(self) -> None:
+        response = self.post("planned_add", self.workout.pk, name="barbell row")
+
+        self.assertTemplateUsed(response, "training/partials/exercise_list.html")
+        added = self.workout.exercises.get(position=3)
+        self.assertEqual(added.exercise, self.row)
+        cards = response.context["cards"]
+        self.assertEqual([c["editing"] for c in cards], [False, False, True])
+
+    def test_adding_a_new_name_creates_the_exercise_of_the_chosen_kind(self) -> None:
+        self.post("planned_add", self.workout.pk, name="Dips", kind="bodyweight")
+
+        self.assertEqual(Exercise.objects.get(name="Dips").kind, Exercise.Kind.BODYWEIGHT)
+
+    def test_adding_without_a_name_answers_with_the_problem(self) -> None:
+        response = self.post("planned_add", self.workout.pk, name="")
+
+        self.assertContains(response, "Name the exercise to add.")
+        self.assertEqual(self.workout.exercises.count(), 2)
+
+    def test_saving_the_sets_returns_the_card_in_view_mode(self) -> None:
+        planned = self.planned(self.bench)
+
+        response = self.post(
+            "planned_save",
+            planned.pk,
+            type=["warmup", "working", "working"],
+            reps_min=["10", "5", "5"],
+            reps_max=["", "5", "8"],
+            note="Pause",
+        )
+
+        self.assertTemplateUsed(response, "training/partials/exercise_card.html")
+        self.assertFalse(response.context["card"]["editing"])
+        self.assertEqual(
+            list(planned.sets.values_list("type", "reps_min", "reps_max")),
+            [(SetType.WARMUP, 10, 10), (SetType.WORKING, 5, 5), (SetType.WORKING, 5, 8)],
+        )
+
+    def test_bad_rows_come_back_in_the_editor_as_sent(self) -> None:
+        planned = self.planned(self.bench)
+
+        response = self.post(
+            "planned_save", planned.pk, type=["working", "working"], reps_min=["8", ""], reps_max=["6", ""], note="x"
+        )
+
+        card = response.context["card"]
+        self.assertTrue(card["editing"])
+        self.assertEqual(len(card["errors"]), 2)
+        self.assertContains(response, "Set 1: The most reps can&#x27;t be fewer than the fewest.")
+        self.assertEqual(
+            card["rows"], [{"type": "working", "min": "8", "max": "6"}, {"type": "working", "min": "", "max": ""}]
+        )
+        self.assertEqual(planned.sets.count(), 2)  # unchanged
+
+    def test_no_rows_or_ragged_rows_are_refused(self) -> None:
+        planned = self.planned(self.bench)
+
+        empty = self.post("planned_save", planned.pk, note="")
+        ragged = self.post("planned_save", planned.pk, type=["working"], reps_min=["8", "9"], reps_max=[""])
+
+        self.assertContains(empty, "Keep at least one set")
+        self.assertContains(ragged, "not sent whole")
+
+    def test_moving_and_removing_answer_with_the_list(self) -> None:
+        row = self.planned(self.row)
+
+        moved = self.post("planned_reorder", row.pk, direction="up")
+        refused = self.post("planned_reorder", row.pk, direction="up")
+        removed = self.post("planned_delete", self.planned(self.bench).pk)
+
+        self.assertTemplateUsed(moved, "training/partials/exercise_list.html")
+        self.assertContains(refused, "It is already first.")
+        self.assertEqual([c["planned"].exercise for c in removed.context["cards"]], [self.row])
+
+    # ---- the catalogue ----
+
+    def test_catalogue_actions(self) -> None:
+        self.post("exercise_new", name="Dips", kind="bodyweight")
+        dips = Exercise.objects.get(name="Dips")
+        self.post("exercise_edit", dips.pk, name="Ring dips", kind="bodyweight")
+        self.post("exercise_archive", dips.pk, archived="1")
+        dips.refresh_from_db()
+        self.assertEqual((dips.name, dips.archived), ("Ring dips", True))
+        self.post("exercise_archive", dips.pk, archived="0")
+
+        response = self.post("exercise_delete", dips.pk)
+
+        self.assertEqual(response["HX-Redirect"], reverse("training:exercises"))
+        self.assertFalse(Exercise.objects.filter(pk=dips.pk).exists())
+
+    def test_catalogue_refusals_are_messages(self) -> None:
+        train(None, day(0), {self.bench: [(5, "60")]})
+
+        self.assertContains(
+            self.post("exercise_new", name="Bench press", kind="weighted", follow=True), "already exists"
+        )
+        self.assertContains(self.post("exercise_edit", self.row.pk, name="", kind="weighted", follow=True), "required")
+        self.post("exercise_delete", self.bench.pk)
+        self.assertContains(self.get("exercises"), "archive it instead")

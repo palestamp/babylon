@@ -6,13 +6,26 @@
 {% endblock %}
 
 {% block tabs %}
-  <li class="nav-item">
-    <a class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'training:home' %}">today</a>
-  </li>
+  {% with name=request.resolver_match.url_name %}
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'home' %}active{% endif %}" href="{% url 'training:home' %}">today</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'plan' or name == 'workout' %}active{% endif %}" href="{% url 'training:plan' %}">plan</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'exercises' %}active{% endif %}" href="{% url 'training:exercises' %}">exercises</a>
+    </li>
+  {% endwith %}
 {% endblock %}
 
 {% block stylesheets %}
   <link rel="stylesheet" href="{% static 'training/css/training.css' %}" />
 {% endblock %}
 
-{% block main %}<div class="training">{% block training_main %}{% endblock %}</div>{% endblock %}
+{% block jsscripts %}
+  {# not deferred: it registers its Alpine components before the deferred Alpine starts #}
+  <script src="{% static 'training/js/training.js' %}"></script>
+{% endblock %}
+
+{% block main %}<div class="training {% block training_class %}{% endblock %}">{% block training_main %}{% endblock %}</div>{% endblock %}

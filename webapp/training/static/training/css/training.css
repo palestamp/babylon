@@ -86,6 +86,300 @@
   font-weight: 700;
 }
 
+/* ---- the plan: boxes, rows, cards (planned mostly at a desk, still usable on a phone) ---- */
+.training-box {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: 1rem;
+  background: var(--training-surface);
+  border: 1px solid var(--border-muted, #adb8c2);
+  border-radius: .25rem;
+}
+
+.training-box-head,
+.training-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+}
+
+.training-card-head {
+  flex-wrap: wrap;                   /* on a phone the buttons drop below a long name */
+  align-items: center;
+}
+
+.training-box-head > :first-child,
+.training-card-title {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.training-box-title,
+.training-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  min-height: var(--training-tap);
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.training-card-title {
+  font-size: 1.1rem;
+}
+
+.training-crumb {
+  color: var(--training-subtle);
+}
+
+.training-label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.training-chip {
+  display: inline-block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  padding: .1rem .5rem;
+  border: 1px solid var(--border-muted, #adb8c2);
+  border-radius: 1rem;
+  font-size: .875rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.training-chip-accent {
+  color: var(--training-accent);
+  border-color: var(--training-accent);
+}
+
+.training-chip-muted {
+  color: var(--training-subtle);
+  border-style: dashed;
+}
+
+.training-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 0;
+}
+
+.training-inline-form .form-control {
+  flex: 1 1 12rem;
+  width: auto;
+}
+
+.training-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+/* small buttons inside rows and cards: thumb-tall, never full width */
+.training .training-icon-btn {
+  width: auto;
+  min-width: var(--training-tap);
+  padding: 0 .6rem;
+}
+
+.training .training-danger {
+  color: var(--danger, #dc3545);
+}
+
+.training-rows,
+.training-cards,
+.training-sets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.training-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.training-row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem 0;
+  border-top: 1px solid var(--border-muted, #adb8c2);
+}
+
+.training-row:first-child {
+  border-top: 0;
+}
+
+.training-row-place {
+  flex: 0 0 1.5rem;
+  color: var(--training-subtle);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--training-tap);
+}
+
+.training-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.training-row-name {
+  font-weight: 600;
+}
+
+.training-row-detail {
+  margin: 0;
+  color: var(--training-subtle);
+  font-size: .875rem;
+}
+
+.training-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: .25rem;
+  margin: 0;
+}
+
+.training-add summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--training-tap);
+  color: var(--training-accent);
+  cursor: pointer;
+}
+
+.training-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  margin: 0;
+}
+
+.training-choice label {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: var(--training-tap);
+  margin: 0;
+}
+
+.training-choice input {
+  min-height: 0;
+}
+
+/* the ⋯ menu, like the library's */
+.training-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.training-menu-items {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + .25rem);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 12rem;
+  background: var(--training-surface);
+  border: 1px solid var(--border-muted, #adb8c2);
+  border-radius: .25rem;
+  box-shadow: var(--shadow-toast, 0 2px 8px rgba(0, 0, 0, .15));
+}
+
+.training-menu-items form {
+  margin: 0;
+}
+
+.training .training-menu-items button {
+  width: 100%;
+  padding: 0 .9rem;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.training .training-menu-items button:hover {
+  background: var(--backdrop, #dedddd);
+}
+
+.training .training-menu-items .training-menu-danger {
+  color: var(--danger, #dc3545);
+  border-top: 1px solid var(--border-muted, #adb8c2);
+}
+
+/* the workout editor's cards */
+.training-cards {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.training-card {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .75rem;
+  background: var(--training-surface);
+  border: 1px solid var(--border-muted, #adb8c2);
+  border-radius: .25rem;
+}
+
+.training-card form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .5rem;
+  margin: 0;
+}
+
+.training-card form .form-control,
+.training-set-grid {
+  width: 100%;
+}
+
+.training-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.training-set-grid {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+}
+
+.training-set-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(6rem, 1fr) 4.25rem 4.25rem var(--training-tap);
+  align-items: center;
+  gap: .4rem;
+}
+
+.training-set-labels {
+  color: var(--training-subtle);
+  font-size: .8rem;
+}
+
+.training-card form .training-set-row .form-control {
+  width: 100%;
+  min-width: 0;
+  padding-left: .4rem;
+  padding-right: .4rem;
+}
+
 /* ---- wider screens ---- */
 @media (min-width: 576px) {
   .training button,
@@ -95,6 +389,19 @@
 }
 
 @media (min-width: 768px) {
+  /* planning pages: written at a desk, so they use the width */
+  .training.training-wide {
+    max-width: 64rem;
+  }
+
+  .training-set-row {
+    grid-template-columns: 2rem 10rem 5.5rem 5.5rem var(--training-tap);
+  }
+
+  .training-card form .training-set-grid {
+    width: auto;
+  }
+
   .header-tabbed {
     margin-bottom: 1.5rem;
   }

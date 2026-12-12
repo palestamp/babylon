@@ -1,0 +1,283 @@
+"""The plan's pages. Programs and the catalogue change rarely: plain posts and a reload. The workout editor is
+long and edited card by card: its actions answer HTMX with the card or the exercise list (`partials/`)."""
+
+from typing import Any
+
+from django.contrib import messages
+from django.db.models import Count, Exists, OuterRef, Prefetch
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods
+from django_htmx.http import HttpResponseClientRedirect
+
+from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set_rows_from
+from ..models import Exercise, PlannedExercise, Program, SessionExercise, Workout
+from ..services import planning
+from ..services.sessions import TrainingError
+
+DIRECTIONS = {"up": -1, "down": 1}
+
+
+def _plan_at(anchor: str) -> HttpResponseRedirect:
+    return HttpResponseRedirect(f"{reverse('training:plan')}#{anchor}")
+
+
+def _direction(request: HttpRequest) -> int | None:
+    return DIRECTIONS.get(request.POST.get("direction", ""))
+
+
+# ---- programs ----
+
+
+@require_http_methods(["GET"])
+def plan(request: HttpRequest) -> HttpResponse:
+    planned = PlannedExercise.objects.select_related("exercise")
+    programs = Program.objects.prefetch_related(
+        Prefetch("workouts", queryset=Workout.objects.prefetch_related(Prefetch("exercises", queryset=planned)))
+    )
+    return render(request, "training/plan.html", {"programs": programs, "program_form": ProgramForm()})
+
+
+@require_http_methods(["POST"])
+def program_new(request: HttpRequest) -> HttpResponse:
+    form = ProgramForm(request.POST)
+    if not form.is_valid():
+        messages.warning(request, "A program needs a name.")
+        return redirect("training:plan")
+    program = planning.create_program(form.cleaned_data["name"])
+    return _plan_at(f"program-{program.pk}")
+
+
+@require_http_methods(["POST"])
+def program_rename(request: HttpRequest, pk: int) -> HttpResponse:
+    form = ProgramForm(request.POST, instance=get_object_or_404(Program, pk=pk))
+    if form.is_valid():
+        form.save()
+    else:
+        messages.warning(request, "A program needs a name.")
+    return _plan_at(f"program-{pk}")
+
+
+@require_http_methods(["POST"])
+def program_activate(request: HttpRequest, pk: int) -> HttpResponse:
+    planning.activate_program(get_object_or_404(Program, pk=pk))
+    return _plan_at(f"program-{pk}")
+
+
+@require_http_methods(["POST"])
+def program_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    get_object_or_404(Program, pk=pk).delete()
+    return HttpResponseClientRedirect(reverse("training:plan"))
+
+
+# ---- workouts ----
+
+
+@require_http_methods(["POST"])
+def workout_add(request: HttpRequest, pk: int) -> HttpResponse:
+    program = get_object_or_404(Program, pk=pk)
+    form = WorkoutForm(request.POST)
+    if not form.is_valid():
+        messages.warning(request, "A workout needs a name.")
+        return _plan_at(f"program-{pk}")
+    workout = planning.add_workout(program, form.cleaned_data["name"])
+    return redirect("training:workout", workout.pk)
+
+
+@require_http_methods(["POST"])
+def workout_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    form = WorkoutForm(request.POST, instance=get_object_or_404(Workout, pk=pk))
+    if form.is_valid():
+        form.save()
+    else:
+        messages.warning(request, "A workout needs a name.")
+    return redirect("training:workout", pk)
+
+
+@require_http_methods(["POST"])
+def workout_reorder(request: HttpRequest, pk: int) -> HttpResponse:
+    workout = get_object_or_404(Workout, pk=pk)
+    direction = _direction(request)
+    if direction is not None:
+        try:
+            planning.move_workout(workout, direction)
+        except TrainingError as error:
+            messages.warning(request, str(error))
+    return _plan_at(f"program-{workout.program_id}")
+
+
+@require_http_methods(["POST"])
+def workout_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    planning.delete_workout(get_object_or_404(Workout, pk=pk))
+    return HttpResponseClientRedirect(reverse("training:plan"))
+
+
+# ---- the workout editor ----
+
+
+def _card(
+    planned: PlannedExercise,
+    *,
+    is_first: bool,
+    is_last: bool,
+    editing: bool = False,
+    errors: list[str] | None = None,
+    rows: list[dict[str, Any]] | None = None,
+    note: str | None = None,
+) -> dict[str, Any]:
+    """What `partials/exercise_card.html` shows: the saved sets, and what the editor starts from."""
+    sets = list(planned.sets.all())
+    return {
+        "planned": planned,
+        "seed_id": f"sets-{planned.pk}",
+        "sets": sets,
+        "is_first": is_first,
+        "is_last": is_last,
+        "editing": editing,
+        "errors": errors or [],
+        "rows": rows if rows is not None else [{"type": s.type, "min": s.reps_min, "max": s.reps_max} for s in sets],
+        "note": planned.note if note is None else note,
+    }
+
+
+def _list_context(workout: Workout, editing: int | None = None, **extra: Any) -> dict[str, Any]:
+    """What `partials/exercise_list.html` shows: the cards in order and the add form."""
+    planned = list(workout.exercises.select_related("exercise").prefetch_related("sets"))
+    cards = [
+        _card(p, is_first=i == 0, is_last=i == len(planned) - 1, editing=p.pk == editing) for i, p in enumerate(planned)
+    ]
+    names = list(Exercise.objects.filter(archived=False).values_list("name", flat=True))
+    return {"workout": workout, "cards": cards, "names": names, "add_form": AddExerciseForm(), **extra}
+
+
+def _exercise_list(request: HttpRequest, workout: Workout, **extra: Any) -> HttpResponse:
+    """The editor's body: what its list actions (add, move, remove) answer with."""
+    return render(request, "training/partials/exercise_list.html", _list_context(workout, **extra))
+
+
+@require_http_methods(["GET"])
+def workout(request: HttpRequest, pk: int) -> HttpResponse:
+    item = get_object_or_404(Workout.objects.select_related("program"), pk=pk)
+    return render(request, "training/workout.html", {**_list_context(item), "form": WorkoutForm(instance=item)})
+
+
+@require_http_methods(["POST"])
+def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
+    item = get_object_or_404(Workout, pk=pk)
+    form = AddExerciseForm(request.POST)
+    if not form.is_valid():
+        return _exercise_list(request, item, add_error="Name the exercise to add.")
+    try:
+        exercise = planning.find_or_create_exercise(
+            form.cleaned_data["name"], form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED
+        )
+    except TrainingError as error:
+        return _exercise_list(request, item, add_error=str(error))
+    added = planning.add_planned_exercise(item, exercise)
+    return _exercise_list(request, item, editing=added.pk)
+
+
+@require_http_methods(["POST"])
+def planned_save(request: HttpRequest, pk: int) -> HttpResponse:
+    planned = get_object_or_404(PlannedExercise.objects.select_related("exercise"), pk=pk)
+    is_first = planned.position == 1
+    is_last = not PlannedExercise.objects.filter(workout_id=planned.workout_id, position__gt=planned.position).exists()
+    rows, errors = set_rows_from(request.POST)
+    note = request.POST.get("note", "")
+    if not errors:
+        try:
+            planning.save_planned_sets(planned, rows, note)
+        except TrainingError as error:
+            errors = [str(error)]
+    if errors:
+        sent = [
+            {"type": t, "min": low, "max": high}
+            for t, low, high in zip(
+                request.POST.getlist("type"),
+                request.POST.getlist("reps_min"),
+                request.POST.getlist("reps_max"),
+                strict=False,
+            )
+        ]
+        card = _card(planned, is_first=is_first, is_last=is_last, editing=True, errors=errors, rows=sent, note=note)
+    else:
+        card = _card(planned, is_first=is_first, is_last=is_last)
+    return render(request, "training/partials/exercise_card.html", {"card": card})
+
+
+@require_http_methods(["POST"])
+def planned_reorder(request: HttpRequest, pk: int) -> HttpResponse:
+    planned = get_object_or_404(PlannedExercise.objects.select_related("workout"), pk=pk)
+    direction = _direction(request)
+    error = None
+    if direction is not None:
+        try:
+            planning.move_planned_exercise(planned, direction)
+        except TrainingError as problem:
+            error = str(problem)
+    return _exercise_list(request, planned.workout, list_error=error)
+
+
+@require_http_methods(["POST"])
+def planned_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    planned = get_object_or_404(PlannedExercise.objects.select_related("workout"), pk=pk)
+    planning.remove_planned_exercise(planned)
+    return _exercise_list(request, planned.workout)
+
+
+# ---- the catalogue ----
+
+
+@require_http_methods(["GET"])
+def exercises(request: HttpRequest) -> HttpResponse:
+    rows = Exercise.objects.annotate(
+        workouts=Count("planned__workout", distinct=True),
+        logged=Exists(SessionExercise.objects.filter(exercise=OuterRef("pk"))),
+    )
+    return render(
+        request,
+        "training/exercises.html",
+        {
+            "active": [e for e in rows if not e.archived],
+            "archived": [e for e in rows if e.archived],
+            "form": ExerciseForm(),
+        },
+    )
+
+
+@require_http_methods(["POST"])
+def exercise_new(request: HttpRequest) -> HttpResponse:
+    form = ExerciseForm(request.POST)
+    if form.is_valid():
+        form.save()
+    else:
+        messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
+    return redirect("training:exercises")
+
+
+@require_http_methods(["POST"])
+def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    form = ExerciseForm(request.POST, instance=get_object_or_404(Exercise, pk=pk))
+    if form.is_valid():
+        form.save()
+    else:
+        messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
+    return redirect("training:exercises")
+
+
+@require_http_methods(["POST"])
+def exercise_archive(request: HttpRequest, pk: int) -> HttpResponse:
+    exercise = get_object_or_404(Exercise, pk=pk)
+    exercise.archived = request.POST.get("archived") == "1"
+    exercise.save(update_fields=["archived"])
+    return redirect("training:exercises")
+
+
+@require_http_methods(["POST"])
+def exercise_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    try:
+        planning.delete_exercise(get_object_or_404(Exercise, pk=pk))
+    except TrainingError as error:
+        messages.warning(request, str(error))
+    return HttpResponseClientRedirect(reverse("training:exercises"))

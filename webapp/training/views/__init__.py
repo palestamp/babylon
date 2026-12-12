@@ -1,0 +1,47 @@
+"""Views, one module per area; `training.urls` uses the names re-exported here."""
+
+from .planning import (
+    exercise_archive,
+    exercise_delete,
+    exercise_edit,
+    exercise_new,
+    exercises,
+    plan,
+    planned_add,
+    planned_delete,
+    planned_reorder,
+    planned_save,
+    program_activate,
+    program_delete,
+    program_new,
+    program_rename,
+    workout,
+    workout_add,
+    workout_delete,
+    workout_edit,
+    workout_reorder,
+)
+from .today import home
+
+__all__ = [
+    "exercise_archive",
+    "exercise_delete",
+    "exercise_edit",
+    "exercise_new",
+    "exercises",
+    "home",
+    "plan",
+    "planned_add",
+    "planned_delete",
+    "planned_reorder",
+    "planned_save",
+    "program_activate",
+    "program_delete",
+    "program_new",
+    "program_rename",
+    "workout",
+    "workout_add",
+    "workout_delete",
+    "workout_edit",
+    "workout_reorder",
+]

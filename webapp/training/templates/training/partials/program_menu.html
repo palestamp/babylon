@@ -1,0 +1,15 @@
+{# A program's ⋯ menu, inside plan.html's program box (`program`, Alpine `renaming`). #}
+<div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+  <button type="button" class="btn btn-default training-icon-btn" aria-label="Program actions" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
+  <div class="training-menu-items" x-show="open" x-cloak>
+    <button type="button" @click="renaming = true; open = false">rename</button>
+    {% if not program.active %}
+      <form method="post" action="{% url 'training:program_activate' program.pk %}">
+        {% csrf_token %}
+        <button type="submit">make active</button>
+      </form>
+    {% endif %}
+    <button type="button" class="training-menu-danger" hx-post="{% url 'training:program_delete' program.pk %}"
+            hx-confirm="Delete the program '{{ program.name }}' and its workouts? Past sessions stay.">delete</button>
+  </div>
+</div>

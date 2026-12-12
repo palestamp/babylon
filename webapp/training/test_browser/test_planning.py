@@ -1,0 +1,110 @@
+from django.urls import reverse
+from playwright.sync_api import expect
+
+from training.models import Exercise, PlannedExercise, PlannedSet, SetType, Workout
+from training.services.planning import add_planned_exercise, add_workout, create_program
+from webapp.harness import BrowserTestCase, browser_test
+
+
+@browser_test
+class TestPlanning(BrowserTestCase):
+    def open(self, path: str) -> None:
+        """Go to a page and wait for Alpine, which removes every `x-cloak` once it has started."""
+        self.page.goto(self.url(path))
+        self.page.wait_for_function("() => window.Alpine && !document.querySelector('[x-cloak]')")
+
+    def assert_fits_the_screen(self) -> None:
+        overflow = self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        self.assertLessEqual(overflow, 0)
+
+    def test_build_a_workout_at_a_desk(self) -> None:
+        self.set_viewport("desktop")
+        self.accept_dialogs()
+        self.open(reverse("training:plan"))
+
+        self.page.fill("input[aria-label='New program name']", "Upper/Lower")
+        self.page.click("button:has-text('add program')")
+        expect(self.page.locator(".training-box-title")).to_contain_text("active")
+        self.page.locator("summary", has_text="add a workout").click()
+        self.page.fill("input[aria-label='Workout name']", "Upper A")
+        self.page.click("button:has-text('add')")
+        expect(self.page.locator("h1.training-title")).to_have_text("Upper A")
+
+        # a name the catalogue doesn't know asks what it is; the new card opens in edit mode
+        kind = self.page.locator("fieldset.training-choice")
+        self.page.fill("#add-exercise-name", "Pull-up")
+        expect(kind).to_be_visible()
+        self.page.check("input[name=kind][value=bodyweight]")
+        self.page.locator(".training-add-exercise button[type=submit]").click()
+        card = self.page.locator(".training-card", has_text="Pull-up")
+        expect(card.locator(".training-set-row:not(.training-set-labels)")).to_have_count(3)
+
+        # edit locally: a warm-up first, one more set, then save
+        card.locator("select[name=type]").first.select_option("warmup")
+        card.locator("input[name=reps_min]").first.fill("5")
+        card.locator("input[name=reps_max]").first.fill("")
+        card.locator("button:has-text('+ set')").click()
+        expect(card.locator("select[name=type]")).to_have_count(4)
+        card.locator("input[name=note]").fill("Dead hang at the bottom")
+        card.locator("button:has-text('save')").click()
+        card = self.page.locator(".training-card", has_text="Pull-up")
+        expect(card.locator(".training-sets li")).to_have_text(["warm-up 5", "8–12", "8–12", "8–12"])
+        expect(card).to_contain_text("Dead hang at the bottom")
+        planned = PlannedExercise.objects.get(exercise__name="Pull-up")
+        self.assertEqual(Exercise.objects.get(name="Pull-up").kind, Exercise.Kind.BODYWEIGHT)
+        self.assertEqual(planned.sets.filter(type=SetType.WARMUP).count(), 1)
+
+        # a second exercise, moved first, then the first one removed
+        self.page.fill("#add-exercise-name", "Bench press")
+        expect(kind).to_be_visible()
+        self.page.locator(".training-add-exercise button[type=submit]").click()
+        bench = self.page.locator(".training-card", has_text="Bench press")
+        bench.locator("button:has-text('cancel')").click()
+        bench.locator("button[aria-label='Move up']").click()
+        expect(self.page.locator(".training-card-title").first).to_contain_text("Bench press")
+        self.page.locator(".training-card", has_text="Pull-up").locator("button[aria-label='Remove']").click()
+        expect(self.page.locator(".training-card")).to_have_count(1)
+        self.assertEqual(
+            list(Workout.objects.get().exercises.values_list("exercise__name", flat=True)), ["Bench press"]
+        )
+        self.assert_no_js_errors()
+
+    def test_cancel_puts_back_the_saved_sets(self) -> None:
+        workout = add_workout(create_program("Upper/Lower"), "Upper A")
+        add_planned_exercise(workout, Exercise.objects.create(name="Bench press"))
+        self.open(reverse("training:workout", args=[workout.pk]))
+
+        card = self.page.locator(".training-card")
+        card.locator("button:has-text('edit')").click()
+        card.locator("button[aria-label='Remove set 1']").click()
+        expect(card.locator("select[name=type]")).to_have_count(2)
+        card.locator("button:has-text('cancel')").click()
+        expect(card.locator(".training-sets li")).to_have_count(3)
+        card.locator("button:has-text('edit')").click()
+        expect(card.locator("select[name=type]")).to_have_count(3)
+        self.assertEqual(PlannedSet.objects.count(), 3)
+        self.assert_no_js_errors()
+
+    def test_planning_pages_fit_a_phone(self) -> None:
+        program = create_program("A long program name to wrap on a phone")
+        workout = add_workout(program, "Upper A")
+        add_planned_exercise(workout, Exercise.objects.create(name="Bench press"))
+        self.set_viewport("mobile")
+
+        for url in (
+            reverse("training:plan"),
+            reverse("training:workout", args=[workout.pk]),
+            reverse("training:exercises"),
+        ):
+            with self.subTest(url=url):
+                self.open(url)
+                self.assert_fits_the_screen()
+        self.open(reverse("training:workout", args=[workout.pk]))
+        self.page.locator(".training-card button:has-text('edit')").click()
+        self.assert_fits_the_screen()
+        remove = self.page.locator(".training-card button[aria-label='Remove set 1']")
+        expect(remove).to_be_visible()
+        box = remove.bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["height"], 44)
+        self.assert_no_js_errors()
