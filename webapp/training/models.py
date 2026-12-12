@@ -1,1 +1,194 @@
-"""Weightlifting: exercises, workouts and sets will live here. Nothing is stored yet."""
+"""Weightlifting: a plan and a log, kept apart.
+
+The plan: a `Program` is a rotation of `Workout`s; a workout is an ordered list of `PlannedExercise`s, each with
+its `PlannedSet`s (a type and a reps range, no weight: the weight comes from what you lifted last time).
+
+The log: a `WorkoutSession` is one gym visit. Starting one from a workout copies the workout into it
+(`services/sessions.py`), and from then on the two never touch: adding, skipping or swapping an exercise changes
+the session only, and editing or deleting the plan leaves past sessions as they were. The links back to the plan
+(`WorkoutSession.workout`, `SessionExercise.planned`) only say where a row came from.
+
+`Exercise` is what both share: history ("last time", `services/last_time.py`) is kept per exercise.
+"""
+
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.db.models import F, Q
+
+
+class SetType(models.TextChoices):
+    WARMUP = "warmup", "warm-up"
+    WORKING = "working"
+
+
+class Exercise(models.Model):
+    """A movement in your catalogue ("Back squat"). In use, it is archived rather than deleted."""
+
+    class Kind(models.TextChoices):
+        WEIGHTED = "weighted"
+        BODYWEIGHT = "bodyweight"  # a set's weight is the added load; empty is bodyweight only
+
+    name = models.CharField(max_length=100, unique=True)
+    kind = models.CharField(max_length=10, choices=Kind, default=Kind.WEIGHTED)
+    note = models.TextField(blank=True)
+    archived = models.BooleanField(default=False, help_text="Hidden when choosing exercises; its history stays.")
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Program(models.Model):
+    """A rotation of workouts (A, B, C, A, ...). The active one suggests today's workout."""
+
+    name = models.CharField(max_length=100)
+    active = models.BooleanField(default=False, help_text="The program you are running now.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-active", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["active"], condition=Q(active=True), name="training_one_active_program")
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Workout(models.Model):
+    """A planned day ("Upper A"): its place in the program's rotation and its exercises."""
+
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="workouts")
+    position = models.PositiveIntegerField(help_text="Place in the rotation; 1 is the first.")
+    name = models.CharField(max_length=100)
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["program_id", "position"]
+        constraints = [models.UniqueConstraint(fields=["program", "position"], name="training_workout_position_unique")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class PlannedExercise(models.Model):
+    """One exercise of a workout, in order, with its planned sets."""
+
+    workout = models.ForeignKey(Workout, on_delete=models.CASCADE, related_name="exercises")
+    position = models.PositiveIntegerField(help_text="1 is the first.")
+    exercise = models.ForeignKey(Exercise, on_delete=models.PROTECT, related_name="planned")
+    note = models.TextField(blank=True, help_text="A cue shown in the gym, e.g. 'pause at the bottom'.")
+
+    class Meta:
+        ordering = ["workout_id", "position"]
+        constraints = [
+            models.UniqueConstraint(fields=["workout", "position"], name="training_planned_exercise_position_unique")
+        ]
+
+
+class PlannedSet(models.Model):
+    """One planned set: its type and how many reps (min = max for an exact number). No weight."""
+
+    planned_exercise = models.ForeignKey(PlannedExercise, on_delete=models.CASCADE, related_name="sets")
+    position = models.PositiveIntegerField(help_text="1 is the first.")
+    type = models.CharField(max_length=10, choices=SetType, default=SetType.WORKING)
+    reps_min = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    reps_max = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+
+    class Meta:
+        ordering = ["planned_exercise_id", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["planned_exercise", "position"], name="training_planned_set_position_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(reps_min__gte=1, reps_max__gte=F("reps_min")), name="training_planned_set_reps_range"
+            ),
+        ]
+
+
+class WorkoutSession(models.Model):
+    """One gym visit, open until `finished_at`. Started from a workout it holds a copy of it; the copy is the
+    record, the `workout` link only says where it came from (empty for a free session or a deleted workout)."""
+
+    workout = models.ForeignKey(Workout, on_delete=models.SET_NULL, null=True, blank=True, related_name="sessions")
+    title = models.CharField(max_length=100, blank=True, help_text="The workout's name when it started; empty: free.")
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField(null=True, blank=True)
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-started_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(finished_at__isnull=True) | Q(finished_at__gte=F("started_at")),
+                name="training_session_finishes_after_start",
+            )
+        ]
+
+
+class SessionExercise(models.Model):
+    """An exercise of a session: copied from the plan (`planned`) or added in the gym (no `planned`). A swap keeps
+    `planned` and changes `exercise`; a skipped one keeps its sets, none of them done."""
+
+    session = models.ForeignKey(WorkoutSession, on_delete=models.CASCADE, related_name="exercises")
+    position = models.PositiveIntegerField(help_text="1 is the first.")
+    exercise = models.ForeignKey(Exercise, on_delete=models.PROTECT, related_name="session_exercises")
+    planned = models.ForeignKey(
+        PlannedExercise, on_delete=models.SET_NULL, null=True, blank=True, related_name="session_exercises"
+    )
+    note = models.TextField(blank=True)
+    skipped = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["session_id", "position"]
+        constraints = [
+            models.UniqueConstraint(fields=["session", "position"], name="training_session_exercise_position_unique")
+        ]
+
+
+class SessionSet(models.Model):
+    """A set of a session. A planned one starts with a copy of its reps target and nothing done; `done_at` marks
+    it done, and only then are `reps` and `weight` what you did. A set added in the gym has no target."""
+
+    session_exercise = models.ForeignKey(SessionExercise, on_delete=models.CASCADE, related_name="sets")
+    position = models.PositiveIntegerField(help_text="1 is the first.")
+    type = models.CharField(max_length=10, choices=SetType, default=SetType.WORKING)
+    target_reps_min = models.PositiveSmallIntegerField(null=True, blank=True)
+    target_reps_max = models.PositiveSmallIntegerField(null=True, blank=True)
+    reps = models.PositiveSmallIntegerField(null=True, blank=True)
+    weight = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        help_text="kg. For a bodyweight exercise, the added load; empty is none.",
+    )
+    done_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["session_exercise_id", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["session_exercise", "position"], name="training_session_set_position_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(target_reps_min__isnull=True, target_reps_max__isnull=True)
+                | Q(  # both set: a comparison with NULL would let a half-set target through
+                    target_reps_min__isnull=False,
+                    target_reps_max__isnull=False,
+                    target_reps_min__gte=1,
+                    target_reps_max__gte=F("target_reps_min"),
+                ),
+                name="training_session_set_target_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(done_at__isnull=True) | Q(reps__isnull=False), name="training_session_set_done_has_reps"
+            ),
+            models.CheckConstraint(
+                condition=Q(weight__isnull=True) | Q(weight__gte=0), name="training_session_set_weight_not_negative"
+            ),
+        ]
