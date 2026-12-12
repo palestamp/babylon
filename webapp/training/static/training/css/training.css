@@ -1,26 +1,7 @@
 /* Training: mobile first. Every rule is written for a phone held in one hand at the gym (~360px wide);
-   the min-width queries only widen and centre the page on larger screens. This sheet loads on training
-   pages only, so it may also tighten the shared header there. */
-
-/* ---- shared header, made compact on a phone ---- */
-.header-tabbed {
-  margin-bottom: .75rem;
-}
-
-.header-tabbed .container-fluid {
-  flex-direction: row;
-  align-items: center;
-  gap: .25rem .75rem;
-  padding-left: max(1rem, env(safe-area-inset-left));
-  padding-right: max(1rem, env(safe-area-inset-right));
-}
-
-.header-tabbed .nav .nav-link {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 .9rem;
-}
+   the min-width queries only widen and centre the page on larger screens. It follows the shared theme
+   (webapp site.css, "minimal brutalist"): square corners, ink borders, one hard shadow per object, the
+   shared header untouched and the library's page widths. */
 
 /* ---- tokens and page ---- */
 .training {
@@ -30,6 +11,7 @@
   --training-subtle: var(--text-subtle, #52514e);
   --training-accent: var(--accent, #a6381f);
   --training-surface: var(--surface, #fff);
+  --training-border: color-mix(in srgb, var(--ink, #3b3a37) 55%, var(--paper, #eeece8));  /* as .event */
 
   max-width: 40rem;
   margin: 0 auto;
@@ -55,8 +37,9 @@
 
 .training-title {
   margin: 0;
-  font-size: 1.75rem;
-  font-weight: 700;
+  color: var(--heading, inherit);
+  font-size: 1.5rem;
+  font-weight: 500;
 }
 
 .training-empty {
@@ -93,8 +76,16 @@
   gap: .75rem;
   padding: 1rem;
   background: var(--training-surface);
-  border: 1px solid var(--border-muted, #adb8c2);
-  border-radius: .25rem;
+  border: 1px solid var(--training-border);
+  box-shadow: var(--shadow-hard);
+}
+
+/* one shadow per object (as in .event): controls inside a box or card cast none */
+.training-box .btn,
+.training-box .form-control,
+.training-card .btn,
+.training-card .form-control {
+  box-shadow: none;
 }
 
 .training-box-head,
@@ -123,8 +114,9 @@
   gap: .25rem .5rem;
   min-height: var(--training-tap);
   margin: 0;
+  color: var(--heading, inherit);
   font-size: 1.25rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.2;
 }
 
@@ -158,7 +150,6 @@ a.training-row-main .training-row-name {
   overflow-wrap: normal;
   padding: .1rem .5rem;
   border: 1px solid var(--border-muted, #adb8c2);
-  border-radius: 1rem;
   font-size: .875rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -303,9 +294,8 @@ a.training-row-main .training-row-name {
   flex-direction: column;
   min-width: 12rem;
   background: var(--training-surface);
-  border: 1px solid var(--border-muted, #adb8c2);
-  border-radius: .25rem;
-  box-shadow: var(--shadow-toast, 0 2px 8px rgba(0, 0, 0, .15));
+  border: 1px solid var(--ink, #3b3a37);
+  box-shadow: var(--shadow-toast, 4px 4px 0 #3b3a37);
 }
 
 .training-menu-items form {
@@ -319,6 +309,7 @@ a.training-row-main .training-row-name {
   color: inherit;
   background: none;
   border: 0;
+  box-shadow: none;
 }
 
 .training .training-menu-items button:hover {
@@ -343,8 +334,8 @@ a.training-row-main .training-row-name {
   gap: .5rem;
   padding: .75rem;
   background: var(--training-surface);
-  border: 1px solid var(--border-muted, #adb8c2);
-  border-radius: .25rem;
+  border: 1px solid var(--training-border);
+  box-shadow: var(--shadow-hard);
 }
 
 .training-card form {
@@ -421,6 +412,7 @@ a.training-row-main .training-row-name {
   color: var(--training-subtle);
   background: transparent;
   border-style: dashed;
+  box-shadow: none;
 }
 
 .training-session-sets {
@@ -535,8 +527,12 @@ a.training-row-main .training-row-name {
 
 @media (min-width: 768px) {
   /* planning pages: written at a desk, so they use the width */
+  .training {
+    margin-top: 1.5rem;
+  }
+
   .training.training-wide {
-    max-width: 64rem;
+    max-width: 56rem;
   }
 
   .training-set-row {
@@ -547,15 +543,11 @@ a.training-row-main .training-row-name {
     width: auto;
   }
 
-  .header-tabbed {
-    margin-bottom: 1.5rem;
-  }
-
   .training {
     --training-gap: 1.5rem;
   }
 
   .training-title {
-    font-size: 2rem;
+    font-size: 1.75rem;
   }
 }
