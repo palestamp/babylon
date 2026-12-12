@@ -30,6 +30,7 @@ urlpatterns = [
     path("workouts/<int:pk>/edit/", views.workout_edit, name="workout_edit"),
     path("workouts/<int:pk>/reorder/", views.workout_reorder, name="workout_reorder"),
     path("workouts/<int:pk>/delete/", views.workout_delete, name="workout_delete"),
+    path("workouts/<int:pk>/muscles/", views.workout_muscles, name="workout_muscles"),
     path("workouts/<int:pk>/exercises/add/", views.planned_add, name="planned_add"),
     path("planned/<int:pk>/sets/", views.planned_save, name="planned_save"),
     path("planned/<int:pk>/reorder/", views.planned_reorder, name="planned_reorder"),

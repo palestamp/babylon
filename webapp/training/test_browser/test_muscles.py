@@ -43,7 +43,7 @@ class TestMuscles(BrowserTestCase):
         self.open(reverse("training:muscles"))
 
         expect(self.page.locator(".training-figure svg")).to_have_count(2)
-        expect(self.page.locator("path.training-level-3").first).to_be_visible()  # chest: 2 sets at RIR 1
+        expect(self.page.locator("use.training-level-3").first).to_be_visible()  # chest: 2 sets at RIR 1
         expect(self.page.locator(".training-box").first).to_contain_text("Chest")
         self.assert_fits_the_screen()
         self.assert_no_js_errors()
@@ -85,5 +85,24 @@ class TestMuscles(BrowserTestCase):
             "60 kg × 8 · RIR 1"
         )
         self.assertEqual(SessionSet.objects.get(session_exercise__position=1, position=1).reps_in_reserve, 1)
+        self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
+    def test_the_plan_and_the_editor_map_their_muscles_and_the_editor_follows_its_changes(self) -> None:
+        self.open(reverse("training:plan"))
+        expect(self.page.locator(".training-involvement svg")).to_have_count(2)
+        expect(self.page.locator(".training-body-map-thumb svg")).to_have_count(2)
+        expect(self.page.locator(".training-involvement-top")).to_contain_text("Chest")
+        self.assert_fits_the_screen()
+
+        self.open(reverse("training:workout", args=[self.upper.pk]))
+        muscles = self.page.locator("#workout-muscles")
+        expect(muscles.locator(".training-involvement-top li").first).to_have_text("Chest2")  # ties in muscle order
+        bench = self.page.locator(".training-card", has_text="Bench press")
+        bench.locator("button:has-text('edit')").click()
+        bench.locator("button:has-text('+ set')").click()
+        bench.locator("button:has-text('+ set')").click()
+        bench.locator("button:has-text('save')").click()
+        expect(muscles.locator(".training-involvement-top li").first).to_have_text("Chest4")
         self.assert_fits_the_screen()
         self.assert_no_js_errors()

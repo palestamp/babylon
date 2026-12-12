@@ -637,6 +637,58 @@ a.training-row-main .training-row-name {
   fill: color-mix(in srgb, var(--ink, #3b3a37) 16%, var(--training-surface));
 }
 
+/* The shapes, drawn once a page and placed by <use>; a <use> passes its fill on to them. */
+.training-body-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* A plan's muscles: a small map beside the muscles worked most. */
+.training-involvement {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.training-body-map-small {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .25rem;
+}
+
+.training-involvement-text {
+  display: grid;
+  gap: .5rem;
+}
+
+.training-involvement-top {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.training-involvement-top li {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .15rem 0;
+  border-bottom: 1px solid var(--training-border);
+}
+
+.training-legend-start {
+  justify-content: flex-start;
+}
+
+/* A workout row's thumbnail. */
+.training-body-map-thumb {
+  flex: 0 0 auto;
+  grid-template-columns: repeat(2, 1.5rem);
+  gap: .125rem;
+  justify-content: start;
+}
+
 .training-legend {
   display: flex;
   flex-wrap: wrap;
@@ -798,9 +850,13 @@ a.training-row-main .training-row-name {
     grid-row: auto;
   }
 
-  .training-body-map {
+  .training-body-map:not(.training-body-map-small, .training-body-map-thumb) {
     grid-template-columns: repeat(2, minmax(0, 13rem));
     gap: 2rem;
+  }
+
+  .training-involvement {
+    grid-template-columns: 10rem minmax(0, 22rem);
   }
 
   .training-set-row {

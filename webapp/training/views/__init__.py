@@ -22,6 +22,7 @@ from .planning import (
     workout_add,
     workout_delete,
     workout_edit,
+    workout_muscles,
     workout_reorder,
 )
 from .sessions import (
@@ -73,5 +74,6 @@ __all__ = [
     "workout_add",
     "workout_delete",
     "workout_edit",
+    "workout_muscles",
     "workout_reorder",
 ]

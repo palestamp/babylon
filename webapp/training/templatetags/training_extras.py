@@ -5,7 +5,15 @@ from decimal import Decimal
 from django import template
 from django.utils import timezone
 
+from ..services import body_map
+
 register = template.Library()
+
+
+@register.inclusion_tag("training/partials/body_map_defs.html")
+def body_map_defs() -> dict[str, object]:
+    """The body map's shapes, once a page, for every map on it to place by reference."""
+    return {"groups": body_map.GROUPS}
 
 
 @register.filter

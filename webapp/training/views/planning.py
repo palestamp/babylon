@@ -10,14 +10,15 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
-from django_htmx.http import HttpResponseClientRedirect
+from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 
 from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set_rows_from
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, Program, SessionExercise, Workout
-from ..services import muscles, planning
+from ..services import involvement, muscles, planning
 from ..services.sessions import TrainingError
 
 DIRECTIONS = {"up": -1, "down": 1}
+PLAN_CHANGED = "training-plan-changed"  # the editor's muscles reload on it (partials/workout_muscles.html)
 
 
 def _plan_at(anchor: str) -> HttpResponseRedirect:
@@ -34,10 +35,25 @@ def _direction(request: HttpRequest) -> int | None:
 @require_http_methods(["GET"])
 def plan(request: HttpRequest) -> HttpResponse:
     planned = PlannedExercise.objects.select_related("exercise")
-    programs = Program.objects.prefetch_related(
-        Prefetch("workouts", queryset=Workout.objects.prefetch_related(Prefetch("exercises", queryset=planned)))
+    programs = list(
+        Program.objects.prefetch_related(
+            Prefetch("workouts", queryset=Workout.objects.prefetch_related(Prefetch("exercises", queryset=planned)))
+        )
     )
-    return render(request, "training/plan.html", {"programs": programs, "program_form": ProgramForm()})
+    sets = involvement.workout_sets()
+    rows = []
+    for program in programs:
+        workouts = list(program.workouts.all())
+        rows.append(
+            {
+                "program": program,
+                "involvement": involvement.involvement(
+                    involvement.total(sets.get(w.pk, {}) for w in workouts), involvement.ROTATION
+                ),
+                "workouts": [(w, involvement.involvement(sets.get(w.pk, {}), involvement.SESSION)) for w in workouts],
+            }
+        )
+    return render(request, "training/plan.html", {"programs": rows, "program_form": ProgramForm()})
 
 
 @require_http_methods(["POST"])
@@ -155,10 +171,32 @@ def _exercise_list(request: HttpRequest, workout: Workout, **extra: Any) -> Http
     return render(request, "training/partials/exercise_list.html", _list_context(workout, **extra))
 
 
+def _plan_changed(response: HttpResponse) -> HttpResponse:
+    """Tell the editor its sets changed, so its muscles reload."""
+    trigger_client_event(response, PLAN_CHANGED)
+    return response
+
+
+def _muscles_context(workout: Workout) -> dict[str, Any]:
+    sets = involvement.workout_sets([workout.pk]).get(workout.pk, {})
+    return {"workout": workout, "involvement": involvement.involvement(sets, involvement.SESSION)}
+
+
 @require_http_methods(["GET"])
 def workout(request: HttpRequest, pk: int) -> HttpResponse:
     item = get_object_or_404(Workout.objects.select_related("program"), pk=pk)
-    return render(request, "training/workout.html", {**_list_context(item), "form": WorkoutForm(instance=item)})
+    return render(
+        request,
+        "training/workout.html",
+        {**_list_context(item), **_muscles_context(item), "form": WorkoutForm(instance=item)},
+    )
+
+
+@require_http_methods(["GET"])
+def workout_muscles(request: HttpRequest, pk: int) -> HttpResponse:
+    """The editor's muscles alone, for it to reload after a change."""
+    item = get_object_or_404(Workout, pk=pk)
+    return render(request, "training/partials/workout_muscles.html", _muscles_context(item))
 
 
 @require_http_methods(["POST"])
@@ -174,7 +212,7 @@ def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
     except TrainingError as error:
         return _exercise_list(request, item, add_error=str(error))
     added = planning.add_planned_exercise(item, exercise)
-    return _exercise_list(request, item, editing=added.pk)
+    return _plan_changed(_exercise_list(request, item, editing=added.pk))
 
 
 @require_http_methods(["POST"])
@@ -201,7 +239,8 @@ def planned_save(request: HttpRequest, pk: int) -> HttpResponse:
         card = _card(planned, is_first=is_first, is_last=is_last, editing=True, errors=errors, rows=sent)
     else:
         card = _card(planned, is_first=is_first, is_last=is_last)
-    return render(request, "training/partials/exercise_card.html", {"card": card})
+    response = render(request, "training/partials/exercise_card.html", {"card": card})
+    return response if errors else _plan_changed(response)
 
 
 @require_http_methods(["POST"])
@@ -221,7 +260,7 @@ def planned_reorder(request: HttpRequest, pk: int) -> HttpResponse:
 def planned_delete(request: HttpRequest, pk: int) -> HttpResponse:
     planned = get_object_or_404(PlannedExercise.objects.select_related("workout"), pk=pk)
     planning.remove_planned_exercise(planned)
-    return _exercise_list(request, planned.workout)
+    return _plan_changed(_exercise_list(request, planned.workout))
 
 
 # ---- the catalogue ----

@@ -47,12 +47,23 @@ def _load() -> dict[str, list[tuple[str | None, str]]]:
 
 VIEWS = _load()  # read once, at import
 
+# The shapes grouped per view and muscle, each group drawn once a page (`partials/body_map_defs.html`) and placed
+# by reference (`<use>`) in every map, so a page of many maps carries the shapes once: [(id, muscle, paths)].
+PLAIN = "plain"
+GROUPS: dict[str, list[tuple[str, str | None, list[str]]]] = {
+    view: [
+        (f"body-{view}-{(muscle or PLAIN).replace('_', '-')}", muscle, [d for m, d in areas if m == muscle])
+        for muscle in dict.fromkeys(m for m, _ in areas)
+    ]
+    for view, areas in VIEWS.items()
+}
+
 
 @dataclass(frozen=True)
 class Area:
-    path: str  # an SVG path's d
+    ref: str  # the id of its group of shapes
     muscle: str | None
-    level: int  # 0 ready .. 4; 0 for plain figure
+    level: int  # 0 ready (or not worked) .. 4; 0 for plain figure
     title: str
 
 
@@ -66,7 +77,12 @@ class Figure:
 def figure(view: str, levels: dict[str, int], titles: dict[str, str]) -> Figure:
     """One view, shaded by `levels` and titled by `titles` (both keyed by muscle)."""
     areas = [
-        Area(path, muscle, levels.get(muscle, 0), titles.get(muscle, "")) if muscle else Area(path, None, 0, "")
-        for muscle, path in VIEWS[view]
+        Area(ref, muscle, levels.get(muscle, 0), titles.get(muscle, "")) if muscle else Area(ref, None, 0, "")
+        for ref, muscle, _ in GROUPS[view]
     ]
     return Figure(view, BOXES[view], areas)
+
+
+def figures(levels: dict[str, int], titles: dict[str, str]) -> list[Figure]:
+    """Both views."""
+    return [figure(view, levels, titles) for view in BOXES]
