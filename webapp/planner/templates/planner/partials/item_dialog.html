@@ -15,7 +15,7 @@
         {% if occurrence.pinned or occurrence.late or block.faded %}
           <p class="chips modal-status">
             {% if occurrence.pinned %}
-              <span class="chip">pinned{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
+              <span class="chip">{% if occurrence.series.imported %}moved in Google Calendar{% else %}pinned{% endif %}{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
               {% if block.editable %}
                 {% if occurrence.step %}
                   <form method="post" action="{% url 'planner:part_unpin' occurrence.part_pk %}" class="planner-inline">
@@ -74,6 +74,7 @@
         </div>
         <div class="modal-quiet">
           <a href="{% url 'planner:series_detail' occurrence.series.pk %}">open series</a>
+          {% if occurrence.series.google_url %}<a href="{{ occurrence.series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}
           {% if block.editable and not occurrence.step and occurrence.series.kind == 'recurring' %}
             <form method="post" action="{% url 'planner:occurrence_skip' occurrence.series.pk %}">
               {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />

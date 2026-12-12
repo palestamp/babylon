@@ -8,21 +8,24 @@ raise the ceiling and say why.
 import json
 from collections.abc import Callable
 from datetime import time
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.http.response import HttpResponseBase
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from planner.models import Series, Skip, Step
+from planner.models import GoogleSync, Series, Skip, Step
 from planner.services.scheduler import replan
 from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
 
 class PlannerData(QueryBudgetCase):
     settled = True  # re-plan after growing, like the writes in the app do; a page then only reads
+    imported = False  # also a series imported from Google Calendar per round
 
     def setUp(self) -> None:
         self.client.force_login(get_user_model().objects.create_user("u", password="p"))
@@ -57,6 +60,15 @@ class PlannerData(QueryBudgetCase):
                 for i in range(1, 4)
             )
             Skip.objects.create(series=Series.objects.get(title=f"Stream {self.n}"), original_start=timezone.now())
+            if self.imported:
+                Series.objects.create(
+                    title=f"Meeting {self.n}",
+                    kind=Series.Kind.SINGLE,
+                    priority=self.n,
+                    start=timezone.now(),
+                    duration_minutes=60,
+                    google_event_id=f"meeting{self.n}",
+                )
         if self.settled:
             replan()
 
@@ -87,6 +99,16 @@ class PlannerQueryBudgets(PlannerData):
         chain = Series.objects.get(title="Chain 1")
         # the same loads: the page picks its series from them
         self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 9)
+
+    @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID="planner@example.com")
+    def test_settings(self) -> None:
+        self.imported = True
+        self.grow(1)
+        GoogleSync.objects.create(calendar_id="planner@example.com", synced_at=timezone.now())
+        # the session and the user, the stored settings, the series as priority rows, then the Google
+        # Calendar block: its sync state and the number of imported series (the key file is read once per process)
+        with patch("planner.services.google_sync.client", return_value=MagicMock(email="sa@example.com")):
+            self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 6)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:

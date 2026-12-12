@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from functools import wraps
 
+from django.conf import settings as django_settings
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.middleware.csrf import get_token
@@ -13,9 +14,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
-from .forms import MoveStepForm, SeriesForm, SettingsForm, StepForm
+from .forms import ImportedSeriesForm, MoveStepForm, SeriesForm, SettingsForm, StepForm
 from .models import Series, SeriesRetime, Skip, Step, StepPart
-from .services import config, editing, history, priorities, scheduler
+from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
 from .services.weekview import build_week, monday_of
 
@@ -238,7 +239,7 @@ def series_new(request: HttpRequest) -> HttpResponse:
 @undoable("edited a series")
 def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
-    form = SeriesForm(request.POST or None, instance=series)
+    form = (ImportedSeriesForm if series.imported else SeriesForm)(request.POST or None, instance=series)
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(_detail_url(editing.save_series(form).pk))
     return render(request, "planner/series_form.html", {"form": form, "series": series})
@@ -411,11 +412,27 @@ def settings_page(request: HttpRequest) -> HttpResponse:
     ]
     levels = priorities.levels()
     shown = [{"index": i, "level": len(levels) - i, "series": row} for i, row in enumerate(levels)]
+    google = {
+        "configured": google_sync.configured(),
+        "calendar": django_settings.GOOGLE_CALENDAR_ID,
+        "service_account": google_sync.service_account_email(),
+        "state": google_sync.state(),
+        "imported": Series.objects.filter(google_event_id__isnull=False).count(),
+    }
     return render(
         request,
         "planner/settings.html",
-        {"rows": rows, "form": form, "levels": shown, "levels_end": len(levels)},
+        {"rows": rows, "form": form, "levels": shown, "levels_end": len(levels), "google": google},
     )
+
+
+@require_http_methods(["POST"])
+@reports_moves
+def google_sync_now(request: HttpRequest) -> HttpResponse:
+    """Import from Google Calendar now instead of at the next background sync (not undoable: Google owns it)."""
+    result = google_sync.sync()
+    (messages.warning if result.error else messages.success)(request, str(result))
+    return HttpResponseRedirect(reverse("planner:settings") + "#google")
 
 
 @require_http_methods(["POST"])

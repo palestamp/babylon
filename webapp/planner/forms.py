@@ -160,6 +160,15 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         return False
 
 
+class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    """A series imported from Google Calendar: Google owns the rest (`services/google_sync.py`)."""
+
+    class Meta:
+        model = Series
+        fields = ["priority", "draining", "color"]
+        widgets = {"color": ColorInput()}  # noqa: RUF012
+
+
 class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Step

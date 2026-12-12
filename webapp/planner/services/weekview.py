@@ -119,7 +119,8 @@ def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -
     if occurrence.step is not None:
         # a pinned part stays where you put it, even once its time is over: it still needs ticking off
         return occurrence.part_pk in movable and (occurrence.end > now or occurrence.pinned)
-    return occurrence.series.kind != Series.Kind.CHAIN and occurrence.end > now
+    # an imported event is Google's: you change it there
+    return occurrence.series.kind != Series.Kind.CHAIN and not occurrence.series.imported and occurrence.end > now
 
 
 def _lanes(blocks: list[Block]) -> None:

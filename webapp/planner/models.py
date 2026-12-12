@@ -67,6 +67,11 @@ class Series(models.Model):
     window_start = models.TimeField(null=True, blank=True, help_text="Steps start no earlier than this local time.")
     window_end = models.TimeField(null=True, blank=True, help_text="Steps end no later than this local time.")
 
+    # imported from Google Calendar (`services/google_sync.py`): Google owns its time, title and changed
+    # occurrences, so the planner shows it read-only; only priority, draining and colour are yours
+    google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
+    google_url = models.URLField(max_length=1024, blank=True, editable=False)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -96,6 +101,11 @@ class Series(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+    @property
+    def imported(self) -> bool:
+        """From Google Calendar: change it there, not here."""
+        return self.google_event_id is not None
 
     def clean(self) -> None:
         if self.kind != self.Kind.CHAIN and (self.start is None or self.duration_minutes is None):
@@ -248,6 +258,19 @@ class Setting(models.Model):
 
     def __str__(self) -> str:
         return f"{self.key} = {self.value}"
+
+
+class GoogleSync(models.Model):
+    """Where the import from Google Calendar stands (one row; `services/google_sync.py`)."""
+
+    calendar_id = models.CharField(max_length=255)
+    sync_token = models.CharField(max_length=1024, blank=True, help_text="Empty: the next sync reads everything.")
+    synced_at = models.DateTimeField(null=True, blank=True, help_text="The last sync that worked.")
+    tried_at = models.DateTimeField(null=True, blank=True, help_text="The last sync, whether it worked or not.")
+    error = models.TextField(blank=True, help_text="Why the last sync failed; empty when it worked.")
+
+    def __str__(self) -> str:
+        return f"Google Calendar {self.calendar_id}"
 
 
 class Revision(models.Model):

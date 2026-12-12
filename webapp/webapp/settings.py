@@ -264,7 +264,6 @@ FEEDBACK_GITHUB_TOKEN = os.environ.get("GITHUB_FEEDBACK_TOKEN", "")
 FEEDBACK_GITHUB_REPO = os.environ.get("GITHUB_FEEDBACK_REPO", "palestamp/babylon")
 
 
-# OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
 # Planner: the energy economy of activities marked draining. A chain block is at most PLANNER_MAX_BLOCK_MINUTES
 # long and a day holds at most PLANNER_MAX_DAILY_MINUTES of chain work (0 turns a limit off); after any
 # draining block (a fixed event counts as at most a full block) rest is PLANNER_REST_MINUTES_PER_HOUR per hour.
@@ -272,6 +271,15 @@ PLANNER_MAX_BLOCK_MINUTES = int(os.environ.get("PLANNER_MAX_BLOCK_MINUTES", "120
 PLANNER_MAX_DAILY_MINUTES = int(os.environ.get("PLANNER_MAX_DAILY_MINUTES", "300"))
 PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOUR", "15"))
 
+# Planner: events you invite GOOGLE_CALENDAR_ID (a Google account) to are imported, read-only
+# (planner/services/google_sync.py). The service account's JSON key is GOOGLE_SERVICE_ACCOUNT_FILE; the calendar is
+# shared with that service account ("See all event details"). Off unless both are set. The Docker image syncs
+# every GOOGLE_SYNC_INTERVAL_SECONDS (0: only the planner settings page's "Sync now").
+GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")
+GOOGLE_CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "")
+GOOGLE_SYNC_INTERVAL_SECONDS = int(os.environ.get("GOOGLE_SYNC_INTERVAL_SECONDS", "300"))
+
+# OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")
 OPENAI_TIMEOUT = float(os.environ.get("OPENAI_TIMEOUT", "30"))

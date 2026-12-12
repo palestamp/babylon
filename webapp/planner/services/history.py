@@ -1,6 +1,7 @@
 """Undo. Before a change the planner's chosen state is saved (a `Revision`); undoing puts it back and re-plans.
 The plan itself is derived by `replan`, so only what you chose is stored: series (with what they wait for), steps,
-parts, the occurrences you changed and the settings."""
+parts, the occurrences you changed and the settings. Series imported from Google Calendar are Google's: undo puts
+back only their priority, draining and colour, and leaves them otherwise as the last sync made them."""
 
 import json
 from typing import Any, cast
@@ -10,7 +11,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 
 from ..models import Revision, Series, SeriesRetime, Setting, Skip, Step, StepPart
-from .editing import PlannerError
+from .editing import LOCAL_FIELDS, PlannerError
 from .scheduler import replan
 
 KEEP = 30  # how many changes can be undone
@@ -50,10 +51,25 @@ def record_if_changed(label: str, before: str) -> Revision | None:
     return revision
 
 
+def _restore_local(series: Series, now: dict[int, Series]) -> None:
+    """An imported series stays as Google has it now: only what is yours (its priority, ...) comes back."""
+    current = now.get(series.pk)
+    if current is None:
+        return
+    changed = [name for name in LOCAL_FIELDS if getattr(current, name) != getattr(series, name)]
+    for name in changed:
+        setattr(current, name, getattr(series, name))
+    if changed:
+        current.save(update_fields=changed)
+
+
 def restore(revision: Revision) -> None:
     with transaction.atomic():
         Setting.objects.all().delete()
-        Series.objects.all().delete()  # steps, parts and changed occurrences go with them
+        # steps, parts and changed occurrences go with them; imported series are Google's (`google_sync`)
+        Series.objects.filter(google_event_id__isnull=True).delete()
+        imported_now = {series.pk: series for series in Series.objects.filter(google_event_id__isnull=False)}
+        imported = set(imported_now)
         waits: list[tuple[Series, list[int]]] = []
         for model, records in zip(MODELS, json.loads(revision.data), strict=False):
             # a revision saved before a model existed has no list for it (zip stops early); ignorenonexistent:
@@ -61,8 +77,14 @@ def restore(revision: Revision) -> None:
             for item in serializers.deserialize("python", records, ignorenonexistent=True):
                 if model is Series:
                     series = cast(Series, item.object)
+                    if series.imported:
+                        imported.add(series.pk)
+                        _restore_local(series, imported_now)
+                        continue
                     series.save_base(raw=True)  # as it was: no clean-up on the way in
                     waits.append((series, list((item.m2m_data or {}).get("depends_on", []))))
+                elif model in (Skip, SeriesRetime) and getattr(item.object, "series_id", None) in imported:
+                    continue  # Google's changed occurrences of an imported series stay as they are now
                 else:
                     item.save()
         for series, needs in waits:

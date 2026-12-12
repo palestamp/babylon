@@ -13,6 +13,14 @@
       {% csrf_token %}
       {{ form.non_field_errors }}
 
+      {% if series.imported %}
+        <p class="text-muted small">From Google Calendar: its time and title change there{% if series.google_url %} (<a href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>){% endif %}. Here you choose its priority, whether it is draining, and its colour.</p>
+        <div class="planner-form-row">
+          {% include './partials/field.html' with field=form.priority %}
+          {% include './partials/field.html' with field=form.draining %}
+          {% include './partials/field.html' with field=form.color %}
+        </div>
+      {% else %}
       <div class="planner-form-row">
         {% include './partials/field.html' with field=form.title %}
         {% include './partials/field.html' with field=form.kind %}
@@ -75,6 +83,7 @@
           {% include './partials/field.html' with field=form.window_end %}
         </div>
       </div>
+      {% endif %}
 
       <button type="submit" class="btn btn-primary btn-sm">{% if series %}save{% else %}create{% endif %}</button>
     </form>

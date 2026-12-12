@@ -7,7 +7,7 @@ from dateutil.rrule import rrulestr
 from django.db import transaction
 from django.utils import timezone
 
-from ..forms import SeriesForm, StepForm
+from ..forms import ImportedSeriesForm, SeriesForm, StepForm
 from ..models import Series, SeriesRetime, Skip, Step, StepPart
 from .scheduler import Occurrence, current, replan
 
@@ -16,7 +16,19 @@ class PlannerError(Exception):
     """A change that is not allowed, with a message that is safe to show."""
 
 
-def save_series(form: SeriesForm) -> Series:
+IMPORTED = "This event comes from Google Calendar: change it there."
+LOCAL_FIELDS = {"priority", "draining", "color"}  # what you may change on an imported series
+
+
+def _local_only(series: Series) -> None:
+    """Google owns an imported series' time and occurrences (`google_sync`): refuse to change them here."""
+    if series.imported:
+        raise PlannerError(IMPORTED)
+
+
+def save_series(form: SeriesForm | ImportedSeriesForm) -> Series:
+    if form.instance.pk is not None and form.instance.imported and set(form.changed_data) - LOCAL_FIELDS:
+        raise PlannerError(f"{IMPORTED} Only its priority, draining and colour are yours.")
     with transaction.atomic():
         series: Series = form.save()
         if series.kind == Series.Kind.SINGLE and "start" in form.changed_data:
@@ -26,6 +38,7 @@ def save_series(form: SeriesForm) -> Series:
 
 
 def delete_series(series: Series) -> None:
+    _local_only(series)
     with transaction.atomic():
         series.delete()
         replan()
@@ -331,6 +344,7 @@ def postpone_step(step: Step, how: str, now: datetime | None = None) -> None:
 
 def postpone_occurrence(series: Series, original: datetime, how: str) -> list[str]:
     """Move one occurrence of a recurring or single event later by an hour, a day or a week (same time of day)."""
+    _local_only(series)
     shown = _find_occurrence(series, original).start
     delta = {"hour": timedelta(hours=1), "tomorrow": timedelta(days=1), "week": timedelta(days=7)}.get(how)
     if delta is None:
@@ -339,6 +353,7 @@ def postpone_occurrence(series: Series, original: datetime, how: str) -> list[st
 
 
 def skip_occurrence(series: Series, start: datetime) -> None:
+    _local_only(series)
     _find_occurrence(series, start)
     with transaction.atomic():
         Skip.objects.update_or_create(series=series, original_start=start, defaults={"moved_to": None})
@@ -348,6 +363,7 @@ def skip_occurrence(series: Series, start: datetime) -> None:
 def move_occurrence(series: Series, original: datetime, to: datetime) -> list[str]:
     """Hold one occurrence of a single or recurring series at `to` this once. It wins that time whatever the
     priority; returns the titles of what it overlaps there."""
+    _local_only(series)
     to = _floor_minute(to)
     if series.kind == Series.Kind.CHAIN:
         raise PlannerError("The parts of a chain are moved one by one.")
@@ -385,6 +401,7 @@ def _check_length(minutes: int) -> None:
 def resize_occurrence(series: Series, original: datetime, minutes: int) -> list[str]:
     """Make one occurrence of a single or recurring event last `minutes` (the rest of the series is left
     alone). It is then placed by hand, like a move. Returns the titles of what it overlaps."""
+    _local_only(series)
     if series.kind == Series.Kind.CHAIN:
         raise PlannerError("The parts of a chain are resized one by one.")
     _check_length(minutes)
@@ -454,6 +471,7 @@ def place_part(part: StepPart, start: datetime, end: datetime) -> list[str]:
 
 def place_occurrence(series: Series, original: datetime, start: datetime, end: datetime) -> list[str]:
     """Put one occurrence of a single or recurring event at exactly `start` until `end`, as one change."""
+    _local_only(series)
     start, end = _floor_minute(start), _floor_minute(end)
     minutes = round((end - start).total_seconds() / 60)
     _check_length(minutes)
@@ -512,6 +530,7 @@ def retime(series: Series, key: datetime, start: datetime, end: datetime, scope:
     """Put one occurrence of a recurring event at `start` until `end`, and with it (scope) `one`: only this one,
     `following`: this one and every later one, `all`: every one (the earlier ones are left alone by `following`).
     What you changed one by one (skipped, moved, resized) stays. Returns the titles of what it overlaps."""
+    _local_only(series)
     if scope not in SCOPES:
         raise PlannerError("Change this event, this and the following ones, or all of them.")
     if scope == "one" or series.kind != Series.Kind.RECURRING:
@@ -548,6 +567,7 @@ def retime(series: Series, key: datetime, start: datetime, end: datetime, scope:
 
 def retime_start(series: Series, key: datetime, start: datetime, scope: str) -> list[str]:
     """Like `retime`, keeping the length the occurrence has now (a drag to another time)."""
+    _local_only(series)
     if scope == "one":
         return move_occurrence(series, key, start)
     shown = _find_occurrence(series, key)
@@ -556,6 +576,7 @@ def retime_start(series: Series, key: datetime, start: datetime, scope: str) -> 
 
 def retime_length(series: Series, key: datetime, minutes: int, scope: str) -> list[str]:
     """Like `retime`, keeping the start the occurrence has now (a drag of its bottom edge)."""
+    _local_only(series)
     if scope == "one":
         return resize_occurrence(series, key, minutes)
     shown = _find_occurrence(series, key)
@@ -589,12 +610,14 @@ def _retime_all(series: Series, delta: timedelta, minutes: int, start: datetime,
 
 def remove_retime(retime: SeriesRetime) -> None:
     """Put the later occurrences back at the time the series gave them before this change."""
+    _local_only(retime.series)
     with transaction.atomic():
         retime.delete()
         replan()
 
 
 def restore_occurrence(skip: Skip) -> None:
+    _local_only(skip.series)
     with transaction.atomic():
         skip.delete()
         replan()
