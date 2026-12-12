@@ -1,0 +1,48 @@
+{% load training_extras %}
+{% comment %}One set of a session. Not done: weight and reps inputs (empty, last time as a hint) and ✓, which
+saves at once and answers with this row. Done: what you did, with edit (back to the inputs) and undo.{% endcomment %}
+{% with set=row.set last=row.last %}
+  <li class="training-set {% if set.done_at %}training-set-done{% endif %}" id="set-{{ set.pk }}"
+      x-data="{ editing: {{ row.error|yesno:'true,false' }} }">
+    <div class="training-set-head">
+      <span class="training-set-number">{{ set.position }}</span>
+      <span class="training-row-detail">
+        {% if set.type == 'warmup' %}warm-up · {% endif %}
+        {% if set.target_reps_min %}{{ set.target_reps_min }}{% if set.target_reps_max != set.target_reps_min %}&ndash;{{ set.target_reps_max }}{% endif %} reps{% else %}extra set{% endif %}
+        {% if last %} · last {% if last.weight is not None %}{{ last.weight|kg }} kg &times; {% elif row.bodyweight %}BW &times; {% endif %}{{ last.reps }}{% endif %}
+      </span>
+    </div>
+
+    {% if set.done_at %}
+      <div class="training-set-result" x-show="!editing">
+        <span class="training-set-value">
+          {% if set.weight is not None %}{{ set.weight|kg }} kg{% elif row.bodyweight %}BW{% endif %} &times; {{ set.reps }}
+        </span>
+        <span class="training-set-tick" aria-label="done">&#10003;</span>
+        <button type="button" class="btn btn-default training-icon-btn" @click="editing = true">edit</button>
+        <button type="button" class="btn btn-default training-icon-btn" hx-post="{% url 'training:set_unlog' set.pk %}"
+                hx-target="closest li.training-set" hx-swap="outerHTML">undo</button>
+      </div>
+    {% endif %}
+
+    <form class="training-set-form" hx-post="{% url 'training:set_log' set.pk %}" hx-target="closest li.training-set" hx-swap="outerHTML"
+          {% if set.done_at %}x-show="editing" {% if not row.error %}x-cloak{% endif %}{% endif %}>
+      <label class="training-set-field">
+        <span>{% if row.bodyweight %}+ kg{% else %}kg{% endif %}</span>
+        <input class="form-control" name="weight" inputmode="decimal" autocomplete="off" value="{{ row.values.weight }}"
+               placeholder="{% if last %}{{ last.weight|kg }}{% endif %}" aria-label="Set {{ set.position }} weight{% if row.bodyweight %} added{% endif %}" />
+      </label>
+      <label class="training-set-field">
+        <span>reps</span>
+        <input class="form-control" name="reps" type="number" min="0" max="999" inputmode="numeric" value="{{ row.values.reps }}"
+               placeholder="{% if last %}{{ last.reps }}{% elif set.target_reps_min %}{{ set.target_reps_min }}{% endif %}" aria-label="Set {{ set.position }} reps" />
+      </label>
+      <button type="submit" class="btn btn-primary training-icon-btn training-set-save" aria-label="Log set {{ set.position }}">&#10003;</button>
+      {% if not set.done_at and not set.target_reps_min %}
+        <button type="button" class="btn btn-default training-icon-btn training-danger" aria-label="Remove set {{ set.position }}"
+                hx-post="{% url 'training:set_remove' set.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML">&times;</button>
+      {% endif %}
+    </form>
+    {% if row.error %}<p class="training-set-error" role="alert">{{ row.error }}</p>{% endif %}
+  </li>
+{% endwith %}

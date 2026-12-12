@@ -53,6 +53,34 @@ class PlannedSetRowForm(forms.Form):
         return data
 
 
+class LogSetForm(forms.Form):
+    """What you did in one set. A phone keyboard may type a decimal comma; weight is needed for a weighted
+    exercise and optional (added load) for a bodyweight one."""
+
+    reps = forms.IntegerField(min_value=0, max_value=MAX_REPS)
+    weight = forms.DecimalField(min_value=0, max_digits=6, decimal_places=2, required=False)
+
+    def __init__(self, data: QueryDict, *, kind: str) -> None:
+        values = data.copy()
+        values["weight"] = values.get("weight", "").strip().replace(",", ".")
+        super().__init__(values)
+        self.kind = kind
+
+    def clean(self) -> dict[str, object]:
+        data = super().clean() or {}
+        if self.kind == Exercise.Kind.WEIGHTED and data.get("weight") is None and "weight" not in self.errors:
+            raise forms.ValidationError("Enter the weight.")
+        return data
+
+    def problem(self) -> str:
+        """The first thing wrong, short enough for a set row."""
+        if "reps" in self.errors:
+            return "Enter the reps."
+        if "weight" in self.errors:
+            return "That weight isn't a number of kg."
+        return " ".join(str(message) for message in self.non_field_errors())
+
+
 def set_rows_from(post: QueryDict) -> tuple[list[SetRow], list[str]]:
     """The editor's rows (parallel `type`, `reps_min`, `reps_max` lists) and, per bad row, what is wrong."""
     types, mins, maxes = post.getlist("type"), post.getlist("reps_min"), post.getlist("reps_max")

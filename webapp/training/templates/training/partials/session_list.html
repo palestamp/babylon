@@ -1,0 +1,30 @@
+{# The session's exercises and the add form; adding an exercise answers with it (HTMX, outerHTML). #}
+<div id="session-exercises" class="training-panel">
+  {% if cards %}
+    <ol class="training-cards">
+      {% for card in cards %}
+        {% include 'training/partials/session_exercise.html' %}
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="training-empty">Nothing planned: add the exercises you do.</p>
+  {% endif %}
+
+  {{ names|json_script:'exercise-names' }}
+  <datalist id="exercise-catalogue">
+    {% for name in names %}<option value="{{ name }}"></option>{% endfor %}
+  </datalist>
+  <details class="training-add" {% if add_error or not cards %}open{% endif %}>
+    <summary>add an exercise</summary>
+    <form class="training-box training-add-exercise" hx-post="{% url 'training:session_exercise_add' session.pk %}"
+          hx-target="#session-exercises" hx-swap="outerHTML" x-data="exercisePicker('exercise-names')">
+      {% if add_error %}<div class="alert alert-warning" role="alert">{{ add_error }}</div>{% endif %}
+      <div class="training-inline-form">
+        <input class="form-control" name="name" list="exercise-catalogue" maxlength="100" autocomplete="off"
+               placeholder="e.g. Face pull" aria-label="Exercise to add" x-model="name" required />
+        <button type="submit" class="btn btn-primary">add</button>
+      </div>
+      {% include 'training/partials/kind_choice.html' %}
+    </form>
+  </details>
+</div>

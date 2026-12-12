@@ -138,7 +138,18 @@
 
 .training-label {
   margin: 0;
+  font-size: 1rem;                   /* also on h2 labels, over Bootstrap's heading size */
   font-weight: 600;
+}
+
+a.training-row-main,
+a.training-row-main:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.training-row-main .training-row-name {
+  color: var(--training-accent);
 }
 
 .training-chip {
@@ -378,6 +389,140 @@
   min-width: 0;
   padding-left: .4rem;
   padding-right: .4rem;
+}
+
+/* ---- in the gym: today and the session (one hand, one tap per set) ---- */
+.training .training-continue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: .75rem 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.training-continue span {
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.training-summary p {
+  margin: 0;
+}
+
+.training-summary-sets {
+  display: flex;
+  align-items: baseline;
+  gap: .4rem;
+}
+
+.training-card-skipped {
+  color: var(--training-subtle);
+  background: transparent;
+  border-style: dashed;
+}
+
+.training-session-sets {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.training-set {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  padding: .5rem 0;
+  border-top: 1px solid var(--border-muted, #adb8c2);
+}
+
+.training-set:first-child {
+  border-top: 0;
+}
+
+.training-set-head {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+
+.training-set-number {
+  min-width: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.training-set-result {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.training-set-value {
+  flex: 1 1 auto;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.training-set-tick {
+  color: var(--training-accent);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.training-set-done .training-set-head {
+  color: var(--training-subtle);
+}
+
+/* weight and reps side by side, then the tick: fits a 360px phone */
+.training .training-set-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--training-tap);
+  grid-auto-columns: var(--training-tap);
+  grid-auto-flow: column;
+  align-items: end;
+  gap: .4rem;
+  margin: 0;
+}
+
+.training-set-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  color: var(--training-subtle);
+  font-size: .75rem;
+}
+
+.training-set-field .form-control {
+  width: 100%;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.training .training-set-save {
+  font-size: 1.25rem;
+}
+
+.training-set-error {
+  margin: 0;
+  color: var(--danger, #dc3545);
+  font-size: .875rem;
+}
+
+.training-swap {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+.training .training-finish {
+  width: 100%;
+  font-size: 1.1rem;
 }
 
 /* ---- wider screens ---- */

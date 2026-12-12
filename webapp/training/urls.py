@@ -6,6 +6,18 @@ app_name = "training"
 
 urlpatterns = [
     path("", views.home, name="home"),
+    # a session: start, log, deviate, finish
+    path("sessions/start/", views.session_start, name="session_start"),
+    path("sessions/<int:pk>/", views.session, name="session"),
+    path("sessions/<int:pk>/finish/", views.session_finish, name="session_finish"),
+    path("sessions/<int:pk>/discard/", views.session_discard, name="session_discard"),
+    path("sessions/<int:pk>/exercises/add/", views.session_exercise_add, name="session_exercise_add"),
+    path("session-exercises/<int:pk>/skip/", views.session_exercise_skip, name="session_exercise_skip"),
+    path("session-exercises/<int:pk>/swap/", views.session_exercise_swap, name="session_exercise_swap"),
+    path("session-exercises/<int:pk>/sets/add/", views.set_add, name="set_add"),
+    path("sets/<int:pk>/log/", views.set_log, name="set_log"),
+    path("sets/<int:pk>/unlog/", views.set_unlog, name="set_unlog"),
+    path("sets/<int:pk>/remove/", views.set_remove, name="set_remove"),
     # the plan: programs and their rotation
     path("plan/", views.plan, name="plan"),
     path("programs/new/", views.program_new, name="program_new"),

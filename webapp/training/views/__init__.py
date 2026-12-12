@@ -21,6 +21,19 @@ from .planning import (
     workout_edit,
     workout_reorder,
 )
+from .sessions import (
+    session,
+    session_discard,
+    session_exercise_add,
+    session_exercise_skip,
+    session_exercise_swap,
+    session_finish,
+    session_start,
+    set_add,
+    set_log,
+    set_remove,
+    set_unlog,
+)
 from .today import home
 
 __all__ = [
@@ -39,6 +52,17 @@ __all__ = [
     "program_delete",
     "program_new",
     "program_rename",
+    "session",
+    "session_discard",
+    "session_exercise_add",
+    "session_exercise_skip",
+    "session_exercise_swap",
+    "session_finish",
+    "session_start",
+    "set_add",
+    "set_log",
+    "set_remove",
+    "set_unlog",
     "workout",
     "workout_add",
     "workout_delete",

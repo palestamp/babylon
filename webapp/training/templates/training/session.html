@@ -1,0 +1,44 @@
+{% extends 'training/base.html' %}
+{% load training_extras %}
+
+{% block title %}{{ session.title|default:'Free session' }} · Training{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <header class="training-box-head">
+      <div>
+        <span class="training-crumb">{{ session.started_at|date:'D j M' }}, started {{ session.started_at|time:'H:i' }}</span>
+        <h1 class="training-title">{{ session.title|default:'Free session' }}</h1>
+      </div>
+      {% if not session.finished_at %}
+        <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+          <button type="button" class="btn btn-default training-icon-btn" aria-label="Session actions" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
+          <div class="training-menu-items" x-show="open" x-cloak>
+            <button type="button" class="training-menu-danger" hx-post="{% url 'training:session_discard' session.pk %}"
+                    hx-confirm="Discard this session and everything logged in it?">discard session</button>
+          </div>
+        </div>
+      {% endif %}
+    </header>
+
+    {% if summary %}
+      <div class="training-box training-summary">
+        <p class="training-label">Finished {{ session.finished_at|time:'H:i' }} · {{ summary.duration|minutes }}</p>
+        <p class="training-summary-sets"><span class="training-number">{{ summary.done }}</span> of {{ summary.sets }} sets done</p>
+        {% if summary.skipped %}<p class="training-row-detail">skipped: {{ summary.skipped|join:', ' }}</p>{% endif %}
+        {% for planned, done in summary.swapped %}<p class="training-row-detail">{{ done }} instead of {{ planned }}</p>{% endfor %}
+        {% if summary.added %}<p class="training-row-detail">added: {{ summary.added|join:', ' }}</p>{% endif %}
+      </div>
+    {% endif %}
+
+    {% include 'training/partials/session_list.html' %}
+
+    {% if not session.finished_at %}
+      <form method="post" action="{% url 'training:session_finish' session.pk %}"
+            x-data @submit="if (!confirm('Finish the session? Sets you did not tick stay as not done.')) $event.preventDefault()">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary training-finish">finish session</button>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from django.db import transaction
 
 from ..models import Exercise, PlannedExercise, PlannedSet, Program, SetType, Workout
-from .sessions import TrainingError
+from .common import TrainingError, renumber
 
 DEFAULT_SETS = 3
 DEFAULT_REPS = (8, 12)
@@ -20,20 +20,6 @@ class SetRow:
     type: str
     reps_min: int
     reps_max: int
-
-
-def renumber[T: (Workout, PlannedExercise)](rows: Sequence[T]) -> None:
-    """Give `rows` (all the children of one parent, in their new order) the places 1..n. Two passes, so no two
-    rows ever share a place on the way (each parent's places are unique)."""
-    if not rows:
-        return
-    model = type(rows[0])
-    offset = max(row.position for row in rows) + len(rows) + 1
-    for number, row in enumerate(rows):
-        model.objects.filter(pk=row.pk).update(position=offset + number)
-    for number, row in enumerate(rows, start=1):
-        model.objects.filter(pk=row.pk).update(position=number)
-        row.position = number
 
 
 def _move[T: (Workout, PlannedExercise)](rows: list[T], row: T, direction: int) -> None:

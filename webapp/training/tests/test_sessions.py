@@ -1,9 +1,25 @@
+from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 from django.test import TestCase
 
-from training.models import PlannedExercise, PlannedSet, SessionExercise, SessionSet, SetType, Workout
-from training.services.sessions import TrainingError, finish_session, open_session, start_session
+from training.models import PlannedExercise, PlannedSet, SessionExercise, SessionSet, SetType, Workout, WorkoutSession
+from training.services.sessions import (
+    TrainingError,
+    add_session_exercise,
+    add_set,
+    discard_session,
+    finish_session,
+    log_set,
+    open_session,
+    remove_set,
+    set_skipped,
+    start_session,
+    summary,
+    swap_exercise,
+    unlog_set,
+)
 
 from .factories import WARMUP_10, WORK_6_8, add_exercise, day, do, make_exercise, make_program, make_workout
 
@@ -148,3 +164,131 @@ class DeviationTests(TestCase):
         self.assertEqual(
             SessionSet.objects.filter(session_exercise__session=self.session, done_at__isnull=False).count(), 1
         )
+
+
+class LoggingTests(TestCase):
+    """Logging and deviating, on an open or a finished session."""
+
+    def setUp(self) -> None:
+        self.bench = make_exercise("Bench press")
+        self.row = make_exercise("Barbell row")
+        self.workout = make_workout(
+            make_program(), "Upper A", [(self.bench, [WARMUP_10, WORK_6_8]), (self.row, [WORK_6_8])]
+        )
+        self.plan = plan_of(self.workout)
+        self.session = start_session(self.workout, now=day(0))
+        self.bench_copy, self.row_copy = self.session.exercises.all()
+
+    def first_set(self, item: SessionExercise) -> SessionSet:
+        return item.sets.get(position=1)
+
+    def test_logging_records_reps_weight_and_when_and_correcting_keeps_when(self) -> None:
+        session_set = self.first_set(self.bench_copy)
+
+        log_set(session_set, 10, Decimal("40"), now=day(0) + timedelta(minutes=5))
+        log_set(session_set, 12, Decimal("42.5"), now=day(0) + timedelta(minutes=9))
+
+        session_set.refresh_from_db()
+        self.assertEqual((session_set.reps, session_set.weight), (12, Decimal("42.5")))
+        self.assertEqual(session_set.done_at, day(0) + timedelta(minutes=5))
+        self.assertEqual(plan_of(self.workout), self.plan)
+
+    def test_undo_clears_the_set(self) -> None:
+        session_set = self.first_set(self.bench_copy)
+        log_set(session_set, 10, Decimal("40"))
+
+        unlog_set(session_set)
+
+        session_set.refresh_from_db()
+        self.assertEqual((session_set.reps, session_set.weight, session_set.done_at), (None, None, None))
+
+    def test_an_added_set_copies_the_last_type_and_has_no_target(self) -> None:
+        added = add_set(self.bench_copy)
+
+        self.assertEqual((added.position, added.type, added.target_reps_min), (3, SetType.WORKING, None))
+        empty = add_session_exercise(self.session, make_exercise("Curl"))
+        empty.sets.all().delete()
+        self.assertEqual((add_set(empty).position, add_set(empty).type), (1, SetType.WORKING))
+
+    def test_only_an_undone_added_set_can_be_removed_and_places_close_up(self) -> None:
+        first, second = add_set(self.bench_copy), add_set(self.bench_copy)
+        log_set(second, 5, Decimal("60"))
+
+        with self.assertRaisesMessage(TrainingError, "planned set stays"):
+            remove_set(self.first_set(self.bench_copy))
+        with self.assertRaisesMessage(TrainingError, "Undo the set first"):
+            remove_set(second)
+        remove_set(first)
+
+        self.assertEqual(list(self.bench_copy.sets.values_list("position", "reps")), [(1, None), (2, None), (3, 5)])
+
+    def test_skipping_is_refused_once_sets_are_done_and_logging_unskips(self) -> None:
+        set_skipped(self.row_copy, True)
+        log_set(self.first_set(self.row_copy), 8, Decimal("60"))
+        self.row_copy.refresh_from_db()
+        self.assertFalse(self.row_copy.skipped)
+
+        with self.assertRaisesMessage(TrainingError, "undo them to skip"):
+            set_skipped(self.row_copy, True)
+
+    def test_swapping_keeps_the_sets_and_the_plan_link(self) -> None:
+        dumbbell = make_exercise("Dumbbell press")
+
+        swap_exercise(self.bench_copy, dumbbell)
+
+        self.bench_copy.refresh_from_db()
+        self.assertEqual(self.bench_copy.exercise, dumbbell)
+        self.assertEqual(self.bench_copy.planned, PlannedExercise.objects.get(exercise=self.bench))
+        self.assertEqual(self.bench_copy.sets.count(), 2)
+        self.assertEqual(plan_of(self.workout), self.plan)
+
+    def test_an_added_exercise_goes_last_with_one_working_set(self) -> None:
+        added = add_session_exercise(self.session, make_exercise("Face pull"))
+
+        self.assertEqual((added.position, added.planned), (3, None))
+        self.assertEqual(
+            list(added.sets.values_list("position", "type", "target_reps_min")), [(1, SetType.WORKING, None)]
+        )
+
+    def test_a_finished_session_can_be_corrected(self) -> None:
+        finish_session(self.session, now=day(0) + timedelta(hours=1))
+
+        log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
+        add_session_exercise(self.session, make_exercise("Curl"))
+
+        self.assertEqual(SessionSet.objects.filter(done_at__isnull=False).count(), 1)
+        self.assertEqual(self.session.exercises.count(), 3)
+
+    def test_only_an_open_session_is_discarded(self) -> None:
+        discard_session(self.session)
+
+        self.assertFalse(WorkoutSession.objects.exists())
+        self.assertEqual(plan_of(self.workout), self.plan)
+        finished = start_session(None, now=day(1))
+        finish_session(finished, now=day(1))
+        with self.assertRaisesMessage(TrainingError, "finished session is kept"):
+            discard_session(finished)
+
+    def test_the_summary_counts_against_the_plan(self) -> None:
+        log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
+        swap_exercise(self.bench_copy, make_exercise("Dumbbell press"))
+        set_skipped(self.row_copy, True)
+        add_session_exercise(self.session, make_exercise("Face pull"))
+        finish_session(self.session, now=day(0) + timedelta(minutes=75))
+
+        result = summary(self.session)
+
+        self.assertEqual((result.done, result.sets), (1, 4))
+        self.assertEqual(result.skipped, ["Barbell row"])
+        self.assertEqual(result.added, ["Face pull"])
+        self.assertEqual(result.swapped, [("Bench press", "Dumbbell press")])
+        self.assertEqual(result.duration, timedelta(minutes=75))
+
+    def test_a_free_session_has_nothing_added_and_an_open_one_no_duration(self) -> None:
+        discard_session(self.session)
+        free = start_session(None, now=day(1))
+        add_session_exercise(free, self.bench)
+
+        result = summary(free)
+
+        self.assertEqual((result.added, result.duration, result.sets), ([], None, 1))
