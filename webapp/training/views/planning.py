@@ -4,6 +4,7 @@ long and edited card by card: its actions answer HTMX with the card or the exerc
 from typing import Any
 
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,8 +13,8 @@ from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
 from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set_rows_from
-from ..models import Exercise, PlannedExercise, Program, SessionExercise, Workout
-from ..services import planning
+from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, Program, SessionExercise, Workout
+from ..services import muscles, planning
 from ..services.sessions import TrainingError
 
 DIRECTIONS = {"up": -1, "down": 1}
@@ -228,26 +229,45 @@ def planned_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["GET"])
 def exercises(request: HttpRequest) -> HttpResponse:
-    rows = Exercise.objects.annotate(
-        workouts=Count("planned__workout", distinct=True),
-        logged=Exists(SessionExercise.objects.filter(exercise=OuterRef("pk"))),
+    rows = list(
+        Exercise.objects.annotate(
+            workouts=Count("planned__workout", distinct=True),
+            logged=Exists(SessionExercise.objects.filter(exercise=OuterRef("pk"))),
+        ).prefetch_related("muscles")
     )
+    catalogue = [_catalogue_row(e) for e in rows]
+    bare = [row["exercise"] for row in catalogue if not row["roles"]]
     return render(
         request,
         "training/exercises.html",
         {
-            "active": [e for e in rows if not e.archived],
-            "archived": [e for e in rows if e.archived],
+            "active": [row for row in catalogue if not row["exercise"].archived],
+            "archived": [row for row in catalogue if row["exercise"].archived],
             "form": ExerciseForm(),
+            "muscles": Muscle.choices,
+            "bare": len(bare),
+            "suggestable": sum(bool(muscles.suggest(e.name)[0]) for e in bare),
         },
     )
+
+
+def _catalogue_row(exercise: Exercise) -> dict[str, Any]:
+    """What `partials/exercise_row.html` shows: the exercise and its muscles (from the prefetched rows)."""
+    roles = {m.muscle: m.role for m in exercise.muscles.all()}
+    return {
+        "exercise": exercise,
+        "roles": roles,
+        "seed_id": f"muscles-{exercise.pk}",
+        "summary": muscles.describe(roles),
+    }
 
 
 @require_http_methods(["POST"])
 def exercise_new(request: HttpRequest) -> HttpResponse:
     form = ExerciseForm(request.POST)
     if form.is_valid():
-        form.save()
+        with transaction.atomic():
+            muscles.apply_suggestion(form.save())
     else:
         messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
     return redirect("training:exercises")
@@ -260,6 +280,29 @@ def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
         form.save()
     else:
         messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
+    return redirect("training:exercises")
+
+
+@require_http_methods(["POST"])
+def exercise_muscles(request: HttpRequest, pk: int) -> HttpResponse:
+    """Save an exercise's muscles: one `muscle_<name>` field per muscle, "primary", "secondary" or empty."""
+    exercise = get_object_or_404(Exercise, pk=pk)
+    roles = {m: request.POST.get(f"muscle_{m}", "") for m in Muscle.values}
+    try:
+        muscles.set_muscles(
+            exercise,
+            [m for m, role in roles.items() if role == ExerciseMuscle.Role.PRIMARY],
+            [m for m, role in roles.items() if role == ExerciseMuscle.Role.SECONDARY],
+        )
+    except TrainingError as error:
+        messages.warning(request, str(error))
+    return HttpResponseRedirect(f"{reverse('training:exercises')}#exercise-{exercise.pk}")
+
+
+@require_http_methods(["POST"])
+def exercise_muscles_fill(request: HttpRequest) -> HttpResponse:
+    filled = muscles.fill_suggestions()
+    messages.success(request, f"Suggested muscles for {filled} exercise{'s' if filled != 1 else ''}: check them below.")
     return redirect("training:exercises")
 
 

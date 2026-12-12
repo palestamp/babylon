@@ -17,9 +17,17 @@
       <button type="submit" class="btn btn-primary">add</button>
     </form>
 
+    {% if suggestable %}
+      <form class="training-notice" method="post" action="{% url 'training:exercise_muscles_fill' %}">
+        {% csrf_token %}
+        <span>{{ bare }} exercise{{ bare|pluralize }} {{ bare|pluralize:'has,have' }} no muscles yet: muscles are what load and recovery are counted on.</span>
+        <button type="submit" class="btn btn-default">fill in suggested muscles</button>
+      </form>
+    {% endif %}
+
     {% if active %}
       <ul class="training-rows">
-        {% for exercise in active %}
+        {% for row in active %}
           {% include 'training/partials/exercise_row.html' %}
         {% endfor %}
       </ul>
@@ -31,7 +39,7 @@
       <details class="training-add">
         <summary>archived ({{ archived|length }})</summary>
         <ul class="training-rows">
-          {% for exercise in archived %}
+          {% for row in archived %}
             {% include 'training/partials/exercise_row.html' %}
           {% endfor %}
         </ul>

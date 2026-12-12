@@ -1,0 +1,21 @@
+{% comment %}An exercise's muscles, edited in the catalogue row: each chip cycles none, primary, secondary (Alpine
+holds that until save; a set counts 1 for a primary muscle and a half for a secondary one).{% endcomment %}
+<form class="training-muscle-editor training-row-main" method="post" action="{% url 'training:exercise_muscles' exercise.pk %}"
+      x-show="muscling" x-cloak x-data="muscleEditor('{{ row.seed_id }}')">
+  {% csrf_token %}
+  <span class="training-row-name">{{ exercise.name }}</span>
+  <span class="training-row-detail">Tap a muscle: primary, then secondary (counts half), then off.</span>
+  <div class="training-muscle-chips" role="group" aria-label="Muscles of {{ exercise.name }}">
+    {% for value, label in muscles %}
+      <input type="hidden" name="muscle_{{ value }}" :value="roles['{{ value }}'] || ''" />
+      <button type="button" class="training-muscle-chip" :class="`is-${roles['{{ value }}'] || 'off'}`"
+              @click="cycle('{{ value }}')" :aria-label="`{{ label }}: ${roles['{{ value }}'] || 'not worked'}`">
+        {{ label|capfirst }}<span x-show="roles['{{ value }}'] === 'secondary'" aria-hidden="true"> &frac12;</span>
+      </button>
+    {% endfor %}
+  </div>
+  <div class="training-actions">
+    <button type="submit" class="btn btn-primary">save</button>
+    <button type="button" class="btn btn-default" @click="reset(); muscling = false">cancel</button>
+  </div>
+</form>

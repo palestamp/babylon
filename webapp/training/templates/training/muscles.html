@@ -1,0 +1,98 @@
+{% extends 'training/base.html' %}
+{% load training_extras %}
+
+{% block title %}Muscles · Training{% endblock %}
+{% block training_class %}training-wide{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">Muscles</h1>
+
+    {% if not overview.has_muscles %}
+      <p class="training-notice">No exercise has muscles yet: <a href="{% url 'training:exercises' %}">give your exercises their muscles</a> and the sets you log will show here.</p>
+    {% endif %}
+
+    <article class="training-box">
+      <h2 class="training-box-title">Recovery</h2>
+      <div class="training-body-map">
+        {% for view, areas in figures %}
+          <figure class="training-figure">
+            <svg viewBox="{{ box }}" role="img" aria-label="Muscles, {{ view }}">
+              {% for area in areas %}
+                <polygon points="{{ area.points }}" class="training-area {% if area.muscle %}training-level-{{ area.level }}{% else %}training-area-plain{% endif %}">{% if area.title %}<title>{{ area.title }}</title>{% endif %}</polygon>
+              {% endfor %}
+            </svg>
+            <figcaption>{{ view }}</figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+      <ul class="training-legend" aria-label="Shades">
+        <li><span class="training-swatch training-level-0"></span>ready</li>
+        <li><span class="training-swatch training-level-1"></span><span class="training-swatch training-level-2"></span><span class="training-swatch training-level-3"></span>recovering</li>
+        <li><span class="training-swatch training-level-4"></span>just trained</li>
+      </ul>
+      {% if recovering %}
+        <ul class="training-rows">
+          {% for item in recovering %}
+            <li class="training-row">
+              <span class="training-swatch training-level-{{ item.row.state.level }}"></span>
+              <span class="training-row-main">
+                <span class="training-row-name">{{ item.row.label|capfirst }}</span>
+                <span class="training-row-detail">trained {{ item.row.state.last_trained|days_ago:overview.now }}</span>
+              </span>
+              <span class="training-recovery-when">{{ item.row.state.ready_at|when:overview.now }}<span class="training-row-detail">{{ item.row.state.ready_at|hours_until:overview.now }}</span></span>
+            </li>
+          {% endfor %}
+        </ul>
+        <p class="training-row-detail">Every other muscle is ready.</p>
+      {% else %}
+        <p class="training-empty">Every muscle is ready.</p>
+      {% endif %}
+    </article>
+
+    <article class="training-box">
+      <div>
+        <h2 class="training-box-title">Sets this week</h2>
+        <p class="training-row-detail">Since Monday; a secondary muscle counts half a set. The band is {{ weekly_range.0 }}&ndash;{{ weekly_range.1 }} sets a week, the range most evidence points to.</p>
+      </div>
+      <ul class="training-volume" style="--band-left: {{ band_left }}%; --band-width: {{ band_width }}%">
+        {% for item in rows %}
+          <li class="training-volume-row">
+            <span class="training-volume-name">{{ item.row.label|capfirst }}</span>
+            <span class="training-volume-bar" aria-hidden="true"><span style="--w: {{ item.bar }}%"></span></span>
+            <span class="training-volume-count"><strong>{{ item.row.this_week|sets }}</strong> <span class="training-row-detail">last week {{ item.row.last_week|sets }}</span></span>
+          </li>
+        {% endfor %}
+      </ul>
+    </article>
+
+    <article class="training-box">
+      <h2 class="training-box-title">Last {{ overview.weeks|length }} weeks</h2>
+      <div class="training-grid-scroll">
+        <table class="training-grid">
+          <thead>
+            <tr>
+              <td></td>
+              {% for week in overview.weeks %}<th scope="col">{% if forloop.last %}this{% else %}{{ week|date:'j M' }}{% endif %}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in rows %}
+              <tr>
+                <th scope="row">{{ item.row.label|capfirst }}</th>
+                {% for count, level in item.cells %}<td class="training-cell-{{ level }}">{% if count %}{{ count|sets }}{% endif %}</td>{% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="training-row-detail">Sets per week (Monday to Sunday). Shades: under 5, 5&ndash;{{ weekly_range.0 }}, {{ weekly_range.0 }}&ndash;{{ weekly_range.1 }}, over {{ weekly_range.1 }}.</p>
+    </article>
+
+    <details class="training-add training-about">
+      <summary>how recovery is estimated</summary>
+      <p>Each working set you finish leaves fatigue on its muscles (a secondary muscle gets half) that fades over time; a muscle is ready once less than one set's worth is left. A set to failure (0 reps in reserve) leaves twice the fatigue of one with 2 reps left, and 4 or more left leaves half. A usual session of 6 hard sets is recovered from in {{ recovery_hours.biceps }} hours for arms, calves, abs and side and rear delts, {{ recovery_hours.triceps }} for triceps, front delts and upper back, {{ recovery_hours.chest }} for chest and lats, and {{ recovery_hours.quads }} for legs, glutes and lower back.</p>
+      <p>These are estimates from studies (most people recover in one to three days, longer after sets to failure and heavy multi-joint lifts), not measurements of you: if a muscle still feels tired, it is.</p>
+    </details>
+  </section>
+{% endblock %}

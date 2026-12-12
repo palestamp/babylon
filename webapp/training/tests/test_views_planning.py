@@ -71,8 +71,10 @@ class PlanningViewTests(TestCase):
 
         response = self.get("exercises")
 
-        self.assertEqual([e.name for e in response.context["active"]], ["Barbell row", "Bench press", "Curl"])
-        self.assertEqual([e.name for e in response.context["archived"]], ["Upright row"])
+        self.assertEqual(
+            [row["exercise"].name for row in response.context["active"]], ["Barbell row", "Bench press", "Curl"]
+        )
+        self.assertEqual([row["exercise"].name for row in response.context["archived"]], ["Upright row"])
         self.assertContains(response, "in 1 workout")
         self.assertContains(response, reverse("training:exercise_delete", args=[curl.pk]))
         self.assertNotContains(response, reverse("training:exercise_delete", args=[self.bench.pk]))
