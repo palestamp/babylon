@@ -1,0 +1,18 @@
+{% extends 'app_base.html' %}
+{% load static %}
+
+{% block title %}
+  Training
+{% endblock %}
+
+{% block tabs %}
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'training:home' %}">today</a>
+  </li>
+{% endblock %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'training/css/training.css' %}" />
+{% endblock %}
+
+{% block main %}<div class="training">{% block training_main %}{% endblock %}</div>{% endblock %}

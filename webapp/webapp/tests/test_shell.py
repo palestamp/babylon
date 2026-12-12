@@ -23,9 +23,11 @@ class HomeTests(TestCase):
         self.assertContains(response, "Hi reader")
         self.assertContains(response, reverse("library:book_list"))
         self.assertContains(response, reverse("planner:series_list"))
+        self.assertContains(response, reverse("training:home"))
         self.assertContains(response, "<strong>Library</strong>")
         self.assertContains(response, "<strong>Planner</strong>")
-        self.assertContains(response, 'class="home-card"', count=2)
+        self.assertContains(response, "<strong>Training</strong>")
+        self.assertContains(response, 'class="home-card"', count=3)
 
     def test_other_pages_still_require_login(self) -> None:
         self.assertEqual(self.client.get(reverse("home")).status_code, 302)
@@ -37,7 +39,7 @@ class HeaderTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
 
     def test_each_app_title_leads_home(self) -> None:
-        for name in ("library:book_list", "planner:series_list"):
+        for name in ("library:book_list", "planner:series_list", "training:home"):
             with self.subTest(page=name):
                 self.assertContains(self.client.get(reverse(name)), f'<a href="{reverse("home")}" title="home">')
 
@@ -49,10 +51,24 @@ class HeaderTests(TestCase):
         self.assertNotContains(planner, f'href="{reverse("library:book_list")}"')
         self.assertContains(planner, f'href="{reverse("planner:week")}"')
 
+    def test_training_shows_only_its_own_tabs(self) -> None:
+        training = self.client.get(reverse("training:home"))
+
+        self.assertContains(training, f'href="{reverse("training:home")}"')
+        self.assertNotContains(training, f'href="{reverse("planner:series_list")}"')
+        self.assertNotContains(training, f'href="{reverse("library:book_list")}"')
+
     def test_only_planner_pages_load_the_planner_stylesheet(self) -> None:
         sheet = "planner/css/planner.css"
 
         self.assertContains(self.client.get(reverse("planner:series_list")), sheet)
+        self.assertNotContains(self.client.get(reverse("library:book_list")), sheet)
+
+    def test_only_training_pages_load_the_training_stylesheet(self) -> None:
+        sheet = "training/css/training.css"
+
+        self.assertContains(self.client.get(reverse("training:home")), sheet)
+        self.assertNotContains(self.client.get(reverse("planner:series_list")), sheet)
         self.assertNotContains(self.client.get(reverse("library:book_list")), sheet)
 
 
@@ -63,7 +79,12 @@ class SharedAssetsTests(SimpleTestCase):
         base = Path(settings.BASE_DIR)
         offenders = [
             str(path.relative_to(base))
-            for folder in (base / "webapp/templates", base / "library/templates", base / "planner/templates")
+            for folder in (
+                base / "webapp/templates",
+                base / "library/templates",
+                base / "planner/templates",
+                base / "training/templates",
+            )
             for path in folder.rglob("*.html")
             if remote.search(path.read_text())
         ]

@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "oauth2_provider",
     "library.apps.LibraryConfig",
     "planner.apps.PlannerConfig",
+    "training.apps.TrainingConfig",
 ]
 
 MIDDLEWARE = [

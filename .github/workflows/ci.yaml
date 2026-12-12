@@ -53,7 +53,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run coverage run --rcfile=../pyproject.toml manage.py test library planner webapp --durations=10
+      - run: uv run coverage run --rcfile=../pyproject.toml manage.py test library planner training webapp --durations=10
       - run: uv run coverage report --rcfile=../pyproject.toml
 
   migrations:
@@ -139,7 +139,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           elif git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" \
-              | grep -E '^(webapp/library/(templates|static|views\.py|urls\.py|forms\.py|browser\.py|test_browser/)|webapp/planner/(templates|static|views\.py|urls\.py|forms\.py|test_browser/)|webapp/webapp/(templates|static|forms\.py|harness\.py|test_browser/)|uv\.lock$|\.github/workflows/ci\.yaml$)'; then
+              | grep -E '^(webapp/library/(templates|static|views\.py|urls\.py|forms\.py|browser\.py|test_browser/)|webapp/planner/(templates|static|views\.py|urls\.py|forms\.py|test_browser/)|webapp/training/(templates|static|views\.py|urls\.py|test_browser/)|webapp/webapp/(templates|static|forms\.py|harness\.py|test_browser/)|uv\.lock$|\.github/workflows/ci\.yaml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -167,6 +167,6 @@ jobs:
         run: uv run playwright install --with-deps chromium
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: uv run playwright install-deps chromium
-      - run: uv run python manage.py test library.test_browser planner.test_browser webapp.test_browser --durations=10
+      - run: uv run python manage.py test library.test_browser planner.test_browser training.test_browser webapp.test_browser --durations=10
         env:
           BROWSER_TESTS: "1"

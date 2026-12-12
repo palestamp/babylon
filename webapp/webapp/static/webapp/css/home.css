@@ -1,6 +1,6 @@
-/* Home: two cards, one per app, centred under the title */
+/* Home: one card per app, centred under the title (one column on a phone) */
 .public-home {
-    max-width: 46rem;
+    max-width: 60rem;
 }
 
 .home-greeting {
@@ -12,14 +12,8 @@
 
 .home-cards {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     gap: 1.5rem;
-}
-
-@media(max-width:575.98px) {
-    .home-cards {
-        grid-template-columns: 1fr;
-    }
 }
 
 .home-card {

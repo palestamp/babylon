@@ -1,0 +1,109 @@
+/* Training: mobile first. Every rule is written for a phone held in one hand at the gym (~360px wide);
+   the min-width queries only widen and centre the page on larger screens. This sheet loads on training
+   pages only, so it may also tighten the shared header there. */
+
+/* ---- shared header, made compact on a phone ---- */
+.header-tabbed {
+  margin-bottom: .75rem;
+}
+
+.header-tabbed .container-fluid {
+  flex-direction: row;
+  align-items: center;
+  gap: .25rem .75rem;
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.header-tabbed .nav .nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 .9rem;
+}
+
+/* ---- tokens and page ---- */
+.training {
+  --training-gap: 1rem;
+  --training-tap: 44px;              /* smallest comfortable touch target */
+  --training-ink: var(--ink, #212529);
+  --training-subtle: var(--text-subtle, #52514e);
+  --training-accent: var(--accent, #a6381f);
+  --training-surface: var(--surface, #fff);
+
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 env(safe-area-inset-right) calc(var(--training-gap) + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  color: var(--training-ink);
+  font-size: 1rem;
+  line-height: 1.4;
+  touch-action: manipulation;        /* no double-tap zoom delay on buttons */
+  overflow-wrap: anywhere;
+}
+
+.training *,
+.training *::before,
+.training *::after {
+  box-sizing: border-box;
+}
+
+.training-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--training-gap);
+}
+
+.training-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.training-empty {
+  margin: 0;
+  color: var(--training-subtle);
+}
+
+/* ---- controls: full width and thumb-sized on a phone ---- */
+.training button,
+.training .btn,
+.training input,
+.training select,
+.training textarea {
+  min-height: var(--training-tap);
+  font-size: 16px;                   /* below 16px iOS zooms in on focus */
+}
+
+.training button,
+.training .btn {
+  width: 100%;
+}
+
+/* weights and reps: large, with digits that line up */
+.training .training-number {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* ---- wider screens ---- */
+@media (min-width: 576px) {
+  .training button,
+  .training .btn {
+    width: auto;
+  }
+}
+
+@media (min-width: 768px) {
+  .header-tabbed {
+    margin-bottom: 1.5rem;
+  }
+
+  .training {
+    --training-gap: 1.5rem;
+  }
+
+  .training-title {
+    font-size: 2rem;
+  }
+}
