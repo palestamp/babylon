@@ -48,6 +48,29 @@ class TestMuscles(BrowserTestCase):
         self.assert_fits_the_screen()
         self.assert_no_js_errors()
 
+    def test_choosing_the_female_figure_on_a_phone(self) -> None:
+        session = start_session(self.user, self.upper, now=timezone.now())
+        for session_set in SessionSet.objects.filter(session_exercise__session=session):
+            log_set(session_set, 8, None, reps_in_reserve=1)
+        self.open(reverse("training:muscles"))
+        male = self.page.locator("svg.training-body-defs path").count()
+
+        female = self.page.locator(".training-body-choice button[value=female]")
+        box = female.bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["height"], 44)
+        female.click()
+        self.page.wait_for_function(READY)
+
+        expect(self.page.locator(".training-body-choice button[value=female]")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        self.assertNotEqual(self.page.locator("svg.training-body-defs path").count(), male)
+        expect(self.page.locator(".training-figure svg")).to_have_count(2)
+        expect(self.page.locator("use.training-level-3").first).to_be_visible()  # her chest, shaded too
+        self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
     def test_editing_an_exercises_muscles_with_chips(self) -> None:
         self.open(reverse("training:exercises"))
         row = self.page.locator("li.training-row", has_text="Barbell row")

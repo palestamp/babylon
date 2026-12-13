@@ -3,11 +3,14 @@ the last eight. Read-only and server-drawn: the map is SVG, the bars and the gri
 
 from typing import Any
 
+from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
-from ..services import body_map, muscle_load, recovery
+from ..models import Profile
+from ..services import body_map, muscle_load, profile, recovery
+from ..services.common import TrainingError
 from ..templatetags.training_extras import hours_until, when
 from .common import lifter
 
@@ -38,7 +41,9 @@ def _status(state: recovery.MuscleState, overview: muscle_load.Overview) -> str:
 
 @require_http_methods(["GET"])
 def muscles(request: HttpRequest) -> HttpResponse:
-    overview = muscle_load.overview(lifter(request))
+    user = lifter(request)
+    overview = muscle_load.overview(user)
+    body = profile.body_of(user)
     levels = {row.muscle: row.state.level for row in overview.rows}
     titles = {row.muscle: f"{row.label.capitalize()}: {_status(row.state, overview)}" for row in overview.rows}
     rows: list[dict[str, Any]] = [
@@ -56,7 +61,9 @@ def muscles(request: HttpRequest) -> HttpResponse:
         "training/muscles.html",
         {
             "overview": overview,
-            "figures": [body_map.figure(view, levels, titles) for view in body_map.VIEWS],
+            "figures": body_map.figures(body, levels, titles),
+            "body": body,
+            "bodies": Profile.Body.choices,
             "rows": rows,
             "recovering": sorted((r for r in rows if not r["row"].state.ready), key=lambda r: r["row"].state.ready_at),
             "band_left": f"{_percent(low):.1f}",
@@ -65,3 +72,13 @@ def muscles(request: HttpRequest) -> HttpResponse:
             "recovery_hours": recovery.RECOVERY_HOURS,
         },
     )
+
+
+@require_http_methods(["POST"])
+def body(request: HttpRequest) -> HttpResponse:
+    """Choose the figure your maps draw (`Profile.body`)."""
+    try:
+        profile.set_body(lifter(request), request.POST.get("body", ""))
+    except TrainingError as error:
+        messages.warning(request, str(error))
+    return redirect("training:muscles")

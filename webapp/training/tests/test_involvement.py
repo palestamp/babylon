@@ -53,7 +53,9 @@ class ShadingTests(TestCase):
         self.assertEqual(levels, [0, 1, 2, 2, 3, 3, 4])
 
     def test_the_map_is_shaded_and_titled_and_the_summary_names_the_most_worked_first(self) -> None:
-        result = involvement.involvement({"triceps": 1.5, "chest": 7, "front_delts": 1.5, "quads": 0}, SESSION)
+        result = involvement.involvement(
+            {"triceps": 1.5, "chest": 7, "front_delts": 1.5, "quads": 0}, SESSION, body_map.MALE
+        )
 
         self.assertFalse(result.empty)
         self.assertEqual(result.top, [("chest", 7), ("front delts", 1.5), ("triceps", 1.5)])  # ties in muscle order
@@ -64,14 +66,21 @@ class ShadingTests(TestCase):
         self.assertEqual(result.legend[0], (1, "up to 2"))
 
     def test_nothing_planned_is_empty(self) -> None:
-        self.assertTrue(involvement.involvement({}, ROTATION).empty)
+        self.assertTrue(involvement.involvement({}, ROTATION, body_map.MALE).empty)
+
+    def test_the_map_is_of_the_body_asked_for(self) -> None:
+        for body, drawing in body_map.DRAWINGS.items():
+            with self.subTest(body=body):
+                figures = involvement.involvement({"chest": 3}, SESSION, body).figures
+                self.assertEqual([f.box for f in figures], [drawing.boxes[view] for view in body_map.VIEWS])
 
 
 class BodyMapGroupsTests(TestCase):
     def test_every_shape_is_in_exactly_one_group_with_a_unique_id(self) -> None:
-        for view, areas in body_map.VIEWS.items():
-            with self.subTest(view=view):
-                grouped = [d for _, _, paths in body_map.GROUPS[view] for d in paths]
-                self.assertCountEqual(grouped, [d for _, d in areas])
-        ids = [ref for groups in body_map.GROUPS.values() for ref, _, _ in groups]
-        self.assertEqual(len(ids), len(set(ids)))
+        for body, views in body_map.AREAS.items():
+            for view, areas in views.items():
+                with self.subTest(body=body, view=view):
+                    grouped = [d for _, _, paths in body_map.GROUPS[body][view] for d in paths]
+                    self.assertCountEqual(grouped, [d for _, d in areas])
+            ids = [ref for groups in body_map.GROUPS[body].values() for ref, _, _ in groups]
+            self.assertEqual(len(ids), len(set(ids)))

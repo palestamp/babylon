@@ -108,6 +108,22 @@ class ExerciseMuscle(models.Model):
         constraints = [models.UniqueConstraint(fields=["exercise", "muscle"], name="training_exercise_muscle_unique")]
 
 
+class Profile(Owned):
+    """What training knows about a person besides their plan and log: the body their maps draw
+    (`services/body_map.py`). No row is the default: reading never writes."""
+
+    class Body(models.TextChoices):
+        MALE = "male"
+        FEMALE = "female"
+
+    OWNER = "user"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="training_profile")
+    body = models.CharField(max_length=6, choices=Body, default=Body.MALE)
+
+    objects = OwnedQuerySet.as_manager()
+
+
 class Program(Owned):
     """A rotation of workouts (A, B, C, A, ...). The active one suggests today's workout; each person has at most
     one."""

@@ -15,6 +15,7 @@ from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set_rows_from
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, Program, SessionExercise, Workout
 from ..services import involvement, muscles, planning
+from ..services.profile import body_of
 from ..services.sessions import TrainingError
 from .common import lifter
 
@@ -58,19 +59,22 @@ def plan(request: HttpRequest) -> HttpResponse:
         )
     )
     sets = involvement.workout_sets(user)
+    body = body_of(user)
     rows = []
     for program in programs:
         workouts = list(program.workouts.all())
+        rotation = involvement.total(sets.get(w.pk, {}) for w in workouts)
         rows.append(
             {
                 "program": program,
-                "involvement": involvement.involvement(
-                    involvement.total(sets.get(w.pk, {}) for w in workouts), involvement.ROTATION
-                ),
-                "workouts": [(w, involvement.involvement(sets.get(w.pk, {}), involvement.SESSION)) for w in workouts],
+                "involvement": involvement.involvement(rotation, involvement.ROTATION, body),
+                "workouts": [
+                    (w, involvement.involvement(sets.get(w.pk, {}), involvement.SESSION, body)) for w in workouts
+                ],
             }
         )
-    return render(request, "training/plan.html", {"programs": rows, "program_form": ProgramForm()})
+    context = {"programs": rows, "program_form": ProgramForm(), "body": body}
+    return render(request, "training/plan.html", context)
 
 
 @require_http_methods(["POST"])
@@ -195,8 +199,10 @@ def _plan_changed(response: HttpResponse) -> HttpResponse:
 
 
 def _muscles_context(request: HttpRequest, workout: Workout) -> dict[str, Any]:
-    sets = involvement.workout_sets(lifter(request), [workout.pk]).get(workout.pk, {})
-    return {"workout": workout, "involvement": involvement.involvement(sets, involvement.SESSION)}
+    user = lifter(request)
+    sets = involvement.workout_sets(user, [workout.pk]).get(workout.pk, {})
+    body = body_of(user)
+    return {"workout": workout, "involvement": involvement.involvement(sets, involvement.SESSION, body), "body": body}
 
 
 @require_http_methods(["GET"])

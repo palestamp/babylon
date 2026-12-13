@@ -76,19 +76,19 @@ class TrainingPageBudgets(TrainingData):
     def test_plan(self) -> None:
         self.grow(1)
         # session + user, programs, their workouts, the workouts' planned exercises with exercise names, muscles
-        # (working sets per workout and exercise, every exercise's muscles)
-        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 7)
+        # (working sets per workout and exercise, every exercise's muscles), the figure the maps draw
+        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 8)
 
     def test_workout_editor(self) -> None:
         self.grow(1)
         # session + user, the workout with its program, planned exercises with exercise, their sets, catalogue names,
-        # muscles (its working sets per exercise, every exercise's muscles)
-        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 8)
+        # muscles (its working sets per exercise, every exercise's muscles), the figure the map draws
+        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 9)
 
     def test_workout_muscles(self) -> None:
         self.grow(1)
-        # session + user, the workout, its working sets per exercise, every exercise's muscles
-        self.assert_budget(lambda: self.client.get(reverse("training:workout_muscles", args=[self.workout.pk])), 5)
+        # session + user, the workout, its working sets per exercise, every exercise's muscles, the figure
+        self.assert_budget(lambda: self.client.get(reverse("training:workout_muscles", args=[self.workout.pk])), 6)
 
     def test_exercises(self) -> None:
         self.grow(1)
@@ -110,5 +110,5 @@ class TrainingPageBudgets(TrainingData):
 
     def test_muscles(self) -> None:
         self.grow(1)
-        # session + user, every exercise's muscles, the sets done in the window
-        self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 4)
+        # session + user, every exercise's muscles, the sets done in the window, the figure the map draws
+        self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 5)

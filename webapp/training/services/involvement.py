@@ -82,8 +82,8 @@ def level(count: float, scale: Scale) -> int:
     return 1 + sum(count > bound for bound in scale.bands)
 
 
-def involvement(sets: Mapping[str, float], scale: Scale) -> Involvement:
-    """The map and the summary of `sets`, shaded on `scale`."""
+def involvement(sets: Mapping[str, float], scale: Scale, body: str) -> Involvement:
+    """The map (of `body`'s drawing) and the summary of `sets`, shaded on `scale`."""
     labels = dict(Muscle.choices)
     sets = {m: count for m, count in sets.items() if count > 0}
     levels = {m: level(count, scale) for m, count in sets.items()}
@@ -91,7 +91,7 @@ def involvement(sets: Mapping[str, float], scale: Scale) -> Involvement:
     ranked = sorted(sets.items(), key=lambda item: (-item[1], Muscle.values.index(item[0])))
     return Involvement(
         sets=dict(sets),
-        figures=body_map.figures(levels, titles),
+        figures=body_map.figures(body, levels, titles),
         top=[(labels[m], count) for m, count in ranked[:TOP]],
         scale=scale,
     )

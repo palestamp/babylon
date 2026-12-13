@@ -56,7 +56,7 @@ class MuscleViewTests(TestCase):
             response = self.get("muscles")
 
         self.assertNotContains(response, "No exercise has muscles yet")
-        areas = sum(len(areas) for areas in body_map.VIEWS.values())
+        areas = sum(len(areas) for areas in body_map.AREAS[body_map.MALE].values())  # nobody chose a figure yet
         self.assertContains(response, "<path", count=areas)  # every area of both figures, once
         self.assertContains(response, 'class="training-area training-level-4"')
         self.assertContains(response, "<title>Chest: ready")

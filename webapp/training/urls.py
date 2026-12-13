@@ -37,6 +37,7 @@ urlpatterns = [
     path("planned/<int:pk>/delete/", views.planned_delete, name="planned_delete"),
     # load and recovery per muscle
     path("muscles/", views.muscles, name="muscles"),
+    path("body/", views.body, name="body"),
     # the catalogue
     path("exercises/", views.exercises, name="exercises"),
     path("exercises/new/", views.exercise_new, name="exercise_new"),
