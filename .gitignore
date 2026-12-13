@@ -9,3 +9,6 @@ webapp/staticfiles/
 backup*
 node_modules/
 .coverage
+
+# Google service account keys (the planner's Google Calendar import): kept in 1Password, never in git
+*service-account*.json
