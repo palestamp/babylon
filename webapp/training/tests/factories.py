@@ -26,10 +26,13 @@ WORK_6_8: PlannedSetSpec = (SetType.WORKING, 6, 8)
 
 def lifter(username: str = "lifter") -> User:
     """The person the tests train as, unless they say whose data it is (another `username` is someone else); every
-    one of them may open training."""
+    one of them may open training and change the catalogue, as the owner does (`test_roles` tries the tenant)."""
     user, created = User.objects.get_or_create(username=username)
     if created:
-        user.user_permissions.add(Permission.objects.get(content_type__app_label="training", codename="open_training"))
+        codenames = ("open_training", "add_exercise", "change_exercise", "delete_exercise")
+        user.user_permissions.add(
+            *Permission.objects.filter(content_type__app_label="training", codename__in=codenames)
+        )
     return user
 
 

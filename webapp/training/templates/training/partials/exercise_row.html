@@ -21,9 +21,11 @@
     <button type="submit" class="btn btn-primary">save</button>
     <button type="button" class="btn btn-default" @click="editing = false">cancel</button>
   </form>
+  {% if perms.training.change_exercise or perms.training.delete_exercise and not exercise.in_plans and not exercise.in_logs %}
   <div class="training-menu" x-show="!editing && !muscling" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
     <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ exercise.name }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
     <div class="training-menu-items" x-show="open" x-cloak>
+      {% if perms.training.change_exercise %}
       <button type="button" @click="editing = true; open = false">rename or change kind</button>
       <button type="button" @click="muscling = true; open = false">muscles</button>
       <form method="post" action="{% url 'training:exercise_archive' exercise.pk %}">
@@ -31,11 +33,13 @@
         <input type="hidden" name="archived" value="{{ exercise.archived|yesno:'0,1' }}" />
         <button type="submit">{{ exercise.archived|yesno:'restore,archive' }}</button>
       </form>
-      {% if not exercise.in_plans and not exercise.in_logs %}
+      {% endif %}
+      {% if perms.training.delete_exercise and not exercise.in_plans and not exercise.in_logs %}
         <button type="button" class="training-menu-danger" hx-post="{% url 'training:exercise_delete' exercise.pk %}"
                 hx-confirm="Delete {{ exercise.name }}?">delete</button>
       {% endif %}
     </div>
   </div>
+  {% endif %}
 </li>
 {% endwith %}

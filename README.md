@@ -11,12 +11,25 @@
 
 ## Portfolio tracking
 
+# Accounts
+
+Superusers open everything. Other accounts get an app, or a role in it, by group in `/admin/`:
+
+- **Library visitor**: browses the catalogue (books, covers, works, search). No reviews, lists, read state or stats.
+- **Library tenant**: adds and edits books and works but deletes neither; keeps her own reviews, read works and lists,
+  and sees her own reading stats (not the library's cost and count stats).
+- **Training tenant**: her own programs and sessions; adds exercises, but never changes or removes a shared one.
+
+Reviews, read works and lists are each person's own, the owner's included. Planner access is the
+`planner.open_planner` permission.
+
 # API
 
 Read-only GraphQL API at `POST /library/api/graphql/` (GraphiQL in dev mode). Authenticate with a token
 (`DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token <user> [--expires-in-days N] [--revoke-existing]`; only a hash is stored) or a logged-in session (session POSTs need a CSRF token).
 Queries are limited to depth 7, 15 aliases and 2000 tokens; list fields take `limit` (max 500) and `offset`;
-introspection is only enabled in dev mode.
+introspection is only enabled in dev mode. The API needs the `library.use_library_api` permission (superusers have it),
+and its reviews, lists and read state are the caller's own.
 
 ```bash
 curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \

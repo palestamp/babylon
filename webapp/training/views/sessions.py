@@ -15,10 +15,9 @@ from ..forms import REPS_IN_RESERVE_CHOICES, AddExerciseForm, LogSetForm
 from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession
 from ..services import sessions
 from ..services.last_time import last_sets
-from ..services.planning import find_or_create_exercise
 from ..services.sessions import TrainingError
 from ..templatetags.training_extras import kg
-from .common import lifter
+from .common import exercise_named, lifter
 
 
 def _row(
@@ -145,7 +144,7 @@ def session_exercise_add(request: HttpRequest, pk: int) -> HttpResponse:
     if not form.is_valid():
         return render(request, template, _list_context(item, add_error="Name the exercise to add."))
     try:
-        exercise = find_or_create_exercise(form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
+        exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
     except TrainingError as error:
         return render(request, template, _list_context(item, add_error=str(error)))
     sessions.add_session_exercise(item, exercise)
@@ -172,7 +171,7 @@ def session_exercise_swap(request: HttpRequest, pk: int) -> HttpResponse:
     if not form.is_valid():
         return _render_card(request, item, "Name the exercise to do instead.")
     try:
-        exercise = find_or_create_exercise(form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
+        exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
     except TrainingError as error:
         return _render_card(request, item, str(error))
     sessions.swap_exercise(item, exercise)
