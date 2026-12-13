@@ -10,6 +10,8 @@ from django.urls import reverse
 
 from training.models import (
     Exercise,
+    ExerciseMuscle,
+    Muscle,
     PlannedExercise,
     PlannedSet,
     Program,
@@ -42,6 +44,7 @@ class TrainingData(QueryBudgetCase):
             program = Program.objects.create(name=f"Program {self.n}")
             other = Workout.objects.create(program=program, position=1, name=f"Workout {self.n}")
             exercise = Exercise.objects.create(name=f"Exercise {self.n}", archived=self.n % 3 == 0)
+            ExerciseMuscle.objects.create(exercise=exercise, muscle=Muscle.values[self.n % len(Muscle.values)])
             for workout in (self.workout, other):
                 planned = PlannedExercise.objects.create(
                     workout=workout, position=workout.exercises.count() + 1, exercise=exercise
@@ -67,27 +70,40 @@ class TrainingData(QueryBudgetCase):
 class TrainingPageBudgets(TrainingData):
     def test_plan(self) -> None:
         self.grow(1)
-        # session + user, programs, their workouts, the workouts' planned exercises with exercise names
-        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 5)
+        # session + user, programs, their workouts, the workouts' planned exercises with exercise names, muscles
+        # (working sets per workout and exercise, every exercise's muscles)
+        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 7)
 
     def test_workout_editor(self) -> None:
         self.grow(1)
-        # session + user, the workout with its program, planned exercises with exercise, their sets, catalogue names
-        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 6)
+        # session + user, the workout with its program, planned exercises with exercise, their sets, catalogue names,
+        # muscles (its working sets per exercise, every exercise's muscles)
+        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 8)
+
+    def test_workout_muscles(self) -> None:
+        self.grow(1)
+        # session + user, the workout, its working sets per exercise, every exercise's muscles
+        self.assert_budget(lambda: self.client.get(reverse("training:workout_muscles", args=[self.workout.pk])), 5)
 
     def test_exercises(self) -> None:
         self.grow(1)
-        # session + user, exercises with their usage
-        self.assert_budget(lambda: self.client.get(reverse("training:exercises")), 3)
+        # session + user, exercises with their usage, their muscles
+        self.assert_budget(lambda: self.client.get(reverse("training:exercises")), 4)
 
     def test_today(self) -> None:
         self.grow(1)
         # session + user, the open session, recent sessions with their done sets, the active program, its workouts,
-        # their planned exercises with names, the latest finished session of the program (rotation)
-        self.assert_budget(lambda: self.client.get(reverse("training:home")), 8)
+        # their planned exercises with names, the latest finished session of the program (rotation), readiness
+        # (every exercise's muscles, the sets done in the recovery window)
+        self.assert_budget(lambda: self.client.get(reverse("training:home")), 10)
 
     def test_session_page(self) -> None:
         self.grow(1)
         # session + user, the session, last time (3), its exercises with exercise / planned exercise, their sets,
         # catalogue names, the summary (2)
         self.assert_budget(lambda: self.client.get(reverse("training:session", args=[self.target.pk])), 11)
+
+    def test_muscles(self) -> None:
+        self.grow(1)
+        # session + user, every exercise's muscles, the sets done in the window
+        self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 4)

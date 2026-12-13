@@ -2,7 +2,7 @@ from django.urls import reverse
 from playwright.sync_api import expect
 
 from training.models import Exercise, PlannedExercise, PlannedSet, SetType, Workout
-from training.services.planning import add_planned_exercise, add_workout, create_program
+from training.services.planning import add_planned_exercise, add_workout, create_program, find_or_create_exercise
 from webapp.harness import BrowserTestCase, browser_test
 
 
@@ -86,7 +86,7 @@ class TestPlanning(BrowserTestCase):
     def test_planning_pages_fit_a_phone(self) -> None:
         program = create_program("A long program name to wrap on a phone")
         workout = add_workout(program, "Upper A")
-        add_planned_exercise(workout, Exercise.objects.create(name="Bench press"))
+        add_planned_exercise(workout, find_or_create_exercise("Bench press", "weighted"))  # with muscles: maps
         self.set_viewport("mobile")
 
         for url in (

@@ -1,12 +1,16 @@
-{# One exercise of the catalogue, with its ⋯ menu; editing it reloads the page. #}
-<li class="training-row" id="exercise-{{ exercise.pk }}" x-data="{ editing: false }">
-  <div class="training-row-main" x-show="!editing">
+{# One exercise of the catalogue, with its ⋯ menu; editing it (name, kind or muscles) reloads the page. #}
+{% with exercise=row.exercise %}
+{{ row.roles|json_script:row.seed_id }}
+<li class="training-row training-catalogue-row" id="exercise-{{ exercise.pk }}" x-data="{ editing: false, muscling: false }">
+  <div class="training-row-main" x-show="!editing && !muscling">
     <span class="training-row-name">{{ exercise.name }}</span>
     <span class="training-row-detail">
       {% if exercise.kind == 'bodyweight' %}bodyweight reps{% else %}weight &times; reps{% endif %}
       &middot; {% if exercise.workouts %}in {{ exercise.workouts }} workout{{ exercise.workouts|pluralize }}{% else %}in no workout{% endif %}
     </span>
+    <span class="training-row-detail">{{ row.summary|default:'no muscles yet' }}</span>
   </div>
+  {% include 'training/partials/muscle_editor.html' %}
   <form class="training-inline-form training-row-main" method="post" action="{% url 'training:exercise_edit' exercise.pk %}" x-show="editing" x-cloak>
     {% csrf_token %}
     <input class="form-control" name="name" value="{{ exercise.name }}" maxlength="100" aria-label="Name" required />
@@ -17,10 +21,11 @@
     <button type="submit" class="btn btn-primary">save</button>
     <button type="button" class="btn btn-default" @click="editing = false">cancel</button>
   </form>
-  <div class="training-menu" x-show="!editing" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+  <div class="training-menu" x-show="!editing && !muscling" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
     <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ exercise.name }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
     <div class="training-menu-items" x-show="open" x-cloak>
       <button type="button" @click="editing = true; open = false">rename or change kind</button>
+      <button type="button" @click="muscling = true; open = false">muscles</button>
       <form method="post" action="{% url 'training:exercise_archive' exercise.pk %}">
         {% csrf_token %}
         <input type="hidden" name="archived" value="{{ exercise.archived|yesno:'0,1' }}" />
@@ -33,3 +38,4 @@
     </div>
   </div>
 </li>
+{% endwith %}

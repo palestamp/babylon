@@ -1,0 +1,24 @@
+{# How much a plan works each muscle: a small map, the muscles worked most and the legend. `involvement` from services/involvement.py. #}
+{% load training_extras %}
+<div class="training-involvement">
+  <div class="training-body-map training-body-map-small">
+    {% include 'training/partials/body_map.html' with figures=involvement.figures label=label %}
+  </div>
+  <div class="training-involvement-text">
+    {% if involvement.empty %}
+      <p class="training-empty">{{ empty }}</p>
+    {% else %}
+      <ol class="training-involvement-top" aria-label="Muscles worked most">
+        {% for name, count in involvement.top %}
+          <li><span>{{ name|capfirst }}</span><span class="training-row-detail">{{ count|sets }}</span></li>
+        {% endfor %}
+      </ol>
+      <ul class="training-legend training-legend-start" aria-label="Shades, {{ involvement.scale.unit }}">
+        {% for level, text in involvement.legend %}
+          <li><span class="training-swatch training-level-{{ level }}"></span>{{ text }}</li>
+        {% endfor %}
+      </ul>
+      <p class="training-row-detail">{{ involvement.scale.unit|capfirst }}: a secondary muscle counts half.</p>
+    {% endif %}
+  </div>
+</div>

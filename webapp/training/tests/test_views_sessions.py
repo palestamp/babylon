@@ -55,7 +55,7 @@ class SessionViewTests(TestCase):
         response = self.get("home")
 
         self.assertEqual(response.context["suggested"], self.lower)
-        self.assertEqual(response.context["others"], [self.upper])
+        self.assertEqual([w for w, _ in response.context["others"]], [self.upper])
         self.assertContains(response, "start Lower A")
         self.assertContains(response, "Recent sessions")
         self.assertEqual(response.context["recent"][0].done, 1)

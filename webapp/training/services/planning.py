@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from django.db import transaction
 
 from ..models import Exercise, PlannedExercise, PlannedSet, Program, SetType, Workout
+from . import muscles
 from .common import TrainingError, renumber
 
 DEFAULT_SETS = 3
@@ -74,14 +75,18 @@ def delete_workout(workout: Workout) -> None:
 
 
 def find_or_create_exercise(name: str, kind: str) -> Exercise:
-    """The catalogue exercise called `name` (case doesn't matter; an archived one comes back), or a new one."""
+    """The catalogue exercise called `name` (case doesn't matter; an archived one comes back), or a new one with
+    the muscles its name suggests."""
     name = " ".join(name.split())
     if not name:
         raise TrainingError("An exercise needs a name.")
     wanted = name.casefold()
     found = next((e for e in Exercise.objects.all() if e.name.casefold() == wanted), None)
     if found is None:
-        return Exercise.objects.create(name=name, kind=kind)
+        with transaction.atomic():
+            created = Exercise.objects.create(name=name, kind=kind)
+            muscles.apply_suggestion(created)
+        return created
     if found.archived:
         found.archived = False
         found.save(update_fields=["archived"])

@@ -17,6 +17,7 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
       <div class="training-set-result" x-show="!editing">
         <span class="training-set-value">
           {% if set.weight is not None %}{{ set.weight|kg }} kg{% elif row.bodyweight %}BW{% endif %} &times; {{ set.reps }}
+          {% if set.reps_in_reserve == 0 %}<span class="training-set-effort">&middot; to failure</span>{% elif set.reps_in_reserve is not None %}<span class="training-set-effort">&middot; RIR {{ set.reps_in_reserve }}{% if set.reps_in_reserve == 4 %}+{% endif %}</span>{% endif %}
         </span>
         <span class="training-set-tick" role="img" aria-label="done">{% include 'training/partials/icon_check.html' %}</span>
         <button type="button" class="btn btn-default training-icon-btn" @click="editing = true">edit</button>
@@ -36,6 +37,14 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
         <span>reps</span>
         <input class="form-control" name="reps" type="number" min="0" max="999" inputmode="numeric" value="{{ row.values.reps }}"
                placeholder="{% if last %}{{ last.reps }}{% elif set.target_reps_min %}{{ set.target_reps_min }}{% endif %}" aria-label="Set {{ set.position }} reps" />
+      </label>
+      <label class="training-set-field">
+        <span>RIR</span>
+        <select class="form-control" name="reps_in_reserve" aria-label="Set {{ set.position }} reps in reserve (optional)">
+          {% for value, label in row.reps_in_reserve_choices %}
+            <option value="{{ value }}" {% if row.values.reps_in_reserve == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
       </label>
       <button type="submit" class="btn btn-primary training-icon-btn training-set-save" aria-label="Log set {{ set.position }}">{% include 'training/partials/icon_check.html' %}</button>
       {% if not set.done_at and not set.target_reps_min %}

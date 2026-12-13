@@ -3,7 +3,7 @@ from django.http import QueryDict
 
 from webapp.forms import BootstrapFormMixin
 
-from .models import Exercise, Program, SetType, Workout
+from .models import MAX_REPS_IN_RESERVE, Exercise, Program, SetType, Workout
 from .services.planning import SetRow
 
 MAX_REPS = 999
@@ -53,12 +53,18 @@ class PlannedSetRowForm(forms.Form):
         return data
 
 
+REPS_IN_RESERVE_CHOICES = [("", "–"), ("0", "0 (failure)"), ("1", "1"), ("2", "2"), ("3", "3"), ("4", "4+")]
+
+
 class LogSetForm(forms.Form):
     """What you did in one set. A phone keyboard may type a decimal comma; weight is needed for a weighted
-    exercise and optional (added load) for a bodyweight one."""
+    exercise and optional (added load) for a bodyweight one. Reps in reserve (how hard it was) is optional."""
 
     reps = forms.IntegerField(min_value=0, max_value=MAX_REPS)
     weight = forms.DecimalField(min_value=0, max_digits=6, decimal_places=2, required=False)
+    reps_in_reserve = forms.TypedChoiceField(
+        choices=REPS_IN_RESERVE_CHOICES, coerce=int, empty_value=None, required=False
+    )
 
     def __init__(self, data: QueryDict, *, kind: str) -> None:
         values = data.copy()
@@ -78,6 +84,8 @@ class LogSetForm(forms.Form):
             return "Enter the reps."
         if "weight" in self.errors:
             return "That weight isn't a number of kg."
+        if "reps_in_reserve" in self.errors:
+            return f"Reps in reserve is 0 to {MAX_REPS_IN_RESERVE}."
         return " ".join(str(message) for message in self.non_field_errors())
 
 

@@ -1,4 +1,5 @@
 {% extends 'training/base.html' %}
+{% load training_extras %}
 
 {% block title %}{{ workout.name }} · Training{% endblock %}
 {% block training_class %}training-wide{% endblock %}
@@ -30,6 +31,9 @@
         <button type="button" class="btn btn-default" @click="renaming = false">cancel</button>
       </div>
     </form>
+
+    {% body_map_defs %}
+    {% include 'training/partials/workout_muscles.html' %}
 
     {% include 'training/partials/exercise_list.html' %}
   </section>

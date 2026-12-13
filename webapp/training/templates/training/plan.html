@@ -1,4 +1,5 @@
 {% extends 'training/base.html' %}
+{% load training_extras %}
 
 {% block title %}Plan · Training{% endblock %}
 {% block training_class %}training-wide{% endblock %}
@@ -6,9 +7,10 @@
 {% block training_main %}
   <section class="training-panel">
     <h1 class="training-title">Plan</h1>
+    {% body_map_defs %}
 
-    {% for program in programs %}
-      {% with workouts=program.workouts.all %}
+    {% for row in programs %}
+      {% with program=row.program workouts=row.workouts %}
         <article class="training-box" id="program-{{ program.pk }}" x-data="{ renaming: false }">
           <header class="training-box-head">
             <h2 class="training-box-title" x-show="!renaming">
@@ -25,8 +27,12 @@
           </header>
 
           {% if workouts %}
+            {% include 'training/partials/involvement.html' with involvement=row.involvement label="Muscles the program works" empty="No muscles yet: give the workouts working sets, and their exercises muscles in the catalogue." %}
+          {% endif %}
+
+          {% if workouts %}
             <ol class="training-rows">
-              {% for workout in workouts %}
+              {% for workout, workout_involvement in workouts %}
                 {% with planned=workout.exercises.all %}
                   <li class="training-row">
                     <span class="training-row-place">{{ forloop.counter }}</span>
@@ -36,6 +42,11 @@
                         {% for item in planned|slice:':3' %}{{ item.exercise.name }}{% if not forloop.last %}, {% endif %}{% empty %}no exercises yet{% endfor %}{% if planned|length > 3 %} +{{ planned|length|add:'-3' }} more{% endif %}
                       </span>
                     </div>
+                    {% if not workout_involvement.empty %}
+                      <a class="training-body-map training-body-map-thumb" href="{% url 'training:workout' workout.pk %}" aria-label="{{ workout.name }}: muscles">
+                        {% include 'training/partials/body_map.html' with figures=workout_involvement.figures label=workout.name %}
+                      </a>
+                    {% endif %}
                     <form class="training-row-actions" method="post" action="{% url 'training:workout_reorder' workout.pk %}">
                       {% csrf_token %}
                       <button type="submit" class="btn btn-default training-icon-btn" name="direction" value="up" aria-label="Earlier in the rotation" {% if forloop.first %}disabled{% endif %}>&#9650;</button>

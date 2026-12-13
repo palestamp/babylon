@@ -1,11 +1,14 @@
-"""Today: continue the open session, or start one (the active program's next workout first)."""
+"""Today: continue the open session, or start one (the active program's next workout first, with which of its
+muscles are still recovering)."""
 
 from django.db.models import Count, Prefetch, Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from ..models import PlannedExercise, Program, Workout, WorkoutSession
+from ..services.muscle_load import readiness
 from ..services.rotation import next_workout
 from ..services.sessions import open_session
 
@@ -30,9 +33,14 @@ def home(request: HttpRequest) -> HttpResponse:
             .first()
         )
         suggested = next_workout(program) if program else None
+        workouts = list(program.workouts.all()) if program else []
+        now = timezone.now()
+        ready = readiness(workouts, now) if workouts else {}
         context |= {
+            "now": now,
             "program": program,
             "suggested": suggested,
-            "others": [w for w in program.workouts.all() if w != suggested] if program else [],
+            "suggested_readiness": ready.get(suggested.pk) if suggested else None,
+            "others": [(w, ready[w.pk]) for w in workouts if w != suggested],
         }
     return render(request, "training/home.html", context)

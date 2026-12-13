@@ -83,21 +83,30 @@ def discard_session(session: WorkoutSession) -> None:
 # ---- sets ----
 
 
-def log_set(session_set: SessionSet, reps: int, weight: Decimal | None, now: datetime | None = None) -> None:
+def log_set(
+    session_set: SessionSet,
+    reps: int,
+    weight: Decimal | None,
+    now: datetime | None = None,
+    *,
+    reps_in_reserve: int | None = None,
+) -> None:
     """Record what you did in this set (again, to correct it). For a bodyweight exercise `weight` is the added
-    load, None for none. Logging a set of a skipped exercise means you did it after all."""
+    load, None for none; `reps_in_reserve` is how hard it was (0 failure, 4 four or more), None if not said.
+    Logging a set of a skipped exercise means you did it after all."""
     with transaction.atomic():
         session_set.reps = reps
         session_set.weight = weight
+        session_set.reps_in_reserve = reps_in_reserve
         session_set.done_at = session_set.done_at or now or timezone.now()
-        session_set.save(update_fields=["reps", "weight", "done_at"])
+        session_set.save(update_fields=["reps", "weight", "reps_in_reserve", "done_at"])
         SessionExercise.objects.filter(pk=session_set.session_exercise_id, skipped=True).update(skipped=False)
 
 
 def unlog_set(session_set: SessionSet) -> None:
     """Make a done set undone again; what was logged is cleared."""
-    session_set.reps = session_set.weight = session_set.done_at = None
-    session_set.save(update_fields=["reps", "weight", "done_at"])
+    session_set.reps = session_set.weight = session_set.reps_in_reserve = session_set.done_at = None
+    session_set.save(update_fields=["reps", "weight", "reps_in_reserve", "done_at"])
 
 
 def add_set(session_exercise: SessionExercise) -> SessionSet:

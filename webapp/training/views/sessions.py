@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
-from ..forms import AddExerciseForm, LogSetForm
+from ..forms import REPS_IN_RESERVE_CHOICES, AddExerciseForm, LogSetForm
 from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession
 from ..services import sessions
 from ..services.last_time import last_sets
@@ -38,7 +38,9 @@ def _row(
         or {
             "weight": kg(session_set.weight),
             "reps": "" if session_set.reps is None else str(session_set.reps),
+            "reps_in_reserve": "" if session_set.reps_in_reserve is None else str(session_set.reps_in_reserve),
         },
+        "reps_in_reserve_choices": REPS_IN_RESERVE_CHOICES,
     }
 
 
@@ -198,9 +200,10 @@ def set_log(request: HttpRequest, pk: int) -> HttpResponse:
     session_set = _set(pk)
     form = LogSetForm(request.POST, kind=session_set.session_exercise.exercise.kind)
     if not form.is_valid():
-        typed = {"weight": request.POST.get("weight", ""), "reps": request.POST.get("reps", "")}
+        typed = {key: request.POST.get(key, "") for key in ("weight", "reps", "reps_in_reserve")}
         return _render_row(request, session_set, error=form.problem(), values=typed)
-    sessions.log_set(session_set, form.cleaned_data["reps"], form.cleaned_data["weight"])
+    data = form.cleaned_data
+    sessions.log_set(session_set, data["reps"], data["weight"], reps_in_reserve=data["reps_in_reserve"])
     return _render_row(request, session_set)
 
 
