@@ -1,10 +1,12 @@
 import logging
 
+from django.contrib.auth.decorators import permission_required
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from ..access import KEEP_READING, person
 from ..forms import ReviewForm
 from ..models import Book, Review
 
@@ -12,11 +14,15 @@ logger = logging.getLogger(__name__)
 
 
 @require_http_methods(["GET", "POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def review_save(request: HttpRequest, book_id: int, review_id: int | None = None) -> HttpResponse:
-    """Add a review (no review_id) or edit one; re-render with errors if invalid."""
+    """Add one of your reviews (no review_id) or edit one; re-render with errors if invalid."""
     book = get_object_or_404(Book, pk=book_id)
     editing = review_id is not None
-    review = get_object_or_404(Review, pk=review_id, book=book) if editing else Review(book=book)
+    me = person(request)
+    review = (
+        get_object_or_404(Review.objects.of(me), pk=review_id, book=book) if editing else Review(book=book, user=me)
+    )
     posted = request.method == "POST"
     form = ReviewForm(request.POST if posted else None, instance=review)
     if posted and form.is_valid():

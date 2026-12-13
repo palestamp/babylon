@@ -51,10 +51,11 @@ class BrowserTestCase(BaseBrowserTestCase):
 
     def make_review(self, book: Book, **kwargs: Any) -> Review:
         kwargs.setdefault("date_read", date(2024, 1, 15))
+        kwargs.setdefault("user", self.user)
         return Review.objects.create(book=book, **kwargs)
 
     def make_list(self, name: str, books: list[Book] | None = None) -> List:
-        list_ = lists.create_list(name)
+        list_ = lists.create_list(self.user, name)
         if books:
             lists.add_books(list_, [b.id for b in books])
         return list_

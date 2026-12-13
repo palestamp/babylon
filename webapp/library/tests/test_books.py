@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from library.tests.factories import BookFactoryMixin
+from library.tests.factories import BookFactoryMixin, owner, read_work
 
 
 class TestBookSelling(BookFactoryMixin, TestCase):
@@ -40,9 +40,9 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         kept = self._make_book("Kept", date(2023, 1, 1), 100)
         sold = self._make_book("Sold", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=50)
 
-        own = Book.objects.search("#own")
+        own = Book.objects.search("#own", owner().pk)
         self.assertEqual(list(own), [kept])
-        self.assertEqual(list(Book.objects.search("#sold")), [sold])
+        self.assertEqual(list(Book.objects.search("#sold", owner().pk)), [sold])
 
     def test_search_honours_filters_chained_before_it(self):
         from library.models import Book
@@ -51,10 +51,10 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         sold = self._make_book("Sold", date(2023, 1, 1), 100, sale_date=date(2023, 2, 1), sale_price=50)
         unowned = self._make_book("Unowned", None, None)
 
-        self.assertEqual(list(Book.objects.owned().search("")), [kept])
-        self.assertEqual(list(Book.objects.sold().search("")), [sold])
-        self.assertEqual(list(Book.objects.filter(title="Unowned").search("")), [unowned])
-        found = Book.objects.owned().search("")
+        self.assertEqual(list(Book.objects.owned().search("", None)), [kept])
+        self.assertEqual(list(Book.objects.sold().search("", None)), [sold])
+        self.assertEqual(list(Book.objects.filter(title="Unowned").search("", None)), [unowned])
+        found = Book.objects.owned().search("", None)
         self.assertTrue(hasattr(found.get(), "avg_rating"))
 
     def test_search_stats_not_inflated_by_reviews_and_works(self):
@@ -68,15 +68,15 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._add_review(book, date(2023, 4, 1), 3)
         self._make_book("Bare", date(2023, 1, 1), 100)
 
-        found = {b.title: b for b in Book.objects.search("")}
+        found = {b.title: b for b in Book.objects.search("", owner().pk)}
         self.assertEqual(found["Many"].works_count, 2)
         self.assertEqual(found["Many"].avg_rating, 4)
         self.assertEqual(found["Many"].latest_read, date(2023, 4, 1))
         self.assertEqual(found["Bare"].works_count, 0)
         self.assertIsNone(found["Bare"].avg_rating)
         self.assertIsNone(found["Bare"].latest_read)
-        self.assertEqual(list(Book.objects.search("#works")), [book])
-        self.assertEqual(list(Book.objects.search("#4s")), [book])
+        self.assertEqual(list(Book.objects.search("#works", owner().pk)), [book])
+        self.assertEqual(list(Book.objects.search("#4s", owner().pk)), [book])
 
     def test_summary_counts_sold_books_as_read_but_not_owned(self):
         from library.services.library_stats import get_library_summary
@@ -102,7 +102,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._add_review(kept, date(2023, 2, 2))
         self._make_book("UnreadKept", date(2023, 1, 1), 200, 100)
 
-        summary = get_library_summary()
+        summary = get_library_summary(reader=owner().pk)
 
         self.assertEqual(summary.size, 2)
         self.assertEqual(summary.read_count, 2)
@@ -121,7 +121,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._add_review(a, date(2023, 3, 1))
         self._add_review(b, date(2023, 4, 1))
 
-        projection = get_completion_projection(today=date(2023, 5, 1))
+        projection = get_completion_projection(today=date(2023, 5, 1), reader=owner().pk)
 
         self.assertEqual(projection.size, 2)
         self.assertEqual(projection.read_count, 2)
@@ -134,7 +134,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._make_book("Gone", date(2023, 1, 1), 100, sale_date=date(2023, 2, 15), sale_price=10)
         self._add_review(a, date(2023, 1, 20))
 
-        by_date = {r["date"]: r for r in get_projected_finish_history(today=date(2023, 3, 10))}
+        by_date = {r["date"]: r for r in get_projected_finish_history(today=date(2023, 3, 10), reader=owner().pk)}
         # Jan 31: "Gone" is still on the shelf, unread -> not finished yet.
         self.assertNotEqual(by_date["2023-01-31"]["projected"], "2023-01-31")
         # Feb 28: sold, nothing unread left.
@@ -147,7 +147,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         b = self._make_book("B", date(2022, 1, 5), 100, sale_date=date(2022, 3, 1), sale_price=10)
         self._add_review(b, date(2022, 2, 10))  # read, then sold: leaves by read
 
-        rows = {r["month"]: r for r in get_monthly_backlog_flow(2022)}
+        rows = {r["month"]: r for r in get_monthly_backlog_flow(2022, reader=owner().pk)}
         self.assertEqual(rows["2022-02-01"]["sold"], 1)
         self.assertEqual(rows["2022-02-01"]["read"], 1)
         self.assertNotIn("2022-03-01", rows)
@@ -161,7 +161,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._make_book("C", date(2022, 3, 2), 200)
 
         self.assertEqual(
-            get_monthly_spend(),
+            get_monthly_spend(reader=owner().pk),
             [
                 {"month": "2022-01-01", "spend": 15.5},
                 {"month": "2022-03-01", "spend": 2.0},
@@ -170,8 +170,6 @@ class TestBookSelling(BookFactoryMixin, TestCase):
 
     def test_cost_graph_subtracts_sales(self):
         from datetime import datetime
-
-        from django.contrib.auth.models import User
 
         today = datetime.today().date()
 
@@ -183,8 +181,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._make_book("UnreadSold", d(30), 500, sale_date=d(5), sale_price=100)
         self._make_book("Kept", d(30), 300)
 
-        User.objects.create_superuser("u", password="p")
-        self.client.login(username="u", password="p")
+        self.client.force_login(owner())  # the reader of the review above
         response = self.client.get(reverse("library:library_cost_graph"))
         self.assertEqual(response.status_code, 200)
 
@@ -206,10 +203,10 @@ class TestBookSelling(BookFactoryMixin, TestCase):
             sale_date=date(2023, 3, 1),
             sale_price=10,
         )
-        kept.works.create(title="K", read=True, number_of_pages=20)
-        sold.works.create(title="S", read=True, number_of_pages=80)
+        read_work(kept.works.create(title="K", number_of_pages=20))
+        read_work(sold.works.create(title="S", number_of_pages=80))
 
-        summary = get_library_summary()
+        summary = get_library_summary(reader=owner().pk)
 
         self.assertEqual(summary.total_pages, 100)
         self.assertEqual(summary.read_pages, 20)
@@ -227,7 +224,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._add_review(c, date(2023, 5, 1))
         self._make_book("D", date(2023, 2, 1), 200)
 
-        timeline = get_library_timeline()
+        timeline = get_library_timeline(reader=owner().pk)
 
         self.assertEqual(
             [(r["date"], r["count"]) for r in timeline.purchases],

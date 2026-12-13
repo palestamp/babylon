@@ -5,6 +5,8 @@ The server only returns facts: it never ranks or recommends.
 """
 
 import json
+import typing as t
+from types import SimpleNamespace
 
 from graphql import OperationType, parse
 from graphql.error import GraphQLError
@@ -12,6 +14,7 @@ from graphql.language import OperationDefinitionNode
 
 from webapp.mcp_server.registry import Args, Tool
 
+from ..access import KEEP_READING, USE_LIBRARY_API, reader
 from ..graphql.schema import schema
 from ..services import catalogue, matching
 from ..services.book_status import OWNERSHIP_STATES
@@ -91,14 +94,21 @@ def _snapshot_cells(library: Library, row: Row) -> list[object]:
     ]
 
 
+def _reading_note(library: Library) -> str:
+    """A footer note for an account that sees no reading data (statuses, ratings and shelves are then blank)."""
+    return (
+        "" if library.reader is not None else " · reading data (status, rating, shelves) isn't shared with this account"
+    )
+
+
 SNAPSHOT_HEADER = ["id", "author", "title", "lang", "state", "status", "rating", "shelves", "in_vol"]
 
 
 # --- library_snapshot -------------------------------------------------------
 
 
-def library_snapshot(args: Args) -> str:
-    library = Library()
+def library_snapshot(args: Args, user: t.Any) -> str:
+    library = Library(reader(user))
     include_nested = _flag(args, "include_nested", True)
     rows = catalogue.snapshot(
         library,
@@ -114,7 +124,7 @@ def library_snapshot(args: Args) -> str:
     books = sum(1 for r in rows if not r.in_vol)
     footer = (
         f"{fmt.count(len(rows))} rows · {fmt.count(books)} volumes · {fmt.count(len(rows) - books)} works · "
-        f"{fmt.count(sum(1 for r in rows if not r.in_vol and r.read))} finished"
+        f"{fmt.count(sum(1 for r in rows if not r.in_vol and r.read))} finished{_reading_note(library)}"
     )
     lines = [fmt.tsv(SNAPSHOT_HEADER, (_snapshot_cells(library, r) for r in page)), footer]
     return "\n".join([*lines, *fmt.page_lines(len(rows), offset, len(page))])
@@ -153,29 +163,30 @@ def _closest(library: Library, hits: list[matching.Hit]) -> str:
     return f"closest: {author}, «{row.title}» ({row.state}, {row.id})"
 
 
-def find(args: Args) -> str:
+def find(args: Args, user: t.Any) -> str:
     query = _text(args, "query")
     if not query:
         raise CatalogueError('Pass "query": an author, a title or both, in any script.')
     limit = _number(args, "limit", 10, 1, 50)
-    library = Library()
+    library = Library(reader(user))
     hits = library.index.search(query, limit)
     if not hits:
         closest = _closest(library, library.index.search(query, 1, minimum=0.4))
         return f'No match for "{query}"' + (f"; {closest}" if closest else ".")
-    return "\n".join([fmt.tsv(FIND_HEADER, (_hit_cells(library, h) for h in hits)), f"{len(hits)} matches"])
+    footer = f"{len(hits)} matches{_reading_note(library)}"
+    return "\n".join([fmt.tsv(FIND_HEADER, (_hit_cells(library, h) for h in hits)), footer])
 
 
 CHECK_HEADER = ["item", "result", "id", "score", "author", "title", "state", "status", "rating", "note"]
 
 
-def check_many(args: Args) -> str:
+def check_many(args: Args, user: t.Any) -> str:
     items = args.get("items")
     if not isinstance(items, list) or not items:
         raise CatalogueError('Pass "items": a list of {"author": ..., "title": ...}.')
     if len(items) > MAX_CHECK_ITEMS:
         raise CatalogueError(f"At most {MAX_CHECK_ITEMS} items per call; send the rest in another call.")
-    library = Library()
+    library = Library(reader(user))
     rows: list[list[object]] = []
     totals = {"match": 0, "ambiguous": 0, "none": 0}
     for n, item in enumerate(items, start=1):
@@ -205,14 +216,17 @@ def check_many(args: Args) -> str:
                     note,
                 ]
             )
-    footer = f"{len(items)} items · {totals['match']} matched · {totals['ambiguous']} ambiguous · {totals['none']} none"
+    footer = (
+        f"{len(items)} items · {totals['match']} matched · {totals['ambiguous']} ambiguous · {totals['none']} none"
+        f"{_reading_note(library)}"
+    )
     return "\n".join([fmt.tsv(CHECK_HEADER, rows), footer])
 
 
 # --- reading_history --------------------------------------------------------
 
 
-def reading_history(args: Args) -> str:
+def reading_history(args: Args, user: t.Any) -> str:
     status = _text(args, "status")
     if status not in ("", "finished"):
         raise CatalogueError(
@@ -221,7 +235,7 @@ def reading_history(args: Args) -> str:
     since = catalogue.parse_since(_text(args, "since"))
     include_reviews = _flag(args, "include_reviews", True)
     limit = _number(args, "limit", 20, 1, MAX_HISTORY)
-    library = Library()
+    library = Library(reader(user))
     events = catalogue.reading_events(library, since, include_reviews)
     offset = fmt.parse_cursor(args.get("cursor"))
     page = events[offset : offset + limit]
@@ -251,7 +265,7 @@ def reading_history(args: Args) -> str:
 # --- graphql_query ----------------------------------------------------------
 
 
-def graphql_query(args: Args) -> str:
+def graphql_query(args: Args, user: t.Any) -> str:
     query = _text(args, "query")
     variables = args.get("variables")
     if not query:
@@ -267,7 +281,9 @@ def graphql_query(args: Args) -> str:
             raise CatalogueError(
                 "Only queries are allowed here; this connection can't change the library with GraphQL."
             )
-    result = schema.execute_sync(query, variable_values=variables)
+    # the resolvers read the caller from the request, as on the page (`graphql.types.reader_of`)
+    context = SimpleNamespace(request=SimpleNamespace(user=user))
+    result = schema.execute_sync(query, variable_values=variables, context_value=context)
     if result.errors:
         raise CatalogueError("GraphQL error: " + "; ".join(e.message for e in result.errors))
     text = json.dumps(result.data, ensure_ascii=False, separators=(",", ":"))
@@ -284,6 +300,8 @@ def graphql_query(args: Args) -> str:
 INSTRUCTIONS = (
     "Library: the user's books. It is the source of truth for facts: what they own, have read, want, and what "
     "was rated or written about a book. You do the judging; the library tools never rank or recommend.\n"
+    "Reading data (read status, ratings, reviews, shelves) is the signed-in person's own; an account without it "
+    "sees those columns blank, and reading_history and graphql_query only appear for accounts allowed them.\n"
     "Ids: b<n> is a book (a volume the user has or had), w<n> is a work inside a book. "
     "Ownership state is explicit and never inferred: owned, given away, read-not-owned, wanted.\n"
     "Use find for 'do I own X?', check_many to drop books already known before suggesting them, "
@@ -404,6 +422,7 @@ TOOLS: list[Tool] = [
         },
         handler=reading_history,
         scope=READ_SCOPE,
+        permission=KEEP_READING,
     ),
     Tool(
         name="graphql_query",
@@ -429,5 +448,6 @@ TOOLS: list[Tool] = [
         },
         handler=graphql_query,
         scope=READ_SCOPE,
+        permission=USE_LIBRARY_API,
     ),
 ]

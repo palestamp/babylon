@@ -4,36 +4,41 @@ from datetime import date
 from django.db import transaction
 from django.db.models import Max
 
-from library.models import Book, Work
+from library.models import Book, Work, WorkRead
 
 
-def add_work(book: Book, *, title: str, number_of_pages: int | None, read: bool) -> Work:
-    """Append a work to the end of the book's table of contents."""
+def add_work(book: Book, *, title: str, number_of_pages: int | None, read: bool, reader: int | None) -> Work:
+    """Append a work to the end of the book's table of contents, read today by `reader` if `read` (and they keep
+    reading: see `library.access.reader`)."""
     last_position = book.works.aggregate(last=Max("position"))["last"]
-    return Work.objects.create(
-        book=book,
-        title=title,
-        read=read,
-        number_of_pages=number_of_pages,
-        date_read=date.today() if read else None,
-        position=0 if last_position is None else last_position + 1,
-    )
+    with transaction.atomic():
+        work = Work.objects.create(
+            book=book,
+            title=title,
+            number_of_pages=number_of_pages,
+            position=0 if last_position is None else last_position + 1,
+        )
+        if read and reader is not None:
+            WorkRead.objects.create(user_id=reader, work=work, date_read=date.today())
+    return work
 
 
 def works_progress(book: Book, works: Iterable[Work]) -> tuple[int, int | None]:
-    """Pages read across the works, and that as a percent of the book's pages (None if unknown)."""
+    """Pages read across the works (annotated `with_reads`), and that as a percent of the book's pages (None if
+    unknown)."""
     works = list(works)
-    read_pages = sum(w.number_of_pages or 0 for w in works if w.read)
+    read_pages = sum(w.number_of_pages or 0 for w in works if getattr(w, "read"))  # noqa: B009 - an annotation
     percent = None
     if book.number_of_pages and any(w.number_of_pages for w in works):
         percent = round(read_pages / book.number_of_pages * 100)
     return read_pages, percent
 
 
-def toggle_read(work: Work) -> None:
-    work.read = not work.read
-    work.date_read = date.today() if work.read else None
-    work.save()
+def toggle_read(work: Work, reader: int) -> None:
+    """Mark `work` read today by `reader`, or unread if they had read it."""
+    deleted, _ = WorkRead.objects.filter(user_id=reader, work=work).delete()
+    if not deleted:
+        WorkRead.objects.create(user_id=reader, work=work, date_read=date.today())
 
 
 def set_number_of_pages(work: Work, number_of_pages: int | None) -> None:
@@ -41,11 +46,12 @@ def set_number_of_pages(work: Work, number_of_pages: int | None) -> None:
     work.save()
 
 
-def set_date_read(work: Work, date_read: date | None) -> None:
-    """Setting a date marks the work read; clearing it marks it unread."""
-    work.date_read = date_read
-    work.read = date_read is not None
-    work.save()
+def set_date_read(work: Work, reader: int, date_read: date | None) -> None:
+    """Setting a date marks the work read by `reader`; clearing it marks it unread."""
+    if date_read is None:
+        WorkRead.objects.filter(user_id=reader, work=work).delete()
+    else:
+        WorkRead.objects.update_or_create(user_id=reader, work=work, defaults={"date_read": date_read})
 
 
 def import_titles(book: Book, rows: Iterable[tuple[str, int | None]]) -> None:

@@ -2,10 +2,11 @@ from datetime import date
 
 from django.test import SimpleTestCase, TestCase
 
+from library.models import WorkRead
 from library.services import works as works_service
 from library.views._helpers import positive_int
 
-from .factories import make_book
+from .factories import make_book, owner, read_date
 
 
 class TestPositiveInt(SimpleTestCase):
@@ -18,24 +19,26 @@ class TestPositiveInt(SimpleTestCase):
 class TestWorksService(TestCase):
     def test_add_work_appends_and_stamps_read_date(self):
         book = make_book()
-        first = works_service.add_work(book, title="A", number_of_pages=None, read=False)
-        second = works_service.add_work(book, title="B", number_of_pages=10, read=True)
+        first = works_service.add_work(book, title="A", number_of_pages=None, read=False, reader=owner().pk)
+        second = works_service.add_work(book, title="B", number_of_pages=10, read=True, reader=owner().pk)
         self.assertEqual((first.position, second.position), (0, 1))
-        self.assertIsNone(first.date_read)
-        self.assertEqual(second.date_read, date.today())
+        self.assertEqual(read_date(first), (False, None))
+        self.assertEqual(read_date(second), (True, date.today()))
+
+    def test_add_work_records_no_read_without_a_reader(self):
+        work = works_service.add_work(make_book(), title="A", number_of_pages=None, read=True, reader=None)
+        self.assertFalse(WorkRead.objects.filter(work=work).exists())
 
     def test_set_date_read_toggles_read(self):
-        work = works_service.add_work(make_book(), title="A", number_of_pages=None, read=False)
-        works_service.set_date_read(work, date(2024, 1, 2))
-        work.refresh_from_db()
-        self.assertTrue(work.read)
-        works_service.set_date_read(work, None)
-        work.refresh_from_db()
-        self.assertFalse(work.read)
+        work = works_service.add_work(make_book(), title="A", number_of_pages=None, read=False, reader=owner().pk)
+        works_service.set_date_read(work, owner().pk, date(2024, 1, 2))
+        self.assertEqual(read_date(work), (True, date(2024, 1, 2)))
+        works_service.set_date_read(work, owner().pk, None)
+        self.assertEqual(read_date(work), (False, None))
 
     def test_import_titles_merges_and_orders(self):
         book = make_book()
-        old = works_service.add_work(book, title="Old", number_of_pages=5, read=False)
+        old = works_service.add_work(book, title="Old", number_of_pages=5, read=False, reader=owner().pk)
         works_service.import_titles(book, [("new", None), (" OLD ", 9), ("", 3)])
         self.assertEqual([(w.title, w.number_of_pages) for w in book.works.all()], [("new", None), ("Old", 9)])
         self.assertEqual(book.works.get(pk=old.pk).position, 1)

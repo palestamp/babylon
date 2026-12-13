@@ -100,8 +100,12 @@ class GraphQLTests(TestCase):
     def test_a_plain_account_is_refused_with_a_token(self) -> None:
         self.assertEqual(self.post(api_token(make_user("guest"))), 403)
 
-    def test_a_granted_account_reads(self) -> None:
-        self.assertEqual(self.post(api_token(make_user("reader", "library.open_library"))), 200)
+    def test_opening_the_library_is_not_enough(self) -> None:
+        self.assertEqual(self.post(api_token(make_user("reader", "library.open_library"))), 403)
+
+    def test_an_account_granted_the_api_reads(self) -> None:
+        user = make_user("reader", "library.open_library", "library.use_library_api")
+        self.assertEqual(self.post(api_token(user)), 200)
 
 
 class McpTests(TestCase):

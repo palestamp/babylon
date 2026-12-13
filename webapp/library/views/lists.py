@@ -2,6 +2,7 @@ import logging
 from collections.abc import Iterable
 from typing import Any
 
+from django.contrib.auth.decorators import permission_required
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -11,6 +12,7 @@ from django_htmx.http import (
     HttpResponseClientRefresh,
 )
 
+from ..access import KEEP_READING
 from ..forms import ListForm
 from ..models import Book, List, ListAssignment
 from ..services import lists as list_service
@@ -44,26 +46,28 @@ def _list_for_add(request: HttpRequest, list_id: int | None, raw_list_id: str = 
     if raw_list_id and list_id is None:
         return error_response("Invalid list.")
     if list_id is not None:
-        return get_object_or_404(List, pk=list_id)
+        return get_object_or_404(List.objects.of(request.user), pk=list_id)
     form = ListForm({"name": request.POST.get("new_list_name", "")})
     if not form.is_valid():
         return error_response("Enter a list name or pick a list.")
-    return list_service.create_list(form.cleaned_data["name"])
+    return list_service.create_list(request.user, form.cleaned_data["name"])
 
 
 @require_http_methods(["GET"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_index(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "library/lists.html",
         {
-            "lists": list_service.lists_with_covers(),
+            "lists": list_service.lists_with_covers(request.user),
             "form": ListForm(),
         },
     )
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_create(request: HttpRequest) -> HttpResponse:
     form = ListForm(request.POST)
     if not form.is_valid():
@@ -71,24 +75,26 @@ def list_create(request: HttpRequest) -> HttpResponse:
             request,
             "library/lists.html",
             {
-                "lists": list_service.lists_with_covers(),
+                "lists": list_service.lists_with_covers(request.user),
                 "form": form,
             },
         )
 
-    list_ = list_service.create_list(form.cleaned_data["name"])
+    list_ = list_service.create_list(request.user, form.cleaned_data["name"])
     return HttpResponseRedirect(reverse("library:list_detail", args=(list_.pk,)))
 
 
 @require_http_methods(["GET"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_detail(request: HttpRequest, list_id: int) -> HttpResponse:
-    list_ = get_object_or_404(List, pk=list_id)
+    list_ = get_object_or_404(List.objects.of(request.user), pk=list_id)
     return render(request, "library/list_detail.html", _list_detail_context(list_))
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_rename(request: HttpRequest, list_id: int) -> HttpResponse:
-    list_ = get_object_or_404(List, pk=list_id)
+    list_ = get_object_or_404(List.objects.of(request.user), pk=list_id)
     form = ListForm(request.POST)
     if not form.is_valid():
         return render(
@@ -102,13 +108,15 @@ def list_rename(request: HttpRequest, list_id: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_delete(request: HttpRequest, list_id: int) -> HttpResponse:
     # Books are untouched: only the list and its assignments are deleted.
-    get_object_or_404(List, pk=list_id).delete()
+    get_object_or_404(List.objects.of(request.user), pk=list_id).delete()
     return HttpResponseClientRedirect(reverse("library:list_index"))
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_add_books(request: HttpRequest, list_id: int | None = None) -> HttpResponse:
     """Add books to an existing list (from the URL or POST `list_id`), or to a
     new list when `new_list_name` is posted."""
@@ -134,13 +142,15 @@ def list_add_books(request: HttpRequest, list_id: int | None = None) -> HttpResp
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_remove_book(request: HttpRequest, list_id: int, book_id: int) -> HttpResponse:
-    list_ = get_object_or_404(List, pk=list_id)
+    list_ = get_object_or_404(List.objects.of(request.user), pk=list_id)
     list_service.remove_book(list_, book_id)
     return _render_list_books(request, list_)
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def book_add_to_list(request: HttpRequest, book_id: int) -> HttpResponse:
     """Add a book to an existing list (POST `list_id`) or to a new list
     (POST `new_list_name`) from the book page."""
@@ -155,18 +165,20 @@ def book_add_to_list(request: HttpRequest, book_id: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def book_remove_from_list(request: HttpRequest, book_id: int, list_id: int) -> HttpResponse:
     """Remove a book from a list from the book page; refreshes the page so
     every place showing the book's lists updates."""
-    list_ = get_object_or_404(List, pk=list_id)
+    list_ = get_object_or_404(List.objects.of(request.user), pk=list_id)
     list_service.remove_book(list_, book_id)
     return HttpResponseClientRefresh()
 
 
 @require_http_methods(["POST"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_move_book(request: HttpRequest, list_id: int, book_id: int) -> HttpResponse:
     """Move a book next to a neighbour; expects exactly one of `before`/`after`."""
-    list_ = get_object_or_404(List, pk=list_id)
+    list_ = get_object_or_404(List.objects.of(request.user), pk=list_id)
     before, after = request.POST.get("before"), request.POST.get("after")
     try:
         list_service.move_book(
@@ -181,13 +193,14 @@ def list_move_book(request: HttpRequest, list_id: int, book_id: int) -> HttpResp
 
 
 @require_http_methods(["GET"])
+@permission_required(KEEP_READING, raise_exception=True)
 def list_book_search(request: HttpRequest, list_id: int) -> HttpResponse:
-    list_ = get_object_or_404(List, pk=list_id)
+    list_ = get_object_or_404(List.objects.of(request.user), pk=list_id)
     query = (request.GET.get("q") or "").strip()
     books: Iterable[Book] = []
     if query:
         in_list = list_.assignments.values_list("book_id", flat=True)
-        books = Book.objects.search(query).exclude(pk__in=in_list)[:10]
+        books = Book.objects.search(query, request.user.pk).exclude(pk__in=in_list)[:10]
     return render(
         request,
         "library/partials/list_search_results.html",

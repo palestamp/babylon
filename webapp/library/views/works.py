@@ -1,5 +1,7 @@
 from typing import Any
 
+from django.contrib.auth.decorators import permission_required
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import UploadedFile
 from django.http import HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, render
@@ -7,6 +9,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
+from ..access import ADD_WORK, CHANGE_WORK, DELETE_WORK, KEEP_READING, may, person, reader
 from ..forms import WorkForm
 from ..images.fetch import ImageRejected, prepare_scan_photo
 from ..models import Book, Work
@@ -18,33 +21,44 @@ MAX_SCAN_PHOTOS = 6
 MAX_SCAN_PHOTO_BYTES = 8 * 1024 * 1024
 
 
+def _works(request: HttpRequest, book: Book) -> Any:
+    return Work.objects.with_reads(reader(request.user)).filter(book=book)
+
+
 def _works_list(request: HttpRequest, book: Book, form: WorkForm | None = None) -> HttpResponse:
-    context = {"book": book, "works": book.works.all(), "form": form or WorkForm()}
+    context = {"book": book, "works": _works(request, book), "form": form or WorkForm()}
     return render(request, "library/partials/works_list.html", context)
 
 
-def _work_item(request: HttpRequest, work: Work) -> HttpResponse:
+def _work_item(request: HttpRequest, work_id: int) -> HttpResponse:
+    """The work's row as the signed-in person sees it (their read of it)."""
+    work = get_object_or_404(Work.objects.with_reads(reader(request.user)), pk=work_id)
     return render(request, "library/partials/work_item.html", {"work": work, "allow_modify": True})
 
 
 @require_http_methods(["GET"])
 def works_manage(request: HttpRequest, book_id: int) -> HttpResponse:
+    """The works editor: for someone who adds or edits works (anyone sees the works on the book page)."""
+    if not (may(request.user, ADD_WORK) or may(request.user, CHANGE_WORK)):
+        raise PermissionDenied
     book = get_object_or_404(Book.objects.with_cover(), pk=book_id)
-    context = {"book": book, "works": book.works.all(), "form": WorkForm()}
+    context = {"book": book, "works": _works(request, book), "form": WorkForm()}
     return render(request, "library/works_manage.html", context)
 
 
 @require_http_methods(["POST"])
+@permission_required(ADD_WORK, raise_exception=True)
 def work_add(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     form = WorkForm(request.POST)
     if form.is_valid():
-        works_service.add_work(book, **form.cleaned_data)
+        works_service.add_work(book, **form.cleaned_data, reader=reader(request.user))
         return _works_list(request, book)
     return _works_list(request, book, form)
 
 
 @require_http_methods(["DELETE"])
+@permission_required(DELETE_WORK, raise_exception=True)
 def work_delete(request: HttpRequest, book_id: int, work_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     get_object_or_404(Work, pk=work_id, book=book).delete()
@@ -52,28 +66,30 @@ def work_delete(request: HttpRequest, book_id: int, work_id: int) -> HttpRespons
 
 
 @require_http_methods(["PATCH"])
+@permission_required(KEEP_READING, raise_exception=True)
 def work_toggle_read(request: HttpRequest, work_id: int) -> HttpResponse:
-    work = get_object_or_404(Work, pk=work_id)
-    works_service.toggle_read(work)
-    return _work_item(request, work)
+    works_service.toggle_read(get_object_or_404(Work, pk=work_id), person(request).pk)
+    return _work_item(request, work_id)
 
 
 @require_http_methods(["PATCH"])
+@permission_required(CHANGE_WORK, raise_exception=True)
 def work_update_pages(request: HttpRequest, work_id: int) -> HttpResponse:
     work = get_object_or_404(Work, pk=work_id)
     works_service.set_number_of_pages(work, positive_int(QueryDict(request.body).get("number_of_pages")))
-    return _work_item(request, work)
+    return _work_item(request, work_id)
 
 
 @require_http_methods(["PATCH"])
+@permission_required(KEEP_READING, raise_exception=True)
 def work_update_date_read(request: HttpRequest, work_id: int) -> HttpResponse:
     work = get_object_or_404(Work, pk=work_id)
     try:
         date_read = parse_iso_date(QueryDict(request.body).get("date_read"))
     except ValueError:
         return error_response("Invalid date")
-    works_service.set_date_read(work, date_read)
-    return _work_item(request, work)
+    works_service.set_date_read(work, person(request).pk, date_read)
+    return _work_item(request, work_id)
 
 
 def _works_preview(
@@ -102,6 +118,7 @@ def _works_preview(
 
 
 @require_http_methods(["POST"])
+@permission_required(ADD_WORK, raise_exception=True)
 def works_lookup(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     candidates, error = find_works(book)
@@ -122,6 +139,7 @@ def _scan_photos(files: list[UploadedFile[Any]]) -> tuple[list[tuple[bytes, str]
 
 
 @require_http_methods(["POST"])
+@permission_required(ADD_WORK, raise_exception=True)
 def works_scan(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     photos, error = _scan_photos(request.FILES.getlist("photos"))
@@ -132,6 +150,7 @@ def works_scan(request: HttpRequest, book_id: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(ADD_WORK, raise_exception=True)
 def works_import(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     titles = request.POST.getlist("title")

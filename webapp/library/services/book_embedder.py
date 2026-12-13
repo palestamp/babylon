@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.db.models import prefetch_related_objects
 
 from ..models import Book, BookEmbedding
 from .ai import AIUnavailable, ai_enabled, embed
@@ -12,7 +11,7 @@ from .semantic_recommender import SemanticRecommender
 
 logger = logging.getLogger(__name__)
 
-# Book fields that go into the embedded text (lists are the other input).
+# Book fields that go into the embedded text (and nothing else: lists are each person's own, so they stay out).
 EMBEDDED_FIELDS = (
     "title",
     "author",
@@ -81,7 +80,6 @@ class BookEmbedder:
             result.failed = len(books)
             return result
 
-        prefetch_related_objects(books, "list_assignments__list")
         existing = {e.book_id: e for e in BookEmbedding.objects.filter(book__in=books)}
         pending: list[tuple[Book, str, str]] = []  # (book, text, input_hash)
         for book in books:
@@ -156,10 +154,6 @@ class BookEmbedder:
             description = " ".join(book.description.split())
             if description:
                 parts.append(f"Description: {description}")
-
-        list_names = [a.list.name for a in book.list_assignments.all()]
-        if list_names:
-            parts.append(f"Categories: {', '.join(list_names)}")
 
         # Add additional metadata
         if book.publisher:

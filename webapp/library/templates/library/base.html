@@ -11,21 +11,27 @@
             </li>
           {% endwith %}
 
+          {% if perms.library.keep_reading %}
           <li class="nav-item">
             <a class="nav-link {% if request.resolver_match.url_name == 'list_index' or request.resolver_match.url_name == 'list_detail' %}active{% endif %}" href="{% url 'library:list_index' %}">lists</a>
           </li>
+          {% endif %}
 
+          {% if perms.library.add_book %}
           {% with view_name='library:book_new' url_name='book_new' %}
             <li class="nav-item">
               <a class="nav-link {% if request.resolver_match.url_name == url_name %}active{% endif %}" href="{% url view_name %}">add</a>
             </li>
           {% endwith %}
+          {% endif %}
 
+          {% if perms.library.keep_reading or perms.library.view_library_stats %}
           {% with view_name='library:library_cost_graph' url_name='library_cost_graph' %}
             <li class="nav-item">
               <a class="nav-link {% if request.resolver_match.url_name == url_name %}active{% endif %}" href="{% url view_name %}">graphs</a>
             </li>
           {% endwith %}
+          {% endif %}
 
           {% block subnav %}
 

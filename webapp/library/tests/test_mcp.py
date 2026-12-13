@@ -6,7 +6,7 @@ from django.utils import timezone
 from library.models import Review, Work
 from webapp.harness import McpCase
 
-from .factories import make_book, make_list, make_review
+from .factories import make_book, make_list, make_review, read_work
 
 
 def rows(text):
@@ -30,7 +30,7 @@ class TestSnapshot(McpCase):
         make_review(self.owned, date(2024, 5, 1), 5)
         make_review(self.read_only, date(2026, 1, 15), 3)
         Work.objects.create(book=self.owned_unread, title="Шинель", position=1)
-        Work.objects.create(book=self.owned_unread, title="Нос", position=2, read=True, date_read=date(2026, 2, 2))
+        read_work(Work.objects.create(book=self.owned_unread, title="Нос", position=2), date(2026, 2, 2))
         make_list("Next Reads", [self.owned_unread])
 
     def states(self, **arguments):
@@ -222,8 +222,8 @@ class TestReadingHistory(McpCase):
         self.assertIn("only finished reads", text)
 
     def test_work_read_without_a_review_that_day_is_an_event(self):
-        Work.objects.create(book=self.old, title="Story", read=True, date_read=date(2026, 2, 2))
-        Work.objects.create(book=self.old, title="Same day", read=True, date_read=date(2020, 1, 1))
+        read_work(Work.objects.create(book=self.old, title="Story"), date(2026, 2, 2))
+        read_work(Work.objects.create(book=self.old, title="Same day"), date(2020, 1, 1))
         titles = [r[3] for r in rows(self.text("reading_history"))[1:]]
         self.assertIn("Story", titles)
         self.assertNotIn("Same day", titles)
@@ -266,3 +266,60 @@ class TestGraphqlQuery(McpCase):
         text, is_error = self.call("graphql_query", query="{ books { title author } }")
         self.assertTrue(is_error)
         self.assertIn("over the 10 limit", text)
+
+
+class TestRoles(McpCase):
+    """A visitor's and a tenant's assistant: only the tools they may use, and only their own reading."""
+
+    def setUp(self):
+        from django.contrib.auth.models import Group, User
+
+        from library.access import TENANT_GROUP, VISITOR_GROUP
+        from webapp.harness import api_token
+
+        super().setUp()
+        self.book = make_book("Outer Dark", "Cormac McCarthy", purchase_date=date(2025, 1, 1))
+        make_review(self.book, date(2026, 10, 3), 4, review="The owner's.", user=self.user)
+        self.keys = {}
+        for name, group in (("visitor", VISITOR_GROUP), ("tenant", TENANT_GROUP)):
+            person = User.objects.create_user(name)
+            person.groups.add(Group.objects.get(name=group))
+            self.keys[name] = api_token(person)
+        self.tenant = User.objects.get(username="tenant")
+
+    def as_(self, name):
+        self.authorization = f"Token {self.keys[name]}"
+
+    def tools(self):
+        return {tool["name"] for tool in self.rpc("tools/list").json()["result"]["tools"]}
+
+    def test_tools_by_role(self):
+        self.assertTrue({"reading_history", "graphql_query"} <= self.tools())
+        self.as_("tenant")
+        self.assertIn("reading_history", self.tools())
+        self.assertNotIn("graphql_query", self.tools())
+        self.as_("visitor")
+        names = self.tools()
+        self.assertIn("find", names)
+        self.assertFalse({"reading_history", "graphql_query"} & names)
+
+    def test_a_tool_without_its_permission_is_refused(self):
+        self.as_("visitor")
+        text, is_error = self.call("reading_history")
+        self.assertTrue(is_error)
+        self.assertIn("may not use reading_history", text)
+
+    def test_a_visitor_sees_no_reading_state(self):
+        self.as_("visitor")
+        text = self.text("find", query="Outer Dark")
+        self.assertIn("Outer Dark", text)
+        self.assertNotIn("finished", text)
+        self.assertIn("reading data", text)
+
+    def test_a_tenants_history_is_her_own(self):
+        self.as_("tenant")
+        self.assertNotIn("The owner's.", self.text("reading_history"))
+        make_review(self.book, date(2026, 11, 1), 2, review="Hers.", user=self.tenant)
+        text = self.text("reading_history")
+        self.assertIn("Hers.", text)
+        self.assertNotIn("The owner's.", text)

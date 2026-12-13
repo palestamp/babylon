@@ -149,9 +149,12 @@ class ReviewForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
 
 
 class WorkForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    # read by whoever adds it (a `WorkRead`, kept only for someone who keeps reading)
+    read = forms.BooleanField(required=False)
+
     class Meta:
         model = Work
-        fields = ["title", "number_of_pages", "read"]
+        fields = ["title", "number_of_pages"]
         widgets = {
             "title": forms.TextInput(attrs={"placeholder": "Enter work title..."}),
             "number_of_pages": forms.NumberInput(attrs={"placeholder": "Pages", "min": 1}),

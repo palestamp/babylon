@@ -11,7 +11,7 @@ from statistics import median
 from django.db.models import Exists, OuterRef, QuerySet, Sum
 from django.db.models.functions import ExtractYear
 
-from ..models import Review, Work
+from ..models import Review, WorkRead
 from ..ownership import owned_q, purchased_q
 from .book_lifecycle import BookLifecycle, load_lifecycles
 
@@ -126,18 +126,18 @@ class CompletionProjection:
     projection: list[CountPoint] = field(default_factory=list)
 
 
-def _unreviewed_read_works(owned_only: bool = False, any_book: bool = False) -> QuerySet[Work]:
-    """Read works of purchased books that have no review yet.
+def _unreviewed_read_works(reader: int | None, owned_only: bool = False, any_book: bool = False) -> QuerySet[WorkRead]:
+    """`reader`'s reads of works of purchased books they have not reviewed yet (`WorkRead` rows).
 
     Once a book is reviewed its full page count is counted through the
     review, so its works stop contributing pages. With `owned_only`, works of
     sold books are left out (for stats that describe the current shelf); with
     `any_book`, works of books that were never purchased count too.
     """
-    works = Work.objects.filter(read=True)
+    reads = WorkRead.objects.of(reader)
     if not any_book:
-        works = works.filter(owned_q("book__") if owned_only else purchased_q("book__"))
-    return works.exclude(Exists(Review.objects.filter(book_id=OuterRef("book_id"))))
+        reads = reads.filter(owned_q("work__book__") if owned_only else purchased_q("work__book__"))
+    return reads.exclude(Exists(Review.objects.of(reader).filter(book_id=OuterRef("work__book_id"))))
 
 
 @dataclass
@@ -154,9 +154,9 @@ class LibraryTimeline:
     read: list[CountPoint] = field(default_factory=list)
 
 
-def _resolve(lifecycles: list[BookLifecycle] | None) -> list[BookLifecycle]:
-    """Stats take pre-loaded lifecycles so a page can load them once."""
-    return load_lifecycles() if lifecycles is None else lifecycles
+def _resolve(lifecycles: list[BookLifecycle] | None, reader: int | None) -> list[BookLifecycle]:
+    """Stats take pre-loaded lifecycles so a page can load them once (with `reader`'s reads)."""
+    return load_lifecycles(reader) if lifecycles is None else lifecycles
 
 
 # Same-day order of timeline events: purchase, then read, then sale - a book
@@ -166,6 +166,8 @@ _PURCHASE, _READ, _SOLD = range(3)
 
 def get_library_timeline(
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> LibraryTimeline:
     """Replay every purchase, read and sale in date order.
 
@@ -175,7 +177,7 @@ def get_library_timeline(
     """
     # (day, order, kind, lifecycle); "leave" marks a book exiting the unread pile.
     events: list[tuple[date, int, str, BookLifecycle]] = []
-    for lc in _resolve(lifecycles):
+    for lc in _resolve(lifecycles, reader):
         if lc.purchase_price is None:
             continue
         events.append((lc.purchased, _PURCHASE, "buy", lc))
@@ -214,10 +216,12 @@ def get_library_timeline(
 
 def get_monthly_spend(
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> list[MonthlySpendRow]:
     """Money spent on purchases per month, in €, oldest first (gross: sales don't offset it)."""
     spend: dict[str, float] = {}
-    for lc in _resolve(lifecycles):
+    for lc in _resolve(lifecycles, reader):
         if lc.purchase_price is None:
             continue
         key = lc.purchased.strftime("%Y-%m-01")
@@ -227,6 +231,8 @@ def get_monthly_spend(
 
 def get_yearly_reading_stats(
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> list[YearlyReadingRow]:
     """Books and pages read per year, counted from reviews of purchased books.
 
@@ -255,7 +261,7 @@ def get_yearly_reading_stats(
             },
         )
 
-    for lc in _resolve(lifecycles):
+    for lc in _resolve(lifecycles, reader):
         for read in lc.reads:
             row = entry(read.year)
             row["books"] += 1
@@ -263,25 +269,27 @@ def get_yearly_reading_stats(
             row["book_ids"].add(lc.book_id)
 
     for work_row in (
-        _unreviewed_read_works()
+        _unreviewed_read_works(reader)
         .filter(date_read__isnull=False)
         .annotate(year=ExtractYear("date_read"))
         .values("year")
-        .annotate(pages=Sum("number_of_pages"))
+        .annotate(pages=Sum("work__number_of_pages"))
     ):
         entry(work_row["year"])["pages"] += work_row["pages"] or 0
 
-    for book_id, date_read, pages in Review.objects.values_list("book_id", "date_read", "book__number_of_pages"):
+    for book_id, date_read, pages in Review.objects.of(reader).values_list(
+        "book_id", "date_read", "book__number_of_pages"
+    ):
         row = entry(date_read.year)
         row["all_books"] += 1
         row["all_pages"] += pages or 0
         row["all_book_ids"].add(book_id)
     for work_row in (
-        _unreviewed_read_works(any_book=True)
+        _unreviewed_read_works(reader, any_book=True)
         .filter(date_read__isnull=False)
         .annotate(year=ExtractYear("date_read"))
         .values("year")
-        .annotate(pages=Sum("number_of_pages"))
+        .annotate(pages=Sum("work__number_of_pages"))
     ):
         entry(work_row["year"])["all_pages"] += work_row["pages"] or 0
 
@@ -314,18 +322,20 @@ class FinishedRead:
         return self.key.startswith("r:")
 
 
-def load_finished_reads() -> list[FinishedRead]:
-    """Everything finished with a known page count, purchased or not, in two queries."""
+def load_finished_reads(reader: int | None) -> list[FinishedRead]:
+    """Everything `reader` finished with a known page count, purchased or not, in two queries."""
     reads: list[FinishedRead] = []
-    review_rows = Review.objects.filter(book__number_of_pages__gt=0).values_list(
-        "pk", "date_read", "book_id", "book__title", "book__number_of_pages"
+    review_rows = (
+        Review.objects.of(reader)
+        .filter(book__number_of_pages__gt=0)
+        .values_list("pk", "date_read", "book_id", "book__title", "book__number_of_pages")
     )
     for pk, read, book_id, book_title, book_pages in review_rows:
         reads.append(FinishedRead(read, f"r:{pk}", book_id, book_title or "", book_pages or 0))
     work_rows = (
-        _unreviewed_read_works(any_book=True)
-        .filter(date_read__isnull=False, number_of_pages__gt=0)
-        .values_list("pk", "date_read", "book_id", "book__title", "number_of_pages")
+        _unreviewed_read_works(reader, any_book=True)
+        .filter(date_read__isnull=False, work__number_of_pages__gt=0)
+        .values_list("work_id", "date_read", "work__book_id", "work__book__title", "work__number_of_pages")
     )
     for pk, work_read, book_id, book_title, work_pages in work_rows:
         if work_read and work_pages:
@@ -363,6 +373,8 @@ def get_daily_pages_read(
     today: date | None = None,
     reads: list[FinishedRead] | None = None,
     days: int = 365,
+    *,
+    reader: int | None,
 ) -> list[DailyPagesRow]:
     """Approximate pages read per day for the last `days` days up to and including today.
 
@@ -372,7 +384,7 @@ def get_daily_pages_read(
     """
     today = today or date.today()
     if reads is None:
-        reads = load_finished_reads()
+        reads = load_finished_reads(reader)
     spread = _spread_pages(reads)
 
     rows: list[DailyPagesRow] = []
@@ -399,6 +411,8 @@ def get_monthly_pages_read(
     start_year: int,
     today: date | None = None,
     reads: list[FinishedRead] | None = None,
+    *,
+    reader: int | None,
 ) -> list[MonthlyPagesRow]:
     """Pages read per calendar month from start_year through the current month.
 
@@ -413,7 +427,7 @@ def get_monthly_pages_read(
     """
     today = today or date.today()
     if reads is None:
-        reads = load_finished_reads()
+        reads = load_finished_reads(reader)
 
     books_per_month: Counter[tuple[int, int]] = Counter()
     for read in reads:
@@ -452,6 +466,8 @@ def get_monthly_pages_read(
 
 def get_yearly_purchase_stats(
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> list[YearlyPurchaseRow]:
     """Books bought and books sold per year.
 
@@ -461,7 +477,7 @@ def get_yearly_purchase_stats(
     """
     bought: dict[int, list[int]] = defaultdict(list)
     sold: dict[int, list[int]] = defaultdict(list)
-    for lc in _resolve(lifecycles):
+    for lc in _resolve(lifecycles, reader):
         bought[lc.purchased.year].append(lc.book_id)
         if lc.sold:
             sold[lc.sold.year].append(lc.book_id)
@@ -479,6 +495,8 @@ def get_yearly_purchase_stats(
 
 def get_library_summary(
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> LibrarySummary:
     """Current-state numbers for the owned part of the library.
 
@@ -486,7 +504,7 @@ def get_library_summary(
     but they keep counting as read and their cost stays in total_cost (net of
     what they were sold for).
     """
-    lifecycles = _resolve(lifecycles)
+    lifecycles = _resolve(lifecycles, reader)
     owned = [lc for lc in lifecycles if lc.is_owned]
     sold = [lc for lc in lifecycles if not lc.is_owned]
     owned_read = [lc for lc in owned if lc.is_read]
@@ -494,7 +512,7 @@ def get_library_summary(
     size = len(owned)
     total_pages = sum(lc.pages or 0 for lc in owned)
     read_pages = sum(lc.pages or 0 for lc in owned_read) + (
-        _unreviewed_read_works(owned_only=True).aggregate(p=Sum("number_of_pages"))["p"] or 0
+        _unreviewed_read_works(reader, owned_only=True).aggregate(p=Sum("work__number_of_pages"))["p"] or 0
     )
 
     spent_cents = sum(lc.purchase_price or 0 for lc in lifecycles)
@@ -554,6 +572,8 @@ def _month_ends(start: date, end: date) -> list[date]:
 def get_projected_finish_history(
     today: date | None = None,
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> list[FinishHistoryPoint]:
     """How the projected finish date has moved over the library's history.
 
@@ -565,7 +585,7 @@ def get_projected_finish_history(
     `projected` but still carry the `slow`/`fast` corridor bounds.
     """
     today = today or date.today()
-    lifecycles = _resolve(lifecycles)
+    lifecycles = _resolve(lifecycles, reader)
 
     first_reads: list[date] = sorted(lc.first_read for lc in lifecycles if lc.first_read)
     if not first_reads:
@@ -612,6 +632,8 @@ def get_projected_finish_history(
 def get_completion_projection(
     today: date | None = None,
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> CompletionProjection:
     """Project when the whole (currently owned) library will have been read.
 
@@ -626,7 +648,7 @@ def get_completion_projection(
     current size" literally.
     """
     today = today or date.today()
-    lifecycles = _resolve(lifecycles)
+    lifecycles = _resolve(lifecycles, reader)
     owned = [lc for lc in lifecycles if lc.is_owned]
     size = len(owned)
     # Unread books still on the shelf; sold books can't be read any more.
@@ -685,6 +707,8 @@ def get_completion_projection(
 
 def get_median_shelf_days(
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> int | None:
     """Median days between buying a book and first reading it.
 
@@ -692,7 +716,7 @@ def get_median_shelf_days(
     """
     days = [
         (lc.first_read - lc.purchased).days
-        for lc in _resolve(lifecycles)
+        for lc in _resolve(lifecycles, reader)
         if lc.first_read and lc.first_read >= lc.purchased
     ]
     return round(median(days)) if days else None
@@ -701,6 +725,8 @@ def get_median_shelf_days(
 def get_monthly_backlog_flow(
     start_year: int,
     lifecycles: list[BookLifecycle] | None = None,
+    *,
+    reader: int | None,
 ) -> list[BacklogFlowRow]:
     """Per month from start_year: books bought, first read, sold unread, and the net.
 
@@ -715,7 +741,7 @@ def get_monthly_backlog_flow(
         key = d.strftime("%Y-%m")
         return flow.setdefault(key, {"month": key, "bought": 0, "read": 0, "sold": 0, "book_ids": set()})
 
-    for lc in _resolve(lifecycles):
+    for lc in _resolve(lifecycles, reader):
         if (b := bucket(lc.purchased)) is not None:
             b["bought"] += 1
             b["book_ids"].add(lc.book_id)

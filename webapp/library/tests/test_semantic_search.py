@@ -12,7 +12,7 @@ from openai import OpenAIError
 from library.models import Book, BookEmbedding
 from library.services.book_search import BookSearch
 from library.services.semantic_search import clear_index_cache, embedding_index, semantic_hits, semantic_matches
-from library.tests.factories import make_book
+from library.tests.factories import make_book, owner
 from library.tests.test_openai_services import FakeOpenAITestCase, _embedding_response
 
 QUERY = "ocean voyage"
@@ -45,7 +45,7 @@ class SemanticTestCase(FakeOpenAITestCase):
         self.openai.embeddings.create.return_value = _embedding_response(vector)
 
     def titles(self, query):
-        return [book.title for book in Book.objects.search(query)]
+        return [book.title for book in Book.objects.search(query, owner().pk)]
 
 
 class SemanticHitsTests(SemanticTestCase):
