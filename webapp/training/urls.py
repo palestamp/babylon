@@ -30,14 +30,19 @@ urlpatterns = [
     path("workouts/<int:pk>/edit/", views.workout_edit, name="workout_edit"),
     path("workouts/<int:pk>/reorder/", views.workout_reorder, name="workout_reorder"),
     path("workouts/<int:pk>/delete/", views.workout_delete, name="workout_delete"),
+    path("workouts/<int:pk>/muscles/", views.workout_muscles, name="workout_muscles"),
     path("workouts/<int:pk>/exercises/add/", views.planned_add, name="planned_add"),
     path("planned/<int:pk>/sets/", views.planned_save, name="planned_save"),
     path("planned/<int:pk>/reorder/", views.planned_reorder, name="planned_reorder"),
     path("planned/<int:pk>/delete/", views.planned_delete, name="planned_delete"),
+    # load and recovery per muscle
+    path("muscles/", views.muscles, name="muscles"),
     # the catalogue
     path("exercises/", views.exercises, name="exercises"),
     path("exercises/new/", views.exercise_new, name="exercise_new"),
     path("exercises/<int:pk>/edit/", views.exercise_edit, name="exercise_edit"),
+    path("exercises/<int:pk>/muscles/", views.exercise_muscles, name="exercise_muscles"),
+    path("exercises/muscles/fill/", views.exercise_muscles_fill, name="exercise_muscles_fill"),
     path("exercises/<int:pk>/archive/", views.exercise_archive, name="exercise_archive"),
     path("exercises/<int:pk>/delete/", views.exercise_delete, name="exercise_delete"),
 ]

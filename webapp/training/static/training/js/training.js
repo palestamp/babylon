@@ -27,6 +27,28 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
+  // An exercise's muscles in the catalogue: {muscle: "primary" | "secondary"}, local until Save posts them.
+  // A tap cycles a muscle off -> primary -> secondary -> off.
+  const NEXT_ROLE = { off: "primary", primary: "secondary", secondary: "off" };
+  window.Alpine.data("muscleEditor", (seedId) => ({
+    seed: readJson(seedId),
+    roles: {},
+    init() {
+      this.reset();
+    },
+    reset() {
+      this.roles = { ...this.seed };
+    },
+    cycle(muscle) {
+      const next = NEXT_ROLE[this.roles[muscle] || "off"];
+      if (next === "off") {
+        delete this.roles[muscle];
+      } else {
+        this.roles[muscle] = next;
+      }
+    },
+  }));
+
   // The "add exercise" form: a name not in the catalogue asks what kind of exercise it is.
   window.Alpine.data("exercisePicker", (namesId) => ({
     name: "",

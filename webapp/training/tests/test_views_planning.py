@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -5,6 +6,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from training.models import Exercise, PlannedExercise, Program, SetType, Workout
+from training.services.muscles import set_muscles
+from training.views.planning import PLAN_CHANGED
 
 from .factories import WARMUP_10, WORK_6_8, day, make_exercise, make_program, make_workout, train
 
@@ -63,6 +66,54 @@ class PlanningViewTests(TestCase):
         self.assertContains(response, 'id="sets-')
         self.assertContains(response, '<option value="Barbell row">', html=False)
 
+    def test_the_plan_maps_the_muscles_of_each_program_and_workout(self) -> None:
+        set_muscles(self.bench, ["chest"], ["triceps"])
+        set_muscles(self.row, ["upper_back"], ["biceps"])
+        lower = make_workout(self.program, "Lower A")  # nothing planned: no map
+
+        response = self.get("plan")
+
+        row = response.context["programs"][0]
+        self.assertEqual(row["involvement"].sets, {"chest": 1, "triceps": 0.5, "upper_back": 1, "biceps": 0.5})
+        self.assertEqual(row["involvement"].scale.unit, "sets a rotation")
+        (upper, upper_involvement), (empty, empty_involvement) = row["workouts"]
+        self.assertEqual((upper, empty), (self.workout, lower))
+        self.assertEqual(upper_involvement.scale.unit, "sets a session")
+        self.assertTrue(empty_involvement.empty)
+        self.assertContains(response, 'aria-label="Muscles the program works, front"')
+        self.assertContains(response, 'aria-label="Upper A, back"')
+        self.assertNotContains(response, 'aria-label="Lower A, back"')
+        self.assertContains(response, "<title>Chest: 1 set</title>", count=2)  # the program's and the workout's front
+        self.assertContains(response, 'id="body-front-chest"', count=1)  # the shapes once
+
+    def test_the_workout_editor_maps_its_muscles_and_reloads_them_after_a_change(self) -> None:
+        set_muscles(self.bench, ["chest"], ["triceps"])
+
+        page = self.get("workout", self.workout.pk)
+        alone = self.get("workout_muscles", self.workout.pk)
+
+        self.assertEqual(page.context["involvement"].sets, {"chest": 1, "triceps": 0.5})
+        self.assertContains(page, 'hx-trigger="training-plan-changed from:body"')
+        self.assertTemplateUsed(alone, "training/partials/workout_muscles.html")
+        self.assertContains(alone, "Chest")
+
+        saved = self.post(
+            "planned_save", self.planned(self.bench).pk, type=["working"] * 2, reps_min=["5", "5"], reps_max=["", ""]
+        )
+        refused = self.post(
+            "planned_save", self.planned(self.bench).pk, type=["working"], reps_min=["x"], reps_max=[""]
+        )
+        added = self.post("planned_add", self.workout.pk, name="Squat", kind="weighted")
+        removed = self.post("planned_delete", self.planned(self.row).pk)
+
+        for response in (saved, added, removed):
+            self.assertIn(PLAN_CHANGED, json.loads(response.headers["HX-Trigger"]))
+        self.assertNotIn("HX-Trigger", refused.headers)  # nothing changed
+        self.assertEqual(self.get("workout_muscles", self.workout.pk).context["involvement"].sets["chest"], 2)
+
+    def test_a_workout_without_muscles_says_how_to_get_them(self) -> None:
+        self.assertContains(self.get("workout", self.workout.pk), "No muscles yet")
+
     def test_exercises_lists_active_and_archived_and_offers_delete_only_when_unused(self) -> None:
         curl = make_exercise("Curl")
         old = make_exercise("Upright row")
@@ -71,8 +122,10 @@ class PlanningViewTests(TestCase):
 
         response = self.get("exercises")
 
-        self.assertEqual([e.name for e in response.context["active"]], ["Barbell row", "Bench press", "Curl"])
-        self.assertEqual([e.name for e in response.context["archived"]], ["Upright row"])
+        self.assertEqual(
+            [row["exercise"].name for row in response.context["active"]], ["Barbell row", "Bench press", "Curl"]
+        )
+        self.assertEqual([row["exercise"].name for row in response.context["archived"]], ["Upright row"])
         self.assertContains(response, "in 1 workout")
         self.assertContains(response, reverse("training:exercise_delete", args=[curl.pk]))
         self.assertNotContains(response, reverse("training:exercise_delete", args=[self.bench.pk]))

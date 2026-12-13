@@ -8,7 +8,10 @@ The log: a `WorkoutSession` is one gym visit. Starting one from a workout copies
 the session only, and editing or deleting the plan leaves past sessions as they were. The links back to the plan
 (`WorkoutSession.workout`, `SessionExercise.planned`) only say where a row came from.
 
-`Exercise` is what both share: history ("last time", `services/last_time.py`) is kept per exercise.
+`Exercise` is what both share: history ("last time", `services/last_time.py`) is kept per exercise, and so are
+the muscles it works (`ExerciseMuscle`). The load on a muscle is read from the log through those muscles
+(`services/muscle_load.py`), so correcting an exercise's muscles re-colours its history: it fixes the
+classification, not what you did.
 """
 
 from django.core.validators import MinValueValidator
@@ -19,6 +22,31 @@ from django.db.models import F, Q
 class SetType(models.TextChoices):
     WARMUP = "warmup", "warm-up"
     WORKING = "working"
+
+
+class Muscle(models.TextChoices):
+    """The muscle groups load and recovery are tracked for. A fixed list: the recovery constants
+    (`services/recovery.py`) and the body map's areas (`services/body_map.py`) are keyed by it."""
+
+    # labels are lower case, to read inside a sentence; `capfirst` them at the start of a line
+    CHEST = "chest", "chest"
+    LATS = "lats", "lats"
+    UPPER_BACK = "upper_back", "upper back"
+    LOWER_BACK = "lower_back", "lower back"
+    FRONT_DELTS = "front_delts", "front delts"
+    SIDE_DELTS = "side_delts", "side delts"
+    REAR_DELTS = "rear_delts", "rear delts"
+    BICEPS = "biceps", "biceps"
+    TRICEPS = "triceps", "triceps"
+    FOREARMS = "forearms", "forearms"
+    ABS = "abs", "abs"
+    GLUTES = "glutes", "glutes"
+    QUADS = "quads", "quads"
+    HAMSTRINGS = "hamstrings", "hamstrings"
+    CALVES = "calves", "calves"
+
+
+MAX_REPS_IN_RESERVE = 4  # stored 4 means "4 or more"
 
 
 class Exercise(models.Model):
@@ -38,6 +66,22 @@ class Exercise(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class ExerciseMuscle(models.Model):
+    """A muscle an exercise works: `primary` (a set counts 1 for it) or secondary (a set counts a half)."""
+
+    class Role(models.TextChoices):
+        PRIMARY = "primary"
+        SECONDARY = "secondary"
+
+    exercise = models.ForeignKey(Exercise, on_delete=models.CASCADE, related_name="muscles")
+    muscle = models.CharField(max_length=12, choices=Muscle)
+    role = models.CharField(max_length=10, choices=Role, default=Role.PRIMARY)
+
+    class Meta:
+        ordering = ["exercise_id", "role", "muscle"]
+        constraints = [models.UniqueConstraint(fields=["exercise", "muscle"], name="training_exercise_muscle_unique")]
 
 
 class Program(models.Model):
@@ -166,6 +210,9 @@ class SessionSet(models.Model):
         help_text="kg. For a bodyweight exercise, the added load; empty is none.",
     )
     done_at = models.DateTimeField(null=True, blank=True)
+    reps_in_reserve = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text="How many more reps you had in you: 0 is failure, 4 is 4 or more. Optional."
+    )
 
     class Meta:
         ordering = ["session_exercise_id", "position"]
@@ -188,5 +235,9 @@ class SessionSet(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(weight__isnull=True) | Q(weight__gte=0), name="training_session_set_weight_not_negative"
+            ),
+            models.CheckConstraint(
+                condition=Q(reps_in_reserve__isnull=True) | Q(reps_in_reserve__lte=MAX_REPS_IN_RESERVE),
+                name="training_session_set_reps_in_reserve_range",
             ),
         ]

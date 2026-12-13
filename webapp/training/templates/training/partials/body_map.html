@@ -1,0 +1,11 @@
+{# Front and back, shaded: `figures` from body_map.figures(), `label` names the map; needs body_map_defs on the page. #}
+{% for figure in figures %}
+  <figure class="training-figure">
+    <svg viewBox="{{ figure.box }}" role="img" aria-label="{{ label }}, {{ figure.view }}">
+      {% for area in figure.areas %}
+        <use href="#{{ area.ref }}" class="training-area {% if area.muscle %}training-level-{{ area.level }}{% else %}training-area-plain{% endif %}">{% if area.title %}<title>{{ area.title }}</title>{% endif %}</use>
+      {% endfor %}
+    </svg>
+    {% if captions %}<figcaption>{{ figure.view }}</figcaption>{% endif %}
+  </figure>
+{% endfor %}

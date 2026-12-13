@@ -1,0 +1,8 @@
+{# The body map's shapes, once a page: every map places them by reference (partials/body_map.html). #}
+<svg class="training-body-defs" aria-hidden="true" focusable="false">
+  <defs>
+    {% for view, groups in groups.items %}{% for ref, muscle, paths in groups %}
+      <g id="{{ ref }}">{% for d in paths %}<path d="{{ d }}"/>{% endfor %}</g>
+    {% endfor %}{% endfor %}
+  </defs>
+</svg>
