@@ -15,7 +15,7 @@ from strawberry_django.optimizer import DjangoOptimizerExtension
 
 from .. import models
 from ..ownership import owned_q, sold_q
-from .types import Book, List, Review, Work
+from .types import Book, List, Review, Work, reader_of
 
 _M = t.TypeVar("_M", bound=Model)
 
@@ -37,6 +37,7 @@ class Query:
     @strawberry_django.field
     def books(
         self,
+        info: strawberry.Info,
         search: str | None = None,
         owned: bool | None = None,
         sold: bool | None = None,
@@ -47,17 +48,21 @@ class Query:
     ) -> list[Book]:
         """Books matching a library search string (e.g. `#own @fiction`) and filters.
 
-        `list` is a list slug.
+        `list` is a slug of one of the caller's lists; reading terms and `read` are the caller's own.
         """
-        qs = models.Book.objects.search(search or "")
+        own = reader_of(info)
+        qs = models.Book.objects.search(search or "", own)
         if owned is not None:
             qs = qs.filter(owned_q()) if owned else qs.exclude(owned_q())
         if sold is not None:
             qs = qs.filter(sold_q()) if sold else qs.exclude(sold_q())
         if read is not None:
-            qs = qs.filter(reviews__isnull=not read)
+            reviewed = models.Review.objects.of(own).values("book_id")
+            qs = qs.filter(pk__in=reviewed) if read else qs.exclude(pk__in=reviewed)
         if list:
-            qs = qs.filter(list_assignments__list__slug=list)
+            qs = qs.filter(
+                pk__in=models.ListAssignment.objects.filter(list__slug=list, list__user_id=own or 0).values("book_id")
+            )
         return t.cast(builtins.list[Book], paginate(qs.distinct(), limit, offset))
 
     @strawberry_django.field
@@ -67,11 +72,12 @@ class Query:
     @strawberry_django.field
     def reviews(
         self,
+        info: strawberry.Info,
         book_id: strawberry.ID | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
         offset: int = 0,
     ) -> list[Review]:
-        qs = models.Review.objects.order_by("pk")
+        qs = models.Review.objects.of(reader_of(info)).order_by("pk")
         if book_id is not None:
             qs = qs.filter(book_id=book_id)
         return t.cast(list[Review], paginate(qs, limit, offset))
@@ -89,12 +95,12 @@ class Query:
         return t.cast(list[Work], paginate(qs, limit, offset))
 
     @strawberry_django.field
-    def lists(self, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0) -> list[List]:
-        return t.cast(list[List], paginate(models.List.objects.order_by("pk"), limit, offset))
+    def lists(self, info: strawberry.Info, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0) -> list[List]:
+        return t.cast(list[List], paginate(models.List.objects.of(reader_of(info)).order_by("pk"), limit, offset))
 
     @strawberry_django.field
-    def list(self, slug: str) -> List | None:
-        return t.cast(List | None, models.List.objects.filter(slug=slug).first())
+    def list(self, info: strawberry.Info, slug: str) -> List | None:
+        return t.cast(List | None, models.List.objects.of(reader_of(info)).filter(slug=slug).first())
 
 
 extensions: list[t.Any] = [

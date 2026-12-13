@@ -1,0 +1,72 @@
+"""The training tenant: her own plan and log, and she adds exercises but never changes the shared catalogue."""
+
+from django.contrib.auth.models import Group, User
+from django.test import TestCase
+from django.urls import reverse
+
+from training.access import GROUPS, TENANT_GROUP
+from training.models import Exercise
+from training.services import planning
+
+
+class TenantTests(TestCase):
+    def setUp(self) -> None:
+        self.tenant = User.objects.create_user("tenant", password="pw")
+        self.tenant.groups.add(Group.objects.get(name=TENANT_GROUP))
+        self.client.force_login(self.tenant)
+        self.squat = Exercise.objects.create(name="Squat")
+
+    def test_the_group_holds_exactly_its_permissions(self) -> None:
+        group = Group.objects.get(name=TENANT_GROUP)
+        self.assertEqual(
+            set(group.permissions.values_list("content_type__app_label", "codename")),
+            {("training", codename) for codename in GROUPS[TENANT_GROUP]},
+        )
+
+    def test_she_opens_her_pages(self) -> None:
+        for name in ("home", "plan", "exercises", "muscles"):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(f"training:{name}")).status_code, 200)
+
+    def test_she_adds_exercises(self) -> None:
+        self.client.post(reverse("training:exercise_new"), {"name": "Deadlift", "kind": "weighted"})
+        program = planning.create_program(self.tenant, "Mine")
+        workout = planning.add_workout(program, "A")
+        self.client.post(reverse("training:planned_add", args=[workout.pk]), {"name": "Pull-up", "kind": "bodyweight"})
+        self.assertEqual(set(Exercise.objects.values_list("name", flat=True)), {"Squat", "Deadlift", "Pull-up"})
+
+    def test_she_never_changes_the_shared_catalogue(self) -> None:
+        pk = self.squat.pk
+        for name, args, data in [
+            ("exercise_edit", [pk], {"name": "Mine now", "kind": "weighted"}),
+            ("exercise_muscles", [pk], {"muscle_quads": "primary"}),
+            ("exercise_muscles_fill", [], {}),
+            ("exercise_archive", [pk], {"archived": "1"}),
+            ("exercise_delete", [pk], {}),
+        ]:
+            with self.subTest(view=name):
+                self.assertEqual(self.client.post(reverse(f"training:{name}", args=args), data).status_code, 403)
+        self.squat.refresh_from_db()
+        self.assertEqual((self.squat.name, self.squat.archived), ("Squat", False))
+        self.assertFalse(self.squat.muscles.exists())
+
+    def test_her_catalogue_page_offers_adding_only(self) -> None:
+        html = self.client.get(reverse("training:exercises")).content.decode()
+        self.assertIn(reverse("training:exercise_new"), html)
+        for hidden in (
+            "exercise_edit",
+            "rename or change kind",
+            "archive",
+            reverse("training:exercise_delete", args=[1]),
+        ):
+            self.assertNotIn(hidden, html)
+
+
+class NoAddingTests(TestCase):
+    def test_without_adding_a_new_name_is_refused(self) -> None:
+        from training.services.common import TrainingError
+
+        with self.assertRaisesMessage(TrainingError, "may not add one"):
+            planning.find_or_create_exercise("Lunge", "weighted", may_create=False)
+        Exercise.objects.create(name="Lunge")
+        self.assertEqual(planning.find_or_create_exercise("lunge", "weighted", may_create=False).name, "Lunge")

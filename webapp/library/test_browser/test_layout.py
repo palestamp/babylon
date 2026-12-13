@@ -9,6 +9,7 @@ from playwright.sync_api import FilePayload, expect
 from library.browser import BLANK_PNG, BrowserTestCase, browser_test
 from library.models import Book, List, Work
 from library.services.works_researcher import WorkCandidate
+from library.tests.factories import read_work
 
 
 @browser_test
@@ -290,7 +291,7 @@ class TestCrossCutting(BrowserTestCase):
 
     def test_scan_contents_updates_pages_and_adds_works(self) -> None:
         book = self.make_book(title="Collected")
-        read = Work.objects.create(book=book, title="Existing", read=True)
+        read = read_work(Work.objects.create(book=book, title="Existing"))
         candidates = [WorkCandidate("Existing", 12), WorkCandidate("Fresh", 20)]
         photo: FilePayload = {"name": "toc.png", "mimeType": "image/png", "buffer": BLANK_PNG}
         with mock.patch("library.views.works.scan_works", return_value=(candidates, None)):
@@ -306,7 +307,7 @@ class TestCrossCutting(BrowserTestCase):
             expect(self.page.locator("#works-container")).to_contain_text("Fresh")
         read.refresh_from_db()
         self.assertEqual(read.number_of_pages, 12)
-        self.assertTrue(read.read)
+        self.assertTrue(read.reads.exists())  # importing keeps the reading
         self.assertEqual(book.works.get(title="Fresh").number_of_pages, 20)
 
     def test_scan_contents_from_webcam(self) -> None:

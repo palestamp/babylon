@@ -1,11 +1,12 @@
 import logging
 from collections.abc import Iterable, Sequence
+from typing import Any
 
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django_lexorank.lexorank import LexoRank
 
-from library.models import Book, List, ListAssignment, defer_cover_blobs
+from library.models import Book, List, ListAssignment, Review, defer_cover_blobs
 
 logger = logging.getLogger(__name__)
 
@@ -13,12 +14,15 @@ logger = logging.getLogger(__name__)
 COVERS_PER_LIST = 4
 
 
-def lists_with_covers() -> Sequence[List]:
-    """All lists, biggest first, with `book_count`, `read_count` (books with a review) and `covers`: the first few books in list order."""
+def lists_with_covers(user: Any) -> Sequence[List]:
+    """`user`'s lists, biggest first, with `book_count`, `read_count` (books they reviewed) and `covers`: the first
+    few books in list order."""
+    reviewed = Review.objects.of(user).values("book_id")
     lists = list(
-        List.objects.annotate(
+        List.objects.of(user)
+        .annotate(
             book_count=Count("assignments", distinct=True),
-            read_count=Count("assignments", filter=Q(assignments__book__reviews__isnull=False), distinct=True),
+            read_count=Count("assignments", filter=Q(assignments__book_id__in=reviewed), distinct=True),
         )
         .order_by("-book_count", "name")
         .prefetch_related(
@@ -36,8 +40,8 @@ def lists_with_covers() -> Sequence[List]:
     return lists
 
 
-def create_list(name: str) -> List:
-    return List.objects.create(name=name.strip())
+def create_list(user: Any, name: str) -> List:
+    return List.objects.create(user=user, name=name.strip())
 
 
 def rename_list(list_: List, name: str) -> None:
@@ -50,20 +54,6 @@ def existing_book_ids(requested: Iterable[int]) -> list[int]:
     unique = list(dict.fromkeys(requested))
     found = set(Book.objects.filter(pk__in=unique).values_list("pk", flat=True))
     return [i for i in unique if i in found]
-
-
-def refresh_embeddings(book_ids: Iterable[int]) -> None:
-    """Re-embed books whose lists changed (list names are part of the embedded text).
-
-    Books whose embedded text is unchanged are skipped by the embedder; failures
-    are logged and never block the list edit.
-    """
-    from library.services.book_embedder import BookEmbedder  # noqa: PLC0415 - avoids a services import cycle
-
-    try:
-        BookEmbedder().generate_embeddings_batch(list(Book.objects.filter(pk__in=list(book_ids))))
-    except Exception:
-        logger.exception("failed to refresh embeddings after a list change")
 
 
 def add_books(list_: List, book_ids: Iterable[int]) -> int:
@@ -89,13 +79,11 @@ def add_books(list_: List, book_ids: Iterable[int]) -> int:
             new_assignments.append(ListAssignment(list=list_, book_id=book_id, rank=last_rank))
             added_ids.append(book_id)
         ListAssignment.objects.bulk_create(new_assignments)
-    refresh_embeddings(added_ids)
     return len(added_ids)
 
 
 def remove_book(list_: List, book_id: int) -> None:
     list_.assignments.filter(book_id=book_id).delete()
-    refresh_embeddings([book_id])
 
 
 @transaction.atomic
@@ -119,12 +107,12 @@ def move_book(
 
 def assignments_with_other_lists(list_: List) -> list[ListAssignment]:
     """The list's assignments in order, each with `other_lists`: the other
-    lists (by name) that its book is also in. One extra query for all books."""
+    lists (by name, of the same person) that its book is also in. One extra query for all books."""
     assignments = list(list_.ordered_assignments())
 
     others: dict[int, list[List]] = {}
     memberships = (
-        ListAssignment.objects.filter(book_id__in=[a.book_id for a in assignments])
+        ListAssignment.objects.filter(book_id__in=[a.book_id for a in assignments], list__user_id=list_.user_id)
         .exclude(list=list_)
         .select_related("list")
         .order_by("list__name")

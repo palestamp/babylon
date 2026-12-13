@@ -231,7 +231,7 @@ def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Seri
     return lines
 
 
-def planner_plan(args: Args) -> str:
+def planner_plan(args: Args, _user: t.Any) -> str:
     start, end = _range(args)
     snapshot, result = scheduler.current_synced()
     rows = []
@@ -277,7 +277,7 @@ def _rule(series: Series) -> str:
     return f"{days}{window}" + (" spread" if series.spread else "")
 
 
-def planner_series(args: Args) -> str:
+def planner_series(args: Args, _user: t.Any) -> str:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
     done: dict[int, int] = {}
@@ -322,7 +322,7 @@ def planner_series(args: Args) -> str:
 STEPS_HEADER = ["id", "place", "title", "min", "state", "start", "end", "deadline", "flags", "why"]
 
 
-def planner_steps(args: Args) -> str:
+def planner_steps(args: Args, _user: t.Any) -> str:
     series = _series(args)
     if series.kind != Series.Kind.CHAIN:
         raise ToolError(f"s{series.pk} is a {series.kind} event, not a chain: it has no steps.")
@@ -372,7 +372,7 @@ def planner_steps(args: Args) -> str:
 # --- planner_free_time -------------------------------------------------------
 
 
-def planner_free_time(args: Args) -> str:
+def planner_free_time(args: Args, _user: t.Any) -> str:
     start, end = _range(args)
     shortest = _int(args, "min_minutes", 30, 5, 24 * 60) or 30
     chains_count = not _flag(args, "ignore_chains")
@@ -588,7 +588,7 @@ def _placed(step: Step) -> str:
     return f"planned {_when(step.start)}-{_when(step.end)}{late}"
 
 
-def planner_add_series(args: Args) -> str:
+def planner_add_series(args: Args, _user: t.Any) -> str:
     given = _series_input(args)
 
     def work() -> str:
@@ -610,7 +610,7 @@ def planner_add_series(args: Args) -> str:
     return _change(f"added {given.title}", work)
 
 
-def planner_add_step(args: Args) -> str:
+def planner_add_step(args: Args, _user: t.Any) -> str:
     series = _series(args)
     after = _step(args["after"]).pk if args.get("after") not in (None, "") else None
     step_input = _step_input(args, 1)
@@ -671,7 +671,7 @@ def _series_args(series: Series) -> Args:
     }
 
 
-def planner_update_step(args: Args) -> str:
+def planner_update_step(args: Args, _user: t.Any) -> str:
     step = _step(args.get("step"))
     changes = _changes(args, "step", ())
     given = _step_input({**_step_args(step), **changes}, 1)
@@ -712,7 +712,7 @@ def _update_imported(series: Series, changes: Args) -> str:
     return _change(f"edited {series.title}", work)
 
 
-def planner_update_series(args: Args) -> str:
+def planner_update_series(args: Args, _user: t.Any) -> str:
     series = _series(args)
     changes = _changes(args, "series", ("kind", "steps"))
     if series.imported:
@@ -730,7 +730,7 @@ def planner_update_series(args: Args) -> str:
     return _change(f"edited {series.title}", work)
 
 
-def planner_set_done(args: Args) -> str:
+def planner_set_done(args: Args, _user: t.Any) -> str:
     target = _text(args, "id", required=True).lower()
     done = _flag(args, "done", True)
     word = "done" if done else "open again"
@@ -753,7 +753,7 @@ def planner_set_done(args: Args) -> str:
     return _change(f"ticked off {step.title}" if done else f"reopened {step.title}", finish_step)
 
 
-def planner_move_part(args: Args) -> str:
+def planner_move_part(args: Args, _user: t.Any) -> str:
     part = _part(args.get("part"))
     start = _moment(args.get("start"), "start")
     minutes = _minutes(args, "minutes")
@@ -772,7 +772,7 @@ def planner_move_part(args: Args) -> str:
     return _change(f"moved {part.step.title}", work)
 
 
-def planner_unpin(args: Args) -> str:
+def planner_unpin(args: Args, _user: t.Any) -> str:
     part = _part(args.get("part"))
     if not part.pinned:
         raise ToolError(f"p{part.pk} is not pinned.")
@@ -784,7 +784,7 @@ def planner_unpin(args: Args) -> str:
     return _change(f"unpinned {part.step.title}", work)
 
 
-def planner_move_occurrence(args: Args) -> str:
+def planner_move_occurrence(args: Args, _user: t.Any) -> str:
     series = _series(args)
     if series.kind == Series.Kind.CHAIN:
         raise ToolError("A chain's work is moved part by part: use planner_move_part.")
@@ -806,7 +806,7 @@ def planner_move_occurrence(args: Args) -> str:
     return _change(f"moved {series.title}", work)
 
 
-def planner_skip_occurrence(args: Args) -> str:
+def planner_skip_occurrence(args: Args, _user: t.Any) -> str:
     series = _series(args)
     if series.kind != Series.Kind.RECURRING:
         raise ToolError("Only one occurrence of a recurring event is skipped; a single event is deleted in the app.")
@@ -819,7 +819,7 @@ def planner_skip_occurrence(args: Args) -> str:
     return _change(f"skipped {series.title}", work)
 
 
-def planner_undo(args: Args) -> str:
+def planner_undo(args: Args, _user: t.Any) -> str:
     try:
         label = history.undo()
     except PlannerError as error:
@@ -879,7 +879,7 @@ def _what_if_specs(
     return series, steps, waits
 
 
-def planner_what_if(args: Args) -> str:
+def planner_what_if(args: Args, _user: t.Any) -> str:
     adds = args.get("add") or []
     removes = args.get("remove") or []
     if not isinstance(adds, list) or not isinstance(removes, list) or not (adds or removes):
@@ -1009,7 +1009,11 @@ RANGE_PROPERTIES: dict[str, t.Any] = {
 
 
 def _write(
-    name: str, description: str, properties: dict[str, t.Any], required: list[str], handler: Callable[[Args], str]
+    name: str,
+    description: str,
+    properties: dict[str, t.Any],
+    required: list[str],
+    handler: Callable[[Args, t.Any], str],
 ) -> Tool:
     return Tool(
         name=name,

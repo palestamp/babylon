@@ -76,15 +76,17 @@ def delete_workout(workout: Workout) -> None:
 # ---- planned exercises ----
 
 
-def find_or_create_exercise(name: str, kind: str) -> Exercise:
+def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True) -> Exercise:
     """The catalogue exercise called `name` (case doesn't matter; an archived one comes back), or a new one with
-    the muscles its name suggests."""
+    the muscles its name suggests, when `may_create` (someone who may add exercises, `training.access`)."""
     name = " ".join(name.split())
     if not name:
         raise TrainingError("An exercise needs a name.")
     wanted = name.casefold()
     found = next((e for e in Exercise.objects.all() if e.name.casefold() == wanted), None)
     if found is None:
+        if not may_create:
+            raise TrainingError(f"There is no exercise called {name} yet, and this account may not add one.")
         with transaction.atomic():
             created = Exercise.objects.create(name=name, kind=kind)
             muscles.apply_suggestion(created)

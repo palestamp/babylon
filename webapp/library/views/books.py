@@ -1,7 +1,9 @@
 import logging
 
+from django.contrib.auth.decorators import permission_required
 from django.core.paginator import Paginator
 from django.db import DatabaseError
+from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -11,8 +13,9 @@ from django_htmx.http import (
     trigger_client_event,
 )
 
+from ..access import ADD_BOOK, CHANGE_BOOK, DELETE_BOOK, reader
 from ..forms import BookForm, NewBookForm
-from ..models import Book, List
+from ..models import Book, List, Review, Work
 from ..services.ai import ai_enabled
 from ..services.book_creation import CreationOptions, create_book
 from ..services.book_embedder import embedded_values
@@ -36,15 +39,16 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
     page_number = request.GET.get("page", 1)
     search_query = request.GET.get("search")
 
-    page = Paginator(listing_queryset(search_query), BOOKS_PER_PAGE).get_page(page_number)
-    more = more_filters()
+    own = reader(request.user)
+    page = Paginator(listing_queryset(search_query, own), BOOKS_PER_PAGE).get_page(page_number)
+    more = more_filters(own)
     semantic_search = bool(BookSearch().semantic_terms(search_query))
     context = {
         "page": page,
         "total_count": page.paginator.count,
         "search_query": search_query,
         "search_help": BookSearch.__doc__,
-        "quick_filters": quick_filters(),
+        "quick_filters": quick_filters(own),
         "more_filters": more,
         "more_active": active_more_label(more, search_query),
         "semantic_search": semantic_search,
@@ -56,7 +60,7 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
         response = render(request, "library/partials/book_list.html", context)
         response = trigger_client_event(response, "partialListingLoaded", after="swap")
     else:
-        context["lists"] = List.objects.all()
+        context["lists"] = List.objects.of(own)
         response = render(request, "library/book_list.html", context)
 
     return response
@@ -64,8 +68,15 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
 
 @require_GET
 def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
-    book = get_object_or_404(Book.objects.with_cover().prefetch_related("reviews", "works"), pk=book_id)
-    book_events = get_book_events(book)
+    own = reader(request.user)
+    book = get_object_or_404(
+        Book.objects.with_cover().prefetch_related(
+            Prefetch("reviews", queryset=Review.objects.of(own)),
+            Prefetch("works", queryset=Work.objects.with_reads(own)),
+        ),
+        pk=book_id,
+    )
+    book_events = get_book_events(book)  # the reader's reviews: prefetched above
 
     # Get recommendations for this book
     recommender = SemanticRecommender()
@@ -85,13 +96,14 @@ def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
             "book_events": book_events,
             "status": get_book_status(book),
             "recommendations": recommendations,
-            "lists": List.objects.filter(books=book),
-            "available_lists": List.objects.exclude(books=book),
+            "lists": List.objects.of(own).filter(books=book),
+            "available_lists": List.objects.of(own).exclude(books=book),
         },
     )
 
 
 @require_http_methods(["DELETE"])
+@permission_required(DELETE_BOOK, raise_exception=True)
 def book_delete(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
     book.delete()
@@ -99,6 +111,7 @@ def book_delete(request: HttpRequest, book_id: int) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@permission_required(CHANGE_BOOK, raise_exception=True)
 def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
 
@@ -116,6 +129,7 @@ def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@permission_required(ADD_BOOK, raise_exception=True)
 def book_new(request: HttpRequest) -> HttpResponse:
     if request.method == "GET":
         return render(request, "library/book_new.html", {"form": NewBookForm()})
@@ -131,8 +145,10 @@ def book_new(request: HttpRequest) -> HttpResponse:
         collect_works=form.can_collect_works(),
     )
 
+    own = reader(request.user)
+
     def work(progress: JobProgress) -> JobOutcome:
-        result = create_book(data, options, progress)
+        result = create_book(data, options, progress, own)
         return JobOutcome(reverse("library:book_detail", args=(result.book.pk,)), result.warnings)
 
     job = start_job("book_new", request.user, work)
@@ -154,6 +170,7 @@ def book_recommendations(request: HttpRequest, book_id: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(CHANGE_BOOK, raise_exception=True)
 def generate_recommendations(request: HttpRequest, book_id: int) -> HttpResponse:
     """HTMX endpoint to generate new recommendations for a book."""
     book = get_object_or_404(Book, pk=book_id)

@@ -4,6 +4,7 @@ long and edited card by card: its actions answer HTMX with the card or the exerc
 from typing import Any
 
 from django.contrib import messages
+from django.contrib.auth.decorators import permission_required
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
@@ -12,12 +13,13 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 
+from ..access import ADD_EXERCISE, CHANGE_EXERCISE, DELETE_EXERCISE
 from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set_rows_from
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, Program, SessionExercise, Workout
 from ..services import involvement, muscles, planning
 from ..services.profile import body_of
 from ..services.sessions import TrainingError
-from .common import lifter
+from .common import exercise_named, lifter
 
 DIRECTIONS = {"up": -1, "down": 1}
 PLAN_CHANGED = "training-plan-changed"  # the editor's muscles reload on it (partials/workout_muscles.html)
@@ -229,8 +231,8 @@ def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
     if not form.is_valid():
         return _exercise_list(request, item, add_error="Name the exercise to add.")
     try:
-        exercise = planning.find_or_create_exercise(
-            form.cleaned_data["name"], form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED
+        exercise = exercise_named(
+            request, form.cleaned_data["name"], form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED
         )
     except TrainingError as error:
         return _exercise_list(request, item, add_error=str(error))
@@ -329,6 +331,7 @@ def _catalogue_row(exercise: Exercise) -> dict[str, Any]:
 
 
 @require_http_methods(["POST"])
+@permission_required(ADD_EXERCISE, raise_exception=True)
 def exercise_new(request: HttpRequest) -> HttpResponse:
     form = ExerciseForm(request.POST)
     if form.is_valid():
@@ -340,6 +343,7 @@ def exercise_new(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(CHANGE_EXERCISE, raise_exception=True)
 def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form = ExerciseForm(request.POST, instance=get_object_or_404(Exercise, pk=pk))
     if form.is_valid():
@@ -350,6 +354,7 @@ def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(CHANGE_EXERCISE, raise_exception=True)
 def exercise_muscles(request: HttpRequest, pk: int) -> HttpResponse:
     """Save an exercise's muscles: one `muscle_<name>` field per muscle, "primary", "secondary" or empty."""
     exercise = get_object_or_404(Exercise, pk=pk)
@@ -366,6 +371,7 @@ def exercise_muscles(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(CHANGE_EXERCISE, raise_exception=True)
 def exercise_muscles_fill(request: HttpRequest) -> HttpResponse:
     filled = muscles.fill_suggestions()
     messages.success(request, f"Suggested muscles for {filled} exercise{'s' if filled != 1 else ''}: check them below.")
@@ -373,6 +379,7 @@ def exercise_muscles_fill(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(CHANGE_EXERCISE, raise_exception=True)
 def exercise_archive(request: HttpRequest, pk: int) -> HttpResponse:
     exercise = get_object_or_404(Exercise, pk=pk)
     exercise.archived = request.POST.get("archived") == "1"
@@ -381,6 +388,7 @@ def exercise_archive(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@permission_required(DELETE_EXERCISE, raise_exception=True)
 def exercise_delete(request: HttpRequest, pk: int) -> HttpResponse:
     try:
         planning.delete_exercise(get_object_or_404(Exercise, pk=pk))

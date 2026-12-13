@@ -62,10 +62,15 @@ class BookLifecycle:
         return left is None or left > day
 
 
-def load_lifecycles() -> list[BookLifecycle]:
-    """One BookLifecycle per purchased book (sold or not), in two queries."""
+def load_lifecycles(reader: int | None) -> list[BookLifecycle]:
+    """One BookLifecycle per purchased book (sold or not), with `reader`'s reads, in two queries."""
     reads: dict[int, list[date]] = defaultdict(list)
-    review_rows = Review.objects.filter(purchased_q("book__")).order_by("date_read").values_list("book_id", "date_read")
+    review_rows = (
+        Review.objects.of(reader)
+        .filter(purchased_q("book__"))
+        .order_by("date_read")
+        .values_list("book_id", "date_read")
+    )
     for book_id, date_read in review_rows:
         reads[book_id].append(date_read)
 

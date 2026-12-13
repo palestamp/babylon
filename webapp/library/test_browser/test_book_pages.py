@@ -5,6 +5,7 @@ from playwright.sync_api import expect
 
 from library.browser import BrowserTestCase, browser_test
 from library.models import Book, List, Work
+from library.tests.factories import read_work
 
 
 @browser_test
@@ -107,8 +108,8 @@ class TestBookDetail(BrowserTestCase):
 
     def test_works_card_progress(self) -> None:
         book = self.make_book(number_of_pages=200)
-        Work.objects.create(book=book, title="Part one", read=True, number_of_pages=50, date_read=date(2024, 1, 1))
-        Work.objects.create(book=book, title="Part two", read=False, number_of_pages=150)
+        read_work(Work.objects.create(book=book, title="Part one", number_of_pages=50), date(2024, 1, 1))
+        Work.objects.create(book=book, title="Part two", number_of_pages=150)
         self.open_book(book)
         expect(self.page.locator("body")).to_contain_text("2 works")
         expect(self.page.locator("body")).to_contain_text("50 / 200 pages read (25%)")

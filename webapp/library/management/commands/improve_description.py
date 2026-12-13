@@ -1,5 +1,6 @@
 import typing as t
 
+from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
@@ -42,7 +43,9 @@ class Command(BaseCommand):
                 book_title=book.title or "",
                 book_author=book.author or "",
             )
+            owner = User.objects.filter(is_superuser=True).order_by("pk").first()  # whose lists to add the book to
             suggested_lists = improver.suggest_lists(
+                owner.pk if owner else None,
                 book_title=book.title or "",
                 book_author=book.author or "",
             )

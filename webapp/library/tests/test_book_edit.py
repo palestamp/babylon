@@ -5,6 +5,8 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from library.tests.factories import owner
+
 
 class TestBookEditView(TestCase):
     """Characterisation tests for book_edit: they pin the behaviour of the
@@ -63,9 +65,9 @@ class TestBookEditView(TestCase):
         self.other = Book(title="Other", author="Someone", description="")
         self.other.save()
 
-        Review.objects.create(book=self.book, date_read=date(2023, 2, 1), rating=4)
+        Review.objects.create(book=self.book, date_read=date(2023, 2, 1), rating=4, user=owner())
         self.book.works.create(title="A work")
-        self.list = List.objects.create(name="Shelf")
+        self.list = List.objects.create(name="Shelf", user=owner())
         self.list.books.add(self.book)
         self.url = reverse("library:book_edit", args=(self.book.pk,))
 

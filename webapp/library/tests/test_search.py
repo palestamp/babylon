@@ -12,6 +12,7 @@ from library.services.book_search import (
     TokenType,
     UnaryOpNode,
 )
+from library.tests.factories import owner
 
 
 class TestQueryToken(TestCase):
@@ -240,7 +241,7 @@ class TestBookSearch(TestCase):
         order_by, cleaned_qs, additional_filter = self._extract("django #by:read")
         self.assertEqual(order_by, "latest_read")
         self.assertEqual(cleaned_qs, "django")
-        self.assertEqual(additional_filter, Q(reviews__isnull=False))
+        self.assertEqual(additional_filter, self.book_search._read_by(None))
 
     def test_extract_sorting_modifiers_by_rating_filters_rated_books(self):
         _, _, additional_filter = self._extract("#by:rating")
@@ -262,7 +263,7 @@ class TestBookSearch(TestCase):
 
     def test_term_to_query_read_filter(self):
         query = self.book_search._term_to_query("#read")
-        expected = Q(reviews__isnull=False)
+        expected = self.book_search._read_by(None)
         self.assertEqual(query, expected)
 
     def test_term_to_query_own_filter(self):
@@ -289,8 +290,11 @@ class TestBookSearch(TestCase):
         self.assertEqual(query, self.book_search._fts_q('"django"*'))
 
     def test_term_to_query_list_slug(self):
-        query = self.book_search._term_to_query("@Weird-Fiction")
-        self.assertEqual(query, self.book_search._in_list(list__slug="weird-fiction"))
+        query = self.book_search._term_to_query("@Weird-Fiction", reader=1)
+        self.assertEqual(query, self.book_search._in_list(list__slug="weird-fiction", list__user_id=1))
+
+    def test_a_list_term_without_a_reader_matches_nothing(self):
+        self.assertEqual(self.book_search._term_to_query("@weird-fiction"), Q(pk__in=[]))
 
     def test_term_to_query_bare_at_sign_matches_everything(self):
         self.assertEqual(self.book_search._term_to_query("@"), Q())
@@ -341,7 +345,7 @@ class TestBookSearch(TestCase):
     def test_evaluate_expression_term_node(self):
         node = TermNode("#read")
         query = self.book_search._evaluate_expression(node)
-        expected = Q(reviews__isnull=False)
+        expected = self.book_search._read_by(None)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_binary_and_node(self):
@@ -350,7 +354,7 @@ class TestBookSearch(TestCase):
         binary_node = BinaryOpNode(left_node, TokenType.AND, right_node)
 
         query = self.book_search._evaluate_expression(binary_node)
-        expected = Q(reviews__isnull=False) & Q(purchase_date__isnull=False, sale_date__isnull=True)
+        expected = self.book_search._read_by(None) & Q(purchase_date__isnull=False, sale_date__isnull=True)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_binary_or_node(self):
@@ -359,7 +363,7 @@ class TestBookSearch(TestCase):
         binary_node = BinaryOpNode(left_node, TokenType.OR, right_node)
 
         query = self.book_search._evaluate_expression(binary_node)
-        expected = Q(reviews__isnull=False) | Q(purchase_date__isnull=False, sale_date__isnull=True)
+        expected = self.book_search._read_by(None) | Q(purchase_date__isnull=False, sale_date__isnull=True)
         self.assertEqual(query, expected)
 
     def test_evaluate_expression_unary_not_node(self):
@@ -367,7 +371,7 @@ class TestBookSearch(TestCase):
         unary_node = UnaryOpNode(TokenType.NOT, term_node)
 
         query = self.book_search._evaluate_expression(unary_node)
-        expected = ~Q(reviews__isnull=False)
+        expected = ~self.book_search._read_by(None)
         self.assertEqual(query, expected)
 
     def _text(self, term):
@@ -390,7 +394,7 @@ class TestBookSearch(TestCase):
 
     def test_query_with_not_operator(self):
         query, _ = self.book_search.query("~#read")
-        self.assertEqual(query, ~Q(reviews__isnull=False))
+        self.assertEqual(query, ~self.book_search._read_by(None))
 
     def test_query_language_filters_or(self):
         query, _ = self.book_search.query("#en | #ru")
@@ -411,17 +415,17 @@ class TestBookSearch(TestCase):
 
     def test_query_author_search_with_logical_operators(self):
         query, _ = self.book_search.query('#author:"Stephen King" & #read')
-        self.assertEqual(query, self.book_search._fts_q('author : "Stephen King"*') & Q(reviews__isnull=False))
+        self.assertEqual(query, self.book_search._fts_q('author : "Stephen King"*') & self.book_search._read_by(None))
 
     def test_query_author_search_with_regular_text(self):
         query, _ = self.book_search.query("#author:King horror")
         self.assertEqual(query, self.book_search._fts_q('author : "King"*') & self._text("horror"))
 
     def test_query_list_slug_with_filters(self):
-        query, _ = self.book_search.query("@horror & #read")
+        query, _ = self.book_search.query("@horror & #read", reader=1)
         self.assertEqual(
             query,
-            self.book_search._in_list(list__slug="horror") & Q(reviews__isnull=False),
+            self.book_search._in_list(list__slug="horror", list__user_id=1) & self.book_search._read_by(1),
         )
 
 
@@ -452,13 +456,13 @@ class SearchGrammarTests(TestCase):
             sale_price=1,
         )
         self.bare = book("Bare")
-        Review.objects.create(book=self.short, date_read=date(2025, 6, 1), rating=4, review="Lovely")
-        Review.objects.create(book=self.long, date_read=date(2024, 2, 29), rating=3, review="")
+        Review.objects.create(book=self.short, date_read=date(2025, 6, 1), rating=4, review="Lovely", user=owner())
+        Review.objects.create(book=self.long, date_read=date(2024, 2, 29), rating=3, review="", user=owner())
 
     def titles(self, query):
         from library.models import Book
 
-        return sorted(b.title for b in Book.objects.search(query))
+        return sorted(b.title for b in Book.objects.search(query, owner().pk))
 
     def test_not_read(self):
         self.assertEqual(self.titles("~#read"), ["Bare"])

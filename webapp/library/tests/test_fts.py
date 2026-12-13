@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from library.tests.factories import owner
+
 
 class FullTextSearchTests(TestCase):
     def setUp(self):
@@ -15,7 +17,7 @@ class FullTextSearchTests(TestCase):
         return b
 
     def titles(self, query):
-        return [b.title for b in self.Book.objects.search(query)]
+        return [b.title for b in self.Book.objects.search(query, owner().pk)]
 
     def test_quoted_phrase_matches_the_words_together(self):
         self.book("The Road")
@@ -44,27 +46,23 @@ class FullTextSearchTests(TestCase):
         self.assertEqual(self.titles("pratch"), ["Pratchett Omnibus"])
         self.assertEqual(self.titles("art"), [])
 
-    def test_searches_works_lists_publisher_and_isbn(self):
+    def test_searches_works_publisher_and_isbn_but_not_list_names(self):
         from library.services import lists
 
         anthology = self.book("Collected", publisher="Penguin", isbn="9780140449136")
         anthology.works.create(title="Bartleby the Scrivener")
-        lists.add_books(lists.create_list("Weird Horror"), [anthology.pk])
+        lists.add_books(lists.create_list(owner(), "Weird Horror"), [anthology.pk])
         self.book("Other")
-        for query in ("scrivener", "horror", "penguin", "978-0-14044-9136", "9780140449136"):
+        for query in ("scrivener", "penguin", "978-0-14044-9136", "9780140449136"):
             with self.subTest(query=query):
                 self.assertEqual(self.titles(query), ["Collected"])
+        self.assertEqual(self.titles("horror"), [])  # someone's list name is theirs: not in the shared index
 
     def test_index_follows_edits(self):
-        from library.models import List
-        from library.services import lists
-
         b = self.book("Old Title", description="about whales")
         work = b.works.create(title="Moby")
-        reading = lists.create_list("Sea")
-        lists.add_books(reading, [b.pk])
 
-        self.assertEqual(self.titles("moby sea whales old"), ["Old Title"])
+        self.assertEqual(self.titles("moby whales old"), ["Old Title"])
 
         self.Book.objects.filter(pk=b.pk).update(title="New Title")  # bypasses save()
         self.assertEqual(self.titles("old"), [])
@@ -74,13 +72,6 @@ class FullTextSearchTests(TestCase):
         work.save()
         self.assertEqual(self.titles("moby"), [])
         self.assertEqual(self.titles("dick"), ["New Title"])
-
-        List.objects.filter(pk=reading.pk).update(name="Ocean")
-        self.assertEqual(self.titles("sea"), [])
-        self.assertEqual(self.titles("ocean"), ["New Title"])
-
-        lists.remove_book(reading, b.pk)
-        self.assertEqual(self.titles("ocean"), [])
 
         work.delete()
         self.assertEqual(self.titles("dick"), [])
@@ -112,7 +103,7 @@ class FullTextSearchTests(TestCase):
         self.book("Plain")
         for query in ('a"b', "-", "*", "'", "NEAR(a b)", "title:x", "a AND", "^x", "x:"):
             with self.subTest(query=query):
-                list(self.Book.objects.search(query))
+                list(self.Book.objects.search(query, owner().pk))
 
     def test_author_and_title_terms(self):
         self.book("Guards! Guards!", author="Terry Pratchett")
@@ -122,7 +113,7 @@ class FullTextSearchTests(TestCase):
 
     def test_snippet_marks_the_hit_in_the_description(self):
         self.book("Whale", description="Ishmael goes to sea. " * 10 + "A great whale appears.")
-        found = self.Book.objects.search("whale").get()
+        found = self.Book.objects.search("whale", owner().pk).get()
         self.assertIn("\x02whale\x03", found.search_snippet)
 
     def test_snippet_template_filter_escapes_html_and_strips_markdown(self):

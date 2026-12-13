@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import cache
 
 from django.apps import apps
+from django.contrib.auth.models import PermissionsMixin
 
 Args = dict[str, t.Any]
 
@@ -20,14 +21,24 @@ class ToolError(Exception):
 
 @dataclass(frozen=True)
 class Tool:
+    """An MCP tool. `handler(arguments, user)` answers a call by `user`, who needs the connection's `scope` and,
+    when the tool names one, the `permission` (a Django permission such as "library.keep_reading")."""
+
     name: str
     description: str
     input_schema: dict[str, t.Any]
-    handler: Callable[[Args], str]
+    handler: Callable[[Args, t.Any], str]
     scope: str
+    permission: str | None = None
     read_only: bool = True
     idempotent: bool = True
     destructive: bool = False
+
+    def allowed(self, user: t.Any, scopes: frozenset[str]) -> bool:
+        """Whether `user`, connected with `scopes`, may see and call this tool."""
+        if self.scope not in scopes:
+            return False
+        return self.permission is None or (isinstance(user, PermissionsMixin) and user.has_perm(self.permission))
 
     def listing(self) -> dict[str, t.Any]:
         return {
