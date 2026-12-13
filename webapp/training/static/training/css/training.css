@@ -823,6 +823,28 @@ a.training-row-main .training-row-name {
   font-size: .9rem;
 }
 
+/* ---- the shared feedback box (webapp feedback.css), made thumb-sized; this sheet loads only on training pages ---- */
+.feedback {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  right: calc(1rem + env(safe-area-inset-right));
+}
+
+.feedback-toggle,
+.feedback-send,
+.feedback-close {
+  min-height: var(--training-tap, 44px);
+  min-width: var(--training-tap, 44px);
+}
+
+.feedback-card textarea {
+  font-size: 16px;                   /* smaller makes iOS zoom in on focus */
+}
+
+/* room under the last card, so the closed box never covers a button at the end of the page */
+body:has(.feedback) .training {
+  padding-bottom: calc(var(--training-gap) + var(--training-tap) + 1rem + env(safe-area-inset-bottom));
+}
+
 /* ---- wider screens ---- */
 @media (min-width: 576px) {
   .training button,
