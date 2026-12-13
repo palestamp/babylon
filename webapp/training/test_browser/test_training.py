@@ -1,3 +1,4 @@
+from django.test import override_settings
 from django.urls import reverse
 from playwright.sync_api import expect
 
@@ -32,4 +33,31 @@ class TestTrainingLayout(BrowserTestCase):
         box = self.page.locator(".training").bounding_box()
         assert box is not None
         self.assertLessEqual(box["width"], 40 * 16)
+        self.assert_no_js_errors()
+
+
+@browser_test
+@override_settings(FEEDBACK_GITHUB_TOKEN="ghp_test_token")
+class TestTrainingFeedback(BrowserTestCase):
+    def test_the_box_is_thumb_sized_and_covers_nothing_on_a_phone(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("training:plan")))
+
+        toggle = self.page.locator(".feedback-toggle")
+        box = toggle.bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["height"], 44)
+        self.page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        page_end = self.page.evaluate(
+            "document.querySelector('.training').lastElementChild.getBoundingClientRect().bottom"
+        )
+        toggle_top = toggle.bounding_box()
+        assert toggle_top is not None
+        self.assertLessEqual(page_end, toggle_top["y"])
+
+        toggle.click()
+        font = self.page.evaluate("getComputedStyle(document.querySelector('#feedback-message')).fontSize")
+        self.assertEqual(font, "16px")
+        overflow = self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        self.assertLessEqual(overflow, 0)
         self.assert_no_js_errors()

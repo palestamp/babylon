@@ -1,7 +1,7 @@
-"""The feedback box: a message typed in the corner of a library or planner page becomes a GitHub issue.
+"""The feedback box: a message typed in the corner of a library, planner or training page becomes a GitHub issue.
 
-The issue goes to `FEEDBACK_GITHUB_REPO` and carries the label `app:library` or `app:planner`, taken from the
-page the message was sent from. Without `GITHUB_FEEDBACK_TOKEN` the box is not shown and the view is a 404.
+The issue goes to `FEEDBACK_GITHUB_REPO` and carries the label `app:<app>` (`app:library`,
+`app:planner`, `app:training`), taken from the page the message was sent from. Without `GITHUB_FEEDBACK_TOKEN` the box is not shown and the view is a 404.
 """
 
 import logging
@@ -20,7 +20,7 @@ from webapp import http_client
 
 logger = logging.getLogger(__name__)
 
-APPS = ("library", "planner")  # the apps that have the box; each is also the suffix of its label
+APPS = ("library", "planner", "training")  # the apps that have the box; each is also the suffix of its label
 MAX_MESSAGE = 2000
 TITLE_LENGTH = 80
 SECONDS_BETWEEN = 5  # one message per session in this time: a double click must not file two issues
@@ -37,7 +37,7 @@ def enabled() -> bool:
 
 
 def app_of(path: str) -> str | None:
-    """The app a local page path belongs to (`library` or `planner`); None for anything else."""
+    """The app a local page path belongs to (one of `APPS`); None for anything else."""
     if not path.startswith("/") or path.startswith("//"):
         return None  # not a path on this site (a protocol-relative URL would have a host)
     try:
@@ -89,7 +89,9 @@ def feedback(request: HttpRequest) -> HttpResponse:
     app = app_of(page)
     message = request.POST.get("message", "").strip()
     if app is None or not message or len(message) > MAX_MESSAGE:
-        return HttpResponseBadRequest("a message of 1 to 2000 characters from a library or planner page is needed")
+        return HttpResponseBadRequest(
+            "a message of 1 to 2000 characters from a library, planner or training page is needed"
+        )
 
     now = time.time()
     if now - float(request.session.get(SESSION_KEY, 0)) < SECONDS_BETWEEN:

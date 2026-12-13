@@ -78,7 +78,7 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | on when HSTS is on | |
 | `DJANGO_SECURE_HSTS_PRELOAD` | off | Deliberate opt-in; the preload check (W021) is silenced otherwise |
 | `BABYLON_CONTACT_EMAIL` | empty | Contact address for the Open Library User-Agent |
-| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library and planner pages: a message becomes an issue in that repository, labelled `app:library` or `app:planner`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
+| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library, planner and training pages: a message becomes an issue in that repository, labelled `app:library`, `app:planner` or `app:training`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
 | `OPENAI_API_KEY` | empty | Enables the AI features (embeddings and recommendations, description improvement, works lookup); without it they are off and everything else works |
 | `OPENAI_BASE_URL`, `OPENAI_TIMEOUT`, `OPENAI_MAX_RETRIES` | empty, `30`, `2` | OpenAI-compatible endpoint, request timeout in seconds, client retries |
 | `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |
