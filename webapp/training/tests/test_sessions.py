@@ -9,7 +9,7 @@ from training.services.sessions import (
     TrainingError,
     add_session_exercise,
     add_set,
-    discard_session,
+    delete_session,
     finish_session,
     log_set,
     open_session,
@@ -255,15 +255,18 @@ class LoggingTests(TestCase):
         self.assertEqual(SessionSet.objects.filter(done_at__isnull=False).count(), 1)
         self.assertEqual(self.session.exercises.count(), 3)
 
-    def test_only_an_open_session_is_discarded(self) -> None:
-        discard_session(self.session)
+    def test_deleting_a_session_takes_its_log_and_leaves_the_plan(self) -> None:
+        log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
+        delete_session(self.session)  # an open one
+        finished = start_session(self.workout, now=day(1))
+        log_set(self.first_set(finished.exercises.get(position=1)), 10, Decimal("40"))
+        finish_session(finished, now=day(1) + timedelta(hours=1))
+        delete_session(finished)
 
         self.assertFalse(WorkoutSession.objects.exists())
+        self.assertFalse(SessionExercise.objects.exists())
+        self.assertFalse(SessionSet.objects.exists())
         self.assertEqual(plan_of(self.workout), self.plan)
-        finished = start_session(None, now=day(1))
-        finish_session(finished, now=day(1))
-        with self.assertRaisesMessage(TrainingError, "finished session is kept"):
-            discard_session(finished)
 
     def test_the_summary_counts_against_the_plan(self) -> None:
         log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
@@ -281,7 +284,7 @@ class LoggingTests(TestCase):
         self.assertEqual(result.duration, timedelta(minutes=75))
 
     def test_a_free_session_has_nothing_added_and_an_open_one_no_duration(self) -> None:
-        discard_session(self.session)
+        delete_session(self.session)
         free = start_session(None, now=day(1))
         add_session_exercise(free, self.bench)
 

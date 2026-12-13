@@ -99,6 +99,22 @@ class TestSession(BrowserTestCase):
         expect(self.page.locator(".training-rows").last).to_contain_text("Upper A")
         self.assert_no_js_errors()
 
+    def test_a_recent_session_is_deleted_from_today(self) -> None:
+        self.accept_dialogs()
+        self.open(reverse("training:home"))
+        self.page.click("button:has-text('start Upper A')")
+        self.page.click("button:has-text('finish session')")
+        self.open(reverse("training:home"))
+
+        recent = self.page.locator(".training-row", has_text="Upper A")
+        recent.locator("button[aria-label^='Actions for Upper A']").click()
+        recent.locator("button:has-text('delete')").click()
+
+        expect(self.page.locator("text=Recent sessions")).to_have_count(0)
+        self.assertFalse(WorkoutSession.objects.exists())
+        self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
     def test_last_time_is_a_hint_and_a_wrong_entry_is_explained(self) -> None:
         self.open(reverse("training:home"))
         self.page.click("button:has-text('start Upper A')")

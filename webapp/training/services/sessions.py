@@ -17,7 +17,7 @@ __all__ = [
     "TrainingError",
     "add_session_exercise",
     "add_set",
-    "discard_session",
+    "delete_session",
     "finish_session",
     "log_set",
     "open_session",
@@ -73,10 +73,9 @@ def finish_session(session: WorkoutSession, now: datetime | None = None) -> None
     session.save(update_fields=["finished_at"])
 
 
-def discard_session(session: WorkoutSession) -> None:
-    """Throw away a session started by mistake. Only an open one: a finished session is history."""
-    if session.finished_at is not None:
-        raise TrainingError("A finished session is kept: correct it instead.")
+def delete_session(session: WorkoutSession) -> None:
+    """Delete a session and everything logged in it, open or finished (one started by mistake, say). Its sets
+    leave the last-time hints, the muscle load and the rotation with it; nothing in the plan changes."""
     session.delete()
 
 

@@ -123,12 +123,8 @@ def session_finish(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
-def session_discard(request: HttpRequest, pk: int) -> HttpResponse:
-    try:
-        sessions.discard_session(get_object_or_404(WorkoutSession, pk=pk))
-    except TrainingError as error:
-        messages.warning(request, str(error))
-        return HttpResponseClientRedirect(reverse("training:session", args=[pk]))
+def session_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    sessions.delete_session(get_object_or_404(WorkoutSession, pk=pk))
     return HttpResponseClientRedirect(reverse("training:home"))
 
 
