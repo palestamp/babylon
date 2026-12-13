@@ -21,7 +21,7 @@ READY = "() => window.Alpine && !document.querySelector('[x-cloak]')"
 class TestMuscles(BrowserTestCase):
     def setUp(self) -> None:
         super().setUp()
-        program = create_program("Upper/Lower")
+        program = create_program(self.user, "Upper/Lower")
         self.upper = add_workout(program, "Upper A")
         for name in ("Bench press", "Barbell row"):
             planned = add_planned_exercise(self.upper, find_or_create_exercise(name, "weighted"))
@@ -36,7 +36,7 @@ class TestMuscles(BrowserTestCase):
         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 0)
 
     def test_the_muscles_page_fits_a_phone(self) -> None:
-        session = start_session(self.upper, now=timezone.now())
+        session = start_session(self.user, self.upper, now=timezone.now())
         for session_set in SessionSet.objects.filter(session_exercise__session=session):
             log_set(session_set, 8, None, reps_in_reserve=1)
 
@@ -45,6 +45,29 @@ class TestMuscles(BrowserTestCase):
         expect(self.page.locator(".training-figure svg")).to_have_count(2)
         expect(self.page.locator("use.training-level-3").first).to_be_visible()  # chest: 2 sets at RIR 1
         expect(self.page.locator(".training-box").first).to_contain_text("Chest")
+        self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
+    def test_choosing_the_female_figure_on_a_phone(self) -> None:
+        session = start_session(self.user, self.upper, now=timezone.now())
+        for session_set in SessionSet.objects.filter(session_exercise__session=session):
+            log_set(session_set, 8, None, reps_in_reserve=1)
+        self.open(reverse("training:muscles"))
+        male = self.page.locator("svg.training-body-defs path").count()
+
+        female = self.page.locator(".training-body-choice button[value=female]")
+        box = female.bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["height"], 44)
+        female.click()
+        self.page.wait_for_function(READY)
+
+        expect(self.page.locator(".training-body-choice button[value=female]")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        self.assertNotEqual(self.page.locator("svg.training-body-defs path").count(), male)
+        expect(self.page.locator(".training-figure svg")).to_have_count(2)
+        expect(self.page.locator("use.training-level-3").first).to_be_visible()  # her chest, shaded too
         self.assert_fits_the_screen()
         self.assert_no_js_errors()
 
@@ -72,7 +95,7 @@ class TestMuscles(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_a_set_logged_with_reps_in_reserve(self) -> None:
-        session = start_session(self.upper)
+        session = start_session(self.user, self.upper)
         self.open(reverse("training:session", args=[session.pk]))
         first = self.page.locator("li.training-card").nth(0).locator("li.training-set").nth(0)
 

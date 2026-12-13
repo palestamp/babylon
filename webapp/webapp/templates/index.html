@@ -10,21 +10,30 @@
 {% block panel %}
   <p class="home-greeting">Hi {{ user.username }}</p>
   <nav class="home-cards" aria-label="apps">
-    <a class="home-card" href="{% url 'library:book_list' %}">
-      <strong>Library</strong>
-      <span>books, lists, reading history and graphs</span>
-      <em>open &rarr;</em>
-    </a>
-    <a class="home-card" href="{% url 'planner:series_list' %}">
-      <strong>Planner</strong>
-      <span>your series, week and settings</span>
-      <em>open &rarr;</em>
-    </a>
-    <a class="home-card" href="{% url 'training:home' %}">
-      <strong>Training</strong>
-      <span>lifts, sets and progression</span>
-      <em>open &rarr;</em>
-    </a>
+    {% if perms.library.open_library %}
+      <a class="home-card" href="{% url 'library:book_list' %}">
+        <strong>Library</strong>
+        <span>books, lists, reading history and graphs</span>
+        <em>open &rarr;</em>
+      </a>
+    {% endif %}
+    {% if perms.planner.open_planner %}
+      <a class="home-card" href="{% url 'planner:series_list' %}">
+        <strong>Planner</strong>
+        <span>your series, week and settings</span>
+        <em>open &rarr;</em>
+      </a>
+    {% endif %}
+    {% if perms.training.open_training %}
+      <a class="home-card" href="{% url 'training:home' %}">
+        <strong>Training</strong>
+        <span>lifts, sets and progression</span>
+        <em>open &rarr;</em>
+      </a>
+    {% endif %}
+    {% if not perms.library.open_library and not perms.planner.open_planner and not perms.training.open_training %}
+      <p>Nothing is open to your account yet.</p>
+    {% endif %}
   </nav>
   <form action="{% url 'logout' %}" method="post" class="home-logout">
     {% csrf_token %}

@@ -87,7 +87,7 @@ class ImageEndpointTests(TestCase):
 
         from library.models import Book, ImageData
 
-        self.user = get_user_model().objects.create_user("reader", password="pw")
+        self.user = get_user_model().objects.create_superuser("reader", password="pw")
         self.book = Book(title="T", author="A", isbn="1")
         self.book.save()
         buf = io.BytesIO()
@@ -175,7 +175,7 @@ class HealthCheckTests(TestCase):
 
 class BookNewPageAssetsTests(TestCase):
     def test_add_page_renders_with_vendored_scanner(self):
-        get_user_model().objects.create_user("u", password="p")
+        get_user_model().objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         response = self.client.get(reverse("library:book_new"))
         self.assertContains(response, "library/js/zxing-library.min.js")

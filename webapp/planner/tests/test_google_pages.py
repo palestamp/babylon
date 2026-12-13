@@ -35,7 +35,7 @@ def make_imported(**fields: object) -> Series:
 class PageCase(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.series = make_imported()
         replan(NOW)
 

@@ -10,7 +10,7 @@ class TestListViews(TestCase):
     def setUp(self):
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.books = []
         for i in range(3):
             book = Book(title=f"Book {i}", author="Author", description="")
@@ -398,7 +398,7 @@ class ListIndexReadCountTests(TestCase):
 
         from library.tests.factories import make_book, make_list, make_review
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         read, unread = make_book(title="Read"), make_book(title="Unread")
         make_review(book=read, date_read=date(2024, 1, 1))
         make_review(book=read, date_read=date(2024, 2, 1))

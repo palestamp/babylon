@@ -131,7 +131,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_week_blocks_you_can_move_are_draggable_and_pinned_ones_are_marked(self) -> None:
         chain = make_chain(2)
@@ -190,7 +190,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_resizing_one_occurrence_leaves_the_rest_of_the_series(self) -> None:
         work = make_work()  # Mon-Fri 09:00-18:00
@@ -337,7 +337,7 @@ class DialogTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def week(self) -> str:
         return self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
@@ -398,7 +398,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.url = reverse("planner:reschedule")
 
     def test_a_part_gets_its_start_and_end_in_one_change(self) -> None:
@@ -485,7 +485,7 @@ class StepOrderTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.chain = make_chain(4)
         replan(NOW)
         self.steps = list(self.chain.steps.order_by("position"))

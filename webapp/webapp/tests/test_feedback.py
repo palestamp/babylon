@@ -91,7 +91,7 @@ class IssueTests(SimpleTestCase):
 class FeedbackViewTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+        self.client.force_login(get_user_model().objects.create_superuser("reader", password="pw"))
         self.url = reverse("feedback")
 
     def send(self, message: str = "Needs a dark mode", page: str = "/planner/week/") -> Any:
@@ -171,7 +171,7 @@ class FeedbackViewTests(TestCase):
 class FeedbackBoxTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+        self.client.force_login(get_user_model().objects.create_superuser("reader", password="pw"))
 
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
     def test_the_box_is_on_library_planner_and_training_pages(self) -> None:

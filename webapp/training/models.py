@@ -8,12 +8,21 @@ The log: a `WorkoutSession` is one gym visit. Starting one from a workout copies
 the session only, and editing or deleting the plan leaves past sessions as they were. The links back to the plan
 (`WorkoutSession.workout`, `SessionExercise.planned`) only say where a row came from.
 
+Each person has their own plan and log: a `Program` and a `WorkoutSession` belong to a user, and every other row of
+them reaches its owner through those two (`Owned.OWNER`); `.objects.of(user)` is how every page looks a row up, so
+someone else's is never found. The catalogue (`Exercise`, `ExerciseMuscle`) is shared by everyone.
+
 `Exercise` is what both share: history ("last time", `services/last_time.py`) is kept per exercise, and so are
 the muscles it works (`ExerciseMuscle`). The load on a muscle is read from the log through those muscles
 (`services/muscle_load.py`), so correcting an exercise's muscles re-colours its history: it fixes the
 classification, not what you did.
 """
 
+from typing import ClassVar, Self
+
+from django.conf import settings
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q
@@ -47,6 +56,21 @@ class Muscle(models.TextChoices):
 
 
 MAX_REPS_IN_RESERVE = 4  # stored 4 means "4 or more"
+
+
+class Owned(models.Model):
+    """A row of one person's plan or log. `OWNER` is the lookup from the row to that person."""
+
+    OWNER: ClassVar[str]
+
+    class Meta:
+        abstract = True
+
+
+class OwnedQuerySet[M: Owned](models.QuerySet[M]):
+    def of(self, user: AbstractBaseUser | AnonymousUser) -> Self:
+        """The rows `user` owns: look rows up through this, so another person's is never found."""
+        return self.filter(**{self.model.OWNER: user})
 
 
 class Exercise(models.Model):
@@ -84,30 +108,60 @@ class ExerciseMuscle(models.Model):
         constraints = [models.UniqueConstraint(fields=["exercise", "muscle"], name="training_exercise_muscle_unique")]
 
 
-class Program(models.Model):
-    """A rotation of workouts (A, B, C, A, ...). The active one suggests today's workout."""
+class Profile(Owned):
+    """What training knows about a person besides their plan and log: the body their maps draw
+    (`services/body_map.py`). No row is the default: reading never writes."""
 
+    class Body(models.TextChoices):
+        MALE = "male"
+        FEMALE = "female"
+
+    OWNER = "user"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="training_profile")
+    body = models.CharField(max_length=6, choices=Body, default=Body.MALE)
+
+    objects = OwnedQuerySet.as_manager()
+
+
+class Program(Owned):
+    """A rotation of workouts (A, B, C, A, ...). The active one suggests today's workout; each person has at most
+    one."""
+
+    OWNER = "user"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="training_programs")
     name = models.CharField(max_length=100)
     active = models.BooleanField(default=False, help_text="The program you are running now.")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    objects = OwnedQuerySet.as_manager()
+
     class Meta:
         ordering = ["-active", "name"]
+        # who may open training at all (`webapp.access`); kept on the plan's root like the library's on Book
+        permissions = [("open_training", "Can open training")]
         constraints = [
-            models.UniqueConstraint(fields=["active"], condition=Q(active=True), name="training_one_active_program")
+            models.UniqueConstraint(
+                fields=["user"], condition=Q(active=True), name="training_one_active_program_per_user"
+            )
         ]
 
     def __str__(self) -> str:
         return self.name
 
 
-class Workout(models.Model):
+class Workout(Owned):
     """A planned day ("Upper A"): its place in the program's rotation and its exercises."""
+
+    OWNER = "program__user"
 
     program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="workouts")
     position = models.PositiveIntegerField(help_text="Place in the rotation; 1 is the first.")
     name = models.CharField(max_length=100)
     note = models.TextField(blank=True)
+
+    objects = OwnedQuerySet.as_manager()
 
     class Meta:
         ordering = ["program_id", "position"]
@@ -117,12 +171,16 @@ class Workout(models.Model):
         return self.name
 
 
-class PlannedExercise(models.Model):
+class PlannedExercise(Owned):
     """One exercise of a workout, in order, with its planned sets."""
+
+    OWNER = "workout__program__user"
 
     workout = models.ForeignKey(Workout, on_delete=models.CASCADE, related_name="exercises")
     position = models.PositiveIntegerField(help_text="1 is the first.")
     exercise = models.ForeignKey(Exercise, on_delete=models.PROTECT, related_name="planned")
+
+    objects = OwnedQuerySet.as_manager()
 
     class Meta:
         ordering = ["workout_id", "position"]
@@ -131,14 +189,18 @@ class PlannedExercise(models.Model):
         ]
 
 
-class PlannedSet(models.Model):
+class PlannedSet(Owned):
     """One planned set: its type and how many reps (min = max for an exact number). No weight."""
+
+    OWNER = "planned_exercise__workout__program__user"
 
     planned_exercise = models.ForeignKey(PlannedExercise, on_delete=models.CASCADE, related_name="sets")
     position = models.PositiveIntegerField(help_text="1 is the first.")
     type = models.CharField(max_length=10, choices=SetType, default=SetType.WORKING)
     reps_min = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     reps_max = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+
+    objects = OwnedQuerySet.as_manager()
 
     class Meta:
         ordering = ["planned_exercise_id", "position"]
@@ -152,15 +214,21 @@ class PlannedSet(models.Model):
         ]
 
 
-class WorkoutSession(models.Model):
+class WorkoutSession(Owned):
     """One gym visit, open until `finished_at`. Started from a workout it holds a copy of it; the copy is the
-    record, the `workout` link only says where it came from (empty for a free session or a deleted workout)."""
+    record, the `workout` link only says where it came from (empty for a free session or a deleted workout). Each
+    person has at most one open."""
 
+    OWNER = "user"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="training_sessions")
     workout = models.ForeignKey(Workout, on_delete=models.SET_NULL, null=True, blank=True, related_name="sessions")
     title = models.CharField(max_length=100, blank=True, help_text="The workout's name when it started; empty: free.")
     started_at = models.DateTimeField()
     finished_at = models.DateTimeField(null=True, blank=True)
     note = models.TextField(blank=True)
+
+    objects = OwnedQuerySet.as_manager()
 
     class Meta:
         ordering = ["-started_at"]
@@ -168,13 +236,18 @@ class WorkoutSession(models.Model):
             models.CheckConstraint(
                 condition=Q(finished_at__isnull=True) | Q(finished_at__gte=F("started_at")),
                 name="training_session_finishes_after_start",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["user"], condition=Q(finished_at__isnull=True), name="training_one_open_session_per_user"
+            ),
         ]
 
 
-class SessionExercise(models.Model):
+class SessionExercise(Owned):
     """An exercise of a session: copied from the plan (`planned`) or added in the gym (no `planned`). A swap keeps
     `planned` and changes `exercise`; a skipped one keeps its sets, none of them done."""
+
+    OWNER = "session__user"
 
     session = models.ForeignKey(WorkoutSession, on_delete=models.CASCADE, related_name="exercises")
     position = models.PositiveIntegerField(help_text="1 is the first.")
@@ -184,6 +257,8 @@ class SessionExercise(models.Model):
     )
     skipped = models.BooleanField(default=False)
 
+    objects = OwnedQuerySet.as_manager()
+
     class Meta:
         ordering = ["session_id", "position"]
         constraints = [
@@ -191,9 +266,11 @@ class SessionExercise(models.Model):
         ]
 
 
-class SessionSet(models.Model):
+class SessionSet(Owned):
     """A set of a session. A planned one starts with a copy of its reps target and nothing done; `done_at` marks
     it done, and only then are `reps` and `weight` what you did. A set added in the gym has no target."""
+
+    OWNER = "session_exercise__session__user"
 
     session_exercise = models.ForeignKey(SessionExercise, on_delete=models.CASCADE, related_name="sets")
     position = models.PositiveIntegerField(help_text="1 is the first.")
@@ -213,6 +290,8 @@ class SessionSet(models.Model):
     reps_in_reserve = models.PositiveSmallIntegerField(
         null=True, blank=True, help_text="How many more reps you had in you: 0 is failure, 4 is 4 or more. Optional."
     )
+
+    objects = OwnedQuerySet.as_manager()
 
     class Meta:
         ordering = ["session_exercise_id", "position"]

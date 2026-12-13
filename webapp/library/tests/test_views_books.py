@@ -11,7 +11,7 @@ class BookListPageTests(TestCase):
 
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.owned = Book(title="Kept", author="A", purchase_date=date(2020, 1, 1))
         self.sold = Book(
             title="Gone", author="A", purchase_date=date(2020, 1, 1), sale_date=date(2021, 1, 1), sale_price=100
@@ -113,7 +113,7 @@ class BookListCountTests(TestCase):
 
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         for title in ("Alpha", "Beta", "Alphabet"):
             Book(title=title, author="A", description="").save()
 
@@ -137,7 +137,7 @@ class TestReviewViews(TestCase):
     def setUp(self):
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.book = Book(title="Dune", author="Herbert", description="")
         self.book.save()
         self.other = Book(title="Emma", author="Austen", description="")
@@ -211,7 +211,7 @@ class TestBookListQueryBudget(TestCase):
 
         from library.models import Book, ImageData, Review
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         buf = io.BytesIO()
         Image.new("RGB", (4, 4), "red").save(buf, "PNG")
         for i in range(12):

@@ -78,6 +78,8 @@ class Series(models.Model):
     class Meta:
         ordering = ["-priority", "created_at"]
         verbose_name_plural = "series"
+        # who may open the planner app at all (`webapp/access.py`); superusers have every permission
+        permissions = [("open_planner", "Can open the planner")]
         constraints = [
             models.CheckConstraint(
                 condition=Q(kind="chain") | Q(start__isnull=False, duration_minutes__isnull=False),

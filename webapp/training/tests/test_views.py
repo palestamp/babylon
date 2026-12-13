@@ -1,6 +1,7 @@
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+
+from .factories import lifter
 
 
 class HomeTests(TestCase):
@@ -10,7 +11,7 @@ class HomeTests(TestCase):
         self.assertRedirects(response, f"{reverse('login')}?next={reverse('training:home')}")
 
     def test_home_shows_the_empty_day_with_the_training_stylesheet(self) -> None:
-        self.client.force_login(get_user_model().objects.create_user("lifter", password="pw"))
+        self.client.force_login(lifter())
 
         response = self.client.get(reverse("training:home"), HTTP_HOST="127.0.0.1")
 

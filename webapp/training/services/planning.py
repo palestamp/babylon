@@ -4,6 +4,7 @@ Nothing here touches a session: a session holds its own copy of what it was star
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from django.contrib.auth.models import User
 from django.db import transaction
 
 from ..models import Exercise, PlannedExercise, PlannedSet, Program, SetType, Workout
@@ -35,15 +36,16 @@ def _move[T: (Workout, PlannedExercise)](rows: list[T], row: T, direction: int) 
 # ---- programs ----
 
 
-def create_program(name: str) -> Program:
-    """A new program; the first one you make is the active one."""
-    return Program.objects.create(name=name, active=not Program.objects.filter(active=True).exists())
+def create_program(user: User, name: str) -> Program:
+    """A new program of `user`'s; the first one they make is their active one."""
+    active = not Program.objects.of(user).filter(active=True).exists()
+    return Program.objects.create(user=user, name=name, active=active)
 
 
 def activate_program(program: Program) -> None:
-    """Run `program` from now on: today's workout comes from it."""
+    """Run `program` from now on: its owner's workout of the day comes from it (other people's are untouched)."""
     with transaction.atomic():
-        Program.objects.filter(active=True).exclude(pk=program.pk).update(active=False)
+        Program.objects.filter(user_id=program.user_id, active=True).exclude(pk=program.pk).update(active=False)
         program.active = True
         program.save(update_fields=["active"])
 
@@ -143,7 +145,10 @@ def remove_planned_exercise(planned: PlannedExercise) -> None:
 
 
 def delete_exercise(exercise: Exercise) -> None:
-    """Delete an exercise nothing uses; one in a workout or a session is archived instead."""
+    """Delete an exercise nobody uses; one in anyone's workout or session is archived instead (the catalogue is
+    shared)."""
     if exercise.planned.exists() or exercise.session_exercises.exists():
-        raise TrainingError(f"{exercise.name} is used in a workout or a session: archive it instead.")
+        raise TrainingError(
+            f"{exercise.name} is used in a workout or a session (perhaps someone else's): archive it instead."
+        )
     exercise.delete()

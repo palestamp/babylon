@@ -9,6 +9,8 @@ from django.middleware.csrf import CsrfViewMiddleware
 from django.views.decorators.csrf import csrf_exempt
 from strawberry.django.views import GraphQLView
 
+from webapp.access import can_open
+
 from ..models import ApiToken
 from .schema import schema
 
@@ -37,6 +39,8 @@ class AuthenticatedGraphQLView(GraphQLView):
                 return denied
         if not request.user.is_authenticated:
             return JsonResponse({"errors": [{"message": "Authentication required"}]}, status=401)
+        if not can_open(request.user, "library"):
+            return JsonResponse({"errors": [{"message": "This account may not open the library"}]}, status=403)
         return super().dispatch(request, *args, **kwargs)
 
 

@@ -57,7 +57,7 @@ class ConfigTests(TestCase):
 class SettingsPageTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.url = reverse("planner:settings")
 
     def data(self, **extra: str) -> dict[str, str]:

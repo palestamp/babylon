@@ -4,7 +4,7 @@ from training.models import Workout
 from training.services.rotation import next_workout
 from training.services.sessions import start_session
 
-from .factories import day, make_program, make_workout, train
+from .factories import day, lifter, make_program, make_workout, train
 
 
 class NextWorkoutTests(TestCase):
@@ -36,7 +36,7 @@ class NextWorkoutTests(TestCase):
         train(self.a, day(0), {})
         train(None, day(1), {})
         train(make_workout(make_program("Other", active=False), "X"), day(2), {})
-        start_session(self.c, now=day(3))  # still open
+        start_session(lifter(), self.c, now=day(3))  # still open
 
         self.assertEqual(next_workout(self.program), self.b)
 

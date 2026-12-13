@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+from django.contrib.auth.models import Permission, User
+
 from training.models import (
     Exercise,
     PlannedExercise,
@@ -22,6 +24,15 @@ WARMUP_10: PlannedSetSpec = (SetType.WARMUP, 10, 10)
 WORK_6_8: PlannedSetSpec = (SetType.WORKING, 6, 8)
 
 
+def lifter(username: str = "lifter") -> User:
+    """The person the tests train as, unless they say whose data it is (another `username` is someone else); every
+    one of them may open training."""
+    user, created = User.objects.get_or_create(username=username)
+    if created:
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="training", codename="open_training"))
+    return user
+
+
 def day(offset: int) -> datetime:
     """18:00 UTC, `offset` days after Monday 14 December 2026."""
     return MONDAY + timedelta(days=offset)
@@ -31,8 +42,8 @@ def make_exercise(name: str, kind: Exercise.Kind = Exercise.Kind.WEIGHTED) -> Ex
     return Exercise.objects.create(name=name, kind=kind)
 
 
-def make_program(name: str = "Upper/Lower", *, active: bool = True) -> Program:
-    return Program.objects.create(name=name, active=active)
+def make_program(name: str = "Upper/Lower", *, active: bool = True, user: User | None = None) -> Program:
+    return Program.objects.create(user=user or lifter(), name=name, active=active)
 
 
 def make_workout(
@@ -65,11 +76,16 @@ def add_exercise(session: WorkoutSession, exercise: Exercise, sets: int = 0) -> 
 
 
 def train(
-    workout: Workout | None, when: datetime, done: dict[Exercise, list[tuple[int, str | None]]]
+    workout: Workout | None,
+    when: datetime,
+    done: dict[Exercise, list[tuple[int, str | None]]],
+    user: User | None = None,
 ) -> WorkoutSession:
-    """A finished session of `workout` at `when`: the listed exercises' first sets done as (reps, weight); sets
-    beyond the plan are added; exercises not in the plan are added."""
-    session = start_session(workout, now=when)
+    """A finished session of `workout` at `when` (by the workout's owner; without one, `user` or the lifter): the
+    listed exercises' first sets done as (reps, weight); sets beyond the plan are added; exercises not in the plan
+    are added."""
+    owner = workout.program.user if workout else user or lifter()
+    session = start_session(owner, workout, now=when)
     for exercise, results in done.items():
         if not session.exercises.filter(exercise=exercise).exists():
             add_exercise(session, exercise)

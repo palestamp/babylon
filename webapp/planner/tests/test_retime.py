@@ -202,7 +202,7 @@ class RetimeViewTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("me", "me@example.com", "p"))
+        self.client.force_login(get_user_model().objects.create_superuser("me", "me@example.com", "p"))
         self.series = make_work(rrule="FREQ=WEEKLY;BYDAY=MO,WE", duration_minutes=60)
         replan(NOW)
 

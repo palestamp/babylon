@@ -14,7 +14,7 @@ class ListsInSearchAndRenderingMixin:
         from library.models import Book, Review
         from library.services import lists
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
         def make(title, description=""):
             book = Book(title=title, author="Author", description=description)

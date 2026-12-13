@@ -38,7 +38,7 @@ class TestWorks(TestCase):
 
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         work = self._book().works.create(title="A")
 
@@ -55,7 +55,7 @@ class TestWorks(TestCase):
     def _login(self):
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
 
     @override_settings(OPENAI_API_KEY="k")
@@ -152,7 +152,7 @@ class TestWorks(TestCase):
 
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         work = self._book().works.create(title="A")
         url = f"/library/works/{work.pk}/date-read"
@@ -172,7 +172,7 @@ class TestWorks(TestCase):
     def test_book_page_shows_works_pages_percent(self):
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         book = self._book()  # 100 pages
         book.works.create(title="A", read=True, number_of_pages=25)
@@ -184,7 +184,7 @@ class TestWorks(TestCase):
     def test_book_page_hides_works_pages_without_page_counts(self):
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         book = self._book()
         book.works.create(title="A", read=True)

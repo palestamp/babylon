@@ -185,6 +185,10 @@ a.training-row-main .training-row-name {
   gap: .5rem;
 }
 
+.training-body-choice {
+  align-items: center;
+}
+
 /* small buttons inside rows and cards: thumb-tall, never full width */
 .training .training-icon-btn {
   width: auto;

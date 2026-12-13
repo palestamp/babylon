@@ -45,7 +45,7 @@ class QueryBudgetTestCase(QueryBudgetCase):
     """Fixture with `grow()` to add books carrying every related row type."""
 
     def setUp(self) -> None:
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.list = make_list("Shelf")
         self.other_list = make_list("Other")
         self.n = 0

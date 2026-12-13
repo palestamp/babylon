@@ -133,7 +133,7 @@ class FullTextSearchTests(TestCase):
 
     def test_listing_shows_the_matching_part_of_the_description(self):
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.book("Whale", description="Intro. " * 40 + "Then a great narwhal appears.")
         page = self.client.get(reverse("library:book_list"), {"search": "narwhal"})
         self.assertContains(page, "<mark>narwhal</mark>")

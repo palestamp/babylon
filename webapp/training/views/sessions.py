@@ -18,6 +18,7 @@ from ..services.last_time import last_sets
 from ..services.planning import find_or_create_exercise
 from ..services.sessions import TrainingError
 from ..templatetags.training_extras import kg
+from .common import lifter
 
 
 def _row(
@@ -80,14 +81,21 @@ def _render_row(request: HttpRequest, session_set: SessionSet, **row: Any) -> Ht
     return render(request, "training/partials/session_set.html", context)
 
 
-def _set(pk: int) -> SessionSet:
-    return get_object_or_404(
-        SessionSet.objects.select_related("session_exercise__exercise", "session_exercise__session"), pk=pk
-    )
+def _set(request: HttpRequest, pk: int) -> SessionSet:
+    """A set of the signed-in person's (404 for anyone else's)."""
+    sets = SessionSet.objects.of(lifter(request))
+    return get_object_or_404(sets.select_related("session_exercise__exercise", "session_exercise__session"), pk=pk)
 
 
-def _item(pk: int) -> SessionExercise:
-    return get_object_or_404(SessionExercise.objects.select_related("exercise", "session"), pk=pk)
+def _item(request: HttpRequest, pk: int) -> SessionExercise:
+    """An exercise of one of the signed-in person's sessions (404 for anyone else's)."""
+    items = SessionExercise.objects.of(lifter(request))
+    return get_object_or_404(items.select_related("exercise", "session"), pk=pk)
+
+
+def _session(request: HttpRequest, pk: int) -> WorkoutSession:
+    """One of the signed-in person's sessions (404 for anyone else's)."""
+    return get_object_or_404(WorkoutSession.objects.of(lifter(request)), pk=pk)
 
 
 # ---- the session ----
@@ -95,10 +103,11 @@ def _item(pk: int) -> SessionExercise:
 
 @require_http_methods(["POST"])
 def session_start(request: HttpRequest) -> HttpResponse:
+    user = lifter(request)
     chosen = request.POST.get("workout", "")
-    workout = get_object_or_404(Workout, pk=int(chosen)) if chosen.isdigit() else None
+    workout = get_object_or_404(Workout.objects.of(user), pk=int(chosen)) if chosen.isdigit() else None
     try:
-        session = sessions.start_session(workout)
+        session = sessions.start_session(user, workout)
     except TrainingError as error:
         messages.warning(request, str(error))
         return redirect("training:home")
@@ -107,7 +116,7 @@ def session_start(request: HttpRequest) -> HttpResponse:
 
 @require_http_methods(["GET"])
 def session(request: HttpRequest, pk: int) -> HttpResponse:
-    item = get_object_or_404(WorkoutSession, pk=pk)
+    item = _session(request, pk)
     context = _list_context(item)
     context["summary"] = sessions.summary(item) if item.finished_at else None
     return render(request, "training/session.html", context)
@@ -116,7 +125,7 @@ def session(request: HttpRequest, pk: int) -> HttpResponse:
 @require_http_methods(["POST"])
 def session_finish(request: HttpRequest, pk: int) -> HttpResponse:
     try:
-        sessions.finish_session(get_object_or_404(WorkoutSession, pk=pk))
+        sessions.finish_session(_session(request, pk))
     except TrainingError as error:
         messages.warning(request, str(error))
     return redirect("training:session", pk)
@@ -124,13 +133,13 @@ def session_finish(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def session_delete(request: HttpRequest, pk: int) -> HttpResponse:
-    sessions.delete_session(get_object_or_404(WorkoutSession, pk=pk))
+    sessions.delete_session(_session(request, pk))
     return HttpResponseClientRedirect(reverse("training:home"))
 
 
 @require_http_methods(["POST"])
 def session_exercise_add(request: HttpRequest, pk: int) -> HttpResponse:
-    item = get_object_or_404(WorkoutSession, pk=pk)
+    item = _session(request, pk)
     form = AddExerciseForm(request.POST)
     template = "training/partials/session_list.html"
     if not form.is_valid():
@@ -148,7 +157,7 @@ def session_exercise_add(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def session_exercise_skip(request: HttpRequest, pk: int) -> HttpResponse:
-    item = _item(pk)
+    item = _item(request, pk)
     try:
         sessions.set_skipped(item, request.POST.get("skipped") == "1")
     except TrainingError as error:
@@ -158,7 +167,7 @@ def session_exercise_skip(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def session_exercise_swap(request: HttpRequest, pk: int) -> HttpResponse:
-    item = _item(pk)
+    item = _item(request, pk)
     form = AddExerciseForm(request.POST)
     if not form.is_valid():
         return _render_card(request, item, "Name the exercise to do instead.")
@@ -172,14 +181,14 @@ def session_exercise_swap(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def set_add(request: HttpRequest, pk: int) -> HttpResponse:
-    item = _item(pk)
+    item = _item(request, pk)
     sessions.add_set(item)
     return _render_card(request, item)
 
 
 @require_http_methods(["POST"])
 def set_remove(request: HttpRequest, pk: int) -> HttpResponse:
-    session_set = _set(pk)
+    session_set = _set(request, pk)
     item = session_set.session_exercise
     try:
         sessions.remove_set(session_set)
@@ -193,7 +202,7 @@ def set_remove(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def set_log(request: HttpRequest, pk: int) -> HttpResponse:
-    session_set = _set(pk)
+    session_set = _set(request, pk)
     form = LogSetForm(request.POST, kind=session_set.session_exercise.exercise.kind)
     if not form.is_valid():
         typed = {key: request.POST.get(key, "") for key in ("weight", "reps", "reps_in_reserve")}
@@ -205,6 +214,6 @@ def set_log(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def set_unlog(request: HttpRequest, pk: int) -> HttpResponse:
-    session_set = _set(pk)
+    session_set = _set(request, pk)
     sessions.unlog_set(session_set)
     return _render_row(request, session_set)

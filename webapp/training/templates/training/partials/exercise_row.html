@@ -31,7 +31,7 @@
         <input type="hidden" name="archived" value="{{ exercise.archived|yesno:'0,1' }}" />
         <button type="submit">{{ exercise.archived|yesno:'restore,archive' }}</button>
       </form>
-      {% if not exercise.workouts and not exercise.logged %}
+      {% if not exercise.in_plans and not exercise.in_logs %}
         <button type="button" class="training-menu-danger" hx-post="{% url 'training:exercise_delete' exercise.pk %}"
                 hx-confirm="Delete {{ exercise.name }}?">delete</button>
       {% endif %}

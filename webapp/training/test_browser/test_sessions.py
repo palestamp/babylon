@@ -10,7 +10,7 @@ from webapp.harness import BrowserTestCase, browser_test
 class TestSession(BrowserTestCase):
     def setUp(self) -> None:
         super().setUp()
-        program = create_program("Upper/Lower")
+        program = create_program(self.user, "Upper/Lower")
         self.upper = add_workout(program, "Upper A")
         add_workout(program, "Lower A")
         for name, kind, sets in (

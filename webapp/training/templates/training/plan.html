@@ -7,7 +7,7 @@
 {% block training_main %}
   <section class="training-panel">
     <h1 class="training-title">Plan</h1>
-    {% body_map_defs %}
+    {% body_map_defs body %}
 
     {% for row in programs %}
       {% with program=row.program workouts=row.workouts %}

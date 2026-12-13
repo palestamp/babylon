@@ -34,8 +34,10 @@ class RecoveryIsPureTests(TestCase):
 
     def test_every_muscle_has_a_recovery_time_and_an_area_on_the_map(self) -> None:
         self.assertEqual(set(recovery.RECOVERY_HOURS), set(Muscle.values))
-        drawn = {m for areas in body_map.VIEWS.values() for m, _ in areas if m}
-        self.assertEqual(drawn, set(Muscle.values))
+        for body, views in body_map.AREAS.items():
+            with self.subTest(body=body):
+                drawn = {m for areas in views.values() for m, _ in areas if m}
+                self.assertEqual(drawn, set(Muscle.values))
 
 
 class RecoveryTests(TestCase):

@@ -17,17 +17,17 @@ from training.services.planning import (
 )
 from training.services.sessions import TrainingError
 
-from .factories import WORK_6_8, day, make_exercise, make_program, make_workout, train
+from .factories import WORK_6_8, day, lifter, make_exercise, make_program, make_workout, train
 
 
 class ProgramTests(TestCase):
     def test_the_first_program_is_active_and_later_ones_are_not(self) -> None:
-        first, second = create_program("Upper/Lower"), create_program("5/3/1")
+        first, second = create_program(lifter(), "Upper/Lower"), create_program(lifter(), "5/3/1")
 
         self.assertEqual((first.active, second.active), (True, False))
 
     def test_activating_one_program_deactivates_the_other(self) -> None:
-        first, second = create_program("Upper/Lower"), create_program("5/3/1")
+        first, second = create_program(lifter(), "Upper/Lower"), create_program(lifter(), "5/3/1")
 
         activate_program(second)
 

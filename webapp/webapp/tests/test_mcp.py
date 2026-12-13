@@ -196,7 +196,7 @@ class TestOAuthFlow(TestCase):
     REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 
     def setUp(self) -> None:
-        self.user = get_user_model().objects.create_user("reader", password="p")
+        self.user = get_user_model().objects.create_superuser("reader", password="p")
         self.secret = "s3cret-" + "x" * 30
         self.application = get_application_model().objects.create(
             name="Claude",

@@ -11,9 +11,9 @@ register = template.Library()
 
 
 @register.inclusion_tag("training/partials/body_map_defs.html")
-def body_map_defs() -> dict[str, object]:
-    """The body map's shapes, once a page, for every map on it to place by reference."""
-    return {"groups": body_map.GROUPS}
+def body_map_defs(body: str) -> dict[str, object]:
+    """The shapes of `body`'s drawing, once a page, for every map on it to place by reference."""
+    return {"groups": body_map.GROUPS[body]}
 
 
 @register.filter

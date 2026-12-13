@@ -85,7 +85,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.chain = make_chain(2, title="Reading")
         replan(NOW)
         self.first, self.second = self.chain.steps.order_by("position")
@@ -163,7 +163,7 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.chain = make_chain(2, title="Reading")
         replan(NOW)
 
