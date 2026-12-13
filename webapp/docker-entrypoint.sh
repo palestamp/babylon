@@ -22,6 +22,17 @@ if [ "${BACKUP_INTERVAL_HOURS:-24}" != "0" ]; then
     ) &
 fi
 
+# Google Calendar import (planner): only when configured; GOOGLE_SYNC_INTERVAL_SECONDS=0 leaves "Sync now" only.
+if [ -n "${GOOGLE_SERVICE_ACCOUNT_FILE:-}" ] && [ -n "${GOOGLE_CALENDAR_ID:-}" ] \
+    && [ "${GOOGLE_SYNC_INTERVAL_SECONDS:-300}" != "0" ]; then
+    (
+        while true; do
+            python manage.py sync_google_calendar >/dev/null || echo "sync_google_calendar failed" >&2
+            sleep "${GOOGLE_SYNC_INTERVAL_SECONDS:-300}"
+        done
+    ) &
+fi
+
 exec gunicorn webapp.wsgi:application \
     --bind "0.0.0.0:${PORT:-8000}" \
     --workers "${GUNICORN_WORKERS:-2}" \

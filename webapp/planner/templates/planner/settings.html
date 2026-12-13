@@ -43,6 +43,37 @@
     </form>
     </section>
 
+    <section id="google" class="settings-block">
+      <div class="list-toolbar">
+        <h3 class="list-section-title mb-0">Google Calendar</h3>
+      </div>
+      {% if not google.configured %}
+        <p class="text-muted">
+          Off. Set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and <code>GOOGLE_CALENDAR_ID</code> to import the events
+          you invite that Google account to (see the README).
+        </p>
+      {% else %}
+        <p class="text-muted">
+          Events you invite <strong>{{ google.calendar }}</strong> to are imported read-only: change them in Google
+          Calendar, or remove that guest to drop one. All-day events are left out.
+        </p>
+        <table class="table planner-settings">
+          <tbody>
+            <tr><td>Shared with</td><td>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs "See all event details" on that calendar){% else %}the service account key can't be read{% endif %}</td></tr>
+            <tr><td>Imported</td><td>{{ google.imported }} event{{ google.imported|pluralize }}</td></tr>
+            <tr><td>Last sync</td><td>{% if google.state.synced_at %}{{ google.state.synced_at|date:"D j M, H:i" }}{% else %}never{% endif %}</td></tr>
+            {% if google.state.error %}
+              <tr><td>Last try</td><td class="text-danger">{{ google.state.tried_at|date:"D j M, H:i" }}: {{ google.state.error }}</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+        <form method="post" action="{% url 'planner:google_sync' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-default btn-sm">sync now</button>
+        </form>
+      {% endif %}
+    </section>
+
     <section id="priorities" class="settings-block">
       <div class="list-toolbar">
         <h3 class="list-section-title mb-0">Priorities</h3>

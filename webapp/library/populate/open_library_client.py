@@ -6,7 +6,8 @@ import requests
 from bs4 import BeautifulSoup
 from django.conf import settings
 
-from .. import http_client
+from webapp import http_client
+
 from .models import BookInfo, ParseError, to_language_code
 
 logger = logging.getLogger(__name__)

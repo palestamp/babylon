@@ -9,6 +9,7 @@ urlpatterns = [
     path("week/", views.week, name="week"),
     path("priorities/", views.priorities_page, name="priorities"),
     path("settings/", views.settings_page, name="settings"),
+    path("google/sync/", views.google_sync_now, name="google_sync"),
     path("series/new/", views.series_new, name="series_new"),
     path("series/<int:pk>/", views.series_detail, name="series_detail"),
     path("series/<int:pk>/edit/", views.series_edit, name="series_edit"),

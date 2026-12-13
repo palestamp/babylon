@@ -68,7 +68,7 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
-| `BACKUP_INTERVAL_HOURS` | `24` | Docker image only: hours between housekeeping runs (`clearsessions` + `purge_jobs`); `0` disables |
+| `BACKUP_INTERVAL_HOURS` | `24` | Docker image only: hours between housekeeping runs (`clearsessions`, `purge_jobs`, `purge_planner`); `0` disables |
 | `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
 | `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
@@ -84,6 +84,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |
 | `AI_SEARCH_LIMIT`, `AI_SEARCH_MARGIN` | `40`, `0.15` | `#about:` search: most books returned, and how far (cosine) below the best match a book may score |
 | `PLANNER_MAX_BLOCK_MINUTES`, `PLANNER_MAX_DAILY_MINUTES`, `PLANNER_REST_MINUTES_PER_HOUR` | `120`, `300`, `15` | Planner defaults (editable on the planner's settings page, where a stored value wins), for series marked "draining": the longest single block and the most chain work per day (0 turns either limit off), and the rest earned per hour of a block before the next draining one (a long fixed event such as Work counts as at most one full block) |
+| `GOOGLE_SERVICE_ACCOUNT_FILE`, `GOOGLE_CALENDAR_ID` | empty | Planner: import the Google Calendar events you invite `GOOGLE_CALENDAR_ID` (a Google account, e.g. a spare Gmail address) to, as read-only events. The file is a service account's JSON key; share that calendar with the service account's address ("See all event details"). Off unless both are set; see "Google Calendar" below |
+| `GOOGLE_SYNC_INTERVAL_SECONDS` | `300` | Docker image only: seconds between Google Calendar syncs; `0` leaves only "Sync now" on the planner settings page |
 | `READING_BUDGET_START`, `READING_BUDGET_CENTS_PER_PAGE`, `READING_BUDGET_INITIAL`, `READING_BUDGET_SEED` | off, `3`, `0`, `DJANGO_SECRET_KEY` | Reading budget on the stats page: set a start date (`YYYY-MM-DD`) to turn it on; cents earned per page read (on average), starting balance in cents, and the secret seed of the random draws |
 
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
@@ -99,6 +101,20 @@ The image runs gunicorn as the non-root user `babylon`; the entrypoint starts as
 at build time and served by WhiteNoise. The entrypoint runs `migrate` and then starts gunicorn, so run a single
 replica per database. `GET /healthz` (no login, any host, no HTTPS redirect) returns 200 when the database
 answers; the image's `HEALTHCHECK` uses it.
+
+## Google Calendar (planner)
+
+Invite a dedicated Google account (e.g. a spare Gmail address) to the events the planner should plan around; it
+imports them as read-only events (all-day events, and events that account organizes itself, are left out). Once:
+
+1. In that account's Google Calendar settings, set "Add invitations to my calendar" to "Only if the sender is
+   known" and add your own addresses to its Google Contacts.
+2. In a Google Cloud project, enable the Google Calendar API, create a service account (no roles) and a JSON key.
+3. Share the account's calendar with the service account's `…@….iam.gserviceaccount.com` address, with
+   "See all event details".
+4. Put the key in the data directory and set `GOOGLE_SERVICE_ACCOUNT_FILE` (its path) and `GOOGLE_CALENDAR_ID`
+   (the account's address). The planner settings page shows the sync's state and has "Sync now";
+   `manage.py sync_google_calendar` runs one sync.
 
 ## Database, backups and restore
 

@@ -17,7 +17,7 @@ from webapp.mcp_server.registry import Args, Tool, ToolError
 from webapp.mcp_server.text import tsv
 
 from .. import solver
-from ..forms import SeriesForm, StepForm
+from ..forms import ImportedSeriesForm, SeriesForm, StepForm
 from ..models import Series, Step, StepPart
 from ..services import editing, history, scheduler
 from ..services.editing import PlannerError
@@ -41,6 +41,8 @@ INSTRUCTIONS = (
     "means 00:00. Lengths are minutes.\n"
     "Pinned: what the user placed by hand (a moved part or occurrence). It stays until unpinned and may overlap "
     "anything. Overridden: an event that gives way to one of higher priority. Late: placed after its deadline.\n"
+    "Google: an event imported from the user's Google Calendar (they invited the planner's Google account to it). "
+    "It is read-only here: only its priority and draining can change; its time changes in Google Calendar.\n"
     "Read with planner_plan (what happens when, and why), planner_series and planner_steps. Before suggesting a "
     "change, try it with planner_what_if, which saves nothing. Every change can be undone with planner_undo."
 )
@@ -183,6 +185,7 @@ def _flags(occurrence: scheduler.Occurrence) -> str:
         name
         for name, on in (
             ("overridden", occurrence.suppressed),
+            ("google", occurrence.series.imported),
             ("pinned", occurrence.pinned),
             ("late", occurrence.late),
             ("done", occurrence.done),
@@ -292,6 +295,7 @@ def planner_series(args: Args) -> str:
     rows = []
     for s in sorted(snapshot.series, key=lambda s: (-s.priority, s.title)):
         status = [
+            *(["from Google Calendar, read-only"] if s.imported else []),
             *(["cannot place"] if s.pk in cannot else []),
             *(["late"] if s.pk in late else []),
             *[f"waits for {titles[pk]}" for pk in result.waiting_for.get(s.pk, [])],
@@ -685,9 +689,34 @@ def planner_update_step(args: Args) -> str:
     return _change(f"edited {step.title}", work)
 
 
+def _update_imported(series: Series, changes: Args) -> str:
+    """A series from Google Calendar: only what is the user's changes (`editing.LOCAL_FIELDS`)."""
+    other = set(changes) - {"priority", "draining"}
+    if other:
+        raise ToolError(
+            f"s{series.pk} comes from Google Calendar: only its priority and draining can change here "
+            f"(not {', '.join(sorted(other))})."
+        )
+    data = {"priority": series.priority, "draining": series.draining, "color": series.color}
+    data.update({key: value for key, value in changes.items() if value is not None})
+    if not data["draining"]:
+        del data["draining"]  # an unchecked box is absent from a form
+
+    def work() -> str:
+        form = ImportedSeriesForm(data=data, instance=series)
+        if not form.is_valid():
+            raise _form_errors(form, "series")
+        saved = editing.save_series(form)
+        return f"Changed {', '.join(sorted(changes))} of s{saved.pk} {saved.title}."
+
+    return _change(f"edited {series.title}", work)
+
+
 def planner_update_series(args: Args) -> str:
     series = _series(args)
     changes = _changes(args, "series", ("kind", "steps"))
+    if series.imported:
+        return _update_imported(series, changes)
     given = replace(_series_input({**_series_args(series), **changes}), color=series.color)
 
     def work() -> str:
@@ -1002,7 +1031,7 @@ TOOLS: list[Tool] = [
             "(single, recurring, chain), title, step (t<n> and its place in the chain), part (p<n> and n/of), "
             "occurrence (events: the time that names this occurrence for planner_move_occurrence and "
             "planner_skip_occurrence), flags (overridden: gives way to a higher priority and takes no time; "
-            "pinned; late; done), why (why it is there). The footer lists steps that can't be placed or are late, "
+            "google: imported from Google Calendar, read-only; pinned; late; done), why (why it is there). The footer lists steps that can't be placed or are late, "
             "with notes on what was tried."
         ),
         input_schema={"type": "object", "properties": RANGE_PROPERTIES},
@@ -1015,7 +1044,8 @@ TOOLS: list[Tool] = [
             "Every series, highest priority first. Columns: id (s<n>), kind, title, priority (higher gets its time "
             "first), draining (energy limits apply), when (single: start and minutes; recurring: rule, first start, "
             "minutes, until; chain: weekdays, window, spread), steps_done (chains: finished/all), next (next start "
-            "that takes time), deadline, status (cannot place, late, waits for <chain>)."
+            "that takes time), deadline, status (from Google Calendar, read-only; cannot place, late, waits for "
+            "<chain>)."
         ),
         input_schema={"type": "object", "properties": {}},
         handler=planner_series,
@@ -1107,7 +1137,7 @@ TOOLS: list[Tool] = [
         "planner_update_series",
         "Change a series (s<n>): only the fields given change (same fields as planner_add_series, but not kind "
         "or steps); null clears an optional one, e.g. a chain's deadline. Moving a single event's start drops "
-        "the moves made to it by hand.",
+        "the moves made to it by hand. A series from Google Calendar takes only priority and draining.",
         {
             "series": {**ID, "description": "s<n>."},
             **{name: value for name, value in SERIES_PROPERTIES.items() if name not in ("kind", "steps")},

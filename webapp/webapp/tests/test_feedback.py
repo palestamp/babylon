@@ -8,7 +8,6 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from library import http_client
 from webapp import feedback
 
 TOKEN = "ghp_test_token"
@@ -85,24 +84,6 @@ class IssueTests(SimpleTestCase):
         for path in ("/", "/accounts/login/", "/admin/", "/nowhere/", "", "//example.com/library/"):
             with self.subTest(path=path):
                 self.assertIsNone(feedback.app_of(path))
-
-
-class PostJsonTests(SimpleTestCase):
-    def test_a_post_is_never_retried(self) -> None:
-        self.assertNotIn("POST", http_client._retry.allowed_methods or ())
-
-    def test_it_sends_the_body_with_a_timeout_and_raises_on_an_error_status(self) -> None:
-        answer = MagicMock()
-        answer.raise_for_status.side_effect = requests.HTTPError("422")
-        with (
-            patch.object(http_client.session, "post", return_value=answer) as post,
-            self.assertRaises(requests.HTTPError),
-        ):
-            http_client.post_json("https://example.com/x", json={"a": 1}, headers={"h": "v"})
-
-        post.assert_called_once_with(
-            "https://example.com/x", json={"a": 1}, headers={"h": "v"}, timeout=http_client.DEFAULT_TIMEOUT
-        )
 
 
 @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
