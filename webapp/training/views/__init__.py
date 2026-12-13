@@ -27,7 +27,7 @@ from .planning import (
 )
 from .sessions import (
     session,
-    session_discard,
+    session_delete,
     session_exercise_add,
     session_exercise_skip,
     session_exercise_swap,
@@ -60,7 +60,7 @@ __all__ = [
     "program_new",
     "program_rename",
     "session",
-    "session_discard",
+    "session_delete",
     "session_exercise_add",
     "session_exercise_skip",
     "session_exercise_swap",

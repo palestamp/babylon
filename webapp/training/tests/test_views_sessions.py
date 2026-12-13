@@ -59,6 +59,7 @@ class SessionViewTests(TestCase):
         self.assertContains(response, "start Lower A")
         self.assertContains(response, "Recent sessions")
         self.assertEqual(response.context["recent"][0].done, 1)
+        self.assertContains(response, reverse("training:session_delete", args=[response.context["recent"][0].pk]))
 
     def test_today_with_an_open_session_only_offers_to_continue(self) -> None:
         session = self.started()
@@ -69,7 +70,7 @@ class SessionViewTests(TestCase):
         self.assertContains(response, reverse("training:session", args=[session.pk]))
         self.assertNotContains(response, "start an empty session")
 
-    # ---- start, finish, discard ----
+    # ---- start, finish, delete ----
 
     def test_start_from_a_workout_or_empty(self) -> None:
         response = self.post("session_start", workout=self.upper.pk)
@@ -110,17 +111,18 @@ class SessionViewTests(TestCase):
         self.assertContains(response, reverse("training:set_log", args=[self.set_of(session, self.pull_up).pk]))
         self.assertContains(self.post("session_finish", session.pk, follow=True), "already finished")
 
-    def test_discard_an_open_session_only(self) -> None:
+    def test_delete_an_open_or_a_finished_session(self) -> None:
+        kept = train(self.upper, day(0), {self.bench: [(10, "40")]})
+        done = train(self.lower, day(1), {})
         session = self.started()
 
-        response = self.post("session_discard", session.pk)
+        for target in (session, done):
+            response = self.post("session_delete", target.pk)
+            self.assertEqual(response["HX-Redirect"], reverse("training:home"))
 
-        self.assertEqual(response["HX-Redirect"], reverse("training:home"))
-        self.assertFalse(WorkoutSession.objects.exists())
-        done = train(None, day(1), {})
-        refused = self.post("session_discard", done.pk)
-        self.assertEqual(refused["HX-Redirect"], reverse("training:session", args=[done.pk]))
-        self.assertTrue(WorkoutSession.objects.filter(pk=done.pk).exists())
+        self.assertEqual(list(WorkoutSession.objects.all()), [kept])
+        self.assertContains(self.get("session", kept.pk), reverse("training:session_delete", args=[kept.pk]))
+        self.assertEqual(self.post("session_delete", done.pk).status_code, 404)
 
     # ---- a set: answers with its row ----
 
