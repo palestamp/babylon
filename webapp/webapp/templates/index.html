@@ -10,16 +10,20 @@
 {% block panel %}
   <p class="home-greeting">Hi {{ user.username }}</p>
   <nav class="home-cards" aria-label="apps">
-    <a class="home-card" href="{% url 'library:book_list' %}">
-      <strong>Library</strong>
-      <span>books, lists, reading history and graphs</span>
-      <em>open &rarr;</em>
-    </a>
-    <a class="home-card" href="{% url 'planner:series_list' %}">
-      <strong>Planner</strong>
-      <span>your series, week and settings</span>
-      <em>open &rarr;</em>
-    </a>
+    {% if perms.library.open_library %}
+      <a class="home-card" href="{% url 'library:book_list' %}">
+        <strong>Library</strong>
+        <span>books, lists, reading history and graphs</span>
+        <em>open &rarr;</em>
+      </a>
+    {% endif %}
+    {% if perms.planner.open_planner %}
+      <a class="home-card" href="{% url 'planner:series_list' %}">
+        <strong>Planner</strong>
+        <span>your series, week and settings</span>
+        <em>open &rarr;</em>
+      </a>
+    {% endif %}
     <a class="home-card" href="{% url 'training:home' %}">
       <strong>Training</strong>
       <span>lifts, sets and progression</span>

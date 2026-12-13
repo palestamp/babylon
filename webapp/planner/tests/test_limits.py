@@ -199,7 +199,7 @@ class RandomLimitTests(TestCase):
 class LimitPageTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_the_pages_say_why_a_step_cannot_be_placed(self) -> None:
         chain = learning(title="Driving")

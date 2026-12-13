@@ -40,7 +40,7 @@ class TestBookEditView(TestCase):
         for p in patchers:
             self.addCleanup(p.stop)
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.book = Book(
             isbn="9780000000001",
             title="Old title",

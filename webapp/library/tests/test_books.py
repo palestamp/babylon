@@ -183,7 +183,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self._make_book("UnreadSold", d(30), 500, sale_date=d(5), sale_price=100)
         self._make_book("Kept", d(30), 300)
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         response = self.client.get(reverse("library:library_cost_graph"))
         self.assertEqual(response.status_code, 200)
@@ -386,7 +386,7 @@ class TestBookCreation(TestCase):
     def test_view_rejects_other_methods_and_disables_improve_without_key(self):
         from library.forms import NewBookForm
 
-        get_user_model().objects.create_user("u", password="p")
+        get_user_model().objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         self.assertEqual(self.client.put(reverse("library:book_new")).status_code, 405)
         with patch.dict("os.environ", {}, clear=True):

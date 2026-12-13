@@ -123,7 +123,7 @@ class UndoViewTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_a_change_leaves_an_undo_button_and_undo_restores_it(self) -> None:
         chain = make_chain(1)

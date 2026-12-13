@@ -240,7 +240,7 @@ class RestSettingTests(TestCase):
 class DrainingMarkerTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_the_series_page_says_draining(self) -> None:
         series = make_work(draining=True)

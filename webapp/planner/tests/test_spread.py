@@ -245,7 +245,7 @@ class SpreadFormTests(TestCase):
 
     def test_the_series_page_says_so(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         chain = exams()
 
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))

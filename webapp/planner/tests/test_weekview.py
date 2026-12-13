@@ -161,7 +161,7 @@ def monday_of_step(chain: Series) -> date:
 class WeekPageTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def get(self, **params: str) -> Any:
         return self.client.get(reverse("planner:week"), params)
@@ -281,7 +281,7 @@ class RestStripPageTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_a_draining_block_has_a_strip_and_the_grid_carries_the_numbers(self) -> None:
         make_chain(1, draining=True)

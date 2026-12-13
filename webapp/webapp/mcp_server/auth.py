@@ -3,11 +3,13 @@
 import typing as t
 
 from django.conf import settings
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.http import HttpRequest, JsonResponse
 from django.urls import reverse
 from oauth2_provider.oauth2_backends import get_oauthlib_core
 
 from library.models import ApiToken
+from webapp.access import can_open
 
 from .protocol import Caller
 
@@ -26,13 +28,18 @@ def authenticate(request: HttpRequest) -> Caller | None:
     scheme = scheme.lower()
     if scheme == "token":
         user = ApiToken.authenticate(credential.strip())
-        return Caller(user, READ_SCOPES) if user else None
+        return Caller(user, _openable(user, READ_SCOPES)) if user else None
     if scheme == "bearer":
         valid, oauth_request = get_oauthlib_core().verify_request(request, scopes=[])
         if valid and oauth_request.user and oauth_request.user.is_active:
             granted = frozenset(oauth_request.access_token.scope.split())
-            return Caller(oauth_request.user, granted & KNOWN_SCOPES)
+            return Caller(oauth_request.user, _openable(oauth_request.user, granted & KNOWN_SCOPES))
     return None
+
+
+def _openable(user: AbstractBaseUser, scopes: frozenset[str]) -> frozenset[str]:
+    """The `scopes` of apps `user` may open (a scope is `<app>:read` or `<app>:write`), whatever the token grants."""
+    return frozenset(scope for scope in scopes if can_open(user, scope.partition(":")[0]))
 
 
 def unauthorized(request: HttpRequest) -> JsonResponse:

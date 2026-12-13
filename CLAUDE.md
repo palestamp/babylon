@@ -47,6 +47,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - `library/views/` (one module per area: books, works, lists, reviews, images, stats, jobs; names re-exported in `__init__`) + `urls.py`; forms are ModelForms with Bootstrap classes from `BootstrapFormMixin`; templates in `library/templates/library/` (`partials/` for HTMX fragments); styles in `static/library/css/site.css`.
 - Long work runs as a background `Job` (`services/jobs.py`): `start_job(kind, user, work)` runs `work(progress)` in a thread pool of the web process and returns at once; the view redirects to `jobs/<id>`, which polls `job_status` (HTMX) and `HX-Redirect`s when done. Progress/errors live in the `Job` row; an interrupted job is failed after `JOB_STALE_SECONDS`; `purge_jobs` (daily in the entrypoint) deletes finished ones. Tests set `JOBS_EAGER` to run inline. Only book creation uses it so far.
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).
+- Which apps an account opens (`webapp/access.py`, `can_open`): the library and the planner hold one person's data and need `library.open_library` / `planner.open_planner` (superusers have every permission; grant others in `/admin/`); training is every account's, each seeing only their own. Enforced by `AppAccessMiddleware` (403 by URL namespace), the GraphQL view and the MCP scopes a caller keeps. Library and planner tests log in a superuser (as `BrowserTestCase` and `McpCase` do).
 
 ## GraphQL API samples
 

@@ -16,7 +16,7 @@ class HomeTests(TestCase):
         self.assertRedirects(response, f"{reverse('login')}?next=/")
 
     def test_home_has_a_card_for_each_app(self) -> None:
-        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+        self.client.force_login(get_user_model().objects.create_superuser("reader", password="pw"))
 
         response = self.client.get(reverse("home"))
 
@@ -36,7 +36,7 @@ class HomeTests(TestCase):
 class HeaderTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+        self.client.force_login(get_user_model().objects.create_superuser("reader", password="pw"))
 
     def test_each_app_title_leads_home(self) -> None:
         for name in ("library:book_list", "planner:series_list", "training:home"):

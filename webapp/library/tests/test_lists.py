@@ -227,7 +227,7 @@ class TestTagsToListsMigration(TestCase):
 
 class TestBulkWrites(TestCase):
     def setUp(self):
-        self.client.force_login(get_user_model().objects.create_user("bw", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("bw", password="p"))
 
     def _book(self, title="Book"):
         from library.models import Book

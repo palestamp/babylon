@@ -11,7 +11,7 @@ class TestSemanticRecommender(TestCase):
     def setUp(self):
         from library.models import Book
 
-        self.user = get_user_model().objects.create_user("rec", password="x")
+        self.user = get_user_model().objects.create_superuser("rec", password="x")
         self.client.force_login(self.user)
         self.books = {}
         for name in "abcd":

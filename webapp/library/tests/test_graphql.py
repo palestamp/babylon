@@ -29,7 +29,7 @@ class TestGraphQL(TestCase):
         Work.objects.create(book=self.owned, title="W")
         lst = List.objects.create(name="Fav")
         lst.assignments.create(book=self.owned)
-        self.user = get_user_model().objects.create_user("u", password="p")
+        self.user = get_user_model().objects.create_superuser("u", password="p")
 
     def post(self, query, **extra):
         import json
@@ -116,7 +116,7 @@ class TestGraphQLQueries(TestCase):
         Work.objects.create(book=self.books[1], title="W2")
         self.list = List.objects.create(name="Fav")
         self.list.assignments.create(book=self.alpha)
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def run_query(self, query):
         import json

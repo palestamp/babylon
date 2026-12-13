@@ -178,6 +178,8 @@ class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
     objects = SearchBookQuerySet.as_manager()
 
     class Meta:
+        # who may open the library app at all (`webapp/access.py`); superusers have every permission
+        permissions = [("open_library", "Can open the library")]
         constraints = [
             models.CheckConstraint(
                 condition=(

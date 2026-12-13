@@ -171,7 +171,7 @@ class AboutSearchTests(SemanticTestCase):
 class AboutViewTests(SemanticTestCase):
     def setUp(self):
         super().setUp()
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def search(self, query):
         return self.client.get(reverse("library:book_list"), {"search": query})
@@ -199,7 +199,7 @@ class AboutViewTests(SemanticTestCase):
 
 class AboutGraphQLTests(SemanticTestCase):
     def test_books_search_accepts_about(self):
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         response = self.client.post(
             reverse("library:graphql"),
             json.dumps({"query": "query($s: String) { books(search: $s) { title } }", "variables": {"s": ABOUT}}),

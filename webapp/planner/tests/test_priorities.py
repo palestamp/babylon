@@ -79,7 +79,7 @@ class LevelTests(TestCase):
 class PriorityPageTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.url = reverse("planner:priorities")  # where the moves are posted
         self.page_url = reverse("planner:settings")  # the page that shows them
         self.a, self.b = series("A", 5), series("B", 5)

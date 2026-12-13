@@ -28,7 +28,7 @@ class PlannerData(QueryBudgetCase):
     imported = False  # also a series imported from Google Calendar per round
 
     def setUp(self) -> None:
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.n = 0
 
     def grow(self, count: int) -> None:
