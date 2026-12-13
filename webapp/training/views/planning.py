@@ -5,7 +5,7 @@ from typing import Any
 
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Prefetch
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -16,6 +16,7 @@ from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, Program, SessionExercise, Workout
 from ..services import involvement, muscles, planning
 from ..services.sessions import TrainingError
+from .common import lifter
 
 DIRECTIONS = {"up": -1, "down": 1}
 PLAN_CHANGED = "training-plan-changed"  # the editor's muscles reload on it (partials/workout_muscles.html)
@@ -29,18 +30,34 @@ def _direction(request: HttpRequest) -> int | None:
     return DIRECTIONS.get(request.POST.get("direction", ""))
 
 
+def _program(request: HttpRequest, pk: int) -> Program:
+    """One of the signed-in person's programs (404 for anyone else's)."""
+    return get_object_or_404(Program.objects.of(lifter(request)), pk=pk)
+
+
+def _workout(request: HttpRequest, pk: int) -> Workout:
+    """One of the signed-in person's workouts (404 for anyone else's)."""
+    return get_object_or_404(Workout.objects.of(lifter(request)), pk=pk)
+
+
+def _planned(request: HttpRequest, pk: int) -> PlannedExercise:
+    """An exercise of one of the signed-in person's workouts (404 for anyone else's)."""
+    return get_object_or_404(PlannedExercise.objects.of(lifter(request)).select_related("workout"), pk=pk)
+
+
 # ---- programs ----
 
 
 @require_http_methods(["GET"])
 def plan(request: HttpRequest) -> HttpResponse:
+    user = lifter(request)
     planned = PlannedExercise.objects.select_related("exercise")
     programs = list(
-        Program.objects.prefetch_related(
+        Program.objects.of(user).prefetch_related(
             Prefetch("workouts", queryset=Workout.objects.prefetch_related(Prefetch("exercises", queryset=planned)))
         )
     )
-    sets = involvement.workout_sets()
+    sets = involvement.workout_sets(user)
     rows = []
     for program in programs:
         workouts = list(program.workouts.all())
@@ -62,13 +79,13 @@ def program_new(request: HttpRequest) -> HttpResponse:
     if not form.is_valid():
         messages.warning(request, "A program needs a name.")
         return redirect("training:plan")
-    program = planning.create_program(form.cleaned_data["name"])
+    program = planning.create_program(lifter(request), form.cleaned_data["name"])
     return _plan_at(f"program-{program.pk}")
 
 
 @require_http_methods(["POST"])
 def program_rename(request: HttpRequest, pk: int) -> HttpResponse:
-    form = ProgramForm(request.POST, instance=get_object_or_404(Program, pk=pk))
+    form = ProgramForm(request.POST, instance=_program(request, pk))
     if form.is_valid():
         form.save()
     else:
@@ -78,13 +95,13 @@ def program_rename(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def program_activate(request: HttpRequest, pk: int) -> HttpResponse:
-    planning.activate_program(get_object_or_404(Program, pk=pk))
+    planning.activate_program(_program(request, pk))
     return _plan_at(f"program-{pk}")
 
 
 @require_http_methods(["POST"])
 def program_delete(request: HttpRequest, pk: int) -> HttpResponse:
-    get_object_or_404(Program, pk=pk).delete()
+    _program(request, pk).delete()
     return HttpResponseClientRedirect(reverse("training:plan"))
 
 
@@ -93,7 +110,7 @@ def program_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def workout_add(request: HttpRequest, pk: int) -> HttpResponse:
-    program = get_object_or_404(Program, pk=pk)
+    program = _program(request, pk)
     form = WorkoutForm(request.POST)
     if not form.is_valid():
         messages.warning(request, "A workout needs a name.")
@@ -104,7 +121,7 @@ def workout_add(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def workout_edit(request: HttpRequest, pk: int) -> HttpResponse:
-    form = WorkoutForm(request.POST, instance=get_object_or_404(Workout, pk=pk))
+    form = WorkoutForm(request.POST, instance=_workout(request, pk))
     if form.is_valid():
         form.save()
     else:
@@ -114,7 +131,7 @@ def workout_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def workout_reorder(request: HttpRequest, pk: int) -> HttpResponse:
-    workout = get_object_or_404(Workout, pk=pk)
+    workout = _workout(request, pk)
     direction = _direction(request)
     if direction is not None:
         try:
@@ -126,7 +143,7 @@ def workout_reorder(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def workout_delete(request: HttpRequest, pk: int) -> HttpResponse:
-    planning.delete_workout(get_object_or_404(Workout, pk=pk))
+    planning.delete_workout(_workout(request, pk))
     return HttpResponseClientRedirect(reverse("training:plan"))
 
 
@@ -177,31 +194,31 @@ def _plan_changed(response: HttpResponse) -> HttpResponse:
     return response
 
 
-def _muscles_context(workout: Workout) -> dict[str, Any]:
-    sets = involvement.workout_sets([workout.pk]).get(workout.pk, {})
+def _muscles_context(request: HttpRequest, workout: Workout) -> dict[str, Any]:
+    sets = involvement.workout_sets(lifter(request), [workout.pk]).get(workout.pk, {})
     return {"workout": workout, "involvement": involvement.involvement(sets, involvement.SESSION)}
 
 
 @require_http_methods(["GET"])
 def workout(request: HttpRequest, pk: int) -> HttpResponse:
-    item = get_object_or_404(Workout.objects.select_related("program"), pk=pk)
+    item = get_object_or_404(Workout.objects.of(lifter(request)).select_related("program"), pk=pk)
     return render(
         request,
         "training/workout.html",
-        {**_list_context(item), **_muscles_context(item), "form": WorkoutForm(instance=item)},
+        {**_list_context(item), **_muscles_context(request, item), "form": WorkoutForm(instance=item)},
     )
 
 
 @require_http_methods(["GET"])
 def workout_muscles(request: HttpRequest, pk: int) -> HttpResponse:
     """The editor's muscles alone, for it to reload after a change."""
-    item = get_object_or_404(Workout, pk=pk)
-    return render(request, "training/partials/workout_muscles.html", _muscles_context(item))
+    item = _workout(request, pk)
+    return render(request, "training/partials/workout_muscles.html", _muscles_context(request, item))
 
 
 @require_http_methods(["POST"])
 def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
-    item = get_object_or_404(Workout, pk=pk)
+    item = _workout(request, pk)
     form = AddExerciseForm(request.POST)
     if not form.is_valid():
         return _exercise_list(request, item, add_error="Name the exercise to add.")
@@ -217,7 +234,7 @@ def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def planned_save(request: HttpRequest, pk: int) -> HttpResponse:
-    planned = get_object_or_404(PlannedExercise.objects.select_related("exercise"), pk=pk)
+    planned = get_object_or_404(PlannedExercise.objects.of(lifter(request)).select_related("exercise"), pk=pk)
     is_first = planned.position == 1
     is_last = not PlannedExercise.objects.filter(workout_id=planned.workout_id, position__gt=planned.position).exists()
     rows, errors = set_rows_from(request.POST)
@@ -245,7 +262,7 @@ def planned_save(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def planned_reorder(request: HttpRequest, pk: int) -> HttpResponse:
-    planned = get_object_or_404(PlannedExercise.objects.select_related("workout"), pk=pk)
+    planned = _planned(request, pk)
     direction = _direction(request)
     error = None
     if direction is not None:
@@ -258,7 +275,7 @@ def planned_reorder(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def planned_delete(request: HttpRequest, pk: int) -> HttpResponse:
-    planned = get_object_or_404(PlannedExercise.objects.select_related("workout"), pk=pk)
+    planned = _planned(request, pk)
     planning.remove_planned_exercise(planned)
     return _plan_changed(_exercise_list(request, planned.workout))
 
@@ -268,10 +285,14 @@ def planned_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["GET"])
 def exercises(request: HttpRequest) -> HttpResponse:
+    # the catalogue is shared: "in N workouts" counts yours, but only an exercise nobody uses can be deleted
     rows = list(
         Exercise.objects.annotate(
-            workouts=Count("planned__workout", distinct=True),
-            logged=Exists(SessionExercise.objects.filter(exercise=OuterRef("pk"))),
+            workouts=Count(
+                "planned__workout", filter=Q(planned__workout__program__user=lifter(request)), distinct=True
+            ),
+            in_plans=Exists(PlannedExercise.objects.filter(exercise=OuterRef("pk"))),
+            in_logs=Exists(SessionExercise.objects.filter(exercise=OuterRef("pk"))),
         ).prefetch_related("muscles")
     )
     catalogue = [_catalogue_row(e) for e in rows]

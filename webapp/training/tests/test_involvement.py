@@ -4,7 +4,7 @@ from training.services import body_map, involvement
 from training.services.involvement import ROTATION, SESSION
 from training.services.muscles import set_muscles
 
-from .factories import WARMUP_10, WORK_6_8, make_exercise, make_program, make_workout
+from .factories import WARMUP_10, WORK_6_8, lifter, make_exercise, make_program, make_workout
 
 
 class WorkoutSetsTests(TestCase):
@@ -22,7 +22,7 @@ class WorkoutSetsTests(TestCase):
         self.empty = make_workout(program, "Empty")
 
     def test_working_sets_count_one_for_a_primary_muscle_and_half_for_a_secondary_one(self) -> None:
-        sets = involvement.workout_sets()
+        sets = involvement.workout_sets(lifter())
 
         self.assertEqual(sets[self.upper.pk], {"chest": 3.0, "front_delts": 1.5, "triceps": 1.5})  # no warm-up
         self.assertEqual(
@@ -31,10 +31,10 @@ class WorkoutSetsTests(TestCase):
         self.assertNotIn(self.empty.pk, sets)
 
     def test_only_the_workouts_asked_for(self) -> None:
-        self.assertEqual(list(involvement.workout_sets([self.lower.pk])), [self.lower.pk])
+        self.assertEqual(list(involvement.workout_sets(lifter(), [self.lower.pk])), [self.lower.pk])
 
     def test_a_program_sums_its_workouts(self) -> None:
-        sets = involvement.workout_sets()
+        sets = involvement.workout_sets(lifter())
 
         summed = involvement.total(sets.get(w.pk, {}) for w in (self.upper, self.lower, self.empty))
 

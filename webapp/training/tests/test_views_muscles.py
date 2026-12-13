@@ -2,7 +2,6 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -11,13 +10,13 @@ from training.services import body_map
 from training.services.planning import find_or_create_exercise
 from training.services.sessions import log_set, start_session
 
-from .factories import WORK_6_8, day, make_exercise, make_program, make_workout
+from .factories import WORK_6_8, day, lifter, make_exercise, make_program, make_workout
 
 
 class MuscleViewTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("lifter", password="pw"))
+        self.client.force_login(lifter())
 
     def get(self, view: str, *args: Any) -> Any:
         return self.client.get(reverse(f"training:{view}", args=args))
@@ -34,7 +33,7 @@ class MuscleViewTests(TestCase):
         program = make_program()
         upper = make_workout(program, "Upper A", [(bench, [WORK_6_8] * 3)])
         lower = make_workout(program, "Lower A", [(find_or_create_exercise("Back squat", "weighted"), [WORK_6_8])])
-        session = start_session(upper, now=day(0))
+        session = start_session(lifter(), upper, now=day(0))
         for session_set in SessionSet.objects.filter(session_exercise__session=session):
             log_set(session_set, 8, None, now=day(0), reps_in_reserve=0)
         session.finished_at = day(0) + timedelta(hours=1)
@@ -121,7 +120,7 @@ class MuscleViewTests(TestCase):
 
     def test_a_set_logs_reps_in_reserve_and_undo_clears_it(self) -> None:
         workout = make_workout(make_program(), "Upper A", [(make_exercise("Bench press"), [WORK_6_8])])
-        session_set = SessionSet.objects.get(session_exercise__session=start_session(workout, now=day(0)))
+        session_set = SessionSet.objects.get(session_exercise__session=start_session(lifter(), workout, now=day(0)))
 
         failure = self.post("set_log", session_set.pk, reps="8", weight="60", reps_in_reserve="0")
         some = self.post("set_log", session_set.pk, reps="8", weight="60", reps_in_reserve="4")

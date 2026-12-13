@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 
@@ -30,19 +31,21 @@ __all__ = [
 ]
 
 
-def open_session() -> WorkoutSession | None:
-    """The session in progress, if any (there is at most one)."""
-    return WorkoutSession.objects.filter(finished_at__isnull=True).first()
+def open_session(user: User) -> WorkoutSession | None:
+    """`user`'s session in progress, if any (each person has at most one)."""
+    return WorkoutSession.objects.of(user).filter(finished_at__isnull=True).first()
 
 
-def start_session(workout: Workout | None, now: datetime | None = None) -> WorkoutSession:
-    """Start a gym visit. From a workout, the session gets its name, one exercise per planned exercise and one
-    set per planned set (its type and reps target, nothing done). Without one it starts empty."""
+def start_session(user: User, workout: Workout | None, now: datetime | None = None) -> WorkoutSession:
+    """Start `user`'s gym visit. From a workout (theirs), the session gets its name, one exercise per planned
+    exercise and one set per planned set (its type and reps target, nothing done). Without one it starts empty."""
+    if workout is not None and workout.program.user_id != user.pk:
+        raise TrainingError("That workout is someone else's.")
     with transaction.atomic():
-        if WorkoutSession.objects.filter(finished_at__isnull=True).exists():
+        if open_session(user) is not None:
             raise TrainingError("A session is already open: finish it first.")
         session = WorkoutSession.objects.create(
-            workout=workout, title=workout.name if workout else "", started_at=now or timezone.now()
+            user=user, workout=workout, title=workout.name if workout else "", started_at=now or timezone.now()
         )
         if workout is None:
             return session

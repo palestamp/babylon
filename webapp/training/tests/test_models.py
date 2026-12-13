@@ -7,7 +7,7 @@ from django.test import TestCase
 from training.models import PlannedSet, Program, SessionSet, SetType, WorkoutSession
 from training.services.sessions import start_session
 
-from .factories import WORK_6_8, day, make_exercise, make_program, make_workout
+from .factories import WORK_6_8, day, lifter, make_exercise, make_program, make_workout
 
 
 class ConstraintTests(TestCase):
@@ -21,7 +21,7 @@ class ConstraintTests(TestCase):
         make_program("Older", active=False)
 
         with self.assertRaises(IntegrityError), transaction.atomic():
-            Program.objects.create(name="New", active=True)
+            Program.objects.create(user=lifter(), name="New", active=True)
 
     def test_planned_reps_are_a_range_from_one(self) -> None:
         planned = self.workout.exercises.get()
@@ -36,7 +36,9 @@ class ConstraintTests(TestCase):
                 )
 
     def test_a_done_set_has_reps_and_no_negative_weight(self) -> None:
-        session_set = SessionSet.objects.get(session_exercise__session=start_session(self.workout, now=day(0)))
+        session_set = SessionSet.objects.get(
+            session_exercise__session=start_session(lifter(), self.workout, now=day(0))
+        )
 
         with self.assertRaises(IntegrityError), transaction.atomic():
             SessionSet.objects.filter(pk=session_set.pk).update(done_at=day(0))
@@ -46,7 +48,7 @@ class ConstraintTests(TestCase):
             SessionSet.objects.filter(pk=session_set.pk).update(target_reps_min=8, target_reps_max=None)
 
     def test_a_session_finishes_after_it_starts(self) -> None:
-        session = start_session(None, now=day(0))
+        session = start_session(lifter(), None, now=day(0))
 
         with self.assertRaises(IntegrityError), transaction.atomic():
             WorkoutSession.objects.filter(pk=session.pk).update(finished_at=day(0) - timedelta(minutes=1))
@@ -56,7 +58,7 @@ class ConstraintTests(TestCase):
             self.squat.delete()
 
         self.workout.delete()
-        start_session(None, now=day(0)).exercises.create(position=1, exercise=self.squat)
+        start_session(lifter(), None, now=day(0)).exercises.create(position=1, exercise=self.squat)
         with self.assertRaises(ProtectedError):
             self.squat.delete()
 

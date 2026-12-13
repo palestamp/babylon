@@ -21,7 +21,7 @@ READY = "() => window.Alpine && !document.querySelector('[x-cloak]')"
 class TestMuscles(BrowserTestCase):
     def setUp(self) -> None:
         super().setUp()
-        program = create_program("Upper/Lower")
+        program = create_program(self.user, "Upper/Lower")
         self.upper = add_workout(program, "Upper A")
         for name in ("Bench press", "Barbell row"):
             planned = add_planned_exercise(self.upper, find_or_create_exercise(name, "weighted"))
@@ -36,7 +36,7 @@ class TestMuscles(BrowserTestCase):
         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 0)
 
     def test_the_muscles_page_fits_a_phone(self) -> None:
-        session = start_session(self.upper, now=timezone.now())
+        session = start_session(self.user, self.upper, now=timezone.now())
         for session_set in SessionSet.objects.filter(session_exercise__session=session):
             log_set(session_set, 8, None, reps_in_reserve=1)
 
@@ -72,7 +72,7 @@ class TestMuscles(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_a_set_logged_with_reps_in_reserve(self) -> None:
-        session = start_session(self.upper)
+        session = start_session(self.user, self.upper)
         self.open(reverse("training:session", args=[session.pk]))
         first = self.page.locator("li.training-card").nth(0).locator("li.training-set").nth(0)
 

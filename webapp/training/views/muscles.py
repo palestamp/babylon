@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods
 
 from ..services import body_map, muscle_load, recovery
 from ..templatetags.training_extras import hours_until, when
+from .common import lifter
 
 BAR_SCALE = 25  # sets a full-width bar stands for
 
@@ -37,7 +38,7 @@ def _status(state: recovery.MuscleState, overview: muscle_load.Overview) -> str:
 
 @require_http_methods(["GET"])
 def muscles(request: HttpRequest) -> HttpResponse:
-    overview = muscle_load.overview()
+    overview = muscle_load.overview(lifter(request))
     levels = {row.muscle: row.state.level for row in overview.rows}
     titles = {row.muscle: f"{row.label.capitalize()}: {_status(row.state, overview)}" for row in overview.rows}
     rows: list[dict[str, Any]] = [

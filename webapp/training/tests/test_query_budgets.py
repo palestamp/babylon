@@ -5,7 +5,6 @@ asserts a ceiling that is documented next to the test. When a budget fails after
 ceiling and say why.
 """
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from training.models import (
@@ -23,29 +22,34 @@ from training.models import (
 from training.services.sessions import finish_session, start_session
 from webapp.harness import QueryBudgetCase
 
-from .factories import day
+from .factories import day, lifter
 
 
 class TrainingData(QueryBudgetCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
-        self.program = Program.objects.create(name="Upper/Lower", active=True)
+        self.client.force_login(lifter())
+        self.program = Program.objects.create(user=lifter(), name="Upper/Lower", active=True)
         self.workout = Workout.objects.create(program=self.program, position=1, name="Upper A")
-        self.target = start_session(self.workout, now=day(100))  # the session page measured: after all the others
+        # the session page measured: after all the others
+        self.target = start_session(lifter(), self.workout, now=day(100))
         finish_session(self.target, now=day(100))
         self.n = 0
 
     def grow(self, count: int) -> None:
         """Per round: a program with a workout, an exercise planned (two sets) in the main workout and in the new
-        one, a finished session that used it with one set done, and the exercise in the measured session."""
+        one, a finished session that used it with one set done, and the exercise in the measured session; and the
+        same of someone else's (a program, a workout and a finished session), which no page of mine may read."""
         for _ in range(count):
             self.n += 1
-            program = Program.objects.create(name=f"Program {self.n}")
+            program = Program.objects.create(user=lifter(), name=f"Program {self.n}")
             other = Workout.objects.create(program=program, position=1, name=f"Workout {self.n}")
+            hers = Workout.objects.create(
+                program=Program.objects.create(user=lifter("her"), name=f"Hers {self.n}"), position=1, name="Hers"
+            )
             exercise = Exercise.objects.create(name=f"Exercise {self.n}", archived=self.n % 3 == 0)
             ExerciseMuscle.objects.create(exercise=exercise, muscle=Muscle.values[self.n % len(Muscle.values)])
-            for workout in (self.workout, other):
+            for workout in (self.workout, other, hers):
                 planned = PlannedExercise.objects.create(
                     workout=workout, position=workout.exercises.count() + 1, exercise=exercise
                 )
@@ -53,11 +57,12 @@ class TrainingData(QueryBudgetCase):
                     PlannedSet(planned_exercise=planned, position=p, type=SetType.WORKING, reps_min=5, reps_max=8)
                     for p in (1, 2)
                 )
-            session = start_session(other, now=day(self.n))
-            SessionSet.objects.filter(session_exercise__session=session, position=1).update(
-                reps=8, weight=60, done_at=day(self.n)
-            )
-            finish_session(session, now=day(self.n))
+            for person, workout in ((lifter(), other), (lifter("her"), hers)):
+                session = start_session(person, workout, now=day(self.n))
+                SessionSet.objects.filter(session_exercise__session=session, position=1).update(
+                    reps=8, weight=60, done_at=day(self.n)
+                )
+                finish_session(session, now=day(self.n))
             item = SessionExercise.objects.create(session=self.target, position=self.n, exercise=exercise)
             SessionSet.objects.bulk_create(
                 SessionSet(

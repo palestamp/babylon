@@ -11,22 +11,26 @@ from ..models import PlannedExercise, Program, Workout, WorkoutSession
 from ..services.muscle_load import readiness
 from ..services.rotation import next_workout
 from ..services.sessions import open_session
+from .common import lifter
 
 RECENT_SESSIONS = 5
 
 
 @require_http_methods(["GET"])
 def home(request: HttpRequest) -> HttpResponse:
+    user = lifter(request)
     recent = (
-        WorkoutSession.objects.filter(finished_at__isnull=False)
+        WorkoutSession.objects.of(user)
+        .filter(finished_at__isnull=False)
         .annotate(done=Count("exercises__sets", filter=Q(exercises__sets__done_at__isnull=False)))
         .order_by("-started_at")[:RECENT_SESSIONS]
     )
-    context: dict[str, object] = {"current": open_session(), "recent": list(recent)}
+    context: dict[str, object] = {"current": open_session(user), "recent": list(recent)}
     if context["current"] is None:
         planned = PlannedExercise.objects.select_related("exercise")
         program = (
-            Program.objects.filter(active=True)
+            Program.objects.of(user)
+            .filter(active=True)
             .prefetch_related(
                 Prefetch("workouts", queryset=Workout.objects.prefetch_related(Prefetch("exercises", queryset=planned)))
             )
@@ -35,7 +39,7 @@ def home(request: HttpRequest) -> HttpResponse:
         suggested = next_workout(program) if program else None
         workouts = list(program.workouts.all()) if program else []
         now = timezone.now()
-        ready = readiness(workouts, now) if workouts else {}
+        ready = readiness(user, workouts, now) if workouts else {}
         context |= {
             "now": now,
             "program": program,

@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from django.contrib.auth.models import User
 from django.db.models import Count
 
 from ..models import Muscle, PlannedSet, SetType
@@ -48,9 +49,10 @@ class Involvement:
         return not self.sets
 
 
-def workout_sets(workout_ids: Iterable[int] | None = None) -> dict[int, Sets]:
-    """{workout id: {muscle: sets}} for the given workouts (all when None); a workout with no sets is absent."""
-    working = PlannedSet.objects.filter(type=SetType.WORKING)
+def workout_sets(user: User, workout_ids: Iterable[int] | None = None) -> dict[int, Sets]:
+    """{workout id: {muscle: sets}} for the given workouts of `user`'s (all theirs when None); a workout with no
+    sets is absent."""
+    working = PlannedSet.objects.of(user).filter(type=SetType.WORKING)
     if workout_ids is not None:
         working = working.filter(planned_exercise__workout_id__in=list(workout_ids))
     counts = working.values_list("planned_exercise__workout_id", "planned_exercise__exercise_id").annotate(
