@@ -1,6 +1,6 @@
-"""Which apps an account may open. Training is everyone's (each person sees only their own); the library and the
-planner hold one person's data, so they need a permission, which a superuser has and anyone else is granted in the
-admin. Enforced for pages by `AppAccessMiddleware`, for the GraphQL API by its view and for MCP by the scopes a caller
+"""Which apps an account may open: each app needs its permission (`<app>.open_<app>`), which a superuser has and anyone
+else is granted in the admin. The library and the planner hold one person's data; in training each person sees only
+their own. Enforced for pages by `AppAccessMiddleware`, for the GraphQL API by its view and for MCP by the scopes a caller
 keeps (`mcp_server/auth.py`). Permission names only: the project imports no app here."""
 
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -10,6 +10,7 @@ from django.contrib.auth.models import AnonymousUser, PermissionsMixin
 APP_PERMISSIONS = {
     "library": "library.open_library",
     "planner": "planner.open_planner",
+    "training": "training.open_training",
 }
 
 

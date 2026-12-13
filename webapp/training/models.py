@@ -139,6 +139,8 @@ class Program(Owned):
 
     class Meta:
         ordering = ["-active", "name"]
+        # who may open training at all (`webapp.access`); kept on the plan's root like the library's on Book
+        permissions = [("open_training", "Can open training")]
         constraints = [
             models.UniqueConstraint(
                 fields=["user"], condition=Q(active=True), name="training_one_active_program_per_user"

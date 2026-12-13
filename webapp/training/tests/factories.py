@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 
 from training.models import (
     Exercise,
@@ -25,8 +25,12 @@ WORK_6_8: PlannedSetSpec = (SetType.WORKING, 6, 8)
 
 
 def lifter(username: str = "lifter") -> User:
-    """The person the tests train as, unless they say whose data it is (another `username` is someone else)."""
-    return User.objects.get_or_create(username=username)[0]
+    """The person the tests train as, unless they say whose data it is (another `username` is someone else); every
+    one of them may open training."""
+    user, created = User.objects.get_or_create(username=username)
+    if created:
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="training", codename="open_training"))
+    return user
 
 
 def day(offset: int) -> datetime:

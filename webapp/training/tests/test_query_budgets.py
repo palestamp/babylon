@@ -75,40 +75,40 @@ class TrainingData(QueryBudgetCase):
 class TrainingPageBudgets(TrainingData):
     def test_plan(self) -> None:
         self.grow(1)
-        # session + user, programs, their workouts, the workouts' planned exercises with exercise names, muscles
+        # session + user + its permissions (2: own, groups'), programs, their workouts, the workouts' planned exercises with exercise names, muscles
         # (working sets per workout and exercise, every exercise's muscles), the figure the maps draw
-        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 8)
+        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 10)
 
     def test_workout_editor(self) -> None:
         self.grow(1)
-        # session + user, the workout with its program, planned exercises with exercise, their sets, catalogue names,
+        # session + user + its permissions (2: own, groups'), the workout with its program, planned exercises with exercise, their sets, catalogue names,
         # muscles (its working sets per exercise, every exercise's muscles), the figure the map draws
-        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 9)
+        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 11)
 
     def test_workout_muscles(self) -> None:
         self.grow(1)
-        # session + user, the workout, its working sets per exercise, every exercise's muscles, the figure
-        self.assert_budget(lambda: self.client.get(reverse("training:workout_muscles", args=[self.workout.pk])), 6)
+        # session + user + its permissions (2: own, groups'), the workout, its working sets per exercise, every exercise's muscles, the figure
+        self.assert_budget(lambda: self.client.get(reverse("training:workout_muscles", args=[self.workout.pk])), 8)
 
     def test_exercises(self) -> None:
         self.grow(1)
-        # session + user, exercises with their usage, their muscles
-        self.assert_budget(lambda: self.client.get(reverse("training:exercises")), 4)
+        # session + user + its permissions (2: own, groups'), exercises with their usage, their muscles
+        self.assert_budget(lambda: self.client.get(reverse("training:exercises")), 6)
 
     def test_today(self) -> None:
         self.grow(1)
-        # session + user, the open session, recent sessions with their done sets, the active program, its workouts,
+        # session + user + its permissions (2: own, groups'), the open session, recent sessions with their done sets, the active program, its workouts,
         # their planned exercises with names, the latest finished session of the program (rotation), readiness
         # (every exercise's muscles, the sets done in the recovery window)
-        self.assert_budget(lambda: self.client.get(reverse("training:home")), 10)
+        self.assert_budget(lambda: self.client.get(reverse("training:home")), 12)
 
     def test_session_page(self) -> None:
         self.grow(1)
-        # session + user, the session, last time (3), its exercises with exercise / planned exercise, their sets,
+        # session + user + its permissions (2: own, groups'), the session, last time (3), its exercises with exercise / planned exercise, their sets,
         # catalogue names, the summary (2)
-        self.assert_budget(lambda: self.client.get(reverse("training:session", args=[self.target.pk])), 11)
+        self.assert_budget(lambda: self.client.get(reverse("training:session", args=[self.target.pk])), 13)
 
     def test_muscles(self) -> None:
         self.grow(1)
-        # session + user, every exercise's muscles, the sets done in the window, the figure the map draws
-        self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 5)
+        # session + user + its permissions (2: own, groups'), every exercise's muscles, the sets done in the window, the figure the map draws
+        self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 7)

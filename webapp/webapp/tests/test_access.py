@@ -1,5 +1,4 @@
-"""Who may open which app: training is every account's; the library and the planner need a permission, which a
-superuser has (`webapp.access`). Pages, the GraphQL API and the MCP tools all follow it."""
+"""Who may open which app: each needs its permission, which a superuser has (`webapp.access`). Pages, the GraphQL API and the MCP tools all follow it."""
 
 import json
 
@@ -21,11 +20,12 @@ def make_user(username: str, *permissions: str) -> User:
 
 
 class CanOpenTests(TestCase):
-    def test_a_plain_account_opens_only_training(self) -> None:
+    def test_a_plain_account_opens_nothing(self) -> None:
         user = make_user("guest")
-        self.assertTrue(can_open(user, "training"))
-        self.assertFalse(can_open(user, "library"))
-        self.assertFalse(can_open(user, "planner"))
+        self.assertFalse(any(can_open(user, app) for app in ("library", "planner", "training")))
+
+    def test_an_app_without_a_permission_is_open(self) -> None:
+        self.assertTrue(can_open(make_user("guest"), "accounts"))
 
     def test_a_superuser_opens_everything(self) -> None:
         owner = User.objects.create_superuser("owner", password="pw")
@@ -41,14 +41,26 @@ class PageTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
 
-    def test_a_plain_account_is_refused_the_library_and_the_planner(self) -> None:
+    def test_a_plain_account_is_refused_every_app(self) -> None:
         self.client.force_login(make_user("guest"))
 
-        for name in ("library:book_list", "library:library_cost_graph", "planner:series_list", "planner:week"):
+        pages = ("library:book_list", "library:library_cost_graph", "planner:series_list", "planner:week")
+        for name in (*pages, "training:home", "training:plan", "training:muscles"):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
                 self.assertContains(response, "open to your account", status_code=403)
+        self.assertContains(self.client.get(reverse("home")), "Nothing is open to your account yet.")
+
+    def test_an_account_granted_training_opens_only_training(self) -> None:
+        self.client.force_login(make_user("lifter", "training.open_training"))
+
         self.assertEqual(self.client.get(reverse("training:home")).status_code, 200)
+        self.assertEqual(self.client.post(reverse("training:program_new"), {"name": "Mine"}).status_code, 302)
+        self.assertEqual(self.client.get(reverse("library:book_list")).status_code, 403)
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, 'class="home-card"', count=1)
+        self.assertContains(response, reverse("training:home"))
+        self.assertNotContains(response, "Nothing is open")
 
     def test_writes_are_refused_too(self) -> None:
         self.client.force_login(make_user("guest"))
@@ -56,13 +68,13 @@ class PageTests(TestCase):
         self.assertEqual(self.client.post(reverse("library:list_create"), {"name": "Mine"}).status_code, 403)
 
     def test_home_lists_only_the_apps_one_may_open(self) -> None:
-        self.client.force_login(make_user("guest"))
+        self.client.force_login(make_user("reader", "library.open_library"))
 
         response = self.client.get(reverse("home"))
 
         self.assertContains(response, 'class="home-card"', count=1)
-        self.assertContains(response, reverse("training:home"))
-        self.assertNotContains(response, reverse("library:book_list"))
+        self.assertContains(response, reverse("library:book_list"))
+        self.assertNotContains(response, reverse("training:home"))
         self.assertNotContains(response, reverse("planner:series_list"))
 
     def test_a_granted_account_opens_that_app_only(self) -> None:
@@ -70,7 +82,7 @@ class PageTests(TestCase):
 
         self.assertEqual(self.client.get(reverse("library:book_list")).status_code, 200)
         self.assertEqual(self.client.get(reverse("planner:series_list")).status_code, 403)
-        self.assertContains(self.client.get(reverse("home")), 'class="home-card"', count=2)
+        self.assertContains(self.client.get(reverse("home")), 'class="home-card"', count=1)
 
 
 class GraphQLTests(TestCase):
