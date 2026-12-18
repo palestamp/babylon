@@ -1,3 +1,5 @@
+from datetime import time
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -53,6 +55,25 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         mine = next(o for o in plan.occurrences if o.step == self.first)
         self.assertTrue(mine.pinned)
         self.assertEqual(mine.start, at(12, 8, 10))
+
+    def test_a_later_part_of_a_step_is_refused_while_the_one_before_it_is_not_pinned(self) -> None:
+        series = make_chain(0, title="Split", window_end=time(19, 30))  # 90 min an evening
+        step = Step.objects.create(
+            series=series, position=1, title="Long", duration_minutes=180, splittable=True, min_part_minutes=60
+        )
+        replan(NOW)
+        one, two = step.parts.order_by("index")
+
+        with self.assertRaisesMessage(PlannerError, "Part 1 of 2 of this step comes first"):
+            editing.set_part_time(two, at(12, 10, 18))  # the planner would ignore it and put it back
+
+        self.assertFalse(StepPart.objects.get(pk=two.pk).pinned)
+        editing.set_part_time(one, one.start)
+        editing.set_part_time(StepPart.objects.get(pk=two.pk), at(12, 10, 18))
+        self.assertEqual(
+            [(part.start, part.pinned) for part in step.parts.order_by("index")],
+            [(one.start, True), (at(12, 10, 18), True)],
+        )
 
     def test_finished_work_cannot_be_moved(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 18, 30))
@@ -230,7 +251,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertEqual((shown.start, shown.minutes), (at(12, 10, 15), 90))
 
-    def test_a_longer_event_does_not_win_over_priority_unless_its_start_was_moved(self) -> None:
+    def test_a_longer_event_overlaps_what_has_priority_unless_its_start_was_moved(self) -> None:
         dentist = Series.objects.create(
             title="Dentist", kind=Series.Kind.SINGLE, priority=1, start=at(12, 9, 10), duration_minutes=60
         )
@@ -238,10 +259,11 @@ class ResizeTests(FrozenClockMixin, TestCase):
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 9, 11), duration_minutes=60
         )
 
-        self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), [])  # it is still the lower priority
+        self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), ["Gym"])
 
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
-        self.assertEqual((shown.suppressed, shown.pinned), (True, False))
+        self.assertEqual((shown.suppressed, shown.pinned), (False, False))  # it keeps 10:00-11:00
+        self.assertEqual(shown.overlaps, ((at(12, 9, 11), at(12, 9, 12), "Gym"),))
         editing.place_occurrence(dentist, at(12, 9, 10), at(12, 9, 10, 30), at(12, 9, 12, 30))  # a start you chose does
         moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertEqual((moved.pinned, moved.suppressed), (True, False))

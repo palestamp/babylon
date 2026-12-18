@@ -40,7 +40,9 @@ INSTRUCTIONS = (
     "Times are local wall-clock 'YYYY-MM-DD HH:MM' in the planner's time zone (given in each answer); a date alone "
     "means 00:00. Lengths are minutes.\n"
     "Pinned: what the user placed by hand (a moved part or occurrence). It stays until unpinned and may overlap "
-    "anything. Overridden: an event that gives way to one of higher priority. Late: placed after its deadline.\n"
+    "anything. Overridden: an event wholly under one of higher priority, which takes its time. Overlaps: an event "
+    "partly under one of higher priority; it keeps its time and the user decides (shorten, move, skip or leave "
+    "it): point it out, never resolve it unasked. Late: placed after its deadline.\n"
     "Google: an event imported from the user's Google Calendar (they invited the planner's Google account to it). "
     "It is read-only here: only its priority and draining can change; its time changes in Google Calendar.\n"
     "Read with planner_plan (what happens when, and why), planner_series and planner_steps. Before suggesting a "
@@ -185,6 +187,7 @@ def _flags(occurrence: scheduler.Occurrence) -> str:
         name
         for name, on in (
             ("overridden", occurrence.suppressed),
+            ("overlaps", bool(occurrence.overlaps)),
             ("google", occurrence.series.imported),
             ("pinned", occurrence.pinned),
             ("late", occurrence.late),
@@ -193,6 +196,11 @@ def _flags(occurrence: scheduler.Occurrence) -> str:
         if on
     ]
     return ",".join(flags)
+
+
+def _event_state(event: solver.Event) -> str:
+    """How an event stands against higher priorities: "overridden", "overlaps" or "" (clear)."""
+    return "overridden" if event.suppressed else "overlaps" if event.overlaps else ""
 
 
 def _footer(lines: list[str]) -> str:
@@ -929,7 +937,8 @@ def planner_what_if(args: Args, _user: t.Any) -> str:
         else:
             events = [e for e in after.events if e.series_id == spec.id][:5]
             lines.extend(
-                f"  {_when(e.start)}-{_when(e.end)}" + (f" overridden: {e.why}" if e.suppressed else "") for e in events
+                f"  {_when(e.start)}-{_when(e.end)}" + (f" {_event_state(e)}: {e.why}" if _event_state(e) else "")
+                for e in events
             )
     changes = []
     for pk, old in before.placements.items():
@@ -939,11 +948,11 @@ def planner_what_if(args: Args, _user: t.Any) -> str:
         old_text, new_text = placed(pk, before), placed(pk, after)
         if (old.start, old.end, pk in before.late) != (new.start, new.end, pk in after.late):
             changes.append(f"  {step_name(pk)}: {old_text} -> {new_text}")
-    shown_before = {(e.series_id, e.key): e.suppressed for e in before.events if e.step_id is None}
+    shown_before = {(e.series_id, e.key): _event_state(e) for e in before.events if e.step_id is None}
     changes.extend(
-        f"  {titles[e.series_id]} {_when(e.start)}: now overridden ({e.why})"
+        f"  {titles[e.series_id]} {_when(e.start)}: now {_event_state(e)} ({e.why})"
         for e in after.events
-        if e.step_id is None and e.suppressed and shown_before.get((e.series_id, e.key)) is False
+        if e.step_id is None and _event_state(e) and shown_before.get((e.series_id, e.key), _event_state(e)) == ""
     )
     lines.append(f"Your plan changes in {len(changes)} place(s)" + (":" if changes else "."))
     lines.extend(changes[:SHOWN_CHANGES])
@@ -1034,7 +1043,8 @@ TOOLS: list[Tool] = [
             "steps. Columns: day (Mon...), start, end (local 'YYYY-MM-DD HH:MM'), min, series (s<n>), kind "
             "(single, recurring, chain), title, step (t<n> and its place in the chain), part (p<n> and n/of), "
             "occurrence (events: the time that names this occurrence for planner_move_occurrence and "
-            "planner_skip_occurrence), flags (overridden: gives way to a higher priority and takes no time; "
+            "planner_skip_occurrence), flags (overridden: wholly under a higher priority, takes no time; overlaps: "
+            "partly under a higher priority, keeps its time, why says where; "
             "google: imported from Google Calendar, read-only; pinned; late; done), why (why it is there). The footer lists steps that can't be placed or are late, "
             "with notes on what was tried."
         ),
@@ -1094,7 +1104,7 @@ TOOLS: list[Tool] = [
             "Try changes without saving anything: plan with these series added (same fields as planner_add_series) "
             "and/or these series removed, and compare with the plan now. Says where each new chain step or event "
             "would go (first 5 occurrences), which existing steps would move (old -> new), which events would be "
-            "overridden, and how many steps are late or can't be placed before and after."
+            "overridden or overlap one of higher priority, and how many steps are late or can't be placed before and after."
         ),
         input_schema={
             "type": "object",

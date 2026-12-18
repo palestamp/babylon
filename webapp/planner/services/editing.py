@@ -253,6 +253,19 @@ def _movable_check(part: StepPart) -> None:
         raise PlannerError("Finished work can't be moved.")
 
 
+def _pinned_in_order_check(part: StepPart) -> None:
+    """A step's pins count from its first unfinished part on (`solver.chain.pinned_parts`), so a part can't be
+    pinned while an unfinished part before it is not: the planner would ignore the pin."""
+    siblings = list(part.step.parts.order_by("index"))
+    for number, sibling in enumerate(siblings, 1):
+        if sibling.index >= part.index:
+            return
+        if sibling.done_at is None and not sibling.pinned:
+            raise PlannerError(
+                f"Part {number} of {len(siblings)} of this step comes first: move or pin it before this one."
+            )
+
+
 def _earliest_by_order(part: StepPart) -> tuple[datetime, str] | None:
     """When the work before this part ends in the current plan (and what it is), so that a part placed by hand
     keeps the chain's order. None when nothing comes before it."""
@@ -287,6 +300,7 @@ def set_part_time(part: StepPart, start: datetime) -> list[str]:
     with transaction.atomic():
         part = StepPart.objects.select_related("step__series").get(pk=part.pk)
         _movable_check(part)
+        _pinned_in_order_check(part)
         before = _earliest_by_order(part)
         if before is not None and start < before[0]:
             raise PlannerError(f"{before[1].capitalize()} ends {_clock(before[0])}. Move it there or later.")

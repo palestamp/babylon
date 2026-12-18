@@ -80,6 +80,7 @@ class Occurrence:
     part_pk: int | None = None  # the stored part of a step this is, if it has one
     pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why this part is where it is
+    overlaps: tuple[tuple[datetime, datetime, str], ...] = ()  # partly under something of higher priority
 
     @property
     def length_text(self) -> str:
@@ -201,6 +202,7 @@ def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occur
         part_pk=event.part_id,
         pinned=event.pinned,
         why=event.why,
+        overlaps=event.overlaps,
     )
 
 

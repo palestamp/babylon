@@ -143,6 +143,15 @@ class Timeline:
         index = bisect_right(self.ends, start)
         return self.labels[index] if index < len(self.starts) and self.starts[index] < end else ""
 
+    def taken_within(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime, str]]:
+        """The taken stretches inside [start, end), clipped to it, with what holds each."""
+        found = []
+        index = bisect_right(self.ends, start)
+        while index < len(self.starts) and self.starts[index] < end:
+            found.append((max(self.starts[index], start), min(self.ends[index], end), self.labels[index]))
+            index += 1
+        return found
+
     def last_before(self, moment: datetime) -> tuple[datetime, datetime, str] | None:
         """The last interval that ended at or before `moment`."""
         index = bisect_right(self.ends, moment) - 1
