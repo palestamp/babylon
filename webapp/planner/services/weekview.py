@@ -26,7 +26,9 @@ class Block:
     lane: int = 0
     lanes: int = 1
     over: bool = False  # a fixed event that has ended
-    editable: bool = False  # you can move, resize or finish it: not finished or overridden, and not over unless pinned
+    editable: bool = (
+        False  # you can move, resize or finish it: not finished (overridden is fine), and not over unless pinned
+    )
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
 
     @property
@@ -119,7 +121,8 @@ def _rest(occurrence: Occurrence, limits: Limits) -> int:
 
 
 def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -> bool:
-    if occurrence.suppressed or occurrence.done:
+    # an overridden event stays editable: you may move it out of the way, resize or skip it
+    if occurrence.done:
         return False
     if occurrence.step is not None:
         # a pinned part stays where you put it, even once its time is over: it still needs ticking off
@@ -196,7 +199,7 @@ def build_week(
                     rest=_rest(occurrence, limits),
                 )
             )
-        _lanes([block for block in column.blocks if not block.faded])
+        _lanes(column.blocks)  # overridden ones too: side by side, so you can still open and change them
         column.blocks.sort(key=lambda block: (not block.faded, block.begin))  # faded first, so they sit behind
         days.append(column)
     return Week(monday=monday, days=days, hours=HOURS)

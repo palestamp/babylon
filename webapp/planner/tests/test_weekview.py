@@ -70,15 +70,16 @@ class LayoutTests(TestCase):
 
         self.assertEqual([len(day.blocks) for day in week.days], [0] * 7)
 
-    def test_overridden_events_are_faded_and_sit_behind(self) -> None:
+    def test_overridden_events_are_faded_beside_what_overrides_them_and_can_be_changed(self) -> None:
         week = week_of(
             occurrence(at(12, 7, 9), at(12, 7, 10)),
             occurrence(at(12, 7, 9), at(12, 7, 10), suppressed=True),
         )
 
         blocks = week.days[0].blocks
-        self.assertEqual([b.faded for b in blocks], [True, False])  # faded first, so it is drawn behind
-        self.assertEqual([(b.left, b.width) for b in blocks], [(0, 100), (0, 100)])  # the visible one is not narrowed
+        self.assertEqual([b.faded for b in blocks], [True, False])
+        self.assertEqual(sorted((b.left, b.width) for b in blocks), [(0, 50), (50, 50)])  # both can be clicked
+        self.assertTrue(blocks[0].editable)  # move it out of the way, resize or skip it (#188)
 
     def test_overlapping_visible_events_share_the_width(self) -> None:
         week = week_of(
@@ -204,6 +205,23 @@ class WeekPageTests(TestCase):
 
         self.assertEqual(page.count("week-event fixed faded"), 1)
         self.assertIn("overridden by Big", page)
+
+    def test_an_overridden_recurring_event_can_still_be_moved_or_skipped(self) -> None:
+        monday = monday_of(timezone.localdate()) + timedelta(days=7)  # all of it still to come
+        ten = datetime.combine(monday + timedelta(days=1), datetime.min.time().replace(hour=10), tzinfo=AMS)
+        Series.objects.create(title="Big", kind=Series.Kind.SINGLE, priority=9, start=ten, duration_minutes=60)
+        yoga = Series.objects.create(
+            title="Yoga", kind=Series.Kind.RECURRING, priority=1, start=ten, duration_minutes=60, rrule="FREQ=DAILY"
+        )
+
+        page = self.get(start=monday.isoformat()).content.decode()
+        detail = self.client.get(reverse("planner:series_detail", args=[yoga.pk])).content.decode()
+
+        faded = page[page.index("week-event fixed faded") :].split(">", 1)[0]
+        self.assertIn('data-kind="occurrence"', faded)  # it can be dragged and opened (#188)
+        self.assertIn(reverse("planner:occurrence_skip", args=[yoga.pk]), page)
+        overridden = detail[detail.index("overridden by Big") :]
+        self.assertIn("move to", overridden.split("planner-item", 1)[0])
 
     def test_blocks_partly_under_a_higher_priority_are_marked_and_say_where(self) -> None:
         monday = monday_of(timezone.localdate())
