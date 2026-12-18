@@ -17,8 +17,8 @@
       </thead>
       <tbody>
         {% for item in overview %}
-          <tr>
-            <td><a href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>{% if item.series.draining %} <em class="text-muted">draining</em>{% endif %}</td>
+          <tr{% if item.series.imported %} class="google"{% endif %}>
+            <td><a href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>{% if item.series.imported %} <em class="text-muted" title="from Google Calendar: its time and title change there">Google</em>{% endif %}{% if item.series.draining %} <em class="text-muted">draining</em>{% endif %}</td>
             <td>{{ item.series.get_kind_display }}</td>
             <td>{{ item.series.priority }}</td>
             <td>{% if item.series.kind == 'chain' and item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>

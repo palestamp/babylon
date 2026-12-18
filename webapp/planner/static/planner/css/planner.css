@@ -1283,15 +1283,26 @@ button.week-event.faded {
   text-decoration: underline;
 }
 
-/* a block you placed by hand: a bold red asterisk in its top right corner */
-.week-mark {
+/* marks in a block's top right corner: G from Google Calendar, a bold red * placed by hand, ! overlaps */
+.week-marks {
   position: absolute;
   top: 0.5rem; /* the same distance from the top as the text on the left */
   right: 0.4rem;
+  display: flex;
+  gap: 0.2rem;
+}
+
+.week-mark {
   color: var(--accent);
   font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.2;
+}
+
+.week-mark.google {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant: small-caps;
 }
 
 /* the reason a block is where it is: a small ? beside the time, with the text in a tip */
@@ -1393,6 +1404,16 @@ button.week-event.done {
 
 .planner-item {
   border-left: 3px solid var(--series, transparent);
+}
+
+/* from Google Calendar (read-only here): the bar is a double rule, in a neutral ink when there is no colour */
+button.week-event.google {
+  border-left-style: double;
+  border-left-color: var(--series, var(--muted));
+}
+
+button.week-event.google.done {
+  border-left-color: color-mix(in srgb, var(--series, var(--muted)) 40%, transparent);
 }
 
 /* rest buffers: the time after a draining block in which no other draining block can start */
