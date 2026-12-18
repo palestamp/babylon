@@ -46,6 +46,11 @@ class Block:
         return self.occurrence.suppressed
 
     @property
+    def overlapping(self) -> bool:
+        """Partly under something of higher priority: it keeps its time until you shorten, move or skip it."""
+        return bool(self.occurrence.overlaps) and not self.occurrence.suppressed
+
+    @property
     def top(self) -> float:
         return (self.begin - DAY_START) / SPAN * 100
 

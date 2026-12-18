@@ -77,6 +77,20 @@ class ReadTests(PlannerToolCase):
         self.assertEqual(reading[8], f"p{self.part(self.first).pk} 1/1")
         self.assertIn("times: Europe/Amsterdam", text)
 
+    def test_an_event_partly_under_a_higher_priority_is_flagged_and_keeps_its_time(self) -> None:
+        Series.objects.create(
+            title="Dentist", kind=Series.Kind.SINGLE, priority=20, start=at(12, 7, 17, 30), duration_minutes=60
+        )  # below Work, above Reading
+        replan(NOW)
+
+        table = rows(self.text("planner_plan", start="2026-12-07", days=1))
+
+        dentist = next(row for row in table if row[6] == "Dentist")
+        self.assertEqual(dentist[1:3], ["2026-12-07 17:30", "2026-12-07 18:30"])
+        self.assertEqual((dentist[10], dentist[11]), ("overlaps", "overlaps Work 17:30-18:00"))
+        reading = next(row for row in table if row[6] == "Reading")
+        self.assertEqual(reading[1], "2026-12-07 18:30")  # the rest of the dentist stays taken
+
     def test_series_lists_everything_by_priority(self) -> None:
         table = rows(self.text("planner_series"))
 
@@ -362,6 +376,14 @@ class WhatIfTests(PlannerToolCase):
         )
         self.assertFalse(Series.objects.filter(title="Concert").exists())
         self.assertFalse(Revision.objects.exists())
+
+    def test_an_event_that_would_overlap_a_new_one_is_reported(self) -> None:
+        text = self.text(
+            "planner_what_if",
+            add=[{"title": "Lunch", "kind": "single", "priority": 90, "start": "2026-12-07 17:00", "minutes": 90}],
+        )
+
+        self.assertIn("  Work 2026-12-07 09:00: now overlaps (overlaps Lunch 17:00-18:00)", text)
 
     def test_a_new_chain_and_a_removed_series(self) -> None:
         text = self.text(

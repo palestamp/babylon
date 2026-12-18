@@ -14,9 +14,9 @@ How a plan is made (`solve`)
       occurrences. Nothing moves it, and it never pushes anything out: it may overlap an event.
    b. Each series in order takes its time from what is left:
 
-      * single / recurring: each occurrence (`recurrence.slots`) stays at its time: it is *suppressed*
-        ("overridden by …") when something placed before it by priority holds that time
-        (`place_occurrence`), and is never moved;
+      * single / recurring: each occurrence (`recurrence.slots`) stays at its time and is never moved: it is
+        *suppressed* ("overridden by …") when what was placed before it by priority holds all of that time,
+        and *overlapping* when it holds only some (`place_occurrence`);
       * chain: steps in position order (`chain.ChainPlacer`). A finished step keeps its time; an open one
         keeps its finished, pinned and frozen parts; the rest goes to the earliest free time after the step
         before it (`search.choose`: one slot, or split parts when that finishes it sooner) inside the chain's
@@ -45,7 +45,11 @@ frozen
     With a freeze horizon (`Limits.freeze`), an unpinned part that is within it keeps its stored time,
     unless something now sits there. Without one, a part you haven't finished is planned from now.
 suppressed
-    An occurrence that takes no time because something placed before it by priority holds that time.
+    An occurrence that takes no time because what was placed before it by priority holds all of that time.
+overlapping
+    An occurrence partly under something placed before it by priority (`Event.overlaps`). It keeps the rest
+    of its time, so nothing else is placed there, and says where it overlaps: whether to shorten, move or
+    skip it, or leave it, is yours to decide (a call in the middle of a hike may be fine).
 spread / pace
     A chain with `spread` and a deadline takes at most `ceil(steps left / days left)` steps a day.
 waits until

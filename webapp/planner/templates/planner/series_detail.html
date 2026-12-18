@@ -249,6 +249,7 @@
           {% if occurrence.suppressed %}
             <span class="note">{{ occurrence.why }}</span>
           {% else %}
+            {% if occurrence.overlaps %}<span class="note overlaps">{{ occurrence.why }}</span>{% endif %}
             {% if occurrence.moved_from %}
               {% if occurrence.moved_from != occurrence.start %}<span class="note">moved from {{ occurrence.moved_from|date:"D j M, H:i" }}</span>{% endif %}
             {% endif %}

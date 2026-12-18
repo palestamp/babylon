@@ -60,6 +60,58 @@ class SolveTests(TestCase):
         self.assertTrue(event.suppressed)
         self.assertEqual(event.why, "overridden by Work")
 
+    def test_an_occurrence_partly_under_a_higher_priority_keeps_the_rest_and_says_so(self) -> None:
+        sleep = SeriesSpec(
+            2, "Sleep", Kind.RECURRING, priority=5, start=at(12, 6, 23, 30), duration_minutes=550, rrule="FREQ=DAILY"
+        )
+        driving = SeriesSpec(3, "Driving", Kind.SINGLE, priority=6, start=at(12, 9, 8, 10), duration_minutes=105)
+        chain = SeriesSpec(4, "Ethics", Kind.CHAIN, priority=2, draining=True)  # no window: any time is fine
+        steps = [StepSpec(40, chain.id, 1, "Read", duration_minutes=180, splittable=True, min_part_minutes=60)]
+        limits = Limits(daily=timedelta(minutes=60))  # one hour a day: the second part goes to the next day
+
+        plan = solve(Problem(NOW, AMS, [sleep, driving, chain], steps, limits=limits, horizon=timedelta(days=4)))
+
+        night = next(e for e in plan.events if e.series_id == sleep.id and e.start == at(12, 8, 23, 30))
+        self.assertFalse(night.suppressed)
+        self.assertEqual((night.start, night.end), (at(12, 8, 23, 30), at(12, 9, 8, 40)))  # you decide what to do
+        self.assertEqual(night.overlaps, ((at(12, 9, 8, 10), at(12, 9, 8, 40), "Driving"),))
+        self.assertEqual(night.why, "overlaps Driving 08:10-08:40")
+        parts = [p for p in plan.events if p.step_id is not None]
+        self.assertEqual(len(parts), 3)
+        for part in parts:  # never in the night, even the one Wednesday's budget opens at midnight
+            local = part.start.astimezone(AMS)
+            self.assertTrue(local.hour * 60 + local.minute >= 8 * 60 + 40, part)
+
+    def test_an_occurrence_wholly_under_a_higher_priority_is_still_suppressed(self) -> None:
+        call = SeriesSpec(2, "Call", Kind.SINGLE, priority=10, start=at(12, 7, 10), duration_minutes=30)
+        lunch = SeriesSpec(3, "Lunch", Kind.SINGLE, priority=60, start=at(12, 7, 9, 45), duration_minutes=15)
+        talk = SeriesSpec(5, "Talk", Kind.SINGLE, priority=60, start=at(12, 7, 13), duration_minutes=60)
+        chat = SeriesSpec(6, "Chat", Kind.SINGLE, priority=10, start=at(12, 7, 13, 30), duration_minutes=30)
+
+        plan = solve(Problem(NOW, AMS, [WORK, call, lunch, talk, chat], horizon=timedelta(days=1)))
+
+        by_series = {e.series_id: e for e in plan.events if e.series_id != WORK.id}
+        self.assertTrue(by_series[call.id].suppressed)  # inside Work
+        self.assertEqual(by_series[call.id].overlaps, ())
+        self.assertTrue(by_series[chat.id].suppressed)
+
+    def test_a_higher_priority_event_in_the_middle_leaves_both_sides_taken(self) -> None:
+        day = SeriesSpec(2, "Hike", Kind.SINGLE, priority=10, start=at(12, 12, 9), duration_minutes=480)
+        call = SeriesSpec(3, "Call", Kind.SINGLE, priority=20, start=at(12, 12, 12), duration_minutes=60)
+        picnic = SeriesSpec(4, "Picnic", Kind.SINGLE, priority=5, start=at(12, 12, 14), duration_minutes=60)
+        chain = SeriesSpec(5, "Essay", Kind.CHAIN, priority=1)
+        steps = [StepSpec(50, chain.id, 1, "Draft", duration_minutes=60)]
+        saturday = at(12, 12, 9)
+
+        plan = solve(Problem(saturday, AMS, [day, call, picnic, chain], steps, horizon=timedelta(days=1)))
+
+        hike = next(e for e in plan.events if e.series_id == day.id)
+        self.assertFalse(hike.suppressed)
+        self.assertEqual(hike.overlaps, ((at(12, 12, 12), at(12, 12, 13), "Call"),))
+        self.assertTrue(next(e for e in plan.events if e.series_id == picnic.id).suppressed)  # 14:00 is the hike's
+        self.assertEqual(next(e for e in plan.events if e.series_id == picnic.id).why, "overridden by Hike")
+        self.assertEqual(plan.placements[50].start, at(12, 12, 17))  # not in the hike's morning
+
     def test_chain_steps_follow_each_other_in_the_window(self) -> None:
         chain = evening_chain(2, "Theory", 10)
         steps = [StepSpec(10 + n, chain.id, n, f"Step {n}", duration_minutes=150) for n in (1, 2)]

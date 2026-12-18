@@ -503,6 +503,10 @@
   border-left-style: dotted;
 }
 
+.planner-item .note.overlaps {
+  color: var(--accent);
+}
+
 .planner-item .when {
   flex: 0 0 7.2rem;
   color: var(--muted);

@@ -205,6 +205,20 @@ class WeekPageTests(TestCase):
         self.assertEqual(page.count("week-event fixed faded"), 1)
         self.assertIn("overridden by Big", page)
 
+    def test_blocks_partly_under_a_higher_priority_are_marked_and_say_where(self) -> None:
+        monday = monday_of(timezone.localdate())
+        ten = datetime.combine(monday + timedelta(days=1), datetime.min.time().replace(hour=10), tzinfo=AMS)
+        Series.objects.create(title="Big", kind=Series.Kind.SINGLE, priority=9, start=ten, duration_minutes=60)
+        Series.objects.create(
+            title="Small", kind=Series.Kind.SINGLE, priority=1, start=ten + timedelta(minutes=30), duration_minutes=60
+        )
+
+        page = self.get(start=monday.isoformat()).content.decode()
+
+        self.assertEqual(page.count("week-event fixed overlaps"), 1)
+        self.assertNotIn("faded", page)
+        self.assertIn('aria-label="overlaps Big 10:30-11:00">!</span>', page)
+
     def test_late_blocks_get_the_late_style(self) -> None:
         chain = make_chain(1, deadline=timezone.now() - timedelta(days=30), window_start=time(9), window_end=time(11))
         replan()
