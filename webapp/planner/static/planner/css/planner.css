@@ -1349,24 +1349,21 @@ button.week-event.google.done {
 
 /* rest buffers: the time after a draining block in which no other draining block can start */
 .week-rest {
+  --stripe: 10%;
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
   background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--series, var(--faint)) 16%, transparent) 0 1px,
-    transparent 1px 3px
+    90deg,
+    color-mix(in srgb, var(--series, var(--faint)) var(--stripe), transparent) 0 1px,
+    transparent 1px 2px
   );
   pointer-events: none;
   transition: opacity 0.15s;
 }
 
 .week-page.busy .week-rest {
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--series, var(--faint)) 42%, transparent) 0 1px,
-    transparent 1px 3px
-  );
+  --stripe: 26%; /* stands out while a block is dragged */
 }
 
 .week-rest.ghost {
