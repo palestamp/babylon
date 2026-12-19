@@ -40,7 +40,12 @@ INSTRUCTIONS = (
     "Times are local wall-clock 'YYYY-MM-DD HH:MM' in the planner's time zone (given in each answer); a date alone "
     "means 00:00. Lengths are minutes.\n"
     "Pinned: what the user placed by hand (a moved part or occurrence). It stays until unpinned and may overlap "
-    "anything. Overridden: an event that gives way to one of higher priority. Late: placed after its deadline.\n"
+    "anything. Overridden: an event wholly under one of higher priority, which takes its time. Overlaps: an event "
+    "partly under one of higher priority; it keeps its time and the user decides (shorten, move, skip or leave "
+    "it): point it out, never resolve it unasked. Late: it ends after its deadline, or it has no room. No room: "
+    "chain work that doesn't fit before a later part the user pinned. The order of a chain always holds, so it has "
+    "no time at all (the start and end given are only where it is drawn, right before the pin): point it out, "
+    "the user moves or unpins the pin, places the work by hand, or ticks it.\n"
     "Google: an event imported from the user's Google Calendar (they invited the planner's Google account to it). "
     "It is read-only here: only its priority and draining can change; its time changes in Google Calendar.\n"
     "Read with planner_plan (what happens when, and why), planner_series and planner_steps. Before suggesting a "
@@ -185,14 +190,21 @@ def _flags(occurrence: scheduler.Occurrence) -> str:
         name
         for name, on in (
             ("overridden", occurrence.suppressed),
+            ("overlaps", bool(occurrence.overlaps)),
             ("google", occurrence.series.imported),
             ("pinned", occurrence.pinned),
             ("late", occurrence.late),
+            ("no room", occurrence.no_room),
             ("done", occurrence.done),
         )
         if on
     ]
     return ",".join(flags)
+
+
+def _event_state(event: solver.Event) -> str:
+    """How an event stands against higher priorities: "overridden", "overlaps" or "" (clear)."""
+    return "overridden" if event.suppressed else "overlaps" if event.overlaps else ""
 
 
 def _footer(lines: list[str]) -> str:
@@ -222,6 +234,7 @@ def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Seri
             lines.append(f"cannot place: t{step.pk} {titles[step.series_id]} – {_step_label(step)}: {reason}")
     lines.extend(
         f"late: t{step.pk} {titles[step.series_id]} – {_step_label(step)}"
+        + (f": {result.placements[step.pk].reason}" if result.placements[step.pk].reason else "")
         for step in result.late
         if series is None or step.series_id == series.pk
     )
@@ -231,7 +244,7 @@ def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Seri
     return lines
 
 
-def planner_plan(args: Args) -> str:
+def planner_plan(args: Args, _user: t.Any) -> str:
     start, end = _range(args)
     snapshot, result = scheduler.current_synced()
     rows = []
@@ -277,7 +290,7 @@ def _rule(series: Series) -> str:
     return f"{days}{window}" + (" spread" if series.spread else "")
 
 
-def planner_series(args: Args) -> str:
+def planner_series(args: Args, _user: t.Any) -> str:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
     done: dict[int, int] = {}
@@ -287,7 +300,7 @@ def planner_series(args: Args) -> str:
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
     following: dict[int, datetime] = {}
     for o in result.occurrences:
-        if not o.suppressed and not o.done and o.end > now:
+        if not (o.suppressed or o.done or o.no_room) and o.end > now:
             following.setdefault(o.series.pk, o.start)
     late = {step.series_id for step in result.late}
     cannot = {step.series_id for step in result.unplaceable}
@@ -322,7 +335,7 @@ def planner_series(args: Args) -> str:
 STEPS_HEADER = ["id", "place", "title", "min", "state", "start", "end", "deadline", "flags", "why"]
 
 
-def planner_steps(args: Args) -> str:
+def planner_steps(args: Args, _user: t.Any) -> str:
     series = _series(args)
     if series.kind != Series.Kind.CHAIN:
         raise ToolError(f"s{series.pk} is a {series.kind} event, not a chain: it has no steps.")
@@ -349,7 +362,9 @@ def planner_steps(args: Args) -> str:
             ]
         )
         for n, part in enumerate(placement.parts if placement else (), start=1):
-            part_flags = [name for name, on in (("pinned", part.pinned), ("late", part.late)) if on]
+            part_flags = [
+                name for name, on in (("pinned", part.pinned), ("late", part.late), ("no room", part.no_room)) if on
+            ]
             rows.append(
                 [
                     f"p{part.pk}" if part.pk else "",
@@ -372,7 +387,7 @@ def planner_steps(args: Args) -> str:
 # --- planner_free_time -------------------------------------------------------
 
 
-def planner_free_time(args: Args) -> str:
+def planner_free_time(args: Args, _user: t.Any) -> str:
     start, end = _range(args)
     shortest = _int(args, "min_minutes", 30, 5, 24 * 60) or 30
     chains_count = not _flag(args, "ignore_chains")
@@ -381,7 +396,7 @@ def planner_free_time(args: Args) -> str:
     busy = sorted(
         (o.start, o.end)
         for o in result.occurrences
-        if not o.suppressed and o.end > start and o.start < end and (chains_count or o.step is None)
+        if not (o.suppressed or o.no_room) and o.end > start and o.start < end and (chains_count or o.step is None)
     )
     zone = timezone.get_current_timezone()
     rows = []
@@ -584,11 +599,13 @@ def _placed(step: Step) -> str:
     step.refresh_from_db()
     if step.unplaceable:
         return "it can't be placed: no free time within the horizon"
-    late = " (late: after its deadline)" if step.late else ""
+    if step.start is None:
+        return "it has no time: no room before later work that is pinned"
+    late = " (late: after its deadline, or part of it has no room before later pinned work)" if step.late else ""
     return f"planned {_when(step.start)}-{_when(step.end)}{late}"
 
 
-def planner_add_series(args: Args) -> str:
+def planner_add_series(args: Args, _user: t.Any) -> str:
     given = _series_input(args)
 
     def work() -> str:
@@ -610,7 +627,7 @@ def planner_add_series(args: Args) -> str:
     return _change(f"added {given.title}", work)
 
 
-def planner_add_step(args: Args) -> str:
+def planner_add_step(args: Args, _user: t.Any) -> str:
     series = _series(args)
     after = _step(args["after"]).pk if args.get("after") not in (None, "") else None
     step_input = _step_input(args, 1)
@@ -671,7 +688,7 @@ def _series_args(series: Series) -> Args:
     }
 
 
-def planner_update_step(args: Args) -> str:
+def planner_update_step(args: Args, _user: t.Any) -> str:
     step = _step(args.get("step"))
     changes = _changes(args, "step", ())
     given = _step_input({**_step_args(step), **changes}, 1)
@@ -712,7 +729,7 @@ def _update_imported(series: Series, changes: Args) -> str:
     return _change(f"edited {series.title}", work)
 
 
-def planner_update_series(args: Args) -> str:
+def planner_update_series(args: Args, _user: t.Any) -> str:
     series = _series(args)
     changes = _changes(args, "series", ("kind", "steps"))
     if series.imported:
@@ -730,7 +747,7 @@ def planner_update_series(args: Args) -> str:
     return _change(f"edited {series.title}", work)
 
 
-def planner_set_done(args: Args) -> str:
+def planner_set_done(args: Args, _user: t.Any) -> str:
     target = _text(args, "id", required=True).lower()
     done = _flag(args, "done", True)
     word = "done" if done else "open again"
@@ -753,7 +770,7 @@ def planner_set_done(args: Args) -> str:
     return _change(f"ticked off {step.title}" if done else f"reopened {step.title}", finish_step)
 
 
-def planner_move_part(args: Args) -> str:
+def planner_move_part(args: Args, _user: t.Any) -> str:
     part = _part(args.get("part"))
     start = _moment(args.get("start"), "start")
     minutes = _minutes(args, "minutes")
@@ -772,7 +789,7 @@ def planner_move_part(args: Args) -> str:
     return _change(f"moved {part.step.title}", work)
 
 
-def planner_unpin(args: Args) -> str:
+def planner_unpin(args: Args, _user: t.Any) -> str:
     part = _part(args.get("part"))
     if not part.pinned:
         raise ToolError(f"p{part.pk} is not pinned.")
@@ -784,7 +801,7 @@ def planner_unpin(args: Args) -> str:
     return _change(f"unpinned {part.step.title}", work)
 
 
-def planner_move_occurrence(args: Args) -> str:
+def planner_move_occurrence(args: Args, _user: t.Any) -> str:
     series = _series(args)
     if series.kind == Series.Kind.CHAIN:
         raise ToolError("A chain's work is moved part by part: use planner_move_part.")
@@ -806,7 +823,7 @@ def planner_move_occurrence(args: Args) -> str:
     return _change(f"moved {series.title}", work)
 
 
-def planner_skip_occurrence(args: Args) -> str:
+def planner_skip_occurrence(args: Args, _user: t.Any) -> str:
     series = _series(args)
     if series.kind != Series.Kind.RECURRING:
         raise ToolError("Only one occurrence of a recurring event is skipped; a single event is deleted in the app.")
@@ -819,7 +836,7 @@ def planner_skip_occurrence(args: Args) -> str:
     return _change(f"skipped {series.title}", work)
 
 
-def planner_undo(args: Args) -> str:
+def planner_undo(args: Args, _user: t.Any) -> str:
     try:
         label = history.undo()
     except PlannerError as error:
@@ -879,7 +896,7 @@ def _what_if_specs(
     return series, steps, waits
 
 
-def planner_what_if(args: Args) -> str:
+def planner_what_if(args: Args, _user: t.Any) -> str:
     adds = args.get("add") or []
     removes = args.get("remove") or []
     if not isinstance(adds, list) or not isinstance(removes, list) or not (adds or removes):
@@ -929,7 +946,8 @@ def planner_what_if(args: Args) -> str:
         else:
             events = [e for e in after.events if e.series_id == spec.id][:5]
             lines.extend(
-                f"  {_when(e.start)}-{_when(e.end)}" + (f" overridden: {e.why}" if e.suppressed else "") for e in events
+                f"  {_when(e.start)}-{_when(e.end)}" + (f" {_event_state(e)}: {e.why}" if _event_state(e) else "")
+                for e in events
             )
     changes = []
     for pk, old in before.placements.items():
@@ -939,11 +957,11 @@ def planner_what_if(args: Args) -> str:
         old_text, new_text = placed(pk, before), placed(pk, after)
         if (old.start, old.end, pk in before.late) != (new.start, new.end, pk in after.late):
             changes.append(f"  {step_name(pk)}: {old_text} -> {new_text}")
-    shown_before = {(e.series_id, e.key): e.suppressed for e in before.events if e.step_id is None}
+    shown_before = {(e.series_id, e.key): _event_state(e) for e in before.events if e.step_id is None}
     changes.extend(
-        f"  {titles[e.series_id]} {_when(e.start)}: now overridden ({e.why})"
+        f"  {titles[e.series_id]} {_when(e.start)}: now {_event_state(e)} ({e.why})"
         for e in after.events
-        if e.step_id is None and e.suppressed and shown_before.get((e.series_id, e.key)) is False
+        if e.step_id is None and _event_state(e) and shown_before.get((e.series_id, e.key), _event_state(e)) == ""
     )
     lines.append(f"Your plan changes in {len(changes)} place(s)" + (":" if changes else "."))
     lines.extend(changes[:SHOWN_CHANGES])
@@ -1009,7 +1027,11 @@ RANGE_PROPERTIES: dict[str, t.Any] = {
 
 
 def _write(
-    name: str, description: str, properties: dict[str, t.Any], required: list[str], handler: Callable[[Args], str]
+    name: str,
+    description: str,
+    properties: dict[str, t.Any],
+    required: list[str],
+    handler: Callable[[Args, t.Any], str],
 ) -> Tool:
     return Tool(
         name=name,
@@ -1030,8 +1052,9 @@ TOOLS: list[Tool] = [
             "steps. Columns: day (Mon...), start, end (local 'YYYY-MM-DD HH:MM'), min, series (s<n>), kind "
             "(single, recurring, chain), title, step (t<n> and its place in the chain), part (p<n> and n/of), "
             "occurrence (events: the time that names this occurrence for planner_move_occurrence and "
-            "planner_skip_occurrence), flags (overridden: gives way to a higher priority and takes no time; "
-            "google: imported from Google Calendar, read-only; pinned; late; done), why (why it is there). The footer lists steps that can't be placed or are late, "
+            "planner_skip_occurrence), flags (overridden: wholly under a higher priority, takes no time; overlaps: "
+            "partly under a higher priority, keeps its time, why says where; "
+            "google: imported from Google Calendar, read-only; pinned; late; no room: takes no time, why says which pin it doesn't fit before; done), why (why it is there). The footer lists steps that can't be placed or are late, "
             "with notes on what was tried."
         ),
         input_schema={"type": "object", "properties": RANGE_PROPERTIES},
@@ -1056,7 +1079,7 @@ TOOLS: list[Tool] = [
         description=(
             "The steps of one chain in order, each followed by its parts. Columns: id (t<n> a step, p<n> a part), "
             "place (step number, or step.part), title, min, state (open, done <time>), start, end (local), deadline, "
-            "flags (late, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed)."
+            "flags (late, no room, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed)."
         ),
         input_schema={
             "type": "object",
@@ -1090,7 +1113,7 @@ TOOLS: list[Tool] = [
             "Try changes without saving anything: plan with these series added (same fields as planner_add_series) "
             "and/or these series removed, and compare with the plan now. Says where each new chain step or event "
             "would go (first 5 occurrences), which existing steps would move (old -> new), which events would be "
-            "overridden, and how many steps are late or can't be placed before and after."
+            "overridden or overlap one of higher priority, and how many steps are late or can't be placed before and after."
         ),
         input_schema={
             "type": "object",
@@ -1156,7 +1179,8 @@ TOOLS: list[Tool] = [
     _write(
         "planner_move_part",
         "Put a part of a chain step (p<n>) at a time and pin it there: the planner leaves it until it is unpinned "
-        "and moves the rest of the chain after it. It may overlap events. Not before the work in front of it. "
+        "and plans the rest of the chain around it. It may overlap events. Pinned and finished work of a chain stays "
+        "in order; unpinned work before it that no longer fits gets no time and is reported as no room. "
         "minutes changes its length (and the step's).",
         {
             "part": {**ID, "description": "p<n>."},

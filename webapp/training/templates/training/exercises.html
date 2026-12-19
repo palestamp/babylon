@@ -7,6 +7,7 @@
   <section class="training-panel">
     <h1 class="training-title">Exercises</h1>
 
+    {% if perms.training.add_exercise %}
     <form class="training-inline-form" method="post" action="{% url 'training:exercise_new' %}">
       {% csrf_token %}
       <input class="form-control" name="name" maxlength="100" placeholder="New exercise" aria-label="New exercise name" required />
@@ -16,8 +17,9 @@
       </select>
       <button type="submit" class="btn btn-primary">add</button>
     </form>
+    {% endif %}
 
-    {% if suggestable %}
+    {% if suggestable and perms.training.change_exercise %}
       <form class="training-notice" method="post" action="{% url 'training:exercise_muscles_fill' %}">
         {% csrf_token %}
         <span>{{ bare }} exercise{{ bare|pluralize }} {{ bare|pluralize:'has,have' }} no muscles yet: muscles are what load and recovery are counted on.</span>

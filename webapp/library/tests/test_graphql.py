@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from library.models import ApiToken
+from library.tests.factories import owner
 
 
 class TestGraphQL(TestCase):
@@ -14,6 +15,7 @@ class TestGraphQL(TestCase):
     def setUp(self):
         from library.models import Book, List, Review, Work
 
+        self.user = get_user_model().objects.create_superuser("u", password="p")  # the reader of what follows
         self.owned = Book(title="Owned", author="A", purchase_date=date(2020, 1, 1))
         self.sold = Book(
             title="Sold",
@@ -24,12 +26,11 @@ class TestGraphQL(TestCase):
         )
         for b in (self.owned, self.sold):
             b.save()
-        Review.objects.create(book=self.owned, rating=4, date_read=date(2022, 1, 1))
-        Review.objects.create(book=self.owned, rating=2, date_read=date(2023, 1, 1))
+        Review.objects.create(book=self.owned, rating=4, date_read=date(2022, 1, 1), user=owner())
+        Review.objects.create(book=self.owned, rating=2, date_read=date(2023, 1, 1), user=owner())
         Work.objects.create(book=self.owned, title="W")
-        lst = List.objects.create(name="Fav")
+        lst = List.objects.create(name="Fav", user=owner())
         lst.assignments.create(book=self.owned)
-        self.user = get_user_model().objects.create_user("u", password="p")
 
     def post(self, query, **extra):
         import json
@@ -105,18 +106,18 @@ class TestGraphQLQueries(TestCase):
     def setUp(self):
         from library.models import Book, List, Review, Work
 
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))  # the reader
         self.books = []
         for title in ["Alpha", "Beta", "Gamma"]:
             b = Book(title=title, author="Au", purchase_date=date(2020, 1, 1))
             b.save()
             self.books.append(b)
         self.alpha = self.books[0]
-        self.review = Review.objects.create(book=self.alpha, rating=5, date_read=date(2022, 1, 1))
+        self.review = Review.objects.create(book=self.alpha, rating=5, date_read=date(2022, 1, 1), user=owner())
         self.work = Work.objects.create(book=self.alpha, title="W1")
         Work.objects.create(book=self.books[1], title="W2")
-        self.list = List.objects.create(name="Fav")
+        self.list = List.objects.create(name="Fav", user=owner())
         self.list.assignments.create(book=self.alpha)
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
 
     def run_query(self, query):
         import json

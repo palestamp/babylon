@@ -1,3 +1,5 @@
+from datetime import time
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -29,9 +31,13 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertEqual(Step.objects.get(pk=self.first.pk).start, at(12, 7, 18))  # the others plan before it
         self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 19))
 
-    def test_it_is_refused_before_the_work_in_front_of_it(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "Step 2 ends"):
-            editing.set_part_time(self.third.parts.get(), at(12, 7, 18))
+    def test_pins_of_a_chain_stay_in_order(self) -> None:
+        editing.set_part_time(self.second.parts.get(), at(12, 8, 19))
+
+        with self.assertRaisesMessage(PlannerError, "Step 2 is pinned until Tue 8 Dec 20:00"):
+            editing.set_part_time(self.third.parts.get(), at(12, 8, 19, 30))
+        with self.assertRaisesMessage(PlannerError, "Step 2 comes after it and is pinned at Tue 8 Dec 19:00"):
+            editing.set_part_time(self.first.parts.get(), at(12, 8, 18, 30))
 
     def test_unpinning_gives_it_back_to_the_planner(self) -> None:
         editing.set_part_time(self.third.parts.get(), at(12, 9, 19))
@@ -54,6 +60,19 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertTrue(mine.pinned)
         self.assertEqual(mine.start, at(12, 8, 10))
 
+    def test_moving_and_resizing_a_later_part_keeps_the_length_you_chose(self) -> None:
+        series = make_chain(0, title="Split", window_start=time(9), window_end=time(22))
+        step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=240, splittable=True)
+        StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 11))
+        two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 12), end=at(12, 7, 14))
+
+        editing.place_part(two, at(12, 8, 14), at(12, 8, 15, 30))
+
+        two.refresh_from_db()
+        step.refresh_from_db()
+        self.assertEqual((two.start, two.end, two.pinned), (at(12, 8, 14), at(12, 8, 15, 30), True))
+        self.assertEqual(step.duration_minutes, 210)
+
     def test_finished_work_cannot_be_moved(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 18, 30))
 
@@ -68,14 +87,15 @@ class ManualPartTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(StepPart.objects.get(step=self.second).start, at(12, 9, 19))
 
-    def test_a_held_part_says_when_the_step_before_it_now_ends_after_it(self) -> None:
+    def test_a_step_made_longer_has_no_room_before_a_later_pin(self) -> None:
         editing.set_part_time(self.second.parts.get(), at(12, 7, 19, 30))
         Step.objects.filter(pk=self.first.pk).update(duration_minutes=240)
 
         replan(NOW)
 
-        why = make_plan(NOW).placements[self.second.pk].parts[0].why
-        self.assertIn("now ends", why)
+        self.assertEqual(self.second.parts.get().start, at(12, 7, 19, 30))  # the pin stays
+        first = Step.objects.get(pk=self.first.pk)
+        self.assertEqual((first.start, first.late, first.unplaceable), (None, True, False))
 
 
 class ManualOccurrenceTests(FrozenClockMixin, TestCase):
@@ -131,7 +151,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_week_blocks_you_can_move_are_draggable_and_pinned_ones_are_marked(self) -> None:
         chain = make_chain(2)
@@ -173,6 +193,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
     def test_a_refused_move_is_explained(self) -> None:
         chain = make_chain(2)
         replan(NOW)
+        StepPart.objects.filter(step__series=chain, step__position=1).update(pinned=True)
         second = chain.steps.order_by("position").last()
         assert second is not None
 
@@ -182,7 +203,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
             follow=True,
         )
 
-        self.assertContains(response, "Step 1 ends")
+        self.assertContains(response, "Step 1 is pinned until")
         self.assertEqual(second.parts.get().start, at(12, 7, 19))
 
 
@@ -190,7 +211,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_resizing_one_occurrence_leaves_the_rest_of_the_series(self) -> None:
         work = make_work()  # Mon-Fri 09:00-18:00
@@ -230,7 +251,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertEqual((shown.start, shown.minutes), (at(12, 10, 15), 90))
 
-    def test_a_longer_event_does_not_win_over_priority_unless_its_start_was_moved(self) -> None:
+    def test_a_longer_event_overlaps_what_has_priority_unless_its_start_was_moved(self) -> None:
         dentist = Series.objects.create(
             title="Dentist", kind=Series.Kind.SINGLE, priority=1, start=at(12, 9, 10), duration_minutes=60
         )
@@ -238,10 +259,11 @@ class ResizeTests(FrozenClockMixin, TestCase):
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 9, 11), duration_minutes=60
         )
 
-        self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), [])  # it is still the lower priority
+        self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), ["Gym"])
 
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
-        self.assertEqual((shown.suppressed, shown.pinned), (True, False))
+        self.assertEqual((shown.suppressed, shown.pinned), (False, False))  # it keeps 10:00-11:00
+        self.assertEqual(shown.overlaps, ((at(12, 9, 11), at(12, 9, 12), "Gym"),))
         editing.place_occurrence(dentist, at(12, 9, 10), at(12, 9, 10, 30), at(12, 9, 12, 30))  # a start you chose does
         moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertEqual((moved.pinned, moved.suppressed), (True, False))
@@ -337,7 +359,7 @@ class DialogTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def week(self) -> str:
         return self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
@@ -398,7 +420,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.url = reverse("planner:reschedule")
 
     def test_a_part_gets_its_start_and_end_in_one_change(self) -> None:
@@ -429,11 +451,12 @@ class RescheduleTests(FrozenClockMixin, TestCase):
     def test_nothing_changed_and_a_refusal_leave_everything_alone(self) -> None:
         chain = make_chain(2)
         replan(NOW)
+        StepPart.objects.filter(step__series=chain, step__position=1).update(pinned=True)
         second = chain.steps.order_by("position").last()
         assert second is not None
         part = second.parts.get()
 
-        with self.assertRaisesMessage(PlannerError, "Step 1 ends"):
+        with self.assertRaisesMessage(PlannerError, "Step 1 is pinned until"):
             editing.place_part(part, at(12, 7, 17), at(12, 7, 20))
         with self.assertRaisesMessage(PlannerError, "shorter than"):
             editing.place_part(part, at(12, 9, 19), at(12, 9, 19, 2))
@@ -485,7 +508,7 @@ class StepOrderTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.chain = make_chain(4)
         replan(NOW)
         self.steps = list(self.chain.steps.order_by("position"))

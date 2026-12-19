@@ -26,7 +26,7 @@ def embed(book, vector, model_version="text-embedding-3-large"):
 
 class GenerateApiTokenTests(TestCase):
     def setUp(self):
-        self.user = get_user_model().objects.create_user("tok", password="x")
+        self.user = get_user_model().objects.create_superuser("tok", password="x")
 
     def test_creates_token_and_prints_it_once(self):
         output = run("generate_api_token", "tok")

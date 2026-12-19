@@ -5,9 +5,9 @@ from django.db.models import Case, CharField, Exists, OuterRef, Value, When
 from ..models import Book, Review
 from ..ownership import owned_q, sold_q
 
-# What the library knows about a book's place in the owner's life, in the order checked:
+# What the library knows about a book's place in a reader's life, in the order checked:
 # sold books are "given away" (they stay in the library but left the shelf), "owned" is on the
-# shelf, "read-not-owned" was read but never bought, "wanted" was neither.
+# shelf, "read-not-owned" was read (by that reader) but never bought, "wanted" was neither.
 OWNERSHIP_STATES = ("owned", "given away", "read-not-owned", "wanted")
 
 
@@ -21,7 +21,7 @@ class BookStatus:
 
 
 def get_book_status(book: Book) -> BookStatus:
-    """Uses `book.reviews.all()`, so prefetch `reviews` to avoid extra queries."""
+    """Uses `book.reviews.all()`: prefetch one reader's `reviews` (it is their status)."""
     reviews = list(book.reviews.all())
     ratings = [r.rating for r in reviews if r.rating]
     if book.is_sold():
@@ -37,9 +37,10 @@ def get_book_status(book: Book) -> BookStatus:
     )
 
 
-def ownership_state_expr() -> Case:
-    """SQL expression for the ownership state (see `OWNERSHIP_STATES`), to annotate or filter books with."""
-    has_reviews = Exists(Review.objects.filter(book=OuterRef("pk")))
+def ownership_state_expr(reader: int | None) -> Case:
+    """SQL expression for the ownership state (see `OWNERSHIP_STATES`) for `reader` (see `library.access.reader`),
+    to annotate or filter books with."""
+    has_reviews = Exists(Review.objects.of(reader).filter(book=OuterRef("pk")))
     return Case(
         When(sold_q(), then=Value("given away")),
         When(owned_q(), then=Value("owned")),

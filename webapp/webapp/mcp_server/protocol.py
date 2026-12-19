@@ -72,8 +72,10 @@ def _call_tool(params: dict[str, t.Any], caller: Caller) -> dict[str, t.Any]:
             "reconnect Babylon and grant that access.",
             is_error=True,
         )
+    if not tool.allowed(caller.user, caller.scopes):
+        return _tool_result(f"This account may not use {tool.name}.", is_error=True)
     try:
-        return _tool_result(tool.handler(arguments))
+        return _tool_result(tool.handler(arguments, caller.user))
     except ToolError as error:
         return _tool_result(str(error), is_error=True)
 
@@ -84,7 +86,7 @@ def _dispatch(method: str, params: dict[str, t.Any], caller: Caller) -> dict[str
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [tool.listing() for tool in all_tools() if tool.scope in caller.scopes]}
+        return {"tools": [tool.listing() for tool in all_tools() if tool.allowed(caller.user, caller.scopes)]}
     if method == "tools/call":
         return _call_tool(params, caller)
     raise RpcError(METHOD_NOT_FOUND, f"Method not found: {method}")

@@ -4,14 +4,14 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from library.tests.factories import make_book
+from library.tests.factories import make_book, owner
 
 
 class TestSemanticRecommender(TestCase):
     def setUp(self):
         from library.models import Book
 
-        self.user = get_user_model().objects.create_user("rec", password="x")
+        self.user = get_user_model().objects.create_superuser("rec", password="x")
         self.client.force_login(self.user)
         self.books = {}
         for name in "abcd":
@@ -149,18 +149,14 @@ class TestSemanticRecommender(TestCase):
             embedder.generate_embedding(self.books["a"])
             self.assertEqual(embed.call_count, 1)
 
-    def test_list_change_refreshes_embedding(self):
+    def test_list_change_does_not_touch_embeddings(self):
         from library.services import lists
 
-        lst = lists.create_list("Fantasy")
+        lst = lists.create_list(owner(), "Fantasy")
         with patch("library.services.book_embedder.BookEmbedder") as embedder_cls:
             lists.add_books(lst, [self.books["a"].pk, self.books["b"].pk])
             lists.remove_book(lst, self.books["a"].pk)
-        generate = embedder_cls.return_value.generate_embeddings_batch
-        self.assertEqual(
-            [sorted(b.title for b in c.args[0]) for c in generate.call_args_list],
-            [["a", "b"], ["a"]],
-        )
+        embedder_cls.assert_not_called()
 
 
 class SimilarityGoldenTests(TestCase):

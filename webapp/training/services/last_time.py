@@ -10,7 +10,7 @@ from ..models import SessionExercise, SessionSet, WorkoutSession
 def last_sets(session: WorkoutSession) -> dict[int, SessionSet]:
     """For each set of `session` (by pk), the set you did last time, if there is one.
 
-    Last time is the latest earlier finished session in which you did (at least one set of) the same exercise,
+    Last time is the latest earlier finished session of yours (the session's owner) in which you did (at least one set of) the same exercise,
     preferring one where it came from the same planned exercise: heavy squats in one workout don't suggest the
     weight of light squats in another. A swapped exercise matches on what you did, not on the slot. In that
     session, the n-th set of a type matches the n-th done set of the same type, so an extra warm-up last time
@@ -18,6 +18,7 @@ def last_sets(session: WorkoutSession) -> dict[int, SessionSet]:
     earlier = (
         SessionExercise.objects.filter(
             exercise_id=OuterRef("exercise_id"),
+            session__user_id=session.user_id,  # the catalogue is shared, the history is not
             session__finished_at__isnull=False,
             session__started_at__lt=session.started_at,
         )

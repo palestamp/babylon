@@ -15,7 +15,7 @@
     <article class="training-box">
       <h2 class="training-box-title">Recovery</h2>
       <div class="training-body-map">
-        {% body_map_defs %}
+        {% body_map_defs body %}
         {% include 'training/partials/body_map.html' with label="Muscles" captions=True %}
       </div>
       <ul class="training-legend" aria-label="Shades">
@@ -23,6 +23,15 @@
         <li><span class="training-swatch training-level-1"></span><span class="training-swatch training-level-2"></span><span class="training-swatch training-level-3"></span>recovering</li>
         <li><span class="training-swatch training-level-4"></span>just trained</li>
       </ul>
+      <form class="training-actions training-body-choice" method="post" action="{% url 'training:body' %}">
+        {% csrf_token %}
+        <span class="training-row-detail" id="body-choice">figure</span>
+        {% for value, name in bodies %}
+          <button type="submit" name="body" value="{{ value }}" aria-describedby="body-choice"
+                  class="btn training-icon-btn {% if value == body %}btn-primary{% else %}btn-default{% endif %}"
+                  {% if value == body %}aria-pressed="true"{% else %}aria-pressed="false"{% endif %}>{{ name|lower }}</button>
+        {% endfor %}
+      </form>
       {% if recovering %}
         <ul class="training-rows">
           {% for item in recovering %}

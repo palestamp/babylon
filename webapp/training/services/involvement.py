@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from django.contrib.auth.models import User
 from django.db.models import Count
 
 from ..models import Muscle, PlannedSet, SetType
@@ -48,9 +49,10 @@ class Involvement:
         return not self.sets
 
 
-def workout_sets(workout_ids: Iterable[int] | None = None) -> dict[int, Sets]:
-    """{workout id: {muscle: sets}} for the given workouts (all when None); a workout with no sets is absent."""
-    working = PlannedSet.objects.filter(type=SetType.WORKING)
+def workout_sets(user: User, workout_ids: Iterable[int] | None = None) -> dict[int, Sets]:
+    """{workout id: {muscle: sets}} for the given workouts of `user`'s (all theirs when None); a workout with no
+    sets is absent."""
+    working = PlannedSet.objects.of(user).filter(type=SetType.WORKING)
     if workout_ids is not None:
         working = working.filter(planned_exercise__workout_id__in=list(workout_ids))
     counts = working.values_list("planned_exercise__workout_id", "planned_exercise__exercise_id").annotate(
@@ -80,8 +82,8 @@ def level(count: float, scale: Scale) -> int:
     return 1 + sum(count > bound for bound in scale.bands)
 
 
-def involvement(sets: Mapping[str, float], scale: Scale) -> Involvement:
-    """The map and the summary of `sets`, shaded on `scale`."""
+def involvement(sets: Mapping[str, float], scale: Scale, body: str) -> Involvement:
+    """The map (of `body`'s drawing) and the summary of `sets`, shaded on `scale`."""
     labels = dict(Muscle.choices)
     sets = {m: count for m, count in sets.items() if count > 0}
     levels = {m: level(count, scale) for m, count in sets.items()}
@@ -89,7 +91,7 @@ def involvement(sets: Mapping[str, float], scale: Scale) -> Involvement:
     ranked = sorted(sets.items(), key=lambda item: (-item[1], Muscle.values.index(item[0])))
     return Involvement(
         sets=dict(sets),
-        figures=body_map.figures(levels, titles),
+        figures=body_map.figures(body, levels, titles),
         top=[(labels[m], count) for m, count in ranked[:TOP]],
         scale=scale,
     )

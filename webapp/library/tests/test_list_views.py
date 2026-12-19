@@ -5,12 +5,14 @@ from django.http import HttpResponseRedirect
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from library.tests.factories import owner
+
 
 class TestListViews(TestCase):
     def setUp(self):
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.books = []
         for i in range(3):
             book = Book(title=f"Book {i}", author="Author", description="")
@@ -32,7 +34,7 @@ class TestListViews(TestCase):
     def test_index_lists_names_and_counts(self):
         from library.services import lists
 
-        list_ = lists.create_list("Sci-fi")
+        list_ = lists.create_list(owner(), "Sci-fi")
         lists.add_books(list_, self.ids[:2])
         response = self.client.get(reverse("library:list_index"))
         self.assertContains(response, "Sci-fi")
@@ -41,7 +43,7 @@ class TestListViews(TestCase):
     def test_index_shows_book_covers_per_list(self):
         from library.services import lists
 
-        list_ = lists.create_list("Sci-fi")
+        list_ = lists.create_list(owner(), "Sci-fi")
         lists.add_books(list_, self.ids)
         response = self.client.get(reverse("library:list_index"))
         covers = response.context["lists"][0].covers
@@ -51,7 +53,11 @@ class TestListViews(TestCase):
     def test_index_orders_lists_by_book_count_descending(self):
         from library.services import lists
 
-        small, big, empty = lists.create_list("A small"), lists.create_list("B big"), lists.create_list("C empty")
+        small, big, empty = (
+            lists.create_list(owner(), "A small"),
+            lists.create_list(owner(), "B big"),
+            lists.create_list(owner(), "C empty"),
+        )
         lists.add_books(small, self.ids[:1])
         lists.add_books(big, self.ids[:2])
         response = self.client.get(reverse("library:list_index"))
@@ -75,7 +81,7 @@ class TestListViews(TestCase):
     def test_detail_shows_books_in_order(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, list(reversed(self.ids)))
         response = self.client.get(reverse("library:list_detail", args=(list_.pk,)))
         content = response.content.decode()
@@ -84,7 +90,7 @@ class TestListViews(TestCase):
     def test_rename(self):
         from library.services import lists
 
-        list_ = lists.create_list("Old")
+        list_ = lists.create_list(owner(), "Old")
         self.client.post(reverse("library:list_rename", args=(list_.pk,)), {"name": "New"})
         list_.refresh_from_db()
         self.assertEqual(list_.name, "New")
@@ -93,7 +99,7 @@ class TestListViews(TestCase):
         from library.models import Book, List
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         response = self.client.post(reverse("library:list_delete", args=(list_.pk,)), HTTP_HX_REQUEST="true")
         self.assertEqual(response.status_code, 200)
@@ -104,7 +110,7 @@ class TestListViews(TestCase):
     def test_index_has_delete_button_per_list(self):
         from library.services import lists
 
-        a, b = lists.create_list("A"), lists.create_list("B")
+        a, b = lists.create_list(owner(), "A"), lists.create_list(owner(), "B")
         response = self.client.get(reverse("library:list_index"))
         for list_ in (a, b):
             self.assertContains(response, f'hx-post="{reverse("library:list_delete", args=(list_.pk,))}"')
@@ -112,7 +118,7 @@ class TestListViews(TestCase):
     def test_add_books_to_existing_list_from_detail_page(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         response = self.client.post(
             reverse("library:list_add_books", args=(list_.pk,)),
             {"book_ids": [self.ids[1], self.ids[0], 9999, "junk"]},
@@ -133,7 +139,7 @@ class TestListViews(TestCase):
     def test_add_books_to_existing_list_by_post_param(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids[:1])
         response = self.client.post(
             reverse("library:list_add_books"),
@@ -152,7 +158,7 @@ class TestListViews(TestCase):
         from library.models import Book
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         self.client.post(reverse("library:list_remove_book", args=(list_.pk, self.ids[1])))
         self.assertEqual(self._order(list_), [self.ids[0], self.ids[2]])
@@ -161,7 +167,7 @@ class TestListViews(TestCase):
     def test_move_book(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         url = reverse("library:list_move_book", args=(list_.pk, self.ids[2]))
         response = self.client.post(url, {"before": self.ids[0]})
@@ -171,7 +177,7 @@ class TestListViews(TestCase):
     def test_move_book_bad_requests(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids[:2])
         url = reverse("library:list_move_book", args=(list_.pk, self.ids[0]))
         self.assertEqual(self.client.post(url, {}).status_code, 400)
@@ -182,7 +188,7 @@ class TestListViews(TestCase):
     def test_book_search_excludes_books_already_in_list(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids[:1])
         response = self.client.get(reverse("library:list_book_search", args=(list_.pk,)), {"q": "Book"})
         self.assertNotContains(response, "Book 0")
@@ -192,7 +198,7 @@ class TestListViews(TestCase):
     def test_book_search_empty_query_returns_nothing(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         response = self.client.get(reverse("library:list_book_search", args=(list_.pk,)))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "Book")
@@ -204,7 +210,7 @@ class TestListViews(TestCase):
     def test_detail_page_has_reorder_hooks(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids[:2])
         response = self.client.get(reverse("library:list_detail", args=(list_.pk,)))
         self.assertContains(response, "library/js/sortable.min.js")
@@ -216,7 +222,7 @@ class TestListViews(TestCase):
     def test_book_list_has_selection_ui_with_lists(self):
         from library.services import lists
 
-        lists.create_list("Sci-fi")
+        lists.create_list(owner(), "Sci-fi")
         response = self.client.get(reverse("library:book_list"))
         self.assertContains(response, 'class="book-select"', count=3)
         self.assertContains(response, f'value="{self.ids[0]}"')
@@ -233,7 +239,7 @@ class TestListViews(TestCase):
     def _review(self, book, rating):
         from library.models import Review
 
-        return Review.objects.create(book=book, date_read=date(2024, 1, 1), rating=rating)
+        return Review.objects.create(book=book, date_read=date(2024, 1, 1), rating=rating, user=owner())
 
     def _detail(self, list_):
 
@@ -242,7 +248,7 @@ class TestListViews(TestCase):
     def test_detail_shows_average_rating_stars_like_main_listing(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         self._review(self.books[0], 4)
         self._review(self.books[0], 5)  # avg 4.5 -> 4 whole stars, as in the main listing
@@ -257,7 +263,7 @@ class TestListViews(TestCase):
     def test_detail_shows_other_lists_for_each_book(self):
         from library.services import lists
 
-        current, zeta, alpha = (lists.create_list(n) for n in ("Current", "Zeta", "Alpha"))
+        current, zeta, alpha = (lists.create_list(owner(), n) for n in ("Current", "Zeta", "Alpha"))
         lists.add_books(current, self.ids[:2])
         lists.add_books(zeta, self.ids[:1])
         lists.add_books(alpha, self.ids[:1])
@@ -272,7 +278,7 @@ class TestListViews(TestCase):
     def test_detail_does_not_list_current_list_as_other(self):
         from library.services import lists
 
-        current = lists.create_list("Current")
+        current = lists.create_list(owner(), "Current")
         lists.add_books(current, self.ids)
         response = self._detail(current)
         self.assertNotContains(response, "also in lists:")
@@ -280,7 +286,7 @@ class TestListViews(TestCase):
     def test_book_detail_shows_lists_the_book_is_in(self):
         from library.services import lists
 
-        zeta, alpha, unrelated = (lists.create_list(n) for n in ("Zeta", "Alpha", "Unrelated"))
+        zeta, alpha, unrelated = (lists.create_list(owner(), n) for n in ("Zeta", "Alpha", "Unrelated"))
         lists.add_books(zeta, self.ids[:1])
         lists.add_books(alpha, self.ids[:1])
         lists.add_books(unrelated, self.ids[1:])
@@ -296,7 +302,7 @@ class TestListViews(TestCase):
     def test_book_detail_has_remove_from_list_control(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids[:1])
         response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
         self.assertContains(
@@ -307,7 +313,7 @@ class TestListViews(TestCase):
     def test_book_detail_offers_only_lists_the_book_is_not_in(self):
         from library.services import lists
 
-        member, other = lists.create_list("Member"), lists.create_list("Other")
+        member, other = lists.create_list(owner(), "Member"), lists.create_list(owner(), "Other")
         lists.add_books(member, self.ids[:1])
         response = self.client.get(reverse("library:book_detail", args=(self.ids[0],)))
         self.assertEqual([lst.pk for lst in response.context["available_lists"]], [other.pk])
@@ -317,7 +323,7 @@ class TestListViews(TestCase):
     def test_add_to_existing_list_from_book_page(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids[1:2])
         response = self.client.post(
             reverse("library:book_add_to_list", args=(self.ids[0],)),
@@ -341,7 +347,7 @@ class TestListViews(TestCase):
     def test_add_to_list_from_book_page_is_idempotent(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         url = reverse("library:book_add_to_list", args=(self.ids[0],))
         for _ in range(2):
             self.client.post(url, {"list_id": list_.pk})
@@ -363,7 +369,7 @@ class TestListViews(TestCase):
     def test_remove_from_list_on_book_page_keeps_other_memberships(self):
         from library.services import lists
 
-        keep, drop = lists.create_list("Keep"), lists.create_list("Drop")
+        keep, drop = lists.create_list(owner(), "Keep"), lists.create_list(owner(), "Drop")
         for lst in (keep, drop):
             lists.add_books(lst, self.ids[:2])
 
@@ -379,7 +385,7 @@ class TestListViews(TestCase):
     def test_remove_from_list_on_book_page_requires_post_and_existing_list(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         url = reverse("library:book_remove_from_list", args=(self.ids[0], list_.pk))
         self.assertEqual(self.client.get(url).status_code, 405)
         missing = reverse("library:book_remove_from_list", args=(self.ids[0], 999))
@@ -398,7 +404,7 @@ class ListIndexReadCountTests(TestCase):
 
         from library.tests.factories import make_book, make_list, make_review
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         read, unread = make_book(title="Read"), make_book(title="Unread")
         make_review(book=read, date_read=date(2024, 1, 1))
         make_review(book=read, date_read=date(2024, 2, 1))

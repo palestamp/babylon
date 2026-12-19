@@ -14,7 +14,7 @@ from .helpers import FrozenClockMixin, at, make_chain, make_work
 
 class PlannerViewTests(TestCase):
     def setUp(self) -> None:
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def get(self, name: str, *args: Any) -> Any:  # the test client response, which also carries `context`
         return self.client.get(reverse(name, args=args), HTTP_HOST="127.0.0.1")
@@ -146,7 +146,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def post(self, name: str, *args: Any, follow: bool = False, **data: Any) -> Any:
         return self.client.post(reverse(name, args=args), data, follow=follow)
@@ -392,7 +392,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         # an hour a day at 19:00: a two-hour step needs two days
         self.chain = make_chain(0, window_start=time(19), window_end=time(20))
         self.step = Step.objects.create(series=self.chain, position=1, title="Practice", duration_minutes=120)
@@ -477,7 +477,7 @@ class StalePlanTests(TestCase):
 
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_every_part_a_page_shows_gets_its_own_done_button(self) -> None:
         # a long step stored as one block, as an older version of the rules would have left it

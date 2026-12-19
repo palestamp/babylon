@@ -2,26 +2,34 @@
   <div class="flex-grow-1">
     <div class="d-flex align-items-center{% if allow_modify %} work-row{% endif %}">
       {% if allow_modify %}
-        <button class="btn btn-link me-2" 
+        {% if perms.library.keep_reading %}
+        <button class="btn btn-link me-2"
                 hx-patch="{% url 'library:work_toggle_read' work.id %}"
                 hx-target="#work-{{ work.id }}"
                 hx-swap="outerHTML"
                 title="Toggle read status">
             <input type="checkbox" {% if work.read %}checked{% endif %}/>
         </button>
+        {% endif %}
         <label class="form-check-label pr-2 work-title" for="flexCheckIndeterminate">{{ work.title }}</label>
+        {% if perms.library.keep_reading %}
         <input type="date" name="date_read" value="{{ work.date_read|date:'Y-m-d' }}"
                class="form-control form-control-sm ml-auto mr-3 my-1 date-read-input" title="Date read"
                hx-patch="{% url 'library:work_update_date_read' work.id %}"
                hx-trigger="change"
                hx-target="#work-{{ work.id }}"
                hx-swap="outerHTML" />
+        {% endif %}
+        {% if perms.library.change_work %}
         <input type="number" min="1" name="number_of_pages" value="{{ work.number_of_pages|default_if_none:'' }}"
                class="form-control form-control-sm mr-2 my-1 pages-input" placeholder="pages"
                hx-patch="{% url 'library:work_update_pages' work.id %}"
                hx-trigger="change"
                hx-target="#work-{{ work.id }}"
                hx-swap="outerHTML" />
+        {% elif work.number_of_pages %}<small class="text-muted ml-auto mr-2">{{ work.number_of_pages }} p.</small>
+        {% endif %}
+        {% if perms.library.delete_work %}
         <button class="btn btn-outline-danger btn-sm"
                 hx-delete="{% url 'library:work_delete' work.book.id work.id %}"
                 hx-target="#works-container"
@@ -30,6 +38,7 @@
                 title="Delete work">
         delete
         </button>
+        {% endif %}
       {% else %}
           <p class="cl-text-sm mb-1{% if work.read %} work-read{% endif %}">
           <span class="work-mark" aria-hidden="true">{% if work.read %}✓{% endif %}</span>{{ work.title }}
@@ -37,11 +46,11 @@
           {% if work.read and work.date_read %}<small class="text-muted">· read {{ work.date_read|date:"j M Y" }}</small>{% endif %}
           </p>
       {% endif %}
-          
+
 
     </div>
   </div>
-  
+
 
   {% if allow_modify %}
     <div>

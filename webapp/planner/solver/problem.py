@@ -111,6 +111,7 @@ class PartSpec:
     end: datetime
     done_at: datetime | None = None
     pinned: bool = False  # you put it here: it stays, whatever is there
+    no_room: bool = False  # it had no time in that plan: only its length and its place in the step count
 
     @property
     def length(self) -> timedelta:

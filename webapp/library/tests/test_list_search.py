@@ -3,6 +3,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from library.services.book_search import BookSearch
+from library.tests.factories import owner
 
 
 class ListsInSearchAndRenderingMixin:
@@ -14,7 +15,7 @@ class ListsInSearchAndRenderingMixin:
         from library.models import Book, Review
         from library.services import lists
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
         def make(title, description=""):
             book = Book(title=title, author="Author", description=description)
@@ -26,10 +27,10 @@ class ListsInSearchAndRenderingMixin:
         self.horror_unread = make("Beta")
         self.scifi = make("Gamma")
         self.none = make("Delta")
-        Review.objects.create(book=self.horror_read, date_read=datetime.date(2024, 1, 1), rating=5)
+        Review.objects.create(book=self.horror_read, date_read=datetime.date(2024, 1, 1), rating=5, user=owner())
 
-        self.horror = lists.create_list("Weird Horror")
-        self.sci_fi = lists.create_list("Sci Fi")
+        self.horror = lists.create_list(owner(), "Weird Horror")
+        self.sci_fi = lists.create_list(owner(), "Sci Fi")
         lists.add_books(self.horror, [self.horror_read.pk, self.horror_unread.pk])
         lists.add_books(self.sci_fi, [self.scifi.pk])
 
@@ -38,7 +39,7 @@ class TestListSearch(ListsInSearchAndRenderingMixin, TestCase):
     def _titles(self, query):
         from library.models import Book
 
-        return sorted(Book.objects.search(query).values_list("title", flat=True))
+        return sorted(Book.objects.search(query, owner().pk).values_list("title", flat=True))
 
     def test_at_slug_matches_list_members(self):
         self.assertEqual(self._titles("@weird-horror"), ["Alpha", "Beta"])
@@ -71,16 +72,10 @@ class TestListSearch(ListsInSearchAndRenderingMixin, TestCase):
     def test_three_lists_anded(self):
         from library.services import lists
 
-        third = lists.create_list("Third")
+        third = lists.create_list(owner(), "Third")
         lists.add_books(self.sci_fi, [self.horror_read.pk, self.horror_unread.pk])
         lists.add_books(third, [self.horror_read.pk])
         self.assertEqual(self._titles("@weird-horror & @sci-fi & @third"), ["Alpha"])
-
-    def test_plain_terms_may_match_different_lists_of_the_same_book(self):
-        from library.services import lists
-
-        lists.add_books(self.sci_fi, [self.horror_read.pk])
-        self.assertEqual(self._titles("horror sci"), ["Alpha"])
 
     def test_negated_list(self):
         self.assertEqual(self._titles("~@weird-horror"), ["Delta", "Gamma"])
@@ -97,8 +92,16 @@ class TestListSearch(ListsInSearchAndRenderingMixin, TestCase):
         lists.add_books(self.sci_fi, [self.horror_read.pk])
         self.assertEqual(self._titles("@weird-horror | @sci-fi").count("Alpha"), 1)
 
-    def test_plain_term_matches_list_name(self):
-        self.assertEqual(self._titles("horror"), ["Alpha", "Beta"])
+    def test_plain_term_does_not_match_list_names(self):
+        self.assertEqual(self._titles("horror"), [])
+
+    def test_another_persons_list_is_not_found_by_its_slug(self):
+        from django.contrib.auth.models import User
+
+        from .factories import make_list
+
+        make_list("Weird Horror", [self.none], user=User.objects.create_user("other"))
+        self.assertEqual(self._titles("@weird-horror"), ["Alpha", "Beta"])
 
     def test_search_help_documents_list_syntax(self):
 

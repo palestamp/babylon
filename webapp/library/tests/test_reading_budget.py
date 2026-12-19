@@ -7,7 +7,7 @@ from library.services.book_lifecycle import BookLifecycle, load_lifecycles
 from library.services.library_stats import FinishedRead, get_monthly_pages_read, load_finished_reads
 from library.services.reading_budget import FACTOR_MIN, FACTOR_SPAN, _draw, compute_reading_budget, read_factor
 
-from .factories import make_book, make_review
+from .factories import make_book, make_review, owner, read_work
 
 START = date(2026, 1, 1)
 BUDGET = {"READING_BUDGET_START": "2026-01-01", "READING_BUDGET_CENTS_PER_PAGE": 3, "READING_BUDGET_SEED": "seed"}
@@ -101,23 +101,23 @@ class FinishedReadsTests(TestCase):
         reviewed = make_book(number_of_pages=200)
         review = make_review(reviewed, date_read=date(2026, 2, 1))
         unreviewed = make_book(number_of_pages=500)
-        work = Work.objects.create(
-            book=unreviewed, title="W", read=True, number_of_pages=50, date_read=date(2026, 3, 1)
-        )
+        work = read_work(Work.objects.create(book=unreviewed, title="W", number_of_pages=50), date(2026, 3, 1))
         make_book(number_of_pages=None)  # no pages: skipped
 
-        reads = load_finished_reads()
+        reads = load_finished_reads(owner().pk)
         self.assertEqual({r.key: r.pages for r in reads}, {f"r:{review.pk}": 200, f"w:{work.pk}": 50})
         self.assertEqual(
-            get_monthly_pages_read(2026, today=date(2026, 3, 31), reads=reads),
-            get_monthly_pages_read(2026, today=date(2026, 3, 31)),
+            get_monthly_pages_read(2026, today=date(2026, 3, 31), reads=reads, reader=owner().pk),
+            get_monthly_pages_read(2026, today=date(2026, 3, 31), reader=owner().pk),
         )
 
     @override_settings(**BUDGET)
     def test_budget_from_database(self) -> None:
         book = make_book(number_of_pages=300, purchase_date=date(2026, 1, 5), purchase_price=1200)
         make_review(book, date_read=date(2026, 1, 20))
-        budget = compute_reading_budget(load_lifecycles(), load_finished_reads(), today=date(2026, 6, 1))
+        budget = compute_reading_budget(
+            load_lifecycles(owner().pk), load_finished_reads(owner().pk), today=date(2026, 6, 1)
+        )
         assert budget is not None
         self.assertEqual(budget.spent, 1200)
         self.assertEqual(budget.balance, budget.released - 1200)

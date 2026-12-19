@@ -1,7 +1,6 @@
 import json
 from typing import Any
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -9,13 +8,13 @@ from training.models import Exercise, PlannedExercise, Program, SetType, Workout
 from training.services.muscles import set_muscles
 from training.views.planning import PLAN_CHANGED
 
-from .factories import WARMUP_10, WORK_6_8, day, make_exercise, make_program, make_workout, train
+from .factories import WARMUP_10, WORK_6_8, day, lifter, make_exercise, make_program, make_workout, train
 
 
 class PlanningViewTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("lifter", password="pw"))
+        self.client.force_login(lifter())
         self.bench = make_exercise("Bench press")
         self.row = make_exercise("Barbell row")
         self.program = make_program("Upper/Lower")
@@ -272,6 +271,9 @@ class PlanningViewTests(TestCase):
 
         self.assertContains(
             self.post("exercise_new", name="Bench press", kind="weighted", follow=True), "already exists"
+        )
+        self.assertContains(
+            self.post("exercise_new", name="bench PRESS", kind="weighted", follow=True), "already has Bench press"
         )
         self.assertContains(self.post("exercise_edit", self.row.pk, name="", kind="weighted", follow=True), "required")
         self.post("exercise_delete", self.bench.pk)

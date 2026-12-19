@@ -78,6 +78,8 @@ class Series(models.Model):
     class Meta:
         ordering = ["-priority", "created_at"]
         verbose_name_plural = "series"
+        # who may open the planner app at all (`webapp/access.py`); superusers have every permission
+        permissions = [("open_planner", "Can open the planner")]
         constraints = [
             models.CheckConstraint(
                 condition=Q(kind="chain") | Q(start__isnull=False, duration_minutes__isnull=False),
@@ -195,6 +197,11 @@ class StepPart(models.Model):
         editable=False,
         help_text="You put this part here (drag or move to): the planner never moves it until you unpin it.",
     )
+    no_room = models.BooleanField(
+        default=False,
+        editable=False,
+        help_text="It doesn't fit before later work you pinned: it takes no time, and start and end only show it.",
+    )  # computed by the scheduler
 
     # reserved for the Google Calendar sync
     google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)

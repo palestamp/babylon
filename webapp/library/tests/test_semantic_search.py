@@ -12,7 +12,7 @@ from openai import OpenAIError
 from library.models import Book, BookEmbedding
 from library.services.book_search import BookSearch
 from library.services.semantic_search import clear_index_cache, embedding_index, semantic_hits, semantic_matches
-from library.tests.factories import make_book
+from library.tests.factories import make_book, owner
 from library.tests.test_openai_services import FakeOpenAITestCase, _embedding_response
 
 QUERY = "ocean voyage"
@@ -45,7 +45,7 @@ class SemanticTestCase(FakeOpenAITestCase):
         self.openai.embeddings.create.return_value = _embedding_response(vector)
 
     def titles(self, query):
-        return [book.title for book in Book.objects.search(query)]
+        return [book.title for book in Book.objects.search(query, owner().pk)]
 
 
 class SemanticHitsTests(SemanticTestCase):
@@ -171,7 +171,7 @@ class AboutSearchTests(SemanticTestCase):
 class AboutViewTests(SemanticTestCase):
     def setUp(self):
         super().setUp()
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def search(self, query):
         return self.client.get(reverse("library:book_list"), {"search": query})
@@ -199,7 +199,7 @@ class AboutViewTests(SemanticTestCase):
 
 class AboutGraphQLTests(SemanticTestCase):
     def test_books_search_accepts_about(self):
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         response = self.client.post(
             reverse("library:graphql"),
             json.dumps({"query": "query($s: String) { books(search: $s) { title } }", "variables": {"s": ABOUT}}),

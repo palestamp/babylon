@@ -267,7 +267,7 @@ class DependencyFormTests(TestCase):
 class DeadlinePageTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_the_series_list_flags_late_steps_and_waiting_chains(self) -> None:
         first = make_chain(1, title="Theory", deadline=None)
@@ -355,7 +355,7 @@ class DefaultTimeTests(TestCase):
 
     def test_moving_a_step_to_a_date_means_midnight(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         step = add_step(make_chain(0))
         day = (timezone.localdate() + timedelta(days=10)).isoformat()
 
@@ -402,7 +402,7 @@ class LatePartTests(TestCase):
     def test_the_pages_mark_only_that_part(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         with patch("django.utils.timezone.now", return_value=NOW):  # the pages plan from "now"
-            self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+            self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
             replan(NOW)
 
             detail = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))

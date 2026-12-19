@@ -3,6 +3,8 @@ from datetime import date
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from library.tests.factories import read_date, read_work
+
 
 class TestWorks(TestCase):
     def _book(self):
@@ -38,24 +40,20 @@ class TestWorks(TestCase):
 
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         work = self._book().works.create(title="A")
 
         self.client.patch(f"/library/works/{work.pk}/toggle-read")
-        work.refresh_from_db()
-        self.assertTrue(work.read)
-        self.assertEqual(work.date_read, date.today())
+        self.assertEqual(read_date(work), (True, date.today()))
 
         self.client.patch(f"/library/works/{work.pk}/toggle-read")
-        work.refresh_from_db()
-        self.assertFalse(work.read)
-        self.assertIsNone(work.date_read)
+        self.assertEqual(read_date(work), (False, None))
 
     def _login(self):
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
 
     @override_settings(OPENAI_API_KEY="k")
@@ -115,7 +113,7 @@ class TestWorks(TestCase):
 
         self._login()
         book = self._book()
-        old = book.works.create(title="Old", read=True, date_read=date(2024, 1, 2), number_of_pages=5)
+        old = read_work(book.works.create(title="Old", number_of_pages=5), date(2024, 1, 2))
         response = self.client.post(
             f"/library/books/{book.pk}/works/import",
             {
@@ -128,8 +126,7 @@ class TestWorks(TestCase):
         self.assertEqual(response.status_code, 200)
         old.refresh_from_db()
         self.assertEqual(old.number_of_pages, 15)
-        self.assertTrue(old.read)
-        self.assertEqual(old.date_read, date(2024, 1, 2))
+        self.assertEqual(read_date(old), (True, date(2024, 1, 2)))
         self.assertIsNone(book.works.get(title="New").number_of_pages)
 
     def test_works_import_orders_by_contents(self):
@@ -152,31 +149,27 @@ class TestWorks(TestCase):
 
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         work = self._book().works.create(title="A")
         url = f"/library/works/{work.pk}/date-read"
 
         self.client.patch(url, "date_read=2024-03-05")
-        work.refresh_from_db()
-        self.assertTrue(work.read)
-        self.assertEqual(work.date_read, date(2024, 3, 5))
+        self.assertEqual(read_date(work), (True, date(2024, 3, 5)))
 
         self.assertEqual(self.client.patch(url, "date_read=nope").status_code, 400)
 
         self.client.patch(url, "date_read=")
-        work.refresh_from_db()
-        self.assertFalse(work.read)
-        self.assertIsNone(work.date_read)
+        self.assertEqual(read_date(work), (False, None))
 
     def test_book_page_shows_works_pages_percent(self):
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         book = self._book()  # 100 pages
-        book.works.create(title="A", read=True, number_of_pages=25)
-        book.works.create(title="B", read=False, number_of_pages=50)
+        read_work(book.works.create(title="A", number_of_pages=25))
+        book.works.create(title="B", number_of_pages=50)
 
         response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
         self.assertContains(response, "25 / 100 pages read (25%)")
@@ -184,10 +177,10 @@ class TestWorks(TestCase):
     def test_book_page_hides_works_pages_without_page_counts(self):
         from django.contrib.auth.models import User
 
-        User.objects.create_user("u", password="p")
+        User.objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
         book = self._book()
-        book.works.create(title="A", read=True)
+        read_work(book.works.create(title="A"))
 
         response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
         self.assertNotContains(response, "pages read (")

@@ -10,7 +10,7 @@ from training.services.common import TrainingError
 from training.services.planning import find_or_create_exercise
 from training.services.sessions import log_set, start_session, swap_exercise
 
-from .factories import WARMUP_10, WORK_6_8, day, make_exercise, make_program, make_workout
+from .factories import WARMUP_10, WORK_6_8, day, lifter, make_exercise, make_program, make_workout
 
 
 def roles(exercise_id: int) -> dict[str, str]:
@@ -93,13 +93,13 @@ class MuscleLoadTests(TestCase):
         log_set(session_set, 8, None, now=day(0), reps_in_reserve=rir)
 
     def test_the_load_counts_done_working_sets_with_secondary_muscles_at_half(self) -> None:
-        session = start_session(self.workout, now=day(0))
+        session = start_session(lifter(), self.workout, now=day(0))
         bench, curl = session.exercises.all()
         for session_set in bench.sets.all():  # the warm-up too: it doesn't count
             self.done(session_set)
         # the curl's set is not done
 
-        overview = muscle_load.overview(now=day(0) + timedelta(hours=1))
+        overview = muscle_load.overview(lifter(), now=day(0) + timedelta(hours=1))
 
         week = {row.muscle: row.this_week for row in overview.rows}
         self.assertEqual((week["chest"], week["front_delts"], week["triceps"], week["biceps"]), (3, 1.5, 1.5, 0))
@@ -111,26 +111,26 @@ class MuscleLoadTests(TestCase):
         self.assertEqual(chest.last_week, 0)
 
     def test_a_swap_counts_for_the_exercise_done(self) -> None:
-        session = start_session(self.workout, now=day(0))
+        session = start_session(lifter(), self.workout, now=day(0))
         curl = session.exercises.get(exercise=self.curl)
         swap_exercise(curl, find_or_create_exercise("Triceps pushdown", "weighted"))
         self.done(curl.sets.get())
 
-        week = {row.muscle: row.this_week for row in muscle_load.overview(now=day(0)).rows}
+        week = {row.muscle: row.this_week for row in muscle_load.overview(lifter(), now=day(0)).rows}
 
         self.assertEqual((week["biceps"], week["triceps"]), (0, 1))
 
     def test_readiness_lists_a_workouts_recovering_muscles_soonest_first(self) -> None:
-        session = start_session(self.workout, now=day(0))
+        session = start_session(lifter(), self.workout, now=day(0))
         for session_set in session.exercises.get(exercise=self.bench).sets.filter(type=SetType.WORKING):
             self.done(session_set, rir=0)
         other = make_workout(self.workout.program, "Lower A")
         workouts = list(type(self.workout).objects.prefetch_related("exercises").order_by("position"))
 
-        ready = muscle_load.readiness(workouts, now=day(1))
+        ready = muscle_load.readiness(lifter(), workouts, now=day(1))
 
         self.assertEqual([label for label, _ in ready[self.workout.pk].recovering], ["front delts", "triceps", "chest"])
         self.assertTrue(ready[self.workout.pk].has_muscles)
         self.assertEqual(ready[other.pk].recovering, [])
         self.assertFalse(ready[other.pk].has_muscles)
-        self.assertEqual(muscle_load.readiness(workouts, now=day(5))[self.workout.pk].recovering, [])
+        self.assertEqual(muscle_load.readiness(lifter(), workouts, now=day(5))[self.workout.pk].recovering, [])

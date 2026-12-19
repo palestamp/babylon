@@ -5,7 +5,10 @@ asserts a ceiling that is documented next to the test. When a budget fails after
 ceiling and say why.
 """
 
-from django.contrib.auth import get_user_model
+import json
+from collections.abc import Callable
+
+from django.http.response import HttpResponseBase
 from django.urls import reverse
 
 from training.models import (
@@ -21,31 +24,36 @@ from training.models import (
     Workout,
 )
 from training.services.sessions import finish_session, start_session
-from webapp.harness import QueryBudgetCase
+from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
-from .factories import day
+from .factories import day, lifter
 
 
 class TrainingData(QueryBudgetCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
-        self.program = Program.objects.create(name="Upper/Lower", active=True)
+        self.client.force_login(lifter())
+        self.program = Program.objects.create(user=lifter(), name="Upper/Lower", active=True)
         self.workout = Workout.objects.create(program=self.program, position=1, name="Upper A")
-        self.target = start_session(self.workout, now=day(100))  # the session page measured: after all the others
+        # the session page measured: after all the others
+        self.target = start_session(lifter(), self.workout, now=day(100))
         finish_session(self.target, now=day(100))
         self.n = 0
 
     def grow(self, count: int) -> None:
         """Per round: a program with a workout, an exercise planned (two sets) in the main workout and in the new
-        one, a finished session that used it with one set done, and the exercise in the measured session."""
+        one, a finished session that used it with one set done, and the exercise in the measured session; and the
+        same of someone else's (a program, a workout and a finished session), which no page of mine may read."""
         for _ in range(count):
             self.n += 1
-            program = Program.objects.create(name=f"Program {self.n}")
+            program = Program.objects.create(user=lifter(), name=f"Program {self.n}")
             other = Workout.objects.create(program=program, position=1, name=f"Workout {self.n}")
+            hers = Workout.objects.create(
+                program=Program.objects.create(user=lifter("her"), name=f"Hers {self.n}"), position=1, name="Hers"
+            )
             exercise = Exercise.objects.create(name=f"Exercise {self.n}", archived=self.n % 3 == 0)
             ExerciseMuscle.objects.create(exercise=exercise, muscle=Muscle.values[self.n % len(Muscle.values)])
-            for workout in (self.workout, other):
+            for workout in (self.workout, other, hers):
                 planned = PlannedExercise.objects.create(
                     workout=workout, position=workout.exercises.count() + 1, exercise=exercise
                 )
@@ -53,11 +61,12 @@ class TrainingData(QueryBudgetCase):
                     PlannedSet(planned_exercise=planned, position=p, type=SetType.WORKING, reps_min=5, reps_max=8)
                     for p in (1, 2)
                 )
-            session = start_session(other, now=day(self.n))
-            SessionSet.objects.filter(session_exercise__session=session, position=1).update(
-                reps=8, weight=60, done_at=day(self.n)
-            )
-            finish_session(session, now=day(self.n))
+            for person, workout in ((lifter(), other), (lifter("her"), hers)):
+                session = start_session(person, workout, now=day(self.n))
+                SessionSet.objects.filter(session_exercise__session=session, position=1).update(
+                    reps=8, weight=60, done_at=day(self.n)
+                )
+                finish_session(session, now=day(self.n))
             item = SessionExercise.objects.create(session=self.target, position=self.n, exercise=exercise)
             SessionSet.objects.bulk_create(
                 SessionSet(
@@ -70,40 +79,68 @@ class TrainingData(QueryBudgetCase):
 class TrainingPageBudgets(TrainingData):
     def test_plan(self) -> None:
         self.grow(1)
-        # session + user, programs, their workouts, the workouts' planned exercises with exercise names, muscles
-        # (working sets per workout and exercise, every exercise's muscles)
-        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 7)
+        # session + user + its permissions (2: own, groups'), programs, their workouts, the workouts' planned exercises with exercise names, muscles
+        # (working sets per workout and exercise, every exercise's muscles), the figure the maps draw
+        self.assert_budget(lambda: self.client.get(reverse("training:plan")), 10)
 
     def test_workout_editor(self) -> None:
         self.grow(1)
-        # session + user, the workout with its program, planned exercises with exercise, their sets, catalogue names,
-        # muscles (its working sets per exercise, every exercise's muscles)
-        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 8)
+        # session + user + its permissions (2: own, groups'), the workout with its program, planned exercises with exercise, their sets, catalogue names,
+        # muscles (its working sets per exercise, every exercise's muscles), the figure the map draws
+        self.assert_budget(lambda: self.client.get(reverse("training:workout", args=[self.workout.pk])), 11)
 
     def test_workout_muscles(self) -> None:
         self.grow(1)
-        # session + user, the workout, its working sets per exercise, every exercise's muscles
-        self.assert_budget(lambda: self.client.get(reverse("training:workout_muscles", args=[self.workout.pk])), 5)
+        # session + user + its permissions (2: own, groups'), the workout, its working sets per exercise, every exercise's muscles, the figure
+        self.assert_budget(lambda: self.client.get(reverse("training:workout_muscles", args=[self.workout.pk])), 8)
 
     def test_exercises(self) -> None:
         self.grow(1)
-        # session + user, exercises with their usage, their muscles
-        self.assert_budget(lambda: self.client.get(reverse("training:exercises")), 4)
+        # session + user + its permissions (2: own, groups'), exercises with their usage, their muscles
+        self.assert_budget(lambda: self.client.get(reverse("training:exercises")), 6)
 
     def test_today(self) -> None:
         self.grow(1)
-        # session + user, the open session, recent sessions with their done sets, the active program, its workouts,
+        # session + user + its permissions (2: own, groups'), the open session, recent sessions with their done sets, the active program, its workouts,
         # their planned exercises with names, the latest finished session of the program (rotation), readiness
         # (every exercise's muscles, the sets done in the recovery window)
-        self.assert_budget(lambda: self.client.get(reverse("training:home")), 10)
+        self.assert_budget(lambda: self.client.get(reverse("training:home")), 12)
 
     def test_session_page(self) -> None:
         self.grow(1)
-        # session + user, the session, last time (3), its exercises with exercise / planned exercise, their sets,
+        # session + user + its permissions (2: own, groups'), the session, last time (3), its exercises with exercise / planned exercise, their sets,
         # catalogue names, the summary (2)
-        self.assert_budget(lambda: self.client.get(reverse("training:session", args=[self.target.pk])), 11)
+        self.assert_budget(lambda: self.client.get(reverse("training:session", args=[self.target.pk])), 13)
 
     def test_muscles(self) -> None:
         self.grow(1)
-        # session + user, every exercise's muscles, the sets done in the window
-        self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 4)
+        # session + user + its permissions (2: own, groups'), every exercise's muscles, the sets done in the window, the figure the map draws
+        self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 7)
+
+
+class TrainingMcpQueryBudgets(TrainingData):
+    """The read tools: the token check and the caller's permissions, then the plan or the catalogue."""
+
+    def tool(self, name: str, **arguments: object) -> Callable[[], HttpResponseBase]:
+        key = api_token(lifter())
+
+        def post() -> HttpResponseBase:
+            body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+            response = self.client.post(
+                MCP_URL, json.dumps(body), content_type="application/json", HTTP_AUTHORIZATION=f"Token {key}"
+            )
+            self.assertFalse(response.json()["result"]["isError"], response.json())
+            return response
+
+        return post
+
+    def test_plan(self) -> None:
+        self.grow(1)
+        # the token and its user, its permissions (2: own, groups'), programs, their workouts, planned exercises
+        # with their exercise, their sets, the rotation's latest finished session
+        self.assert_budget(self.tool("training_plan"), 9)
+
+    def test_exercises(self) -> None:
+        self.grow(1)
+        # the token and its user, its permissions (2: own, groups'), exercises with my usage, every muscle row
+        self.assert_budget(self.tool("training_exercises", include_archived=True), 6)

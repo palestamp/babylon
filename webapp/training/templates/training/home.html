@@ -74,6 +74,7 @@
                 <span class="training-row-name">{{ past.title|default:'Free session' }}</span>
                 <span class="training-row-detail">{{ past.started_at|date:'D j M' }} · {{ past.done }} set{{ past.done|pluralize }}</span>
               </a>
+              {% include 'training/partials/session_menu.html' with session=past label='delete' %}
             </li>
           {% endfor %}
         </ul>

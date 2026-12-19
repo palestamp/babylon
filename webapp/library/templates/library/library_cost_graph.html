@@ -13,6 +13,7 @@
 {% endblock %}
 
 {% block main %}
+  {% if library_section %}
   <div class="row">
     <div class="col-6 col-lg-3 mb-4">
       <div class="card h-100 text-center">
@@ -134,14 +135,19 @@
 
   <div class="row">
     <div class="col-12 col-lg-6 mb-4 chart-card">
-      <h3 class="chart-title">Books and Pages Read per Year</h3>
-      <p class="chart-subtitle">Books and pages read by year, since 2022. Dark: from the library; light: everything read, including books never bought. Click a books bar to open them</p>
-      <div id="chart-reading-per-year" class="chart-box"></div>
-    </div>
-    <div class="col-12 col-lg-6 mb-4 chart-card">
       <h3 class="chart-title">Books Bought and Sold per Year</h3>
       <p class="chart-subtitle">Books purchased and sold by year, since 2022; click a bar to open them</p>
       <div id="chart-books-bought-per-year" class="chart-box"></div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if reading_section %}
+  <div class="row">
+    <div class="col-12 col-lg-6 mb-4 chart-card">
+      <h3 class="chart-title">Books and Pages Read per Year</h3>
+      <p class="chart-subtitle">Books and pages you read by year, since 2022. Dark: from the library; light: everything you read, including books never bought. Click a books bar to open them</p>
+      <div id="chart-reading-per-year" class="chart-box"></div>
     </div>
   </div>
 
@@ -160,7 +166,9 @@
       <div id="chart-daily-pages" class="chart-box"></div>
     </div>
   </div>
+  {% endif %}
 
+  {% if library_section %}
   <div class="row">
     <div class="col-12 mb-4 chart-card">
       <h3 class="chart-title">Projected Finish Date Over Time</h3>
@@ -176,25 +184,30 @@
       <div id="chart-backlog-flow" class="chart-box"></div>
     </div>
   </div>
+  {% endif %}
 
   {% url 'library:book_list' as books_url %}
   {{ books_url|json_script:'c-library-books-url' }}
-  {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
-  {{ monthly_spend_chart_data|json_script:'c-library-monthly-spend-vega-chart' }}
-  {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
-  {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
-  {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
-  {{ yearly_purchase_chart_data|json_script:'c-library-yearly-purchase-vega-chart' }}
-  {{ monthly_pages_chart_data|json_script:'c-library-monthly-pages-vega-chart' }}
-  {{ daily_pages_chart_data|json_script:'c-library-daily-pages-vega-chart' }}
-  {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
-  {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
-  <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-yearly-purchase-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-monthly-pages-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-daily-pages-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-projected-finish-vega-chart.js' %}"></script>
-  <script src="{% static 'library/js/c-library-backlog-flow-vega-chart.js' %}"></script>
+  {% if library_section %}
+    {{ books_chart_data|json_script:'c-library-total-books-vega-chart' }}
+    {{ monthly_spend_chart_data|json_script:'c-library-monthly-spend-vega-chart' }}
+    {{ unread_chart_data|json_script:'c-library-unread-books-vega-chart' }}
+    {{ read_chart_data|json_script:'c-library-read-books-vega-chart' }}
+    {{ yearly_purchase_chart_data|json_script:'c-library-yearly-purchase-vega-chart' }}
+    {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
+    {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
+    <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
+    <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
+    <script src="{% static 'library/js/c-library-yearly-purchase-vega-chart.js' %}"></script>
+    <script src="{% static 'library/js/c-library-projected-finish-vega-chart.js' %}"></script>
+    <script src="{% static 'library/js/c-library-backlog-flow-vega-chart.js' %}"></script>
+  {% endif %}
+  {% if reading_section %}
+    {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
+    {{ monthly_pages_chart_data|json_script:'c-library-monthly-pages-vega-chart' }}
+    {{ daily_pages_chart_data|json_script:'c-library-daily-pages-vega-chart' }}
+    <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
+    <script src="{% static 'library/js/c-library-monthly-pages-vega-chart.js' %}"></script>
+    <script src="{% static 'library/js/c-library-daily-pages-vega-chart.js' %}"></script>
+  {% endif %}
 {% endblock %}

@@ -1,6 +1,6 @@
 """Views, one module per area; `training.urls` uses the names re-exported here."""
 
-from .muscles import muscles
+from .muscles import body, muscles
 from .planning import (
     exercise_archive,
     exercise_delete,
@@ -27,7 +27,7 @@ from .planning import (
 )
 from .sessions import (
     session,
-    session_discard,
+    session_delete,
     session_exercise_add,
     session_exercise_skip,
     session_exercise_swap,
@@ -41,6 +41,7 @@ from .sessions import (
 from .today import home
 
 __all__ = [
+    "body",
     "exercise_archive",
     "exercise_delete",
     "exercise_edit",
@@ -60,7 +61,7 @@ __all__ = [
     "program_new",
     "program_rename",
     "session",
-    "session_discard",
+    "session_delete",
     "session_exercise_add",
     "session_exercise_skip",
     "session_exercise_swap",

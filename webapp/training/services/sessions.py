@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 
@@ -17,7 +18,7 @@ __all__ = [
     "TrainingError",
     "add_session_exercise",
     "add_set",
-    "discard_session",
+    "delete_session",
     "finish_session",
     "log_set",
     "open_session",
@@ -30,19 +31,21 @@ __all__ = [
 ]
 
 
-def open_session() -> WorkoutSession | None:
-    """The session in progress, if any (there is at most one)."""
-    return WorkoutSession.objects.filter(finished_at__isnull=True).first()
+def open_session(user: User) -> WorkoutSession | None:
+    """`user`'s session in progress, if any (each person has at most one)."""
+    return WorkoutSession.objects.of(user).filter(finished_at__isnull=True).first()
 
 
-def start_session(workout: Workout | None, now: datetime | None = None) -> WorkoutSession:
-    """Start a gym visit. From a workout, the session gets its name, one exercise per planned exercise and one
-    set per planned set (its type and reps target, nothing done). Without one it starts empty."""
+def start_session(user: User, workout: Workout | None, now: datetime | None = None) -> WorkoutSession:
+    """Start `user`'s gym visit. From a workout (theirs), the session gets its name, one exercise per planned
+    exercise and one set per planned set (its type and reps target, nothing done). Without one it starts empty."""
+    if workout is not None and workout.program.user_id != user.pk:
+        raise TrainingError("That workout is someone else's.")
     with transaction.atomic():
-        if WorkoutSession.objects.filter(finished_at__isnull=True).exists():
+        if open_session(user) is not None:
             raise TrainingError("A session is already open: finish it first.")
         session = WorkoutSession.objects.create(
-            workout=workout, title=workout.name if workout else "", started_at=now or timezone.now()
+            user=user, workout=workout, title=workout.name if workout else "", started_at=now or timezone.now()
         )
         if workout is None:
             return session
@@ -73,10 +76,9 @@ def finish_session(session: WorkoutSession, now: datetime | None = None) -> None
     session.save(update_fields=["finished_at"])
 
 
-def discard_session(session: WorkoutSession) -> None:
-    """Throw away a session started by mistake. Only an open one: a finished session is history."""
-    if session.finished_at is not None:
-        raise TrainingError("A finished session is kept: correct it instead.")
+def delete_session(session: WorkoutSession) -> None:
+    """Delete a session and everything logged in it, open or finished (one started by mistake, say). Its sets
+    leave the last-time hints, the muscle load and the rotation with it; nothing in the plan changes."""
     session.delete()
 
 

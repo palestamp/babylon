@@ -22,7 +22,7 @@ def github(created: dict[str, Any] = ISSUE) -> Any:
 class IssueTests(SimpleTestCase):
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN, FEEDBACK_GITHUB_REPO="owner/repo")
     def test_the_issue_is_sent_to_the_repo_with_the_apps_label(self) -> None:
-        for app in ("library", "planner"):
+        for app in ("library", "planner", "training"):
             with self.subTest(app=app), github() as post:
                 number, url = feedback.create_issue(app, "The search is slow\nonly with #about", "/library/?search=x")
 
@@ -78,9 +78,10 @@ class IssueTests(SimpleTestCase):
         ):
             feedback.create_issue("library", "hi", "/library/")
 
-    def test_only_library_and_planner_pages_have_an_app(self) -> None:
+    def test_only_library_planner_and_training_pages_have_an_app(self) -> None:
         self.assertEqual(feedback.app_of("/library/"), "library")
         self.assertEqual(feedback.app_of("/planner/week/?day=2026-12-07"), "planner")
+        self.assertEqual(feedback.app_of("/training/plan/"), "training")
         for path in ("/", "/accounts/login/", "/admin/", "/nowhere/", "", "//example.com/library/"):
             with self.subTest(path=path):
                 self.assertIsNone(feedback.app_of(path))
@@ -90,7 +91,7 @@ class IssueTests(SimpleTestCase):
 class FeedbackViewTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+        self.client.force_login(get_user_model().objects.create_superuser("reader", password="pw"))
         self.url = reverse("feedback")
 
     def send(self, message: str = "Needs a dark mode", page: str = "/planner/week/") -> Any:
@@ -170,11 +171,12 @@ class FeedbackViewTests(TestCase):
 class FeedbackBoxTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+        self.client.force_login(get_user_model().objects.create_superuser("reader", password="pw"))
 
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
-    def test_the_box_is_on_library_and_planner_pages(self) -> None:
-        for name in ("library:book_list", "library:list_index", "planner:series_list", "planner:week"):
+    def test_the_box_is_on_library_planner_and_training_pages(self) -> None:
+        names = ("library:book_list", "library:list_index", "planner:series_list", "planner:week")
+        for name in (*names, "training:home", "training:plan"):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
 
@@ -186,6 +188,7 @@ class FeedbackBoxTests(TestCase):
     def test_the_box_names_the_app(self) -> None:
         self.assertContains(self.client.get(reverse("planner:series_list")), "Feedback on the planner")
         self.assertContains(self.client.get(reverse("library:book_list")), "Feedback on the library")
+        self.assertContains(self.client.get(reverse("training:home")), "Feedback on the training")
 
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
     def test_the_home_page_has_no_box(self) -> None:
@@ -193,6 +196,6 @@ class FeedbackBoxTests(TestCase):
 
     @override_settings(FEEDBACK_GITHUB_TOKEN="")
     def test_without_a_token_there_is_no_box(self) -> None:
-        for name in ("library:book_list", "planner:series_list"):
+        for name in ("library:book_list", "planner:series_list", "training:home"):
             with self.subTest(page=name):
                 self.assertNotContains(self.client.get(reverse(name)), 'class="feedback"')

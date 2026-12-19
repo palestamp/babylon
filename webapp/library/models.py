@@ -13,7 +13,7 @@ import numpy as np
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
-from django.db.models import Avg, Case, CharField, Count, F, FloatField, Max, OuterRef, Subquery, When
+from django.db.models import Avg, Case, CharField, Count, Exists, F, FloatField, Max, OuterRef, Subquery, When
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Coalesce, Length, Lower, Substr
 from django.db.models.lookups import Exact
@@ -38,19 +38,31 @@ def defer_cover_blobs(prefix: str) -> list[str]:
     return [f"{prefix}__{f}" for f in IMAGE_BLOB_FIELDS]
 
 
+class OwnedQuerySet[M: models.Model](models.QuerySet[M]):
+    """Rows that belong to a person: each model names the lookup to its owner in `OWNER`."""
+
+    def of(self, user: t.Any) -> t.Self:
+        """`user`'s rows (a user or a user's pk); none for None (see `library.access.reader`)."""
+        owner: str = getattr(self.model, "OWNER")  # noqa: B009 - each owned model's, unknown to the type here
+        if user is None:  # no rows, as a condition (unlike none(), it works inside a subquery)
+            return self.filter(**{f"{owner}__isnull": True})
+        return self.filter(**{owner: user})
+
+
 class SearchBookQuerySet(models.QuerySet["Book"]):
     search_service = BookSearch()
 
     # with_stats() and search() return t.Any: they add annotations (avg_rating,
     # search_snippet, ...) that SearchBookQuerySet can't declare, and typing the
     # result as SearchBookQuerySet would make mypy reject reading them.
-    def with_stats(self) -> t.Any:
-        """Annotate avg_rating, latest_read and works_count (once)."""
+    def with_stats(self, reader: int | None) -> t.Any:
+        """Annotate avg_rating and latest_read (from `reader`'s reviews: a user's pk, see
+        `library.access.reader`; None has none), and works_count (once)."""
         if "avg_rating" in self.query.annotations:
             return self
         # Correlated subqueries so the reviews and works joins cannot multiply
         # each other's rows.
-        reviews = Review.objects.filter(book=OuterRef("pk")).order_by().values("book")
+        reviews = Review.objects.of(reader).filter(book=OuterRef("pk")).order_by().values("book")
         works = Work.objects.filter(book=OuterRef("pk")).order_by().values("book")
         return self.annotate(
             avg_rating=Subquery(
@@ -91,13 +103,15 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
     def sold(self) -> SearchBookQuerySet:
         return self.filter(sold_q())
 
-    def search(self, q: str | None) -> t.Any:
+    def search(self, q: str | None, reader: int | None) -> t.Any:
+        """Books matching the search `q`; its reading terms (#read, #5s, @list, ...) are `reader`'s
+        (a user's pk, see `library.access.reader`; None has no reading)."""
         from .services.semantic_search import semantic_matches  # noqa: PLC0415 - it imports this module
 
         semantic = semantic_matches(self.search_service.semantic_terms(q))
-        query, order_by = self.search_service.query(q, semantic)
+        query, order_by = self.search_service.query(q, semantic, reader)
 
-        queryset = self.with_stats().filter(query)
+        queryset = self.with_stats(reader).filter(query)
 
         # A book's meaning score is its best one over the #about terms that rank (not the negated ones)
         semantic_scores: dict[int, float] = {}
@@ -178,6 +192,13 @@ class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
     objects = SearchBookQuerySet.as_manager()
 
     class Meta:
+        # who may open the library app at all (`webapp/access.py`) and the owner's extras (`library/access.py`),
+        # next to the default add/change/delete_book; superusers have every permission
+        permissions = [
+            ("open_library", "Can open the library"),
+            ("view_library_stats", "Can see the library's cost and count stats"),
+            ("use_library_api", "Can use the library's GraphQL API"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=(
@@ -247,19 +268,6 @@ class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
     def has_purchase_info(self) -> bool:
         return bool(self.purchase_date and self.purchase_price)
 
-    def latest_review_date(self) -> dt.date | None:
-        latest_review = self.reviews.first()  # First because of ordering by -date_read
-        return latest_review.date_read if latest_review else None
-
-    def average_rating(self) -> float | None:
-        reviews_with_rating = self.reviews.filter(rating__isnull=False)
-        if not reviews_with_rating.exists():
-            return None
-        return sum(r.rating or 0 for r in reviews_with_rating) / reviews_with_rating.count()
-
-    def is_read(self) -> bool:
-        return self.reviews.exists()
-
     def is_owned(self) -> bool:
         return self.purchase_date is not None and self.sale_date is None
 
@@ -308,6 +316,11 @@ class ImageData(models.Model):
 
 
 class Review(models.Model):
+    """One person's read of a book (each sees only their own: `.objects.of(user)`)."""
+
+    OWNER = "user"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews")
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="reviews")
     date_read = models.DateField()
     rating = models.PositiveSmallIntegerField(
@@ -317,8 +330,12 @@ class Review(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = OwnedQuerySet.as_manager()
+
     class Meta:
         ordering = ["-date_read"]
+        # keeping one's own reviews, work reads and lists, and seeing one's reading stats (`library/access.py`)
+        permissions = [("keep_reading", "Can keep their own reviews, reads and lists")]
         indexes = [
             models.Index(fields=["book", "-date_read"]),
             models.Index(fields=["date_read"]),
@@ -328,20 +345,48 @@ class Review(models.Model):
         return f"{self.book.title} - {self.date_read}"
 
 
+class WorkQuerySet(models.QuerySet["Work"]):
+    def with_reads(self, reader: int | None) -> WorkQuerySet:
+        """Annotate `read` and `date_read`: whether and when `reader` (a user's pk, see `library.access.reader`;
+        None has read nothing) read each work."""
+        reads = WorkRead.objects.of(reader).filter(work=OuterRef("pk"))
+        return self.annotate(
+            read=Exists(reads), date_read=Subquery(reads.values("date_read")[:1], output_field=models.DateField())
+        )
+
+
 class Work(models.Model):
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="works")
     title = models.CharField(max_length=500, null=False, blank=False)
-    read = models.BooleanField(default=False, null=False)
     number_of_pages = models.PositiveIntegerField(null=True, blank=True)
-    date_read = models.DateField(null=True, blank=True)
     # Order within the book (table-of-contents order); ties fall back to id.
     position = models.PositiveIntegerField(default=0)
+
+    objects = WorkQuerySet.as_manager()
 
     class Meta:
         ordering = ["position", "id"]
 
     def __str__(self) -> str:
         return f"{self.title}"
+
+
+class WorkRead(models.Model):
+    """One person read a work inside a book (each sees only their own); the date is optional."""
+
+    OWNER = "user"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="work_reads")
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="reads")
+    date_read = models.DateField(null=True, blank=True)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "work"], name="library_one_read_per_work_and_user")]
+
+    def __str__(self) -> str:
+        return f"{self.work} read by {self.user_id}"
 
 
 def unit_vector_bytes(values: t.Iterable[float]) -> bytes:
@@ -436,16 +481,24 @@ class Job(models.Model):
 
 
 class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin
+    """One person's list of books (each sees only their own: `.objects.of(user)`); the slug is unique per person."""
+
+    OWNER = "user"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="book_lists")
     name = models.CharField(max_length=500, null=False, blank=False)
-    slug = models.SlugField(max_length=500, unique=True, editable=False)
+    slug = models.SlugField(max_length=500, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     books = models.ManyToManyField(Book, through="ListAssignment")
+
+    objects = OwnedQuerySet.as_manager()
 
     # Set by services.lists.lists_with_covers (`book_count` and `cover_assignments` come from the plugin)
     covers: list[Book]
 
     class Meta:
         ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["user", "slug"], name="library_list_slug_per_user")]
 
     def __str__(self) -> str:
         return self.name
@@ -459,7 +512,7 @@ class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
     def _unique_slug(self) -> str:
         base = slugify(self.name) or "list"
         candidate, n = base, 1
-        others = List.objects.exclude(pk=self.pk)
+        others = List.objects.filter(user_id=self.user_id).exclude(pk=self.pk)
         while others.filter(slug=candidate).exists():
             n += 1
             candidate = f"{base}-{n}"
@@ -469,13 +522,24 @@ class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
         qs: models.QuerySet[ListAssignment] = (
             self.assignments.select_related("book", "book__book_image")
             .defer(*defer_cover_blobs("book__book_image"))
-            .annotate(avg_rating=Avg("book__reviews__rating"))
+            .annotate(
+                avg_rating=Subquery(
+                    Review.objects.filter(book=OuterRef("book"), user_id=self.user_id)
+                    .order_by()
+                    .values("book")
+                    .annotate(v=Avg("rating"))
+                    .values("v"),
+                    output_field=FloatField(),
+                )
+            )
             .order_by("rank")
         )
         return qs
 
 
 class ListAssignment(RankedModel):
+    OWNER = "list__user"
+
     list = models.ForeignKey(List, on_delete=models.CASCADE, related_name="assignments")
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name="list_assignments")
     order_with_respect_to = "list"

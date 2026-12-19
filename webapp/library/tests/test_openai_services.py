@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from openai import OpenAIError
 
@@ -10,7 +11,7 @@ from library.services.ai import AIUnavailable, ai_enabled, complete, embed, get_
 from library.services.ai.prompts import book_reference
 from library.services.book_embedder import BookEmbedder, refresh_embedding
 from library.services.description_improver import DescriptionImprover
-from library.tests.factories import make_book, make_list
+from library.tests.factories import make_book, make_list, owner
 
 CLIENT = "library.services.ai.client.OpenAI"
 
@@ -93,7 +94,7 @@ class BookEmbedderTests(FakeOpenAITestCase):
         self.recommender = patcher.start().return_value
         self.addCleanup(patcher.stop)
 
-    def test_text_representation_includes_metadata_and_lists(self):
+    def test_text_representation_includes_metadata_but_not_lists(self):
         book = make_book(
             "Dune",
             "Frank Herbert",
@@ -110,7 +111,6 @@ class BookEmbedderTests(FakeOpenAITestCase):
                 "Title: Dune",
                 "Author: Frank Herbert",
                 "Description: Spice and sand",
-                "Categories: Sci-fi",
                 "Publisher: Chilton",
                 "Published: 1965",
                 "Language: en",
@@ -253,9 +253,10 @@ class DescriptionImproverTests(FakeOpenAITestCase):
     def test_suggest_lists_returns_only_existing_lists_and_never_creates(self):
         existing = make_list("Fantasy")
         self.openai.chat.completions.create.return_value = _chat_response("#fiction #fantasy #Epic-Fantasy")
-        self.assertEqual(self.improver.suggest_lists("LOTR", "Tolkien"), [existing])
-        self.assertEqual(List.objects.count(), 1)
+        make_list("Fantasy", user=User.objects.create_user("other"))  # someone else's: never suggested
+        self.assertEqual(self.improver.suggest_lists(existing.user_id, "LOTR", "Tolkien"), [existing])
+        self.assertEqual(List.objects.count(), 2)
 
     def test_suggest_lists_handles_empty_answer(self):
         self.openai.chat.completions.create.return_value = _chat_response(None)
-        self.assertEqual(self.improver.suggest_lists("LOTR", "Tolkien"), [])
+        self.assertEqual(self.improver.suggest_lists(owner().pk, "LOTR", "Tolkien"), [])

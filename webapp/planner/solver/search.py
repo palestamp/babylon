@@ -83,12 +83,18 @@ def gaps(
         day += timedelta(days=1)
 
 
-def find_parts(
-    timeline: Timeline, earliest: datetime, remaining: timedelta, min_part: timedelta, rules: SearchRules
-) -> list[Span] | None:
+def fill(
+    timeline: Timeline,
+    earliest: datetime,
+    remaining: timedelta,
+    min_part: timedelta,
+    rules: SearchRules,
+    due: datetime | None = None,
+) -> tuple[list[Span], timedelta]:
     """Fill the earliest gaps with pieces of at least `min_part` (and at most `block`) until `remaining` is
-    covered, never putting more on a day than its room allows. With `min_part == remaining` that is the first
-    single slot where the whole of it fits.
+    covered, never putting more on a day than its room allows, and nothing after `due`. Returns the pieces and
+    the work that found no place. With `min_part == remaining` that is the first single slot where the whole of
+    it fits.
 
     A draining step rests after every piece before the next one, and before the next draining block."""
     zero = timedelta()
@@ -96,9 +102,9 @@ def find_parts(
     parts: list[Span] = []
     placed: dict[date, timedelta] = defaultdict(timedelta)  # what this search already put on each day
     spacing = zero  # what the last piece needs before the next one starts
-    for free_start, gap_end, next_draining in gaps(
-        timeline, rules.series, earliest, rules.horizon, tz, rest_for is not None
-    ):
+    last = rules.horizon if due is None else min(rules.horizon, due)
+    for free_start, free_end, next_draining in gaps(timeline, rules.series, earliest, last, tz, rest_for is not None):
+        gap_end = free_end if due is None else min(free_end, due)
         if rules.pace is not None and not parts and not rules.pace(local_day(free_start, tz)):
             continue  # the step would start on a day that already has its share
         cursor = max(free_start, parts[-1][1] + spacing) if parts else free_start
@@ -120,13 +126,11 @@ def find_parts(
             parts.append((cursor, cursor + take))
             placed[day] += take
             remaining -= take
-            if remaining <= zero:
-                return parts
-            if len(parts) >= MAX_PARTS:
-                return None
+            if remaining <= zero or len(parts) >= MAX_PARTS:
+                return parts, remaining
             spacing = rest_for(take) if rest_for is not None else zero
             cursor += take + spacing
-    return None
+    return parts, remaining
 
 
 def too_long(step: StepSpec, remaining: timedelta, block: timedelta | None) -> bool:
@@ -136,16 +140,27 @@ def too_long(step: StepSpec, remaining: timedelta, block: timedelta | None) -> b
 
 
 def choose(
-    timeline: Timeline, step: StepSpec, earliest: datetime, remaining: timedelta, rules: SearchRules
-) -> list[Span] | None:
-    """Where a step goes: one slot, or (if it may be split, and that finishes it strictly sooner) several."""
+    timeline: Timeline,
+    step: StepSpec,
+    earliest: datetime,
+    remaining: timedelta,
+    rules: SearchRules,
+    due: datetime | None = None,
+) -> tuple[list[Span], timedelta]:
+    """Where a step goes: one slot, or (if it may be split, and that finishes it strictly sooner) several.
+    Returns the spans and the work that found no place: all of it without `due` (a step is placed whole or not
+    at all), and what doesn't fit before `due` with it (a step that may not be split still goes whole)."""
     block = rules.block
-    fits_one_block = block is None or remaining <= block
-    chosen = find_parts(timeline, earliest, remaining, remaining, rules) if fits_one_block else None
+    whole: list[Span] = []
+    if block is None or remaining <= block:
+        found, left = fill(timeline, earliest, remaining, remaining, rules, due)
+        whole = [] if left else found
     if step.splittable:
         shortest = timedelta(minutes=step.min_part_minutes)
         min_part = min(shortest, block) if block is not None else shortest
-        pieces = find_parts(timeline, earliest, remaining, min_part, rules)
-        if pieces is not None and (chosen is None or pieces[-1][1] < chosen[-1][1]):
-            chosen = pieces
-    return chosen
+        pieces, left = fill(timeline, earliest, remaining, min_part, rules, due)
+        if not left and (not whole or pieces[-1][1] < whole[-1][1]):
+            return pieces, left
+        if not whole and due is not None:
+            return pieces, left
+    return (whole, timedelta()) if whole else ([], remaining)

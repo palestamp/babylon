@@ -3,19 +3,19 @@ from unittest.mock import Mock
 
 from django.test import TestCase
 
-from library.tests.factories import BookFactoryMixin
+from library.tests.factories import BookFactoryMixin, owner, read_work
 
 
 class TestLibraryStats(BookFactoryMixin, TestCase):
     def _monthly_pages(self, start_year=2023, today=date(2023, 12, 15)):
         from library.services.library_stats import get_monthly_pages_read
 
-        return {r["month"][:7]: r for r in get_monthly_pages_read(start_year, today=today)}
+        return {r["month"][:7]: r for r in get_monthly_pages_read(start_year, today=today, reader=owner().pk)}
 
     def _daily_pages(self, today=date(2023, 6, 10), days=365):
         from library.services.library_stats import get_daily_pages_read
 
-        return {r["date"]: r for r in get_daily_pages_read(today=today, days=days)}
+        return {r["date"]: r for r in get_daily_pages_read(today=today, days=days, reader=owner().pk)}
 
     def test_daily_pages_use_the_same_spread_as_the_months(self):
         a = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=20)
@@ -111,7 +111,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         from library.models import Work
 
         book = self._make_book("A", date(2023, 1, 1), 100)
-        Work.objects.create(book=book, title="W", number_of_pages=40, read=True, date_read=date(2023, 2, 10))
+        read_work(Work.objects.create(book=book, title="W", number_of_pages=40), date(2023, 2, 10))
         no_pages = self._make_book("B", date(2023, 1, 1), 100)
         self._add_review(no_pages, date(2023, 2, 12))
 
@@ -131,23 +131,23 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         unreviewed = self._make_book(
             "Collection", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=300
         )
-        unreviewed.works.create(title="A", read=True, number_of_pages=40, date_read=date(2024, 3, 1))
-        unreviewed.works.create(title="B", read=True, number_of_pages=10)  # no date_read
-        unreviewed.works.create(title="C", read=False, number_of_pages=99)  # unread
+        read_work(unreviewed.works.create(title="A", number_of_pages=40), date(2024, 3, 1))
+        read_work(unreviewed.works.create(title="B", number_of_pages=10))  # no date_read
+        unreviewed.works.create(title="C", number_of_pages=99)  # unread
 
         reviewed = self._make_book("Reviewed", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=200)
-        reviewed.works.create(title="D", read=True, number_of_pages=77, date_read=date(2024, 5, 1))
+        read_work(reviewed.works.create(title="D", number_of_pages=77), date(2024, 5, 1))
         self._add_review(reviewed, date(2024, 6, 1))
 
         unowned = self._make_book("Unowned", number_of_pages=100)
-        unowned.works.create(title="E", read=True, number_of_pages=55, date_read=date(2024, 5, 1))
+        read_work(unowned.works.create(title="E", number_of_pages=55), date(2024, 5, 1))
 
-        summary = get_library_summary()
+        summary = get_library_summary(reader=owner().pk)
         self.assertEqual(summary.read_pages, 200 + 40 + 10)  # review + works A, B
         self.assertEqual(summary.read_count, 1)
 
         self.assertEqual(
-            get_yearly_reading_stats(),
+            get_yearly_reading_stats(reader=owner().pk),
             [
                 {
                     "year": 2024,
@@ -168,10 +168,10 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         from library.services.library_stats import get_yearly_reading_stats
 
         book = self._make_book("Collection", purchase_date=date(2023, 1, 1), purchase_price=100, number_of_pages=300)
-        book.works.create(title="A", read=True, number_of_pages=25, date_read=date(2022, 2, 2))
+        read_work(book.works.create(title="A", number_of_pages=25), date(2022, 2, 2))
 
         self.assertEqual(
-            get_yearly_reading_stats(),
+            get_yearly_reading_stats(reader=owner().pk),
             [
                 {
                     "year": 2022,
@@ -188,7 +188,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
     def test_get_library_summary_empty_library(self):
         from library.services.library_stats import get_library_summary
 
-        summary = get_library_summary()
+        summary = get_library_summary(reader=owner().pk)
 
         self.assertEqual(summary.total_cost, 0)
         self.assertEqual(summary.size, 0)
@@ -221,7 +221,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         unowned_book = self._make_book("Unowned Book", number_of_pages=100)
         self._add_review(unowned_book, date(2023, 8, 1))
 
-        summary = get_library_summary()
+        summary = get_library_summary(reader=owner().pk)
 
         self.assertEqual(summary.total_cost, 22.5)  # (1000 + 500 + 750) / 100
         self.assertEqual(summary.size, 3)
@@ -234,7 +234,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
     def test_get_yearly_reading_stats_empty(self):
         from library.services.library_stats import get_yearly_reading_stats
 
-        self.assertEqual(get_yearly_reading_stats(), [])
+        self.assertEqual(get_yearly_reading_stats(reader=owner().pk), [])
 
     def test_get_yearly_reading_stats(self):
         from datetime import date
@@ -256,7 +256,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         # Review of an unowned book: must be excluded.
         self._add_review(unowned_book, date(2023, 6, 1))
 
-        stats = get_yearly_reading_stats()
+        stats = get_yearly_reading_stats(reader=owner().pk)
 
         self.assertEqual(
             stats,
@@ -287,7 +287,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
     def test_get_yearly_purchase_stats_empty(self):
         from library.services.library_stats import get_yearly_purchase_stats
 
-        self.assertEqual(get_yearly_purchase_stats(), [])
+        self.assertEqual(get_yearly_purchase_stats(reader=owner().pk), [])
 
     def test_get_yearly_purchase_stats(self):
         from datetime import date
@@ -305,7 +305,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         c = self._make_book("Book C", purchase_date=date(2023, 1, 1), purchase_price=100)
         self._make_book("Not Owned")  # excluded: no purchase_date
 
-        stats = get_yearly_purchase_stats()
+        stats = get_yearly_purchase_stats(reader=owner().pk)
 
         self.assertEqual(
             stats,
@@ -318,7 +318,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
     def test_get_completion_projection_empty_library(self):
         from library.services.library_stats import get_completion_projection
 
-        projection = get_completion_projection()
+        projection = get_completion_projection(reader=owner().pk)
 
         self.assertEqual(projection.size, 0)
         self.assertEqual(projection.read_count, 0)
@@ -335,7 +335,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self._add_review(book, date(2023, 6, 1))
         self._make_book("Book B", purchase_date=date(2023, 1, 1), purchase_price=100)
 
-        projection = get_completion_projection()
+        projection = get_completion_projection(reader=owner().pk)
 
         # Only one "first read" data point: can't fit a line.
         self.assertEqual(projection.read_count, 1)
@@ -355,7 +355,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         # Re-read of books[1]: must not shift its first-read date.
         self._add_review(books[1], date(2023, 5, 1))
 
-        projection = get_completion_projection(today=date(2023, 4, 11))
+        projection = get_completion_projection(today=date(2023, 4, 11), reader=owner().pk)
 
         self.assertEqual(projection.size, 4)
         self.assertEqual(projection.read_count, 2)
@@ -384,7 +384,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self._add_review(books[3], date(2023, 1, 1))
         self._add_review(books[4], date(2023, 7, 1))  # +181 days
 
-        projection = get_completion_projection(today=date(2023, 7, 1))
+        projection = get_completion_projection(today=date(2023, 7, 1), reader=owner().pk)
 
         self.assertEqual(projection.read_count, 5)
         # Rate reflects only the two recent, 181-days-apart reads.
@@ -401,7 +401,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
 
         # `today` is more than a year after any read: no recent pace to
         # extrapolate from, even though there's reading history overall.
-        projection = get_completion_projection(today=date(2023, 1, 1))
+        projection = get_completion_projection(today=date(2023, 1, 1), reader=owner().pk)
 
         self.assertEqual(projection.read_count, 2)
         self.assertIsNone(projection.projected_date)
@@ -416,7 +416,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self._add_review(book, date(2023, 6, 1))
         self._add_review(book, date(2023, 7, 1))  # re-read, same book
 
-        projection = get_completion_projection()
+        projection = get_completion_projection(reader=owner().pk)
 
         self.assertEqual(projection.size, 1)
         self.assertEqual(projection.read_count, 1)
@@ -427,7 +427,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
     def test_get_projected_finish_history_empty(self):
         from library.services.library_stats import get_projected_finish_history
 
-        self.assertEqual(get_projected_finish_history(), [])
+        self.assertEqual(get_projected_finish_history(reader=owner().pk), [])
 
     def test_get_projected_finish_history_uses_only_data_known_at_the_time(self):
         from datetime import date
@@ -441,7 +441,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self._add_review(early[0], date(2023, 1, 1))
         self._add_review(early[1], date(2023, 1, 21))
 
-        history = get_projected_finish_history(today=date(2023, 3, 31))
+        history = get_projected_finish_history(today=date(2023, 3, 31), reader=owner().pk)
         by_date = {h["date"]: h["projected"] for h in history}
 
         # End of January: library of 2 is fully read at that point.
@@ -464,7 +464,7 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self._add_review(b, date(2022, 2, 10))
 
         self.assertEqual(
-            get_monthly_backlog_flow(2022),
+            get_monthly_backlog_flow(2022, reader=owner().pk),
             [
                 {"month": "2022-01-01", "bought": 2, "read": 0, "sold": 0, "net": 2, "book_ids": sorted([b.pk, c.pk])},
                 {"month": "2022-02-01", "bought": 0, "read": 2, "sold": 0, "net": -2, "book_ids": sorted([a.pk, b.pk])},
@@ -488,8 +488,8 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self._add_review(b, date(2024, 1, 1))  # 365 days
         self._add_review(c, date(2023, 5, 1))  # read before purchase: excluded
 
-        self.assertEqual(get_median_shelf_days(), round((10 + 365) / 2))
-        self.assertEqual(get_library_summary().unread_value, 2.5)
+        self.assertEqual(get_median_shelf_days(reader=owner().pk), round((10 + 365) / 2))
+        self.assertEqual(get_library_summary(reader=owner().pk).unread_value, 2.5)
 
 
 class TestBookLifecycle(BookFactoryMixin, TestCase):
@@ -551,8 +551,9 @@ class TestBookLifecycle(BookFactoryMixin, TestCase):
         self._add_review(a, date(2023, 2, 1))
         self._make_book("Not purchased")
 
+        reader = owner().pk
         with self.assertNumQueries(2):
-            lifecycles = load_lifecycles()
+            lifecycles = load_lifecycles(reader)
 
         self.assertEqual(len(lifecycles), 1)
         lc = lifecycles[0]
@@ -573,13 +574,14 @@ class TestBookLifecycle(BookFactoryMixin, TestCase):
 
         a = self._make_book("A", date(2023, 1, 1), 100)
         self._add_review(a, date(2023, 2, 1))
-        lifecycles = load_lifecycles()
+        reader = owner().pk
+        lifecycles = load_lifecycles(reader)
 
         with self.assertNumQueries(0):
-            get_library_timeline(lifecycles)
-            get_median_shelf_days(lifecycles)
-            get_monthly_backlog_flow(2023, lifecycles)
-            get_yearly_purchase_stats(lifecycles)
+            get_library_timeline(lifecycles, reader=reader)
+            get_median_shelf_days(lifecycles, reader=reader)
+            get_monthly_backlog_flow(2023, lifecycles, reader=reader)
+            get_yearly_purchase_stats(lifecycles, reader=reader)
 
 
 class BookEventReviewTextTests(TestCase):
@@ -617,7 +619,7 @@ class BookStatusTests(TestCase):
         book = Book(title="B", author="A", **fields)
         book.save()
         for rating in ratings:
-            Review.objects.create(book=book, rating=rating, date_read=date(2024, 1, 1))
+            Review.objects.create(book=book, rating=rating, date_read=date(2024, 1, 1), user=owner())
         return get_book_status(Book.objects.prefetch_related("reviews").get(pk=book.pk))
 
     def test_not_owned_unread(self):

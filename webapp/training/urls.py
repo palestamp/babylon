@@ -10,7 +10,7 @@ urlpatterns = [
     path("sessions/start/", views.session_start, name="session_start"),
     path("sessions/<int:pk>/", views.session, name="session"),
     path("sessions/<int:pk>/finish/", views.session_finish, name="session_finish"),
-    path("sessions/<int:pk>/discard/", views.session_discard, name="session_discard"),
+    path("sessions/<int:pk>/delete/", views.session_delete, name="session_delete"),
     path("sessions/<int:pk>/exercises/add/", views.session_exercise_add, name="session_exercise_add"),
     path("session-exercises/<int:pk>/skip/", views.session_exercise_skip, name="session_exercise_skip"),
     path("session-exercises/<int:pk>/swap/", views.session_exercise_swap, name="session_exercise_swap"),
@@ -37,6 +37,7 @@ urlpatterns = [
     path("planned/<int:pk>/delete/", views.planned_delete, name="planned_delete"),
     # load and recovery per muscle
     path("muscles/", views.muscles, name="muscles"),
+    path("body/", views.body, name="body"),
     # the catalogue
     path("exercises/", views.exercises, name="exercises"),
     path("exercises/new/", views.exercise_new, name="exercise_new"),

@@ -9,8 +9,10 @@
   hx-trigger="revealed"
   hx-swap="afterend"
 {% endif %}>
+  {% if perms.library.keep_reading %}
   <input type="checkbox" class="book-select" name="selected_book" value="{{ book.id }}"
          x-model="selected" aria-label="Select {{ book.title }}" />
+  {% endif %}
   <div class="row h-100 light-grey">
     <div class="col-md-3 col-sm-12 text-centered book-card-image">
       <div class="listing-image-backdrop"{% if book.image_border_color %} style="--backdrop: #{{ book.image_border_color }}"{% endif %}>

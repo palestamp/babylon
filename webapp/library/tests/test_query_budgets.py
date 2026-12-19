@@ -45,7 +45,7 @@ class QueryBudgetTestCase(QueryBudgetCase):
     """Fixture with `grow()` to add books carrying every related row type."""
 
     def setUp(self) -> None:
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.list = make_list("Shelf")
         self.other_list = make_list("Other")
         self.n = 0
@@ -100,6 +100,39 @@ class ViewQueryBudgets(QueryBudgetTestCase):
 
     def test_cost_graph(self) -> None:
         self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 10)
+
+
+class TenantViewQueryBudgets(QueryBudgetTestCase):
+    """The same pages for a tenant with her own reviews: the owner's budgets plus the two permission queries
+    (her user and group permissions, read once a request)."""
+
+    def setUp(self) -> None:
+        from django.contrib.auth.models import Group, User
+
+        from library.access import TENANT_GROUP
+
+        self.tenant = User.objects.create_user("tenant", password="p")
+        self.tenant.groups.add(Group.objects.get(name=TENANT_GROUP))
+        super().setUp()
+        self.client.force_login(self.tenant)
+
+    def grow(self, count: int) -> list[Book]:
+        books = super().grow(count)
+        for book in books:
+            make_review(book, date_read=date(2023, 1, 1), rating=3, user=self.tenant)
+        return books
+
+    def test_book_list(self) -> None:
+        self.assert_budget(lambda: self.client.get(reverse("library:book_list")), 11)
+
+    def test_book_detail(self) -> None:
+        book = Book.objects.first()
+        assert book is not None
+        self.assert_budget(lambda: self.client.get(reverse("library:book_detail", args=(book.pk,))), 10)
+
+    def test_cost_graph(self) -> None:
+        # only the reading section (no lifecycles): 9, plus the permissions
+        self.assert_budget(lambda: self.client.get(reverse("library:library_cost_graph")), 11)
 
 
 class SemanticSearchQueryBudgets(QueryBudgetTestCase):
@@ -179,7 +212,7 @@ class ServiceQueryBudgets(TestCase):
         def run(count: int) -> int:
             list_ = make_list(f"L{count}")
             ids = [make_book(f"B{count}-{i}").pk for i in range(count)]
-            with CaptureQueriesContext(connection) as ctx, patch.object(lists, "refresh_embeddings"):
+            with CaptureQueriesContext(connection) as ctx:
                 lists.add_books(list_, ids)
             return len(ctx)
 

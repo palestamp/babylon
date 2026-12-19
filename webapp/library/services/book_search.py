@@ -243,38 +243,49 @@ MORE_FILTERS = [
 ]
 
 
-def _list_slugs() -> set[str]:
+# Terms that read someone's reviews or lists: a chip using one is hidden from an account without reading data
+READING_TERMS = re.compile(r"#read|#reviewed|#[1-5]s|#by:rating|@")
+
+
+def _list_slugs(reader: int | None) -> set[str]:
     from library.models import List as BookList  # noqa: PLC0415 - models imports this module
 
-    return set(BookList.objects.values_list("slug", flat=True))
+    return set(BookList.objects.of(reader).values_list("slug", flat=True))
 
 
-def quick_filters() -> list[tuple[str, str]]:
-    slugs = _list_slugs()
-    return [(label, query) for label, query, slug in QUICK_FILTERS if slug is None or slug in slugs]
+def _shown(query: str, slug: str | None, reader: int | None, slugs: set[str]) -> bool:
+    if reader is None and READING_TERMS.search(query):
+        return False
+    return slug is None or slug in slugs
+
+
+def quick_filters(reader: int | None) -> list[tuple[str, str]]:
+    """The quick-filter chips for `reader` (a user's pk, see `library.access.reader`)."""
+    slugs = _list_slugs(reader)
+    return [(label, query) for label, query, slug in QUICK_FILTERS if _shown(query, slug, reader, slugs)]
 
 
 READ_YEAR_CHIPS = 4  # the most recent years with a review; older years can be typed: #read:2014
 
 
-def _read_years() -> list[int]:
+def _read_years(reader: int | None) -> list[int]:
     from library.models import Review  # noqa: PLC0415 - models imports this module
 
-    years = Review.objects.dates("date_read", "year", order="DESC")
+    years = Review.objects.of(reader).dates("date_read", "year", order="DESC")
     return [d.year for d in years[:READ_YEAR_CHIPS]]
 
 
-def more_filters() -> list[tuple[str, list[tuple[str, str]]]]:
-    """The "more" panel as (group, [(label, search)]), in definition order"""
-    slugs = _list_slugs()
+def more_filters(reader: int | None) -> list[tuple[str, list[tuple[str, str]]]]:
+    """The "more" panel for `reader` as (group, [(label, search)]), in definition order"""
+    slugs = _list_slugs(reader)
     year = date.today().year
     groups: dict[str, list[tuple[str, str]]] = {}
     for group, label, query, slug in MORE_FILTERS:
-        if slug is not None and slug not in slugs:
+        if not _shown(query, slug, reader, slugs):
             continue
         chips = groups.setdefault(group, [])
         if query == "#read:{year}":
-            chips.extend((f"read {y}", f"#read:{y}") for y in _read_years())
+            chips.extend((f"read {y}", f"#read:{y}") for y in _read_years(reader))
         else:
             chips.append((label.format(year=year), query.format(year=year)))
     return list(groups.items())
@@ -306,8 +317,8 @@ class BookSearch:
     Sort Direction: #asc #desc
 
     Filters:
-      #read        - Books that have been read
-      #reviewed    - Books with a written review
+      #read        - Books you have read (your own reviews; reading terms are always your own)
+      #reviewed    - Books you wrote a review of
       #own         - Books currently owned (purchased and not sold)
       #sold        - Books that have been sold
       #works       - Books that have works within them
@@ -325,7 +336,7 @@ class BookSearch:
       #read:2025       - Read in 2025 (also #sold:2025)
 
     Text Search (ignores case and accents; plain words match the start of a word):
-      pratch         - Words starting with "pratch" in the title, author, works, lists,
+      pratch         - Words starting with "pratch" in the title, author, works,
                        publisher, ISBN or description
       "the road"     - Quotes: the exact phrase
       #author:"name" - Search by author (use quotes for names with spaces)
@@ -336,8 +347,7 @@ class BookSearch:
                        Combine it with filters: #about:"a long journey" #own ~#read
 
     Lists:
-      @list-name   - Books in a list (slugified list name, e.g. @weird-fiction)
-                     Plain words also match list names.
+      @list-name   - Books in one of your lists (slugified list name, e.g. @weird-fiction)
 
     Logical Operators: & | ~
 
@@ -385,15 +395,14 @@ class BookSearch:
         "#by:relevance": "relevance",
     }
 
-    # bm25 weights in `book_fts` column order: title, author, works, lists, publisher, isbn, description, description_folded
+    # bm25 weights in `book_fts` column order: title, author, works, publisher, isbn, description, description_folded
     # (the last two are the same text, so only one counts)
-    FTS_WEIGHTS = "10, 6, 4, 3, 2, 2, 1, 0"
-    FTS_DESCRIPTION_COLUMN = 6
+    FTS_WEIGHTS = "10, 6, 4, 2, 2, 1, 0"
+    FTS_DESCRIPTION_COLUMN = 5
     ISBN_PATTERN = re.compile(r"^[\d-]{10,}$")
 
     # Cache for frequently used Q objects
     STATIC_FILTERS = {
-        "#read": Q(reviews__isnull=False),
         "#own": owned_q(),
         "#sold": sold_q(),
         "#works": Q(works_count__gt=0),
@@ -409,19 +418,23 @@ class BookSearch:
     def __init__(self) -> None:
         self.parser = QueryParser()
 
-    def query(self, qs: str | None, semantic: dict[str, dict[int, float]] | None = None) -> tuple[Q, str]:
-        """Main query method; `semantic` maps each `#about:` text to its {book id: score} hits (see semantic_terms)"""
+    def query(
+        self, qs: str | None, semantic: dict[str, dict[int, float]] | None = None, reader: int | None = None
+    ) -> tuple[Q, str]:
+        """Main query method; `semantic` maps each `#about:` text to its {book id: score} hits (see semantic_terms);
+        the reading terms (#read, #reviewed, #read:YYYY, @list, #by:read) are `reader`'s (a user's pk, see
+        `library.access.reader`; None has no reading, so they match nothing)"""
         qs = qs or ""
-        return self._parse_logical_query(qs, semantic or {})
+        return self._parse_logical_query(qs, semantic or {}, reader)
 
-    def _parse_logical_query(self, qs: str, semantic: dict[str, dict[int, float]]) -> tuple[Q, str]:
+    def _parse_logical_query(self, qs: str, semantic: dict[str, dict[int, float]], reader: int | None) -> tuple[Q, str]:
         """Parse and execute logical query"""
         # Extract sorting modifiers first
-        order_by, cleaned_qs, additional_filter = self._extract_sorting_modifiers_optimized(qs)
+        order_by, cleaned_qs, additional_filter = self._extract_sorting_modifiers_optimized(qs, reader=reader)
 
         # Parse the logical expression
         expr = self.parser.parse_expression(cleaned_qs)
-        query = self._evaluate_expression(expr, semantic) if expr else Q()
+        query = self._evaluate_expression(expr, semantic, reader) if expr else Q()
         # Apply additional filter from sorting modifiers
         if additional_filter:
             query &= additional_filter
@@ -475,6 +488,7 @@ class BookSearch:
         self,
         qs: str,
         default_sort: str = "random",
+        reader: int | None = None,
     ) -> tuple[str, str, Q | None]:
         """Optimized extraction of sorting modifiers using regex"""
         sort_field = default_sort
@@ -495,7 +509,7 @@ class BookSearch:
             if modifier.startswith("#by:"):
                 sort_field = self.SORT_FIELD_MAP.get(modifier, default_sort)
                 if modifier == "#by:read":
-                    additional_filter = Q(reviews__isnull=False)
+                    additional_filter = self._read_by(reader)
                 elif modifier == "#by:rating":
                     additional_filter = Q(avg_rating__isnull=False)
             elif modifier in ("#asc", "#desc"):
@@ -529,13 +543,15 @@ class BookSearch:
             return ""
         return BookSearch._unquote(match.group(1)).strip()
 
-    def _evaluate_expression(self, node: ExpressionNode, semantic: dict[str, dict[int, float]] | None = None) -> Q:
+    def _evaluate_expression(
+        self, node: ExpressionNode, semantic: dict[str, dict[int, float]] | None = None, reader: int | None = None
+    ) -> Q:
         """Evaluate expression tree into Django Q object"""
         if isinstance(node, TermNode):
-            return self._term_to_query(node.value, semantic)
+            return self._term_to_query(node.value, semantic, reader)
         if isinstance(node, BinaryOpNode):
-            left_q = self._evaluate_expression(node.left, semantic)
-            right_q = self._evaluate_expression(node.right, semantic)
+            left_q = self._evaluate_expression(node.left, semantic, reader)
+            right_q = self._evaluate_expression(node.right, semantic, reader)
 
             if node.operator == TokenType.AND:
                 return left_q & right_q
@@ -543,7 +559,7 @@ class BookSearch:
                 return left_q | right_q
         elif isinstance(node, UnaryOpNode):
             if node.operator == TokenType.NOT:
-                return ~self._evaluate_expression(node.operand, semantic)
+                return ~self._evaluate_expression(node.operand, semantic, reader)
 
         return Q()
 
@@ -558,6 +574,13 @@ class BookSearch:
         from library.models import ListAssignment  # noqa: PLC0415 - models imports this module
 
         return Q(pk__in=ListAssignment.objects.filter(**list_lookup).values("book_id"))
+
+    @staticmethod
+    def _read_by(reader: int | None) -> Q:
+        """Books `reader` reviewed (none for no reader)."""
+        from library.models import Review  # noqa: PLC0415 - models imports this module
+
+        return Q(pk__in=Review.objects.of(reader).values("book_id"))
 
     @staticmethod
     def _unquote(value: str) -> str:
@@ -584,7 +607,12 @@ class BookSearch:
             return self._fts_match(self._extract_value(term), "title")
         if term.startswith("#about:"):
             return None  # by meaning, not by words: see semantic_terms
-        if term in self.STATIC_FILTERS or term.startswith("@") or self._special_term_to_query(term) is not None:
+        if (
+            term in self.STATIC_FILTERS
+            or term.startswith("@")
+            or term == "#read"
+            or self._special_term_to_query(term) is not None
+        ):
             return None
         # a quoted phrase is matched as typed, plain words by prefix
         return self._fts_match(self._unquote(term), prefix=term[0] not in ('"', "'"))
@@ -618,11 +646,15 @@ class BookSearch:
             output_field=output_field,
         )
 
-    def _term_to_query(self, term: str, semantic: dict[str, dict[int, float]] | None = None) -> Q:
+    def _term_to_query(
+        self, term: str, semantic: dict[str, dict[int, float]] | None = None, reader: int | None = None
+    ) -> Q:
         """Convert a single term to a Django Q object"""
         # Check static filters first
         if term in self.STATIC_FILTERS:
             return self.STATIC_FILTERS[term]
+        if term == "#read":
+            return self._read_by(reader)
 
         # By meaning: the books the caller found for this text (none if it couldn't)
         if term.startswith("#about:"):
@@ -634,14 +666,16 @@ class BookSearch:
             match = self._fts_term(term)
             return self._fts_q(match) if match else Q()
 
-        special = self._special_term_to_query(term)
+        special = self._special_term_to_query(term, reader)
         if special is not None:
             return special
 
-        # List membership by slug: @list-name
+        # Membership of one of the reader's lists by slug: @list-name
         if term.startswith("@"):
             slug = term[1:].lower()
-            return self._in_list(list__slug=slug) if slug else Q()
+            if not slug:
+                return Q()
+            return self._in_list(list__slug=slug, list__user_id=reader) if reader is not None else Q(pk__in=[])
 
         match = self._fts_term(term)
         return self._fts_q(match) if match else Q()
@@ -676,12 +710,12 @@ class BookSearch:
         bound = {"<": ("lt", start), "<=": ("lt", end), ">": ("gte", end), ">=": ("gte", start)}[op]
         return Q(**{f"{field}__{bound[0]}": bound[1]})
 
-    def _special_term_to_query(self, term: str) -> Q | None:
+    def _special_term_to_query(self, term: str, reader: int | None = None) -> Q | None:
         """Terms with a value or a subquery; None when the term is not one of them (or is malformed)"""
         from library.models import Review  # noqa: PLC0415 - models imports this module
 
         if term == "#reviewed":
-            reviewed = Review.objects.exclude(review__isnull=True).exclude(review="")
+            reviewed = Review.objects.of(reader).exclude(review__isnull=True).exclude(review="")
             return Q(pk__in=reviewed.values("book_id"))
 
         if term.startswith("#id:"):
@@ -714,4 +748,6 @@ class BookSearch:
             return self._date_q(self.DATE_FIELDS[name], op, value)
         # #read:2025 - a review dated in the period (a book can have several)
         in_period = self._date_q("date_read", op, value)
-        return None if in_period is None else Q(pk__in=Review.objects.filter(in_period).values("book_id"))
+        if in_period is None:
+            return None
+        return Q(pk__in=Review.objects.of(reader).filter(in_period).values("book_id"))

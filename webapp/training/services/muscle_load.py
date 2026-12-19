@@ -8,6 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from django.contrib.auth.models import User
 from django.utils import timezone
 
 from ..models import ExerciseMuscle, Muscle, SessionSet, SetType, Workout
@@ -45,23 +46,25 @@ def exercise_muscles() -> dict[int, list[tuple[str, bool]]]:
     return table
 
 
-def doses(since: datetime, muscles: dict[int, list[tuple[str, bool]]]) -> list[recovery.Dose]:
-    """The doses of every working set done since `since`."""
-    sets = SessionSet.objects.filter(done_at__gte=since, type=SetType.WORKING).values_list(
-        "done_at", "reps_in_reserve", "session_exercise__exercise_id"
+def doses(user: User, since: datetime, muscles: dict[int, list[tuple[str, bool]]]) -> list[recovery.Dose]:
+    """The doses of every working set `user` did since `since`."""
+    sets = (
+        SessionSet.objects.of(user)
+        .filter(done_at__gte=since, type=SetType.WORKING)
+        .values_list("done_at", "reps_in_reserve", "session_exercise__exercise_id")
     )
     return recovery.doses(sets, muscles)
 
 
-def overview(now: datetime | None = None) -> Overview:
-    """The muscles page: each muscle's recovery, this week's and last week's sets, and its last 8 weeks."""
+def overview(user: User, now: datetime | None = None) -> Overview:
+    """`user`'s muscles page: each muscle's recovery, this week's and last week's sets, and its last 8 weeks."""
     now = now or timezone.now()
     tz = timezone.get_current_timezone()
     this_monday = recovery.week_start(now, tz)
     weeks = [this_monday - timedelta(weeks=n) for n in range(HISTORY_WEEKS - 1, -1, -1)]
     first = timezone.make_aware(datetime.combine(weeks[0], datetime.min.time()), tz)
     muscles = exercise_muscles()
-    window = doses(min(first, now - RECOVERY_WINDOW), muscles)
+    window = doses(user, min(first, now - RECOVERY_WINDOW), muscles)
     states = recovery.states(window, now)
     weekly = recovery.weekly_sets(window, weeks, tz)
     labels = dict(Muscle.choices)
@@ -87,11 +90,12 @@ class Readiness:
     has_muscles: bool
 
 
-def readiness(workouts: list[Workout], now: datetime | None = None) -> dict[int, Readiness]:
-    """{workout id: Readiness}. The workouts' planned exercises (with their exercise) must be prefetched."""
+def readiness(user: User, workouts: list[Workout], now: datetime | None = None) -> dict[int, Readiness]:
+    """{workout id: Readiness} by `user`'s log. The workouts' planned exercises (with their exercise) must be
+    prefetched."""
     now = now or timezone.now()
     muscles = exercise_muscles()
-    states = recovery.states(doses(now - RECOVERY_WINDOW, muscles), now)
+    states = recovery.states(doses(user, now - RECOVERY_WINDOW, muscles), now)
     labels = dict(Muscle.choices)
     result = {}
     for workout in workouts:

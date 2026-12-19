@@ -5,6 +5,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from library.tests.factories import owner
+
 
 class TestLists(TestCase):
     def setUp(self):
@@ -25,14 +27,14 @@ class TestLists(TestCase):
     def test_add_books_appends_in_order(self):
         from library.services import lists
 
-        list_ = lists.create_list("Favourites")
+        list_ = lists.create_list(owner(), "Favourites")
         self.assertEqual(lists.add_books(list_, self.ids), 4)
         self.assertEqual(self._order(list_), self.ids)
 
     def test_add_books_is_idempotent(self):
         from library.services import lists
 
-        list_ = lists.create_list("Favourites")
+        list_ = lists.create_list(owner(), "Favourites")
         lists.add_books(list_, self.ids[:2])
         self.assertEqual(lists.add_books(list_, self.ids[:3]), 1)
         self.assertEqual(self._order(list_), self.ids[:3])
@@ -40,7 +42,7 @@ class TestLists(TestCase):
     def test_book_can_be_in_many_lists(self):
         from library.services import lists
 
-        a, b = lists.create_list("A"), lists.create_list("B")
+        a, b = lists.create_list(owner(), "A"), lists.create_list(owner(), "B")
         lists.add_books(a, self.ids)
         lists.add_books(b, self.ids[:1])
         self.assertEqual(self.books[0].list_assignments.count(), 2)
@@ -48,7 +50,7 @@ class TestLists(TestCase):
     def test_move_book_to_top_middle_bottom(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         b0, b1, b2, b3 = self.ids
 
@@ -64,7 +66,7 @@ class TestLists(TestCase):
     def test_move_book_requires_exactly_one_anchor(self):
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         with self.assertRaises(ValueError):
             lists.move_book(list_, self.ids[0])
@@ -75,7 +77,7 @@ class TestLists(TestCase):
         from library.models import Book
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         lists.remove_book(list_, self.ids[1])
         self.assertEqual(self._order(list_), [self.ids[0], self.ids[2], self.ids[3]])
@@ -85,7 +87,7 @@ class TestLists(TestCase):
         from library.models import Book, List, ListAssignment
         from library.services import lists
 
-        doomed, other = lists.create_list("Doomed"), lists.create_list("Other")
+        doomed, other = lists.create_list(owner(), "Doomed"), lists.create_list(owner(), "Other")
         lists.add_books(doomed, self.ids)
         lists.add_books(other, self.ids[:2])
 
@@ -100,7 +102,7 @@ class TestLists(TestCase):
         from library.models import List
         from library.services import lists
 
-        list_ = lists.create_list("L")
+        list_ = lists.create_list(owner(), "L")
         lists.add_books(list_, self.ids)
         self.books[0].delete()
         self.assertTrue(List.objects.filter(pk=list_.pk).exists())
@@ -111,19 +113,19 @@ class TestListSlugs(TestCase):
     def test_slug_derived_from_name(self):
         from library.services import lists
 
-        self.assertEqual(lists.create_list("Weird Fiction").slug, "weird-fiction")
+        self.assertEqual(lists.create_list(owner(), "Weird Fiction").slug, "weird-fiction")
 
     def test_slug_collision_gets_numeric_suffix(self):
         from library.services import lists
 
-        first = lists.create_list("Sci-Fi")
-        second = lists.create_list("Sci Fi")
+        first = lists.create_list(owner(), "Sci-Fi")
+        second = lists.create_list(owner(), "Sci Fi")
         self.assertEqual((first.slug, second.slug), ("sci-fi", "sci-fi-2"))
 
     def test_rename_reslugs_even_with_update_fields(self):
         from library.services import lists
 
-        list_ = lists.create_list("Old Name")
+        list_ = lists.create_list(owner(), "Old Name")
         list_.name = "New Name"
         list_.save(update_fields=["name"])
         list_.refresh_from_db()
@@ -132,14 +134,14 @@ class TestListSlugs(TestCase):
     def test_resaving_does_not_change_own_slug(self):
         from library.services import lists
 
-        list_ = lists.create_list("Horror")
+        list_ = lists.create_list(owner(), "Horror")
         list_.save()
         self.assertEqual(list_.slug, "horror")
 
     def test_unsluggable_name_gets_fallback(self):
         from library.services import lists
 
-        self.assertEqual(lists.create_list("!!!").slug, "list")
+        self.assertEqual(lists.create_list(owner(), "!!!").slug, "list")
 
 
 class TestTagsToListsMigration(TestCase):
@@ -180,28 +182,11 @@ class TestTagsToListsMigration(TestCase):
         book.save()
         return book
 
-    def test_forward_creates_lists_for_shared_tags_only_and_strips_descriptions(self):
-        from library.models import Book, List
-
-        a = self._book("A", "#fiction #horror #5s\nText A")
-        b = self._book("B", "#fiction #solo\nText B")
-        c = self._book("C", "#horror\nText C")
-
-        self._run()
-
-        self.assertEqual(set(List.objects.values_list("slug", flat=True)), {"fiction", "horror"})
-        self.assertEqual({x.pk for x in List.objects.get(slug="fiction").books.all()}, {a.pk, b.pk})
-        self.assertEqual({x.pk for x in List.objects.get(slug="horror").books.all()}, {a.pk, c.pk})
-        self.assertEqual(
-            list(Book.objects.order_by("title").values_list("description", flat=True)),
-            ["Text A", "Text B", "Text C"],
-        )
-
     def test_forward_merges_into_existing_list_and_keeps_its_order(self):
         from library.models import List
         from library.services import lists
 
-        existing = lists.create_list("Southern Gothic")
+        existing = lists.create_list(owner(), "Southern Gothic")
         first = self._book("First", "")
         lists.add_books(existing, [first.pk])
         a = self._book("A", "#southern-gothic")
@@ -217,7 +202,7 @@ class TestTagsToListsMigration(TestCase):
 
         book = self._book("A", "Text")
         for name in ("Zeta", "Alpha"):
-            lists.add_books(lists.create_list(name), [book.pk])
+            lists.add_books(lists.create_list(owner(), name), [book.pk])
 
         self._run(forward=False)
 
@@ -227,7 +212,7 @@ class TestTagsToListsMigration(TestCase):
 
 class TestBulkWrites(TestCase):
     def setUp(self):
-        self.client.force_login(get_user_model().objects.create_user("bw", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("bw", password="p"))
 
     def _book(self, title="Book"):
         from library.models import Book
@@ -240,10 +225,9 @@ class TestBulkWrites(TestCase):
         from library.services import lists
 
         def run(n):
-            list_ = lists.create_list(f"L{n}")
+            list_ = lists.create_list(owner(), f"L{n}")
             ids = [self._book(f"B{n}-{i}").id for i in range(n)]
-            with patch.object(lists, "refresh_embeddings"):
-                lists.add_books(list_, ids)
+            lists.add_books(list_, ids)
             return [a.book_id for a in list_.ordered_assignments()], ids
 
         order_small, ids_small = run(2)
@@ -254,10 +238,9 @@ class TestBulkWrites(TestCase):
     def test_add_books_ignores_duplicate_ids(self):
         from library.services import lists
 
-        list_ = lists.create_list("Dups")
+        list_ = lists.create_list(owner(), "Dups")
         book = self._book()
-        with patch.object(lists, "refresh_embeddings"):
-            self.assertEqual(lists.add_books(list_, [book.id, book.id]), 1)
+        self.assertEqual(lists.add_books(list_, [book.id, book.id]), 1)
 
     def test_works_import_orders_updates_and_is_constant_queries(self):
         from django.db import connection

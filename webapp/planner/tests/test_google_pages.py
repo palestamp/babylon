@@ -35,7 +35,7 @@ def make_imported(**fields: object) -> Series:
 class PageCase(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.series = make_imported()
         replan(NOW)
 
@@ -80,6 +80,25 @@ class SeriesPageTests(PageCase):
 
         self.assertIn("open in Google Calendar", page)
         self.assertNotIn(f'name="id" value="{self.series.pk}"', page)
+
+    def test_imported_events_look_different_from_your_own_on_the_week_and_the_list(self) -> None:
+        Series.objects.create(
+            title="Lunch", kind=Series.Kind.SINGLE, priority=5, start=at(12, 8, 12), duration_minutes=60
+        )
+        replan(NOW)
+
+        week = self.client.get(reverse("planner:week")).content.decode()
+        listing = self.client.get(reverse("planner:series_list")).content.decode()
+
+        blocks = [chunk.split(">", 1)[0] for chunk in week.split('<button type="button" class="week-event')[1:]]
+        standup = next(block for block in blocks if "Standup" in block)
+        lunch = next(block for block in blocks if "Lunch" in block)
+        self.assertIn(" google", standup.split('"', 1)[0])  # a double bar
+        self.assertIn("from Google Calendar", standup)
+        self.assertNotIn("google", lunch.split('"', 1)[0])
+        self.assertEqual(week.count('aria-label="from Google Calendar">G</span>'), 1)  # one Standup this week
+        self.assertIn('<span class="chip chip-google"', week)  # and its panel says so
+        self.assertEqual(listing.count('<tr class="google">'), 1)
 
 
 class SettingsBlockTests(PageCase):

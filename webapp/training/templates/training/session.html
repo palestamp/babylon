@@ -10,15 +10,7 @@
         <span class="training-crumb">{{ session.started_at|date:'D j M' }}, started {{ session.started_at|time:'H:i' }}</span>
         <h1 class="training-title">{{ session.title|default:'Free session' }}</h1>
       </div>
-      {% if not session.finished_at %}
-        <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
-          <button type="button" class="btn btn-default training-icon-btn" aria-label="Session actions" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
-          <div class="training-menu-items" x-show="open" x-cloak>
-            <button type="button" class="training-menu-danger" hx-post="{% url 'training:session_discard' session.pk %}"
-                    hx-confirm="Discard this session and everything logged in it?">discard session</button>
-          </div>
-        </div>
-      {% endif %}
+      {% include 'training/partials/session_menu.html' with label='delete session' %}
     </header>
 
     {% if summary %}

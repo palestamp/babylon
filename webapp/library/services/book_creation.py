@@ -39,9 +39,10 @@ def create_book(
     data: dict[str, t.Any],
     options: CreationOptions,
     progress: JobProgress,
+    reader: int | None = None,
 ) -> CreationResult:
-    """Create a book from form data. Enrichment (scrape, description, lists,
-    works) is best-effort: a failing step adds a warning instead of aborting.
+    """Create a book from form data. Enrichment (scrape, description, `reader`'s
+    lists, works) is best-effort: a failing step adds a warning instead of aborting.
 
     Raises BookInfoNotFound when scraping fails and there is no title to save.
     """
@@ -77,8 +78,8 @@ def create_book(
     refresh_cover(book)
     refresh_embedding(book)
 
-    if improver and book.author and book.title:
-        _add_suggested_lists(improver, book, warnings)
+    if improver and book.author and book.title and reader is not None:
+        _add_suggested_lists(improver, book, reader, warnings)
 
     if options.collect_works:
         progress.write("Looking up works...")
@@ -108,9 +109,9 @@ def _make_improver(warnings: list[str]) -> DescriptionImprover | None:
         return None
 
 
-def _add_suggested_lists(improver: DescriptionImprover, book: Book, warnings: list[str]) -> None:
+def _add_suggested_lists(improver: DescriptionImprover, book: Book, reader: int, warnings: list[str]) -> None:
     try:
-        suggested = improver.suggest_lists(book.title or "", book.author or "")
+        suggested = improver.suggest_lists(reader, book.title or "", book.author or "")
         with transaction.atomic():
             for list_ in suggested:
                 list_service.add_books(list_, [book.pk])

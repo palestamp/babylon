@@ -9,7 +9,7 @@ from training.services.sessions import (
     TrainingError,
     add_session_exercise,
     add_set,
-    discard_session,
+    delete_session,
     finish_session,
     log_set,
     open_session,
@@ -21,7 +21,7 @@ from training.services.sessions import (
     unlog_set,
 )
 
-from .factories import WARMUP_10, WORK_6_8, add_exercise, day, do, make_exercise, make_program, make_workout
+from .factories import WARMUP_10, WORK_6_8, add_exercise, day, do, lifter, make_exercise, make_program, make_workout
 
 
 def plan_of(workout: Workout) -> list[Any]:
@@ -42,7 +42,7 @@ class StartSessionTests(TestCase):
         )
 
     def test_starting_from_a_workout_copies_its_exercises_and_sets(self) -> None:
-        session = start_session(self.workout, now=day(0))
+        session = start_session(lifter(), self.workout, now=day(0))
 
         self.assertEqual(session.title, "Upper A")
         self.assertEqual(session.workout, self.workout)
@@ -66,25 +66,25 @@ class StartSessionTests(TestCase):
         self.assertTrue(all(s.reps is None and s.weight is None and s.done_at is None for s in sets))
 
     def test_a_free_session_starts_empty(self) -> None:
-        session = start_session(None, now=day(0))
+        session = start_session(lifter(), None, now=day(0))
 
         self.assertEqual(session.title, "")
         self.assertIsNone(session.workout)
         self.assertFalse(session.exercises.exists())
 
     def test_only_one_session_is_open_at_a_time(self) -> None:
-        session = start_session(self.workout, now=day(0))
+        session = start_session(lifter(), self.workout, now=day(0))
 
         with self.assertRaisesMessage(TrainingError, "already open"):
-            start_session(None, now=day(0))
-        self.assertEqual(open_session(), session)
+            start_session(lifter(), None, now=day(0))
+        self.assertEqual(open_session(lifter()), session)
 
         finish_session(session, now=day(0))
-        self.assertIsNone(open_session())
-        start_session(None, now=day(1))
+        self.assertIsNone(open_session(lifter()))
+        start_session(lifter(), None, now=day(1))
 
     def test_finishing_keeps_undone_sets_and_refuses_twice(self) -> None:
-        session = start_session(self.workout, now=day(0))
+        session = start_session(lifter(), self.workout, now=day(0))
 
         finish_session(session, now=day(-1))  # a clock behind the start finishes at the start
 
@@ -104,7 +104,7 @@ class DeviationTests(TestCase):
             make_program(), "Upper A", [(self.bench, [WORK_6_8, WORK_6_8]), (self.row, [WORK_6_8])]
         )
         self.plan = plan_of(self.workout)
-        self.session = start_session(self.workout, now=day(0))
+        self.session = start_session(lifter(), self.workout, now=day(0))
 
     def test_adding_skipping_swapping_and_extra_sets_leave_the_plan_alone(self) -> None:
         bench, row = self.session.exercises.all()
@@ -172,7 +172,7 @@ class LoggingTests(TestCase):
             make_program(), "Upper A", [(self.bench, [WARMUP_10, WORK_6_8]), (self.row, [WORK_6_8])]
         )
         self.plan = plan_of(self.workout)
-        self.session = start_session(self.workout, now=day(0))
+        self.session = start_session(lifter(), self.workout, now=day(0))
         self.bench_copy, self.row_copy = self.session.exercises.all()
 
     def first_set(self, item: SessionExercise) -> SessionSet:
@@ -255,15 +255,18 @@ class LoggingTests(TestCase):
         self.assertEqual(SessionSet.objects.filter(done_at__isnull=False).count(), 1)
         self.assertEqual(self.session.exercises.count(), 3)
 
-    def test_only_an_open_session_is_discarded(self) -> None:
-        discard_session(self.session)
+    def test_deleting_a_session_takes_its_log_and_leaves_the_plan(self) -> None:
+        log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
+        delete_session(self.session)  # an open one
+        finished = start_session(lifter(), self.workout, now=day(1))
+        log_set(self.first_set(finished.exercises.get(position=1)), 10, Decimal("40"))
+        finish_session(finished, now=day(1) + timedelta(hours=1))
+        delete_session(finished)
 
         self.assertFalse(WorkoutSession.objects.exists())
+        self.assertFalse(SessionExercise.objects.exists())
+        self.assertFalse(SessionSet.objects.exists())
         self.assertEqual(plan_of(self.workout), self.plan)
-        finished = start_session(None, now=day(1))
-        finish_session(finished, now=day(1))
-        with self.assertRaisesMessage(TrainingError, "finished session is kept"):
-            discard_session(finished)
 
     def test_the_summary_counts_against_the_plan(self) -> None:
         log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
@@ -281,8 +284,8 @@ class LoggingTests(TestCase):
         self.assertEqual(result.duration, timedelta(minutes=75))
 
     def test_a_free_session_has_nothing_added_and_an_open_one_no_duration(self) -> None:
-        discard_session(self.session)
-        free = start_session(None, now=day(1))
+        delete_session(self.session)
+        free = start_session(lifter(), None, now=day(1))
         add_session_exercise(free, self.bench)
 
         result = summary(free)

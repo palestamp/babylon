@@ -5,7 +5,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from typing import Any
 
 from .chain import ChainPlacer, finished_parts, finished_step, pinned_parts
@@ -151,21 +151,35 @@ def place_occurrence(
     series: SeriesSpec, slot: Slot, change: OccurrenceChange | None, board: Board, limits: Limits
 ) -> Event | None:
     """One occurrence of a single or recurring series: cancelled (None), moved by you (pinned: already on the
-    board), suppressed by what was placed before it, or taking its time."""
+    board), suppressed when what was placed before it holds all of its time, or taking its time. When that
+    holds only some of it, the occurrence keeps the rest and reports the overlap: you decide whether to
+    shorten it, move it or leave it (the planner never guesses)."""
     if change is not None and change.moved_to is None:
         return None
     length = occurrence_length(slot, change)
     moved_to = change.moved_to if change is not None and is_moved(change, slot.key) else None
     start = moved_to or slot.start
     end = start + length
-    suppressed = moved_to is None and board.claimed.conflict_end(start, end) is not None
+    taken = board.claimed.taken_within(start, end) if moved_to is None else []
+    suppressed = sum((stop - begin for begin, stop, _ in taken), timedelta()) >= length
+    overlaps: tuple[tuple[datetime, datetime, str], ...] = ()
     if suppressed:
-        why = f"overridden by {board.claimed.conflict_label(start, end) or 'something of higher priority'}"
+        why = f"overridden by {taken[0][2] or 'something of higher priority'}"
     elif moved_to is not None:
         why = PINNED
     else:
-        why = ""
-        board.claim(start, end, series.draining, limits, series.title, charge=False)  # fixed events use no budget
+        overlaps = tuple((begin, stop, label or "something of higher priority") for begin, stop, label in taken)
+        why = "; ".join(
+            f"overlaps {label} {begin.astimezone(board.tz):%H:%M}-{stop.astimezone(board.tz):%H:%M}"
+            for begin, stop, label in overlaps
+        )
+        cursor = start
+        for begin, stop, _ in taken:  # fixed events use no budget; the overlap is already held
+            if cursor < begin:
+                board.claim(cursor, begin, series.draining, limits, series.title, charge=False)
+            cursor = stop
+        if cursor < end:
+            board.claim(cursor, end, series.draining, limits, series.title, charge=False)
     return Event(
         series.id,
         start,
@@ -177,6 +191,7 @@ def place_occurrence(
         change_id=change.id if change is not None else None,
         pinned=moved_to is not None,
         why=why,
+        overlaps=overlaps,
     )
 
 
@@ -301,6 +316,11 @@ def meet_deadlines(order: list[SeriesSpec], result: Plan, inputs: Inputs) -> Pla
                 if text not in tried.setdefault(chain, []) and len(tried[chain]) < 2:
                     tried[chain].append(text)
     if best.late:
-        deadlines = {pk: s.deadline for pk, s in inputs.series.items() if s.deadline is not None}
+        overdue = {  # not the chains that are only late for a pin: their deadline is no problem
+            inputs.step_by_id[pk].series_id
+            for pk in best.late
+            if any(part.late and not part.no_room for part in best.placements[pk].parts)
+        }
+        deadlines = {pk: s.deadline for pk, s in inputs.series.items() if s.deadline is not None and pk in overdue}
         explain_lateness(best, late_chains(best, inputs), tried, deadlines, inputs.tz)
     return best

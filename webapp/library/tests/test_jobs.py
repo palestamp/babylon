@@ -61,7 +61,7 @@ class TestStaleAndPurge(TestCase):
         return job
 
     def test_interrupted_job_is_failed_on_read(self):
-        user = get_user_model().objects.create_user("u", password="p")
+        user = get_user_model().objects.create_superuser("u", password="p")
         job = Job.objects.create(kind="test", user=user, status=Job.Status.RUNNING)
         Job.objects.filter(pk=job.pk).update(updated_at=timezone.now() - timedelta(hours=1))
 
@@ -71,15 +71,15 @@ class TestStaleAndPurge(TestCase):
         self.assertEqual((read.status, read.error), (Job.Status.FAILED, jobs.INTERRUPTED))
 
     def test_fresh_running_job_is_left_alone(self):
-        user = get_user_model().objects.create_user("u", password="p")
+        user = get_user_model().objects.create_superuser("u", password="p")
         job = Job.objects.create(kind="test", user=user, status=Job.Status.RUNNING)
         read = jobs.get_job(job.pk, user)
         assert read is not None
         self.assertEqual(read.status, Job.Status.RUNNING)
 
     def test_other_users_job_is_hidden(self):
-        owner = get_user_model().objects.create_user("a", password="p")
-        other = get_user_model().objects.create_user("b", password="p")
+        owner = get_user_model().objects.create_superuser("a", password="p")
+        other = get_user_model().objects.create_superuser("b", password="p")
         job = Job.objects.create(kind="test", user=owner)
         self.assertIsNone(jobs.get_job(job.pk, other))
 
@@ -99,7 +99,7 @@ class TestStaleAndPurge(TestCase):
 @override_settings(JOBS_EAGER=True)
 class TestBookNewView(TestCase):
     def setUp(self):
-        get_user_model().objects.create_user("u", password="p")
+        get_user_model().objects.create_superuser("u", password="p")
         self.client.login(username="u", password="p")
 
     def _post(self, **extra):

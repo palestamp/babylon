@@ -11,12 +11,25 @@
 
 ## Portfolio tracking
 
+# Accounts
+
+Superusers open everything. Other accounts get an app, or a role in it, by group in `/admin/`:
+
+- **Library visitor**: browses the catalogue (books, covers, works, search). No reviews, lists, read state or stats.
+- **Library tenant**: adds and edits books and works but deletes neither; keeps her own reviews, read works and lists,
+  and sees her own reading stats (not the library's cost and count stats).
+- **Training tenant**: her own programs and sessions; adds exercises, but never changes or removes a shared one.
+
+Reviews, read works and lists are each person's own, the owner's included. Planner access is the
+`planner.open_planner` permission.
+
 # API
 
 Read-only GraphQL API at `POST /library/api/graphql/` (GraphiQL in dev mode). Authenticate with a token
 (`DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token <user> [--expires-in-days N] [--revoke-existing]`; only a hash is stored) or a logged-in session (session POSTs need a CSRF token).
 Queries are limited to depth 7, 15 aliases and 2000 tokens; list fields take `limit` (max 500) and `offset`;
-introspection is only enabled in dev mode.
+introspection is only enabled in dev mode. The API needs the `library.use_library_api` permission (superusers have it),
+and its reviews, lists and read state are the caller's own.
 
 ```bash
 curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
@@ -40,7 +53,10 @@ More queries:
 desktop and mobile, scheduled tasks) can answer from the library itself. Tools: `library_snapshot` (books and works
 as compact rows with an explicit ownership state: `owned`, `given away`, `read-not-owned`, `wanted`), `find` and
 `check_many` (fuzzy author/title lookup across Cyrillic and Latin, diacritics and word order), `reading_history`
-and a read-only `graphql_query`. It never ranks or recommends; Claude does the judging.
+and a read-only `graphql_query`. It never ranks or recommends; Claude does the judging. Planner tools read and change the plan;
+training tools (`training_*`) read your programs and the exercise catalogue and build your own programs and workouts
+(scopes `training:read`/`training:write`; each person only ever sees and changes their own plan, and the shared
+catalogue is only added to, by accounts allowed to add exercises).
 
 Connect it in claude.ai (Settings → Connectors → Add custom connector):
 
@@ -78,7 +94,7 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | on when HSTS is on | |
 | `DJANGO_SECURE_HSTS_PRELOAD` | off | Deliberate opt-in; the preload check (W021) is silenced otherwise |
 | `BABYLON_CONTACT_EMAIL` | empty | Contact address for the Open Library User-Agent |
-| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library and planner pages: a message becomes an issue in that repository, labelled `app:library` or `app:planner`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
+| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library, planner and training pages: a message becomes an issue in that repository, labelled `app:library`, `app:planner` or `app:training`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
 | `OPENAI_API_KEY` | empty | Enables the AI features (embeddings and recommendations, description improvement, works lookup); without it they are off and everything else works |
 | `OPENAI_BASE_URL`, `OPENAI_TIMEOUT`, `OPENAI_MAX_RETRIES` | empty, `30`, `2` | OpenAI-compatible endpoint, request timeout in seconds, client retries |
 | `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |

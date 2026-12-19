@@ -21,10 +21,11 @@ from webapp.mcp_server.registry import toolsets
 
 class TestRegistry(McpCase):
     def test_each_app_brings_its_tools_and_instructions(self) -> None:
-        self.assertEqual([toolset.app for toolset in toolsets()], ["library", "planner"])
+        self.assertEqual([toolset.app for toolset in toolsets()], ["library", "planner", "training"])
         instructions = self.rpc("initialize", {}).json()["result"]["instructions"]
         self.assertIn("Library:", instructions)
         self.assertIn("Planner:", instructions)
+        self.assertIn("Training:", instructions)
 
     def test_url_name(self) -> None:
         self.assertEqual(reverse("mcp"), URL)
@@ -166,7 +167,8 @@ class TestOAuthSetup(TestCase):
         self.assertTrue(server["token_endpoint"].endswith("/o/token/"))
         self.assertEqual(server["code_challenge_methods_supported"], ["S256"])
         self.assertEqual(
-            set(server["scopes_supported"]), {"library:read", "library:write", "planner:read", "planner:write"}
+            set(server["scopes_supported"]),
+            {"library:read", "library:write", "planner:read", "planner:write", "training:read", "training:write"},
         )
 
     def test_authorize_needs_the_babylon_login(self) -> None:
@@ -196,7 +198,7 @@ class TestOAuthFlow(TestCase):
     REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 
     def setUp(self) -> None:
-        self.user = get_user_model().objects.create_user("reader", password="p")
+        self.user = get_user_model().objects.create_superuser("reader", password="p")
         self.secret = "s3cret-" + "x" * 30
         self.application = get_application_model().objects.create(
             name="Claude",

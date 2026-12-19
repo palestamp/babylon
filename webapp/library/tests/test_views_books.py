@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from library.tests.factories import owner
+
 
 class BookListPageTests(TestCase):
     def setUp(self):
@@ -11,7 +13,7 @@ class BookListPageTests(TestCase):
 
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.owned = Book(title="Kept", author="A", purchase_date=date(2020, 1, 1))
         self.sold = Book(
             title="Gone", author="A", purchase_date=date(2020, 1, 1), sale_date=date(2021, 1, 1), sale_price=100
@@ -33,21 +35,23 @@ class BookListPageTests(TestCase):
         from library.models import List
         from library.services.book_search import quick_filters
 
-        self.assertEqual([label for label, _ in quick_filters()], ["all", "unread", "read"])
-        List.objects.create(name="Next Reads")
-        List.objects.create(name="Sell")
-        self.assertEqual([label for label, _ in quick_filters()], ["all", "next reads", "unread", "read", "to sell"])
+        self.assertEqual([label for label, _ in quick_filters(owner().pk)], ["all", "unread", "read"])
+        List.objects.create(name="Next Reads", user=owner())
+        List.objects.create(name="Sell", user=owner())
+        self.assertEqual(
+            [label for label, _ in quick_filters(owner().pk)], ["all", "next reads", "unread", "read", "to sell"]
+        )
 
     def test_quick_filter_queries_select_the_expected_books(self):
         from library.models import List
         from library.services import lists
         from library.services.book_search import quick_filters
 
-        lists.add_books(List.objects.create(name="Next Reads"), [self.owned.pk, self.wish.pk])
-        lists.add_books(List.objects.create(name="Sell"), [self.owned.pk, self.sold.pk])
+        lists.add_books(List.objects.create(name="Next Reads", user=owner()), [self.owned.pk, self.wish.pk])
+        lists.add_books(List.objects.create(name="Sell", user=owner()), [self.owned.pk, self.sold.pk])
         titles = {
             label: sorted(b.title for b in self._get(search=query).context["page"].object_list)
-            for label, query in quick_filters()
+            for label, query in quick_filters(owner().pk)
         }
         self.assertEqual(titles["all"], ["Gone", "Kept", "Wish"])
         self.assertEqual(titles["next reads"], ["Kept"])
@@ -60,32 +64,32 @@ class BookListPageTests(TestCase):
         from library.services.book_search import more_filters
 
         year = date.today().year
-        groups = dict(more_filters())
+        groups = dict(more_filters(owner().pk))
         self.assertEqual(list(groups), ["Reading", "Library", "Clean-up"])
         self.assertIn((f"bought {year}", f"#bought:{year}"), groups["Library"])
         self.assertNotIn("gifts", [label for label, _ in groups["Library"]])
-        List.objects.create(name="Gifts")
-        self.assertIn("gifts", [label for label, _ in dict(more_filters())["Library"]])
+        List.objects.create(name="Gifts", user=owner())
+        self.assertIn("gifts", [label for label, _ in dict(more_filters(owner().pk))["Library"]])
 
     def test_read_year_chips_cover_years_with_reviews_most_recent_first(self):
         from library.models import Review
         from library.services.book_search import READ_YEAR_CHIPS, more_filters
 
         for y in (2019, 2021, 2021, 2023, 2024, 2025):
-            Review.objects.create(book=self.owned, date_read=date(y, 5, 1))
-        labels = [label for label, _ in dict(more_filters())["Library"] if label.startswith("read ")]
+            Review.objects.create(book=self.owned, date_read=date(y, 5, 1), user=owner())
+        labels = [label for label, _ in dict(more_filters(owner().pk))["Library"] if label.startswith("read ")]
         self.assertEqual(labels, ["read 2025", "read 2024", "read 2023", "read 2021"])
         self.assertEqual(len(labels), READ_YEAR_CHIPS)
-        self.assertIn(("read 2025", "#read:2025"), dict(more_filters())["Library"])
+        self.assertIn(("read 2025", "#read:2025"), dict(more_filters(owner().pk))["Library"])
 
     def test_every_more_filter_parses_and_runs(self):
         from library.models import Book
         from library.services.book_search import more_filters
 
-        for _, chips in more_filters():
+        for _, chips in more_filters(owner().pk):
             for label, query in chips:
                 with self.subTest(label=label):
-                    list(Book.objects.search(query))
+                    list(Book.objects.search(query, owner().pk))
 
     def test_more_chip_matching_the_search_is_marked_active(self):
         resp = self._get(search="#own & ~#read & #pages<250")
@@ -113,7 +117,7 @@ class BookListCountTests(TestCase):
 
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         for title in ("Alpha", "Beta", "Alphabet"):
             Book(title=title, author="A", description="").save()
 
@@ -137,7 +141,7 @@ class TestReviewViews(TestCase):
     def setUp(self):
         from library.models import Book
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.book = Book(title="Dune", author="Herbert", description="")
         self.book.save()
         self.other = Book(title="Emma", author="Austen", description="")
@@ -148,7 +152,7 @@ class TestReviewViews(TestCase):
     def _review(self, book=None, **kwargs):
         from library.models import Review
 
-        return Review.objects.create(book=book or self.book, date_read=date(2024, 1, 2), **kwargs)
+        return Review.objects.create(book=book or self.book, date_read=date(2024, 1, 2), user=owner(), **kwargs)
 
     def test_add_valid_redirects_and_creates(self):
         response = self.client.post(self.add_url, {"date_read": "2024-03-04", "rating": "4", "review": "Good"})
@@ -211,7 +215,7 @@ class TestBookListQueryBudget(TestCase):
 
         from library.models import Book, ImageData, Review
 
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         buf = io.BytesIO()
         Image.new("RGB", (4, 4), "red").save(buf, "PNG")
         for i in range(12):
@@ -220,8 +224,8 @@ class TestBookListQueryBudget(TestCase):
             if i % 2:
                 ImageData.objects.create(book=book, original_image_blob=buf.getvalue())
             if i % 3 == 0:
-                Review.objects.create(book=book, rating=4, date_read=date(2021, 1, 1))
-                Review.objects.create(book=book, rating=5, date_read=date(2022, 1, 1))
+                Review.objects.create(book=book, rating=4, date_read=date(2021, 1, 1), user=owner())
+                Review.objects.create(book=book, rating=5, date_read=date(2022, 1, 1), user=owner())
 
     def _queries(self, url):
         from django.db import connection

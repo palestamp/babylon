@@ -2,20 +2,19 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
 from training.models import Exercise, SessionExercise, SessionSet, WorkoutSession
 from training.services.sessions import finish_session, start_session
 
-from .factories import WARMUP_10, WORK_6_8, day, make_exercise, make_program, make_workout, train
+from .factories import WARMUP_10, WORK_6_8, day, lifter, make_exercise, make_program, make_workout, train
 
 
 class SessionViewTests(TestCase):
     def setUp(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("lifter", password="pw"))
+        self.client.force_login(lifter())
         self.bench = make_exercise("Bench press")
         self.pull_up = make_exercise("Pull-up", Exercise.Kind.BODYWEIGHT)
         self.program = make_program("Upper/Lower")
@@ -31,7 +30,7 @@ class SessionViewTests(TestCase):
         return self.client.post(reverse(f"training:{view}", args=args), data, follow=follow)
 
     def started(self) -> WorkoutSession:
-        return start_session(self.upper, now=day(0))
+        return start_session(lifter(), self.upper, now=day(0))
 
     def set_of(self, session: WorkoutSession, exercise: Exercise, position: int = 1) -> SessionSet:
         return SessionSet.objects.get(
@@ -59,6 +58,7 @@ class SessionViewTests(TestCase):
         self.assertContains(response, "start Lower A")
         self.assertContains(response, "Recent sessions")
         self.assertEqual(response.context["recent"][0].done, 1)
+        self.assertContains(response, reverse("training:session_delete", args=[response.context["recent"][0].pk]))
 
     def test_today_with_an_open_session_only_offers_to_continue(self) -> None:
         session = self.started()
@@ -69,7 +69,7 @@ class SessionViewTests(TestCase):
         self.assertContains(response, reverse("training:session", args=[session.pk]))
         self.assertNotContains(response, "start an empty session")
 
-    # ---- start, finish, discard ----
+    # ---- start, finish, delete ----
 
     def test_start_from_a_workout_or_empty(self) -> None:
         response = self.post("session_start", workout=self.upper.pk)
@@ -110,17 +110,18 @@ class SessionViewTests(TestCase):
         self.assertContains(response, reverse("training:set_log", args=[self.set_of(session, self.pull_up).pk]))
         self.assertContains(self.post("session_finish", session.pk, follow=True), "already finished")
 
-    def test_discard_an_open_session_only(self) -> None:
+    def test_delete_an_open_or_a_finished_session(self) -> None:
+        kept = train(self.upper, day(0), {self.bench: [(10, "40")]})
+        done = train(self.lower, day(1), {})
         session = self.started()
 
-        response = self.post("session_discard", session.pk)
+        for target in (session, done):
+            response = self.post("session_delete", target.pk)
+            self.assertEqual(response["HX-Redirect"], reverse("training:home"))
 
-        self.assertEqual(response["HX-Redirect"], reverse("training:home"))
-        self.assertFalse(WorkoutSession.objects.exists())
-        done = train(None, day(1), {})
-        refused = self.post("session_discard", done.pk)
-        self.assertEqual(refused["HX-Redirect"], reverse("training:session", args=[done.pk]))
-        self.assertTrue(WorkoutSession.objects.filter(pk=done.pk).exists())
+        self.assertEqual(list(WorkoutSession.objects.all()), [kept])
+        self.assertContains(self.get("session", kept.pk), reverse("training:session_delete", args=[kept.pk]))
+        self.assertEqual(self.post("session_delete", done.pk).status_code, 404)
 
     # ---- a set: answers with its row ----
 
@@ -211,7 +212,7 @@ class SessionViewTests(TestCase):
         self.assertContains(empty, "Name the exercise to add.")
 
     def test_a_free_session_with_no_exercises_invites_to_add(self) -> None:
-        response = self.get("session", start_session(None, now=day(0) + timedelta(hours=1)).pk)
+        response = self.get("session", start_session(lifter(), None, now=day(0) + timedelta(hours=1)).pk)
 
         self.assertContains(response, "Free session")
         self.assertContains(response, "Nothing planned")

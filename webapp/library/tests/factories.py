@@ -13,16 +13,40 @@ def make_book(title="Title", author="Author", **fields):
     return book
 
 
-def make_review(book, date_read=None, rating=None, **fields):
+def owner():
+    """Whose reviews, work reads and lists the tests make by default: the first superuser (the one a test logs in
+    as), made here when there is none yet."""
+    from django.contrib.auth.models import User
+
+    return User.objects.filter(is_superuser=True).order_by("pk").first() or User.objects.create_superuser("owner")
+
+
+def make_review(book, date_read=None, rating=None, user=None, **fields):
     from library.models import Review
 
-    return Review.objects.create(book=book, date_read=date_read, rating=rating, **fields)
+    return Review.objects.create(book=book, date_read=date_read, rating=rating, user=user or owner(), **fields)
 
 
-def make_list(name="List", books=()):
+def read_work(work, date_read=None, user=None):
+    """`user` (default: `owner()`) read `work`, on `date_read` if given; returns the work."""
+    from library.models import WorkRead
+
+    WorkRead.objects.create(work=work, user=user or owner(), date_read=date_read)
+    return work
+
+
+def read_date(work, user=None):
+    """`(read, date_read)` of `work` for `user` (default: `owner()`)."""
+    from library.models import WorkRead
+
+    row = WorkRead.objects.filter(work=work, user=user or owner()).first()
+    return (row is not None, row.date_read if row else None)
+
+
+def make_list(name="List", books=(), user=None):
     from library.services import lists
 
-    list_ = lists.create_list(name)
+    list_ = lists.create_list(user or owner(), name)
     if books:
         with patch("library.services.book_embedder.BookEmbedder"):
             lists.add_books(list_, [b.pk for b in books])
@@ -58,9 +82,7 @@ class BookFactoryMixin:
         return book
 
     def _add_review(self, book, date_read, rating=None):
-        from library.models import Review
-
-        return Review.objects.create(book=book, date_read=date_read, rating=rating)
+        return make_review(book, date_read=date_read, rating=rating)
 
 
 _TESTDATA = _Path(__file__).resolve().parent.parent / "testdata"

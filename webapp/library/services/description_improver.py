@@ -32,9 +32,9 @@ class DescriptionImprover:
             or None
         )
 
-    def suggest_lists(self, book_title: str = "", book_author: str = "") -> list[List]:
+    def suggest_lists(self, reader: int | None, book_title: str = "", book_author: str = "") -> list[List]:
         """Ask the model for categories and return only the matching existing
-        lists. Never creates lists."""
+        lists of `reader` (see `library.access.reader`). Never creates lists."""
         content = complete(
             SYSTEM_CATEGORIES,
             book_reference(book_title, book_author),
@@ -42,4 +42,4 @@ class DescriptionImprover:
             temperature=0.7,
         )
         slugs = {slugify(c) for c in re.findall(r"#([a-zA-Z0-9][a-zA-Z0-9-]*)", content)}
-        return list(List.objects.filter(slug__in=slugs))
+        return list(List.objects.of(reader).filter(slug__in=slugs))

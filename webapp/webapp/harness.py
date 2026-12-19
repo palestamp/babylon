@@ -68,7 +68,8 @@ class BrowserTestCase(StaticLiveServerTestCase):
         super().tearDownClass()
 
     def setUp(self) -> None:
-        get_user_model().objects.create_user(self.username, password=self.password)
+        # the household's owner: a superuser opens every app (`webapp.access`)
+        self.user = get_user_model().objects.create_superuser(self.username, password=self.password)
         self.page = self.browser.new_page()
         self.js_errors: list[str] = []
         self.page.on("pageerror", lambda e: self.js_errors.append(str(e)))
@@ -142,7 +143,7 @@ class McpCase(TestCase):
     them (`grant`)."""
 
     def setUp(self) -> None:
-        self.user = get_user_model().objects.create_user("reader", password="p")
+        self.user = get_user_model().objects.create_superuser("reader", password="p")
         self.key = api_token(self.user)
         self.authorization = f"Token {self.key}"
 
@@ -175,12 +176,12 @@ class McpCase(TestCase):
             **extra,
         )
 
-    def call(self, name: str, **arguments: Any) -> tuple[str, bool]:
+    def call(self, name: str, /, **arguments: Any) -> tuple[str, bool]:
         """(text, is_error) of a tool call."""
         result = self.rpc("tools/call", {"name": name, "arguments": arguments}).json()["result"]
         return result["content"][0]["text"], result["isError"]
 
-    def text(self, name: str, **arguments: Any) -> str:
+    def text(self, name: str, /, **arguments: Any) -> str:
         text, is_error = self.call(name, **arguments)
         self.assertFalse(is_error, text)
         return text

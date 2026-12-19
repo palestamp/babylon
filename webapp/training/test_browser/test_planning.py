@@ -68,7 +68,7 @@ class TestPlanning(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_cancel_puts_back_the_saved_sets(self) -> None:
-        workout = add_workout(create_program("Upper/Lower"), "Upper A")
+        workout = add_workout(create_program(self.user, "Upper/Lower"), "Upper A")
         add_planned_exercise(workout, Exercise.objects.create(name="Bench press"))
         self.open(reverse("training:workout", args=[workout.pk]))
 
@@ -84,7 +84,7 @@ class TestPlanning(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_planning_pages_fit_a_phone(self) -> None:
-        program = create_program("A long program name to wrap on a phone")
+        program = create_program(self.user, "A long program name to wrap on a phone")
         workout = add_workout(program, "Upper A")
         add_planned_exercise(workout, find_or_create_exercise("Bench press", "weighted"))  # with muscles: maps
         self.set_viewport("mobile")

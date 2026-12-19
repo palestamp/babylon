@@ -1,0 +1,8 @@
+{# A session's ⋯ menu (`session`, `label` for its one action): on the session page and each recent row of Today. #}
+<div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+  <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ session.title|default:'Free session' }} on {{ session.started_at|date:'D j M' }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
+  <div class="training-menu-items" x-show="open" x-cloak>
+    <button type="button" class="training-menu-danger" hx-post="{% url 'training:session_delete' session.pk %}"
+            hx-confirm="Delete {{ session.title|default:'the free session' }} of {{ session.started_at|date:'D j M' }} and everything logged in it? This can't be undone.">{{ label }}</button>
+  </div>
+</div>

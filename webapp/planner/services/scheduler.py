@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from .. import solver
@@ -48,6 +49,9 @@ __all__ = [
 ]
 
 
+RENUMBERING = 10_000  # added to the index of parts while they are renumbered: above any real one
+
+
 @dataclass
 class Snapshot:
     """The stored rows a plan is made from."""
@@ -71,7 +75,8 @@ class Occurrence:
     step: Step | None = None
     part: int = 1  # of a step: 1-based number of this part...
     parts: int = 1  # ...out of this many
-    late: bool = False  # a step that ends after its deadline
+    late: bool = False  # a step that ends after its deadline, or has no room before later work you pinned
+    no_room: bool = False  # the latter: it takes no time, and stands right before that pin only to be seen
     done: bool = False  # a finished part
     moved_from: datetime | None = None  # a recurring occurrence held at another time this once: where it was
     key: datetime | None = None  # a single or recurring occurrence: the start its rule gives (what pages post)
@@ -80,6 +85,7 @@ class Occurrence:
     part_pk: int | None = None  # the stored part of a step this is, if it has one
     pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why this part is where it is
+    overlaps: tuple[tuple[datetime, datetime, str], ...] = ()  # partly under something of higher priority
 
     @property
     def length_text(self) -> str:
@@ -151,7 +157,9 @@ def _step_spec(step: Step) -> solver.StepSpec:
 
 
 def _part_spec(part: StepPart) -> solver.PartSpec:
-    return solver.PartSpec(part.pk, part.step_id, part.index, part.start, part.end, part.done_at, part.pinned)
+    return solver.PartSpec(
+        part.pk, part.step_id, part.index, part.start, part.end, part.done_at, part.pinned, part.no_room
+    )
 
 
 def _change(skip: Skip) -> solver.OccurrenceChange:
@@ -193,6 +201,7 @@ def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occur
         part=event.part,
         parts=event.parts,
         late=event.late,
+        no_room=event.no_room,
         done=event.done,
         moved_from=event.moved_from,
         key=event.key,
@@ -201,6 +210,7 @@ def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occur
         part_pk=event.part_id,
         pinned=event.pinned,
         why=event.why,
+        overlaps=event.overlaps,
     )
 
 
@@ -355,6 +365,7 @@ class _Changes:
     changed: list[Step] = field(default_factory=list)  # steps whose parts or time differ
     summary: list[Step] = field(default_factory=list)  # steps whose start, end or flags differ
     to_update: list[StepPart] = field(default_factory=list)
+    renumbered: list[int] = field(default_factory=list)  # those of them that get another index
     to_create: list[StepPart] = field(default_factory=list)
     to_delete: list[int] = field(default_factory=list)
 
@@ -363,8 +374,8 @@ class _Changes:
 
 
 def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
-    """Compare the stored plan with a fresh one. Existing part rows are reused by index (so their calendar
-    ids survive), extra parts are created and surplus unfinished ones deleted. Updates the loaded objects."""
+    """Compare the stored plan with a fresh one. Existing part rows are reused (the plan names them, so a
+    pin and a calendar id stay with their part), extra parts are created and surplus unfinished ones deleted. Updates the loaded objects."""
     stored: dict[int, list[StepPart]] = defaultdict(list)
     for part in sorted(snapshot.parts, key=lambda p: p.index):
         stored[part.step_id].append(part)
@@ -374,24 +385,33 @@ def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
         placement = result.placements.get(step.pk)
         if placement is None:
             continue
-        existing = stored[step.pk]
+        existing = {part.pk: part for part in stored[step.pk]}
         touched = False
         for index, wanted in enumerate(placement.parts):
-            if index < len(existing):
-                part = existing[index]
-                if (part.start, part.end) != (wanted.start, wanted.end):
-                    part.start, part.end = wanted.start, wanted.end
+            if wanted.pk is not None:
+                part = existing.pop(wanted.pk)
+                if part.index != index:
+                    changes.renumbered.append(part.pk)
+                new = (index, wanted.start, wanted.end, wanted.no_room)
+                if (part.index, part.start, part.end, part.no_room) != new:
+                    part.index, part.start, part.end, part.no_room = new
                     changes.to_update.append(part)
                     touched = True
             else:
                 changes.to_create.append(
-                    StepPart(step=step, index=index, start=wanted.start, end=wanted.end, done_at=step.done_at)
+                    StepPart(
+                        step=step,
+                        index=index,
+                        start=wanted.start,
+                        end=wanted.end,
+                        done_at=step.done_at,
+                        no_room=wanted.no_room,
+                    )
                 )
                 touched = True
-        if len(existing) > len(placement.parts):
-            surplus = [part.pk for part in existing[len(placement.parts) :] if part.done_at is None]
-            changes.to_delete.extend(surplus)
-            touched = touched or bool(surplus)
+        surplus = [part.pk for part in existing.values() if part.done_at is None]
+        changes.to_delete.extend(surplus)
+        touched = touched or bool(surplus)
         if step.start != placement.start:
             changes.moved.append(
                 Moved(
@@ -421,12 +441,14 @@ def replan(now: datetime | None = None, limits: Limits | None = None) -> list[St
     with transaction.atomic():
         snapshot, result = current(now, limits)
         changes = _diff(snapshot, result)
-        if changes.to_update:
-            StepPart.objects.bulk_update(changes.to_update, ["start", "end"])
-        if changes.to_create:
-            StepPart.objects.bulk_create(changes.to_create)
         if changes.to_delete:
             StepPart.objects.filter(pk__in=changes.to_delete).delete()
+        if changes.renumbered:  # out of the way first: an index is unique within its step at every moment
+            StepPart.objects.filter(pk__in=changes.renumbered).update(index=F("index") + RENUMBERING)
+        if changes.to_update:
+            StepPart.objects.bulk_update(changes.to_update, ["index", "start", "end", "no_room"])
+        if changes.to_create:
+            StepPart.objects.bulk_create(changes.to_create)
         if changes.summary:
             Step.objects.bulk_update(changes.summary, ["start", "end", "unplaceable", "late"])
     log = _move_log.get()

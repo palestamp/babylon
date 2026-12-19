@@ -79,6 +79,7 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
     def test_a_refusal_or_a_replan_alone_records_nothing(self) -> None:
         chain = make_chain(2)
         replan(NOW)
+        StepPart.objects.filter(step__series=chain, step__position=1).update(pinned=True)
         second = chain.steps.order_by("position").last().parts.get()  # type: ignore[union-attr]
 
         def refused() -> None:
@@ -123,7 +124,7 @@ class UndoViewTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
-        self.client.force_login(get_user_model().objects.create_user("u", password="p"))
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_a_change_leaves_an_undo_button_and_undo_restores_it(self) -> None:
         chain = make_chain(1)

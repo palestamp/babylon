@@ -6,6 +6,7 @@ rows), then filtered and matched in memory.
 
 import datetime as dt
 import re
+import typing as t
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cached_property
@@ -86,21 +87,25 @@ def short_authors(authors: set[str]) -> dict[str, str]:
 
 
 class Library:
-    """A snapshot of every book, work, review summary and shelf."""
+    """A snapshot of every book and work, with one reader's review summaries, work reads and shelves (`reader`: a
+    user's pk, see `library.access.reader`; None reads nothing and has no shelves)."""
 
-    def __init__(self) -> None:
+    def __init__(self, reader: int | None) -> None:
+        self.reader = reader
         # values() never loads the cover blobs
-        books = Book.objects.annotate(state=ownership_state_expr()).values(
+        books = Book.objects.annotate(state=ownership_state_expr(reader)).values(
             "id", "author", "title", "language_code", "number_of_pages", "state"
         )
         reviews = {
             r["book_id"]: r
-            for r in Review.objects.order_by()
+            for r in Review.objects.of(reader)
+            .order_by()
             .values("book_id")
             .annotate(n=Count("pk"), avg=Avg("rating"), last=Max("date_read"))
         }
         shelves: dict[int, list[str]] = defaultdict(list)
-        for book_id, name in ListAssignment.objects.order_by("list__name").values_list("book_id", "list__name"):
+        assignments = ListAssignment.objects.filter(list__user_id=reader or 0)  # no one has pk 0
+        for book_id, name in assignments.order_by("list__name").values_list("book_id", "list__name"):
             shelves[book_id].append(name)
         self.shelf_names = sorted({name for names in shelves.values() for name in names})
         self.books: list[Row] = []
@@ -124,7 +129,8 @@ class Library:
             )
         by_id = {row.book_id: row for row in self.books}
         self.works: list[Row] = []
-        for w in Work.objects.order_by("book_id", "position", "id").values(
+        works: t.Any = Work.objects.with_reads(reader)  # `read` and `date_read` are annotations
+        for w in works.order_by("book_id", "position", "id").values(
             "id", "book_id", "title", "read", "date_read", "number_of_pages"
         ):
             parent = by_id[w["book_id"]]
@@ -224,8 +230,13 @@ def snapshot(
 
 
 def reading_events(library: Library, since: dt.date | None = None, include_reviews: bool = True) -> list[ReadEvent]:
-    """Finished reads, newest first: every review, plus works marked read on a day their book has no review."""
-    reviews = Review.objects.order_by("-date_read", "-id").values("id", "book_id", "date_read", "rating", "review")
+    """The library's reader's finished reads, newest first: every review, plus works marked read on a day their book
+    has no review."""
+    reviews = (
+        Review.objects.of(library.reader)
+        .order_by("-date_read", "-id")
+        .values("id", "book_id", "date_read", "rating", "review")
+    )
     if since:
         reviews = reviews.filter(date_read__gte=since)
     events = []

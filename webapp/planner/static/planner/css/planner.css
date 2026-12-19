@@ -130,6 +130,13 @@
   font-family: "Planner CM", "Latin Modern Roman", Georgia, serif;
 }
 
+/* an action far down a long page still shows its answer (why a drop was refused, the Undo button) */
+#messages {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
 /* ---- links and buttons ---- */
 .planner a {
   color: var(--ink);
@@ -503,6 +510,10 @@
   border-left-style: dotted;
 }
 
+.planner-item .note.overlaps {
+  color: var(--accent);
+}
+
 .planner-item .when {
   flex: 0 0 7.2rem;
   color: var(--muted);
@@ -647,9 +658,29 @@ button.week-event.faded {
   color: var(--faint);
 }
 
-/* short events read as one run of text; tall ones stack time, title and step */
+/* work that doesn't fit before the pinned part it ends at: it takes no time there, the outline only shows it */
+.week-event.no-room,
+button.week-event.no-room {
+  border: 1px dashed var(--accent);
+  color: var(--accent);
+}
+
+.week-event.no-room .week-time {
+  color: inherit;
+  font-weight: 700;
+}
+
+/* short events read as one run of text; tall ones stack time, title and step.
+   The marks (.week-marks) share the width: see there */
 .week-text {
-  display: block;
+  display: flex;
+  flex: 1 1 auto; /* the whole width, so the marks sit at the block's right edge */
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.week-label {
+  min-width: 0;
 }
 
 .week-time {
@@ -666,7 +697,8 @@ button.week-event.faded {
 }
 
 @container (min-height: 3.7rem) {
-  .week-text > span {
+  .week-text,
+  .week-label > span {
     display: block;
   }
 
@@ -1279,15 +1311,41 @@ button.week-event.faded {
   text-decoration: underline;
 }
 
-/* a block you placed by hand: a bold red asterisk in its top right corner */
+/* marks in a block's top right corner: G from Google Calendar, a bold red * placed by hand, ! overlaps.
+   They never cover the text, which matters in a narrow block (side by side with an overridden one): in a short
+   block the text comes first and the marks get what width is left (none, and they are cut off); a tall one has
+   lines to spare, so they float and the text wraps around them */
+.week-marks {
+  display: flex;
+  flex-shrink: 1000;
+  order: 1;
+  gap: 0.2rem;
+  min-width: 0;
+  margin: 0 0.1rem 0 auto;
+  overflow: hidden;
+}
+
+.week-mark:first-child {
+  margin-left: 0.3rem; /* inside, so the marks can shrink to nothing */
+}
+
+@container (min-height: 3.7rem) {
+  .week-marks {
+    float: right;
+  }
+}
+
 .week-mark {
-  position: absolute;
-  top: 0.5rem; /* the same distance from the top as the text on the left */
-  right: 0.4rem;
   color: var(--accent);
   font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.2;
+}
+
+.week-mark.google {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant: small-caps;
 }
 
 /* the reason a block is where it is: a small ? beside the time, with the text in a tip */
@@ -1389,6 +1447,16 @@ button.week-event.done {
 
 .planner-item {
   border-left: 3px solid var(--series, transparent);
+}
+
+/* from Google Calendar (read-only here): the bar is a double rule, in a neutral ink when there is no colour */
+button.week-event.google {
+  border-left-style: double;
+  border-left-color: var(--series, var(--muted));
+}
+
+button.week-event.google.done {
+  border-left-color: color-mix(in srgb, var(--series, var(--muted)) 40%, transparent);
 }
 
 /* rest buffers: the time after a draining block in which no other draining block can start */
