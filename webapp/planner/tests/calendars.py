@@ -67,7 +67,7 @@ def _chain(rng: random.Random, pk: int) -> SeriesSpec:
     )
 
 
-def random_problem(seed: int) -> Problem:  # noqa: PLR0914  # one long recipe
+def random_problem(seed: int) -> Problem:  # one long recipe
     """A calendar as it may be stored: an earlier plan for some of the steps, and what you did to it since."""
     rng = random.Random(seed)
     now = MONDAY + timedelta(minutes=rng.choice([420, 420, 600, 1150, 2000]))
