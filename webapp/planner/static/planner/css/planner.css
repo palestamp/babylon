@@ -1197,7 +1197,7 @@ button.week-event.no-room {
   text-decoration: underline;
 }
 
-/* marks in a block's top right corner: G from Google Calendar, a bold red * placed by hand, ! overlaps.
+/* marks in a block's top right corner, bold red: ⤓ from Google Calendar, * placed by hand, ! overlaps.
    They never cover the text, which matters in a narrow block (side by side with another): in a short
    block the text comes first and the marks get what width is left (none, and they are cut off); a tall one has
    lines to spare, so they float and the text wraps around them */
@@ -1228,10 +1228,11 @@ button.week-event.no-room {
   line-height: 1.2;
 }
 
+/* ⤓ isn't in the planner's font, and the one it comes from is lighter and smaller: match the bold * and ! */
 .week-mark.google {
-  color: var(--muted);
-  font-weight: 400;
-  font-variant: small-caps;
+  font-size: calc(var(--fs-xs) * 1.25);
+  line-height: calc(var(--fs-xs) * 1.2);
+  -webkit-text-stroke-width: 0.3px;
 }
 
 /* the reason a block is where it is: a small ? beside the time, with the text in a tip */
