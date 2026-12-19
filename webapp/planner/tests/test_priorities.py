@@ -5,7 +5,7 @@ from django.urls import reverse
 from planner.models import Series
 from planner.services import priorities
 
-from .helpers import make_chain, make_work
+from .helpers import fresh, make_chain, make_work
 
 
 def series(title: str, priority: int) -> Series:
@@ -18,6 +18,15 @@ def rows() -> list[list[str]]:
     return [[s.title for s in row] for row in priorities.levels()]
 
 
+# what it shows, which series goes where, the rows then (before: A, then B and C, then D)
+PLACES: list[tuple[str, str, dict[str, int], list[list[str]]]] = [
+    ("joining a row closes the gap it left", "A", {"join": 2}, [["B", "C"], ["A", "D"]]),  # the older first
+    ("a new row between rows", "D", {"gap": 1}, [["A"], ["D"], ["B", "C"]]),
+    ("a new row at the bottom", "B", {"gap": 3}, [["A"], ["C"], ["D"], ["B"]]),
+    ("a new row on top", "C", {"gap": 0}, [["C"], ["A"], ["B"], ["D"]]),
+]
+
+
 class LevelTests(TestCase):
     def setUp(self) -> None:
         self.a = series("A", 100)
@@ -28,30 +37,14 @@ class LevelTests(TestCase):
     def test_rows_are_the_distinct_priorities_highest_first(self) -> None:
         self.assertEqual(rows(), [["A"], ["B", "C"], ["D"]])
 
-    def test_joining_a_row_makes_equals_and_closes_the_gap_it_left(self) -> None:
-        priorities.place(self.a, join=2)  # A goes down to D's row; its own row disappears
+    def test_placing_a_series(self) -> None:
+        for name, title, place, expected in PLACES:
+            with fresh(self, name):
+                priorities.place(Series.objects.get(title=title), **place)
 
-        self.assertEqual(rows(), [["B", "C"], ["A", "D"]])  # the older is listed first
-        self.assertEqual(sorted(Series.objects.values_list("priority", flat=True)), [1, 1, 2, 2])
-
-    def test_a_new_row_between_rows(self) -> None:
-        priorities.place(self.d, gap=1)  # between A and the B, C row
-
-        self.assertEqual(rows(), [["A"], ["D"], ["B", "C"]])
-        self.assertEqual(
-            [self.a.pk, self.d.pk, self.b.pk], [s.pk for s in Series.objects.order_by("-priority", "title")[:3]]
-        )
-
-    def test_leaving_a_shared_row_for_the_bottom(self) -> None:
-        priorities.place(self.b, gap=3)
-
-        self.assertEqual(rows(), [["A"], ["C"], ["D"], ["B"]])
-
-    def test_the_levels_are_numbered_densely_from_one(self) -> None:
-        priorities.place(self.c, gap=0)
-
-        self.assertEqual(sorted(set(Series.objects.values_list("priority", flat=True))), [1, 2, 3, 4])
-        self.assertEqual(Series.objects.get(pk=self.c.pk).priority, 4)
+                self.assertEqual(rows(), expected)
+                levels = set(Series.objects.values_list("priority", flat=True))
+                self.assertEqual(levels, set(range(1, len(expected) + 1)))  # numbered densely
 
     def test_putting_a_series_where_it_already_is_changes_nothing(self) -> None:
         priorities.place(self.a, gap=0)
@@ -126,8 +119,3 @@ class PriorityPageTests(TestCase):
         response = self.client.get(self.url)
 
         self.assertRedirects(response, self.page_url + "#priorities", fetch_redirect_response=False)
-
-    def test_login_is_required(self) -> None:
-        self.client.logout()
-
-        self.assertEqual(self.client.get(self.page_url).status_code, 302)

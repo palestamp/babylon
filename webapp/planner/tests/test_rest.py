@@ -10,7 +10,7 @@ from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
 from planner.services.scheduler import Limits, replan
 
-from .helpers import NOW, at, make_chain, make_work, plan
+from .helpers import NOW, at, fresh, make_chain, make_work, moments, plan
 
 LIMITS = Limits(block=timedelta(hours=2), rest_per_hour=15)
 
@@ -45,40 +45,42 @@ def starts(result: sch.Plan, chain: Series) -> list[Any]:
     return [o.start for o in result.occurrences if o.series == chain]
 
 
+NO_BLOCK = Limits(rest_per_hour=15)
+NO_RATE = Limits(block=timedelta(hours=2))
+# what it shows, the limits, {minutes of work: minutes of rest}
+RESTS: list[tuple[str, Limits, dict[int, int]]] = [
+    ("a quarter, rounded up to five minutes", LIMITS, {30: 10, 45: 15, 60: 15, 120: 30}),
+    ("a long event counts as at most a full block", LIMITS, {9 * 60: 30}),
+    ("without a block limit, as two hours", NO_BLOCK, {9 * 60: 30}),
+    ("no rate, no rest", NO_RATE, {120: 0}),
+]
+
+
 class RestRuleTests(TestCase):
-    def test_rest_is_a_quarter_of_the_block_rounded_up_to_five_minutes(self) -> None:
-        minutes = {m: LIMITS.rest_for(timedelta(minutes=m)) // timedelta(minutes=1) for m in (30, 45, 60, 120)}
+    def test_how_much_rest_work_earns(self) -> None:
+        for name, limits, expected in RESTS:
+            with self.subTest(name):
+                earned = {m: limits.rest_for(timedelta(minutes=m)) // timedelta(minutes=1) for m in expected}
+                self.assertEqual(earned, expected)
 
-        self.assertEqual(minutes, {30: 10, 45: 15, 60: 15, 120: 30})
 
-    def test_a_long_fixed_event_counts_as_at_most_a_full_block(self) -> None:
-        self.assertEqual(LIMITS.rest_for(timedelta(hours=9)), timedelta(minutes=30))
-
-    def test_without_a_block_limit_a_long_event_still_counts_as_two_hours(self) -> None:
-        self.assertEqual(Limits(rest_per_hour=15).rest_for(timedelta(hours=9)), timedelta(minutes=30))
-
-    def test_no_rate_no_rest(self) -> None:
-        self.assertEqual(Limits(block=timedelta(hours=2)).rest_for(timedelta(hours=2)), timedelta())
+# the length of each step, when the steps start
+BLOCKS = [
+    ([60, 60, 60], "7 8:00, 7 9:15, 7 10:30"),
+    ([120, 120, 120], "7 8:00, 7 10:30, 7 13:00"),
+    ([30, 30], "7 8:00, 7 8:40"),
+]
 
 
 class RestBetweenBlocksTests(TestCase):
-    def test_an_hour_of_work_earns_fifteen_minutes(self) -> None:
-        chain = draining_chain(deadline=TODAY)
-        for _ in range(3):
-            add_step(chain, 60)
-        self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 9, 15), at(12, 7, 10, 30)])
+    def test_steps_rest_between_them(self) -> None:
+        for lengths, expected in BLOCKS:
+            with fresh(self, f"{lengths} minutes"):
+                chain = draining_chain(deadline=TODAY)
+                for minutes in lengths:
+                    add_step(chain, minutes)
 
-    def test_two_hours_earn_thirty_minutes(self) -> None:
-        chain = draining_chain(deadline=TODAY)
-        for _ in range(3):
-            add_step(chain, 120)
-        self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 10, 30), at(12, 7, 13)])
-
-    def test_half_an_hour_earns_ten_minutes(self) -> None:
-        chain = draining_chain(deadline=TODAY)
-        add_step(chain, 30)
-        add_step(chain, 30)
-        self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 8, 40)])
+                self.assertEqual(starts(run(), chain), moments(expected))
 
     def test_two_draining_chains_rest_between_their_blocks(self) -> None:
         first = draining_chain(title="Theory", priority=20, deadline=TODAY)
@@ -108,12 +110,26 @@ class RestBetweenBlocksTests(TestCase):
         self.assertEqual(starts(run(), other), [at(12, 7, 9, 15)])
 
 
+# what it shows, whether Work (09:00-18:00) and the chain (from 18:00) are draining, the limits, when its two steps start
+AFTER_WORK = [
+    ("half an hour after work", True, True, LIMITS, "7 18:30, 7 19:45"),
+    ("work that isn't marked needs no rest", False, True, LIMITS, "7 18:00, 7 19:15"),
+    ("a chain that isn't marked needs no rest", True, False, LIMITS, "7 18:00, 7 19:00"),
+    ("no block limit: long work still earns half an hour", True, True, NO_BLOCK, "7 18:30, 7 19:45"),
+    ("no rate, no rest", True, True, NO_RATE, "7 18:00, 7 19:00"),
+]
+
+
 class RestAroundFixedEventsTests(TestCase):
-    def test_learning_starts_half_an_hour_after_work(self) -> None:
-        make_work(draining=True)  # 09:00-18:00
-        chain = make_chain(0, draining=True, window_start=time(18), window_end=time(22))
-        add_step(chain, 60)
-        self.assertEqual(starts(run(), chain), [at(12, 7, 18, 30)])
+    def test_when_an_evening_chain_starts_after_work(self) -> None:
+        for name, work, draining, limits, expected in AFTER_WORK:
+            with fresh(self, name):
+                make_work(draining=work)
+                chain = make_chain(0, draining=draining, deadline=TODAY)
+                add_step(chain, 60)
+                add_step(chain, 60)
+
+                self.assertEqual(starts(run(limits), chain), moments(expected))
 
     def test_a_step_must_leave_its_rest_before_work_starts(self) -> None:
         make_work(draining=True)
@@ -164,34 +180,6 @@ class RestAroundFixedEventsTests(TestCase):
         add_step(chain, 60)  # 08:00-09:00 would run straight into Work
 
         self.assertEqual(starts(run(), chain), [at(12, 8, 6)])
-
-    def test_work_that_is_not_marked_needs_no_rest(self) -> None:
-        make_work()
-        chain = make_chain(0, draining=True, window_start=time(18), window_end=time(22))
-        add_step(chain, 60)
-        self.assertEqual(starts(run(), chain), [at(12, 7, 18)])
-
-    def test_a_chain_that_is_not_marked_needs_no_rest(self) -> None:
-        make_work(draining=True)
-        chain = make_chain(0, window_start=time(18), window_end=time(22))
-        add_step(chain, 60)
-        add_step(chain, 60)
-        self.assertEqual(starts(run(), chain), [at(12, 7, 18), at(12, 7, 19)])
-
-    def test_without_a_block_limit_long_work_still_earns_half_an_hour(self) -> None:
-        make_work(draining=True)
-        chain = make_chain(0, draining=True, window_start=time(18), window_end=time(23))
-        add_step(chain, 60)
-
-        result = run(Limits(rest_per_hour=15))
-
-        self.assertEqual(starts(result, chain), [at(12, 7, 18, 30)])  # the switch for one limit doesn't change another
-
-    def test_without_a_rate_there_is_no_rest(self) -> None:
-        make_work(draining=True)
-        chain = make_chain(0, draining=True, window_start=time(18), window_end=time(22))
-        add_step(chain, 60)
-        self.assertEqual(starts(run(Limits(block=timedelta(hours=2))), chain), [at(12, 7, 18)])
 
     def test_a_work_day_under_a_vacation_is_still_there_and_earns_rest(self) -> None:
         Series.objects.create(

@@ -10,7 +10,7 @@ from planner.forms import SeriesForm
 from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
 
-from .helpers import AMS, NOW, at, make_chain, plan
+from .helpers import AMS, NOW, at, fresh, make_chain, plan
 
 DEADLINE = at(12, 17)  # ten days after the Monday the tests start on
 
@@ -49,16 +49,25 @@ def per_day(moments: list[Any]) -> dict[int, int]:
     return counts
 
 
+# what it shows, the number of steps, the chain's fields, the day of December each step lands on
+SPREADS: list[tuple[str, int, dict[str, Any], list[int]]] = [
+    ("not spread: packed, four an evening", 5, {"spread": False}, [7, 7, 7, 7, 8]),
+    ("fewer steps than days: one a day", 5, {}, [7, 8, 9, 10, 11]),
+    ("five steps over four days: 2, 1, 1, 1", 5, {"deadline": at(12, 11)}, [7, 7, 8, 9, 10]),
+    ("never more than the share, even with room", 6, {"deadline": at(12, 10)}, [7, 7, 8, 8, 9, 9]),
+    ("only the days it may use count: Mon and Wed", 5, {"allowed_weekdays": "02"}, [7, 7, 9, 14, 16]),
+    ("all late already: as soon as possible", 5, {"deadline": at(12, 7, 1)}, [7, 7, 7, 7, 8]),
+    ("no deadline: left alone", 5, {"deadline": None}, [7, 7, 7, 7, 8]),
+]
+
+
 class SpreadTests(TestCase):
-    def test_without_spreading_the_steps_are_packed_as_early_as_possible(self) -> None:
-        chain = exams(spread=False)
+    def test_the_days_the_steps_land_on(self) -> None:
+        for name, count, fields, days in SPREADS:
+            with fresh(self, name):
+                chain = exams(count, **fields)
 
-        self.assertEqual(local_days(starts(run(), chain)), [7, 7, 7, 7, 8])  # 18, 19, 20, 21, then tomorrow
-
-    def test_a_chain_with_fewer_steps_than_days_gets_one_step_a_day(self) -> None:
-        chain = exams()  # five steps, ten days
-
-        self.assertEqual(local_days(starts(run(), chain)), [7, 8, 9, 10, 11])
+                self.assertEqual(local_days(starts(run(), chain)), days)
 
     def test_work_is_front_loaded_and_the_last_day_has_one_session_less(self) -> None:
         chain = exams(25, deadline=at(12, 21))  # 25 steps over the 14 days Dec 7-20
@@ -70,11 +79,6 @@ class SpreadTests(TestCase):
         self.assertEqual([counts[day] for day in (18, 19, 20)], [1, 1, 1])  # ... then one a day for what is left
         self.assertNotIn(21, counts)
         self.assertEqual(run().late, [])
-
-    def test_five_steps_over_four_days_are_two_one_one_one(self) -> None:
-        chain = exams(5, deadline=at(12, 11))  # Dec 7-10
-
-        self.assertEqual(local_days(starts(run(), chain)), [7, 7, 8, 9, 10])
 
     def test_following_the_plan_changes_nothing(self) -> None:
         chain = exams(5, deadline=at(12, 11))
@@ -108,11 +112,6 @@ class SpreadTests(TestCase):
         self.assertEqual(local_days(starts(result, chain)), [7, 7, 8, 8])  # one a day would run past Friday
         self.assertEqual(result.late, [])
 
-    def test_a_day_never_takes_more_than_its_share_even_with_room(self) -> None:
-        chain = exams(6, deadline=at(12, 10))  # six steps over three days: two a day, although 4 evenings fit
-
-        self.assertEqual(per_day(starts(run(), chain)), {7: 2, 8: 2, 9: 2})
-
     def test_a_day_without_room_pushes_the_rest_on(self) -> None:
         Series.objects.create(
             title="Away", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 17), duration_minutes=300
@@ -132,16 +131,6 @@ class SpreadTests(TestCase):
         moments = starts(run(), chain)[2:]  # the four steps still to do
 
         self.assertEqual(local_days(moments), [8, 9, 10, 11])  # today already had its share
-
-    def test_only_the_days_the_chain_may_use_count(self) -> None:
-        chain = exams(deadline=at(12, 17), allowed_weekdays="02")  # Mondays and Wednesdays: 7, 9, 14, 16
-
-        self.assertEqual(local_days(starts(run(), chain)), [7, 7, 9, 14, 16])  # five steps, four days: 2, 1, 1, 1
-
-    def test_late_work_is_not_spread(self) -> None:
-        chain = exams(deadline=at(12, 7, 1))  # it is all late already: as soon as possible
-
-        self.assertEqual(local_days(starts(run(), chain)), [7, 7, 7, 7, 8])
 
     def test_a_single_step_is_placed_as_early_as_possible(self) -> None:
         chain = exams(1)
@@ -174,11 +163,6 @@ class SpreadTests(TestCase):
         )
 
         self.assertGreaterEqual(moments[0], at(12, 7, 19))  # not before Theory ends, at 19:00 on Monday
-
-    def test_a_chain_without_the_flag_or_a_deadline_is_left_alone(self) -> None:
-        chain = exams(deadline=None)
-
-        self.assertEqual(local_days(starts(run(), chain)), [7, 7, 7, 7, 8])
 
 
 class SpreadFormTests(TestCase):

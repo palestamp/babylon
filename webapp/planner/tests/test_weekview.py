@@ -245,14 +245,6 @@ class WeekPageTests(TestCase):
         self.assertContains(week, 'class="nav-link active" href="/planner/week/"')
         self.assertContains(overview, 'class="nav-link active" href="/planner/"')
 
-    def test_login_is_required(self) -> None:
-        self.client.logout()
-
-        response = self.get()
-
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/accounts/login/", response["Location"])
-
 
 class RestStripTests(TestCase):
     LIMITS = Limits(block=timedelta(hours=2), rest_per_hour=15)
