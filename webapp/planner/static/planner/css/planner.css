@@ -996,6 +996,15 @@ button.week-event.no-room {
   margin-left: 0.3rem;
 }
 
+/* a name and its value, which may be long (the service account's address) */
+.planner-facts td:first-child {
+  white-space: nowrap;
+}
+
+.planner-facts td {
+  overflow-wrap: anywhere;
+}
+
 /* dragging a block in the week */
 .week-event[data-move] {
   cursor: grab;
