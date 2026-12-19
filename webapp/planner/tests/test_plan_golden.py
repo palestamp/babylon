@@ -132,11 +132,6 @@ def dump(result: Plan) -> list[str]:
         for pk in by_title
         if pk in result.waiting_for
     )
-    lines.extend(
-        f"capacity | {titles[pk]} | {result.capacity[pk][0]} | {result.capacity[pk][1]}"
-        for pk in by_title
-        if pk in result.capacity
-    )
     lines.extend(f"note | {titles[pk]} | {note}" for pk in by_title for note in result.notes.get(pk, []))
     return lines
 

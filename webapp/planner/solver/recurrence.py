@@ -46,11 +46,11 @@ class Slot:
 
 
 def retimed(series: SeriesSpec, key: datetime, retimes: Iterable[Retime], tz: tzinfo) -> Slot:
-    """Where the occurrence with rule start `key` is, given the changes of time from some occurrence on."""
-    applying = [r for r in retimes if r.series_id == series.id and r.effective_from <= key]
-    if not applying:
+    """Where the occurrence with rule start `key` is, given the series' changes of time from some occurrence on."""
+    applying = (r for r in retimes if r.effective_from <= key)
+    latest = max(applying, key=lambda r: r.effective_from, default=None)
+    if latest is None:
         return Slot(key, key, timedelta(minutes=series.duration_minutes or 0))
-    latest = max(applying, key=lambda r: r.effective_from)
     moved = local_naive(key, tz) + timedelta(minutes=latest.shift_minutes)
     return Slot(key, moved.replace(tzinfo=tz).astimezone(UTC), timedelta(minutes=latest.duration_minutes))
 

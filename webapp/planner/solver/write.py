@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from .chains import Server
-from .explain import clock, lateness, no_room_before, order_note, over_block_limit
+from .explain import clock, in_minutes, lateness, no_room_before, order_note, over_block_limit
 from .grid import GRID, NEVER, Piece
 from .problem import StepSpec
 from .result import Event, PartPlan, Placement, Plan
@@ -79,7 +79,7 @@ class ChainWriter:
         return found
 
     def _too_long(self, step: StepSpec) -> str:
-        longest = self.chains.max_part
+        longest = self.chains.bounds.max_part
         if step.splittable or step.duration_minutes <= longest:
             return ""
         return over_block_limit(timedelta(minutes=longest))
@@ -90,7 +90,7 @@ class ChainWriter:
         parts = [part if part.pk is not None or part.done else replace(part, pk=next(free, None)) for part in parts]
         unplaced = step.id in self.laid.unplaced
         timed = [] if unplaced else [part for part in parts if not part.no_room]
-        reasons = [f"{round(p.length.total_seconds() / 60)} min: {p.why}" for p in parts if p.no_room]
+        reasons = [f"{in_minutes(p.length)} min: {p.why}" for p in parts if p.no_room]
         self.plan.placements[step.id] = Placement(
             min((part.start for part in timed), default=None),
             max((part.end for part in timed), default=None),
@@ -171,8 +171,8 @@ class ChainWriter:
         chains, name = self.chains, f"{self.at.days[day]:%a}"
         load = chains.calendar.load.get(day, 0)
         shortest = self.tasks[step.id].smallest
-        if self.series.draining and load + shortest > chains.energy:
-            return f"{name} has no room left in the {chains.energy} min daily budget"
+        if self.series.draining and load + shortest > chains.bounds.energy:
+            return f"{name} has no room left in the {chains.bounds.energy} min daily budget"
         if chains.hurries(piece, self.tasks):
             return ""  # no day is too tiring for it
         if self.series.draining and load:
@@ -206,7 +206,6 @@ class ChainWriter:
         notes = self.plan.notes.setdefault(self.pk, [])
         if deadline is not None:
             todo, free = self.chains.time_before(self.pk, self.at.minute(deadline))
-            self.plan.capacity[self.pk] = (timedelta(minutes=todo), timedelta(minutes=free))
             if todo:
                 notes.append(lateness(timedelta(minutes=todo), timedelta(minutes=free), deadline, self.tz))
         for step in self.chains.steps[self.pk]:

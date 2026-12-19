@@ -106,9 +106,6 @@ class Plan:
     late: list[Step] = field(default_factory=list)  # steps placed after their deadline
     waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
     limits: Limits = NO_LIMITS  # what the plan was made with (the pages show the daily budget)
-    capacity: dict[int, tuple[timedelta, timedelta]] = field(
-        default_factory=dict
-    )  # chain -> (work left, free time) before its deadline
     notes: dict[int, list[str]] = field(default_factory=dict)  # chain -> why it is late, and what was tried
 
 
@@ -224,7 +221,6 @@ def _for_pages(solved: solver.Plan, snapshot: Snapshot) -> Plan:
         late=[steps[pk] for pk in solved.late],
         waiting_for=solved.waiting_for,
         limits=solved.limits,
-        capacity=solved.capacity,
         notes=solved.notes,
     )
 

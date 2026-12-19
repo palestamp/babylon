@@ -426,7 +426,6 @@ unplaceable | Step 1@After essay, Step 2@After essay, Too long@Essay
 late | Step 3@Urgent
 waits | After essay | Essay
 waits | Revision | Theory
-capacity | Urgent | 6:00:00 | 5:00:00
 note | Urgent | needs 6 h of work before Wed 9 Dec 22:00 but only 5 h is free (1 h short)
 == no limits
 occ | Work |  | 1/1 | Mon 07 Dec 09:00 | Mon 07 Dec 18:00 |  |  |  | - | Mon 07 Dec 09:00 | 540 |  |  |
@@ -858,7 +857,5 @@ unplaceable |
 late | Step 1@After essay, Step 2@After essay, Step 3@Urgent
 waits | After essay | Essay
 waits | Revision | Theory
-capacity | After essay | 1:00:00 | 0:00:00
-capacity | Urgent | 6:00:00 | 4:20:00
 note | After essay | needs 1 h of work before Fri 11 Dec 22:00 but only 0 min is free (1 h short)
 note | Urgent | needs 6 h of work before Wed 9 Dec 22:00 but only 4 h 20 min is free (1 h 40 min short)

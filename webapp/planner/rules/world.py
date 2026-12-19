@@ -17,7 +17,7 @@ from functools import cached_property
 from itertools import count
 from typing import Any
 
-from planner.solver import Event, OccurrenceChange, PartPlan, PartSpec, Plan, Problem, SeriesSpec, StepSpec
+from planner.solver import Event, OccurrenceChange, PartPlan, PartSpec, Plan, Problem, SeriesSpec, StepSpec, clock
 from planner.solver.pipeline import prepare
 from planner.solver.recurrence import Slot, is_moved, slots
 from planner.solver.timeline import at_local, local_day
@@ -396,8 +396,7 @@ class World:
         return max(timedelta(), min(block.end, next_midnight) - max(block.start, midnight))
 
     def say(self, moment: datetime) -> str:
-        local = moment.astimezone(self.tz)
-        return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
+        return clock(moment, self.tz)
 
     # --- reading the problem and the plan
 

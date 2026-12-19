@@ -12,5 +12,4 @@ step | Low | Step 1 | Tue 15 Dec 20:00 | Tue 15 Dec 21:00 |  | L |
   part | Tue 15 Dec 20:00 | Tue 15 Dec 21:00 |  |  | L |  | this chain's window opens at 20:00
 unplaceable |
 late | Step 1@Low
-capacity | Low | 1:00:00 | 0:00:00
 note | Low | needs 1 h of work before Tue 8 Dec 21:00 but only 0 min is free (1 h short)

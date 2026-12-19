@@ -10,7 +10,8 @@ How a plan is made (`solve`)
    *overlaps* when a more important event holds some or all of its time (`place_occurrence`): that is yours to resolve.
    Chains never take the time of an event.
 3. **Chains** (`chains.Server`): finished work and what you pinned stay exactly as they are; the rest goes around them
-   as `planner/how-it-works.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`;
+   as `planner/how-it-works.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`
+   (and `layout.py`, which lays out the work of one chain);
    the time it works with (gaps, rest, the load of a day) is in `grid.py`.
 4. **Write it down** (`write`): the parts of every step in order, what is late or has no place, and why each part is
    where it is.
@@ -48,7 +49,7 @@ late / unplaceable
     (and so are the steps after it, and the chains that wait for it).
 """
 
-from .explain import hm
+from .explain import clock, hm, in_minutes
 from .pipeline import solve
 from .problem import (
     DEFAULT_HORIZON,
@@ -81,6 +82,8 @@ __all__ = [
     "Retime",
     "SeriesSpec",
     "StepSpec",
+    "clock",
     "hm",
+    "in_minutes",
     "solve",
 ]
