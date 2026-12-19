@@ -557,9 +557,8 @@ class BookSearch:
                 return left_q & right_q
             if node.operator == TokenType.OR:
                 return left_q | right_q
-        elif isinstance(node, UnaryOpNode):
-            if node.operator == TokenType.NOT:
-                return ~self._evaluate_expression(node.operand, semantic, reader)
+        elif isinstance(node, UnaryOpNode) and node.operator == TokenType.NOT:
+            return ~self._evaluate_expression(node.operand, semantic, reader)
 
         return Q()
 
