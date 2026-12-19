@@ -5,35 +5,30 @@ Everything a tool reads or changes is the caller's own (`.objects.of(user)`): an
 planned exercise is never found, so it can't be read, changed or deleted. The catalogue is shared, so the tools only
 add to it (with `training.add_exercise`); none renames, re-muscles, archives or deletes an exercise, and an archived
 one comes back only for an account that may change exercises (`training.access`).
-Descriptions are read cold by the assistant in every session, so they state ids, units and values exactly.
+Each tool's arguments are a form (`forms.py`), mostly a plan page's own, which checks a call and gives the input
+schema. Descriptions are read cold by the assistant in every session, so they state ids, units and values exactly.
 """
 
 import typing as t
 from collections.abc import Callable, Sequence
 
 from django.contrib.auth.models import User
-from django.core.exceptions import NON_FIELD_ERRORS
 from django.db.models import Count, Prefetch, Q
-from django.forms import BaseForm
 
+from webapp.mcp_server.forms import ToolArguments, bind, schema
 from webapp.mcp_server.registry import Args, Tool, ToolError
 from webapp.mcp_server.text import tsv
 
 from ..access import ADD_EXERCISE
-from ..forms import MAX_REPS, AddExerciseForm, ExerciseForm, PlannedSetRowForm, ProgramForm, WorkoutForm
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, PlannedSet, Program, SetType, Workout
 from ..services import muscles, planning, rotation
 from ..services.common import TrainingError
 from ..services.planning import SetRow
+from . import forms as arguments
 
 READ_SCOPE = "training:read"
 WRITE_SCOPE = "training:write"
 
-MAX_NAME = Program._meta.get_field("name").max_length  # the same for workouts and exercises
-MAX_SETS = 30  # planned sets of one exercise
-MAX_SET_COUNT = 10  # `count` of one row of "sets"
-KINDS = [kind.value for kind in Exercise.Kind]
-SET_TYPES = [kind.value for kind in SetType]
 MUSCLES = list(Muscle.values)
 
 INSTRUCTIONS = (
@@ -49,128 +44,6 @@ INSTRUCTIONS = (
     "deleting a program or workout, or removing a planned exercise, make sure the user asked for it. Sessions "
     "(what was lifted) are logged in the app, not here."
 )
-
-
-# --- arguments ---------------------------------------------------------------
-
-
-def _lifter(user: object) -> User:
-    if not isinstance(user, User):
-        raise ToolError("Only a signed-in person has a training plan.")
-    return user
-
-
-def _text(args: Args, key: str) -> str | None:
-    """The text at `key`, or None when it is missing."""
-    value = args.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ToolError(f'"{key}" must be text.')
-    return value
-
-
-def _flag(args: Args, key: str) -> bool:
-    value = args.get(key, False)
-    if not isinstance(value, bool):
-        raise ToolError(f'"{key}" must be true or false.')
-    return value
-
-
-def _int(value: object, key: str, low: int, high: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ToolError(f'"{key}" must be a whole number.')
-    if not low <= value <= high:
-        raise ToolError(f'"{key}" must be from {low} to {high}.')
-    return value
-
-
-def _choice(args: Args, key: str, choices: Sequence[str], default: str) -> str:
-    value = args.get(key, default)
-    if value not in choices:
-        raise ToolError(f'"{key}" must be one of: {", ".join(choices)}.')
-    return t.cast(str, value)
-
-
-def _valid(form: BaseForm, where: str = "") -> dict[str, t.Any]:
-    """The cleaned data of a form the pages use, or its errors said to the assistant as '"field": problem'."""
-    if form.is_valid():
-        return form.cleaned_data
-    problems = [
-        f'"{where}{field}": {message}' if field != NON_FIELD_ERRORS else f"{where.rstrip('.')}: {message}"
-        for field, messages in form.errors.items()
-        for message in messages
-    ]
-    raise ToolError(" ".join(problems))
-
-
-def _given(args: Args, *keys: str) -> dict[str, t.Any]:
-    """The arguments among `keys` that the call gives, to fill a form."""
-    return {key: args[key] for key in keys if args.get(key) is not None}
-
-
-def _pk(value: object, prefix: str) -> int:
-    """`wo12` (or the bare number 12) as a primary key."""
-    text = str(value).strip().lower() if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
-    number = text.removeprefix(prefix)
-    if not number.isdigit():
-        raise ToolError(f'Expected an id like "{prefix}12", not "{value}".')
-    return int(number)
-
-
-def _program(args: Args, user: User, key: str = "program") -> Program:
-    pk = _pk(args.get(key), "prog")
-    found = Program.objects.of(user).filter(pk=pk).first()
-    if found is None:
-        raise ToolError(f"You have no program prog{pk}: see training_plan.")
-    return found
-
-
-def _workout(args: Args, user: User, key: str = "workout") -> Workout:
-    pk = _pk(args.get(key), "wo")
-    found = Workout.objects.of(user).select_related("program").filter(pk=pk).first()
-    if found is None:
-        raise ToolError(f"You have no workout wo{pk}: see training_plan.")
-    return found
-
-
-def _planned(args: Args, user: User, key: str = "planned") -> PlannedExercise:
-    pk = _pk(args.get(key), "pe")
-    found = PlannedExercise.objects.of(user).select_related("workout", "exercise").filter(pk=pk).first()
-    if found is None:
-        raise ToolError(f"You have no planned exercise pe{pk}: see training_plan.")
-    return found
-
-
-def _sets(args: Args, key: str = "sets") -> list[SetRow] | None:
-    """The planned sets at `key`, in order, each row checked as the set editor checks it (`count` repeats a row);
-    None when not given."""
-    value = args.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, list) or not value or not all(isinstance(row, dict) for row in value):
-        raise ToolError(f'"{key}" must be a list of objects like {{"type": "working", "reps_min": 8, "reps_max": 12}}.')
-    rows: list[SetRow] = []
-    for number, row in enumerate(value, start=1):
-        where = f"{key}[{number}]."
-        data = _valid(PlannedSetRowForm({"type": SetType.WORKING.value, **row}), where)
-        count = _int(row.get("count", 1), f"{where}count", 1, MAX_SET_COUNT)
-        rows += [SetRow(type=data["type"], reps_min=data["reps_min"], reps_max=data["reps_max"])] * count
-    if len(rows) > MAX_SETS:
-        raise ToolError(f"An exercise has at most {MAX_SETS} planned sets.")
-    return rows
-
-
-def _position(args: Args, key: str = "position") -> int | None:
-    value = args.get(key)
-    return None if value is None else _int(value, key, 1, 1000)
-
-
-def _muscles(args: Args, key: str) -> list[str] | None:
-    value = args.get(key)
-    if value is not None and (not isinstance(value, list) or not all(isinstance(m, str) for m in value)):
-        raise ToolError(f'"{key}" must be a list of: {", ".join(MUSCLES)}.')
-    return value
 
 
 # --- formatting -----------------------------------------------------------------
@@ -247,10 +120,8 @@ def _plan_text(user: User, *, program: int | None = None, workout: int | None = 
     return "\n".join([table, *nexts])
 
 
-def _catalogue_text(user: User, args: Args) -> str:
-    query = (_text(args, "query") or "").casefold()
-    muscle = _choice(args, "muscle", ["", *MUSCLES], "")
-    archived = _flag(args, "include_archived")
+def _catalogue_text(user: User, query: str, muscle: str | None, archived: bool) -> str:
+    query = query.casefold()
     exercises = Exercise.objects.order_by("name").annotate(
         mine=Count("planned__workout", filter=Q(planned__workout__program__user=user), distinct=True)
     )
@@ -275,153 +146,90 @@ def _catalogue_text(user: User, args: Args) -> str:
 
 # --- handlers -------------------------------------------------------------------
 
-Handler = Callable[[Args, User], str]
+Data = dict[str, t.Any]  # a call's cleaned arguments: what the call left out is None
+Handler = Callable[[Data, User], str]
 
 
-def _handler(function: Handler) -> Callable[[Args, t.Any], str]:
-    """`function` for the caller, with a refusal of the rules (`TrainingError`) said to the assistant."""
-
-    def call(args: Args, user: t.Any) -> str:
-        try:
-            return function(args, _lifter(user))
-        except TrainingError as error:
-            raise ToolError(str(error)) from None
-
-    return call
+def _set_rows(rows: list[Data] | None) -> list[SetRow] | None:
+    return None if rows is None else [SetRow(row["type"], row["reps_min"], row["reps_max"]) for row in rows]
 
 
-def plan(args: Args, user: User) -> str:
-    program = _program(args, user).pk if args.get("program") is not None else None
-    workout = _workout(args, user).pk if args.get("workout") is not None else None
-    return _plan_text(user, program=program, workout=workout)
+def plan(data: Data, user: User) -> str:
+    program, workout = data["program"], data["workout"]
+    return _plan_text(user, program=program and program.pk, workout=workout and workout.pk)
 
 
-def exercises(args: Args, user: User) -> str:
-    return _catalogue_text(user, args)
+def exercises(data: Data, user: User) -> str:
+    return _catalogue_text(user, data["query"] or "", data["muscle"] or None, bool(data["include_archived"]))
 
 
-def add_program(args: Args, user: User) -> str:
-    data = _valid(ProgramForm(_given(args, "name")))
-    program = planning.create_program(user, data["name"], activate=_flag(args, "activate"))
+def add_program(data: Data, user: User) -> str:
+    program = planning.create_program(user, data["name"], activate=bool(data["activate"]))
     state = "active" if program.active else "not active"
     return f"Added prog{program.pk} {program.name} ({state}). Add workouts with training_add_workout."
 
 
-def update_program(args: Args, user: User) -> str:
-    program = _program(args, user)
-    activate = args.get("activate")
-    if activate not in (None, True):
-        raise ToolError('"activate" can only be true: to stop running a program, activate another one.')
-    if args.get("name") is None and activate is None:
-        raise ToolError('Give "name" or "activate".')
-    name = _valid(ProgramForm(_given(args, "name")))["name"] if args.get("name") is not None else None
-    planning.edit_program(program, name, activate=bool(activate))
+def update_program(data: Data, user: User) -> str:
+    program = data["program"]
+    planning.edit_program(program, data["name"], activate=bool(data["activate"]))
     return _plan_text(user, program=program.pk)
 
 
-def delete_program(args: Args, user: User) -> str:
-    program = _program(args, user)
+def delete_program(data: Data, user: User) -> str:
+    program = data["program"]
     count = program.workouts.count()
     planning.delete_program(program)
     return f"Deleted prog{program.pk} {program.name} and its {count} workouts. Logged sessions are kept."
 
 
-def add_workout(args: Args, user: User) -> str:
-    program = _program(args, user)
-    data = _valid(WorkoutForm(_given(args, "name", "note")))
-    planning.add_workout(program, data["name"], data["note"])
-    return _plan_text(user, program=program.pk)
+def add_workout(data: Data, user: User) -> str:
+    planning.add_workout(data["program"], data["name"], data["note"] or "")
+    return _plan_text(user, program=data["program"].pk)
 
 
-def update_workout(args: Args, user: User) -> str:
-    workout = _workout(args, user)
-    position = _position(args)
-    changes = _given(args, "name", "note")
-    if not changes and position is None:
-        raise ToolError('Give "name", "note" or "position".')
-    # the form wants both fields; a call may change one
-    data = _valid(WorkoutForm({"name": workout.name, "note": workout.note, **changes}))
-    planning.edit_workout(workout, data["name"], data["note"], position)
+def update_workout(data: Data, user: User) -> str:
+    workout = data["workout"]
+    planning.edit_workout(workout, data["name"], data["note"], data["position"])
     return _plan_text(user, program=workout.program_id)
 
 
-def delete_workout(args: Args, user: User) -> str:
-    workout = _workout(args, user)
+def delete_workout(data: Data, user: User) -> str:
+    workout = data["workout"]
     planning.delete_workout(workout)
     return f"Deleted wo{workout.pk} {workout.name}. Logged sessions are kept.\n" + _plan_text(
         user, program=workout.program_id
     )
 
 
-def _exercise_name(named: str) -> str:
-    """The name of the exercise a call names: an id (ex12) or a name, which may be new to the catalogue."""
-    if named.strip().lower().startswith("ex") and named.strip()[2:].isdigit():
-        found = Exercise.objects.filter(pk=int(named.strip()[2:])).values_list("name", flat=True).first()
-        if found is None:
-            raise ToolError(f"There is no exercise {named.strip()}: see training_exercises.")
-        return found
-    return named
-
-
-def add_planned_exercise(args: Args, user: User) -> str:
-    workout = _workout(args, user)
-    given = {"name": args.get("exercise"), "kind": args.get("kind") or Exercise.Kind.WEIGHTED}
-    data = _valid(AddExerciseForm({key: value for key, value in given.items() if value is not None}))
-    name = _exercise_name(data["name"])
-    sets = _sets(args)
-    position = _position(args)
+def add_planned_exercise(data: Data, user: User) -> str:
+    workout, name = data["workout"], data["exercise"]
     created = planning.exercise_named(name) is None
-    exercise = planning.plan_exercise(user, workout, name, data["kind"], sets, position).exercise
+    planned = planning.plan_exercise(user, workout, name, data["kind"], _set_rows(data["sets"]), data["position"])
+    exercise = planned.exercise
     added = f"Added ex{exercise.pk} {exercise.name} to the catalogue (kind {exercise.kind}).\n" if created else ""
     return added + _plan_text(user, workout=workout.pk)
 
 
-def update_planned_exercise(args: Args, user: User) -> str:
-    planned = _planned(args, user)
-    sets = _sets(args)
-    position = _position(args)
-    if sets is None and position is None:
-        raise ToolError('Give "sets" or "position".')
-    planning.edit_planned_exercise(planned, sets, position)
+def update_planned_exercise(data: Data, user: User) -> str:
+    planned = data["planned"]
+    planning.edit_planned_exercise(planned, _set_rows(data["sets"]), data["position"])
     return _plan_text(user, workout=planned.workout_id)
 
 
-def remove_planned_exercise(args: Args, user: User) -> str:
-    planned = _planned(args, user)
+def remove_planned_exercise(data: Data, user: User) -> str:
+    planned = data["planned"]
     planning.remove_planned_exercise(planned)
     return f"Removed pe{planned.pk} {planned.exercise.name}.\n" + _plan_text(user, workout=planned.workout_id)
 
 
-def add_exercise(args: Args, user: User) -> str:
-    form = ExerciseForm({"kind": Exercise.Kind.WEIGHTED.value, **_given(args, "name", "kind")})
-    data = _valid(form)
-    exercise = planning.add_exercise(data["name"], data["kind"], _muscles(args, "primary"), _muscles(args, "secondary"))
+def add_exercise(data: Data, user: User) -> str:
+    exercise = planning.add_exercise(data["name"], data["kind"], data["primary"], data["secondary"])
     worked = muscles.describe(dict(exercise.muscles.values_list("muscle", "role"))) or "no muscles yet"
     return f"Added ex{exercise.pk} {exercise.name} ({exercise.kind}): {worked}."
 
 
 # --- the tools -----------------------------------------------------------------
 
-_SETS_SCHEMA = {
-    "type": "array",
-    "description": (
-        "The planned sets, in order; they replace the exercise's sets. Each row: type (warmup or working, default "
-        f"working), reps_min (1-{MAX_REPS}), reps_max (default reps_min: an exact number), count (1-{MAX_SET_COUNT} "
-        f"sets alike, default 1). At most {MAX_SETS} sets. "
-        'Example: [{"type": "warmup", "reps_min": 10}, {"reps_min": 6, "reps_max": 8, "count": 3}].'
-    ),
-    "items": {
-        "type": "object",
-        "properties": {
-            "type": {"type": "string", "enum": SET_TYPES},
-            "reps_min": {"type": "integer", "minimum": 1, "maximum": MAX_REPS},
-            "reps_max": {"type": "integer", "minimum": 1, "maximum": MAX_REPS},
-            "count": {"type": "integer", "minimum": 1, "maximum": MAX_SET_COUNT},
-        },
-        "required": ["reps_min"],
-    },
-}
-_POSITION = {"type": "integer", "minimum": 1, "description": "The place to move it to, 1 is the first."}
 _PLAN_COLUMNS = (
     "Columns: program (prog<n> name, '(active)' for the one the user runs), workout (wo<n>, its place in the "
     "rotation, name), planned (pe<n>, its place in the workout), exercise (ex<n> name), sets (runs of alike sets, "
@@ -433,19 +241,26 @@ _PLAN_COLUMNS = (
 def _tool(
     name: str,
     description: str,
-    properties: dict[str, t.Any],
+    form: type[ToolArguments],
     handler: Handler,
     *,
-    required: Sequence[str] = (),
     write: bool = False,
     destructive: bool = False,
     permission: str | None = None,
 ) -> Tool:
+    def call(args: Args, user: t.Any) -> str:
+        if not isinstance(user, User):
+            raise ToolError("Only a signed-in person has a training plan.")
+        try:
+            return handler(bind(form, args, user), user)
+        except TrainingError as error:  # a refusal of the rules, said to the assistant
+            raise ToolError(str(error)) from None
+
     return Tool(
         name=name,
         description=description,
-        input_schema={"type": "object", "properties": properties, "required": list(required)},
-        handler=_handler(handler),
+        input_schema=schema(form),
+        handler=call,
         scope=WRITE_SCOPE if write else READ_SCOPE,
         permission=permission,
         read_only=not write,
@@ -460,10 +275,7 @@ TOOLS = [
         "The user's training plan as tab-separated rows, one per planned exercise (a workout without exercises or a "
         "program without workouts has one row with '-'). " + _PLAN_COLUMNS + " A footer names the next workout of "
         "the active program (the one after the latest finished session's). Only the signed-in person's plan.",
-        {
-            "program": {"type": "string", "description": "Only this program, e.g. prog3."},
-            "workout": {"type": "string", "description": "Only this workout, e.g. wo12."},
-        },
+        arguments.PlanArguments,
         plan,
     ),
     _tool(
@@ -472,45 +284,31 @@ TOOLS = [
         "bodyweight: the weight is added load), primary and secondary muscles (a working set counts 1 for a primary "
         "muscle, 0.5 for a secondary one), in_my_workouts (how many of the user's workouts plan it). Archived "
         "exercises are left out unless include_archived. Muscles are: " + ", ".join(MUSCLES) + ".",
-        {
-            "query": {"type": "string", "description": "Only names containing this text (case ignored)."},
-            "muscle": {"type": "string", "enum": MUSCLES, "description": "Only exercises working this muscle."},
-            "include_archived": {"type": "boolean", "description": "Add archived ones, with an archived column."},
-        },
+        arguments.CatalogueArguments,
         exercises,
     ),
     _tool(
         "training_add_program",
         "Add a program (a rotation of workouts) to the user's plan. The user's first program is active; with "
         "activate=true this one becomes the active one instead. Returns its id (prog<n>).",
-        {
-            "name": {"type": "string", "description": f"At most {MAX_NAME} characters."},
-            "activate": {"type": "boolean", "description": "Run this program from now on (default false)."},
-        },
+        arguments.AddProgramArguments,
         add_program,
-        required=["name"],
         write=True,
     ),
     _tool(
         "training_update_program",
         "Rename one of the user's programs, or make it the active one (the one whose workouts are suggested next; "
         "the previously active program stops). Returns the program's plan rows.",
-        {
-            "program": {"type": "string", "description": "The program, e.g. prog3."},
-            "name": {"type": "string", "description": f"New name, at most {MAX_NAME} characters."},
-            "activate": {"type": "boolean", "enum": [True], "description": "true: run this program from now on."},
-        },
+        arguments.UpdateProgramArguments,
         update_program,
-        required=["program"],
         write=True,
     ),
     _tool(
         "training_delete_program",
         "Delete one of the user's programs with all its workouts and their planned exercises; it can't be undone. "
         "Sessions already logged from it are kept. Only when the user asked for it.",
-        {"program": {"type": "string", "description": "The program, e.g. prog3."}},
+        arguments.ProgramArguments,
         delete_program,
-        required=["program"],
         write=True,
         destructive=True,
     ),
@@ -518,36 +316,24 @@ TOOLS = [
         "training_add_workout",
         "Add a workout at the end of a program's rotation, with no exercises yet (add them with "
         "training_add_planned_exercise). Returns the program's plan rows, with the new workout's id (wo<n>).",
-        {
-            "program": {"type": "string", "description": "The program, e.g. prog3."},
-            "name": {"type": "string", "description": f'E.g. "Upper A"; at most {MAX_NAME} characters.'},
-            "note": {"type": "string", "description": "Optional note shown with the workout."},
-        },
+        arguments.AddWorkoutArguments,
         add_workout,
-        required=["program", "name"],
         write=True,
     ),
     _tool(
         "training_update_workout",
         "Rename a workout of the user's, change its note (empty text clears it) or move it to another place in its "
-        "program's rotation. Returns the program's plan rows.",
-        {
-            "workout": {"type": "string", "description": "The workout, e.g. wo12."},
-            "name": {"type": "string", "description": f"New name, at most {MAX_NAME} characters."},
-            "note": {"type": "string", "description": "New note; empty text clears it."},
-            "position": _POSITION,
-        },
+        "program's rotation; what is left out stays. Returns the program's plan rows.",
+        arguments.UpdateWorkoutArguments,
         update_workout,
-        required=["workout"],
         write=True,
     ),
     _tool(
         "training_delete_workout",
         "Delete a workout of the user's with its planned exercises; it can't be undone. Sessions already logged "
         "from it are kept. Only when the user asked for it. Returns the program's plan rows.",
-        {"workout": {"type": "string", "description": "The workout, e.g. wo12."}},
+        arguments.WorkoutArguments,
         delete_workout,
-        required=["workout"],
         write=True,
         destructive=True,
     ),
@@ -555,60 +341,37 @@ TOOLS = [
         "training_add_planned_exercise",
         "Add an exercise to a workout of the user's, at the end (or at position). exercise is a catalogue id "
         "(ex<n>) or a name: a name matching the catalogue (case ignored) uses that exercise, a new name adds it to "
-        "the catalogue with the muscles its name suggests (accounts allowed to add exercises only; otherwise use "
-        "training_exercises and pick one). Without sets it starts with 3 working sets of 8-12 reps. Returns the "
-        "workout's plan rows, with the planned exercise's id (pe<n>).",
-        {
-            "workout": {"type": "string", "description": "The workout, e.g. wo12."},
-            "exercise": {"type": "string", "description": 'A catalogue id like "ex7", or a name like "Back squat".'},
-            "kind": {
-                "type": "string",
-                "enum": KINDS,
-                "description": "For a new exercise only: weighted (default) or bodyweight.",
-            },
-            "sets": _SETS_SCHEMA,
-            "position": _POSITION,
-        },
+        "the catalogue, of the given kind, with the muscles its name suggests (accounts allowed to add exercises "
+        "only; otherwise use training_exercises and pick one). Without sets it starts with 3 working sets of 8-12 "
+        "reps. Returns the workout's plan rows, with the planned exercise's id (pe<n>).",
+        arguments.AddPlannedArguments,
         add_planned_exercise,
-        required=["workout", "exercise"],
         write=True,
     ),
     _tool(
         "training_update_planned_exercise",
         "Replace the planned sets of a planned exercise of the user's, or move it to another place in its workout. "
         "Returns the workout's plan rows.",
-        {
-            "planned": {"type": "string", "description": "The planned exercise, e.g. pe40."},
-            "sets": _SETS_SCHEMA,
-            "position": _POSITION,
-        },
+        arguments.UpdatePlannedArguments,
         update_planned_exercise,
-        required=["planned"],
         write=True,
     ),
     _tool(
         "training_remove_planned_exercise",
         "Take a planned exercise out of the user's workout (the exercise stays in the catalogue, logged sessions "
         "keep their copy). Returns the workout's plan rows.",
-        {"planned": {"type": "string", "description": "The planned exercise, e.g. pe40."}},
+        arguments.PlannedArguments,
         remove_planned_exercise,
-        required=["planned"],
         write=True,
         destructive=True,
     ),
     _tool(
         "training_add_exercise",
         "Add a new exercise to the shared catalogue (refused when the name, case ignored, is already there). Without "
-        "primary/secondary its muscles are suggested from the name. Muscles are: " + ", ".join(MUSCLES) + "; a "
-        "muscle is primary or secondary, not both. An exercise can't be changed or deleted here once added.",
-        {
-            "name": {"type": "string", "description": f'E.g. "Romanian deadlift"; at most {MAX_NAME} characters.'},
-            "kind": {"type": "string", "enum": KINDS, "description": "weighted (default) or bodyweight."},
-            "primary": {"type": "array", "items": {"type": "string", "enum": MUSCLES}},
-            "secondary": {"type": "array", "items": {"type": "string", "enum": MUSCLES}},
-        },
+        "primary/secondary its muscles are suggested from the name; a muscle is primary or secondary, not both. An "
+        "exercise can't be changed or deleted here once added.",
+        arguments.AddExerciseArguments,
         add_exercise,
-        required=["name"],
         write=True,
         permission=ADD_EXERCISE,
     ),

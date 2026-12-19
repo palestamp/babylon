@@ -93,6 +93,21 @@ class AccessTests(TrainingToolCase):
             }
         )
 
+    def test_the_schemas_come_from_the_pages_forms(self) -> None:
+        tools = {t["name"]: t["inputSchema"] for t in self.rpc("tools/list").json()["result"]["tools"]}
+
+        workout = tools["training_update_workout"]
+        self.assertEqual(workout["required"], ["workout"])
+        self.assertEqual(workout["properties"]["name"]["maxLength"], 100)  # Workout.name, through WorkoutForm
+        sets = tools["training_update_planned_exercise"]["properties"]["sets"]["items"]
+        self.assertEqual(sets["properties"]["reps_min"], {"type": "integer", "minimum": 1, "maximum": 999})
+        self.assertEqual(sets["properties"]["type"]["enum"], ["warmup", "working"])
+        self.assertEqual(sets["required"], ["reps_min"])
+        added = tools["training_add_exercise"]
+        self.assertEqual(added["required"], ["name"])
+        self.assertEqual(added["properties"]["kind"]["default"], "weighted")
+        self.assertIn("glutes", added["properties"]["primary"]["items"]["enum"])
+
     def test_an_account_that_cannot_open_training_gets_no_training_tool(self) -> None:
         self.as_user(User.objects.create_user("stranger"))
 
@@ -112,20 +127,28 @@ class AccessTests(TrainingToolCase):
             ),
             ("training_add_workout", {"program": f"prog{self.program.pk}", "name": "x" * 101}, "at most 100"),
             ("training_update_program", {"program": f"prog{self.program.pk}"}, 'Give "name" or "activate"'),
-            ("training_update_program", {"program": f"prog{self.program.pk}", "activate": False}, "activate another"),
+            (
+                "training_update_program",
+                {"program": f"prog{self.program.pk}", "activate": False},
+                'Give "name" or "activate"',
+            ),
             ("training_update_planned_exercise", {"planned": f"pe{planned.pk}", "sets": []}, "a list of objects"),
             (
                 "training_update_planned_exercise",
                 {"planned": f"pe{planned.pk}", "sets": [{"reps_min": 8, "reps_max": 6}]},
-                "sets[1]: The most reps can't be fewer",
+                "Row 1: The most reps can't be fewer",
             ),
             (
                 "training_update_planned_exercise",
                 {"planned": f"pe{planned.pk}", "sets": [{"reps_min": 5, "count": 10}] * 4},
-                "at most 30",
+                "At most 30 rows",
             ),
             ("training_add_planned_exercise", {"workout": f"wo{self.upper.pk}", "exercise": "ex999"}, "no exercise"),
-            ("training_add_exercise", {"name": "Lunge", "primary": ["legs"]}, "Not a muscle group: legs"),
+            (
+                "training_add_exercise",
+                {"name": "Lunge", "primary": ["legs"]},
+                "legs is not one of the available choices",
+            ),
             ("training_add_exercise", {"name": "bench PRESS"}, "already has Bench press"),
         ]
         for name, arguments, message in cases:
