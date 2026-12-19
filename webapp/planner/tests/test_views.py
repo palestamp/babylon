@@ -305,8 +305,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         work = make_work()
         start = at(12, 8, 9).isoformat()
 
-        bad = self.post("planner:occurrence_move", work.pk, start=start, when_0="", follow=True)
-        self.post("planner:occurrence_move", work.pk, start=start, when_0="2026-12-11", when_1="10:00")
+        bad = self.post("planner:place", id=work.pk, start=start, when_0="", follow=True)
+        self.post("planner:place", id=work.pk, start=start, when_0="2026-12-11", when_1="10:00")
         page = self.client.get(reverse("planner:series_detail", args=[work.pk]))
 
         self.assertContains(bad, "Pick a date and a time")
@@ -329,8 +329,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
 
     def test_an_id_that_is_no_number_is_not_found(self) -> None:
         posts: list[tuple[str, dict[str, str]]] = [
-            ("planner:resize", {"kind": "occurrence", "minutes": "30"}),
-            ("planner:resize", {"kind": "part", "id": "x", "minutes": "30"}),
+            ("planner:place", {"kind": "occurrence", "minutes": "30"}),
+            ("planner:place", {"kind": "part", "id": "x", "minutes": "30"}),
             ("planner:priorities", {"series": "x", "join": "0"}),
         ]
         for name, data in posts:
@@ -344,7 +344,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         part = first.parts.get()
         local = timezone.localtime(part.start)
 
-        self.post("planner:part_time", part.pk, when_0=f"{local:%Y-%m-%d}", when_1=f"{local:%H:%M}")
+        self.post("planner:place", kind="part", id=part.pk, when_0=f"{local:%Y-%m-%d}", when_1=f"{local:%H:%M}")
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
         self.assertTrue(first.parts.get().pinned)
         self.assertContains(page, ">unpin<", count=1)  # only the pinned part offers it
@@ -359,8 +359,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         part = step.parts.get()
 
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
-        bad = self.post("planner:part_time", part.pk, when_0="", follow=True)
-        self.post("planner:part_time", part.pk, when_0="2030-01-07", when_1="17:30")
+        bad = self.post("planner:place", kind="part", id=part.pk, when_0="", follow=True)
+        self.post("planner:place", kind="part", id=part.pk, when_0="2030-01-07", when_1="17:30")
 
         self.assertContains(page, "move to")
         self.assertContains(bad, "Pick a date and a time")
@@ -375,13 +375,12 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         for name, pk in [
             ("step_done", step.pk),
             ("part_unpin", 1),
-            ("part_time", 1),
-            ("occurrence_move", 1),
             ("step_move", step.pk),
             ("series_delete", chain.pk),
         ]:
             with self.subTest(name):
                 self.assertEqual(self.client.get(reverse(f"planner:{name}", args=[pk])).status_code, 405)
+        self.assertEqual(self.client.get(reverse("planner:place")).status_code, 405)
 
     def test_series_list_links_to_the_form_and_shows_progress(self) -> None:
         chain = make_chain(2)

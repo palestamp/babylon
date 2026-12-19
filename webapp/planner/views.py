@@ -292,15 +292,6 @@ def part_done(request: HttpRequest, pk: int) -> HttpResponse:
     return back(request, part.step.series_id)
 
 
-@action("moved a part")
-def part_time(request: HttpRequest, pk: int) -> HttpResponse:
-    part = get_object_or_404(PARTS, pk=pk)
-    with refusals(request):
-        start = _posted_when(request, "Pick a date and a time to set.")
-        warn_overlaps(request, editing.set_part_time(part, start))
-    return back(request, part.step.series_id)
-
-
 @action("unpinned a part")
 def part_unpin(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
@@ -316,16 +307,6 @@ def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     with refusals(request):
         editing.skip_occurrence(series, posted_occurrence(request))
-    return back(request, pk)
-
-
-@action("moved an occurrence")
-def occurrence_move(request: HttpRequest, pk: int) -> HttpResponse:
-    series = get_object_or_404(Series, pk=pk)
-    with refusals(request):
-        original = posted_occurrence(request)
-        start = _posted_when(request, "Pick a date and a time to move it to.")
-        warn_overlaps(request, editing.retime_start(series, original, start, _posted_scope(request)))
     return back(request, pk)
 
 
@@ -345,67 +326,45 @@ def retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
     return back(request, retime.series_id)
 
 
-# --- blocks of the week: `kind` says whether `id` is a step or a part, or a series (with the `start` of an occurrence)
+# --- when and how long
 
 
-@action("resized something")
-def resize(request: HttpRequest) -> HttpResponse:
-    """Change how long one block lasts: `minutes` is the new length."""
-    series_id = None
+@action("changed a time")
+def place(request: HttpRequest) -> HttpResponse:
+    """Move one block, resize it, or both: `kind` says whether `id` is a part, or a series (with the `start` of an
+    occurrence and, when it recurs, the `scope`). `minutes` is a new length; otherwise `when_0` is the date, `when_1` the
+    start time and `end`, if posted, the end time (one that is not after the start means the next day)."""
+    part = posted_object(request, PARTS) if request.POST.get("kind") == "part" else None
+    series = posted_object(request, Series) if part is None else part.step.series
     with refusals(request):
-        minutes = posted_int(request, "minutes", "That is not a length.")
-        if request.POST.get("kind") == "part":
-            part = posted_object(request, PARTS)
-            series_id = part.step.series_id
-            overlaps = editing.resize_part(part, minutes)
+        start, minutes = _posted_place(request)
+        if part is not None:
+            overlaps = editing.place_part(part, start, minutes)
         else:
-            series = posted_object(request, Series)
-            series_id = series.pk
-            overlaps = editing.retime_length(series, posted_occurrence(request), minutes, _posted_scope(request))
+            original, scope = posted_occurrence(request), request.POST.get("scope", "one")
+            overlaps = editing.place_occurrence(series, original, start, minutes, scope)
         warn_overlaps(request, overlaps)
-    return back(request, series_id)
+    return back(request, series.pk)
 
 
-@action("rescheduled something")
-def reschedule(request: HttpRequest) -> HttpResponse:
-    """Set when one block starts and ends: `when_0` is the date, `when_1` the start time and `end` the end time (an end
-    that is not after the start means the next day)."""
-    series_id = None
-    with refusals(request):
-        start, end = _posted_span(request)
-        if request.POST.get("kind") == "part":
-            part = posted_object(request, PARTS)
-            series_id = part.step.series_id
-            overlaps = editing.place_part(part, start, end)
-        else:
-            series = posted_object(request, Series)
-            series_id = series.pk
-            overlaps = editing.retime(series, posted_occurrence(request), start, end, _posted_scope(request))
-        warn_overlaps(request, overlaps)
-    return back(request, series_id)
-
-
-def _posted_when(request: HttpRequest, missing: str) -> datetime:
+def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:
+    """The new start and length in minutes; None is what stays as it is."""
+    if "minutes" in request.POST:
+        return None, posted_int(request, "minutes", "That is not a length.")
     form = MoveStepForm(request.POST)
-    if not form.is_valid() or form.cleaned_data["when"] is None:
-        raise PlannerError(missing)
-    when: datetime = form.cleaned_data["when"]
-    return when
-
-
-def _posted_scope(request: HttpRequest) -> str:
-    return request.POST.get("scope", "one")
-
-
-def _posted_span(request: HttpRequest) -> tuple[datetime, datetime]:
-    missing = "Pick a date, a start time and an end time."
-    start = _posted_when(request, missing)
+    start: datetime | None = form.cleaned_data["when"] if form.is_valid() else None
+    if "end" not in request.POST:
+        if start is None:
+            raise PlannerError("Pick a date and a time.")
+        return start, None
     try:
-        end_time = time.fromisoformat(request.POST.get("end", ""))
+        end_time = time.fromisoformat(request.POST["end"])
     except ValueError:
-        raise PlannerError(missing) from None
+        end_time = None
+    if start is None or end_time is None:
+        raise PlannerError("Pick a date, a start time and an end time.")
     end = datetime.combine(timezone.localtime(start).date(), end_time, tzinfo=timezone.get_current_timezone())
-    return start, end if end > start else end + timedelta(days=1)
+    return start, in_minutes((end if end > start else end + timedelta(days=1)) - start)
 
 
 # --- the planner as a whole

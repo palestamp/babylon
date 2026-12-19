@@ -22,7 +22,7 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.first, self.second, self.third = Step.objects.filter(series=self.chain).order_by("position")
 
     def test_a_part_of_a_later_step_can_be_placed_and_it_stays(self) -> None:
-        editing.set_part_time(self.third.parts.get(), at(12, 9, 19))
+        editing.place_part(self.third.parts.get(), at(12, 9, 19))
 
         replan(NOW)
 
@@ -32,15 +32,15 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 19))
 
     def test_pins_of_a_chain_stay_in_order(self) -> None:
-        editing.set_part_time(self.second.parts.get(), at(12, 8, 19))
+        editing.place_part(self.second.parts.get(), at(12, 8, 19))
 
         with self.assertRaisesMessage(PlannerError, "Step 2 is pinned until Tue 8 Dec 20:00"):
-            editing.set_part_time(self.third.parts.get(), at(12, 8, 19, 30))
+            editing.place_part(self.third.parts.get(), at(12, 8, 19, 30))
         with self.assertRaisesMessage(PlannerError, "Step 2 comes after it and is pinned at Tue 8 Dec 19:00"):
-            editing.set_part_time(self.first.parts.get(), at(12, 8, 18, 30))
+            editing.place_part(self.first.parts.get(), at(12, 8, 18, 30))
 
     def test_unpinning_gives_it_back_to_the_planner(self) -> None:
-        editing.set_part_time(self.third.parts.get(), at(12, 9, 19))
+        editing.place_part(self.third.parts.get(), at(12, 9, 19))
 
         editing.unpin_part(self.third.parts.get())
 
@@ -49,7 +49,7 @@ class ManualPartTests(FrozenClockMixin, TestCase):
 
     def test_a_part_you_pinned_overlaps_an_event_of_higher_priority(self) -> None:
         make_work(priority=90)  # Work on Tuesday 8 December, 09:00-18:00
-        overlaps = editing.set_part_time(self.first.parts.get(), at(12, 8, 10))
+        overlaps = editing.place_part(self.first.parts.get(), at(12, 8, 10))
 
         plan = make_plan(NOW)
 
@@ -66,7 +66,7 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 11))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 12), end=at(12, 7, 14))
 
-        editing.place_part(two, at(12, 8, 14), at(12, 8, 15, 30))
+        editing.place_part(two, at(12, 8, 14), 90)
 
         two.refresh_from_db()
         step.refresh_from_db()
@@ -77,10 +77,10 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         editing.set_done(self.first, True, at(12, 7, 18, 30))
 
         with self.assertRaisesMessage(PlannerError, "can't be moved"):
-            editing.set_part_time(self.first.parts.get(), at(12, 9, 19))
+            editing.place_part(self.first.parts.get(), at(12, 9, 19))
 
     def test_the_deadline_search_keeps_it(self) -> None:
-        editing.set_part_time(self.second.parts.get(), at(12, 9, 19))
+        editing.place_part(self.second.parts.get(), at(12, 9, 19))
         Series.objects.filter(pk=self.chain.pk).update(deadline=at(12, 20))
 
         replan(NOW)
@@ -88,7 +88,7 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertEqual(StepPart.objects.get(step=self.second).start, at(12, 9, 19))
 
     def test_a_step_made_longer_has_no_room_before_a_later_pin(self) -> None:
-        editing.set_part_time(self.second.parts.get(), at(12, 7, 19, 30))
+        editing.place_part(self.second.parts.get(), at(12, 7, 19, 30))
         Step.objects.filter(pk=self.first.pk).update(duration_minutes=240)
 
         replan(NOW)
@@ -104,7 +104,7 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
             title="Dentist", kind=Series.Kind.SINGLE, start=at(12, 9, 10), duration_minutes=60
         )
 
-        editing.move_occurrence(dentist, at(12, 9, 10), at(12, 10, 15))
+        editing.place_occurrence(dentist, at(12, 9, 10), at(12, 10, 15))
 
         moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertEqual((moved.start, moved.pinned), (at(12, 10, 15), True))
@@ -117,7 +117,7 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
         dentist = Series.objects.create(
             title="Dentist", kind=Series.Kind.SINGLE, start=at(12, 9, 10), duration_minutes=60
         )
-        editing.move_occurrence(dentist, at(12, 9, 10), at(12, 10, 15))
+        editing.place_occurrence(dentist, at(12, 9, 10), at(12, 10, 15))
         base = SeriesForm(instance=dentist)
         data = {name: base[name].value() for name in base.fields if name != "start"}
         form = SeriesForm({**data, "start_0": "2026-12-11", "start_1": "08:00"}, instance=dentist)
@@ -133,7 +133,7 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
             title="Trip", kind=Series.Kind.SINGLE, priority=90, start=at(12, 10, 10), duration_minutes=120
         )
 
-        editing.move_occurrence(make_work(title="Gym", priority=1, duration_minutes=60), at(12, 7, 9), at(12, 10, 10))
+        editing.place_occurrence(make_work(title="Gym", priority=1, duration_minutes=60), at(12, 7, 9), at(12, 10, 10))
 
         plan = make_plan(NOW)
         self.assertEqual(next(o for o in plan.occurrences if o.series == trip).start, at(12, 10, 10))
@@ -144,7 +144,7 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
         chain = make_chain(1)
 
         with self.assertRaisesMessage(PlannerError, "moved one by one"):
-            editing.move_occurrence(chain, at(12, 7, 18), at(12, 8, 18))
+            editing.place_occurrence(chain, at(12, 7, 18), at(12, 8, 18))
 
 
 class ManualPageTests(FrozenClockMixin, TestCase):
@@ -158,7 +158,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         replan(NOW)
         first = chain.steps.order_by("position").first()
         assert first is not None
-        editing.set_part_time(first.parts.get(), at(12, 9, 19))
+        editing.place_part(first.parts.get(), at(12, 9, 19))
 
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
@@ -198,8 +198,8 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         assert second is not None
 
         response = self.client.post(
-            reverse("planner:part_time", args=[second.parts.get().pk]),
-            {"when_0": "2026-12-07", "when_1": "17:00"},
+            reverse("planner:place"),
+            {"kind": "part", "id": second.parts.get().pk, "when_0": "2026-12-07", "when_1": "17:00"},
             follow=True,
         )
 
@@ -216,7 +216,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
     def test_resizing_one_occurrence_leaves_the_rest_of_the_series(self) -> None:
         work = make_work()  # Mon-Fri 09:00-18:00
 
-        editing.resize_occurrence(work, at(12, 8, 9), 120)
+        editing.place_occurrence(work, at(12, 8, 9), minutes=120)
 
         lengths = {
             o.start.day: o.minutes
@@ -231,12 +231,12 @@ class ResizeTests(FrozenClockMixin, TestCase):
 
     def test_a_resize_can_be_undone_and_going_back_to_the_series_length_clears_it(self) -> None:
         work = make_work()
-        editing.resize_occurrence(work, at(12, 8, 9), 120)
+        editing.place_occurrence(work, at(12, 8, 9), minutes=120)
         editing.restore_occurrence(Skip.objects.get())
         self.assertFalse(Skip.objects.exists())
 
-        editing.resize_occurrence(work, at(12, 8, 9), 60)
-        editing.resize_occurrence(work, at(12, 8, 9), 540)
+        editing.place_occurrence(work, at(12, 8, 9), minutes=60)
+        editing.place_occurrence(work, at(12, 8, 9), minutes=540)
 
         self.assertFalse(Skip.objects.exists())
 
@@ -244,9 +244,9 @@ class ResizeTests(FrozenClockMixin, TestCase):
         dentist = Series.objects.create(
             title="Dentist", kind=Series.Kind.SINGLE, start=at(12, 9, 10), duration_minutes=60
         )
-        editing.move_occurrence(dentist, at(12, 9, 10), at(12, 10, 15))
+        editing.place_occurrence(dentist, at(12, 9, 10), at(12, 10, 15))
 
-        editing.resize_occurrence(dentist, at(12, 9, 10), 90)
+        editing.place_occurrence(dentist, at(12, 9, 10), minutes=90)
 
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertEqual((shown.start, shown.minutes), (at(12, 10, 15), 90))
@@ -259,21 +259,21 @@ class ResizeTests(FrozenClockMixin, TestCase):
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 9, 11), duration_minutes=60
         )
 
-        self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), ["Gym"])
+        self.assertEqual(editing.place_occurrence(dentist, at(12, 9, 10), minutes=120), ["Gym"])
 
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertFalse(shown.pinned)
         self.assertEqual(shown.overlaps, ((at(12, 9, 11), at(12, 9, 12), "Gym"),))
-        editing.place_occurrence(dentist, at(12, 9, 10), at(12, 9, 10, 30), at(12, 9, 12, 30))  # a start you chose does
+        editing.place_occurrence(dentist, at(12, 9, 10), at(12, 9, 10, 30), 120)  # a start you chose does
         moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
         self.assertTrue(moved.pinned)
 
     def test_moving_back_to_its_own_time_is_no_longer_placed_by_hand(self) -> None:
         work = make_work()
-        editing.move_occurrence(work, at(12, 8, 9), at(12, 8, 10))
-        editing.resize_occurrence(work, at(12, 8, 9), 120)
+        editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10))
+        editing.place_occurrence(work, at(12, 8, 9), minutes=120)
 
-        editing.move_occurrence(work, at(12, 8, 9), at(12, 8, 9))
+        editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 9))
 
         shown = next(
             o for o in make_plan(NOW).occurrences if o.series == work and o.start.month == 12 and o.start.day == 8
@@ -283,18 +283,18 @@ class ResizeTests(FrozenClockMixin, TestCase):
     def test_resizing_is_checked(self) -> None:
         work = make_work()
 
-        for minutes, message in ((3, "shorter than"), (2000, "longer than a day"), (540, "already has")):
+        for minutes, message in ((3, "shorter than"), (2000, "longer than a day"), (540, "Nothing changed")):
             with self.subTest(minutes), self.assertRaisesMessage(PlannerError, message):
-                editing.resize_occurrence(work, at(12, 8, 9), minutes)
+                editing.place_occurrence(work, at(12, 8, 9), minutes=minutes)
         with self.assertRaisesMessage(PlannerError, "one by one"):
-            editing.resize_occurrence(make_chain(1), at(12, 7, 18), 30)
+            editing.place_occurrence(make_chain(1), at(12, 7, 18), minutes=30)
 
     def test_resizing_a_part_changes_the_steps_work_without_holding_it(self) -> None:
         chain = make_chain(2)
         replan(NOW)
         first, second = Step.objects.filter(series=chain).order_by("position")
 
-        editing.resize_part(first.parts.get(), 90)
+        editing.place_part(first.parts.get(), minutes=90)
 
         first.refresh_from_db()
         part = first.parts.get()
@@ -313,8 +313,8 @@ class ResizeTests(FrozenClockMixin, TestCase):
         two = StepPart.objects.create(step=step, index=1, start=at(12, 8, 14), end=at(12, 8, 15))
 
         with self.assertRaisesMessage(PlannerError, "shorter than 30"):
-            editing.resize_part(two, 20)
-        editing.resize_part(two, 90)
+            editing.place_part(two, minutes=20)
+        editing.place_part(two, minutes=90)
 
         self.assertEqual(Step.objects.get(pk=step.pk).duration_minutes, 150)
 
@@ -324,13 +324,13 @@ class ResizeTests(FrozenClockMixin, TestCase):
         editing.set_done(chain.steps.get(), True, at(12, 7, 18, 30))
 
         with self.assertRaisesMessage(PlannerError, "can't be moved"):
-            editing.resize_part(chain.steps.get().parts.get(), 90)
+            editing.place_part(chain.steps.get().parts.get(), minutes=90)
 
     def test_the_view_resizes_and_explains_a_refusal(self) -> None:
         chain = make_chain(1)
         replan(NOW)
         part = chain.steps.get().parts.get()
-        url = reverse("planner:resize")
+        url = reverse("planner:place")
 
         self.client.post(url, {"kind": "part", "id": part.pk, "minutes": "90", "next": "/planner/week/"})
         refused = self.client.post(
@@ -352,7 +352,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
 
         self.assertIn('data-kind="part"', page)
         self.assertIn('data-minutes="60"', page)
-        self.assertIn("data-resize-url", page)
+        self.assertIn(f'action="{reverse("planner:place")}"', page)
 
 
 class DialogTests(FrozenClockMixin, TestCase):
@@ -390,7 +390,7 @@ class DialogTests(FrozenClockMixin, TestCase):
         chain = make_chain(1)
         replan(NOW)
         part = chain.steps.get().parts.get()
-        editing.set_part_time(part, at(12, 7, 6))  # 06:00-07:00, over by NOW: you worked on it, now tick it
+        editing.place_part(part, at(12, 7, 6))  # 06:00-07:00, over by NOW: you worked on it, now tick it
 
         page = self.week()
 
@@ -400,7 +400,7 @@ class DialogTests(FrozenClockMixin, TestCase):
     def test_unpin_and_skip_appear_only_where_they_apply(self) -> None:
         chain = make_chain(1)
         replan(NOW)
-        editing.set_part_time(chain.steps.get().parts.get(), at(12, 9, 19))
+        editing.place_part(chain.steps.get().parts.get(), at(12, 9, 19))
         make_work()
 
         page = self.week()
@@ -421,14 +421,14 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         super().setUp()
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
-        self.url = reverse("planner:reschedule")
+        self.url = reverse("planner:place")
 
     def test_a_part_gets_its_start_and_end_in_one_change(self) -> None:
         chain = make_chain(2)
         replan(NOW)
         first, second = chain.steps.order_by("position")
 
-        editing.place_part(first.parts.get(), at(12, 7, 18, 15), at(12, 7, 20))
+        editing.place_part(first.parts.get(), at(12, 7, 18, 15), 105)
 
         part = first.parts.get()
         self.assertEqual((part.start, part.end, part.pinned), (at(12, 7, 18, 15), at(12, 7, 20), True))
@@ -441,10 +441,10 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         first = chain.steps.order_by("position").first()
         assert first is not None
 
-        editing.place_part(first.parts.get(), at(12, 7, 18), at(12, 7, 19, 30))
+        editing.place_part(first.parts.get(), at(12, 7, 18), 90)
         self.assertFalse(first.parts.get().pinned)
-        editing.set_part_time(first.parts.get(), at(12, 7, 18, 15))
-        editing.place_part(first.parts.get(), at(12, 7, 18, 15), at(12, 7, 20))
+        editing.place_part(first.parts.get(), at(12, 7, 18, 15))
+        editing.place_part(first.parts.get(), at(12, 7, 18, 15), 105)
 
         self.assertTrue(first.parts.get().pinned)
 
@@ -457,9 +457,9 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         part = second.parts.get()
 
         with self.assertRaisesMessage(PlannerError, "Step 1 is pinned until"):
-            editing.place_part(part, at(12, 7, 17), at(12, 7, 20))
+            editing.place_part(part, at(12, 7, 17), 180)
         with self.assertRaisesMessage(PlannerError, "shorter than"):
-            editing.place_part(part, at(12, 9, 19), at(12, 9, 19, 2))
+            editing.place_part(part, at(12, 9, 19), 2)
 
         self.assertEqual(Step.objects.get(pk=second.pk).duration_minutes, 60)
         self.assertFalse(StepPart.objects.get(pk=part.pk).pinned)
@@ -467,14 +467,14 @@ class RescheduleTests(FrozenClockMixin, TestCase):
     def test_an_occurrence_moves_and_resizes_together(self) -> None:
         work = make_work()
 
-        editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10), at(12, 8, 12))
+        editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10), 120)
 
         shown = next(
             o for o in make_plan(NOW).occurrences if o.series == work and o.start.month == 12 and o.start.day == 8
         )
         self.assertEqual((shown.start, shown.end, shown.pinned), (at(12, 8, 10), at(12, 8, 12), True))
         with self.assertRaisesMessage(PlannerError, "Nothing changed"):
-            editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10), at(12, 8, 12))
+            editing.place_occurrence(work, at(12, 8, 9), at(12, 8, 10), 120)
 
     def test_the_view_reads_times_and_an_end_before_the_start_means_the_next_day(self) -> None:
         sleep = Series.objects.create(
@@ -495,7 +495,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         )
         bad = self.client.post(
             self.url,
-            {"kind": "part", "id": 1, "when_0": "2026-12-08", "when_1": "", "end": "x", "next": "/planner/week/"},
+            {"id": sleep.pk, "when_0": "2026-12-08", "when_1": "", "end": "x", "next": "/planner/week/"},
             follow=True,
         )
 

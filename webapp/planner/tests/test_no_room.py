@@ -54,7 +54,7 @@ class FivePartsTests(FrozenClockMixin, TestCase):
         )
 
     def test_the_other_parts_are_planned_around_what_you_pin(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))
+        editing.place_part(self.parts[3], at(12, 8, 17))
 
         parts = shown(self.step)
         self.assertEqual(
@@ -71,7 +71,7 @@ class FivePartsTests(FrozenClockMixin, TestCase):
         before_parts, before = shown(self.step), history.capture()
         last = self.step.parts.order_by("index").last()
         assert last is not None
-        editing.set_part_time(last, at(12, 8, 17))
+        editing.place_part(last, at(12, 8, 17))
         self.assertNotEqual(shown(self.step), before_parts)
         self.assertIsNotNone(history.record_if_changed("moved a part", before))
 
@@ -88,7 +88,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         self.steps = list(self.chain.steps.order_by("position"))
 
     def test_steps_without_room_stack_up_to_the_pin_and_the_rest_goes_on(self) -> None:
-        editing.set_part_time(self.steps[2].parts.get(), at(12, 7, 18))  # nothing is free before 18:00
+        editing.place_part(self.steps[2].parts.get(), at(12, 7, 18))  # nothing is free before 18:00
 
         self.assertEqual(shown(self.steps[0]), [(at(12, 7, 16), at(12, 7, 17), "no room")])
         self.assertEqual(shown(self.steps[1]), [(at(12, 7, 17), at(12, 7, 18), "no room")])
@@ -100,7 +100,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
     def test_nothing_goes_ahead_of_work_without_room(self) -> None:
         Step.objects.filter(pk=self.steps[0].pk).update(duration_minutes=120)
 
-        editing.set_part_time(self.steps[2].parts.get(), at(12, 7, 19))  # an hour before it: step 2 would fit
+        editing.place_part(self.steps[2].parts.get(), at(12, 7, 19))  # an hour before it: step 2 would fit
 
         self.assertEqual(shown(self.steps[0]), [(at(12, 7, 16), at(12, 7, 18), "no room")])
         self.assertEqual(shown(self.steps[1]), [(at(12, 7, 18), at(12, 7, 19), "no room")])
@@ -108,7 +108,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
     def squeeze(self) -> StepPart:
         """Step 2 has no room before step 3."""
         Step.objects.filter(pk=self.steps[3].pk).delete()
-        editing.set_part_time(self.steps[2].parts.get(), at(12, 7, 19))  # step 1 fits before it, step 2 doesn't
+        editing.place_part(self.steps[2].parts.get(), at(12, 7, 19))  # step 1 fits before it, step 2 doesn't
         return self.steps[1].parts.get()
 
     def test_it_says_so_and_stays_like_that(self) -> None:
@@ -131,14 +131,14 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
     def test_you_can_place_it_by_hand_where_it_is_shown(self) -> None:
         squeezed = self.squeeze()
 
-        editing.place_part(squeezed, squeezed.start, squeezed.end)
+        editing.place_part(squeezed, squeezed.start, 60)
 
         squeezed.refresh_from_db()
         self.assertEqual((squeezed.start, squeezed.pinned, squeezed.no_room), (at(12, 7, 18), True, False))
 
     def test_it_cannot_be_put_after_the_pin(self) -> None:
         with self.assertRaises(PlannerError):
-            editing.set_part_time(self.squeeze(), at(12, 9, 12))
+            editing.place_part(self.squeeze(), at(12, 9, 12))
 
     def test_ticking_it_gives_it_time_before_the_pin(self) -> None:
         self.squeeze()
@@ -160,15 +160,15 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         self.assertEqual(history.fingerprint(history.capture()), freed)
 
     def test_when_the_pin_is_over_the_work_before_it_stays_before_it(self) -> None:
-        editing.set_part_time(self.steps[1].parts.get(), at(12, 8, 18))
+        editing.place_part(self.steps[1].parts.get(), at(12, 8, 18))
         replan(at(12, 8, 20))
 
         self.assertEqual(shown(self.steps[0]), [(at(12, 8, 17), at(12, 8, 18), "no room")])
         self.assertEqual(self.steps[1].parts.get().start, at(12, 8, 18))
 
     def test_a_step_with_a_pin_cannot_be_reordered_past_another_pin(self) -> None:
-        editing.set_part_time(self.steps[1].parts.get(), at(12, 8, 18))
-        editing.set_part_time(self.steps[2].parts.get(), at(12, 9, 18))
+        editing.place_part(self.steps[1].parts.get(), at(12, 8, 18))
+        editing.place_part(self.steps[2].parts.get(), at(12, 9, 18))
 
         with self.assertRaisesMessage(PlannerError, "It is pinned at Wed 9 Dec 18:00, which is out of order there"):
             editing.move_step_to(self.steps[2], 2)
@@ -176,16 +176,16 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         self.assertEqual(Step.objects.get(pk=self.steps[2].pk).position, 3)  # nothing changed
 
     def test_a_pinned_part_cannot_grow_into_a_later_pin(self) -> None:
-        editing.set_part_time(self.steps[1].parts.get(), at(12, 8, 18))
-        editing.set_part_time(self.steps[2].parts.get(), at(12, 8, 19))
+        editing.place_part(self.steps[1].parts.get(), at(12, 8, 18))
+        editing.place_part(self.steps[2].parts.get(), at(12, 8, 19))
 
         with self.assertRaisesMessage(PlannerError, "Step 3 comes after it"):
-            editing.resize_part(self.steps[1].parts.get(), 90)
+            editing.place_part(self.steps[1].parts.get(), minutes=90)
 
     def test_a_chain_that_cannot_start_keeps_its_pins_and_their_order(self) -> None:
         blocker = make_chain(1, title="Blocker")
         self.chain.depends_on.add(blocker)
-        editing.set_part_time(self.steps[2].parts.get(), at(12, 9, 18))
+        editing.place_part(self.steps[2].parts.get(), at(12, 9, 18))
         Step.objects.filter(series=blocker).update(duration_minutes=24 * 60 * 3)  # fits in no window
 
         replan(NOW)
@@ -204,7 +204,7 @@ class PagesTests(FrozenClockMixin, TestCase):
         self.chain = make_chain(2)
         replan(NOW)
         self.first, self.second = self.chain.steps.order_by("position")
-        editing.set_part_time(self.second.parts.get(), at(12, 7, 18))  # where the first one was
+        editing.place_part(self.second.parts.get(), at(12, 7, 18))  # where the first one was
 
     def test_every_page_says_so(self) -> None:
         reason = escape("no room before what you pinned at Mon 7 Dec 18:00")
@@ -229,7 +229,7 @@ class PagesTests(FrozenClockMixin, TestCase):
             title="Call", kind=Series.Kind.SINGLE, start=at(12, 7, 10), duration_minutes=60, priority=1
         )
 
-        self.assertEqual(editing.move_occurrence(event, at(12, 7, 10), at(12, 7, 17)), [])
+        self.assertEqual(editing.place_occurrence(event, at(12, 7, 10), at(12, 7, 17)), [])
 
 
 def check_order(test: SimpleTestCase, plan: Plan, steps: list[StepSpec]) -> None:

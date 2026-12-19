@@ -8,8 +8,8 @@
   {% endif %}
   <span x-data="{ open: false }" class="planner-inline">
     <button type="button" class="btn btn-link btn-sm p-0" x-show="!open" @click="open = true">move to</button>
-    <form method="post" action="{% url 'planner:part_time' part.pk %}" class="planner-move" x-show="open" x-cloak>
-      {% csrf_token %}
+    <form method="post" action="{% url 'planner:place' %}" class="planner-move" x-show="open" x-cloak>
+      {% csrf_token %}<input type="hidden" name="kind" value="part" /><input type="hidden" name="id" value="{{ part.pk }}" />
       <input type="date" name="when_0" value="{{ part.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date of this part" required />
       <input type="time" name="when_1" value="{{ part.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time of this part" required />
       <button type="submit" class="btn btn-default btn-sm" title="put this part exactly here and keep it there">save</button>

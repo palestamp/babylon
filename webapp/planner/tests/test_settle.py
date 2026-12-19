@@ -2,7 +2,6 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -42,17 +41,15 @@ class OnePlanTests(FrozenClockMixin, TestCase):
 
     def test_every_change_of_time_plans_once(self) -> None:
         changes = {
-            "move an occurrence": lambda: editing.move_occurrence(self.work, at(12, 8, 9), at(12, 8, 10)),
-            "resize an occurrence": lambda: editing.resize_occurrence(self.work, at(12, 9, 9), 480),
-            "place an occurrence": lambda: editing.place_occurrence(
-                self.work, at(12, 10, 9), at(12, 10, 10), at(12, 10, 12)
+            "move an occurrence": lambda: editing.place_occurrence(self.work, at(12, 8, 9), at(12, 8, 10)),
+            "resize an occurrence": lambda: editing.place_occurrence(self.work, at(12, 9, 9), minutes=480),
+            "place an occurrence": lambda: editing.place_occurrence(self.work, at(12, 10, 9), at(12, 10, 10), 120),
+            "retime the following": lambda: editing.place_occurrence(
+                self.work, at(12, 14, 9), at(12, 14, 8), 480, "following"
             ),
-            "retime the following": lambda: editing.retime(
-                self.work, at(12, 14, 9), at(12, 14, 8), at(12, 14, 16), "following"
-            ),
-            "move a part": lambda: editing.set_part_time(self.part(), at(12, 7, 18, 30)),
-            "resize a part": lambda: editing.resize_part(self.part(), 45),
-            "place a part": lambda: editing.place_part(self.part(), at(12, 7, 19), at(12, 7, 19, 30)),
+            "move a part": lambda: editing.place_part(self.part(), at(12, 7, 18, 30)),
+            "resize a part": lambda: editing.place_part(self.part(), minutes=45),
+            "place a part": lambda: editing.place_part(self.part(), at(12, 7, 19), 30),
         }
         for name, change in changes.items():
             with self.subTest(name), counted_plans() as solved:
@@ -82,8 +79,8 @@ class OnePlanTests(FrozenClockMixin, TestCase):
         self.assertTrue(all(o.part_pk is not None for o in plan.occurrences if o.step is not None))
 
     def test_looking_up_an_event_finds_what_the_whole_plan_has(self) -> None:
-        editing.move_occurrence(self.work, at(12, 8, 9), at(12, 8, 10))
-        editing.retime(self.work, at(12, 14, 9), at(12, 14, 8), at(12, 14, 16), "following")
+        editing.place_occurrence(self.work, at(12, 8, 9), at(12, 8, 10))
+        editing.place_occurrence(self.work, at(12, 14, 9), at(12, 14, 8), 480, "following")
 
         alone = [(o.key, o.start, o.end, o.moved_from) for o in scheduler.occurrences_of(self.work)]
         _, plan = scheduler.current(NOW)
@@ -96,14 +93,14 @@ class OnePlanTests(FrozenClockMixin, TestCase):
 class ChangedOccurrenceTests(FrozenClockMixin, TestCase):
     def test_going_back_to_its_own_time_and_length_forgets_the_change(self) -> None:
         work, key = make_work(), at(12, 8, 9)
-        editing.place_occurrence(work, key, at(12, 8, 10), at(12, 8, 12))
+        editing.place_occurrence(work, key, at(12, 8, 10), 120)
         self.assertEqual(Skip.objects.get().duration_minutes, 120)
 
-        editing.move_occurrence(work, key, key)  # its own time, but still the length you gave it
+        editing.place_occurrence(work, key, key)  # its own time, but still the length you gave it
         skip = Skip.objects.get()
         self.assertEqual((skip.moved_to, skip.duration_minutes), (key, 120))
 
-        editing.place_occurrence(work, key, key, key + timedelta(minutes=540))
+        editing.place_occurrence(work, key, key, 540)
         self.assertFalse(Skip.objects.exists())
 
     def test_the_work_of_a_chain_is_not_an_occurrence(self) -> None:

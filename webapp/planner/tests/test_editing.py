@@ -75,18 +75,18 @@ class StepEditingTests(FrozenClockMixin, TestCase):
     def test_moving_a_part_pins_it_and_finishing_or_moving_the_step_unpins_it(self) -> None:
         first = self.first.parts.get()
         second = self.second.parts.get()
-        editing.set_part_time(second, second.start)  # any unfinished part can be pinned, not only the next one
+        editing.place_part(second, second.start)  # any unfinished part can be pinned, not only the next one
         self.assertTrue(StepPart.objects.get(pk=second.pk).pinned)
         editing.unpin_part(second)
         self.assertFalse(StepPart.objects.get(pk=second.pk).pinned)
 
-        editing.set_part_time(first, first.start)
+        editing.place_part(first, first.start)
         self.assertTrue(StepPart.objects.get(pk=first.pk).pinned)
         editing.move_step(self.first, at(12, 8, 18))
         self.assertFalse(StepPart.objects.get(pk=first.pk).pinned)
 
         part = self.first.parts.get()
-        editing.set_part_time(part, part.start)
+        editing.place_part(part, part.start)
         editing.set_done(self.first, True, at(12, 8, 19))
         self.assertFalse(self.first.parts.get().pinned)
 
@@ -96,17 +96,17 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         one = StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
 
-        editing.set_part_time(one, one.start)
+        editing.place_part(one, one.start)
 
         self.assertEqual(list(StepPart.objects.filter(pinned=True)), [one])
         two.refresh_from_db()
-        editing.set_part_time(two, two.start)
+        editing.place_part(two, two.start)
         self.assertEqual(set(StepPart.objects.filter(pinned=True)), {one, two})
 
     def test_setting_the_time_of_a_part_places_and_pins_it(self) -> None:
         part = self.first.parts.get()
 
-        overlaps = editing.set_part_time(part, at(12, 7, 17, 30))
+        overlaps = editing.place_part(part, at(12, 7, 17, 30))
 
         part.refresh_from_db()
         self.assertEqual((part.start, part.end), (at(12, 7, 17, 30), at(12, 7, 18, 30)))
@@ -119,7 +119,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 18), duration_minutes=60
         )
 
-        overlaps = editing.set_part_time(self.first.parts.get(), at(12, 7, 18, 30))
+        overlaps = editing.place_part(self.first.parts.get(), at(12, 7, 18, 30))
 
         self.assertEqual(overlaps, ["Gym"])
         self.assertTrue(self.first.parts.get().pinned)
@@ -127,14 +127,14 @@ class StepEditingTests(FrozenClockMixin, TestCase):
     def test_a_time_keeps_the_chain_in_order_and_follows_finished_work(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 8))
         with self.assertRaisesMessage(PlannerError, "Step 1 was finished"):
-            editing.set_part_time(self.second.parts.get(), at(12, 7, 7, 30))
+            editing.place_part(self.second.parts.get(), at(12, 7, 7, 30))
 
         series = make_chain(0, title="Split", window_start=None, window_end=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
         with self.assertRaisesMessage(PlannerError, "Part 1 of this step was finished"):
-            editing.set_part_time(two, at(12, 7, 9, 30))
+            editing.place_part(two, at(12, 7, 9, 30))
 
     def test_a_step_that_was_never_placed_ends_when_ticked(self) -> None:
         series = make_chain(0, title="Fresh", window_start=None, window_end=None)
@@ -247,17 +247,17 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
             rrule="FREQ=WEEKLY;BYDAY=TU",
         )
 
-        overlaps = editing.move_occurrence(therapy, at(12, 8, 17), at(12, 11, 11))
-        editing.move_occurrence(therapy, at(12, 8, 17), at(12, 11, 12))  # the original key still identifies it
+        overlaps = editing.place_occurrence(therapy, at(12, 8, 17), at(12, 11, 11))
+        editing.place_occurrence(therapy, at(12, 8, 17), at(12, 11, 12))  # the original key still identifies it
 
         change = Skip.objects.get()
         self.assertEqual((overlaps, change.moved_to), ([], at(12, 11, 12)))
         editing.restore_occurrence(change)
         self.assertFalse(Skip.objects.exists())
         with self.assertRaisesMessage(PlannerError, "No such occurrence"):
-            editing.move_occurrence(therapy, at(12, 9, 17), at(12, 11, 11))
-        with self.assertRaisesMessage(PlannerError, "already is"):
-            editing.move_occurrence(therapy, at(12, 8, 17), at(12, 8, 17))
+            editing.place_occurrence(therapy, at(12, 9, 17), at(12, 11, 11))
+        with self.assertRaisesMessage(PlannerError, "Nothing changed"):
+            editing.place_occurrence(therapy, at(12, 8, 17), at(12, 8, 17))
 
     def test_a_moved_occurrence_reports_what_it_overlaps_and_can_still_be_skipped(self) -> None:
         therapy = Series.objects.create(
@@ -272,7 +272,7 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 11, 11), duration_minutes=60
         )
 
-        self.assertEqual(editing.move_occurrence(therapy, at(12, 8, 17), at(12, 11, 11, 30)), ["Gym"])
+        self.assertEqual(editing.place_occurrence(therapy, at(12, 8, 17), at(12, 11, 11, 30)), ["Gym"])
         editing.skip_occurrence(therapy, at(12, 8, 17))
 
         self.assertIsNone(Skip.objects.get().moved_to)  # now cancelled instead

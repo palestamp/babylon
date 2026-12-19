@@ -5,49 +5,36 @@
 * `steps.py`: the steps of a chain and their order;
 * `parts.py`: the parts of a step you place by hand;
 * `progress.py`: finishing steps and parts;
-* `occurrences.py`: single occurrences of an event;
-* `retiming.py`: "this and the following ones", or all of them.
+* `occurrences.py`: single occurrences of an event, skipped or put back;
+* `retiming.py`: another time for one occurrence, "this and the following ones", or all of them.
 """
 
 from .common import IMPORTED, LOCAL_FIELDS, PlannerError
-from .occurrences import (
-    move_occurrence,
-    place_occurrence,
-    resize_occurrence,
-    restore_occurrence,
-    skip_occurrence,
-)
-from .parts import place_part, resize_part, set_part_time, unpin_part
+from .occurrences import restore_occurrence, skip_occurrence
+from .parts import place_part, unpin_part
 from .progress import set_done, set_part_done
-from .retiming import SCOPES, remove_retime, retime, retime_length, retime_start
+from .retiming import SCOPES, place_occurrence, remove_retime
 from .series import delete_series, save_series
 from .steps import add_step, delete_step, move_step, move_step_to, save_step
 
 __all__ = [
     "IMPORTED",
     "LOCAL_FIELDS",
-    "SCOPES",
     "PlannerError",
+    "SCOPES",
     "add_step",
     "delete_series",
     "delete_step",
-    "move_occurrence",
     "move_step",
     "move_step_to",
     "place_occurrence",
     "place_part",
     "remove_retime",
-    "resize_occurrence",
-    "resize_part",
     "restore_occurrence",
-    "retime",
-    "retime_length",
-    "retime_start",
     "save_series",
     "save_step",
     "set_done",
     "set_part_done",
-    "set_part_time",
     "skip_occurrence",
     "unpin_part",
 ]

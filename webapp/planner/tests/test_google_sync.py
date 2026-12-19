@@ -317,12 +317,12 @@ class ReadOnlyTests(GoogleCase):
         changes: dict[str, Callable[[], object]] = {
             "delete": lambda: editing.delete_series(self.series),
             "skip": lambda: editing.skip_occurrence(self.series, key),
-            "move": lambda: editing.move_occurrence(self.series, key, at(12, 14, 12)),
-            "resize": lambda: editing.resize_occurrence(self.series, key, 30),
-            "place": lambda: editing.place_occurrence(self.series, key, at(12, 14, 12), at(12, 14, 13)),
-            "retime": lambda: editing.retime(self.series, key, at(12, 14, 12), at(12, 14, 13), "all"),
-            "retime start": lambda: editing.retime_start(self.series, key, at(12, 14, 12), "following"),
-            "retime length": lambda: editing.retime_length(self.series, key, 30, "following"),
+            "move": lambda: editing.place_occurrence(self.series, key, at(12, 14, 12)),
+            "resize": lambda: editing.place_occurrence(self.series, key, minutes=30),
+            "place": lambda: editing.place_occurrence(self.series, key, at(12, 14, 12), 60),
+            "retime": lambda: editing.place_occurrence(self.series, key, at(12, 14, 12), 60, "all"),
+            "retime start": lambda: editing.place_occurrence(self.series, key, at(12, 14, 12), scope="following"),
+            "retime length": lambda: editing.place_occurrence(self.series, key, minutes=30, scope="following"),
             "restore": lambda: editing.restore_occurrence(self.skip),
             "remove retime": lambda: editing.remove_retime(
                 SeriesRetime(series=self.series, effective_from=key, duration_minutes=60)

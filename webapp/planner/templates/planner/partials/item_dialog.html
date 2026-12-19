@@ -40,7 +40,7 @@
       {% if block.editable %}
         <section class="modal-group">
           <h4>When</h4>
-          <form method="post" action="{% url 'planner:reschedule' %}" class="modal-fields">
+          <form method="post" action="{% url 'planner:place' %}" class="modal-fields">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
             {% if occurrence.step %}
               <input type="hidden" name="kind" value="part" /><input type="hidden" name="id" value="{{ occurrence.part_pk }}" />

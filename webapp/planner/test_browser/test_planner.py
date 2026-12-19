@@ -169,7 +169,7 @@ class TestPlanner(BrowserTestCase):
         Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=30)
         replan()
         part = chain.steps.get().parts.get()
-        editing.set_part_time(part, part.start)  # pinned where it is
+        editing.place_part(part, part.start)  # pinned where it is
         placed = timezone.localdate(chain.steps.get().start)  # whichever day it landed on
         monday = placed - timedelta(days=placed.weekday())
         self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
@@ -542,7 +542,7 @@ class TestPlanner(BrowserTestCase):
         first = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
         second = Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=60)
         replan()
-        editing.set_part_time(second.parts.get(), opens)  # nothing can be planned before it
+        editing.place_part(second.parts.get(), opens)  # nothing can be planned before it
         self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
 
         squeezed = self.page.locator(".week-event.no-room")

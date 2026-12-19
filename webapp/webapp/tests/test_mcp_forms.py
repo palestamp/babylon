@@ -6,7 +6,7 @@ from django import forms
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from webapp.mcp_server.forms import IdField, RowsField, ToolArguments, bind, schema
+from webapp.mcp_server.forms import IdField, IdListField, RowsField, ToolArguments, bind, schema
 from webapp.mcp_server.registry import ToolError
 
 
@@ -30,6 +30,7 @@ class Arguments(ToolArguments, forms.Form):
     colour = forms.ChoiceField(choices=[("red", "Red"), ("blue", "Blue")])
     tags = forms.MultipleChoiceField(choices=[("x", "X"), ("y", "Y")], required=False)
     loud = forms.BooleanField(required=False)
+    friends = IdListField("u", required=False)
     rows = RowsField(RowForm, max_rows=4, repeat="count", max_repeat=3, defaults={"kind": "a"}, required=False)
 
 
@@ -58,6 +59,11 @@ class BindTests(TestCase):
         self.assertEqual(self.bind(person=str(self.other.pk), title="Hi")["person"], self.other)
         self.assertIn('Expected an id like "u12", not "me"', self.refused(person="me", title="Hi"))
         self.assertIn(f"You have no person u{self.me.pk}", self.refused(person=f"u{self.me.pk}", title="Hi"))
+
+    def test_a_list_of_ids_is_read_as_numbers(self) -> None:
+        self.assertEqual(self.bind(friends=["u3", 4], title="Hi")["friends"], [3, 4])
+        for wrong in ("u3", ["me"], [None]):
+            self.assertIn('"friends": Give a list of ids like "u12"', self.refused(friends=wrong, title="Hi"))
 
     def test_a_partial_field_is_required_only_when_given(self) -> None:
         self.assertIn('"title": This field is required.', self.refused(title="  ", loud=True))
@@ -91,6 +97,7 @@ class SchemaTests(TestCase):
         self.assertEqual(properties["colour"], {"type": "string", "enum": ["red", "blue"], "default": "red"})
         self.assertEqual(properties["tags"], {"type": "array", "items": {"type": "string", "enum": ["x", "y"]}})
         self.assertEqual(properties["loud"], {"type": "boolean"})
+        self.assertEqual(properties["friends"], {"type": "array", "items": {"type": "string"}})
         rows = properties["rows"]
         self.assertEqual((rows["type"], rows["minItems"], rows["maxItems"]), ("array", 1, 4))
         self.assertEqual(
