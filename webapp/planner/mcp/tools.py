@@ -905,7 +905,7 @@ def planner_what_if(args: Args, _user: t.Any) -> str:
     items = [_series_input(item) for item in adds]
     removed = {_pk(value, "s", "a series") for value in removes}
     now = timezone.now()
-    limits = scheduler._limits()
+    limits = scheduler.stored_limits()
     snapshot, _ = scheduler.current(now, limits)
     known = {s.pk for s in snapshot.series}
     if removed - known:

@@ -8,9 +8,9 @@ from django.urls import reverse
 from planner.forms import SeriesForm
 from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
-from planner.services.scheduler import Limits, plan, replan
+from planner.services.scheduler import Limits, replan
 
-from .helpers import NOW, at, make_chain, make_work
+from .helpers import NOW, at, make_chain, make_work, plan
 
 LIMITS = Limits(block=timedelta(hours=2), rest_per_hour=15)
 

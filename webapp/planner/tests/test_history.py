@@ -5,9 +5,9 @@ from django.test import TestCase
 
 from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
-from planner.services.scheduler import Limits, plan, replan
+from planner.services.scheduler import Limits, replan
 
-from .helpers import NOW, at, make_chain
+from .helpers import NOW, at, make_chain, plan
 
 LIMITS = Limits(block=timedelta(hours=2), daily=timedelta(hours=5), rest_per_hour=15)
 
