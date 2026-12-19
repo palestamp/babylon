@@ -16,23 +16,32 @@ from .scheduler import replan
 
 KEEP = 30  # how many changes can be undone
 MODELS = (Series, Step, StepPart, Skip, Setting, SeriesRetime)  # in the order they can be created
+Records = dict[str, list[dict[str, Any]]]  # model name -> its rows, as Django serializes them
 DERIVED_STEP = {"start", "end", "unplaceable", "late"}
 
 
 def capture() -> str:
     """Everything you chose, as JSON."""
-    records = [serializers.serialize("python", model.objects.order_by("pk")) for model in MODELS]
+    records = {model.__name__: serializers.serialize("python", model.objects.order_by("pk")) for model in MODELS}
     return json.dumps(records, cls=DjangoJSONEncoder)
+
+
+def _records(data: str) -> Records:
+    """What was captured. Until December 2026 that was one list per model, in the order of `MODELS`."""
+    saved: Records | list[list[dict[str, Any]]] = json.loads(data)
+    if isinstance(saved, list):
+        return {model.__name__: rows for model, rows in zip(MODELS, saved, strict=False)}
+    return saved
 
 
 def fingerprint(data: str) -> str:
     """`data` without what re-planning rewrites (a step's computed span and flags, the times of parts that are
     neither pinned nor finished, and which have no room), so that only a change you made counts as a change."""
-    records: list[list[dict[str, Any]]] = json.loads(data)
-    for record in records[1]:
+    records = _records(data)
+    for record in records["Step"]:
         for name in DERIVED_STEP:
             record["fields"].pop(name, None)
-    for record in records[2]:
+    for record in records["StepPart"]:
         fields = record["fields"]
         fields.pop("no_room", None)
         if not fields.get("pinned") and not fields.get("done_at"):
@@ -72,10 +81,11 @@ def restore(revision: Revision) -> None:
         imported_now = {series.pk: series for series in Series.objects.filter(google_event_id__isnull=False)}
         imported = set(imported_now)
         waits: list[tuple[Series, list[int]]] = []
-        for model, records in zip(MODELS, json.loads(revision.data), strict=False):
-            # a revision saved before a model existed has no list for it (zip stops early); ignorenonexistent:
-            # one saved before a field was dropped still restores
-            for item in serializers.deserialize("python", records, ignorenonexistent=True):
+        saved = _records(revision.data)
+        for model in MODELS:
+            # a revision saved before a model existed has no rows for it, and one saved before a field was dropped still
+            # restores (ignorenonexistent)
+            for item in serializers.deserialize("python", saved.get(model.__name__, []), ignorenonexistent=True):
                 if model is Series:
                     series = cast(Series, item.object)
                     if series.imported:

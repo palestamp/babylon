@@ -257,9 +257,9 @@ class World:
         self.limits = Limits(problem.limits.block or ENDLESS, problem.limits.daily or ENDLESS)
         self.chains = self._read_chains()
         self._read_steps()
-        self.steps = [step for chain in self.chains for step in chain.steps]
-        self.parts = [part for chain in self.chains for part in chain.parts]
-        self.stored = [stored for step in self.steps for stored in self._read_stored(step)]
+        self.steps = [*chain.steps for chain in self.chains]
+        self.parts = [*chain.parts for chain in self.chains]
+        self.stored = [*self._read_stored(step) for step in self.steps]
         self._labels: dict[str, Label] = {}  # events with one title share a label
         self._own_labels: dict[tuple[str, time | None, time | None], Label] = {}
         self.events = self._read_events()
@@ -407,7 +407,7 @@ class World:
             needs, frontier = set[int](), set(waits[pk])
             while frontier:
                 needs |= frontier
-                frontier = {need for other in frontier for need in waits[other]} - needs
+                frontier = {*waits[other] for other in frontier} - needs
             chain.waits_for = [chains[need] for need in sorted(waits[pk])]
             chain.needs = [chains[need] for need in sorted(needs)]
             for need in chain.waits_for:

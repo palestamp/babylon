@@ -161,7 +161,7 @@ class Server:
         return found
 
     def _placed(self, pk: int) -> list[Piece]:
-        held = [piece for step in self.steps[pk] for piece in self.held[step.id]]
+        held = [*self.held[step.id] for step in self.steps[pk]]
         return held + (self.laid[pk].pieces if pk in self.laid else [])
 
     def end_of(self, pk: int) -> int:
@@ -249,7 +249,7 @@ class Server:
     def _lay_out(self, pk: int, tasks: list[Task], allowed: dict[int, int], hurry: int) -> Laid:
         """All work of a chain in order, each piece at the first time it may have."""
         series = self.inputs.series[pk]
-        held = (piece for step in self.steps[pk] for piece in self.held[step.id])
+        held = [*self.held[step.id] for step in self.steps[pk]]
         light_days = series.draining or self.is_spread(pk)
         layout = Layout(
             self.calendar, self.bounds, series, light_days=light_days, held=held, allowed=allowed, hurry=hurry
