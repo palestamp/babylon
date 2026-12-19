@@ -102,9 +102,12 @@ def series_list(request: HttpRequest) -> HttpResponse:
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
     next_start: dict[int, datetime] = {}
     for occurrence in result.occurrences:  # by start, so the first one seen is the next
-        if not occurrence.suppressed and not occurrence.done and occurrence.end > now:
+        if not (occurrence.suppressed or occurrence.done or occurrence.no_room) and occurrence.end > now:
             next_start.setdefault(occurrence.series.pk, occurrence.start)
-    late = {s.series_id for s in result.late}
+    late: dict[int, list[str]] = {}
+    for step in result.late:
+        reason = result.placements[step.pk].reason
+        late.setdefault(step.series_id, []).extend([f"{step.title}: {reason}."] if reason else [])
     cannot: dict[int, list[str]] = {}
     for step in result.unplaceable:
         reason = result.placements[step.pk].reason
@@ -118,7 +121,7 @@ def series_list(request: HttpRequest) -> HttpResponse:
             "next": next_start.get(s.pk),
             "waiting_for": [titles[pk] for pk in result.waiting_for.get(s.pk, [])],
             "late": s.pk in late,
-            "late_notes": " ".join(result.notes.get(s.pk, [])),
+            "late_notes": " ".join([*late.get(s.pk, []), *result.notes.get(s.pk, [])]),
             "cannot": "; ".join(cannot.get(s.pk, [])) if s.pk in cannot else None,
         }
         for s in snapshot.series

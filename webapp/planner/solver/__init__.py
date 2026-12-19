@@ -40,7 +40,13 @@ rest
 pinned
     Put somewhere by you: a part (drag or "move to") or an occurrence you moved. It stays there until you
     unpin it, may overlap anything, and never suppresses anything. A pin never makes a step longer: a
-    pinned part longer than what is left of its step is cut to fit (`chain.pinned_parts`).
+    pinned part longer than what is left of its step is cut to fit (`chain.pinned_parts`). The work
+    before it in the chain never goes after it (`chain.outline`).
+no room
+    Work that doesn't fit before a later pin of its chain. The order always holds, so it gets no time at all: it
+    is late, takes nothing from the board, and stands right before that pin (`PartPlan.no_room`) for you to
+    resolve: move or unpin the pin, place the work by hand, or tick it. What comes after it and before the
+    same pin has no room either; what comes after the pin is planned as usual.
 frozen
     With a freeze horizon (`Limits.freeze`), an unpinned part that is within it keeps its stored time,
     unless something now sits there. Without one, a part you haven't finished is planned from now.
@@ -55,7 +61,7 @@ spread / pace
 waits until
     The end of the chains a chain waits for (`dependencies`): none of its steps start before it.
 late / unplaceable
-    Late: placed, but ending after its deadline. Unplaceable: no time within the horizon (and so are
+    Late: placed, but ending after its deadline, or with work that has no room. Unplaceable: no time within the horizon (and so are
     the steps after it, and the chains that wait for it).
 """
 

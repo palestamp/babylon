@@ -130,6 +130,13 @@
   font-family: "Planner CM", "Latin Modern Roman", Georgia, serif;
 }
 
+/* an action far down a long page still shows its answer (why a drop was refused, the Undo button) */
+#messages {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
 /* ---- links and buttons ---- */
 .planner a {
   color: var(--ink);
@@ -649,6 +656,18 @@ button.week-event.faded {
 
 .week-event.done {
   color: var(--faint);
+}
+
+/* work that doesn't fit before the pinned part it ends at: it takes no time there, the outline only shows it */
+.week-event.no-room,
+button.week-event.no-room {
+  border: 1px dashed var(--accent);
+  color: var(--accent);
+}
+
+.week-event.no-room .week-time {
+  color: inherit;
+  font-weight: 700;
 }
 
 /* short events read as one run of text; tall ones stack time, title and step.

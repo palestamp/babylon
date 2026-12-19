@@ -316,6 +316,11 @@ def meet_deadlines(order: list[SeriesSpec], result: Plan, inputs: Inputs) -> Pla
                 if text not in tried.setdefault(chain, []) and len(tried[chain]) < 2:
                     tried[chain].append(text)
     if best.late:
-        deadlines = {pk: s.deadline for pk, s in inputs.series.items() if s.deadline is not None}
+        overdue = {  # not the chains that are only late for a pin: their deadline is no problem
+            inputs.step_by_id[pk].series_id
+            for pk in best.late
+            if any(part.late and not part.no_room for part in best.placements[pk].parts)
+        }
+        deadlines = {pk: s.deadline for pk, s in inputs.series.items() if s.deadline is not None and pk in overdue}
         explain_lateness(best, late_chains(best, inputs), tried, deadlines, inputs.tz)
     return best

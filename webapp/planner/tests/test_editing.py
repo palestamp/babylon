@@ -125,14 +125,15 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertTrue(self.first.parts.get().pinned)
 
     def test_a_time_keeps_the_chain_in_order_and_follows_finished_work(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "Step 1 ends"):
-            editing.set_part_time(self.second.parts.get(), at(12, 7, 17))
+        editing.set_done(self.first, True, at(12, 7, 8))
+        with self.assertRaisesMessage(PlannerError, "Step 1 was finished"):
+            editing.set_part_time(self.second.parts.get(), at(12, 7, 7, 30))
 
         series = make_chain(0, title="Split", window_start=None, window_end=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
-        with self.assertRaisesMessage(PlannerError, "part before it"):
+        with self.assertRaisesMessage(PlannerError, "Part 1 of this step was finished"):
             editing.set_part_time(two, at(12, 7, 9, 30))
 
     def test_a_step_that_was_never_placed_ends_when_ticked(self) -> None:

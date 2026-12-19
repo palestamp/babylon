@@ -42,7 +42,10 @@ INSTRUCTIONS = (
     "Pinned: what the user placed by hand (a moved part or occurrence). It stays until unpinned and may overlap "
     "anything. Overridden: an event wholly under one of higher priority, which takes its time. Overlaps: an event "
     "partly under one of higher priority; it keeps its time and the user decides (shorten, move, skip or leave "
-    "it): point it out, never resolve it unasked. Late: placed after its deadline.\n"
+    "it): point it out, never resolve it unasked. Late: it ends after its deadline, or it has no room. No room: "
+    "chain work that doesn't fit before a later part the user pinned. The order of a chain always holds, so it has "
+    "no time at all (the start and end given are only where it is drawn, right before the pin): point it out, "
+    "the user moves or unpins the pin, places the work by hand, or ticks it.\n"
     "Google: an event imported from the user's Google Calendar (they invited the planner's Google account to it). "
     "It is read-only here: only its priority and draining can change; its time changes in Google Calendar.\n"
     "Read with planner_plan (what happens when, and why), planner_series and planner_steps. Before suggesting a "
@@ -191,6 +194,7 @@ def _flags(occurrence: scheduler.Occurrence) -> str:
             ("google", occurrence.series.imported),
             ("pinned", occurrence.pinned),
             ("late", occurrence.late),
+            ("no room", occurrence.no_room),
             ("done", occurrence.done),
         )
         if on
@@ -230,6 +234,7 @@ def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Seri
             lines.append(f"cannot place: t{step.pk} {titles[step.series_id]} – {_step_label(step)}: {reason}")
     lines.extend(
         f"late: t{step.pk} {titles[step.series_id]} – {_step_label(step)}"
+        + (f": {result.placements[step.pk].reason}" if result.placements[step.pk].reason else "")
         for step in result.late
         if series is None or step.series_id == series.pk
     )
@@ -295,7 +300,7 @@ def planner_series(args: Args, _user: t.Any) -> str:
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
     following: dict[int, datetime] = {}
     for o in result.occurrences:
-        if not o.suppressed and not o.done and o.end > now:
+        if not (o.suppressed or o.done or o.no_room) and o.end > now:
             following.setdefault(o.series.pk, o.start)
     late = {step.series_id for step in result.late}
     cannot = {step.series_id for step in result.unplaceable}
@@ -357,7 +362,9 @@ def planner_steps(args: Args, _user: t.Any) -> str:
             ]
         )
         for n, part in enumerate(placement.parts if placement else (), start=1):
-            part_flags = [name for name, on in (("pinned", part.pinned), ("late", part.late)) if on]
+            part_flags = [
+                name for name, on in (("pinned", part.pinned), ("late", part.late), ("no room", part.no_room)) if on
+            ]
             rows.append(
                 [
                     f"p{part.pk}" if part.pk else "",
@@ -389,7 +396,7 @@ def planner_free_time(args: Args, _user: t.Any) -> str:
     busy = sorted(
         (o.start, o.end)
         for o in result.occurrences
-        if not o.suppressed and o.end > start and o.start < end and (chains_count or o.step is None)
+        if not (o.suppressed or o.no_room) and o.end > start and o.start < end and (chains_count or o.step is None)
     )
     zone = timezone.get_current_timezone()
     rows = []
@@ -592,7 +599,9 @@ def _placed(step: Step) -> str:
     step.refresh_from_db()
     if step.unplaceable:
         return "it can't be placed: no free time within the horizon"
-    late = " (late: after its deadline)" if step.late else ""
+    if step.start is None:
+        return "it has no time: no room before later work that is pinned"
+    late = " (late: after its deadline, or part of it has no room before later pinned work)" if step.late else ""
     return f"planned {_when(step.start)}-{_when(step.end)}{late}"
 
 
@@ -1045,7 +1054,7 @@ TOOLS: list[Tool] = [
             "occurrence (events: the time that names this occurrence for planner_move_occurrence and "
             "planner_skip_occurrence), flags (overridden: wholly under a higher priority, takes no time; overlaps: "
             "partly under a higher priority, keeps its time, why says where; "
-            "google: imported from Google Calendar, read-only; pinned; late; done), why (why it is there). The footer lists steps that can't be placed or are late, "
+            "google: imported from Google Calendar, read-only; pinned; late; no room: takes no time, why says which pin it doesn't fit before; done), why (why it is there). The footer lists steps that can't be placed or are late, "
             "with notes on what was tried."
         ),
         input_schema={"type": "object", "properties": RANGE_PROPERTIES},
@@ -1070,7 +1079,7 @@ TOOLS: list[Tool] = [
         description=(
             "The steps of one chain in order, each followed by its parts. Columns: id (t<n> a step, p<n> a part), "
             "place (step number, or step.part), title, min, state (open, done <time>), start, end (local), deadline, "
-            "flags (late, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed)."
+            "flags (late, no room, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed)."
         ),
         input_schema={
             "type": "object",
@@ -1170,7 +1179,8 @@ TOOLS: list[Tool] = [
     _write(
         "planner_move_part",
         "Put a part of a chain step (p<n>) at a time and pin it there: the planner leaves it until it is unpinned "
-        "and moves the rest of the chain after it. It may overlap events. Not before the work in front of it. "
+        "and plans the rest of the chain around it. It may overlap events. Pinned and finished work of a chain stays "
+        "in order; unpinned work before it that no longer fits gets no time and is reported as no room. "
         "minutes changes its length (and the step's).",
         {
             "part": {**ID, "description": "p<n>."},

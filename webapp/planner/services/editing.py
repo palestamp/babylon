@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from dateutil.rrule import rrulestr
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from ..forms import ImportedSeriesForm, SeriesForm, StepForm
@@ -111,6 +112,13 @@ def move_step_to(step: Step, place: int) -> None:
             raise PlannerError("It is already there.")
         steps.insert(target, steps.pop(current))
         _renumber(steps)
+        for part in StepPart.objects.filter(step=step, pinned=True, done_at__isnull=True).select_related("step"):
+            try:
+                _pinned_in_order_check(part, part.start, part.end)
+            except PlannerError as error:
+                raise PlannerError(
+                    f"It is pinned at {_clock(part.start)}, which is out of order there: unpin it first."
+                ) from error
         replan()
 
 
@@ -253,34 +261,24 @@ def _movable_check(part: StepPart) -> None:
         raise PlannerError("Finished work can't be moved.")
 
 
-def _pinned_in_order_check(part: StepPart) -> None:
-    """A step's pins count from its first unfinished part on (`solver.chain.pinned_parts`), so a part can't be
-    pinned while an unfinished part before it is not: the planner would ignore the pin."""
-    siblings = list(part.step.parts.order_by("index"))
-    for number, sibling in enumerate(siblings, 1):
-        if sibling.index >= part.index:
-            return
-        if sibling.done_at is None and not sibling.pinned:
+def _pinned_in_order_check(part: StepPart, start: datetime, end: datetime) -> None:
+    """What is fixed in a chain stays in order: a part can't be pinned before finished work or an earlier pin
+    ends, nor after a later pin begins. Work that is not pinned never refuses a move: it is planned around the
+    pins, and has no room (`StepPart.no_room`) when it no longer fits before one."""
+    step = part.step
+    fixed = Q(pinned=True) | Q(done_at__isnull=False) | Q(step__done_at__isnull=False)
+    others = StepPart.objects.filter(fixed, step__series=step.series_id).exclude(pk=part.pk).select_related("step")
+    for other in others.order_by("step__position", "index"):
+        what = f"step {other.step.position}" if other.step_id != step.pk else f"part {other.index + 1} of this step"
+        finished = other.done_at is not None or other.step.done_at is not None
+        if (other.step.position, other.index) < (step.position, part.index):
+            if start < other.end:
+                how = "was finished" if finished else "is pinned until"
+                raise PlannerError(f"{what.capitalize()} {how} {_clock(other.end)}. Move it there or later.")
+        elif end > other.start:
             raise PlannerError(
-                f"Part {number} of {len(siblings)} of this step comes first: move or pin it before this one."
+                f"{what.capitalize()} comes after it and is pinned at {_clock(other.start)}. End before that, or unpin it."
             )
-
-
-def _earliest_by_order(part: StepPart) -> tuple[datetime, str] | None:
-    """When the work before this part ends in the current plan (and what it is), so that a part placed by hand
-    keeps the chain's order. None when nothing comes before it."""
-    _, result = current()
-    best: tuple[datetime, str] | None = None
-    for step in part.step.series.steps.filter(position__lt=part.step.position).order_by("position"):
-        placement = result.placements.get(step.pk)
-        if placement is not None and placement.end is not None and (best is None or placement.end > best[0]):
-            best = (placement.end, f"step {step.position}")
-    placement = result.placements.get(part.step_id)
-    if placement is not None:
-        for planned in placement.parts[: part.index]:
-            if best is None or planned.end > best[0]:
-                best = (planned.end, f"the part before it (step {part.step.position})")
-    return best
 
 
 def unpin_part(part: StepPart) -> None:
@@ -293,18 +291,15 @@ def unpin_part(part: StepPart) -> None:
 
 
 def set_part_time(part: StepPart, start: datetime) -> list[str]:
-    """Put any unfinished part at `start` (its length kept) and keep it there, then re-plan around it. It
-    can't go before the work in front of it, so the chain stays in order. Returns the titles of what it now
+    """Put any unfinished part at `start` (its length kept) and keep it there, then re-plan around it. Pinned
+    and finished work stays in order; what isn't pinned makes way, or has no room. Returns the titles of what it now
     overlaps (both stay: pinned time may overlap anything)."""
     start = _floor_minute(start)
     with transaction.atomic():
         part = StepPart.objects.select_related("step__series").get(pk=part.pk)
         _movable_check(part)
-        _pinned_in_order_check(part)
-        before = _earliest_by_order(part)
-        if before is not None and start < before[0]:
-            raise PlannerError(f"{before[1].capitalize()} ends {_clock(before[0])}. Move it there or later.")
         length = part.length
+        _pinned_in_order_check(part, start, start + length)
         part.start, part.end, part.pinned = start, start + length, True
         part.save(update_fields=["start", "end", "pinned"])
         replan()
@@ -321,7 +316,7 @@ def _overlapping(start: datetime, end: datetime, exclude: int) -> list[str]:
         {
             o.series.title
             for o in result.occurrences
-            if o.series.pk != exclude and not o.suppressed and o.start < end and o.end > start
+            if o.series.pk != exclude and not o.suppressed and not o.no_room and o.start < end and o.end > start
         }
     )
 
@@ -451,11 +446,16 @@ def resize_part(part: StepPart, minutes: int) -> list[str]:
             raise PlannerError("The step can't be shorter than the work you already finished.")
         if step.splittable and minutes < min(step.min_part_minutes, total):
             raise PlannerError(f"Parts of this step can't be shorter than {step.min_part_minutes} minutes.")
+        end = part.start + timedelta(minutes=minutes)
+        if part.pinned and end > part.end:
+            _pinned_in_order_check(part, part.start, end)
         step.duration_minutes = total
         step.save(update_fields=["duration_minutes"])
-        part.end = part.start + timedelta(minutes=minutes)
+        part.end = end
         part.save(update_fields=["end"])  # its length changes; whether it is held stays as it was
         replan()
+    if part.no_room and not part.pinned:
+        return []  # it took no time there
     return _overlapping(part.start, part.end, exclude=step.series_id)
 
 
@@ -468,19 +468,19 @@ def place_part(part: StepPart, start: datetime, end: datetime) -> list[str]:
     with transaction.atomic():
         part = StepPart.objects.select_related("step__series").get(pk=part.pk)
         _movable_check(part)
-        changed = False
-        if minutes != round(part.length.total_seconds() / 60):
-            resize_part(part, minutes)
-            changed = True
-            part = StepPart.objects.select_related("step__series").get(pk=part.pk)
-        if part.start != start:
-            overlaps = set_part_time(part, start)
-            changed = True
-        else:
-            overlaps = _overlapping(start, end, exclude=part.step.series_id)
-        if not changed:
+        moved = part.start != start or part.no_room  # without room it has no time yet, only a place to be seen
+        resized = minutes != round(part.length.total_seconds() / 60)
+        if not moved and not resized:
             raise PlannerError("Nothing changed.")
-    return overlaps
+        if moved:
+            _pinned_in_order_check(part, start, end)
+            part.start, part.end, part.pinned = start, start + part.length, True
+            part.save(update_fields=["start", "end", "pinned"])  # first, so that re-planning keeps it as it is
+        if resized:
+            resize_part(part, minutes)
+        else:
+            replan()
+    return _overlapping(start, end, exclude=part.step.series_id)
 
 
 def place_occurrence(series: Series, original: datetime, start: datetime, end: datetime) -> list[str]:

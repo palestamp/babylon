@@ -114,8 +114,9 @@ def monday_of(day: date) -> date:
 
 
 def _rest(occurrence: Occurrence, limits: Limits) -> int:
-    """Minutes of rest a draining block earns (finished parts count, an overridden block earns none)."""
-    if not occurrence.series.draining or occurrence.suppressed:
+    """Minutes of rest a draining block earns (finished parts count; an overridden block, or one
+    without room, earns none)."""
+    if not occurrence.series.draining or occurrence.suppressed or occurrence.no_room:
         return 0
     return round(limits.rest_for(occurrence.end - occurrence.start).total_seconds() / 60)
 
@@ -125,8 +126,9 @@ def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -
     if occurrence.done:
         return False
     if occurrence.step is not None:
-        # a pinned part stays where you put it, even once its time is over: it still needs ticking off
-        return occurrence.part_pk in movable and (occurrence.end > now or occurrence.pinned)
+        # a pinned part stays where you put it, even once its time is over: it still needs ticking off; one without
+        # room before a pin is yours to place or tick, wherever that pin is
+        return occurrence.part_pk in movable and (occurrence.end > now or occurrence.pinned or occurrence.no_room)
     # an imported event is Google's: you change it there
     return occurrence.series.kind != Series.Kind.CHAIN and not occurrence.series.imported and occurrence.end > now
 

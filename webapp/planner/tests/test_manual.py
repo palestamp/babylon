@@ -31,9 +31,13 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertEqual(Step.objects.get(pk=self.first.pk).start, at(12, 7, 18))  # the others plan before it
         self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 19))
 
-    def test_it_is_refused_before_the_work_in_front_of_it(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "Step 2 ends"):
-            editing.set_part_time(self.third.parts.get(), at(12, 7, 18))
+    def test_pins_of_a_chain_stay_in_order(self) -> None:
+        editing.set_part_time(self.second.parts.get(), at(12, 8, 19))
+
+        with self.assertRaisesMessage(PlannerError, "Step 2 is pinned until Tue 8 Dec 20:00"):
+            editing.set_part_time(self.third.parts.get(), at(12, 8, 19, 30))
+        with self.assertRaisesMessage(PlannerError, "Step 2 comes after it and is pinned at Tue 8 Dec 19:00"):
+            editing.set_part_time(self.first.parts.get(), at(12, 8, 18, 30))
 
     def test_unpinning_gives_it_back_to_the_planner(self) -> None:
         editing.set_part_time(self.third.parts.get(), at(12, 9, 19))
@@ -56,24 +60,18 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertTrue(mine.pinned)
         self.assertEqual(mine.start, at(12, 8, 10))
 
-    def test_a_later_part_of_a_step_is_refused_while_the_one_before_it_is_not_pinned(self) -> None:
-        series = make_chain(0, title="Split", window_end=time(19, 30))  # 90 min an evening
-        step = Step.objects.create(
-            series=series, position=1, title="Long", duration_minutes=180, splittable=True, min_part_minutes=60
-        )
-        replan(NOW)
-        one, two = step.parts.order_by("index")
+    def test_moving_and_resizing_a_later_part_keeps_the_length_you_chose(self) -> None:
+        series = make_chain(0, title="Split", window_start=time(9), window_end=time(22))
+        step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=240, splittable=True)
+        StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 11))
+        two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 12), end=at(12, 7, 14))
 
-        with self.assertRaisesMessage(PlannerError, "Part 1 of 2 of this step comes first"):
-            editing.set_part_time(two, at(12, 10, 18))  # the planner would ignore it and put it back
+        editing.place_part(two, at(12, 8, 14), at(12, 8, 15, 30))
 
-        self.assertFalse(StepPart.objects.get(pk=two.pk).pinned)
-        editing.set_part_time(one, one.start)
-        editing.set_part_time(StepPart.objects.get(pk=two.pk), at(12, 10, 18))
-        self.assertEqual(
-            [(part.start, part.pinned) for part in step.parts.order_by("index")],
-            [(one.start, True), (at(12, 10, 18), True)],
-        )
+        two.refresh_from_db()
+        step.refresh_from_db()
+        self.assertEqual((two.start, two.end, two.pinned), (at(12, 8, 14), at(12, 8, 15, 30), True))
+        self.assertEqual(step.duration_minutes, 210)
 
     def test_finished_work_cannot_be_moved(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 18, 30))
@@ -89,14 +87,15 @@ class ManualPartTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(StepPart.objects.get(step=self.second).start, at(12, 9, 19))
 
-    def test_a_held_part_says_when_the_step_before_it_now_ends_after_it(self) -> None:
+    def test_a_step_made_longer_has_no_room_before_a_later_pin(self) -> None:
         editing.set_part_time(self.second.parts.get(), at(12, 7, 19, 30))
         Step.objects.filter(pk=self.first.pk).update(duration_minutes=240)
 
         replan(NOW)
 
-        why = make_plan(NOW).placements[self.second.pk].parts[0].why
-        self.assertIn("now ends", why)
+        self.assertEqual(self.second.parts.get().start, at(12, 7, 19, 30))  # the pin stays
+        first = Step.objects.get(pk=self.first.pk)
+        self.assertEqual((first.start, first.late, first.unplaceable), (None, True, False))
 
 
 class ManualOccurrenceTests(FrozenClockMixin, TestCase):
@@ -194,6 +193,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
     def test_a_refused_move_is_explained(self) -> None:
         chain = make_chain(2)
         replan(NOW)
+        StepPart.objects.filter(step__series=chain, step__position=1).update(pinned=True)
         second = chain.steps.order_by("position").last()
         assert second is not None
 
@@ -203,7 +203,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
             follow=True,
         )
 
-        self.assertContains(response, "Step 1 ends")
+        self.assertContains(response, "Step 1 is pinned until")
         self.assertEqual(second.parts.get().start, at(12, 7, 19))
 
 
@@ -451,11 +451,12 @@ class RescheduleTests(FrozenClockMixin, TestCase):
     def test_nothing_changed_and_a_refusal_leave_everything_alone(self) -> None:
         chain = make_chain(2)
         replan(NOW)
+        StepPart.objects.filter(step__series=chain, step__position=1).update(pinned=True)
         second = chain.steps.order_by("position").last()
         assert second is not None
         part = second.parts.get()
 
-        with self.assertRaisesMessage(PlannerError, "Step 1 ends"):
+        with self.assertRaisesMessage(PlannerError, "Step 1 is pinned until"):
             editing.place_part(part, at(12, 7, 17), at(12, 7, 20))
         with self.assertRaisesMessage(PlannerError, "shorter than"):
             editing.place_part(part, at(12, 9, 19), at(12, 9, 19, 2))

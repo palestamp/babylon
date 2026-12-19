@@ -506,6 +506,7 @@ class TestPlanner(BrowserTestCase):
         )
         second = Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=60)
         replan()
+        StepPart.objects.filter(step=first).update(pinned=True)  # a pin is what a later part can't go before
         first.refresh_from_db()
         second.refresh_from_db()
         assert first.start is not None and second.start is not None
@@ -523,11 +524,43 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.move(early["x"] + early["width"] / 2, early["y"] + 4, steps=8)
         self.page.mouse.up()
 
-        expect(self.page.locator("#messages")).to_contain_text("Step 1 ends")
+        expect(self.page.locator("#messages")).to_contain_text("Step 1 is pinned until")
+        expect(self.page.locator("#messages .alert")).to_be_in_viewport()
         self.assertTrue(self.page.evaluate("window.__loaded === true"))
         second.refresh_from_db()
         self.assertEqual(second.start, StepPart.objects.get(step=second).start)
         self.assertFalse(StepPart.objects.get(step=second).pinned)
+        self.assert_no_js_errors()
+
+    def test_work_without_room_stands_before_the_pin_and_can_be_dragged_to_a_free_time(self) -> None:
+        today = timezone.localdate()
+        monday = today + timedelta(days=7 - today.weekday())
+        opens = timezone.make_aware(datetime.combine(monday, time(9)))
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, not_before=opens)
+        first = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        second = Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=60)
+        replan()
+        editing.set_part_time(second.parts.get(), opens)  # nothing can be planned before it
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        squeezed = self.page.locator(".week-event.no-room")
+        expect(squeezed).to_have_count(1)
+        expect(squeezed).to_contain_text("no room")
+        expect(squeezed).to_contain_text("Ch1")
+        squeezed.scroll_into_view_if_needed()
+        box = squeezed.bounding_box()
+        pin = self.page.locator(".week-event.pinned").bounding_box()
+        assert box is not None and pin is not None
+        self.assertAlmostEqual(box["y"] + box["height"], pin["y"], delta=2)  # it ends where the pin begins
+
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8)
+        self.page.mouse.down()
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8 - box["height"], steps=8)  # an hour earlier
+        self.page.mouse.up()
+
+        expect(self.page.locator(".week-event.no-room")).to_have_count(0)
+        part = first.parts.get()
+        self.assertEqual((part.start, part.pinned, part.no_room), (opens - timedelta(hours=2), True, False))
         self.assert_no_js_errors()
 
     def test_the_week_can_be_paged(self) -> None:
