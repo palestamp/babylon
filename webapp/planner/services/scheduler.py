@@ -297,6 +297,11 @@ def _limits() -> Limits:
     )
 
 
+def stored_problem(now: datetime | None = None) -> solver.Problem:
+    """What the solver is asked to plan now (for `planner.rules`)."""
+    return problem_from(load(), now or timezone.now(), _limits())
+
+
 def current(now: datetime | None = None, limits: Limits | None = None) -> tuple[Snapshot, Plan]:
     """The plan for what is stored now, without saving it (for pages)."""
     snapshot = load()
