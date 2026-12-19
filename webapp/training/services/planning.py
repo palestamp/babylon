@@ -1,12 +1,13 @@
 """Building the plan: programs, their workouts, planned exercises and their sets, and the exercise catalogue.
 Nothing here touches a session: a session holds its own copy of what it was started from."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
 from django.db import transaction
 
+from ..access import ADD_EXERCISE, CHANGE_EXERCISE
 from ..models import Exercise, PlannedExercise, PlannedSet, Program, SetType, Workout
 from . import muscles
 from .common import TrainingError, renumber
@@ -33,13 +34,41 @@ def _move[T: (Workout, PlannedExercise)](rows: list[T], row: T, direction: int) 
     renumber(rows)
 
 
+def _place[T: (Workout, PlannedExercise)](rows: list[T], row: T, position: int) -> None:
+    """Put `row` at `position` (1 is the first; past the end is last) and close the gap."""
+    if position < 1:
+        raise TrainingError("Places start at 1.")
+    index = next(i for i, other in enumerate(rows) if other.pk == row.pk)
+    rows.insert(min(position, len(rows)) - 1, rows.pop(index))
+    renumber(rows)
+
+
 # ---- programs ----
 
 
-def create_program(user: User, name: str) -> Program:
-    """A new program of `user`'s; the first one they make is their active one."""
-    active = not Program.objects.of(user).filter(active=True).exists()
-    return Program.objects.create(user=user, name=name, active=active)
+def create_program(user: User, name: str, *, activate: bool = False) -> Program:
+    """A new program of `user`'s; the first one they make is their active one, and so is this one if `activate`."""
+    with transaction.atomic():
+        active = not Program.objects.of(user).filter(active=True).exists()
+        program = Program.objects.create(user=user, name=name, active=active)
+        if activate and not active:
+            activate_program(program)
+    return program
+
+
+def edit_program(program: Program, name: str | None = None, *, activate: bool = False) -> None:
+    """Rename it (a name checked by `ProgramForm`) and/or run it from now on (`activate_program`)."""
+    with transaction.atomic():
+        if name is not None:
+            program.name = name
+            program.save(update_fields=["name"])
+        if activate:
+            activate_program(program)
+
+
+def delete_program(program: Program) -> None:
+    """Delete it with its workouts and their planned exercises. Its sessions stay as they were, without the link."""
+    program.delete()
 
 
 def activate_program(program: Program) -> None:
@@ -53,16 +82,32 @@ def activate_program(program: Program) -> None:
 # ---- workouts ----
 
 
-def add_workout(program: Program, name: str) -> Workout:
+def add_workout(program: Program, name: str, note: str = "") -> Workout:
     """A workout at the end of the rotation."""
     last = program.workouts.order_by("-position").values_list("position", flat=True).first() or 0
-    return Workout.objects.create(program=program, position=last + 1, name=name)
+    return Workout.objects.create(program=program, position=last + 1, name=name, note=note)
 
 
 def move_workout(workout: Workout, direction: int) -> None:
     """One place earlier (-1) or later (+1) in the rotation."""
     with transaction.atomic():
         _move(list(workout.program.workouts.all()), workout, direction)
+
+
+def edit_workout(
+    workout: Workout, name: str | None = None, note: str | None = None, position: int | None = None
+) -> None:
+    """Change its name and note (checked by `WorkoutForm`) and/or put it at `position` in the rotation."""
+    with transaction.atomic():
+        fields = [field for field, value in (("name", name), ("note", note)) if value is not None]
+        if name is not None:
+            workout.name = name
+        if note is not None:
+            workout.note = note
+        if fields:
+            workout.save(update_fields=fields)
+        if position is not None:
+            _place(list(workout.program.workouts.all()), workout, position)
 
 
 def delete_workout(workout: Workout) -> None:
@@ -76,25 +121,69 @@ def delete_workout(workout: Workout) -> None:
 # ---- planned exercises ----
 
 
-def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True) -> Exercise:
-    """The catalogue exercise called `name` (case doesn't matter; an archived one comes back), or a new one with
-    the muscles its name suggests, when `may_create` (someone who may add exercises, `training.access`)."""
+def _clean(name: str) -> str:
     name = " ".join(name.split())
     if not name:
         raise TrainingError("An exercise needs a name.")
-    wanted = name.casefold()
-    found = next((e for e in Exercise.objects.all() if e.name.casefold() == wanted), None)
+    return name
+
+
+def exercise_named(name: str) -> Exercise | None:
+    """The catalogue exercise called `name`, archived or not: case and spacing don't matter."""
+    wanted = _clean(name).casefold()
+    return next((e for e in Exercise.objects.all() if e.name.casefold() == wanted), None)
+
+
+def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True, may_restore: bool = True) -> Exercise:
+    """The catalogue exercise called `name` (case doesn't matter), or a new one with the muscles its name suggests,
+    when `may_create` (someone who may add exercises, `training.access`). An archived one comes back, for everyone,
+    when `may_restore` (someone who may change exercises); else it is refused."""
+    found = exercise_named(name)
     if found is None:
         if not may_create:
-            raise TrainingError(f"There is no exercise called {name} yet, and this account may not add one.")
-        with transaction.atomic():
-            created = Exercise.objects.create(name=name, kind=kind)
-            muscles.apply_suggestion(created)
-        return created
+            raise TrainingError(f"There is no exercise called {_clean(name)} yet, and this account may not add one.")
+        return add_exercise(name, kind)
     if found.archived:
+        if not may_restore:
+            raise TrainingError(f"{found.name} is archived, and this account may not bring it back.")
         found.archived = False
         found.save(update_fields=["archived"])
     return found
+
+
+def exercise_for(user: User, name: str, kind: str) -> Exercise:
+    """The exercise `user` names when planning or training: added to the catalogue if they may add exercises,
+    brought back from the archive if they may change exercises (`training.access`), else refused."""
+    return find_or_create_exercise(
+        name, kind, may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
+    )
+
+
+def plan_exercise(
+    user: User,
+    workout: Workout,
+    name: str,
+    kind: str,
+    sets: Sequence[SetRow] | None = None,
+    position: int | None = None,
+) -> PlannedExercise:
+    """The exercise `user` names (`exercise_for`) added to `workout` (`add_planned_exercise`), with `sets` in place
+    of the default ones and at `position` when given; nothing is saved if any of it is refused."""
+    with transaction.atomic():
+        planned = add_planned_exercise(workout, exercise_for(user, name, kind))
+        edit_planned_exercise(planned, sets, position)
+    return planned
+
+
+def edit_planned_exercise(
+    planned: PlannedExercise, sets: Sequence[SetRow] | None = None, position: int | None = None
+) -> None:
+    """Replace its sets (`save_planned_sets`) and/or put it at `position` in its workout."""
+    with transaction.atomic():
+        if sets is not None:
+            save_planned_sets(planned, sets)
+        if position is not None:
+            _place(list(planned.workout.exercises.all()), planned, position)
 
 
 def add_planned_exercise(workout: Workout, exercise: Exercise) -> PlannedExercise:
@@ -144,6 +233,23 @@ def remove_planned_exercise(planned: PlannedExercise) -> None:
 
 
 # ---- the catalogue ----
+
+
+def add_exercise(
+    name: str, kind: str, primary: Collection[str] | None = None, secondary: Collection[str] | None = None
+) -> Exercise:
+    """A new catalogue exercise, refused when one of that name (case doesn't matter) is there already. It works
+    `primary` and `secondary` when either is given, else the muscles its name suggests."""
+    existing = exercise_named(name)
+    if existing is not None:
+        raise TrainingError(f"The catalogue already has {existing.name}.")
+    with transaction.atomic():
+        exercise = Exercise.objects.create(name=_clean(name), kind=kind)
+        if primary is None and secondary is None:
+            muscles.apply_suggestion(exercise)
+        else:
+            muscles.set_muscles(exercise, primary or [], secondary or [])
+    return exercise
 
 
 def delete_exercise(exercise: Exercise) -> None:

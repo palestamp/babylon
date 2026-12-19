@@ -2,8 +2,9 @@
 person's programs, workouts and sessions are their own. What is shared is the exercise catalogue, so changing it is
 a permission of its own, and the "Training tenant" group (migration `0007_roles`) keeps to adding exercises:
 
-- "Training tenant" opens training and adds exercises (on the catalogue page or by naming a new one in a workout
-  or session); she never renames, re-muscles, archives or deletes one, which would change it for everyone.
+- "Training tenant" opens training and adds exercises (on the catalogue page, by naming a new one in a workout
+  or session, or through the MCP tools); she never renames, re-muscles, archives, brings back or deletes one, which
+  would change it for everyone.
 
 A superuser (the owner) has every permission."""
 
