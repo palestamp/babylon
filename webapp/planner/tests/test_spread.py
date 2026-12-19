@@ -9,9 +9,8 @@ from django.urls import reverse
 from planner.forms import SeriesForm
 from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
-from planner.services.scheduler import plan
 
-from .helpers import AMS, NOW, at, make_chain
+from .helpers import AMS, NOW, at, make_chain, plan
 
 DEADLINE = at(12, 17)  # ten days after the Monday the tests start on
 

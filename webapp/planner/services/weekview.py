@@ -6,12 +6,18 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
 
 from ..models import Series
+from ..solver import in_minutes
 from .scheduler import NO_LIMITS, Limits, Occurrence
 
 DAY_START = 6 * 60  # the grid starts at 06:00 ...
 DAY_END = 24 * 60  # ... and ends at midnight; minutes since local midnight
 SPAN = DAY_END - DAY_START
 HOURS = list(range(DAY_START // 60, DAY_END // 60))
+
+
+def _height(minutes: float) -> float:
+    """A stretch of time in percent of the grid's height."""
+    return minutes / SPAN * 100
 
 
 @dataclass
@@ -32,14 +38,14 @@ class Block:
     @property
     def rest_top(self) -> float:
         """Where its rest strip starts: where the block ends."""
-        return (self.finish - DAY_START) / SPAN * 100
+        return _height(self.finish - DAY_START)
 
     @property
     def rest_height(self) -> float:
         """The part of its rest that falls on this day (0 when there is none, or the block runs on)."""
         if not self.rest or self.runs_on:
             return 0
-        return (min(self.finish + self.rest, DAY_END) - self.finish) / SPAN * 100
+        return _height(min(self.finish + self.rest, DAY_END) - self.finish)
 
     @property
     def overlapping(self) -> bool:
@@ -48,11 +54,11 @@ class Block:
 
     @property
     def top(self) -> float:
-        return (self.begin - DAY_START) / SPAN * 100
+        return _height(self.begin - DAY_START)
 
     @property
     def height(self) -> float:
-        return (self.finish - self.begin) / SPAN * 100
+        return _height(self.finish - self.begin)
 
     @property
     def left(self) -> float:
@@ -88,7 +94,7 @@ class Week:
     @property
     def hour_marks(self) -> list[tuple[int, float]]:
         """Each hour with the exact percentage where its line sits."""
-        return [(hour, (hour * 60 - DAY_START) / SPAN * 100) for hour in self.hours]
+        return [(hour, _height(hour * 60 - DAY_START)) for hour in self.hours]
 
     @property
     def sunday(self) -> date:
@@ -111,7 +117,7 @@ def _rest(occurrence: Occurrence, limits: Limits) -> int:
     """Minutes of rest a draining block earns (finished parts count; one without room earns none)."""
     if not occurrence.series.draining or occurrence.no_room:
         return 0
-    return round(limits.rest_for(occurrence.end - occurrence.start).total_seconds() / 60)
+    return in_minutes(limits.rest_for(occurrence.end - occurrence.start))
 
 
 def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -> bool:
@@ -157,8 +163,8 @@ def build_week(
 ) -> Week:
     """The week starting on `monday` (local dates), with `now` marking today's column. `movable` holds the pks
     of the stored parts you can move."""
-    today = now.astimezone(tz).date()
     local_now = now.astimezone(tz)
+    today = local_now.date()
     now_minutes = local_now.hour * 60 + local_now.minute
     days: list[Day] = []
     placed = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in occurrences]
@@ -169,9 +175,7 @@ def build_week(
         column = Day(
             date=day,
             today=day == today,
-            now_top=(now_minutes - DAY_START) / SPAN * 100
-            if day == today and DAY_START <= now_minutes < DAY_END
-            else None,
+            now_top=_height(now_minutes - DAY_START) if day == today and DAY_START <= now_minutes < DAY_END else None,
         )
         for occurrence, start, end in placed:
             if end <= day_start or start >= day_end:

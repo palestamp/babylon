@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from .chains import Server
-from .explain import PINNED
+from .explain import PINNED, in_minutes
 from .problem import Inputs, OccurrenceChange, Problem, SeriesSpec, prepare
 from .recurrence import Slot, is_moved, occurrence_length, slots
 from .result import Event, Plan
@@ -66,7 +66,7 @@ def place_occurrence(series: SeriesSpec, slot: Slot, change: OccurrenceChange | 
         end,
         moved_from=slot.start if moved_to is not None else None,
         key=slot.key,
-        natural_minutes=round(slot.length.total_seconds() / 60),
+        natural_minutes=in_minutes(slot.length),
         change_id=change.id if change is not None else None,
         pinned=moved_to is not None,
         why=why,

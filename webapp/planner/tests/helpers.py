@@ -1,10 +1,11 @@
-from datetime import datetime, time
+from collections.abc import Iterable
+from datetime import datetime, time, timedelta
 from typing import Any
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from planner.models import Series, Step
-from planner.services.scheduler import Plan, current
+from planner.models import Series, SeriesRetime, Skip, Step, StepPart
+from planner.services.scheduler import DEFAULT_HORIZON, NO_LIMITS, Limits, Plan, Snapshot, current, plan_for
 
 AMS = ZoneInfo("Europe/Amsterdam")  # the project's TIME_ZONE
 
@@ -40,6 +41,22 @@ def make_chain(steps: int = 3, minutes: int = 60, **fields: Any) -> Series:
     for position in range(1, steps + 1):
         Step.objects.create(series=series, position=position, title=f"Step {position}", duration_minutes=minutes)
     return series
+
+
+def plan(
+    series: Iterable[Series],
+    steps: Iterable[Step],
+    skips: Iterable[Skip],
+    now: datetime,
+    horizon: timedelta = DEFAULT_HORIZON,
+    parts: Iterable[StepPart] = (),
+    dependencies: Iterable[tuple[int, int]] = (),
+    limits: Limits = NO_LIMITS,
+    retimes: Iterable[SeriesRetime] = (),
+) -> Plan:
+    """Plan just these rows."""
+    snapshot = Snapshot(list(series), list(steps), list(skips), list(parts), list(dependencies), list(retimes))
+    return plan_for(snapshot, now, limits, horizon)
 
 
 def make_plan(now: datetime) -> Plan:

@@ -4,7 +4,7 @@ from django.test import TestCase
 
 from planner.models import Series, Step
 from planner.services import config
-from planner.services.scheduler import Limits, _limits
+from planner.services.scheduler import Limits, stored_limits
 
 from .helpers import at
 from .test_history import add_part, add_step, open_day_chain, run, spans
@@ -72,8 +72,8 @@ class FreezeTests(TestCase):
 
 class FreezeSettingTests(TestCase):
     def test_the_setting_is_off_by_default_and_read_in_hours(self) -> None:
-        self.assertEqual(_limits().freeze, timedelta())
+        self.assertEqual(stored_limits().freeze, timedelta())
 
         config.save({"freeze_hours": 12})
 
-        self.assertEqual(_limits().freeze, timedelta(hours=12))
+        self.assertEqual(stored_limits().freeze, timedelta(hours=12))

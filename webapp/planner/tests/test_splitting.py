@@ -6,9 +6,9 @@ from django.test import TestCase
 from planner.models import Series, Step, StepPart
 from planner.services import editing
 from planner.services.editing import PlannerError
-from planner.services.scheduler import plan, replan
+from planner.services.scheduler import replan
 
-from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan
+from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan, plan
 
 
 def blocker(start: Any, end: Any) -> Series:

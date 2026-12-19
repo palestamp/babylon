@@ -109,7 +109,7 @@ class StartAndDeadlineTests(TestCase):
         )
 
         self.assertFalse(form.is_valid())
-        self.assertIn("deadline must be after", str(form.errors))
+        self.assertEqual(form.non_field_errors(), ["The deadline must be after the earliest start."])  # said once
 
 
 class DependencyTests(TestCase):

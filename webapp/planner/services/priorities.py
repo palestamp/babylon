@@ -3,6 +3,9 @@
 Levels are kept dense: after every change the rows are renumbered so the lowest row is 1 and the top row is the
 number of rows. Only the order of the rows matters to the planner."""
 
+from itertools import groupby
+from operator import attrgetter
+
 from django.db import transaction
 
 from ..models import Series
@@ -11,10 +14,8 @@ from .scheduler import replan
 
 def levels() -> list[list[Series]]:
     """The rows, highest priority first. Within a row the older series comes first (it wins a tie)."""
-    rows: dict[int, list[Series]] = {}
-    for series in Series.objects.order_by("created_at", "pk"):
-        rows.setdefault(series.priority, []).append(series)
-    return [rows[priority] for priority in sorted(rows, reverse=True)]
+    by_row = Series.objects.order_by("-priority", "created_at", "pk")
+    return [list(row) for _, row in groupby(by_row, key=attrgetter("priority"))]
 
 
 def place(series: Series, join: int | None = None, gap: int | None = None) -> None:
@@ -27,26 +28,19 @@ def place(series: Series, join: int | None = None, gap: int | None = None) -> No
         raise ValueError("no such row")
     if gap is not None and not 0 <= gap <= len(rows):
         raise ValueError("no such gap")
-    arranged: list[list[Series]] = []
-    for index, row in enumerate(rows):
-        if gap == index:
-            arranged.append([series])
-        kept = [s for s in row if s.pk != series.pk]
-        if join == index:
-            kept.append(series)
-        if kept:
-            arranged.append(kept)
-    if gap == len(rows):
-        arranged.append([series])
-    renumber(arranged)
+    rows = [[s for s in row if s.pk != series.pk] for row in rows]
+    if join is not None:
+        rows[join].append(series)
+    elif gap is not None:
+        rows.insert(gap, [series])
+    renumber([row for row in rows if row])
 
 
 def renumber(rows: list[list[Series]]) -> None:
     """Give the rows the priorities N, N-1, ... 1 (top first), writing only what changed."""
     changed = []
-    for index, row in enumerate(rows):
+    for wanted, row in enumerate(reversed(rows), start=1):
         for series in row:
-            wanted = len(rows) - index
             if series.priority != wanted:
                 series.priority = wanted
                 changed.append(series)

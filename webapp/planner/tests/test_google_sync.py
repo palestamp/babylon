@@ -320,7 +320,6 @@ class ReadOnlyTests(GoogleCase):
             "move": lambda: editing.move_occurrence(self.series, key, at(12, 14, 12)),
             "resize": lambda: editing.resize_occurrence(self.series, key, 30),
             "place": lambda: editing.place_occurrence(self.series, key, at(12, 14, 12), at(12, 14, 13)),
-            "postpone": lambda: editing.postpone_occurrence(self.series, key, "hour"),
             "retime": lambda: editing.retime(self.series, key, at(12, 14, 12), at(12, 14, 13), "all"),
             "retime start": lambda: editing.retime_start(self.series, key, at(12, 14, 12), "following"),
             "retime length": lambda: editing.retime_length(self.series, key, 30, "following"),

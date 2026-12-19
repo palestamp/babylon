@@ -412,7 +412,9 @@ class TestPlanner(BrowserTestCase):
             Step.objects.create(series=chain, position=position, title=title, duration_minutes=30)
         replan()
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
-        titles = lambda: list(Step.objects.filter(series=chain).order_by("position").values_list("title", flat=True))  # noqa: E731
+
+        def titles() -> list[str]:
+            return list(Step.objects.filter(series=chain).order_by("position").values_list("title", flat=True))
 
         self.page.locator(".step").nth(2).locator(".step-more summary").click()  # the arrows are in the details
         self.page.get_by_role("button", name="move step 3 up").click()

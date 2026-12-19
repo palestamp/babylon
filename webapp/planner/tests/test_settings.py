@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from planner.models import Setting, Step
 from planner.services import config
-from planner.services.scheduler import _limits, replan
+from planner.services.scheduler import replan, stored_limits
 
 from .helpers import NOW, at, make_chain
 
@@ -33,7 +33,7 @@ class ConfigTests(TestCase):
             {"max_block_minutes": 0, "max_daily_minutes": 0, "rest_minutes_per_hour": 30, "full_block_minutes": 60}
         )
 
-        limits = _limits()
+        limits = stored_limits()
 
         self.assertIsNone(limits.block)
         self.assertIsNone(limits.daily)

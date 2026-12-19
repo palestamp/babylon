@@ -1,8 +1,9 @@
 """The time already taken while a plan is made, and the local-time arithmetic around it."""
 
 import math
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right, insort
 from datetime import UTC, date, datetime, time, tzinfo
+from operator import itemgetter
 
 from .problem import SLOT_SECONDS
 
@@ -31,21 +32,13 @@ class Claimed:
 
     def __init__(self, tz: tzinfo) -> None:
         self.tz = tz
-        self.starts: list[datetime] = []
-        self.ends: list[datetime] = []
-        self.labels: list[str] = []
+        self.taken: list[tuple[datetime, datetime, str]] = []  # (start, end, what holds it), in order
 
     def add(self, start: datetime, end: datetime, label: str) -> None:
-        index = bisect_right(self.starts, start)
-        self.starts.insert(index, start)
-        self.ends.insert(index, end)
-        self.labels.insert(index, label)
+        insort(self.taken, (start, end, label), key=itemgetter(0))
 
     def within(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime, str]]:
         """The taken stretches inside [start, end), clipped to it, with what holds each."""
-        found = []
-        index = bisect_right(self.ends, start)
-        while index < len(self.starts) and self.starts[index] < end:
-            found.append((max(self.starts[index], start), min(self.ends[index], end), self.labels[index]))
-            index += 1
-        return found
+        first = bisect_right(self.taken, start, key=itemgetter(1))
+        last = bisect_left(self.taken, end, key=itemgetter(0))
+        return [(max(begin, start), min(stop, end), label) for begin, stop, label in self.taken[first:last]]

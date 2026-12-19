@@ -39,7 +39,7 @@ class Must:
     about: tuple[object, ...]  # what else it is about, besides the thing the rule was called for
 
 
-def must(kept: bool, wrong: str, *about: object) -> Must:  # noqa: FBT001  # reads as a sentence
+def must(kept: bool, wrong: str, *about: object) -> Must:  # reads as a sentence
     return Must(kept, wrong, about)
 
 

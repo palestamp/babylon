@@ -38,7 +38,7 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
 
     def test_a_change_saved_before_a_field_was_dropped_still_undoes(self) -> None:
         make_chain(1, title="Theory")
-        records = json.loads(history.capture())
+        records = list(json.loads(history.capture()).values())  # and from when it was one list per model
         records[0][0]["fields"]["min_gap_minutes"] = 90  # a field series used to have
         revision = Revision.objects.create(label="old change", data=json.dumps(records))
 

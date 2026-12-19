@@ -3,7 +3,7 @@
 The algorithm itself is `planner.solver` (pure, no Django; its docstring explains how a plan is made). This
 module
 
-* loads the rows (`load`) and the settings (`_limits`) and turns them into a `solver.Problem`;
+* loads the rows (`load`) and the settings (`stored_limits`) and turns them into a `solver.Problem`;
 * joins the solver's `Plan`, which only holds ids, back to the loaded models for pages (`Plan`,
   `Occurrence`: `occurrence.series` and `.step` are model instances);
 * stores the plan (`replan`): step times and flags, and one `StepPart` row per part. Call it after every
@@ -11,10 +11,10 @@ module
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -23,8 +23,9 @@ from django.utils import timezone
 
 from .. import solver
 from ..models import Series, SeriesRetime, Skip, Step, StepPart
-from ..solver import DEFAULT_HORIZON, NO_LIMITS, Limits, PartPlan, Placement, hm
+from ..solver import DEFAULT_HORIZON, NO_LIMITS, Limits, PartPlan, Placement, hm, in_minutes
 from . import config
+from .local_time import local_clock
 
 __all__ = [
     "DEFAULT_HORIZON",
@@ -42,9 +43,11 @@ __all__ = [
     "load",
     "movable_part_pks",
     "next_part_pks",
-    "plan",
+    "occurrences_of",
     "record_moves",
     "replan",
+    "settle",
+    "stored_limits",
 ]
 
 
@@ -93,7 +96,7 @@ class Occurrence:
     @property
     def minutes(self) -> int:
         """Length in minutes."""
-        return round((self.end - self.start).total_seconds() / 60)
+        return in_minutes(self.end - self.start)
 
 
 @dataclass
@@ -106,9 +109,6 @@ class Plan:
     late: list[Step] = field(default_factory=list)  # steps placed after their deadline
     waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
     limits: Limits = NO_LIMITS  # what the plan was made with (the pages show the daily budget)
-    capacity: dict[int, tuple[timedelta, timedelta]] = field(
-        default_factory=dict
-    )  # chain -> (work left, free time) before its deadline
     notes: dict[int, list[str]] = field(default_factory=dict)  # chain -> why it is late, and what was tried
 
 
@@ -224,24 +224,12 @@ def _for_pages(solved: solver.Plan, snapshot: Snapshot) -> Plan:
         late=[steps[pk] for pk in solved.late],
         waiting_for=solved.waiting_for,
         limits=solved.limits,
-        capacity=solved.capacity,
         notes=solved.notes,
     )
 
 
-def plan(
-    series_list: Iterable[Series],
-    steps: Iterable[Step],
-    skips: Iterable[Skip],
-    now: datetime,
-    horizon: timedelta = DEFAULT_HORIZON,
-    parts: Iterable[StepPart] = (),
-    dependencies: Iterable[tuple[int, int]] = (),
-    limits: Limits = NO_LIMITS,
-    retimes: Iterable[SeriesRetime] = (),
-) -> Plan:
+def plan_for(snapshot: Snapshot, now: datetime, limits: Limits, horizon: timedelta = DEFAULT_HORIZON) -> Plan:
     """Plan these rows (nothing is read or written)."""
-    snapshot = Snapshot(list(series_list), list(steps), list(skips), list(parts), list(dependencies), list(retimes))
     return _for_pages(solver.solve(problem_from(snapshot, now, limits, horizon)), snapshot)
 
 
@@ -280,7 +268,7 @@ def load() -> Snapshot:
     )
 
 
-def _limits() -> Limits:
+def stored_limits() -> Limits:
     """The energy economy from the settings table (0 turns a limit off)."""
     stored = config.values()
     block, daily = stored["max_block_minutes"], stored["max_daily_minutes"]
@@ -295,14 +283,20 @@ def _limits() -> Limits:
 
 def stored_problem(now: datetime | None = None) -> solver.Problem:
     """What the solver is asked to plan now (for `planner.rules`)."""
-    return problem_from(load(), now or timezone.now(), _limits())
+    return problem_from(load(), now or timezone.now(), stored_limits())
 
 
 def current(now: datetime | None = None, limits: Limits | None = None) -> tuple[Snapshot, Plan]:
     """The plan for what is stored now, without saving it (for pages)."""
     snapshot = load()
-    problem = problem_from(snapshot, now or timezone.now(), limits or _limits())
-    return snapshot, _for_pages(solver.solve(problem), snapshot)
+    return snapshot, plan_for(snapshot, now or timezone.now(), limits or stored_limits())
+
+
+def occurrences_of(series: Series) -> list[Occurrence]:
+    """The occurrences of one event where they are now. Events never move for anything, so this is quick: nothing else
+    is planned (what they overlap isn't known)."""
+    snapshot = Snapshot([series], [], list(series.skips.all()), [], [], list(series.retimes.all()))
+    return plan_for(snapshot, timezone.now(), NO_LIMITS).occurrences
 
 
 # --- storing
@@ -336,20 +330,13 @@ def describe_moves(moves: list[Moved], shown_at_most: int = 4) -> str | None:
     """ "Plan updated: 3 steps moved: Driving – 2. Ch7 Thu 19:00 → Fri 18:30; …", or None if nothing moved."""
 
     def when(moment: datetime | None) -> str:
-        if moment is None:
-            return "no time"
-        local = timezone.localtime(moment)
-        return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
+        return "no time" if moment is None else local_clock(moment)
 
-    unique = {move.step_pk: move for move in moves}  # a step moved twice in one action counts once, from where it began
-    first_seen: dict[int, datetime | None] = {}
+    merged: dict[int, Moved] = {}  # a step moved twice in one action counts once, from where it began
     for move in moves:
-        first_seen.setdefault(move.step_pk, move.before)
-    shown = [
-        Moved(m.step_pk, m.label, first_seen[m.step_pk], m.after)
-        for m in unique.values()
-        if first_seen[m.step_pk] is not None and first_seen[m.step_pk] != m.after  # a new step isn't a move
-    ]
+        first = merged.get(move.step_pk, move)
+        merged[move.step_pk] = replace(move, before=first.before)
+    shown = [m for m in merged.values() if m.before not in (None, m.after)]  # a new step isn't a move
     if not shown:
         return None
     parts = [f"{m.label} {when(m.before)} \u2192 {when(m.after)}" for m in shown[:shown_at_most]]
@@ -437,8 +424,17 @@ def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
     return changes
 
 
-def replan(now: datetime | None = None, limits: Limits | None = None) -> list[Step]:
-    """Re-place everything and save what changed; returns the steps whose parts or time changed."""
+@dataclass(frozen=True)
+class Settled:
+    """What is stored after a re-plan: the rows, the plan they hold, and the steps whose parts or time changed."""
+
+    snapshot: Snapshot
+    plan: Plan
+    changed: list[Step]
+
+
+def settle(now: datetime | None = None, limits: Limits | None = None) -> Settled:
+    """Re-place everything and save what changed."""
     with transaction.atomic():
         snapshot, result = current(now, limits)
         changes = _diff(snapshot, result)
@@ -452,19 +448,47 @@ def replan(now: datetime | None = None, limits: Limits | None = None) -> list[St
             StepPart.objects.bulk_create(changes.to_create)
         if changes.summary:
             Step.objects.bulk_update(changes.summary, ["start", "end", "unplaceable", "late"])
+    if changes.to_create or changes.to_delete:
+        deleted = set(changes.to_delete)
+        snapshot.parts = [*(part for part in snapshot.parts if part.pk not in deleted), *changes.to_create]
+        result = _with_rows(result, changes.to_create)
     log = _move_log.get()
     if log is not None:
         log.extend(changes.moved)
-    return changes.changed
+    return Settled(snapshot, result, changes.changed)
+
+
+def _with_rows(result: Plan, created: list[StepPart]) -> Plan:
+    """The plan, with the rows its new parts have got."""
+    rows = {(part.step_id, part.index): part.pk for part in created}
+    return replace(
+        result,
+        occurrences=[
+            o if o.step is None else replace(o, part_pk=rows.get((o.step.pk, o.part - 1), o.part_pk))
+            for o in result.occurrences
+        ],
+        placements={
+            pk: replace(
+                placement,
+                parts=tuple(replace(p, pk=rows.get((pk, index), p.pk)) for index, p in enumerate(placement.parts)),
+            )
+            for pk, placement in result.placements.items()
+        },
+    )
+
+
+def replan(now: datetime | None = None, limits: Limits | None = None) -> list[Step]:
+    """Re-place everything and save what changed; returns the steps whose parts or time changed."""
+    return settle(now, limits).changed
 
 
 def current_synced(now: datetime | None = None) -> tuple[Snapshot, Plan]:
     """Like `current`, but first brings the stored plan up to date if it has gone stale (time passed, or the
     rules changed since the last write), so what a page shows is what is stored and every part has its row."""
     now = now or timezone.now()
-    limits = _limits()
+    limits = stored_limits()
     snapshot, result = current(now, limits)
     if _diff(snapshot, result):
-        replan(now, limits)
-        snapshot, result = current(now, limits)
+        settled = settle(now, limits)  # (read again: somebody may have written since)
+        snapshot, result = settled.snapshot, settled.plan
     return snapshot, result

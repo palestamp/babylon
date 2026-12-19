@@ -327,6 +327,16 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
             self.assertContains(response, "No such occurrence")
         self.assertFalse(Skip.objects.exists())
 
+    def test_an_id_that_is_no_number_is_not_found(self) -> None:
+        posts: list[tuple[str, dict[str, str]]] = [
+            ("planner:resize", {"kind": "occurrence", "minutes": "30"}),
+            ("planner:resize", {"kind": "part", "id": "x", "minutes": "30"}),
+            ("planner:priorities", {"series": "x", "join": "0"}),
+        ]
+        for name, data in posts:
+            with self.subTest(name=name, data=data):
+                self.assertEqual(self.client.post(reverse(name), data).status_code, 404)
+
     def test_a_moved_part_is_pinned_and_can_be_unpinned(self) -> None:
         chain = make_chain(2)
         first, second = chain.steps.order_by("position")

@@ -5,18 +5,24 @@ from datetime import datetime, timedelta, tzinfo
 
 from .problem import Limits, PartSpec
 
+MINUTE = timedelta(minutes=1)
 PINNED = "pinned: it stays where you put it until you unpin it"
+
+
+def in_minutes(span: timedelta) -> int:
+    """A length in whole minutes, to the nearest."""
+    return round(span / MINUTE)
 
 
 def hm(span: timedelta) -> str:
     """A length of time for people: "2 h 10 min", "3 h", "45 min"."""
-    minutes = round(span.total_seconds() / 60)
-    hours, rest = divmod(minutes, 60)
+    hours, rest = divmod(in_minutes(span), 60)
     return f"{hours} h {rest:02d} min" if hours and rest else f"{hours} h" if hours else f"{rest} min"
 
 
-def minutes(delta: timedelta) -> int:
-    return math.ceil(delta.total_seconds() / 60)
+def minutes_up(span: timedelta) -> int:
+    """A length in whole minutes, rounded up."""
+    return math.ceil(span / MINUTE)
 
 
 def clock(moment: datetime, tz: tzinfo) -> str:
@@ -31,7 +37,7 @@ def no_room_before(pin: datetime, tz: tzinfo) -> str:
 
 
 def over_block_limit(block: timedelta) -> str:
-    return f"longer than the {minutes(block)}-minute limit for one block: allow splitting or shorten it"
+    return f"longer than the {minutes_up(block)}-minute limit for one block: allow splitting or shorten it"
 
 
 def why_held(part: PartSpec, limits: Limits) -> str:
@@ -39,7 +45,7 @@ def why_held(part: PartSpec, limits: Limits) -> str:
         return ""
     if part.pinned:
         return PINNED
-    return f"frozen: it is within the next {minutes(limits.freeze) // 60} h, so it stays put"
+    return f"frozen: it is within the next {minutes_up(limits.freeze) // 60} h, so it stays put"
 
 
 def order_note(step: int, ends: datetime, tz: tzinfo) -> str:

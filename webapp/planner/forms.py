@@ -94,13 +94,13 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "window_start",
             "window_end",
         ]
-        field_classes = {  # noqa: RUF012
+        field_classes = {
             "start": DateTimeField,
             "until": DateTimeField,
             "not_before": DateTimeField,
             "deadline": DateTimeField,
         }
-        widgets = {  # noqa: RUF012
+        widgets = {
             "kind": forms.Select(attrs={"x-model": "kind"}),
             "color": ColorInput(),
             "description": forms.Textarea(attrs={"rows": 2}),
@@ -166,7 +166,7 @@ class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[t
     class Meta:
         model = Series
         fields = ["priority", "draining", "color"]
-        widgets = {"color": ColorInput()}  # noqa: RUF012
+        widgets = {"color": ColorInput()}
 
 
 class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
@@ -181,8 +181,8 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "not_before",
             "deadline",
         ]
-        field_classes = {"not_before": DateTimeField, "deadline": DateTimeField}  # noqa: RUF012
-        widgets = {"description": forms.Textarea(attrs={"rows": 3})}  # noqa: RUF012
+        field_classes = {"not_before": DateTimeField, "deadline": DateTimeField}
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

@@ -22,55 +22,18 @@ import logging
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import replace
 from datetime import datetime, timedelta
 
-from .explain import minutes, why_held
-from .grid import NEVER, Busy, Calendar, Clock, Piece, clash, on_grid, replace_piece
+from .explain import minutes_up, why_held
+from .grid import NEVER, Busy, Calendar, Clock, Piece, clash, on_grid
+from .layout import Bounds, Laid, Layout, Task
 from .problem import Inputs, StepSpec
 from .result import Event, PartPlan
 
 logger = logging.getLogger(__name__)
 
 ROUNDS = 6  # how often chains are served again around each other
-
-
-@dataclass(frozen=True)
-class Task:
-    """What is left to place of one step."""
-
-    step: StepSpec
-    number: int
-    left: int
-    smallest: int  # the shortest piece it may be cut into
-    begins: int  # not before this: the step's own dates, and the held work of the steps before it
-    ends: int  # held work of a later step, or of a chain that waits for this one, begins here
-    due: int
-
-
-@dataclass
-class Laid:
-    """One way to lay out a chain's work."""
-
-    pieces: list[Piece] = field(default_factory=list)
-    squeezed: dict[int, int] = field(default_factory=dict)  # step -> minutes that don't fit before held work
-    full: int = 0  # nothing else goes before this: work that has to come first doesn't fit there
-    unplaced: set[int] = field(default_factory=set)  # steps that don't fit at all
-    missed: list[tuple[int, int]] = field(default_factory=list)  # (the time that was missed, the number of the step)
-    refused: dict[int, tuple[int, int, int]] = field(default_factory=dict)
-    # ^ day -> how tiring it had to be for one piece more, when that piece would begin, and the number of its step
-    missing: int = 0  # minutes of work without a place
-    late: int = 0  # minutes of work after its deadline
-
-    @property
-    def lost(self) -> int:
-        """Minutes of work that aren't where they have to be. (Late is better than without a place.)"""
-        return self.late + 2 * self.missing
-
-    @property
-    def score(self) -> tuple[int, int, int, int]:
-        """Smaller is better."""
-        return self.missing, len(self.unplaced), len(self.missed), self.late
 
 
 class Server:
@@ -80,10 +43,12 @@ class Server:
         self.inputs = inputs
         self.clock = Clock(inputs.now, inputs.hi - inputs.now, inputs.tz)
         self.now = on_grid(self.clock.minute_after(inputs.now))
-        self.horizon = self.clock.minute(inputs.hi)
         limits = inputs.limits
-        self.max_part = minutes(limits.block) if limits.block else NEVER
-        self.energy = minutes(limits.daily) if limits.daily else NEVER
+        self.bounds = Bounds(
+            max_part=minutes_up(limits.block) if limits.block else NEVER,
+            energy=minutes_up(limits.daily) if limits.daily else NEVER,
+            horizon=self.clock.minute(inputs.hi),
+        )
         self.calendar = Calendar(
             self.clock,
             limits,
@@ -109,7 +74,7 @@ class Server:
     def _busy(self, event: Event) -> Busy:
         start, end = self.clock.minute(event.start), self.clock.minute_after(event.end)
         draining = self.inputs.series[event.series_id].draining
-        rest = minutes(self.inputs.limits.rest_for(event.end - event.start)) if draining else 0
+        rest = minutes_up(self.inputs.limits.rest_for(event.end - event.start)) if draining else 0
         return Busy(start, end, draining, rest, event.series_id)
 
     def _held(self, step: StepSpec) -> list[Piece]:
@@ -186,15 +151,17 @@ class Server:
                 later = [
                     p.start for s in self.steps[pk][number + 1 :] for p in self.held[s.id] if self._still_counts(p)
                 ]
-                shortest = min(step.min_part_minutes, self.max_part) if step.splittable else step.duration_minutes
+                shortest = (
+                    min(step.min_part_minutes, self.bounds.max_part) if step.splittable else step.duration_minutes
+                )
                 own = max(self._minute(step.not_before), self._minute(step.pinned_not_before))
-                ends = min([self.horizon, *waiting, *later])
+                ends = min([self.bounds.horizon, *waiting, *later])
                 found.append(Task(step, number, left, min(shortest, left), max(begins, own), ends, self.due(step)))
             begins = max([begins, *(piece.end for piece in held)])
         return found
 
     def _placed(self, pk: int) -> list[Piece]:
-        held = [piece for step in self.steps[pk] for piece in self.held[step.id]]
+        held = [*self.held[step.id] for step in self.steps[pk]]
         return held + (self.laid[pk].pieces if pk in self.laid else [])
 
     def end_of(self, pk: int) -> int:
@@ -222,7 +189,7 @@ class Server:
             for piece in self.laid[pk].pieces:
                 mine[self.clock.day(piece.start)] += piece.length
             for day, time in free.items():
-                free[day] = min(time, max(0, self.energy - self.calendar.load.get(day, 0) + mine[day]))
+                free[day] = min(time, max(0, self.bounds.energy - self.calendar.load.get(day, 0) + mine[day]))
         return todo, sum(free.values())
 
     # --- placing it
@@ -281,79 +248,13 @@ class Server:
 
     def _lay_out(self, pk: int, tasks: list[Task], allowed: dict[int, int], hurry: int) -> Laid:
         """All work of a chain in order, each piece at the first time it may have."""
-        series, calendar = self.inputs.series[pk], self.calendar
-        gaps = calendar.gaps(series)
-        ends = [gap.end for gap in gaps]
-        laid = Laid()
-        counts = series.draining or self.is_spread(pk)
-        added: dict[int, int] = defaultdict(int)  # day -> work laid out so far
-        if counts and not series.draining:  # a spread chain only counts its own work
-            for held in (piece for step in self.steps[pk] for piece in self.held[step.id]):
-                added[self.clock.day(held.start)] += held.length
-        after = 0  # when the work so far is over
-        for task in tasks:
-            if laid.unplaced:
-                laid.unplaced.add(task.step.id)
-                laid.missing += task.left
-                continue
-            if laid.full and laid.full >= task.ends:  # work in front of this has no place before the same held work
-                laid.squeezed[task.step.id] = task.left
-                laid.missing += task.left
-                continue
-            # something matters later on: a deadline, or held work
-            matters = max((t.due for t in tasks[tasks.index(task) :] if t.due < NEVER), default=0)
-            matters = max(matters, task.ends)
-            begins = max(after, task.begins, laid.full)
-            left = task.left
-            for gap in gaps[bisect_right(ends, begins) :]:
-                if not left or gap.start >= task.ends:
-                    break
-                while left:
-                    shortest = left if left < 2 * task.smallest else task.smallest
-                    longest = min(left, self.max_part, task.ends - max(begins, gap.start))
-                    load = (calendar.load.get(gap.day, 0) if series.draining else 0) + added[gap.day]
-                    if counts and task.number <= hurry:
-                        longest = min(longest, self.energy - load) if series.draining else longest
-                    elif counts:
-                        light = max(allowed.get(gap.day, 0), task.smallest if load else shortest)
-                        longest = min(longest, self.energy - load) if series.draining else longest
-                        if longest < shortest:
-                            break
-                        if light - load < shortest:
-                            if gap.day not in laid.refused and gap.start < matters:
-                                spot = calendar.fit(gap, series.draining, begins, shortest, shortest)
-                                if spot is not None and spot[0] + shortest <= task.ends:
-                                    laid.refused[gap.day] = (load + shortest, spot[0], task.number)
-                            break
-                        longest = min(longest, light - load)
-                    if longest < shortest:
-                        break
-                    spot = calendar.fit(gap, series.draining, begins, shortest, longest)
-                    if spot is None or spot[0] + shortest > task.ends:
-                        break
-                    start, length = spot
-                    length = min(length, task.ends - start)
-                    if 0 < left - length < task.smallest:
-                        length = left - task.smallest  # leave a piece that may stand alone
-                    piece = Piece(pk, task.step.id, start, start + length, series.draining, calendar.rest(length))
-                    laid.pieces.append(piece)
-                    added[gap.day] += length
-                    left -= length
-                    begins = piece.free_after
-                    after = begins
-                    if piece.end > task.due:
-                        laid.late += length
-                        if not left:
-                            laid.missed.append((task.due, task.number))
-            if left:
-                laid.missed.append((task.ends, task.number))
-                laid.missing += left
-                if task.ends < self.horizon:
-                    laid.squeezed[task.step.id] = left
-                    laid.full = max(laid.full, task.ends)
-                else:
-                    laid.unplaced.add(task.step.id)
-        return laid
+        series = self.inputs.series[pk]
+        held = [*self.held[step.id] for step in self.steps[pk]]
+        light_days = series.draining or self.is_spread(pk)
+        layout = Layout(
+            self.calendar, self.bounds, series, light_days=light_days, held=held, allowed=allowed, hurry=hurry
+        )
+        return layout.lay_out(tasks)
 
     def put(self, pk: int, laid: Laid | None) -> None:
         """Make this how the chain is laid out."""
@@ -447,7 +348,7 @@ class Server:
             lighter = [spot for spot in self._spots(piece, tasks, smallest, hurries) if spot[:2] < now[:2]]
             if lighter:
                 start = min(lighter)[2]
-                crumb = replace_piece(piece, start, start + smallest, self.calendar.rest(smallest))
+                crumb = replace(piece, start=start, end=start + smallest, rest=self.calendar.rest(smallest))
                 self.laid[piece.chain].pieces.append(crumb)
                 self.calendar.add(crumb)
                 self._in_sequence(piece.chain)
@@ -500,7 +401,7 @@ class Server:
         return False
 
     def _is_better(self, piece: Piece, tasks: dict[int, Task], now: tuple[bool, int, int], hurries: bool) -> bool:
-        tired = piece.draining and self.calendar.load[self.clock.day(piece.start)] > self.energy
+        tired = piece.draining and self.calendar.load[self.clock.day(piece.start)] > self.bounds.energy
         return not tired and self._worth(piece, tasks, hurries) < now
 
     def _make_way(
@@ -565,7 +466,7 @@ class Server:
             if gap.start >= until:
                 return
             load = self.calendar.load.get(gap.day, 0)
-            if piece.draining and load + length > self.energy:
+            if piece.draining and load + length > self.bounds.energy:
                 continue
             behind = [
                 p.free_after if piece.draining else p.end for p in every or [] if gap.start < p.free_after < gap.end

@@ -24,7 +24,6 @@ urlpatterns = [
     path("steps/<int:pk>/done/", views.step_done, name="step_done"),
     path("parts/<int:pk>/done/", views.part_done, name="part_done"),
     path("parts/<int:pk>/time/", views.part_time, name="part_time"),
-    path("postpone/", views.postpone, name="postpone"),
     path("resize/", views.resize, name="resize"),
     path("reschedule/", views.reschedule, name="reschedule"),
     path("undo/", views.undo, name="undo"),

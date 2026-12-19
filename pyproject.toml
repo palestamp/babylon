@@ -2,7 +2,7 @@
 name = "babylon"
 version = "0.11.0"
 description = "A Django-based personal library management application"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "Django>=6.1.4",
     "requests",
@@ -37,7 +37,7 @@ dev = [
 ]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 mypy_path = "webapp"
 plugins = ["mypy_django_plugin.main"]
 strict_optional = true
@@ -106,7 +106,7 @@ fail_under = 90
 skip_empty = true
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py315"
 line-length = 120
 extend-exclude = ["**/migrations/*"]
 

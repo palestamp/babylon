@@ -96,7 +96,7 @@ def importable(event: Event) -> bool:
 
 def _minutes(event: Event) -> int:
     span = _moment(event["end"]["dateTime"]) - _moment(event["start"]["dateTime"])
-    return round(span.total_seconds() / 60)
+    return round(span / timedelta(minutes=1))
 
 
 def _rule(lines: Iterable[str], start: datetime, tz: tzinfo, zone: tzinfo) -> tuple[str, datetime | None]:

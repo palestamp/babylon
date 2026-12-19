@@ -10,12 +10,12 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta, tzinfo
 
-from .explain import minutes
-from .problem import Limits, SeriesSpec
+from .explain import minutes_up
+from .problem import SLOT_SECONDS, Limits, SeriesSpec
 from .result import PartPlan
 from .timeline import at_local, local_day
 
-GRID = 5  # minutes: work starts on these
+GRID = SLOT_SECONDS // 60  # minutes: work starts on these
 NEVER = 10**9  # later than any time, longer than any work
 
 
@@ -105,7 +105,7 @@ class Calendar:
 
     def rest(self, length: int) -> int:
         """What a draining block of this length earns before the next one."""
-        return minutes(self.limits.rest_for(timedelta(minutes=min(length, 24 * 60))))
+        return minutes_up(self.limits.rest_for(timedelta(minutes=min(length, 24 * 60))))
 
     def _days(self, piece: Piece, margin: int) -> range:
         return range(self.clock.day(piece.start - margin), self.clock.day(piece.end + margin) + 1)
@@ -182,11 +182,6 @@ class Calendar:
     @staticmethod
     def _free(piece: Piece, draining: bool) -> int:
         return piece.free_after if draining else piece.end
-
-
-def replace_piece(piece: Piece, start: int, end: int, rest: int) -> Piece:
-    """Another part of the same step."""
-    return Piece(piece.chain, piece.step, start, end, piece.draining, rest)
 
 
 def clash(a: Piece, b: Piece) -> bool:

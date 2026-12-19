@@ -4,14 +4,14 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from planner.models import Series, Skip, Step
-from planner.services.scheduler import plan, replan
+from planner.services.scheduler import replan
 
-from .helpers import at, make_chain, make_plan, make_work, step_starts
+from .helpers import at, make_chain, make_plan, make_work, plan, step_starts
 
 NOW = at(12, 7, 7)  # Monday morning, before work
 
 
-def local_days(plan_result, series):  # noqa: ANN001, ANN201
+def local_days(plan_result, series):
     return [o.start.astimezone(at(1, 1).tzinfo).date() for o in plan_result.occurrences if o.series == series]
 
 

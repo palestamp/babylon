@@ -189,7 +189,7 @@ class RetimeTests(FrozenClockMixin, TestCase):
     def test_a_revision_saved_before_retimes_still_restores(self) -> None:
         import json
 
-        data = json.loads(history.capture())
+        data = list(json.loads(history.capture()).values())  # one list per model, as it was then
         revision = history.Revision.objects.create(label="old", data=json.dumps(data[:5]))
         editing.retime(self.series, at(12, 14, 9), at(12, 14, 10), at(12, 14, 11), "following")
 
