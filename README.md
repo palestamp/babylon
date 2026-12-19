@@ -53,7 +53,10 @@ More queries:
 desktop and mobile, scheduled tasks) can answer from the library itself. Tools: `library_snapshot` (books and works
 as compact rows with an explicit ownership state: `owned`, `given away`, `read-not-owned`, `wanted`), `find` and
 `check_many` (fuzzy author/title lookup across Cyrillic and Latin, diacritics and word order), `reading_history`
-and a read-only `graphql_query`. It never ranks or recommends; Claude does the judging.
+and a read-only `graphql_query`. It never ranks or recommends; Claude does the judging. Planner tools read and change the plan;
+training tools (`training_*`) read your programs and the exercise catalogue and build your own programs and workouts
+(scopes `training:read`/`training:write`; each person only ever sees and changes their own plan, and the shared
+catalogue is only added to, by accounts allowed to add exercises).
 
 Connect it in claude.ai (Settings → Connectors → Add custom connector):
 

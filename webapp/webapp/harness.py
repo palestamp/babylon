@@ -176,12 +176,12 @@ class McpCase(TestCase):
             **extra,
         )
 
-    def call(self, name: str, **arguments: Any) -> tuple[str, bool]:
+    def call(self, name: str, /, **arguments: Any) -> tuple[str, bool]:
         """(text, is_error) of a tool call."""
         result = self.rpc("tools/call", {"name": name, "arguments": arguments}).json()["result"]
         return result["content"][0]["text"], result["isError"]
 
-    def text(self, name: str, **arguments: Any) -> str:
+    def text(self, name: str, /, **arguments: Any) -> str:
         text, is_error = self.call(name, **arguments)
         self.assertFalse(is_error, text)
         return text

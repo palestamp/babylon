@@ -35,6 +35,17 @@ class TenantTests(TestCase):
         self.client.post(reverse("training:planned_add", args=[workout.pk]), {"name": "Pull-up", "kind": "bodyweight"})
         self.assertEqual(set(Exercise.objects.values_list("name", flat=True)), {"Squat", "Deadlift", "Pull-up"})
 
+    def test_she_cannot_bring_back_an_archived_exercise_by_naming_it(self) -> None:
+        self.squat.archived = True
+        self.squat.save()
+        workout = planning.add_workout(planning.create_program(self.tenant, "Mine"), "A")
+
+        self.client.post(reverse("training:planned_add", args=[workout.pk]), {"name": "squat", "kind": "weighted"})
+
+        self.squat.refresh_from_db()
+        self.assertTrue(self.squat.archived)
+        self.assertFalse(workout.exercises.exists())
+
     def test_she_never_changes_the_shared_catalogue(self) -> None:
         pk = self.squat.pk
         for name, args, data in [
@@ -70,3 +81,11 @@ class NoAddingTests(TestCase):
             planning.find_or_create_exercise("Lunge", "weighted", may_create=False)
         Exercise.objects.create(name="Lunge")
         self.assertEqual(planning.find_or_create_exercise("lunge", "weighted", may_create=False).name, "Lunge")
+
+    def test_without_changing_an_archived_one_is_refused(self) -> None:
+        from training.services.common import TrainingError
+
+        Exercise.objects.create(name="Lunge", archived=True)
+        with self.assertRaisesMessage(TrainingError, "Lunge is archived"):
+            planning.find_or_create_exercise("lunge", "weighted", may_restore=False)
+        self.assertTrue(Exercise.objects.get(name="Lunge").archived)

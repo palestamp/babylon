@@ -5,6 +5,10 @@ asserts a ceiling that is documented next to the test. When a budget fails after
 ceiling and say why.
 """
 
+import json
+from collections.abc import Callable
+
+from django.http.response import HttpResponseBase
 from django.urls import reverse
 
 from training.models import (
@@ -20,7 +24,7 @@ from training.models import (
     Workout,
 )
 from training.services.sessions import finish_session, start_session
-from webapp.harness import QueryBudgetCase
+from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
 from .factories import day, lifter
 
@@ -112,3 +116,31 @@ class TrainingPageBudgets(TrainingData):
         self.grow(1)
         # session + user + its permissions (2: own, groups'), every exercise's muscles, the sets done in the window, the figure the map draws
         self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 7)
+
+
+class TrainingMcpQueryBudgets(TrainingData):
+    """The read tools: the token check and the caller's permissions, then the plan or the catalogue."""
+
+    def tool(self, name: str, **arguments: object) -> Callable[[], HttpResponseBase]:
+        key = api_token(lifter())
+
+        def post() -> HttpResponseBase:
+            body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+            response = self.client.post(
+                MCP_URL, json.dumps(body), content_type="application/json", HTTP_AUTHORIZATION=f"Token {key}"
+            )
+            self.assertFalse(response.json()["result"]["isError"], response.json())
+            return response
+
+        return post
+
+    def test_plan(self) -> None:
+        self.grow(1)
+        # the token and its user, its permissions (2: own, groups'), programs, their workouts, planned exercises
+        # with their exercise, their sets, the rotation's latest finished session
+        self.assert_budget(self.tool("training_plan"), 9)
+
+    def test_exercises(self) -> None:
+        self.grow(1)
+        # the token and its user, its permissions (2: own, groups'), exercises with my usage, every muscle row
+        self.assert_budget(self.tool("training_exercises", include_archived=True), 6)

@@ -76,9 +76,10 @@ def delete_workout(workout: Workout) -> None:
 # ---- planned exercises ----
 
 
-def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True) -> Exercise:
-    """The catalogue exercise called `name` (case doesn't matter; an archived one comes back), or a new one with
-    the muscles its name suggests, when `may_create` (someone who may add exercises, `training.access`)."""
+def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True, may_restore: bool = True) -> Exercise:
+    """The catalogue exercise called `name` (case doesn't matter), or a new one with the muscles its name suggests,
+    when `may_create` (someone who may add exercises, `training.access`). An archived one comes back, for everyone,
+    when `may_restore` (someone who may change exercises); else it is refused."""
     name = " ".join(name.split())
     if not name:
         raise TrainingError("An exercise needs a name.")
@@ -92,6 +93,8 @@ def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True) ->
             muscles.apply_suggestion(created)
         return created
     if found.archived:
+        if not may_restore:
+            raise TrainingError(f"{found.name} is archived, and this account may not bring it back.")
         found.archived = False
         found.save(update_fields=["archived"])
     return found
