@@ -540,3 +540,48 @@ class TestPlanner(BrowserTestCase):
         self.page.click("#week-previous")
         expect(self.page.locator(".page-head h2")).to_contain_text("30 Nov")
         self.assert_no_js_errors()
+
+    def test_marks_in_a_narrow_block_do_not_cover_its_text(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        day = datetime.combine(monday + timedelta(days=2), time(), tzinfo=timezone.get_current_timezone())
+        Series.objects.create(
+            title="Work", kind=Series.Kind.SINGLE, priority=30, start=day + timedelta(hours=9), duration_minutes=480
+        )
+        for title, hour, minutes in (("Stas", 10, 30), ("Ceremonie naturalisatie", 14, 90)):
+            Series.objects.create(  # from Google Calendar, under Work: they share the column
+                title=title,
+                kind=Series.Kind.SINGLE,
+                priority=20,
+                start=day + timedelta(hours=hour),
+                duration_minutes=minutes,
+                google_event_id=title,
+            )
+        replan()
+        self.set_viewport("desktop")
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        blocks = self.page.locator(".week-event.google")
+        expect(blocks).to_have_count(2)
+        covered = blocks.evaluate_all(
+            """buttons => buttons.flatMap(button => {
+                const marks = button.querySelector('.week-marks').getBoundingClientRect();
+                if (marks.width === 0) return [];  // cut off: no room left beside the text
+                const range = document.createRange();
+                return [...button.querySelectorAll('.week-time, .week-title')].flatMap(span => {
+                    range.selectNodeContents(span);
+                    return [...range.getClientRects()]
+                        .filter(line => line.left < marks.right && line.right > marks.left &&
+                                        line.top < marks.bottom && line.bottom > marks.top)
+                        .map(() => span.textContent);
+                });
+            })"""
+        )
+        self.assertEqual(covered, [])  # the text comes first: a short block cuts the G off, a tall one wraps around it
+        tall = blocks.nth(1)
+        whole = tall.bounding_box()
+        marks = tall.locator(".week-marks").bounding_box()
+        assert whole is not None and marks is not None
+        self.assertLess(whole["width"], 120)  # narrow, beside Work
+        self.assertGreater(marks["width"], 5)  # the G is there
+        self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner
+        self.page.screenshot(path="/private/tmp/claude-501/s/706190459112/scratchpad/issue193/after.png")
