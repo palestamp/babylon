@@ -651,9 +651,17 @@ button.week-event.faded {
   color: var(--faint);
 }
 
-/* short events read as one run of text; tall ones stack time, title and step */
+/* short events read as one run of text; tall ones stack time, title and step.
+   The marks (.week-marks) share the width: see there */
 .week-text {
-  display: block;
+  display: flex;
+  flex: 1 1 auto; /* the whole width, so the marks sit at the block's right edge */
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.week-label {
+  min-width: 0;
 }
 
 .week-time {
@@ -670,7 +678,8 @@ button.week-event.faded {
 }
 
 @container (min-height: 3.7rem) {
-  .week-text > span {
+  .week-text,
+  .week-label > span {
     display: block;
   }
 
@@ -1283,13 +1292,28 @@ button.week-event.faded {
   text-decoration: underline;
 }
 
-/* marks in a block's top right corner: G from Google Calendar, a bold red * placed by hand, ! overlaps */
+/* marks in a block's top right corner: G from Google Calendar, a bold red * placed by hand, ! overlaps.
+   They never cover the text, which matters in a narrow block (side by side with an overridden one): in a short
+   block the text comes first and the marks get what width is left (none, and they are cut off); a tall one has
+   lines to spare, so they float and the text wraps around them */
 .week-marks {
-  position: absolute;
-  top: 0.5rem; /* the same distance from the top as the text on the left */
-  right: 0.4rem;
   display: flex;
+  flex-shrink: 1000;
+  order: 1;
   gap: 0.2rem;
+  min-width: 0;
+  margin: 0 0.1rem 0 auto;
+  overflow: hidden;
+}
+
+.week-mark:first-child {
+  margin-left: 0.3rem; /* inside, so the marks can shrink to nothing */
+}
+
+@container (min-height: 3.7rem) {
+  .week-marks {
+    float: right;
+  }
 }
 
 .week-mark {
