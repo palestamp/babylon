@@ -57,9 +57,9 @@
           Events you invite <strong>{{ google.calendar }}</strong> to are imported read-only: change them in Google
           Calendar, or remove that guest to drop one. All-day events are left out.
         </p>
-        <table class="table planner-settings">
+        <table class="table planner-facts">
           <tbody>
-            <tr><td>Shared with</td><td>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs "See all event details" on that calendar){% else %}the service account key can't be read{% endif %}</td></tr>
+            <tr><td>Shared with</td><td>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See all event details” on that calendar){% else %}the service account key can't be read{% endif %}</td></tr>
             <tr><td>Imported</td><td>{{ google.imported }} event{{ google.imported|pluralize }}</td></tr>
             <tr><td>Last sync</td><td>{% if google.state.synced_at %}{{ google.state.synced_at|date:"D j M, H:i" }}{% else %}never{% endif %}</td></tr>
             {% if google.state.error %}

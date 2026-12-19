@@ -1,6 +1,7 @@
 /* Planner: a LaTeX-style look. Ink on paper plus one accent, Computer Modern type, hairline rules.
-   An event is a hairline down its left side and its text: ink for chain work, grey for fixed events,
-   dotted for skipped ones, accent for late ones. No fills, no boxes, no shadows. */
+   An event is a line down its left side and its text: ink for chain work, grey for fixed events,
+   dotted for skipped ones, accent for late ones. No boxes; the only fill is a light tint of the
+   series colour in the week, which shows how far a block reaches. */
 
 @font-face {
   font-family: "Planner CM";
@@ -561,9 +562,11 @@
   transform: none;
 }
 
-/* an event: paper a hairline on the left, text from the top left */
+/* an event: a light tint of its series colour, text from the top left.
+   The tint is mixed into the paper, not see-through, so what lies under a block doesn't show */
 .week-event,
 button.week-event {
+  --tint: 3%;
   position: absolute;
   z-index: 2;
   display: flex;
@@ -576,7 +579,8 @@ button.week-event {
   overflow: hidden;
   border: 0;
   border-radius: 0;
-  background: var(--paper);
+  background: color-mix(in oklab, var(--series, var(--paper)) var(--tint), var(--paper));
+  box-shadow: inset 0 -2px var(--paper); /* keeps back-to-back blocks of one series apart */
   color: var(--ink);
   container-type: size;
   cursor: pointer;
@@ -589,7 +593,7 @@ button.week-event {
 
 .week-event:hover,
 .week-event.selected {
-  background: var(--paper-alt);
+  --tint: 8%;
 }
 
 .week-event.fixed {
@@ -600,6 +604,10 @@ button.week-event {
   color: var(--accent);
 }
 
+.week-event.done:not(:hover, .selected) {
+  --tint: 1.5%;
+}
+
 .week-event.done {
   color: var(--faint);
 }
@@ -607,6 +615,7 @@ button.week-event {
 /* work that doesn't fit before the pinned part it ends at: it takes no time there, the outline only shows it */
 .week-event.no-room,
 button.week-event.no-room {
+  --tint: 0%;
   border: 1px dashed var(--accent);
   color: var(--accent);
 }
@@ -996,6 +1005,15 @@ button.week-event.no-room {
   margin-left: 0.3rem;
 }
 
+/* a name and its value, which may be long (the service account's address) */
+.planner-facts td:first-child {
+  white-space: nowrap;
+}
+
+.planner-facts td {
+  overflow-wrap: anywhere;
+}
+
 /* dragging a block in the week */
 .week-event[data-move] {
   cursor: grab;
@@ -1003,8 +1021,8 @@ button.week-event.no-room {
 }
 
 .week-event.dragging {
+  --tint: 8%;
   z-index: 6;
-  background: var(--paper-alt);
   cursor: grabbing;
   outline: 1px dashed var(--ink);
 }
@@ -1037,8 +1055,8 @@ button.week-event.no-room {
 }
 
 .week-event.resizing {
+  --tint: 8%;
   z-index: 6;
-  background: var(--paper-alt);
   cursor: ns-resize;
   outline: 1px dashed var(--ink);
 }
@@ -1179,7 +1197,7 @@ button.week-event.no-room {
   text-decoration: underline;
 }
 
-/* marks in a block's top right corner: G from Google Calendar, a bold red * placed by hand, ! overlaps.
+/* marks in a block's top right corner, bold red: ↓ from Google Calendar, * placed by hand, ! overlaps.
    They never cover the text, which matters in a narrow block (side by side with another): in a short
    block the text comes first and the marks get what width is left (none, and they are cut off); a tall one has
    lines to spare, so they float and the text wraps around them */
@@ -1208,12 +1226,6 @@ button.week-event.no-room {
   font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.2;
-}
-
-.week-mark.google {
-  color: var(--muted);
-  font-weight: 400;
-  font-variant: small-caps;
 }
 
 /* the reason a block is where it is: a small ? beside the time, with the text in a tip */
@@ -1317,9 +1329,11 @@ button.week-event.done {
   border-left: 3px solid var(--series, transparent);
 }
 
-/* from Google Calendar (read-only here): the bar is a double rule, in a neutral ink when there is no colour */
+/* from Google Calendar (read-only here): the bar is a thin dashed line, in a neutral ink when there is no colour */
 button.week-event.google {
-  border-left-style: double;
+  padding-left: calc(0.65rem + 6px); /* the width the bar gives up, so the text lines up with other events */
+  border-left-width: 1px;
+  border-left-style: dashed;
   border-left-color: var(--series, var(--muted));
 }
 
@@ -1329,24 +1343,21 @@ button.week-event.google.done {
 
 /* rest buffers: the time after a draining block in which no other draining block can start */
 .week-rest {
+  --stripe: 15%;
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
   background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--series, var(--faint)) 16%, transparent) 0 1px,
-    transparent 1px 3px
+    90deg,
+    color-mix(in srgb, var(--series, var(--faint)) var(--stripe), transparent) 0 1px,
+    transparent 1px 2px
   );
   pointer-events: none;
   transition: opacity 0.15s;
 }
 
 .week-page.busy .week-rest {
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--series, var(--faint)) 42%, transparent) 0 1px,
-    transparent 1px 3px
-  );
+  --stripe: 39%; /* stands out while a block is dragged */
 }
 
 .week-rest.ghost {

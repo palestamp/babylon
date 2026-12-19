@@ -1,5 +1,7 @@
 from datetime import datetime, time, timedelta
+from unittest.mock import patch
 
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
@@ -141,6 +143,21 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".planner-chip", has_text="French").get_by_role("button", name="down one level").click()
         expect(self.page.locator(".planner-level")).to_have_count(1)
         self.assert_no_js_errors()
+
+    @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID="me@example.com")
+    def test_the_google_table_stays_inside_the_page(self) -> None:
+        address = "planner-service-account@a-long-project-123456.iam.gserviceaccount.com"
+        with patch("planner.services.google_sync.service_account_email", return_value=address):
+            self.page.goto(self.url(reverse("planner:settings")))
+        expect(self.page.locator("#google")).to_contain_text(address)
+
+        for viewport in ("desktop", "mobile"):
+            self.set_viewport(viewport)
+            overflow = self.page.evaluate(
+                "document.querySelector('#google table').getBoundingClientRect().right"
+                " - document.querySelector('#google').getBoundingClientRect().right"
+            )
+            self.assertLessEqual(overflow, 0.5, viewport)
 
     def test_finish_a_step_from_the_week_panel(self) -> None:
         chain = Series.objects.create(
@@ -611,11 +628,11 @@ class TestPlanner(BrowserTestCase):
                 });
             })"""
         )
-        self.assertEqual(covered, [])  # the text comes first: a short block cuts the G off, a tall one wraps around it
+        self.assertEqual(covered, [])  # the text comes first: a short block cuts the ↓ off, a tall one wraps around it
         tall = blocks.nth(1)
         whole = tall.bounding_box()
         marks = tall.locator(".week-marks").bounding_box()
         assert whole is not None and marks is not None
         self.assertLess(whole["width"], 120)  # narrow, beside Work
-        self.assertGreater(marks["width"], 5)  # the G is there
+        self.assertGreater(marks["width"], 5)  # the ↓ is there
         self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner
