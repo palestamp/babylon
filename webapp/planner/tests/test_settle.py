@@ -113,7 +113,5 @@ class ChangedOccurrenceTests(FrozenClockMixin, TestCase):
 
         with self.assertRaisesMessage(PlannerError, "No such occurrence"):
             editing.skip_occurrence(chain, start)
-        with self.assertRaisesMessage(PlannerError, "one by one"):
-            editing.postpone_occurrence(chain, start, "hour")
         self.assertFalse(Skip.objects.exists())
         self.assertEqual(Series.objects.get().kind, Series.Kind.CHAIN)

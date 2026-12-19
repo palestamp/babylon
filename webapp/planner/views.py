@@ -348,21 +348,6 @@ def retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
 # --- blocks of the week: `kind` says whether `id` is a step or a part, or a series (with the `start` of an occurrence)
 
 
-@action("postponed something")
-def postpone(request: HttpRequest) -> HttpResponse:
-    """Push a step, or one occurrence of an event, to later: `how` is hour, tomorrow or week."""
-    how = request.POST.get("how", "")
-    if request.POST.get("kind") == "step":
-        step = posted_object(request, Step.objects.select_related("series"))
-        with refusals(request):
-            editing.postpone_step(step, how)
-        return back(request, step.series_id)
-    series = posted_object(request, Series)
-    with refusals(request):
-        warn_overlaps(request, editing.postpone_occurrence(series, posted_occurrence(request), how))
-    return back(request, series.pk)
-
-
 @action("resized something")
 def resize(request: HttpRequest) -> HttpResponse:
     """Change how long one block lasts: `minutes` is the new length."""

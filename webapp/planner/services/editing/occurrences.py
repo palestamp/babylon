@@ -5,13 +5,12 @@
 from datetime import datetime, timedelta
 
 from django.db import transaction
-from django.utils import timezone
 
 from ...models import Series, Skip
 from ...solver import in_minutes
 from ..local_time import floor_minute
 from ..scheduler import Occurrence, occurrences_of, replan, settle
-from .common import POSTPONE_HOW, PlannerError, check_length, local_only, overlapping
+from .common import PlannerError, check_length, local_only, overlapping
 
 
 def find_occurrence(series: Series, original: datetime) -> Occurrence:
@@ -84,17 +83,6 @@ def place_occurrence(series: Series, original: datetime, start: datetime, end: d
     if start == shown.start and minutes == shown.minutes:
         raise PlannerError("Nothing changed.")
     return _change(shown, start, minutes)
-
-
-def postpone_occurrence(series: Series, original: datetime, how: str) -> list[str]:
-    """Move one occurrence of a recurring or single event later by an hour, a day or a week (same time of day)."""
-    local_only(series)
-    _not_a_chain(series, "moved")
-    delta = {"hour": timedelta(hours=1), "tomorrow": timedelta(days=1), "week": timedelta(days=7)}.get(how)
-    if delta is None:
-        raise PlannerError(POSTPONE_HOW)
-    shown = find_occurrence(series, original)
-    return move_occurrence(series, original, timezone.localtime(shown.start) + delta)
 
 
 def skip_occurrence(series: Series, start: datetime) -> None:

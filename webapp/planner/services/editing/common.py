@@ -7,7 +7,6 @@ from ..scheduler import Plan
 
 IMPORTED = "This event comes from Google Calendar: change it there."
 LOCAL_FIELDS = {"priority", "draining", "color"}  # what you may change on an imported series
-POSTPONE_HOW = "Postpone it by an hour, to tomorrow or to next week."
 
 MIN_LENGTH = 5  # minutes
 MAX_LENGTH = 24 * 60

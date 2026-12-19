@@ -5,23 +5,11 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from planner.models import Series, Skip, Step, StepPart
+from planner.models import Step, StepPart
 from planner.services import editing, scheduler
-from planner.services.editing import PlannerError
 from planner.services.scheduler import replan
 
 from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
-
-
-def therapy() -> Series:
-    return Series.objects.create(
-        title="Therapy",
-        kind=Series.Kind.RECURRING,
-        priority=20,
-        start=at(12, 8, 17),
-        duration_minutes=50,
-        rrule="FREQ=WEEKLY;BYDAY=TU",
-    )
 
 
 class NextPartTests(FrozenClockMixin, TestCase):
@@ -39,46 +27,17 @@ class NextPartTests(FrozenClockMixin, TestCase):
         self.assertEqual(len(found), 2)
 
 
-class PostponeTests(FrozenClockMixin, TestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.chain = make_chain(2)
+class MoveStepTests(FrozenClockMixin, TestCase):
+    def test_a_moved_step_is_unpinned_and_placed_after_the_time(self) -> None:
+        step = make_chain(2).steps.get(position=1)
         replan(NOW)
-        self.first, self.second = self.chain.steps.order_by("position")
-
-    def test_postpone_a_step(self) -> None:
-        now = at(12, 7, 9, 15)
-        for how, expected in (
-            ("hour", at(12, 7, 10, 15)),
-            ("tomorrow", at(12, 8)),
-            ("week", at(12, 14)),
-        ):
-            with self.subTest(how):
-                editing.postpone_step(self.first, how, now)
-                self.assertEqual(Step.objects.get(pk=self.first.pk).pinned_not_before, expected)
-
-    def test_a_postponed_step_is_unpinned_and_placed_after_the_time(self) -> None:
-        part = self.first.parts.get()
+        part = step.parts.get()
         editing.set_part_time(part, part.start)
 
-        editing.postpone_step(self.first, "tomorrow", at(12, 7, 9))
+        editing.move_step(step, at(12, 8))
 
-        self.assertFalse(self.first.parts.get().pinned)
-        self.assertEqual(Step.objects.get(pk=self.first.pk).start, at(12, 8, 18))
-
-    def test_postponing_by_nonsense_is_refused(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "hour, to tomorrow"):
-            editing.postpone_step(self.first, "never", NOW)
-
-    def test_postpone_one_occurrence(self) -> None:
-        series = therapy()
-
-        editing.postpone_occurrence(series, at(12, 8, 17), "tomorrow")
-        editing.postpone_occurrence(series, at(12, 8, 17), "week")  # from where it is shown: a day later again
-
-        self.assertEqual(Skip.objects.get().moved_to, at(12, 16, 17))  # +1 day, then +7 on top
-        with self.assertRaisesMessage(PlannerError, "hour, to tomorrow"):
-            editing.postpone_occurrence(series, at(12, 8, 17), "soon")
+        self.assertFalse(step.parts.get().pinned)
+        self.assertEqual(Step.objects.get(pk=step.pk).start, at(12, 8, 18))
 
 
 class PageActionTests(FrozenClockMixin, TestCase):
@@ -108,25 +67,6 @@ class PageActionTests(FrozenClockMixin, TestCase):
             with self.subTest(target):
                 response = self.post("part_unpin", part.pk, next=target)
                 self.assertEqual(response["Location"], reverse("planner:series_detail", args=[self.chain.pk]))
-
-    def test_postpone_views(self) -> None:
-        self.post("postpone", kind="step", id=self.second.pk, how="tomorrow", next="/planner/")
-        bad = self.post("postpone", kind="step", id=self.second.pk, how="never", next="/planner/")
-
-        self.assertEqual(Step.objects.get(pk=self.second.pk).pinned_not_before, at(12, 8))
-        self.assertEqual(bad["Location"], "/planner/")
-        garbage = self.post("postpone", kind="occurrence", id=therapy().pk, start="soon", how="hour", next="/planner/")
-        self.assertEqual(garbage["Location"], "/planner/")
-        moved = self.post(
-            "postpone",
-            kind="occurrence",
-            id=Series.objects.get(title="Therapy").pk,
-            start=at(12, 8, 17).isoformat(),
-            how="hour",
-            next="/planner/",
-        )
-        self.assertEqual(moved["Location"], "/planner/")
-        self.assertEqual(Skip.objects.get().moved_to, at(12, 8, 18))
 
     def test_a_pinned_part_offers_unpin(self) -> None:
         part = self.first.parts.get()

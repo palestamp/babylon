@@ -13,7 +13,6 @@ from .common import IMPORTED, LOCAL_FIELDS, PlannerError
 from .occurrences import (
     move_occurrence,
     place_occurrence,
-    postpone_occurrence,
     resize_occurrence,
     restore_occurrence,
     skip_occurrence,
@@ -22,7 +21,7 @@ from .parts import place_part, resize_part, set_part_time, unpin_part
 from .progress import set_done, set_part_done
 from .retiming import SCOPES, remove_retime, retime, retime_length, retime_start
 from .series import delete_series, save_series
-from .steps import add_step, delete_step, move_step, move_step_to, postpone_step, save_step
+from .steps import add_step, delete_step, move_step, move_step_to, save_step
 
 __all__ = [
     "IMPORTED",
@@ -37,8 +36,6 @@ __all__ = [
     "move_step_to",
     "place_occurrence",
     "place_part",
-    "postpone_occurrence",
-    "postpone_step",
     "remove_retime",
     "resize_occurrence",
     "resize_part",

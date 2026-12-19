@@ -1,17 +1,16 @@
 """The steps of a chain: their order, and when they may start."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.db import transaction
 from django.db.models import F
-from django.utils import timezone
 
 from ...forms import StepForm
 from ...models import Series, Step, StepPart
-from ..local_time import floor_minute, local_clock
+from ..local_time import local_clock
 from ..overview import movable_from
 from ..scheduler import replan
-from .common import POSTPONE_HOW, PlannerError
+from .common import PlannerError
 from .parts import pinned_in_order_check
 
 
@@ -107,20 +106,3 @@ def move_step(step: Step, when: datetime | None) -> None:
         step.save(update_fields=["pinned_not_before"])
         step.parts.update(pinned=False)  # moving it unpins its parts
         replan()
-
-
-def postpone_step(step: Step, how: str, now: datetime | None = None) -> None:
-    """Push a step (and so its tail) to later: not before an hour from now, tomorrow 00:00, or next Monday 00:00."""
-    now = now or timezone.now()
-    local = timezone.localtime(now)
-    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    match how:
-        case "hour":
-            when = floor_minute(now + timedelta(hours=1))
-        case "tomorrow":
-            when = midnight + timedelta(days=1)
-        case "week":
-            when = midnight + timedelta(days=7 - local.weekday())
-        case _:
-            raise PlannerError(POSTPONE_HOW)
-    move_step(step, when)

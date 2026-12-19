@@ -329,8 +329,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
 
     def test_an_id_that_is_no_number_is_not_found(self) -> None:
         posts: list[tuple[str, dict[str, str]]] = [
-            ("planner:postpone", {"kind": "step", "id": "x", "how": "hour"}),
-            ("planner:postpone", {"kind": "occurrence", "how": "hour"}),
+            ("planner:resize", {"kind": "occurrence", "minutes": "30"}),
             ("planner:resize", {"kind": "part", "id": "x", "minutes": "30"}),
             ("planner:priorities", {"series": "x", "join": "0"}),
         ]
