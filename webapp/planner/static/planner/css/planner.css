@@ -1,6 +1,7 @@
 /* Planner: a LaTeX-style look. Ink on paper plus one accent, Computer Modern type, hairline rules.
-   An event is a hairline down its left side and its text: ink for chain work, grey for fixed events,
-   dotted for skipped ones, accent for late ones. No fills, no boxes, no shadows. */
+   An event is a line down its left side and its text: ink for chain work, grey for fixed events,
+   dotted for skipped ones, accent for late ones. No boxes; the only fill is a light tint of the
+   series colour in the week, which shows how far a block reaches. */
 
 @font-face {
   font-family: "Planner CM";
@@ -561,9 +562,11 @@
   transform: none;
 }
 
-/* an event: paper a hairline on the left, text from the top left */
+/* an event: a light tint of its series colour, text from the top left.
+   The tint is mixed into the paper, not see-through, so what lies under a block doesn't show */
 .week-event,
 button.week-event {
+  --tint: 3%;
   position: absolute;
   z-index: 2;
   display: flex;
@@ -576,7 +579,8 @@ button.week-event {
   overflow: hidden;
   border: 0;
   border-radius: 0;
-  background: var(--paper);
+  background: color-mix(in oklab, var(--series, var(--paper)) var(--tint), var(--paper));
+  box-shadow: inset 0 -2px var(--paper); /* keeps back-to-back blocks of one series apart */
   color: var(--ink);
   container-type: size;
   cursor: pointer;
@@ -589,7 +593,7 @@ button.week-event {
 
 .week-event:hover,
 .week-event.selected {
-  background: var(--paper-alt);
+  --tint: 8%;
 }
 
 .week-event.fixed {
@@ -600,6 +604,10 @@ button.week-event {
   color: var(--accent);
 }
 
+.week-event.done:not(:hover, .selected) {
+  --tint: 1.5%;
+}
+
 .week-event.done {
   color: var(--faint);
 }
@@ -607,6 +615,7 @@ button.week-event {
 /* work that doesn't fit before the pinned part it ends at: it takes no time there, the outline only shows it */
 .week-event.no-room,
 button.week-event.no-room {
+  --tint: 0%;
   border: 1px dashed var(--accent);
   color: var(--accent);
 }
@@ -1012,8 +1021,8 @@ button.week-event.no-room {
 }
 
 .week-event.dragging {
+  --tint: 8%;
   z-index: 6;
-  background: var(--paper-alt);
   cursor: grabbing;
   outline: 1px dashed var(--ink);
 }
@@ -1046,8 +1055,8 @@ button.week-event.no-room {
 }
 
 .week-event.resizing {
+  --tint: 8%;
   z-index: 6;
-  background: var(--paper-alt);
   cursor: ns-resize;
   outline: 1px dashed var(--ink);
 }
