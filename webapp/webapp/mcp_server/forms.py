@@ -49,6 +49,24 @@ class IdField(forms.Field):
         return found
 
 
+class IdListField(forms.Field):
+    """A list of tool ids, cleaned to their numbers; whether the rows exist is for whoever uses them to say."""
+
+    def __init__(self, prefix: str, **kwargs: t.Any) -> None:
+        super().__init__(**kwargs)
+        self.prefix = prefix
+
+    def to_python(self, value: t.Any) -> list[int]:
+        if value is None:
+            return []
+        ids = (
+            [str(item).strip().lower().removeprefix(self.prefix) for item in value] if isinstance(value, list) else [""]
+        )
+        if not all(number.isdecimal() for number in ids):
+            raise ValidationError(f'Give a list of ids like "{self.prefix}12".', code="invalid")
+        return [int(number) for number in ids]
+
+
 class RowsField(forms.Field):
     """A list of objects, each checked by `form` (a page's row form); `repeat` names an extra key that repeats a row
     (1 to `max_repeat` times), and `defaults` fill keys a row leaves out. Cleans to the rows' cleaned data."""
@@ -154,6 +172,8 @@ def _property(field: forms.Field, default: object = None) -> dict[str, t.Any]:
         spec = {"type": "array", "minItems": 1, "maxItems": field.max_rows, "items": items}
     elif isinstance(field, IdField):
         spec = {"type": "string"}
+    elif isinstance(field, IdListField):
+        spec = {"type": "array", "items": {"type": "string"}}
     elif isinstance(field, forms.MultipleChoiceField):
         spec = {"type": "array", "items": {"type": "string", "enum": _choices(field)}}
     elif isinstance(field, forms.ChoiceField):

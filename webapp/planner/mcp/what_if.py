@@ -1,6 +1,5 @@
 """Trying changes without saving them: plan with series added or removed, and say what would be different."""
 
-import typing as t
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,7 +12,7 @@ from webapp.mcp_server.registry import Args, ToolError
 from ..models import Series, Step
 from ..services import scheduler
 from ..services.scheduler import Occurrence, Plan, Snapshot
-from .arguments import new_steps, row_id, series_form
+from .forms import Data, new_series
 from .text import span, step_label, when, zone
 
 SHOWN_CHANGES = 20  # lines of "what else moves"
@@ -29,8 +28,8 @@ class Draft:
     waits: list[tuple[int, int]]
 
 
-def _draft(args: Args, ids: Iterable[int], now: datetime) -> Draft:
-    form, step_forms, pks = series_form(args), new_steps(args), iter(ids)
+def _draft(data: Data, ids: Iterable[int], now: datetime) -> Draft:
+    (form, step_forms), pks = new_series(data), iter(ids)
     series: Series = form.save(commit=False)
     series.pk, series.created_at = next(pks), now
     steps = []
@@ -104,15 +103,10 @@ def _newly_overlapping(before: Plan, after: Plan) -> list[str]:
     ]
 
 
-def planner_what_if(args: Args, _user: t.Any) -> str:
-    adds, removes = args.get("add") or [], args.get("remove") or []
-    if not isinstance(adds, list) or not isinstance(removes, list) or not (adds or removes):
-        raise ToolError('Give "add" (series to try, as for planner_add_series) and/or "remove" (series ids).')
-    if not all(isinstance(item, dict) for item in adds):
-        raise ToolError('Each item of "add" must be an object, as for planner_add_series.')
+def planner_what_if(data: Data, _args: Args) -> str:
     now, ids = timezone.now(), count(-1, -1)
-    drafts = [_draft(item, ids, now) for item in adds]
-    removed = {row_id(value, "s", "a series") for value in removes}
+    drafts = [_draft(item, ids, now) for item in data["add"] or []]
+    removed = set(data["remove"] or [])
     stored, limits = scheduler.load(), scheduler.stored_limits()
     titles = {series.pk: series.title for series in stored.series}
     if unknown := sorted(removed - titles.keys()):

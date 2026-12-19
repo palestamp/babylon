@@ -49,11 +49,11 @@ class AccessTests(PlannerToolCase):
     def test_bad_ids_say_what_to_use(self) -> None:
         cases: list[tuple[str, dict[str, Any], str]] = [
             ("planner_steps", {"series": "x"}, 'like "s12"'),
-            ("planner_steps", {"series": "s999"}, "There is no series s999"),
+            ("planner_steps", {"series": "s999"}, "You have no series s999"),
             ("planner_steps", {"series": f"s{self.work.pk}"}, "not a chain"),
-            ("planner_set_done", {"id": "p999"}, "There is no part p999"),
-            ("planner_move_part", {"part": f"p{self.part(self.first).pk}", "start": "soon"}, '"start" must be a time'),
-            ("planner_plan", {"days": 99}, "from 1 to 31"),
+            ("planner_set_done", {"id": "p999"}, "You have no part p999"),
+            ("planner_move_part", {"part": f"p{self.part(self.first).pk}", "start": "soon"}, '"start": Give a time'),
+            ("planner_plan", {"days": 99}, "less than or equal to 31"),
         ]
         for name, arguments, message in cases:
             with self.subTest(name=name, arguments=arguments):
@@ -172,9 +172,9 @@ class WriteTests(PlannerToolCase):
                 {"kind": "recurring", "start": "2026-12-09 14:00", "minutes": 30, "rrule": "FREQ=SOMETIMES"},
                 "is not valid",
             ),
-            ({"kind": "chain", "weekdays": ["someday"]}, '"weekdays" must be'),
-            ({"kind": "chain", "steps": [{"title": "No length"}]}, '"minutes" (minutes) is required'),
-            ({"kind": "chain", "window_start": "evening"}, "time of day"),
+            ({"kind": "chain", "weekdays": ["someday"]}, '"weekdays": Select a valid choice'),
+            ({"kind": "chain", "steps": [{"title": "No length"}]}, 'Row 1: "minutes": This field is required'),
+            ({"kind": "chain", "window_start": "evening"}, '"window_start": Enter a valid time'),
         ]
         for arguments, message in attempts:
             with self.subTest(arguments):
@@ -277,7 +277,7 @@ class WriteTests(PlannerToolCase):
                     "start": "2026-12-14 10:00",
                     "scope": "some",
                 },
-                '"scope" must be',
+                '"scope": Select a valid choice',
             ),
             ("planner_skip_occurrence", {"series": f"s{self.chain.pk}", "occurrence": "2026-12-08 18:00"}, "recurring"),
         ]
@@ -315,7 +315,7 @@ class WriteTests(PlannerToolCase):
             ({"step": f"t{self.second.pk}"}, "at least one field"),
             ({"step": f"t{self.first.pk}", "minutes": 30}, "is finished"),
             ({"step": f"t{self.second.pk}", "splittable": True, "min_part_minutes": 90}, "was not saved"),
-            ({"step": f"t{self.second.pk}", "deadline": "Friday"}, '"deadline" must be a time'),
+            ({"step": f"t{self.second.pk}", "deadline": "Friday"}, '"deadline": Give a time'),
         ]
         for arguments, message in attempts:
             with self.subTest(arguments):
@@ -409,7 +409,7 @@ class WhatIfTests(PlannerToolCase):
     def test_it_needs_something_to_try(self) -> None:
         attempts: list[tuple[dict[str, Any], str]] = [
             ({}, 'Give "add"'),
-            ({"add": ["Concert"]}, "must be an object"),
+            ({"add": ["Concert"]}, '"add": Give a list of objects'),
             ({"remove": ["s999"]}, "There is no series s999"),
             ({"add": [{"title": "X", "kind": "single"}]}, "needs a start"),
         ]
@@ -425,10 +425,16 @@ class WhatIfTests(PlannerToolCase):
             ({"title": "X", "kind": "chain", "spread": True}, "needs a chain with a deadline"),
             ({"title": "X", "kind": "chain", "depends_on": [f"s{self.work.pk}"]}, "depends_on"),
             (
-                {"title": "X", "kind": "single", "start": "2026-12-08", "minutes": 30, "steps": [{"title": "A"}]},
+                {
+                    "title": "X",
+                    "kind": "single",
+                    "start": "2026-12-08",
+                    "minutes": 30,
+                    "steps": [{"title": "A", "minutes": 30}],
+                },
                 "Only a chain has steps",
             ),
-            ({"title": "X", "kind": "chain", "steps": ["A"]}, "step 1 must be an object"),
+            ({"title": "X", "kind": "chain", "steps": ["A"]}, '"steps": Give a list of objects'),
         ]
         for item, message in attempts:
             with self.subTest(item):

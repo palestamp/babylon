@@ -12,10 +12,9 @@ from ..models import Series
 from ..services import scheduler
 from ..services.overview import Standing, standings
 from ..solver import in_minutes
-from .arguments import WEEKDAYS, day, flag, integer, minutes, series_of
+from .forms import WEEKDAYS, Data
 from .text import day_name, flags, footer, step_label, when
 
-MAX_DAYS = 31
 DAY_START = time(6)  # free time is looked for 06:00-24:00, like the week page
 
 PLAN_HEADER = ["day", "start", "end", "min", "series", "kind", "title", "step", "part", "occurrence", "flags", "why"]
@@ -28,9 +27,9 @@ def _midnight(moment: datetime, days: int = 0) -> datetime:
     return datetime.combine(moment.date() + timedelta(days=days), time.min, timezone.get_current_timezone())
 
 
-def _range(args: Args) -> tuple[datetime, datetime]:
-    start = datetime.combine(day(args, "start"), time.min, timezone.get_current_timezone())
-    return start, _midnight(start, integer(args, "days", 1, MAX_DAYS) or 7)
+def _range(data: Data) -> tuple[datetime, datetime]:
+    start = _midnight(timezone.localtime(data["start"]))
+    return start, _midnight(start, data["days"])
 
 
 def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Series | None = None) -> list[str]:
@@ -52,8 +51,8 @@ def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Seri
     return lines
 
 
-def planner_plan(args: Args, _user: t.Any) -> str:
-    start, end = _range(args)
+def planner_plan(data: Data, _args: Args) -> str:
+    start, end = _range(data)
     snapshot, result = scheduler.current_synced()
     rows = [
         [
@@ -108,7 +107,7 @@ def _status(standing: Standing) -> str:
     return "; ".join(filter(None, said))
 
 
-def planner_series(_args: Args, _user: t.Any) -> str:
+def planner_series(_data: Data, _args: Args) -> str:
     now = timezone.now()
     rows = [
         [
@@ -130,8 +129,8 @@ def planner_series(_args: Args, _user: t.Any) -> str:
     return tsv(SERIES_HEADER, rows) + footer([f"{len(rows)} series"])
 
 
-def planner_steps(args: Args, _user: t.Any) -> str:
-    series = series_of(args)
+def planner_steps(data: Data, _args: Args) -> str:
+    series: Series = data["series"]
     if series.kind != Series.Kind.CHAIN:
         raise ToolError(f"s{series.pk} is a {series.kind} event, not a chain: it has no steps.")
     snapshot, result = scheduler.current_synced()
@@ -183,10 +182,9 @@ def _free(
         cursor = max(cursor, end)
 
 
-def planner_free_time(args: Args, _user: t.Any) -> str:
-    start, end = _range(args)
-    shortest = minutes(args, "min_minutes") or 30
-    chains_count = not flag(args, "ignore_chains")
+def planner_free_time(data: Data, _args: Args) -> str:
+    start, end = _range(data)
+    shortest, chains_count = data["min_minutes"], not data["ignore_chains"]
     now = timezone.now()
     _, result = scheduler.current_synced(now)
     busy = sorted(
