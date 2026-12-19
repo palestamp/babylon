@@ -115,7 +115,7 @@ class SeriesPageTests(PageCase):
         self.assertIn(" google", standup.split('"', 1)[0])  # a double bar
         self.assertIn("from Google Calendar", standup)
         self.assertNotIn("google", lunch.split('"', 1)[0])
-        self.assertEqual(week.count('aria-label="from Google Calendar">⤓</span>'), 1)  # one Standup this week
+        self.assertEqual(week.count('aria-label="from Google Calendar">↓</span>'), 1)  # one Standup this week
         self.assertIn('<span class="chip chip-google"', week)  # and its panel says so
         self.assertEqual(listing.count('<tr class="google">'), 1)
 

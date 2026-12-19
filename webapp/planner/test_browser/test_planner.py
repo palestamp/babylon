@@ -628,11 +628,11 @@ class TestPlanner(BrowserTestCase):
                 });
             })"""
         )
-        self.assertEqual(covered, [])  # the text comes first: a short block cuts the ⤓ off, a tall one wraps around it
+        self.assertEqual(covered, [])  # the text comes first: a short block cuts the ↓ off, a tall one wraps around it
         tall = blocks.nth(1)
         whole = tall.bounding_box()
         marks = tall.locator(".week-marks").bounding_box()
         assert whole is not None and marks is not None
         self.assertLess(whole["width"], 120)  # narrow, beside Work
-        self.assertGreater(marks["width"], 5)  # the ⤓ is there
+        self.assertGreater(marks["width"], 5)  # the ↓ is there
         self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner
