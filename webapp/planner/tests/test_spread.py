@@ -106,7 +106,7 @@ class SpreadTests(TestCase):
 
         result = run()
 
-        self.assertEqual(local_days(starts(result, chain)), [7, 8, 8, 8])  # one a day would run past Friday
+        self.assertEqual(local_days(starts(result, chain)), [7, 7, 8, 8])  # one a day would run past Friday
         self.assertEqual(result.late, [])
 
     def test_a_day_never_takes_more_than_its_share_even_with_room(self) -> None:
@@ -139,8 +139,8 @@ class SpreadTests(TestCase):
 
         self.assertEqual(local_days(starts(run(), chain)), [7, 7, 9, 14, 16])  # five steps, four days: 2, 1, 1, 1
 
-    def test_a_deadline_that_is_too_close_packs_the_steps(self) -> None:
-        chain = exams(deadline=at(12, 7, 1))
+    def test_late_work_is_not_spread(self) -> None:
+        chain = exams(deadline=at(12, 7, 1))  # it is all late already: as soon as possible
 
         self.assertEqual(local_days(starts(run(), chain)), [7, 7, 7, 7, 8])
 
@@ -149,29 +149,13 @@ class SpreadTests(TestCase):
 
         self.assertEqual(starts(run(), chain), [at(12, 7, 18)])
 
-    def test_a_split_step_counts_on_the_day_it_starts(self) -> None:
-        chain = make_chain(
-            0, title="Mock exams", deadline=DEADLINE, spread=True, window_start=time(18), window_end=time(19)
+    def test_the_parts_of_a_split_step_are_spread_too(self) -> None:
+        chain = exams(0, deadline=at(12, 9))
+        Step.objects.create(
+            series=chain, position=1, title="Exam", duration_minutes=240, splittable=True, min_part_minutes=60
         )
-        for position in (1, 2):
-            Step.objects.create(
-                series=chain, position=position, title=f"Exam {position}", duration_minutes=120, splittable=True
-            )
 
-        result = run()
-
-        first, second = (result.placements[s.pk] for s in chain.steps.order_by("position"))
-        self.assertEqual([p.start for p in first.parts], [at(12, 7, 18), at(12, 8, 18)])  # starts on the 7th
-        self.assertEqual(second.parts[0].start, at(12, 9, 18))  # the 7th has its share; the 8th has no room left
-
-    def test_a_step_that_may_be_split_does_not_start_on_a_day_that_has_its_share(self) -> None:
-        chain = exams(0, deadline=at(12, 17))
-        for position in (1, 2):
-            Step.objects.create(
-                series=chain, position=position, title=f"Exam {position}", duration_minutes=60, splittable=True
-            )
-
-        self.assertEqual(local_days(starts(run(), chain)), [7, 8])  # a day takes one of the two, ten days to go
+        self.assertEqual(per_day(starts(run(), chain)), {7: 1, 8: 1})  # two hours each, on the two days there are
 
     def test_it_waits_for_the_chain_it_depends_on(self) -> None:
         first = make_chain(0, title="Theory", priority=5, window_start=time(18), window_end=time(22))

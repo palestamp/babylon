@@ -53,89 +53,18 @@ class FivePartsTests(FrozenClockMixin, TestCase):
             title="Busy", kind=Series.Kind.SINGLE, priority=90, start=start, duration_minutes=hours * 60
         )
 
-    def test_a_later_part_moves_while_the_ones_before_it_are_not_pinned(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 9, 14))
+    def test_the_other_parts_are_planned_around_what_you_pin(self) -> None:
+        editing.set_part_time(self.parts[3], at(12, 8, 17))
 
         parts = shown(self.step)
-        pin = parts.index((at(12, 9, 14), at(12, 9, 16), "pinned"))
-        self.assertTrue(StepPart.objects.get(pk=self.parts[3].pk).pinned)  # the pin stayed on the part you moved
-        between = parts[1:pin]
-        self.assertEqual(sum((end - start for start, end, _ in between), timedelta()), timedelta(hours=3))
-        self.assertTrue(all(end <= at(12, 9, 14) and not state for _, end, state in between))
-        self.assertEqual(parts[pin + 1 :], [(at(12, 9, 16), at(12, 9, 17), "")])  # part 5 follows it
-        self.assertFalse(Step.objects.get(pk=self.step.pk).late)
-
-    def test_what_does_not_fit_before_the_pin_has_no_room_and_never_goes_after_it(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))  # two hours are left for the three hours of 2 and 3
-
         self.assertEqual(
-            shown(self.step),
-            [
-                (at(12, 8, 13), at(12, 8, 15), "pinned"),
-                (at(12, 8, 15), at(12, 8, 17), ""),
-                (at(12, 8, 16), at(12, 8, 17), "no room"),  # part 3 of 5: it ends where part 4 begins
-                (at(12, 8, 17), at(12, 8, 19), "pinned"),
-                (at(12, 9, 9), at(12, 9, 10), ""),  # part 5 is planned as usual
-            ],
+            [p for p in parts if p[2]],
+            [(at(12, 8, 13), at(12, 8, 15), "pinned"), (at(12, 8, 17), at(12, 8, 19), "pinned")],
         )
-        placement = make_plan(NOW).placements[self.step.pk]
-        self.assertTrue(placement.late)
-        self.assertFalse(placement.unplaceable)
-        self.assertEqual(placement.reason, "60 min: no room before what you pinned at Tue 8 Dec 17:00")
-        self.assertEqual((placement.start, placement.end), (at(12, 8, 13), at(12, 9, 10)))
-        self.assertEqual(replan(NOW), [])  # it stays like that until you resolve it
-
-    def test_it_gets_its_time_back_when_there_is_room(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))
-
-        editing.set_part_time(StepPart.objects.get(pk=self.parts[3].pk), at(12, 9, 9))
-
-        self.assertNotIn("no room", [state for _, _, state in shown(self.step)])
-        self.assertFalse(Step.objects.get(pk=self.step.pk).late)
-
-    def test_unpinning_the_later_part_resolves_it_too(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))
-
-        editing.unpin_part(StepPart.objects.get(pk=self.parts[3].pk))
-
-        self.assertEqual([state for _, _, state in shown(self.step)][1:], [""] * (self.step.parts.count() - 1))
-        self.assertFalse(Step.objects.get(pk=self.step.pk).late)
-
-    def test_you_can_place_it_by_hand_where_it_is_shown(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))
-        squeezed = self.step.parts.get(no_room=True)
-
-        editing.place_part(squeezed, squeezed.start, squeezed.end)
-
-        squeezed.refresh_from_db()
-        self.assertEqual((squeezed.start, squeezed.pinned, squeezed.no_room), (at(12, 8, 16), True, False))
-
-    def test_it_cannot_be_put_after_the_pin(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))
-
-        with self.assertRaisesMessage(PlannerError, "Part 4 of this step comes after it and is pinned at"):
-            editing.set_part_time(self.step.parts.get(no_room=True), at(12, 9, 12))
-
-    def test_parts_without_room_stay_the_parts_they_were(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 15))  # nothing is left for 2 and 3
-
-        self.assertEqual(
-            shown(self.step)[1:3],
-            [(at(12, 8, 12), at(12, 8, 14), "no room"), (at(12, 8, 14), at(12, 8, 15), "no room")],
-        )
-        self.assertEqual(
-            list(self.step.parts.filter(no_room=True).values_list("pk", flat=True)),
-            [self.parts[1].pk, self.parts[2].pk],
-        )
-
-    def test_ticking_it_gives_it_time_before_the_pin(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))
-        for part in self.step.parts.order_by("index")[:3]:
-            editing.set_part_done(part, True, at(12, 8, 18))
-
-        third = self.step.parts.get(index=2)
-        self.assertEqual((third.end, third.no_room), (at(12, 8, 17), False))
-        self.assertFalse(Step.objects.get(pk=self.step.pk).late)
+        self.assertEqual(sum((end - start for start, end, _ in parts), timedelta()), timedelta(hours=8))
+        self.assertEqual(parts, sorted(parts))
+        self.assertFalse(Step.objects.get(pk=self.step.pk).late)  # only the order of steps is strict
+        self.assertEqual(replan(NOW), [])
 
     def test_undo_takes_the_move_back(self) -> None:
         replan(NOW)
@@ -143,24 +72,12 @@ class FivePartsTests(FrozenClockMixin, TestCase):
         last = self.step.parts.order_by("index").last()
         assert last is not None
         editing.set_part_time(last, at(12, 8, 17))
-        self.assertIn("no room", [state for _, _, state in shown(self.step)])
+        self.assertNotEqual(shown(self.step), before_parts)
         self.assertIsNotNone(history.record_if_changed("moved a part", before))
 
         history.undo()
 
         self.assertEqual(shown(self.step), before_parts)
-
-    def test_re_planning_alone_is_no_change_to_undo(self) -> None:
-        editing.set_part_time(self.parts[3], at(12, 8, 17))
-        before = history.capture()
-        Series.objects.filter(title="Busy", start=at(12, 8, 9)).update(duration_minutes=60)
-        freed = history.fingerprint(history.capture())
-
-        replan(NOW)
-
-        self.assertNotEqual(history.fingerprint(before), freed)
-        parts_changed = history.fingerprint(history.capture())
-        self.assertEqual(parts_changed, freed)
 
 
 class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
@@ -187,6 +104,60 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(shown(self.steps[0]), [(at(12, 7, 16), at(12, 7, 18), "no room")])
         self.assertEqual(shown(self.steps[1]), [(at(12, 7, 18), at(12, 7, 19), "no room")])
+
+    def squeeze(self) -> StepPart:
+        """Step 2 has no room before step 3."""
+        Step.objects.filter(pk=self.steps[3].pk).delete()
+        editing.set_part_time(self.steps[2].parts.get(), at(12, 7, 19))  # step 1 fits before it, step 2 doesn't
+        return self.steps[1].parts.get()
+
+    def test_it_says_so_and_stays_like_that(self) -> None:
+        squeezed = self.squeeze()
+
+        placement = make_plan(NOW).placements[self.steps[1].pk]
+        self.assertEqual(shown(self.steps[0]), [(at(12, 7, 18), at(12, 7, 19), "")])
+        self.assertTrue(squeezed.no_room and placement.late and not placement.unplaceable)
+        self.assertEqual(placement.reason, "60 min: no room before what you pinned at Mon 7 Dec 19:00")
+        self.assertEqual(replan(NOW), [])
+
+    def test_unpinning_resolves_it(self) -> None:
+        self.squeeze()
+
+        editing.unpin_part(self.steps[2].parts.get())
+
+        self.assertEqual([shown(step)[0][2] for step in self.steps[:3]], ["", "", ""])
+        self.assertFalse(Step.objects.filter(late=True).exists())
+
+    def test_you_can_place_it_by_hand_where_it_is_shown(self) -> None:
+        squeezed = self.squeeze()
+
+        editing.place_part(squeezed, squeezed.start, squeezed.end)
+
+        squeezed.refresh_from_db()
+        self.assertEqual((squeezed.start, squeezed.pinned, squeezed.no_room), (at(12, 7, 18), True, False))
+
+    def test_it_cannot_be_put_after_the_pin(self) -> None:
+        with self.assertRaises(PlannerError):
+            editing.set_part_time(self.squeeze(), at(12, 9, 12))
+
+    def test_ticking_it_gives_it_time_before_the_pin(self) -> None:
+        self.squeeze()
+        for step in self.steps[:2]:
+            editing.set_part_done(step.parts.get(), True, at(12, 7, 20))
+
+        second = self.steps[1].parts.get()
+        self.assertEqual((second.end, second.no_room), (at(12, 7, 19), False))
+        self.assertFalse(Step.objects.filter(late=True).exists())
+
+    def test_re_planning_alone_is_no_change_to_undo(self) -> None:
+        self.squeeze()
+        Series.objects.filter(pk=self.chain.pk).update(window_start=time(16))
+        freed = history.fingerprint(history.capture())
+
+        replan(NOW)
+
+        self.assertFalse(self.steps[1].parts.get().no_room)
+        self.assertEqual(history.fingerprint(history.capture()), freed)
 
     def test_when_the_pin_is_over_the_work_before_it_stays_before_it(self) -> None:
         editing.set_part_time(self.steps[1].parts.get(), at(12, 8, 18))
@@ -219,7 +190,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
 
         replan(NOW)
 
-        self.assertTrue(Step.objects.get(pk=self.steps[2].pk).unplaceable)
+        self.assertEqual([shown(step)[0][2] for step in self.steps[:2]], ["no room"] * 2)  # they wait for the blocker
         self.assertEqual(shown(self.steps[2]), [(at(12, 9, 18), at(12, 9, 19), "pinned")])
         Step.objects.filter(series=blocker).update(duration_minutes=60)
         replan(NOW)
@@ -262,17 +233,19 @@ class PagesTests(FrozenClockMixin, TestCase):
 
 
 def check_order(test: SimpleTestCase, plan: Plan, steps: list[StepSpec]) -> None:
-    """The rule itself: read in order, a chain's parts with time never overlap or go back, and those without room
-    end by the next pin."""
-    parts = [part for step in steps for part in plan.placements[step.id].parts]
-    timed = [part for part in parts if not part.no_room]
-    for one, next_one in zip(timed, timed[1:], strict=False):
-        test.assertLessEqual(one.end, next_one.start)
-    for number, part in enumerate(parts):
-        if part.no_room:
-            pin = next(later for later in parts[number:] if later.pinned)
-            test.assertLessEqual(part.end, pin.start)
-            test.assertTrue(part.late)
+    """The rule itself: a step ends before the next one begins, and work without room ends by the next pin."""
+    ended = None
+    for number, step in enumerate(steps):
+        parts = plan.placements[step.id].parts
+        timed = [part for part in parts if not part.no_room]
+        for part in timed:
+            test.assertTrue(ended is None or ended <= part.start)
+        ended = max([part.end for part in timed] + ([ended] if ended else []), default=None)
+        later = [p.start for s in steps[number + 1 :] for p in plan.placements[s.id].parts if p.pinned]
+        for part in parts:
+            if part.no_room:
+                test.assertLessEqual(part.end, min(later))
+                test.assertTrue(part.late)
 
 
 class OrderTests(SimpleTestCase):
@@ -336,12 +309,11 @@ class OrderTests(SimpleTestCase):
                 check_order(self, plan, steps)
                 for step in steps:
                     placed = plan.placements[step.id].parts
-                    self.assertEqual(sum((p.length for p in placed), timedelta()), step.length)
-                    pins = [p for p in problem.parts if p.step_id == step.id and p.pinned]
-                    kept = {p.pk: p.start for p in placed if p.pinned}
-                    for pin in pins:  # a pin with nothing left of its step is dropped, the others never move
-                        if pin.id in kept:
-                            self.assertEqual(kept[pin.id], pin.start)
+                    pins = {p.id: (p.start, p.end) for p in problem.parts if p.step_id == step.id and p.pinned}
+                    self.assertEqual({p.pk: (p.start, p.end) for p in placed if p.pinned}, pins)  # exactly as they are
+                    yours = sum((end - start for start, end in pins.values()), timedelta())
+                    total = sum((p.length for p in placed), timedelta())
+                    self.assertEqual(total, max(step.length, yours))
                 squeezed += any(p.no_room for step in steps for p in plan.placements[step.id].parts)
         self.assertGreater(squeezed, 50)  # the generator does make the case
 

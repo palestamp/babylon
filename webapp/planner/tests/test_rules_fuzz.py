@@ -1,4 +1,4 @@
-"""The golden rules on random calendars: where today's solver differs from them, and that they can all be kept at once.
+"""The golden rules on random calendars: that the solver keeps them, and that they can all be kept at once.
 
 `FUZZ=10 ... test planner.tests.test_rules_fuzz` tries ten times as many. A seed always gives the same calendar, so a
 failure can be looked at again: `golden.check(problem, solve(problem))` with the problem of that seed."""
@@ -11,7 +11,9 @@ from datetime import timedelta
 from django.test import SimpleTestCase
 
 from planner.rules import golden
-from planner.solver import Limits, Problem, solve
+from planner.rules.rulebook import Breach
+from planner.rules.world import World
+from planner.solver import Limits, Plan, Problem, solve
 
 from .calendars import random_problem, student_problem
 from .helpers import at
@@ -21,23 +23,8 @@ from .rule_cases import plan_with
 TIMES = int(os.environ.get("FUZZ", "1"))
 CROWDED, STUDENTS = 200 * TIMES, 25 * TIMES
 
-# Where the solver doesn't do yet what the document says. When it learns to, take the rule away from here.
-NOT_YET = {
-    "days_are_light": "it fills a day up to the limit",
-    "chains_compete": "it goes by priority, whatever the deadlines",
-    "deadlines_are_met": "the same",
-    "max_part_size": "only draining chains have one",
-    "min_part_size": "what is left around something placed by hand can be shorter",
-    "part_in_one_go": "parts kept by a step that doesn't fit aren't shown",
-    "plans_all_it_can": "a step that doesn't fit whole is left out",
-    "dependencies": "what you place by hand may go before a chain it depends on",
-    "parts_never_overlap": "what you place by hand may overlap anything",
-    "your_parts_stay": "a part you placed is cut when its step gets shorter",
-    "your_intervals_stay": "an event is dropped when something more important takes all of its time",
-    "intervals_never_overlap": "events may overlap",
-    "inside_its_label": "a chain may take the time of a less important event",
-    "rest": "the same, and then that event counts for less rest",
-}
+# Rules a plan can break only through what you entered: the planner leaves that as it is.
+YOURS = {"dependencies", "parts_never_overlap", "intervals_never_overlap"}
 
 
 def like_the_document(problem: Problem) -> Problem:
@@ -47,20 +34,40 @@ def like_the_document(problem: Problem) -> Problem:
     return replace(problem, series=series, limits=Limits(2 * hour, 5 * hour, 15))
 
 
+def made_by_the_planner(problem: Problem, plan: Plan, breaches: list[Breach]) -> list[str]:
+    """What is wrong with a plan, without what you did yourself: your events, and the parts you placed or finished."""
+    yours = {str(part) for part in World(problem, plan).parts if part.by_hand or part.done}
+
+    def is_yours(breach: Breach) -> bool:
+        if breach.rule.name == "intervals_never_overlap":
+            return True
+        return breach.rule.name in YOURS and str(breach.thing) in yours
+
+    return [str(b) for b in breaches if not is_yours(b)]
+
+
 class SolverTests(SimpleTestCase):
-    def test_the_solver_differs_only_where_we_know(self) -> None:
-        """Crowded calendars that use every feature at once, with work that is finished or placed by hand."""
+    def test_crowded_calendars_keep_the_rules(self) -> None:
+        """Calendars that use every feature at once, with work that is finished or placed by hand."""
         checked: Counter[str] = Counter()
         broken: set[str] = set()
         for seed in range(CROWDED):
             problem = like_the_document(random_problem(seed))
-            report = golden.check(problem, solve(problem))
+            plan = solve(problem)
+            report = golden.check(problem, plan)
             checked.update(report.checked)
             broken |= report.broken
             with self.subTest(seed=seed):
-                self.assertEqual([str(b) for b in report.breaches if b.rule.name not in NOT_YET], [])
-        self.assertEqual(NOT_YET.keys() - broken, set(), "the solver keeps these now")
+                self.assertEqual(made_by_the_planner(problem, plan, report.breaches), [])
+        self.assertEqual(YOURS - broken, set(), "nothing you enter breaks these here")
         self.assertEqual([rule.name for rule in golden.rules if checked[rule.name] < 10], [])  # each had its say
+
+    def test_student_calendars_keep_every_rule(self) -> None:
+        """Full weeks with deadlines. In the last ones two parts would have to make way for one, and only one can."""
+        for seed in [*range(STUDENTS), 68, 89, 249]:
+            problem = student_problem(seed)
+            with self.subTest(seed=seed):
+                self.assertEqual([str(breach) for breach in golden.check(problem, solve(problem)).breaches], [])
 
 
 class RightPlanTests(SimpleTestCase):

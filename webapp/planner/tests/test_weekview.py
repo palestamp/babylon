@@ -70,17 +70,6 @@ class LayoutTests(TestCase):
 
         self.assertEqual([len(day.blocks) for day in week.days], [0] * 7)
 
-    def test_overridden_events_are_faded_beside_what_overrides_them_and_can_be_changed(self) -> None:
-        week = week_of(
-            occurrence(at(12, 7, 9), at(12, 7, 10)),
-            occurrence(at(12, 7, 9), at(12, 7, 10), suppressed=True),
-        )
-
-        blocks = week.days[0].blocks
-        self.assertEqual([b.faded for b in blocks], [True, False])
-        self.assertEqual(sorted((b.left, b.width) for b in blocks), [(0, 50), (50, 50)])  # both can be clicked
-        self.assertTrue(blocks[0].editable)  # move it out of the way, resize or skip it (#188)
-
     def test_overlapping_visible_events_share_the_width(self) -> None:
         week = week_of(
             occurrence(at(12, 7, 9), at(12, 7, 11)),
@@ -193,20 +182,7 @@ class WeekPageTests(TestCase):
         self.assertNotContains(response, 'class="planner-tag"')  # no dots on the calendar
         self.assertContains(response, '<span class="week-end">–')  # the end time is part of the block
 
-    def test_overridden_blocks_are_faded_with_a_note(self) -> None:
-        monday = monday_of(timezone.localdate())
-        start = datetime.combine(monday + timedelta(days=1), datetime.min.time().replace(hour=10), tzinfo=AMS)
-        for title, priority in (("Big", 9), ("Small", 1)):
-            Series.objects.create(
-                title=title, kind=Series.Kind.SINGLE, priority=priority, start=start, duration_minutes=60
-            )
-
-        page = self.get(start=monday.isoformat()).content.decode()
-
-        self.assertEqual(page.count("week-event fixed faded"), 1)
-        self.assertIn("overridden by Big", page)
-
-    def test_an_overridden_recurring_event_can_still_be_moved_or_skipped(self) -> None:
+    def test_an_event_wholly_under_another_stays_and_can_be_moved_or_skipped(self) -> None:
         monday = monday_of(timezone.localdate()) + timedelta(days=7)  # all of it still to come
         ten = datetime.combine(monday + timedelta(days=1), datetime.min.time().replace(hour=10), tzinfo=AMS)
         Series.objects.create(title="Big", kind=Series.Kind.SINGLE, priority=9, start=ten, duration_minutes=60)
@@ -217,11 +193,12 @@ class WeekPageTests(TestCase):
         page = self.get(start=monday.isoformat()).content.decode()
         detail = self.client.get(reverse("planner:series_detail", args=[yoga.pk])).content.decode()
 
-        faded = page[page.index("week-event fixed faded") :].split(">", 1)[0]
-        self.assertIn('data-kind="occurrence"', faded)  # it can be dragged and opened (#188)
+        self.assertIn('aria-label="overlaps Big 10:00-11:00">!</span>', page)
+        marked = page[page.index("week-event fixed overlaps") :].split(">", 1)[0]
+        self.assertIn('data-kind="occurrence"', marked)  # it can be dragged and opened (#188)
         self.assertIn(reverse("planner:occurrence_skip", args=[yoga.pk]), page)
-        overridden = detail[detail.index("overridden by Big") :]
-        self.assertIn("move to", overridden.split("planner-item", 1)[0])
+        noted = detail[detail.index("overlaps Big 10:00-11:00") :]
+        self.assertIn("move to", noted.split("planner-item", 1)[0])
 
     def test_blocks_partly_under_a_higher_priority_are_marked_and_say_where(self) -> None:
         monday = monday_of(timezone.localdate())
@@ -234,7 +211,6 @@ class WeekPageTests(TestCase):
         page = self.get(start=monday.isoformat()).content.decode()
 
         self.assertEqual(page.count("week-event fixed overlaps"), 1)
-        self.assertNotIn("faded", page)
         self.assertIn('aria-label="overlaps Big 10:30-11:00">!</span>', page)
 
     def test_late_blocks_get_the_late_style(self) -> None:
@@ -294,9 +270,8 @@ class RestStripTests(TestCase):
     def test_a_long_block_counts_as_at_most_the_block_limit(self) -> None:
         self.assertEqual(self.block(4).rest, 30)
 
-    def test_what_does_not_drain_or_is_overridden_earns_none(self) -> None:
+    def test_what_does_not_drain_earns_none(self) -> None:
         self.assertEqual(self.block(1, draining=False).rest, 0)
-        self.assertEqual(self.block(1, suppressed=True).rest, 0)
         self.assertEqual(
             build_week([occurrence(at(12, 7, 9), at(12, 7, 10))], MONDAY, NOW, AMS).days[0].blocks[0].rest, 0
         )

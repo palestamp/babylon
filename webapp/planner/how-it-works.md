@@ -25,6 +25,7 @@ allocation of time considering CONSTRAINTS.
 ## Prioritisation (preference)
 
 * Priority of planner objectives is: (1) follow constraints, (2) ensure deadline are followed, (3) minimize day tiredness up to a certain threshold (min size of Part), (4) ensure that chains are done as soon as possible.
+* Work that can no longer meet its deadline is done as soon as possible, even if that makes days heavier. The same goes for the steps before it.
 * Chains competition rule: deadlines first (earliest deadlines first), then Chain's priority, then the older Chain. Here a Chain's deadline is the earliest among its own and those of its unfinished Steps. The competition rule only decides when it makes no deadline missed and no day heavier.
 
 ## Energy

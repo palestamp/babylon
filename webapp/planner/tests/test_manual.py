@@ -55,7 +55,7 @@ class ManualPartTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(overlaps, ["Work"])
         work = next(o for o in plan.occurrences if o.start == at(12, 8, 9) and o.series.title == "Work")
-        self.assertFalse(work.suppressed)  # events never give way to what you pinned: both stay
+        self.assertEqual(work.end, at(12, 8, 18))  # events never give way to what you pinned: both stay
         mine = next(o for o in plan.occurrences if o.step == self.first)
         self.assertTrue(mine.pinned)
         self.assertEqual(mine.start, at(12, 8, 10))
@@ -136,9 +136,9 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
         editing.move_occurrence(make_work(title="Gym", priority=1, duration_minutes=60), at(12, 7, 9), at(12, 10, 10))
 
         plan = make_plan(NOW)
-        self.assertFalse(next(o for o in plan.occurrences if o.series == trip).suppressed)
+        self.assertEqual(next(o for o in plan.occurrences if o.series == trip).start, at(12, 10, 10))
         gym = next(o for o in plan.occurrences if o.series.title == "Gym" and o.start == at(12, 10, 10))
-        self.assertFalse(gym.suppressed)
+        self.assertTrue(gym.pinned)
 
     def test_chains_are_not_moved_as_occurrences(self) -> None:
         chain = make_chain(1)
@@ -262,11 +262,11 @@ class ResizeTests(FrozenClockMixin, TestCase):
         self.assertEqual(editing.resize_occurrence(dentist, at(12, 9, 10), 120), ["Gym"])
 
         shown = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
-        self.assertEqual((shown.suppressed, shown.pinned), (False, False))  # it keeps 10:00-11:00
+        self.assertFalse(shown.pinned)
         self.assertEqual(shown.overlaps, ((at(12, 9, 11), at(12, 9, 12), "Gym"),))
         editing.place_occurrence(dentist, at(12, 9, 10), at(12, 9, 10, 30), at(12, 9, 12, 30))  # a start you chose does
         moved = next(o for o in make_plan(NOW).occurrences if o.series == dentist)
-        self.assertEqual((moved.pinned, moved.suppressed), (True, False))
+        self.assertTrue(moved.pinned)
 
     def test_moving_back_to_its_own_time_is_no_longer_placed_by_hand(self) -> None:
         work = make_work()

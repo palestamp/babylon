@@ -499,5 +499,4 @@ class World:
             spec.draining,
             asked_start=_utc(start),
             asked_length=length,
-            dropped=event.suppressed,
         )

@@ -64,8 +64,8 @@ class CapacityNoteTests(TestCase):
         self.assertIn("only 1 h is free (1 h short)", result.notes[chain.pk][0])
 
 
-class SearchNoteTests(TestCase):
-    def test_a_tie_says_what_putting_the_chain_first_would_cost(self) -> None:
+class CompetitionNoteTests(TestCase):
+    def test_the_chain_that_has_to_give_way_is_the_late_one(self) -> None:
         first = evenings("Thesis", priority=10)
         add_step(first, deadline=at(12, 7, 19))
         second = evenings("Application", priority=5)
@@ -74,9 +74,9 @@ class SearchNoteTests(TestCase):
         result = run(at(12, 7, 8))
 
         self.assertEqual([s.series_id for s in result.late], [second.pk])
-        self.assertIn("Putting Application first would make Thesis – Step 1 late instead.", result.notes[second.pk])
+        self.assertEqual(result.notes[second.pk], ["step 1 is due Mon 7 Dec 19:00"])
 
-    def test_an_improving_move_leaves_no_such_note(self) -> None:
+    def test_a_plan_without_late_work_has_no_notes(self) -> None:
         busy = evenings("Thesis", priority=10)
         add_step(busy)
         add_step(busy)

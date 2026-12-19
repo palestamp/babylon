@@ -23,12 +23,11 @@ from django.utils import timezone
 
 from .. import solver
 from ..models import Series, SeriesRetime, Skip, Step, StepPart
-from ..solver import DEFAULT_HORIZON, MAX_PARTS, NO_LIMITS, Limits, PartPlan, Placement, hm
+from ..solver import DEFAULT_HORIZON, NO_LIMITS, Limits, PartPlan, Placement, hm
 from . import config
 
 __all__ = [
     "DEFAULT_HORIZON",
-    "MAX_PARTS",
     "NO_LIMITS",
     "Limits",
     "Moved",
@@ -71,7 +70,6 @@ class Occurrence:
     series: Series
     start: datetime
     end: datetime
-    suppressed: bool = False
     step: Step | None = None
     part: int = 1  # of a step: 1-based number of this part...
     parts: int = 1  # ...out of this many
@@ -196,7 +194,6 @@ def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occur
         series,
         event.start,
         event.end,
-        suppressed=event.suppressed,
         step=step,
         part=event.part,
         parts=event.parts,
@@ -284,7 +281,7 @@ def load() -> Snapshot:
 
 
 def _limits() -> Limits:
-    """The energy economy and the search budget from the settings table (0 turns a limit off)."""
+    """The energy economy from the settings table (0 turns a limit off)."""
     stored = config.values()
     block, daily = stored["max_block_minutes"], stored["max_daily_minutes"]
     return Limits(
@@ -292,7 +289,6 @@ def _limits() -> Limits:
         timedelta(minutes=daily) if daily > 0 else None,
         stored["rest_minutes_per_hour"],
         timedelta(minutes=stored["full_block_minutes"]),
-        stored["deadline_search_tries"],
         timedelta(hours=stored["freeze_hours"]),
     )
 

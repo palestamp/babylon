@@ -51,14 +51,15 @@ class SolverIsPureTests(TestCase):
 
 
 class SolveTests(TestCase):
-    def test_a_lower_priority_occurrence_is_suppressed(self) -> None:
+    def test_an_occurrence_wholly_under_a_higher_priority_stays_and_says_so(self) -> None:
         dentist = SeriesSpec(2, "Dentist", Kind.SINGLE, priority=10, start=at(12, 7, 10), duration_minutes=60)
 
         plan = solve(Problem(NOW, AMS, [WORK, dentist], horizon=timedelta(days=1)))
 
         event = next(e for e in plan.events if e.series_id == dentist.id)
-        self.assertTrue(event.suppressed)
-        self.assertEqual(event.why, "overridden by Work")
+        self.assertEqual((event.start, event.end), (at(12, 7, 10), at(12, 7, 11)))
+        self.assertEqual(event.overlaps, ((at(12, 7, 10), at(12, 7, 11), "Work"),))
+        self.assertEqual(event.why, "overlaps Work 10:00-11:00")
 
     def test_an_occurrence_partly_under_a_higher_priority_keeps_the_rest_and_says_so(self) -> None:
         sleep = SeriesSpec(
@@ -72,7 +73,6 @@ class SolveTests(TestCase):
         plan = solve(Problem(NOW, AMS, [sleep, driving, chain], steps, limits=limits, horizon=timedelta(days=4)))
 
         night = next(e for e in plan.events if e.series_id == sleep.id and e.start == at(12, 8, 23, 30))
-        self.assertFalse(night.suppressed)
         self.assertEqual((night.start, night.end), (at(12, 8, 23, 30), at(12, 9, 8, 40)))  # you decide what to do
         self.assertEqual(night.overlaps, ((at(12, 9, 8, 10), at(12, 9, 8, 40), "Driving"),))
         self.assertEqual(night.why, "overlaps Driving 08:10-08:40")
@@ -81,19 +81,6 @@ class SolveTests(TestCase):
         for part in parts:  # never in the night, even the one Wednesday's budget opens at midnight
             local = part.start.astimezone(AMS)
             self.assertTrue(local.hour * 60 + local.minute >= 8 * 60 + 40, part)
-
-    def test_an_occurrence_wholly_under_a_higher_priority_is_still_suppressed(self) -> None:
-        call = SeriesSpec(2, "Call", Kind.SINGLE, priority=10, start=at(12, 7, 10), duration_minutes=30)
-        lunch = SeriesSpec(3, "Lunch", Kind.SINGLE, priority=60, start=at(12, 7, 9, 45), duration_minutes=15)
-        talk = SeriesSpec(5, "Talk", Kind.SINGLE, priority=60, start=at(12, 7, 13), duration_minutes=60)
-        chat = SeriesSpec(6, "Chat", Kind.SINGLE, priority=10, start=at(12, 7, 13, 30), duration_minutes=30)
-
-        plan = solve(Problem(NOW, AMS, [WORK, call, lunch, talk, chat], horizon=timedelta(days=1)))
-
-        by_series = {e.series_id: e for e in plan.events if e.series_id != WORK.id}
-        self.assertTrue(by_series[call.id].suppressed)  # inside Work
-        self.assertEqual(by_series[call.id].overlaps, ())
-        self.assertTrue(by_series[chat.id].suppressed)
 
     def test_a_higher_priority_event_in_the_middle_leaves_both_sides_taken(self) -> None:
         day = SeriesSpec(2, "Hike", Kind.SINGLE, priority=10, start=at(12, 12, 9), duration_minutes=480)
@@ -106,10 +93,8 @@ class SolveTests(TestCase):
         plan = solve(Problem(saturday, AMS, [day, call, picnic, chain], steps, horizon=timedelta(days=1)))
 
         hike = next(e for e in plan.events if e.series_id == day.id)
-        self.assertFalse(hike.suppressed)
         self.assertEqual(hike.overlaps, ((at(12, 12, 12), at(12, 12, 13), "Call"),))
-        self.assertTrue(next(e for e in plan.events if e.series_id == picnic.id).suppressed)  # 14:00 is the hike's
-        self.assertEqual(next(e for e in plan.events if e.series_id == picnic.id).why, "overridden by Hike")
+        self.assertEqual(next(e for e in plan.events if e.series_id == picnic.id).why, "overlaps Hike 14:00-15:00")
         self.assertEqual(plan.placements[50].start, at(12, 12, 17))  # not in the hike's morning
 
     def test_chain_steps_follow_each_other_in_the_window(self) -> None:
@@ -175,7 +160,7 @@ class PinnedTests(TestCase):
         plan = solve(Problem(NOW, AMS, [WORK, self.CHAIN], [step], [part], horizon=timedelta(days=1)))
 
         work = next(e for e in plan.events if e.series_id == WORK.id and e.start == at(12, 7, 9))
-        self.assertFalse(work.suppressed)
+        self.assertEqual((work.end, work.overlaps), (at(12, 7, 18), ()))
         self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 10), at(12, 7, 11), True)])
 
     def test_a_moved_occurrence_does_not_use_the_daily_budget(self) -> None:
@@ -188,13 +173,13 @@ class PinnedTests(TestCase):
 
         self.assertEqual(plan.placements[step.id].start, at(12, 7, 18))  # not pushed to Tuesday
 
-    def test_a_pinned_part_longer_than_its_step_is_trimmed_in_place(self) -> None:
+    def test_a_pinned_part_keeps_its_length_when_its_step_gets_shorter(self) -> None:
         step = StepSpec(10, self.CHAIN.id, 1, duration_minutes=30)  # shortened after it was pinned
         part = PartSpec(100, step.id, 0, at(12, 7, 10), at(12, 7, 11), pinned=True)
 
         plan = solve(Problem(NOW, AMS, [self.CHAIN], [step], [part]))
 
-        self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 10), at(12, 7, 10, 30), True)])
+        self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 10), at(12, 7, 11), True)])
 
     def test_the_rest_of_a_pinned_step_is_never_pinned(self) -> None:
         step = StepSpec(10, self.CHAIN.id, 1, duration_minutes=120, splittable=True)
@@ -205,7 +190,9 @@ class PinnedTests(TestCase):
 
         plan = solve(Problem(NOW, AMS, [self.CHAIN], [step], parts))
 
-        self.assertEqual([p.pinned for p in plan.placements[step.id].parts], [True, False])
+        self.assertEqual(
+            self.spans(plan, step.id), [(at(12, 7, 7), at(12, 7, 8), False), (at(12, 7, 10), at(12, 7, 11), True)]
+        )
 
     def test_an_unpinned_part_whose_time_has_begun_slides_from_now(self) -> None:
         step = StepSpec(10, self.CHAIN.id, 1)

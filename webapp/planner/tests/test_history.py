@@ -105,7 +105,7 @@ class FinishedWorkIsHistoryTests(TestCase):
         result = run(limits=LIMITS)
 
         self.assertEqual(spans(result, third)[0][0], at(12, 8, 0))  # 2 more would be 6 h: it waits for Tuesday
-        self.assertFalse(any(o.suppressed for o in result.occurrences if o.series.title == "Reading"))
+        self.assertTrue(any(o.series.title == "Reading" for o in result.occurrences))
 
     def test_finished_work_that_ends_in_free_time_earns_its_rest(self) -> None:
         Series.objects.create(
@@ -113,7 +113,9 @@ class FinishedWorkIsHistoryTests(TestCase):
         )
         chain = open_day_chain(draining=True)
         finish(add_step(chain), at(12, 7, 8, 30), at(12, 7, 9, 30))  # half of it under the reading
-        other = open_day_chain(title="Other", draining=True, priority=1, not_before=at(12, 7, 9))
+        other = open_day_chain(
+            title="Other", draining=True, priority=1, not_before=at(12, 7, 9), deadline=at(12, 7, 12)
+        )
         later = add_step(other)
 
         result = run(limits=LIMITS)
@@ -224,5 +226,7 @@ class PinnedStepTests(TestCase):
 
         result = run(at(12, 7, 8))
 
-        self.assertEqual(spans(result, self.first)[0], (at(12, 7, 9), at(12, 7, 10)))  # the pinned one stays
-        self.assertEqual(spans(result, self.first)[1], (at(12, 7, 10), at(12, 7, 11)))  # the other is placed after it
+        self.assertIn((at(12, 7, 9), at(12, 7, 10)), spans(result, self.first))  # the pinned one stays
+        self.assertEqual(
+            spans(result, self.first)[0], (at(12, 7, 8), at(12, 7, 9))
+        )  # the other takes the first free time

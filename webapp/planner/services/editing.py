@@ -307,16 +307,13 @@ def set_part_time(part: StepPart, start: datetime) -> list[str]:
 
 
 def _overlapping(start: datetime, end: datetime, exclude: int) -> list[str]:
-    """Titles of what a placement now overlaps at [start, end) (both stay: you chose it). Nothing when it
-    is itself suppressed there (a length-only change keeps its priority)."""
+    """Titles of what a placement now overlaps at [start, end) (both stay: you chose it)."""
     _, result = current()
-    if any(o.series.pk == exclude and o.suppressed and o.start == start for o in result.occurrences):
-        return []
     return sorted(
         {
             o.series.title
             for o in result.occurrences
-            if o.series.pk != exclude and not o.suppressed and not o.no_room and o.start < end and o.end > start
+            if o.series.pk != exclude and not o.no_room and o.start < end and o.end > start
         }
     )
 

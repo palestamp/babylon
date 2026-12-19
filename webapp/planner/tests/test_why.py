@@ -84,9 +84,11 @@ class PushedLaterTests(TestCase):
         self.assertEqual(why(run(at(12, 7, 10), LIMITS), step), "Work until 18:00, then 30 min rest")
 
     def test_rest_after_a_block_is_named(self) -> None:
-        chain = open_day_chain(draining=True)
+        chain = open_day_chain(draining=True, deadline=at(12, 7, 9))
         add_step(chain)
-        other = open_day_chain(title="Other", draining=True, priority=1, not_before=at(12, 7, 9))
+        other = open_day_chain(
+            title="Other", draining=True, priority=1, not_before=at(12, 7, 9, 5), deadline=at(12, 7, 12)
+        )
         later = add_step(other)
 
         result = run(at(12, 7, 8), LIMITS)
@@ -94,7 +96,7 @@ class PushedLaterTests(TestCase):
         self.assertEqual(why(result, later), "resting after Driving theory until 09:15")
 
     def test_a_full_daily_budget_is_named(self) -> None:
-        chain = open_day_chain(draining=True)
+        chain = open_day_chain(draining=True, deadline=at(12, 8))  # all due today: only the budget stops it
         steps = [add_step(chain, 120) for _ in range(3)]
 
         result = run(at(12, 7, 8), LIMITS)

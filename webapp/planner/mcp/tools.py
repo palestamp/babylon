@@ -40,8 +40,8 @@ INSTRUCTIONS = (
     "Times are local wall-clock 'YYYY-MM-DD HH:MM' in the planner's time zone (given in each answer); a date alone "
     "means 00:00. Lengths are minutes.\n"
     "Pinned: what the user placed by hand (a moved part or occurrence). It stays until unpinned and may overlap "
-    "anything. Overridden: an event wholly under one of higher priority, which takes its time. Overlaps: an event "
-    "partly under one of higher priority; it keeps its time and the user decides (shorten, move, skip or leave "
+    "anything. Overlaps: an event "
+    "partly or wholly under one of higher priority; it keeps its time and the user decides (shorten, move, skip or leave "
     "it): point it out, never resolve it unasked. Late: it ends after its deadline, or it has no room. No room: "
     "chain work that doesn't fit before a later part the user pinned. The order of a chain always holds, so it has "
     "no time at all (the start and end given are only where it is drawn, right before the pin): point it out, "
@@ -189,7 +189,6 @@ def _flags(occurrence: scheduler.Occurrence) -> str:
     flags = [
         name
         for name, on in (
-            ("overridden", occurrence.suppressed),
             ("overlaps", bool(occurrence.overlaps)),
             ("google", occurrence.series.imported),
             ("pinned", occurrence.pinned),
@@ -203,8 +202,8 @@ def _flags(occurrence: scheduler.Occurrence) -> str:
 
 
 def _event_state(event: solver.Event) -> str:
-    """How an event stands against higher priorities: "overridden", "overlaps" or "" (clear)."""
-    return "overridden" if event.suppressed else "overlaps" if event.overlaps else ""
+    """How an event stands against higher priorities: "overlaps" or "" (clear)."""
+    return "overlaps" if event.overlaps else ""
 
 
 def _footer(lines: list[str]) -> str:
@@ -300,7 +299,7 @@ def planner_series(args: Args, _user: t.Any) -> str:
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
     following: dict[int, datetime] = {}
     for o in result.occurrences:
-        if not (o.suppressed or o.done or o.no_room) and o.end > now:
+        if not (o.done or o.no_room) and o.end > now:
             following.setdefault(o.series.pk, o.start)
     late = {step.series_id for step in result.late}
     cannot = {step.series_id for step in result.unplaceable}
@@ -396,7 +395,7 @@ def planner_free_time(args: Args, _user: t.Any) -> str:
     busy = sorted(
         (o.start, o.end)
         for o in result.occurrences
-        if not (o.suppressed or o.no_room) and o.end > start and o.start < end and (chains_count or o.step is None)
+        if not o.no_room and o.end > start and o.start < end and (chains_count or o.step is None)
     )
     zone = timezone.get_current_timezone()
     rows = []
@@ -1052,8 +1051,8 @@ TOOLS: list[Tool] = [
             "steps. Columns: day (Mon...), start, end (local 'YYYY-MM-DD HH:MM'), min, series (s<n>), kind "
             "(single, recurring, chain), title, step (t<n> and its place in the chain), part (p<n> and n/of), "
             "occurrence (events: the time that names this occurrence for planner_move_occurrence and "
-            "planner_skip_occurrence), flags (overridden: wholly under a higher priority, takes no time; overlaps: "
-            "partly under a higher priority, keeps its time, why says where; "
+            "planner_skip_occurrence), flags (overlaps: "
+            "partly or wholly under a higher priority, keeps its time, why says where; "
             "google: imported from Google Calendar, read-only; pinned; late; no room: takes no time, why says which pin it doesn't fit before; done), why (why it is there). The footer lists steps that can't be placed or are late, "
             "with notes on what was tried."
         ),
@@ -1092,7 +1091,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="planner_free_time",
         description=(
-            "Free stretches between 06:00 and 24:00 that nothing takes (overridden events don't count; past time "
+            "Free stretches between 06:00 and 24:00 that nothing takes (past time "
             "is left out). Columns: day, start, end (local), min. By default chain work counts as taken, though "
             "the planner would move it; ignore_chains=true shows the time only events hold."
         ),
@@ -1113,7 +1112,7 @@ TOOLS: list[Tool] = [
             "Try changes without saving anything: plan with these series added (same fields as planner_add_series) "
             "and/or these series removed, and compare with the plan now. Says where each new chain step or event "
             "would go (first 5 occurrences), which existing steps would move (old -> new), which events would be "
-            "overridden or overlap one of higher priority, and how many steps are late or can't be placed before and after."
+            "overlapping one of higher priority, and how many steps are late or can't be placed before and after."
         ),
         input_schema={
             "type": "object",
@@ -1130,8 +1129,8 @@ TOOLS: list[Tool] = [
     ),
     _write(
         "planner_add_series",
-        "Add a single event, a recurring event or a chain (with its steps). Events take their time (or are "
-        "overridden by a higher priority); a chain's steps are placed into free time. Says where each step went.",
+        "Add a single event, a recurring event or a chain (with its steps). Events take their time, also when "
+        "they overlap another; a chain's steps are placed into free time. Says where each step went.",
         SERIES_PROPERTIES,
         ["title", "kind"],
         planner_add_series,

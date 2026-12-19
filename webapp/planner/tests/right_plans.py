@@ -68,7 +68,7 @@ def _days(world: World, chain: Chain, work: list[Step], holds: dict[date, int]) 
         open_days = [day for day in every if chosen[day] < holds.get(day, 99)]
         in_time = [day for day in open_days if world.at(day, time.min) < until]
         weight = {day: tired[day] + chosen[day] if chain.draining else 0 for day in open_days}
-        chosen[min(in_time or open_days, key=lambda day: (weight[day], day))] += 1
+        chosen[min(in_time, key=lambda day: (weight[day], day)) if in_time else min(open_days)] += 1  # late: at once
     return list(chosen.elements())
 
 

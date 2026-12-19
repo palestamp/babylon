@@ -27,7 +27,7 @@ def definitions() -> list[Definition]:
             "max_block_minutes",
             "Longest block",
             "minutes",
-            "The longest single block of a draining chain. 0 turns it off.",
+            "The longest a single part may be, in any chain. 0 turns it off.",
             settings.PLANNER_MAX_BLOCK_MINUTES,
         ),
         Definition(
@@ -67,13 +67,6 @@ def definitions() -> list[Definition]:
             "What ended longer ago than this is deleted every night: completed chains, past events, old undo "
             "snapshots. A chain in progress is never deleted. 0 keeps everything.",
             30,
-        ),
-        Definition(
-            "deadline_search_tries",
-            "Deadline search",
-            "orders",
-            "How many chain orders are tried when a deadline would be missed. 0 keeps the priority order.",
-            40,
         ),
     ]
 

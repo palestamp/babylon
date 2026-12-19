@@ -1,6 +1,6 @@
 /* Planner: a LaTeX-style look. Ink on paper plus one accent, Computer Modern type, hairline rules.
    An event is a hairline down its left side and its text: ink for chain work, grey for fixed events,
-   dotted for overridden ones, accent for late ones. No fills, no boxes, no shadows. */
+   dotted for skipped ones, accent for late ones. No fills, no boxes, no shadows. */
 
 @font-face {
   font-family: "Planner CM";
@@ -502,11 +502,11 @@
   color: var(--faint);
 }
 
-.planner-item.suppressed {
+.planner-item.skipped {
   color: var(--faint);
 }
 
-.planner-item.suppressed::before {
+.planner-item.skipped::before {
   border-left-style: dotted;
 }
 
@@ -608,7 +608,7 @@
   transform: none;
 }
 
-/* an event: paper (so it hides an overridden one behind it), a hairline on the left, text from the top left */
+/* an event: paper a hairline on the left, text from the top left */
 .week-event,
 button.week-event {
   position: absolute;
@@ -641,13 +641,6 @@ button.week-event {
 
 .week-event.fixed {
   color: var(--muted);
-}
-
-.week-event.faded,
-button.week-event.faded {
-  z-index: 1;
-  background: transparent;
-  color: var(--faint);
 }
 
 .week-event.late {
@@ -1312,7 +1305,7 @@ button.week-event.no-room {
 }
 
 /* marks in a block's top right corner: G from Google Calendar, a bold red * placed by hand, ! overlaps.
-   They never cover the text, which matters in a narrow block (side by side with an overridden one): in a short
+   They never cover the text, which matters in a narrow block (side by side with another): in a short
    block the text comes first and the marks get what width is left (none, and they are cut off); a tall one has
    lines to spare, so they float and the text wraps around them */
 .week-marks {

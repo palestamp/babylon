@@ -226,14 +226,14 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual(starts[0], self.first.start)  # the next step takes its place
 
     def test_editing_a_step_replans(self) -> None:
-        form = StepForm({"title": "Longer", "description": "", "duration_minutes": "180"}, instance=self.first)
+        form = StepForm({"title": "Longer", "description": "", "duration_minutes": "120"}, instance=self.first)
         self.assertTrue(form.is_valid())
 
         editing.save_step(form)
 
         edited = Step.objects.get(pk=self.first.pk)
         assert edited.start is not None and edited.end is not None
-        self.assertEqual(edited.end - edited.start, timedelta(minutes=180))
+        self.assertEqual(edited.end - edited.start, timedelta(minutes=120))
 
 
 class SeriesEditingTests(FrozenClockMixin, TestCase):

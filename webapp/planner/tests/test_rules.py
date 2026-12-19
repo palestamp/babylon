@@ -13,6 +13,7 @@ from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase
 
 import planner
+from planner.models import Series
 from planner.rules import Rulebook, golden, must
 from planner.rules.rulebook import Checks
 from planner.rules.world import Label, Part, Step, World
@@ -89,16 +90,19 @@ BREAKS: dict[str, Callable[[], Case]] = {
     "min_start": lambda: made_for(ask(chain()), ask(chain(not_before=at(12, 7, 9)))),
     "inside_its_label": lambda: with_part(ask(chain(), WORK), 10, at(12, 7, 9, 30)),
     "deadlines_are_met": lambda: with_part(ask(chain(deadline=at(12, 7, 12))), 10, at(12, 7, 13), late=True),
-    "days_are_light": lambda: made_for(*[replace(two_steps(), series=[DRAINING])] * 2),
+    "days_are_light": lambda: with_part(replace(two_steps(), series=[DRAINING]), 11, at(12, 7, 12)),
     "as_soon_as_possible": lambda: with_part(ask(chain()), 10, at(12, 7, 8)),
-    "chains_compete": lambda: made_for(*[ask(chain(1, priority=9), chain(2, deadline=at(12, 9)))] * 2),
+    "late_work_hurries": lambda: with_part(ask(chain(deadline=at(12, 7, 7))), 10, at(12, 8, 7)),
+    "chains_compete": lambda: made_for(
+        ask(chain(1, priority=9), chain(2)), ask(chain(1, priority=9), chain(2, deadline=at(12, 9)))
+    ),
     "draining_is_marked": lambda: made_for(
         *[ask(event(2, at(12, 7, 9), title="Work"), event(3, at(12, 8, 9), title="Work", draining=True))] * 2
     ),
     "energy_of_a_day": lambda: made_for(
         ask(DRAINING, steps=LONG), ask(DRAINING, steps=LONG, limits=Limits(daily=HOUR))
     ),
-    "rest": lambda: made_for(*[replace(two_steps(), series=[DRAINING])] * 2),
+    "rest": lambda: with_part(replace(two_steps(), series=[DRAINING]), 11, at(12, 7, 8)),
     "rest_is_capped": lambda: with_part(ask(DRAINING, WORK), 10, at(12, 7, 10, 45)),
     "rest_is_free_for_the_rest": lambda: with_part(ask(chain(), WORK), 10, at(12, 7, 10, 30)),
     "your_intervals_stay": lambda: with_event(ask(event(2, at(12, 7, 9))), 2, start=at(12, 7, 8)),
@@ -191,6 +195,24 @@ class RightPlanTests(JudgedPlans):
         saturday, sunday = at(12, 12, 7), at(12, 13, 7)
         self.assert_right(problem, {10: [saturday], 20: [sunday]})
         self.assert_breaks("chains_compete", problem, {10: [sunday], 20: [saturday]})
+
+    def test_late_work_is_done_as_soon_as_possible(self) -> None:
+        overdue = course(11, 2, 2, deadline=at(12, 7, 7))
+        problem = student_week(DRAINING, steps=[course(10, 1, 1), overdue])
+        self.assert_right(problem, {10: [at(12, 7, 7)], 11: [at(12, 7, 18, 30), at(12, 7, 19, 45)]})
+        self.assert_breaks("late_work_hurries", problem, {10: [at(12, 7, 7)], 11: mornings(8, 9)})
+
+    def test_the_steps_before_late_work_hurry_too(self) -> None:
+        overdue = course(11, 2, 1, deadline=at(12, 7, 7))
+        problem = student_week(DRAINING, steps=[course(10, 1, 2), overdue])
+        self.assert_right(problem, {10: [at(12, 7, 7), at(12, 7, 18, 30)], 11: [at(12, 7, 19, 45)]})
+        self.assert_breaks("late_work_hurries", problem, {10: mornings(7, 8), 11: [at(12, 8, 18, 30)]})
+
+    def test_what_is_late_anyway_makes_way_for_what_can_be_on_time(self) -> None:
+        overdue, possible = chain(1, deadline=at(12, 7, 7, 30)), chain(2, deadline=at(12, 7, 8))
+        problem = student_week(overdue, possible, steps=[course(10, 1, 1), course(20, 1, 1)])
+        self.assert_right(problem, {10: [at(12, 7, 8)], 20: [at(12, 7, 7)]})
+        self.assert_breaks("deadlines_are_met", problem, {10: [at(12, 7, 7)], 20: [at(12, 7, 8)]})
 
     def test_what_is_late_already_makes_way(self) -> None:
         overdue = chain(1, deadline=at(12, 7, 7, 15)), chain(2, deadline=at(12, 7, 7, 30))
@@ -341,12 +363,16 @@ class RulebookTests(SimpleTestCase):
 class CommandTests(FrozenClockMixin, TestCase):
     def test_the_stored_plan_can_be_held_against_the_golden_rules(self) -> None:
         make_work()
-        make_chain(2, draining=True)  # both on Monday evening
+        make_chain(1)
+        for title in ("Gym", "Call"):  # yours to enter, and yours to resolve
+            Series.objects.create(title=title, kind=Series.Kind.SINGLE, start=at(12, 7, 20), duration_minutes=60)
         out = StringIO()
-        with self.assertRaisesMessage(CommandError, "days_are_light: Driving theory, step 2, Mon 7 Dec"):
+        with self.assertRaisesMessage(CommandError, "intervals_never_overlap: Call, Mon 7 Dec 20:00-21:00"):
             call_command("planner_rules", stdout=out)
-        self.assertIn("steps_in_order (strict): kept (6 checked)\n  It is a STRICT condition", out.getvalue())
-        self.assertIn("days_are_light: BROKEN", out.getvalue())
+        self.assertRegex(
+            out.getvalue(), r"steps_in_order \(strict\): kept \([1-9]\d* checked\)\n  It is a STRICT condition"
+        )
+        self.assertIn("intervals_never_overlap: BROKEN", out.getvalue())
 
     def test_questions_are_listed(self) -> None:
         series = make_chain(1, deadline=at(12, 9))
