@@ -67,7 +67,6 @@ class Plan:
     late: list[int] = field(
         default_factory=list
     )  # steps that end after their deadline, or with work that has no room before a later pin
-    order: list[int] = field(default_factory=list)  # series ids as they were served: each took what was left
     waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
     limits: Limits = NO_LIMITS  # what the plan was made with (the pages show the daily budget)
     capacity: dict[int, tuple[timedelta, timedelta]] = field(

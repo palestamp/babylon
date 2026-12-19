@@ -1,439 +1,356 @@
-"""The rulebook (`planner/rules/planner.rules`) against the solver, and the language it is written in.
+"""The golden rules (`planner/rules/golden.py`): that they say what `planner/how-it-works.md` says, that each one catches
+a plan that breaks it, and that a right plan can keep them all. (`test_rules_fuzz` tries random calendars.)"""
 
-`RANDOM_CALENDARS=4000 ... test planner.tests.test_rules` tries more calendars than the default."""
-
-import os
-from collections import Counter
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, time, timedelta
 from io import StringIO
-from textwrap import dedent
+from pathlib import Path
 from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase
 
-from planner.rules import PLANNER_RULES, RuleError, compile_rulebook, planner_rules
-from planner.rules.world import VOCABULARY, World
-from planner.services.scheduler import stored_problem
-from planner.solver import Event, Kind, Limits, PartPlan, PartSpec, Plan, Problem, SeriesSpec, StepSpec, solve
+import planner
+from planner.rules import Rulebook, golden, must
+from planner.rules.rulebook import Checks
+from planner.rules.world import Label, Part, Step, World
+from planner.solver import Limits, PartSpec, Placement, Problem, StepSpec, solve
 
-from .calendars import random_problem
-from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain, make_work
-from .test_plan_golden import LIMITS, build, build_contest
-from .test_plan_golden import NOW as GOLDEN_NOW
+from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
+from .rule_cases import (
+    HOUR,
+    Case,
+    ask,
+    chain,
+    course,
+    event,
+    made_for,
+    mornings,
+    pinned,
+    plan_with,
+    student_week,
+    two_steps,
+    with_event,
+    with_events,
+    with_part,
+)
 
-CALENDARS = int(os.environ.get("RANDOM_CALENDARS", "200"))
-HOUR = timedelta(hours=1)
-Case = tuple[Problem, Plan]
-
-
-# --- small calendars on Monday 7 December, from 07:00
-
-
-def chain(pk: int = 1, **fields: object) -> SeriesSpec:
-    return replace(SeriesSpec(pk, f"Chain {pk}", Kind.CHAIN, priority=5), **fields)  # type: ignore[arg-type]
-
-
-def event(pk: int, start: datetime, minutes: int = 60, **fields: object) -> SeriesSpec:
-    given = SeriesSpec(pk, f"Event {pk}", Kind.SINGLE, start=start, duration_minutes=minutes)
-    return replace(given, **fields)  # type: ignore[arg-type]
-
-
-def ask(*series: SeriesSpec, steps: list[StepSpec] | None = None, **fields: object) -> Problem:
-    """A problem; without `steps`, every chain has one step of an hour."""
-    if steps is None:
-        steps = [StepSpec(s.id * 10, s.id, 1) for s in series if s.is_chain]
-    problem = Problem(NOW, AMS, list(series), steps, horizon=timedelta(days=7))
-    return replace(problem, **fields)  # type: ignore[arg-type]
-
-
-def two_steps(**fields: object) -> Problem:
-    return ask(chain(), steps=[StepSpec(10, 1, 1), StepSpec(11, 1, 2)], **fields)
-
-
-def pinned(step: int, start: datetime, hours: int = 1) -> PartSpec:
-    return PartSpec(step, step, 0, start, start + hours * HOUR, pinned=True)
-
-
-def made_for(made: Problem, checked: Problem) -> Case:
-    """The plan of a solver that doesn't know what `checked` asks beyond `made`."""
-    return checked, solve(made)
-
-
-def with_part(problem: Problem, step: int, start: datetime | None = None, **fields: object) -> Case:
-    """The plan with the first part of a step changed, on the calendar too."""
-    plan = solve(problem)
-    part = plan.placements[step].parts[0]
-    if start is not None:
-        fields |= {"start": start, "end": start + part.length}
-    changed: PartPlan = replace(part, **fields)  # type: ignore[arg-type]
-    placement = plan.placements[step]
-    plan.placements[step] = replace(placement, parts=(changed, *placement.parts[1:]))
-    for index, shown in enumerate(plan.events):
-        if shown.step_id == step and shown.part == 1:
-            plan.events[index] = replace(shown, start=changed.start, end=changed.end)
-    return problem, plan
-
-
-def with_event(problem: Problem, series: int, **fields: object) -> Case:
-    plan = solve(problem)
-    plan.events = [
-        replace(e, **fields) if e.series_id == series else e  # type: ignore[arg-type]
-        for e in plan.events
-    ]
-    return problem, plan
-
-
-def with_events(problem: Problem, keep: Callable[[Event], bool]) -> Case:
-    plan = solve(problem)
-    plan.events = [e for e in plan.events if keep(e)]
-    return problem, plan
-
-
-def with_order(problem: Problem, *order: int) -> Case:
-    plan = solve(problem)
-    plan.order = list(order)
-    return problem, plan
-
-
-# --- a plan that breaks each rule
-
-
-def late_for_nothing() -> Case:
-    problem = ask(chain())
-    plan = solve(problem)
-    plan.late.append(10)
-    return problem, plan
-
-
-def a_low_chain_over_a_concert() -> Case:
-    """What the solver really does when a late chain is served early with the chain it waits for: see
-    `KnownBreachTests`."""
-    evening = {"window_start": time(18), "window_end": time(20)}
-    problem = ask(
-        chain(1, priority=30, **evening),
-        chain(2, priority=20, **evening),
-        event(3, at(12, 7, 19), priority=10),
-        chain(4, priority=1, deadline=at(12, 7, 20), **evening),
-        dependencies=[(4, 2)],
-    )
-    return problem, solve(problem)
-
-
-def a_skipped_step() -> Case:
-    limits = Limits(block=HOUR)
-    steps = [StepSpec(10, 1, 1, duration_minutes=120), StepSpec(11, 1, 2)]
-    problem = ask(chain(draining=True), steps=steps, limits=limits)
-    plan = solve(problem)
-    plan.placements[11] = solve(ask(chain(), steps=steps[1:])).placements[11]
-    return problem, plan
-
-
-def cut_around_nothing() -> Case:
-    steps = [StepSpec(10, 1, 1, duration_minutes=120, splittable=True)]
-    meeting = event(2, at(12, 7, 8), priority=9)
-    plan = solve(ask(chain(), meeting, steps=steps))  # 07:00-08:00 and 09:00-10:00
-    plan.events = [e for e in plan.events if e.series_id == 1]
-    plan.order = [1]
-    return ask(chain(), steps=steps), plan
-
-
-def overtaking() -> Case:
-    steps = [StepSpec(10, 1, 1, duration_minutes=180), StepSpec(11, 1, 2), StepSpec(12, 1, 3)]
-    problem = ask(chain(), steps=steps, parts=[pinned(12, at(12, 7, 9))])
-    return with_part(problem, 11, at(12, 7, 7), no_room=False, late=False)
-
-
-def frozen() -> Problem:
-    stored = PartSpec(1, 10, 0, at(12, 7, 10), at(12, 7, 11))
-    return ask(chain(), parts=[stored], limits=Limits(freeze=24 * HOUR))
-
-
+HALF = timedelta(minutes=30)
 DRAINING = chain(draining=True)
 LONG = [StepSpec(10, 1, 1, duration_minutes=120)]
 WAITING = ask(chain(1), chain(2, priority=9), dependencies=[(2, 1)])
 DONE = PartSpec(1, 10, 0, at(12, 6, 10), at(12, 6, 11), done_at=at(12, 6, 11))
-OVERLAP = ask(chain(priority=9, window_start=time(9)), event(2, at(12, 7, 9, 30)))
-SPREAD = chain(deadline=at(12, 9), spread=True)
+SPLIT = [StepSpec(10, 1, 1, duration_minutes=120, splittable=True)]
+MEETING = event(2, at(12, 7, 7, 30), 30, priority=9)  # leaves half an hour before it
+WORK = event(2, at(12, 7, 7), 180, priority=9, draining=True)  # 07:00-10:00
+
+
+def without_parts(problem: Problem, step: int) -> Case:
+    plan = solve(problem)
+    plan.placements[step] = Placement(None, None)
+    return problem, plan
+
+
+def marked_late(problem: Problem) -> Case:
+    plan = solve(problem)
+    plan.placements[10] = replace(plan.placements[10], late=True)
+    return problem, plan
+
 
 BREAKS: dict[str, Callable[[], Case]] = {
-    "chains-wait": lambda: with_order(WAITING, 2, 1),
-    "served-in-order": lambda: with_order(ask(chain(1), chain(2, priority=9)), 1, 2),
-    "deadlines-before-priority": late_for_nothing,
-    "events-outrank": a_low_chain_over_a_concert,
-    "events-stay": lambda: with_event(ask(event(2, at(12, 7, 9))), 2, start=at(12, 7, 8)),
-    "every-occurrence": lambda: with_events(ask(event(2, at(12, 7, 9))), lambda e: False),
-    "overridden": lambda: with_event(ask(event(2, at(12, 7, 9))), 2, suppressed=True),
-    "overridden-by-higher": a_low_chain_over_a_concert,
-    "overlaps-reported": lambda: with_event(OVERLAP, 2, overlaps=()),
-    "finished-is-history": lambda: with_part(
-        ask(chain(), steps=[StepSpec(10, 1, 1, done_at=at(12, 6, 11))], parts=[DONE]), 10, at(12, 6, 12)
+    "time_is_labelled": lambda: made_for(*[ask(event(2, at(12, 7, 9), title=""))] * 2),
+    "intervals_never_overlap": lambda: made_for(*[ask(event(2, at(12, 7, 9)), event(3, at(12, 7, 9, 30)))] * 2),
+    "chain_is_a_sequence": lambda: made_for(*[ask(chain(), steps=[StepSpec(10, 1, 1), StepSpec(11, 1, 3)])] * 2),
+    "parts_make_the_step": lambda: made_for(ask(chain()), ask(chain(), steps=LONG)),
+    "max_part_size": lambda: made_for(ask(chain(), steps=LONG), ask(chain(), steps=LONG, limits=Limits(block=HOUR))),
+    "min_part_size": lambda: made_for(
+        ask(chain(), MEETING, steps=SPLIT), ask(chain(), MEETING, steps=[replace(SPLIT[0], min_part_minutes=60)])
     ),
-    "pins-stay": lambda: with_part(ask(chain(), parts=[pinned(10, at(12, 7, 9))]), 10, at(12, 7, 8)),
-    "freeze": lambda: made_for(replace(frozen(), limits=Limits()), frozen()),
-    "frozen-stays": lambda: with_part(frozen(), 10, at(12, 7, 9)),
-    "from-now": lambda: with_part(ask(chain()), 10, at(12, 7, 6)),
-    "not-before": lambda: made_for(ask(chain()), ask(chain(not_before=at(12, 7, 9)))),
-    "weekdays": lambda: made_for(ask(chain()), ask(chain(allowed_weekdays="5"))),
-    "window": lambda: made_for(ask(chain()), ask(chain(window_start=time(18)))),
-    "free-time": lambda: with_part(ask(chain(), event(2, at(12, 7, 9), priority=9)), 10, at(12, 7, 9, 30)),
-    "in-order": lambda: with_part(two_steps(), 11, at(12, 7, 7, 30)),
-    "after-what-it-waits-for": lambda: made_for(replace(WAITING, dependencies=()), WAITING),
-    "before-the-pin": lambda: with_part(two_steps(parts=[pinned(11, at(12, 7, 9))]), 10, at(12, 7, 10)),
-    "no-overtaking": overtaking,
-    "block-limit": lambda: made_for(ask(DRAINING, steps=LONG), ask(DRAINING, steps=LONG, limits=Limits(block=HOUR))),
-    "daily-budget": lambda: made_for(ask(DRAINING, steps=LONG), ask(DRAINING, steps=LONG, limits=Limits(daily=HOUR))),
-    "rest": lambda: made_for(
-        ask(DRAINING, steps=[*LONG, StepSpec(11, 1, 2)]),
-        ask(DRAINING, steps=[*LONG, StepSpec(11, 1, 2)], limits=Limits(rest_per_hour=15)),
+    "short_step_is_one_part": lambda: made_for(
+        ask(chain(), MEETING, steps=[replace(SPLIT[0], duration_minutes=60)]),
+        ask(chain(), MEETING, steps=[replace(SPLIT[0], duration_minutes=60, min_part_minutes=90)]),
     ),
-    "spread": lambda: made_for(two_steps(), replace(two_steps(), series=[SPREAD])),
-    "horizon": lambda: made_for(
-        ask(chain(not_before=at(12, 10))), ask(chain(not_before=at(12, 10)), horizon=timedelta(days=1))
+    "part_in_one_go": lambda: with_events(ask(chain()), lambda e: False),
+    "steps_in_order": lambda: with_part(two_steps(), 11, at(12, 7, 7, 30)),
+    "dependencies": lambda: made_for(replace(WAITING, dependencies=()), WAITING),
+    "interleaving_is_allowed": lambda: with_part(
+        ask(
+            chain(1, priority=9),
+            chain(2),
+            steps=[StepSpec(10, 1, 1), StepSpec(11, 1, 2, not_before=at(12, 7, 12)), StepSpec(20, 2, 1)],
+        ),
+        20,
+        at(12, 7, 15),
     ),
-    "as-early-as-possible": lambda: with_part(ask(chain()), 10, at(12, 7, 8)),
-    "cut-to-finish-sooner": cut_around_nothing,
-    "cut-only-if-allowed": lambda: made_for(
-        ask(chain(), event(2, at(12, 7, 8), priority=9), steps=[replace(LONG[0], splittable=True)]),
-        ask(chain(), event(2, at(12, 7, 8), priority=9), steps=LONG),
+    "parts_never_overlap": lambda: with_part(ask(chain(1), chain(2)), 20, at(12, 7, 7, 30)),
+    "not_in_the_past": lambda: with_part(ask(chain()), 10, at(12, 7, 6)),
+    "min_start": lambda: made_for(ask(chain()), ask(chain(not_before=at(12, 7, 9)))),
+    "inside_its_label": lambda: with_part(ask(chain(), WORK), 10, at(12, 7, 9, 30)),
+    "deadlines_are_met": lambda: with_part(ask(chain(deadline=at(12, 7, 12))), 10, at(12, 7, 13), late=True),
+    "days_are_light": lambda: made_for(*[replace(two_steps(), series=[DRAINING])] * 2),
+    "as_soon_as_possible": lambda: with_part(ask(chain()), 10, at(12, 7, 8)),
+    "chains_compete": lambda: made_for(*[ask(chain(1, priority=9), chain(2, deadline=at(12, 9)))] * 2),
+    "draining_is_marked": lambda: made_for(
+        *[ask(event(2, at(12, 7, 9), title="Work"), event(3, at(12, 8, 9), title="Work", draining=True))] * 2
     ),
-    "all-of-the-work": lambda: made_for(ask(chain()), ask(chain(), steps=LONG)),
-    "no-room": lambda: with_part(two_steps(parts=[pinned(11, at(12, 7, 9))]), 10, no_room=True, late=True),
-    "fits-nowhere": lambda: made_for(ask(DRAINING, steps=LONG, limits=Limits(block=HOUR)), ask(DRAINING, steps=LONG)),
-    "steps-not-skipped": a_skipped_step,
-    "late": lambda: made_for(ask(chain()), ask(chain(deadline=at(12, 7, 7, 30)))),
-    "late-steps": lambda: with_part(ask(chain()), 10, late=True),
-    "shown": lambda: with_events(ask(chain()), lambda e: False),
-    "explained": lambda: with_part(ask(chain()), 10, why=""),
+    "energy_of_a_day": lambda: made_for(
+        ask(DRAINING, steps=LONG), ask(DRAINING, steps=LONG, limits=Limits(daily=HOUR))
+    ),
+    "rest": lambda: made_for(*[replace(two_steps(), series=[DRAINING])] * 2),
+    "rest_is_capped": lambda: with_part(ask(DRAINING, WORK), 10, at(12, 7, 10, 45)),
+    "rest_is_free_for_the_rest": lambda: with_part(ask(chain(), WORK), 10, at(12, 7, 10, 30)),
+    "your_intervals_stay": lambda: with_event(ask(event(2, at(12, 7, 9))), 2, start=at(12, 7, 8)),
+    "your_parts_stay": lambda: with_part(ask(chain(), parts=[pinned(10, at(12, 7, 9))]), 10, at(12, 7, 8)),
+    "only_what_is_left_open": lambda: made_for(ask(chain()), ask(chain(), steps=[StepSpec(10, 1, 1, done_at=NOW)])),
+    "no_place_before_what_you_placed": lambda: with_part(
+        two_steps(parts=[pinned(11, at(12, 7, 9))]), 10, no_room=True, late=True
+    ),
+    "mistakes_dont_stop_the_plan": lambda: without_parts(
+        ask(chain(deadline=at(12, 9)), steps=[StepSpec(10, 1, 1, deadline=at(12, 10))]), 10
+    ),
+    "plans_all_it_can": lambda: made_for(
+        ask(DRAINING, steps=LONG, limits=Limits(block=HOUR)), ask(DRAINING, steps=LONG)
+    ),
+    "late_is_marked": lambda: made_for(ask(chain()), ask(chain(deadline=at(12, 7, 7, 30)))),
+    "late_steps_are_marked": lambda: marked_late(ask(chain())),
+}
+QUESTIONS: dict[str, Problem] = {
+    "chain_dates": ask(chain(deadline=at(12, 8), not_before=at(12, 9))),
+    "step_dates": ask(chain(), steps=[StepSpec(10, 1, 1, deadline=at(12, 8), not_before=at(12, 9))]),
+    "step_within_its_chain": ask(chain(deadline=at(12, 9)), steps=[StepSpec(10, 1, 1, deadline=at(12, 10))]),
+    "prerequisite_has_a_deadline": replace(WAITING, series=[chain(1), chain(2, deadline=at(12, 9))]),
+    "prerequisite_leaves_time": replace(
+        WAITING, series=[chain(1, deadline=at(12, 9)), chain(2, deadline=at(12, 9, 0, 30))]
+    ),
 }
 
 
-class RulebookTests(SimpleTestCase):
-    def test_the_solver_keeps_every_rule_on_random_calendars(self) -> None:
-        cases: Counter[str] = Counter()
-        for seed in range(CALENDARS):
-            problem = random_problem(seed)
-            report = planner_rules().check(problem, solve(problem))
-            cases.update(report.cases)
-            with self.subTest(seed=seed):
-                self.assertEqual([str(breach) for breach in report.breaches], [])
-        self.assertEqual([rule.name for rule in planner_rules().rules if cases[rule.name] < 5], [])  # each had its say
+class JudgedPlans(SimpleTestCase):
+    def assert_right(self, problem: Problem, hours: dict[int, list[datetime]]) -> None:
+        report = golden.check(problem, plan_with(problem, hours))
+        self.assertEqual([str(breach) for breach in [*report.breaches, *report.questions]], [])
 
+    def assert_breaks(self, rule: str, problem: Problem, hours: dict[int, list[datetime]]) -> None:
+        self.assertIn(rule, golden.check(problem, plan_with(problem, hours)).broken)
+
+
+class RightPlanTests(JudgedPlans):
+    """The rules pull in different directions (light days, but done soon); these plans keep them all."""
+
+    def test_without_a_deadline_an_hour_a_day(self) -> None:
+        problem = student_week(DRAINING, steps=[course(10, 1, 2), course(11, 2, 3)])
+        self.assert_right(problem, {10: mornings(7, 8), 11: mornings(9, 11)})
+        evening = at(12, 7, 18, 30)
+        self.assert_breaks("days_are_light", problem, {10: [at(12, 7, 7), evening], 11: mornings(8, 10)})
+        self.assert_breaks("as_soon_as_possible", problem, {10: mornings(7, 8), 11: mornings(10, 12)})
+
+    def test_a_deadline_makes_days_heavier_and_no_heavier_than_it_must(self) -> None:
+        problem = student_week(chain(draining=True, deadline=at(12, 9, 23)), steps=[course(10, 1, 5)])
+        monday, tuesday = [at(12, 7, 7), at(12, 7, 18, 30)], [at(12, 8, 7), at(12, 8, 18, 30)]
+        self.assert_right(problem, {10: [*monday, *tuesday, at(12, 9, 7)]})
+        self.assert_breaks("days_are_light", problem, {10: [*monday, at(12, 7, 19, 45), *tuesday]})
+        self.assert_breaks("deadlines_are_met", problem, {10: mornings(7, 11)})
+
+    def test_the_chain_with_the_deadline_goes_first_whatever_its_priority(self) -> None:
+        urgent = chain(1, draining=True, deadline=at(12, 12), priority=1)
+        problem = student_week(urgent, chain(2, draining=True, priority=9), steps=[course(10, 1, 3), course(20, 1, 2)])
+        self.assert_right(problem, {10: mornings(7, 9), 20: mornings(10, 11)})
+        self.assert_breaks("chains_compete", problem, {20: mornings(7, 8), 10: mornings(9, 11)})
+
+    def test_without_deadlines_priority_decides(self) -> None:
+        chains = chain(1, draining=True, priority=1), chain(2, draining=True, priority=9)
+        problem = student_week(*chains, steps=[course(10, 1, 2), course(20, 1, 2)])
+        self.assert_right(problem, {20: mornings(7, 8), 10: mornings(9, 10)})
+        self.assert_breaks("chains_compete", problem, {10: mornings(7, 8), 20: mornings(9, 10)})
+
+    def test_what_isnt_draining_can_be_done_while_you_rest(self) -> None:
+        problem = student_week(DRAINING, chain(2), steps=[course(10, 1, 1), course(20, 1, 2)])
+        self.assert_right(problem, {10: [at(12, 7, 7)], 20: [at(12, 7, 8), at(12, 7, 18)]})
+
+    def test_a_chain_waits_for_the_one_it_depends_on(self) -> None:
+        chains = chain(1, draining=True, deadline=at(12, 9)), chain(2, draining=True, deadline=at(12, 11))
+        problem = student_week(*chains, steps=[course(10, 1, 2), course(20, 1, 2)], dependencies=[(2, 1)])
+        self.assert_right(problem, {10: mornings(7, 8), 20: mornings(9, 10)})
+
+    def test_the_chain_that_goes_first_leaves_another_its_only_day(self) -> None:
+        """One can only use Saturday. The other is due earlier, but can as well take Sunday: so it does."""
+        urgent = chain(1, draining=True, deadline=at(12, 14), not_before=at(12, 12))
+        saturdays = chain(2, draining=True, deadline=at(12, 15), allowed_weekdays="5")
+        problem = student_week(urgent, saturdays, steps=[course(10, 1, 1), course(20, 1, 1)])
+        saturday, sunday = at(12, 12, 7), at(12, 13, 7)
+        self.assert_right(problem, {10: [sunday], 20: [saturday]})
+        self.assert_breaks("days_are_light", problem, {10: [saturday], 20: [at(12, 12, 8, 15)]})
+        self.assert_breaks("deadlines_are_met", problem, {10: [saturday], 20: [at(12, 19, 7)]})
+
+    def test_the_chain_that_goes_first_does_take_a_day_the_other_can_spare(self) -> None:
+        urgent = chain(1, draining=True, deadline=at(12, 14), not_before=at(12, 12))
+        other = chain(2, draining=True, deadline=at(12, 15), not_before=at(12, 12))
+        problem = student_week(urgent, other, steps=[course(10, 1, 1), course(20, 1, 1)])
+        saturday, sunday = at(12, 12, 7), at(12, 13, 7)
+        self.assert_right(problem, {10: [saturday], 20: [sunday]})
+        self.assert_breaks("chains_compete", problem, {10: [sunday], 20: [saturday]})
+
+    def test_what_is_late_already_makes_way(self) -> None:
+        overdue = chain(1, deadline=at(12, 7, 7, 15)), chain(2, deadline=at(12, 7, 7, 30))
+        problem = student_week(*overdue, steps=[course(10, 1, 1), course(20, 1, 1)])
+        self.assert_right(problem, {10: [at(12, 7, 7)], 20: [at(12, 7, 8)]})
+        self.assert_breaks("chains_compete", problem, {20: [at(12, 7, 7)], 10: [at(12, 7, 8)]})
+
+    def test_what_is_longer_than_a_part_may_be_makes_way(self) -> None:
+        steps = [StepSpec(10, 1, 1, duration_minutes=30), StepSpec(20, 2, 1, duration_minutes=60)]
+        the_other_first = solve(ask(chain(1), chain(2, priority=9), steps=steps))
+        problem = ask(chain(1, priority=9), chain(2), steps=steps, limits=Limits(block=HALF))
+        self.assertIn("chains_compete", golden.check(problem, the_other_first).broken)
+
+
+class GoldenRuleTests(SimpleTestCase):
     def test_every_rule_catches_a_plan_that_breaks_it(self) -> None:
         for name, case in BREAKS.items():
             with self.subTest(rule=name):
-                self.assertIn(name, planner_rules().check(*case()).broken)
+                self.assertIn(name, golden.check(*case()).broken)
 
-    def test_the_order_of_priority_is_checked_too(self) -> None:
-        """It isn't in a plan: it is what the solver ranks series by."""
-        problem = ask(chain(1), chain(2, priority=9))
-        plan = solve(problem)
-        with patch("planner.rules.world.serving_order", lambda series, waits: series):
-            self.assertIn("priority-first", planner_rules().check(problem, plan).broken)
+    def test_every_question_is_asked_and_doesnt_make_the_plan_wrong(self) -> None:
+        for name, problem in QUESTIONS.items():
+            with self.subTest(question=name):
+                report = golden.check(problem, solve(problem))
+                self.assertIn(name, {question.rule.name for question in report.questions})
+                self.assertNotIn(name, report.broken)
+
+    def test_a_chain_needs_a_label(self) -> None:
+        """Today every chain is given one, so no plan can break this."""
+        problem = ask(chain())
+        with patch.object(World, "label_for", lambda world, chain: Label("")):
+            self.assertIn("chain_has_a_label", golden.check(problem, solve(problem)).broken)
 
     def test_every_rule_is_shown_to_have_teeth(self) -> None:
-        self.assertEqual({rule.name for rule in planner_rules().rules}, {*BREAKS, "priority-first"})
+        rules = {rule.name for rule in golden.rules}
+        self.assertEqual(rules, {*BREAKS, *QUESTIONS, "chain_has_a_label"})
 
-    def test_a_ninth_part_is_one_too_many(self) -> None:
-        """Random calendars never need that many."""
-        calls = [event(pk, at(12, 7, 5 + pk, 30), 30, priority=9) for pk in range(2, 12)]  # free: every other half hour
-        steps = [StepSpec(10, 1, 1, duration_minutes=9 * 30, splittable=True)]
-        problem = ask(chain(window_end=time(17)), *calls, steps=steps, horizon=timedelta(days=1))
-        with patch("planner.solver.search.MAX_PARTS", 9):
-            plan = solve(problem)
-        self.assertEqual(len(plan.placements[10].parts), 9)
-        self.assertEqual(planner_rules().check(problem, plan).broken, {"cut-only-if-allowed"})
+    def test_you_can_go_against_every_rule_that_isnt_strict(self) -> None:
+        """The same wrong time, placed by you: only the strict rules still mind."""
+        nine = at(12, 7, 9)
+        for name, problem in {
+            "min_start": ask(chain(not_before=at(12, 8)), parts=[pinned(10, nine)]),
+            "inside_its_label": ask(chain(), event(2, nine), parts=[pinned(10, nine)]),
+            "max_part_size": ask(chain(), steps=LONG, parts=[pinned(10, nine, 2)], limits=Limits(block=HOUR)),
+            "energy_of_a_day": ask(DRAINING, steps=LONG, parts=[pinned(10, nine, 2)], limits=Limits(daily=HOUR)),
+            "rest": ask(DRAINING, event(2, at(12, 7, 8), draining=True), parts=[pinned(10, nine)]),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+        for name, problem in {
+            "parts_never_overlap": ask(chain(1), chain(2), parts=[pinned(10, nine), pinned(20, nine)]),
+            "dependencies": replace(WAITING, parts=[pinned(10, at(12, 7, 12)), pinned(20, nine)]),
+            "steps_in_order": two_steps(parts=[pinned(10, at(12, 7, 12)), pinned(11, nine)]),
+        }.items():
+            with self.subTest(name):
+                self.assertIn(name, golden.check(problem, solve(problem)).broken)
 
-    def test_every_rule_says_where_it_comes_from(self) -> None:
-        self.assertEqual([rule.name for rule in planner_rules().rules if rule.since is None or rule.pr is None], [])
+    def test_finished_work_is_left_alone(self) -> None:
+        problem = ask(chain(), steps=[StepSpec(10, 1, 1, done_at=at(12, 6, 11))], parts=[DONE])
+        self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+        self.assertIn("your_parts_stay", golden.check(*with_part(problem, 10, at(12, 6, 12))).broken)
 
-    def test_a_breach_says_what_where_and_what_it_was_instead(self) -> None:
-        report = planner_rules().check(*BREAKS["not-before"]())
+    def test_a_breach_says_where_the_part_could_be(self) -> None:
+        breaches = golden.check(*BREAKS["as_soon_as_possible"]()).breaches
         self.assertEqual(
-            [str(breach) for breach in report.breaches],
+            [str(breach) for breach in breaches],
             [
-                "not-before: Chain 1, step 1, Mon 7 Dec 07:00-08:00: must p.start >= p.chain.not_before "
-                "(p.start is Mon 7 Dec 07:00, p.chain.not_before is Mon 7 Dec 09:00)"
+                "as_soon_as_possible: Chain 1, step 1, Mon 7 Dec 08:00-09:00: could be done sooner "
+                "(it could be Mon 7 Dec 07:00-08:00)"
             ],
         )
 
-    def test_a_rule_gives_way_to_what_it_yields_to(self) -> None:
-        """Two steps in one day break the spread, but a day later the second would be late."""
-        problem = replace(two_steps(), series=[chain(deadline=at(12, 8, 1), spread=True, window_start=time(7))])
-        report = planner_rules().check(problem, solve(problem))
-        self.assertEqual(report.breaches, [])
-        self.assertEqual([breach.rule.name for breach in report.gave_way], ["spread"])
-
-
-class KnownBreachTests(SimpleTestCase):
-    """Where the solver does not do what the rules say. When one is fixed, its test here fails: turn it around."""
-
-    def test_a_chain_served_early_with_what_it_waits_for_passes_an_event_that_outranks_it(self) -> None:
-        report = planner_rules().check(*a_low_chain_over_a_concert())
-        self.assertEqual(report.broken, {"events-outrank", "overridden-by-higher"})
-
-    def test_a_draining_event_partly_overlapped_earns_rest_only_for_its_last_free_piece(self) -> None:
-        problem = ask(
-            chain(1, priority=9, draining=True, window_start=time(10)),
-            event(2, at(12, 7, 9), 150, priority=5, draining=True),  # 09:00-11:30, under the chain from 10 to 11
-            chain(3, priority=1, draining=True, not_before=at(12, 7, 9)),
-            limits=Limits(rest_per_hour=60),
+    def test_chain_hours_are_a_label_of_their_own(self) -> None:
+        problem = ask(chain(window_start=time(18), allowed_weekdays="01"), event(2, at(12, 7, 18), priority=9))
+        world = World(problem, solve(problem))
+        label = world.chains[0].label
+        self.assertEqual(label.name, "free time on Mon, Tue 18:00-00:00")
+        self.assertEqual(
+            [interval.when() for interval in label.intervals],
+            ["Mon 7 Dec 19:00-00:00", "Tue 8 Dec 18:00-00:00", "Mon 14 Dec 18:00-00:00"],
         )
-        report = planner_rules().check(problem, solve(problem))
-        self.assertEqual(report.broken, {"rest"})
 
 
-class LanguageTests(SimpleTestCase):
-    def check(self, clauses: str, problem: Problem | None = None) -> list[str]:
-        """The breaches of one rule about each part of a one-step chain placed 07:00-08:00."""
-        book = compile_rulebook(f'rule it "It." for part p {clauses}')
-        problem = problem or ask(chain())
-        return [str(breach) for breach in book.check(problem, solve(problem)).breaches]
+class DocumentTests(SimpleTestCase):
+    def test_every_point_has_a_rule_and_every_rule_quotes_the_document(self) -> None:
+        text = (Path(planner.__file__).parent / "how-it-works.md").read_text(encoding="utf-8")
+        points = [" ".join(line[1:].split()) for line in text.splitlines() if re.match(r"\s*\*\s", line)]
+        quotes = [(rule.name, quote) for rule in golden.rules for quote in rule.quotes]
+        self.assertEqual([(n, q) for n, q in quotes if not any(q in point for point in points)], [])
+        self.assertEqual([point for point in points if not any(quote in point for _, quote in quotes)], [])
 
-    def test_values_and_arithmetic(self) -> None:
-        for true in [
-            "p.length = 60 min and p.length = 1 h",
-            "p.end - p.start = p.length",
-            "p.start + 1 h = p.end",
-            "day(p.start) = day(p.end)",
-            "p.start = at(day(now), 7:00)",
-            "weekday(p.start) in p.chain.days",
-            "p.length / 3 = 20 min and p.length / 40 min = 3 / 2",
-            "ceil(p.length / 40 min) = 2",
-            "round_up(p.length / 4 + 1 min) = 20 min",
-            "2 + 3 * 4 = 14 and (2 + 3) * 4 = 20",
-            "min(p.end, p.start) = p.start",
-            "pick(p.late, 1, 2) = 2",
-            "count(q in p.step.parts) = 1 and not some(q in p.step.parts where q.late)",
-            "sum(q.length for q in p.earlier) = 0 min",
-            "covered(p by block b where b = p) = p.length",
-            "time_on(p, day(now)) = 1 h",
-            "open_days(p.chain, day(now), midnight_after(day(now)) + 1 h) = 2",
-            "p.late iff no",
-            'p.why != ""',
-        ]:
-            with self.subTest(true):
-                self.assertEqual(self.check(f"must {true}"), [])
-                self.assertEqual(len(self.check(f"never {true}")), 1)
+    def test_what_is_strict_there_is_strict_here(self) -> None:
+        strict = {rule.name for rule in golden.rules if rule.strict}
+        self.assertEqual(strict, {"steps_in_order", "dependencies", "parts_never_overlap", "not_in_the_past"})
 
-    def test_what_is_not_set_limits_nothing(self) -> None:
-        unset = "p.chain.deadline"  # this chain has none
-        self.assertEqual(self.check(f"must p.end <= {unset}"), [])
-        self.assertEqual(self.check(f"never p.end > {unset}"), [])
-        self.assertEqual(self.check(f"must p.end <= {unset} - 1 h"), [])
-        self.assertEqual(self.check(f"when p.end <= {unset} never yes"), [])  # not surely so
-        self.assertEqual(len(self.check(f"unless p.end <= {unset} never yes")), 1)
-        self.assertEqual(len(self.check(f"must {unset} is not none")), 1)
-        self.assertEqual(len(self.check(f"must p.end < min({unset}, now)")), 1)
-        self.assertEqual(len(self.check(f"must p.end < {unset} else now")), 1)
-        self.assertEqual(self.check(f"must p.end <= {unset} or no"), [])
-        self.assertEqual(len(self.check(f"must p.end <= {unset} and no")), 1)
 
-    def test_could_start_tries_every_guard(self) -> None:
-        guard = 'guard window "Not before 9." for part p must p.start >= at(day(p.start), 9:00)'
-        rule = 'rule it "It." for part p never could_start(p, from now, before at(day(now), {}), lasting 1 h)'
-        problem = ask(chain(window_start=time(12)))
-        for until, breaches in [("9:00", 0), ("9:05", 1)]:
-            report = compile_rulebook(f"{guard} {rule.format(until)}").check(problem, solve(problem))
-            self.assertEqual(len(report.breaches), breaches)
+class RulebookTests(SimpleTestCase):
+    def test_a_place_can_have_parts_make_way(self) -> None:
+        book = Rulebook()
 
-    def test_definitions(self) -> None:
-        book = compile_rulebook(
-            dedent("""
-                define long(block b) = b.length > limits.block else 30 min   # a part is a block
-                define both(part p) = long(p) and p.length < 2 h
-                rule short "Short." for part p never both(p)
-            """)
+        @book.guard("Free.")
+        def free(world: World, p: Part) -> Checks:
+            for q in p.others:
+                yield must(not p.overlaps(q), "overlaps", q)
+
+        problem = ask(chain(1), chain(2))  # 07:00 and 08:00
+        world = World(problem, solve(problem))
+        first, second = world.parts
+        soon = world.now + timedelta(minutes=5)
+        self.assertIsNone(book.place(world, second, world.now, soon, HOUR))
+        place = book.place(world, second, world.now, soon, HOUR, without=[first])
+        self.assertEqual(place and place.when(), "Mon 7 Dec 07:00-08:00")
+        self.assertIsNone(
+            book.place(world, second, world.now, soon, HOUR, without=[first], where=lambda x: x.start > world.now)
         )
-        problem = ask(chain())
-        self.assertEqual(book.check(problem, solve(problem)).broken, {"short"})
 
-    def test_mistakes_are_found_when_it_is_read(self) -> None:
-        for source, message in [
-            ('rule a "A."\n must p.start', "line 2: nothing here is called p"),
-            ('rule a "A." for part p\n must p.colour', "line 2: a part has no colour"),
-            ('rule a "A." for part p must p.start', "line 1: expected a yes or no here, not a time"),
-            ('rule a "A." for part p must p.start > 1 h', "line 1: '>' makes no sense between a time and a duration"),
-            ('rule a "A." for part p must p.start + now = now', "'+' makes no sense between a time and a time"),
-            ('rule a "A." for thing t must yes', "there are no things of type thing"),
-            ('rule a "A." for part p, part p must yes', "p already is the name of something"),
-            ('rule a "A." for p in now must yes', "expected a list after 'in', not a time"),
-            ('rule a "A." for step s, part p in s.earlier must yes', "the list has things of type step, not part"),
-            ('rule a "A." for part p', "expected 'must' or 'never', found the end of the rulebook"),
-            ("rule a must yes", "expected the rule in one sentence, in quotes, found must"),
-            ('rule a "A." since 2026-13-01 must yes', "2026-13-01 is not a date"),
-            ('rule a "A." must 25:00 = 25:00', "25:00 is not a time of day"),
-            ('rule a "A." must yes\nrule a "A." must yes', "line 2: there already is a rule a"),
-            ('guard a "A." for step s must yes', "a guard is about where a part may go"),
-            ('rule a "A." must day(1) = day(1)', "day takes a time, not a number"),
-            ('rule a "A." must nothing(1) = 1', "there is no function or definition nothing"),
-            ("define day(time t) = t", "day already means something"),
-            ("define a(thing t) = 1", "there is no type thing"),
-            ("define a(number n) = a(n)", "there is no function or definition a"),
-            ('rule a "A. must yes', "a quote that is never closed"),
-            ('rule a "A." must yes ; no', "unexpected ';'"),
-        ]:
-            with self.subTest(source), self.assertRaises(RuleError) as caught:
-                compile_rulebook(source)
-            self.assertIn(message, str(caught.exception))
+    def test_two_parts_that_clash_are_one_breach(self) -> None:
+        nine = at(12, 7, 9)
+        problem = ask(chain(1), chain(2), parts=[pinned(10, nine), pinned(20, nine)])
+        breaches = golden.check(problem, solve(problem)).breaches
+        self.assertEqual(
+            [str(breach) for breach in breaches],
+            [
+                "parts_never_overlap: Chain 1, step 1, Mon 7 Dec 09:00-10:00: overlaps other work "
+                "(Chain 2, step 1, Mon 7 Dec 09:00-10:00)"
+            ],
+        )
 
+    def test_a_rule_has_a_name_of_its_own_and_a_guard_is_about_parts(self) -> None:
+        book = Rulebook()
 
-class VocabularyTests(SimpleTestCase):
-    def test_every_fact_is_there_and_is_what_it_says(self) -> None:
-        """Over many calendars every fact is set somewhere, always with a value of its type."""
-        plain: dict[str, type | tuple[type, ...]] = {
-            "time": datetime, "duration": timedelta, "clock": time, "number": int, "flag": bool,
-            "text": str, "weekdays": str,
-        }  # fmt: skip
-        never_set = {f"{kind}.{fact}" for kind, facts in VOCABULARY.items() for fact in facts}
-        for seed in range(60):
-            problem = random_problem(seed)
-            world = World(problem, solve(problem))
-            for kind, facts in VOCABULARY.items():
-                things = [getattr(world, kind)] if kind in {"limits", "plan"} else world.all(kind)
-                for thing in things:
-                    for fact, type_ in facts.items():
-                        value = getattr(thing, fact)
-                        if value is None:
-                            continue
-                        never_set.discard(f"{kind}.{fact}")
-                        wanted = list if type_.startswith("[") else plain.get(type_, object)
-                        self.assertIsInstance(value, wanted, f"{kind}.{fact}")
-        self.assertEqual(never_set, set())
+        def rule(world: World, s: Step) -> Checks:
+            yield must(s.done, "isn't done")
 
+        book.rule("Once.")(rule)
+        with self.assertRaisesMessage(ValueError, "there already is a rule rule"):
+            book.rule("Twice.")(rule)
+        with self.assertRaisesMessage(TypeError, "a guard is about where a part may be"):
+            Rulebook().guard("Steps.")(rule)
 
-class PurityTests(SimpleTestCase):
     def test_the_rules_only_know_the_solver(self) -> None:
-        for path in PLANNER_RULES.parent.glob("*.py"):
+        for path in (Path(planner.__file__).parent / "rules").glob("*.py"):
             for line in path.read_text(encoding="utf-8").splitlines():
                 if line.startswith(("from planner", "import planner", "from django", "import django")):
                     self.assertTrue(line.startswith("from planner.solver"), f"{path.name}: {line}")
 
 
-class GoldenCalendarTests(TestCase):
-    def test_the_golden_plans_keep_every_rule(self) -> None:
-        for make in (build, build_contest):
-            make()
-            problem = replace(stored_problem(GOLDEN_NOW), limits=LIMITS)
-            self.assertEqual([str(b) for b in planner_rules().check(problem, solve(problem)).breaches], [])
-
-
 class CommandTests(FrozenClockMixin, TestCase):
-    def test_it_lists_the_rules_and_how_the_stored_plan_keeps_them(self) -> None:
+    def test_the_stored_plan_can_be_held_against_the_golden_rules(self) -> None:
         make_work()
-        make_chain(2)
+        make_chain(2, draining=True)  # both on Monday evening
+        out = StringIO()
+        with self.assertRaisesMessage(CommandError, "days_are_light: Driving theory, step 2, Mon 7 Dec"):
+            call_command("planner_rules", stdout=out)
+        self.assertIn("steps_in_order (strict): kept (6 checked)\n  It is a STRICT condition", out.getvalue())
+        self.assertIn("days_are_light: BROKEN", out.getvalue())
+
+    def test_questions_are_listed(self) -> None:
+        series = make_chain(1, deadline=at(12, 9))
+        series.steps.update(deadline=at(12, 10))
         out = StringIO()
         call_command("planner_rules", stdout=out)
-        self.assertIn("in-order: kept (2 checked)\n  No part begins before", out.getvalue())
-        self.assertIn("rest: no case (0 checked)", out.getvalue())
-
-    def test_it_fails_when_a_rule_is_broken(self) -> None:
-        make_chain(1)
-        strict = compile_rulebook('rule idle "No work." for part p never p.has_time')
-        with (
-            patch("planner.management.commands.planner_rules.planner_rules", lambda: strict),
-            self.assertRaisesMessage(CommandError, "idle: Driving theory, step 1, Mon 7 Dec 18:00-19:00"),
-        ):
-            call_command("planner_rules", stdout=StringIO())
+        self.assertIn("To ask you:\n  step_within_its_chain: Driving theory, step 1", out.getvalue())

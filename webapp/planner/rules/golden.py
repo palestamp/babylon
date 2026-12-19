@@ -1,90 +1,513 @@
-"""The words of the golden rules.
+"""The golden rules: `planner/how-it-works.md`, said exactly.
 
-`golden.rules` says what a right plan is: `planner/how-it-works.md`, point by point, so that any plan can be held
-against it. It may only use what is listed here, and a word is listed only if you entered it or can see it on the
-calendar. How the solver got there (its queue, its searches, its reasons) has no word, so no rule can depend on it.
+Every rule quotes the document word for word, and `test_rules` fails when a quote is no longer there or a point has no
+rule. So the document comes first: change it, see the test fail, then change the rule. How rules are written is told in
+`rulebook.py`; every word they may use (`Part`, `Chain`, `p.planned`, ...) is in `world.py`.
 """
 
-from .world import Words
+from datetime import date, datetime, timedelta
 
-_BLOCK = {
-    "start": "time",
-    "end": "time",
-    "length": "duration",
-    "draining": "flag",
-}
-GOLDEN_WORDS = Words(
-    {
-        "label": {  # "Work", "Sleep", "free time"
-            "name": "text",
-            "draining": "flag",
-            "intervals": "[interval]",
-        },
-        "interval": {  # a stretch of time with a label
-            **_BLOCK,
-            "label": "label",
-            "asked_start": "time",  # where you put it; free time is what is left
-            "asked_length": "duration",
-            "dropped": "flag",  # you put it there, and the plan leaves it out
-            "taken_until": "time",  # when everything that began before it has ended
-        },
-        "chain": {
-            "label": "label",  # whose intervals it may use
-            "priority": "number",
-            "created": "time",
-            "draining": "flag",
-            "min_start": "time",
-            "deadline": "time",
-            "waits_for": "[chain]",  # it dependsOn these...
-            "needs": "[chain]",  # ...and, through them, on these
-            "waited_by": "[chain]",  # these depend on it
-            "steps": "[step]",
-            "parts": "[part]",
-            "start": "time",  # of its first part, and the end of its last
-            "end": "time",
-        },
-        "step": {
-            "chain": "chain",
-            "position": "number",
-            "length": "duration",
-            "left": "duration",  # what is neither finished nor placed by hand: the planner's to place
-            "min_part": "duration",  # the whole step, if you don't allow it to be split
-            "min_start": "time",
-            "deadline": "time",
-            "done": "flag",
-            "late": "flag",  # marked late
-            "no_place": "flag",  # marked as having no place
-            "parts": "[part]",
-            "earlier": "[step]",  # Step(1) to Step(N-1)
-        },
-        "part": {
-            **_BLOCK,
-            "chain": "chain",
-            "step": "step",
-            "interval": "interval",  # the one it starts in
-            "done": "flag",
-            "by_hand": "flag",  # you placed it
-            "late": "flag",
-            "no_place": "flag",  # it doesn't fit before something placed by hand
-            "shown": "flag",  # it is on the calendar, as one block
-            "earlier": "[part]",  # the parts of its chain in front of it, and behind it
-            "later": "[part]",
-            "others": "[part]",  # every other part within a day of it, of any chain
-            "around": "[block]",  # the same, and labelled time that isn't free
-        },
-        "block": _BLOCK,  # a part or an interval
-        "stored": {  # a part as it was before this plan was made
-            "start": "time",
-            "length": "duration",
-            "done": "flag",
-            "by_hand": "flag",
-            "step": "step",
-            "part": "part",  # what became of it
-        },
-        "limits": {
-            "max_part": "duration",  # max_part_size
-            "energy": "duration",  # of one day
-        },
-    },
-    {"now": "time", "horizon": "time", "limits": "limits", "free_time": "label"},
+from .rulebook import Checks, Rulebook, must
+from .world import FOREVER, LONG_AGO, Block, Chain, Interval, Label, Part, Step, Stored, World
+
+golden = Rulebook()
+place = golden.place
+
+HOUR = timedelta(hours=1)
+REST_PER_HOUR = timedelta(minutes=15)
+MOST_REST = timedelta(minutes=30)
+FIVE_MINUTES = timedelta(minutes=5)
+NOTHING = timedelta()
+
+
+# ================================================================================================ words used below
+
+
+def due(step: Step) -> datetime:
+    """When a step has to be finished."""
+    return min(step.deadline, step.chain.deadline)
+
+
+def chain_due(chain: Chain) -> datetime:
+    """ "A Chain's deadline is the earliest among its own and those of its unfinished Steps." """
+    return min([chain.deadline, *(step.deadline for step in chain.steps if not step.done)])
+
+
+def goes_first(a: Chain, b: Chain) -> bool:
+    """The Chains competition rule: the earliest deadline, then priority, then the older."""
+    return (chain_due(a), -a.priority, a.created) < (chain_due(b), -b.priority, b.created)
+
+
+def gives_way(q: Part, p: Part) -> bool:
+    """The planner placed q, its chain loses the competition, and p doesn't depend on it."""
+    return q.planned and q.chain not in p.chain.needs and goes_first(p.chain, q.chain)
+
+
+def giving_way(world: World, p: Part) -> list[Part]:
+    return [q for q in world.parts if gives_way(q, p)]
+
+
+def smallest(step: Step) -> timedelta:
+    """The smallest part a step may be cut into."""
+    return min(step.min_part, step.left)
+
+
+def piece(p: Part) -> timedelta:
+    """The least of a part that can go elsewhere without leaving a crumb."""
+    return smallest(p.step) if p.length >= 2 * smallest(p.step) else p.length
+
+
+def piece_of(step: Step) -> timedelta:
+    return smallest(step) if step.left >= 2 * smallest(step) else step.left
+
+
+def earliest(p: Part) -> datetime:
+    """The first moment a part could start: everything it comes after has ended."""
+    before = [q.end for q in p.earlier if not q.no_place] + [chain.end for chain in p.chain.waits_for]
+    return max([p.world.now, p.chain.min_start, p.step.min_start, *before])
+
+
+def latest(p: Part) -> datetime:
+    """The last moment it could end: before everything that comes after it."""
+    after = [q.start for q in p.later if not q.no_place] + [chain.start for chain in p.chain.waited_by]
+    return min([p.world.horizon, *after])
+
+
+def shifts_until(p: Part) -> datetime:
+    """Work can also go past what comes after it, when that work moves up: p takes the place of the next part, that
+    part the place of the one behind it, and the last of them the new place. That works up to what you placed by hand."""
+    after = [q.start for q in p.later if q.by_hand] + [chain.start for chain in p.chain.waited_by]
+    return min([p.world.horizon, *after])
+
+
+def can_shift_to(p: Part, x: Part) -> bool:
+    """...with parts that can take each other's place, when all of them still meet their deadlines."""
+    passed = [q for q in p.later if q.start < x.end]
+    return x.end <= min(shifts_until(p), due(p.step)) and not any(
+        q.no_place or x.end > due(q.step) or (q.step is not p.step and q.length != piece(p)) for q in passed
+    )
+
+
+def work_on(parts: list[Part], day: date) -> timedelta:
+    """Draining work of these parts on a day."""
+    return sum((q.world.time_on(q, day) for q in parts if q.draining), NOTHING)
+
+
+def load(p: Part) -> timedelta:
+    """How tiring the day of a part is: all draining chain work on it, this part included."""
+    return (p.length if p.draining else NOTHING) + work_on(p.others, p.day)
+
+
+def day_load(p: Part) -> timedelta:
+    """How tiring that day is as the plan has it, whoever might go there or leave."""
+    near = p.world.around(p.start - timedelta(days=1), p.end + timedelta(days=1))
+    return work_on([q for q in near if isinstance(q, Part)], p.day)
+
+
+def own_load(p: Part, owner: Part) -> timedelta:
+    """The same, without the work that would give way to `owner`."""
+    return (p.length if p.draining else NOTHING) + work_on([q for q in p.others if not gives_way(q, owner)], p.day)
+
+
+def as_light(x: Part, p: Part) -> bool:
+    """Being at x instead of p doesn't make a day more tiring than the day of p is now. ("Up to a certain threshold": a
+    day with one smallest part is never too tiring.)"""
+    return not p.draining or x.day == p.day or load(x) <= max(load(p), smallest(p.step))
+
+
+def as_light_alone(x: Part, p: Part) -> bool:
+    return not p.draining or x.day == p.day or own_load(x, p) <= max(own_load(p, p), smallest(p.step))
+
+
+def sooner(world: World, p: Part) -> Part | None:
+    """A place for the same part, earlier, with nothing else moved."""
+    return place(world, p, earliest(p), p.start, p.length, where=lambda x: as_light(x, p))
+
+
+def uncapped_rest(b: Block) -> timedelta:
+    """The rest a draining block earns, rounded up to 5 minutes."""
+    return -(-(b.length * (REST_PER_HOUR / HOUR)) // FIVE_MINUTES) * FIVE_MINUTES
+
+
+def rest_after(b: Block) -> timedelta:
+    return min(uncapped_rest(b), MOST_REST)
+
+
+def clash(a: Part, b: Part) -> bool:
+    """Two parts can't both be there: they overlap, or leave too little rest."""
+    tired = a.draining and b.draining and a.start < b.end + rest_after(b) and b.start < a.end + rest_after(a)
+    return a.overlaps(b) or tired
+
+
+def can_make_way(world: World, q: Part, x: Part, p: Part) -> bool:
+    """With p at x, q has a place elsewhere: in time, and without making that day heavier. Its later parts may move up,
+    as in `shifts_until`. A deadline that is missed already can't be missed again."""
+    until = min(shifts_until(q), world.horizon if q.end > due(q.step) else due(q.step))
+    length = min(q.length, world.limits.max_part)
+
+    def in_time(y: Part) -> bool:
+        passed = [r for r in q.later if r.start < y.end]
+        return y.end <= until and not any(r.no_place or r.end <= due(r.step) < y.end for r in passed)
+
+    def light(y: Part) -> bool:
+        with_p = x.length if p.draining and y.day == x.day else NOTHING
+        return not q.draining or load(y) + with_p <= max(day_load(y), smallest(q.step))
+
+    # (the same wherever x is, so they are only looked for once)
+    places = world.remember(
+        (q, p), lambda: filter(in_time, golden.places(world, q, earliest(q), until, length, without=[p]))
+    )
+    return any(not clash(y, x) and light(y) for y in places)
+
+
+def can_have(world: World, p: Part, x: Part) -> bool:
+    """What is at x can make way for p, and what can't doesn't make that day heavier than the day p leaves."""
+    others = giving_way(world, p)
+    if any(clash(q, x) and not can_make_way(world, q, x, p) for q in others):
+        return False
+    if not p.draining or x.day == p.day:
+        return True
+    stay = [q for q in others if q.draining and q.day == x.day and not can_make_way(world, q, x, p)]
+    return own_load(x, p) + work_on(stay, x.day) <= max(load(p), smallest(p.step))
+
+
+def outside_its_chain(step: Step) -> bool:
+    """You gave it dates that its chain doesn't have."""
+    late = step.chain.deadline < step.deadline < FOREVER
+    return late or LONG_AGO < step.min_start < step.chain.min_start
+
+
+def open_steps(chain: Chain) -> list[Step]:
+    return [step for step in chain.steps if not step.done]
+
+
+# ======================================================================================================= Structure
+
+
+@golden.rule("Placement `Time Interval` is always labelled.")
+def time_is_labelled(world: World, i: Interval) -> Checks:
+    if i.end > world.now and not i.dropped:
+        yield must(i.label.name != "", "has no label")
+        yield must(i.start <= i.taken_until, "begins after a moment without a label")
+
+
+@golden.rule("Time Intervals can never overlap.")
+def intervals_never_overlap(world: World, i: Interval) -> Checks:
+    if i.end > world.now and not i.dropped:
+        yield must(i.start >= i.taken_until, "begins before another interval has ended")
+
+
+@golden.rule("`Chain` is an ordered sequence of `Step`s on one topic", "`Ci = Seq[Si1, ..., SiN]`")
+def chain_is_a_sequence(_: World, s: Step) -> Checks:
+    yield must(s.position == len(s.earlier) + 1, "isn't at the place its number says")
+
+
+@golden.rule("`duration(Si) = Sum([duration(Pi1), ..., duration(PiN))`")
+def parts_make_the_step(_: World, s: Step) -> Checks:
+    if not s.done and not s.no_place:  # finished work took as long as it took
+        yield must(sum((p.length for p in s.parts), NOTHING) == s.length, "its parts don't add up to its duration")
+
+
+@golden.guard("Main driving principle for `Part` size is `max_part_size` attribute")
+def max_part_size(world: World, p: Part) -> Checks:
+    if p.planned:
+        yield must(p.length <= world.limits.max_part, "is longer than the maximum part size")
+
+
+@golden.rule("There is a minimum part size, or a step can crumble into 5-minute pieces.")
+def min_part_size(_: World, p: Part) -> Checks:
+    if p.planned:
+        yield must(p.length >= smallest(p.step), "is shorter than the minimum part size")
+
+
+@golden.rule("A step shorter than that is one part.")
+def short_step_is_one_part(_: World, s: Step) -> Checks:
+    if s.length < s.min_part and not s.done:
+        yield must(sum(p.planned for p in s.parts) <= 1, "is cut, though it is shorter than the minimum part size")
+
+
+@golden.rule("`Part` is done in one go")
+def part_in_one_go(_: World, p: Part) -> Checks:
+    yield must(p.shown, "isn't on the calendar as one block")
+
+
+@golden.rule("Chains are always assigned to a single Label (for Time Interval).")
+def chain_has_a_label(_: World, c: Chain) -> Checks:
+    yield must(c.label.name != "", "has no label")
+
+
+@golden.question("Chain can have minimum starting time and deadline.")
+def chain_dates(_: World, c: Chain) -> Checks:
+    yield must(c.min_start < c.deadline, "has its deadline before its minimum start time")
+
+
+@golden.question("Step can have minimum starting time and deadline.")
+def step_dates(_: World, s: Step) -> Checks:
+    if not s.done:
+        yield must(s.min_start < s.deadline, "has its deadline before its minimum start time")
+
+
+# ======================================================================================================= Placement
+
+
+@golden.guard("It is a STRICT condition that `Step(N)` always ends before `Step(N+1)` starts.", strict=True)
+def steps_in_order(world: World, p: Part) -> Checks:
+    if p.no_place or p.end <= world.now:
+        return
+    reached = max((q.end for q in p.earlier if not q.no_place), default=LONG_AGO)
+    yield must(p.start >= reached or reached <= world.now, "begins before the work in front of it has ended")
+    if p.planned:
+        # work without a place never ends, so nothing is planned behind it, until something you placed by hand
+        waiting = False
+        for q in p.earlier:
+            waiting = q.no_place or (waiting and not q.by_hand)
+        yield must(not waiting, "is planned behind work that has no place")
+        yield must(not any(s.no_place for s in p.step.earlier), "is planned behind a step that has no place")
+
+
+@golden.guard(
+    "Chain A can only be scheduled after chain B last step was ended. This is a STRICT constraint.", strict=True
 )
+def dependencies(world: World, p: Part) -> Checks:
+    if p.no_place or p.end <= world.now:
+        return
+    for b in p.chain.waits_for:
+        yield must(p.start >= b.end, "begins before a chain it depends on has ended", b)
+        if p.planned:
+            yield must(not any(s.no_place for s in b.steps), "depends on a chain with a step that has no place", b)
+
+
+@golden.rule("Steps from different chains can interleave, that is not forbidden.")
+def interleaving_is_allowed(world: World, p: Part) -> Checks:
+    for c in world.chains:
+        if c is p.chain or c in p.chain.needs or p.chain in c.needs:
+            continue
+        if p.planned and c.parts and p.start >= c.end:
+            between = place(world, p, max(earliest(p), c.start), c.end, p.length, where=lambda x: as_light(x, p))
+            yield must(between is None, "waits for a chain it doesn't depend on", c, *found(between))
+
+
+@golden.guard(
+    "Parts can not overlap in the future plan", "This is STRICT constraint for the future planned work.", strict=True
+)
+def parts_never_overlap(world: World, p: Part) -> Checks:
+    if p.no_place or p.end <= world.now:  # hindsight
+        return
+    for q in p.others:
+        if q.end > world.now:
+            yield must(not p.overlaps(q), "overlaps other work", q)
+
+
+@golden.guard("Nothing new can be planned in the past. STRICT constraint", strict=True)
+def not_in_the_past(world: World, p: Part) -> Checks:
+    if p.planned:
+        yield must(p.start >= world.now, "is planned in the past")
+
+
+@golden.guard("Work never starts before the minimum start time of its Chain or Step.")
+def min_start(_: World, p: Part) -> Checks:
+    if p.planned:
+        yield must(p.start >= p.chain.min_start, "begins before the minimum start time of its chain")
+        yield must(p.start >= p.step.min_start, "begins before the minimum start time of its step")
+
+
+@golden.guard("Every Part fits completely inside one Time Interval with its Chain's Label.")
+def inside_its_label(_: World, p: Part) -> Checks:
+    if p.planned:
+        i = p.interval
+        yield must(i is not None and i.label is p.chain.label, "isn't in time with the label of its chain")
+        yield must(i is None or p.end <= i.end, "doesn't fit inside one interval")
+
+
+# ================================================================================================== Prioritisation
+#
+# (1) follow constraints: the rules below only ever ask for places that every guard allows.
+
+
+@golden.rule("(2) ensure deadline are followed")
+def deadlines_are_met(world: World, p: Part) -> Checks:
+    if p.planned and p.end > due(p.step):
+        x = place(
+            world, p, earliest(p), due(p.step), p.length,
+            without=giving_way(world, p), where=lambda x: x.end <= due(p.step),
+        )  # fmt: skip
+        yield must(x is None, "misses its deadline, and needn't", *found(x))
+
+
+@golden.rule("(3) minimize day tiredness up to a certain threshold (min size of Part)")
+def days_are_light(world: World, p: Part) -> Checks:
+    if p.planned and p.draining and load(p) > smallest(p.step):
+        x = place(
+            world, p, earliest(p), min(shifts_until(p), due(p.step)), piece(p),
+            where=lambda x: x.day != p.day and can_shift_to(p, x) and load(x) < load(p),
+        )  # fmt: skip
+        yield must(x is None, "could be on a lighter day", *found(x))
+
+
+@golden.rule("(4) ensure that chains are done as soon as possible")
+def as_soon_as_possible(world: World, p: Part) -> Checks:
+    if p.planned:
+        x = sooner(world, p)
+        yield must(x is None, "could be done sooner", *found(x))
+
+
+@golden.rule(
+    "Chains competition rule: deadlines first (earliest deadlines first), then Chain's priority, then the older Chain.",
+    "Here a Chain's deadline is the earliest among its own and those of its unfinished Steps.",
+    "The competition rule only decides when it makes no deadline missed and no day heavier.",
+)
+def chains_compete(world: World, p: Part) -> Checks:
+    if p.planned and sooner(world, p) is None:  # otherwise no other chain is in its way
+        x = place(
+            world, p, earliest(p), p.start, p.length,
+            without=giving_way(world, p), where=lambda x: as_light_alone(x, p) and can_have(world, p, x),
+        )  # fmt: skip
+        yield must(x is None, "should go before a chain that has its time", *found(x))
+
+
+# ========================================================================================================== Energy
+
+
+@golden.rule("Chains and labels can be marked as draining (for example, Work).")
+def draining_is_marked(_: World, label: Label) -> Checks:
+    for i in label.intervals:
+        yield must(i.draining == label.draining, "has an interval that isn't marked like the others", i)
+
+
+@golden.guard(
+    "Each day has a finite energy: the most minutes of Chain work marked as draining in one day.",
+    "Labels such as Work don't use it, they only cause rest.",
+)
+def energy_of_a_day(world: World, p: Part) -> Checks:
+    if p.planned and p.draining:
+        yield must(load(p) <= world.limits.energy, "asks more energy than its day has")
+
+
+@golden.guard(
+    "After a draining block, the next draining block can only start once the rest is over.",
+    "Rest is 15 minutes per hour of the block, rounded up to 5 minutes.",
+)
+def rest(_: World, p: Part) -> Checks:
+    if p.planned and p.draining:
+        for b in p.around:
+            if b.draining:
+                rested = p.start >= b.end + rest_after(b) or b.start >= p.end + rest_after(p)
+                yield must(rested, "leaves too little rest", b)
+
+
+@golden.rule("A block never earns more than 30 minutes of rest, however long it is.")
+def rest_is_capped(world: World, p: Part) -> Checks:
+    if p.planned and p.draining:
+        for b in p.around:
+            if b.draining and p.start > b.end + MOST_REST:
+                x = place(
+                    world, p, max(earliest(p), b.end + MOST_REST), min(p.start, b.end + uncapped_rest(b)), p.length,
+                    where=lambda x: as_light(x, p),
+                )  # fmt: skip
+                yield must(x is None, "rests for more than 30 minutes", b, *found(x))
+
+
+@golden.rule("Anything that isn't draining may happen during rest.")
+def rest_is_free_for_the_rest(world: World, p: Part) -> Checks:
+    if p.planned and not p.draining:
+        for b in p.around:
+            if b.draining:
+                x = place(world, p, max(earliest(p), b.end), min(p.start, b.end + rest_after(b)), p.length)
+                yield must(x is None, "waits for a rest it doesn't need", b, *found(x))
+
+
+# ====================================================================================== Human operator and planner
+
+
+@golden.rule("What the human operator decided always stays intact")
+def your_intervals_stay(world: World, i: Interval) -> Checks:
+    if i.end > world.now and i.label is not world.free_time:
+        yield must(not i.dropped, "is left out of the plan")
+        if not i.dropped:
+            yield must(i.asked_start is not None, "is nothing you asked for")
+            yield must(i.asked_start in {None, i.start}, "isn't where you put it")
+            yield must(i.asked_length in {None, i.length}, "isn't as long as you made it")
+
+
+@golden.rule("the planner can not touch it in any case")
+def your_parts_stay(_: World, s: Stored) -> Checks:
+    if s.by_hand or s.done:
+        yield must(s.part is not None, "is gone")
+        if s.part is not None:
+            yield must(s.part.start == s.start, "was moved", s.part)
+            yield must(s.part.length == s.length, "has another length", s.part)
+            yield must(s.part.by_hand or s.part.done, "isn't marked as yours", s.part)
+
+
+@golden.rule("it only plans what the human left open")
+def only_what_is_left_open(_: World, p: Part) -> Checks:
+    if p.planned:
+        yield must(not p.step.done, "is planned, though its step is finished")
+
+
+@golden.rule(
+    "if work that must come first no longer fits before something placed by hand, "
+    "that work is marked as having no place"
+)  # fmt: skip
+def no_place_before_what_you_placed(world: World, p: Part) -> Checks:
+    if p.no_place:
+        until = latest(p)
+        yield must(until < world.horizon, "has no place, though nothing of yours is behind it")
+        x = place(world, p, earliest(p), until, piece(p), where=lambda x: x.end <= until)
+        yield must(x is None, "has no place, but fits", *found(x))
+
+
+@golden.rule("Planner helps human operator catch mistakes but gives HO freedom to choose.")
+def mistakes_dont_stop_the_plan(_: World, s: Step) -> Checks:
+    if outside_its_chain(s) and not s.done:
+        yield must(s.no_place or bool(s.parts), "isn't planned, because its dates aren't those of its chain")
+
+
+@golden.rule("the planner plans everything it can")
+def plans_all_it_can(world: World, s: Step) -> Checks:
+    if s.no_place:
+        x = place(world, s, world.now, world.horizon, piece_of(s), where=lambda x: x.end <= latest(x))
+        yield must(x is None, "has no place, but a part of it fits", *found(x))
+
+
+@golden.rule("marks what is late or has no place, and leaves those to the human")
+def late_is_marked(_: World, p: Part) -> Checks:
+    if not (p.done or p.no_place or p.step.no_place):
+        yield must(p.late == (p.end > due(p.step)), "is late without a mark, or marked without being late")
+
+
+@golden.rule("marks what is late or has no place, and leaves those to the human")
+def late_steps_are_marked(_: World, s: Step) -> Checks:
+    yield must(s.late == any(p.late for p in s.parts), "is late without a mark, or marked without being late")
+
+
+@golden.question(
+    "Steps min start time and deadline always are within that ones of a parenting Chain.",
+    "If a step's deadline goes beyond the chain's, or its min start time is earlier than the chain's, the planner asks",
+)
+def step_within_its_chain(_: World, s: Step) -> Checks:
+    if not s.done:
+        yield must(not outside_its_chain(s), "has dates outside those of its chain: should the chain's change?")
+
+
+@golden.question(
+    "A Chain that others wait for must have its own deadline if any of them, or any of their Steps, has one."
+)
+def prerequisite_has_a_deadline(_: World, b: Chain) -> Checks:
+    for a in b.waited_by:
+        if open_steps(b) and chain_due(a) < FOREVER:
+            yield must(b.deadline < FOREVER, "has no deadline, but a chain that waits for it has one", a)
+
+
+@golden.question("It must be early enough to leave time for the waiting Chain's work that is due.")
+def prerequisite_leaves_time(_: World, b: Chain) -> Checks:
+    for a in b.waited_by:
+        if open_steps(b) and b.deadline < FOREVER:
+            for s in open_steps(a):
+                work = s.left + sum((q.left for q in s.earlier), NOTHING)
+                yield must(b.deadline + work <= due(s), "has a deadline that leaves too little time for", s)
+
+
+def found(x: Part | None) -> list[Part]:
+    """The place that shows a rule is broken, for the breach to say."""
+    return [] if x is None else [x]

@@ -199,11 +199,7 @@ def serve(order: list[SeriesSpec], inputs: Inputs) -> Plan:
     """Place every series in this order: each takes the time it needs from what the ones before it left."""
     board = Board(inputs.tz)
     reserve_fixed_time(board, order, inputs)
-    result = Plan(
-        order=[series.id for series in order],
-        waiting_for={pk: sorted(needs) for pk, needs in inputs.waits.items() if needs},
-        limits=inputs.limits,
-    )
+    result = Plan(waiting_for={pk: sorted(needs) for pk, needs in inputs.waits.items() if needs}, limits=inputs.limits)
     chain_end: dict[int, datetime] = {}  # when each placed chain's last step ends
     chain_failed: set[int] = set()  # chains with a step that fits nowhere
     for series in order:

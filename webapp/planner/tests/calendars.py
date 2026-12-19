@@ -1,6 +1,7 @@
 """Random calendars for the solver: small, crowded, and using every feature at once."""
 
 import random
+from dataclasses import replace
 from datetime import datetime, time, timedelta
 
 from planner.solver import (
@@ -130,3 +131,50 @@ def random_problem(seed: int) -> Problem:  # noqa: PLR0914  # one long recipe
         rng.choice(LIMITS),
         timedelta(days=rng.choice([6, 14])),
     )
+
+
+def student_problem(seed: int) -> Problem:
+    """A calmer calendar, for which a right plan exists: you sleep, work and perhaps do sports, and one to three chains
+    ask for hours. Nothing is planned yet."""
+    rng = random.Random(seed)
+    now, hour = at(12, 7, 7), timedelta(hours=1)
+    daily, weekdays = "FREQ=DAILY", "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
+    series = [
+        SeriesSpec(1, "Sleep", Kind.RECURRING, 9, start=at(12, 6, 23), duration_minutes=480, rrule=daily),
+        SeriesSpec(
+            2, "Work", Kind.RECURRING, 9, draining=True, start=at(12, 7, 9), duration_minutes=540, rrule=weekdays
+        ),
+    ]
+    if rng.random() < 0.6:
+        every_other_day = "FREQ=DAILY;INTERVAL=2"
+        gym = SeriesSpec(3, "Gym", Kind.RECURRING, 9, start=at(12, 7, 19, 30), duration_minutes=90)
+        series.append(replace(gym, rrule=every_other_day))
+    steps: list[StepSpec] = []
+    for pk in range(11, 11 + rng.randint(1, 3)):
+        series.append(
+            SeriesSpec(
+                pk,
+                f"Chain {pk}",
+                Kind.CHAIN,
+                rng.randint(1, 3),
+                created_at=now - hour * rng.randint(1, 99),
+                draining=rng.random() < 0.8,
+                deadline=at(12, rng.randint(10, 19), rng.choice([12, 21])) if rng.random() < 0.5 else None,
+                not_before=at(12, 8, 8) if rng.random() < 0.2 else None,
+                allowed_weekdays=rng.choice(["0123456"] * 4 + ["56"]),
+            )
+        )
+        steps += [
+            StepSpec(
+                len(steps) + position,
+                pk,
+                position,
+                duration_minutes=60 * rng.randint(1, 4),
+                splittable=True,
+                min_part_minutes=60,
+                deadline=at(12, rng.randint(10, 16), 21) if rng.random() < 0.15 else None,
+            )
+            for position in range(1, rng.randint(2, 4))
+        ]
+    limits = Limits(2 * hour, 5 * hour, 15)
+    return Problem(now, AMS, series, steps, limits=limits, horizon=timedelta(days=60))
