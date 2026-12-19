@@ -2,7 +2,6 @@
 
 import typing as t
 from collections.abc import Callable
-from datetime import timedelta
 
 from django.db import transaction
 
@@ -155,10 +154,7 @@ def planner_move_part(args: Args, _user: t.Any) -> str:
     start, length = moment(args, "start"), minutes(args, "minutes")
 
     def work() -> str:
-        if length is None:
-            overlaps = editing.set_part_time(part, start)
-        else:
-            overlaps = editing.place_part(part, start, start + timedelta(minutes=length))
+        overlaps = editing.place_part(part, start, length)
         part.refresh_from_db()
         return f"Pinned p{part.pk} ({_named(part.step)}) at {span(part.start, part.end)}.{_overlaps(overlaps)}"
 
@@ -187,10 +183,7 @@ def planner_move_occurrence(args: Args, _user: t.Any) -> str:
         raise ToolError('"scope" must be one, following or all.')
 
     def work() -> str:
-        if length is None:
-            overlaps = editing.retime_start(series, key, start, scope)
-        else:
-            overlaps = editing.retime(series, key, start, start + timedelta(minutes=length), scope)
+        overlaps = editing.place_occurrence(series, key, start, length, scope)
         return f"Moved {WHICH[scope]} of s{series.pk} {series.title} to {when(start)}.{_overlaps(overlaps)}"
 
     return _change(f"moved {series.title}", work)

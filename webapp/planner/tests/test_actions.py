@@ -32,7 +32,7 @@ class MoveStepTests(FrozenClockMixin, TestCase):
         step = make_chain(2).steps.get(position=1)
         replan(NOW)
         part = step.parts.get()
-        editing.set_part_time(part, part.start)
+        editing.place_part(part, part.start)
 
         editing.move_step(step, at(12, 8))
 
@@ -70,7 +70,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
     def test_a_pinned_part_offers_unpin(self) -> None:
         part = self.first.parts.get()
-        editing.set_part_time(part, part.start)
+        editing.place_part(part, part.start)
 
         page = self.client.get(reverse("planner:week"))
 

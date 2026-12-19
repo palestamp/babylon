@@ -1,4 +1,4 @@
-"""Another time for a recurring event: one occurrence, this and the following ones, or all of them."""
+"""Another time or length for an event: one occurrence, this and the following ones, or all of them."""
 
 from datetime import datetime, timedelta
 
@@ -8,9 +8,9 @@ from django.db import transaction
 from ...models import Series, SeriesRetime, Skip
 from ...solver import in_minutes
 from ..local_time import floor_minute, on_wall, wall
-from ..scheduler import replan, settle
+from ..scheduler import Occurrence, Plan, replan, settle
 from .common import PlannerError, check_length, local_only, overlapping
-from .occurrences import find_occurrence, move_occurrence, natural_start, place_occurrence, resize_occurrence
+from .occurrences import change_once, find_occurrence, natural_start
 
 SCOPES = ("one", "following", "all")
 MAX_SHIFT = timedelta(days=7)
@@ -47,51 +47,47 @@ def _is_first_occurrence(series: Series, key: datetime) -> bool:
     return rule.before(wall(key), inc=False) is None
 
 
-def retime(series: Series, key: datetime, start: datetime, end: datetime, scope: str) -> list[str]:
-    """Put one occurrence of a recurring event at `start` until `end`, and with it (scope) `one`: only this one,
-    `following`: this one and every later one, `all`: every one (the earlier ones are left alone by `following`).
-    What you changed one by one (skipped, moved, resized) stays. Returns the titles of what it overlaps."""
+def place_occurrence(
+    series: Series, key: datetime, start: datetime | None = None, minutes: int | None = None, scope: str = "one"
+) -> list[str]:
+    """Put one occurrence of an event at `start`, make it last `minutes`, or both as one change (what isn't given stays
+    as it is). Of a recurring event this changes (scope) `one`: only this one, `following`: this one and every later one,
+    `all`: every one; what you changed one by one (skipped, moved, resized) stays. Returns the titles of what it
+    overlaps."""
     local_only(series)
     if scope not in SCOPES:
         raise PlannerError("Change this event, this and the following ones, or all of them.")
-    if scope == "one" or series.kind != Series.Kind.RECURRING:
-        return place_occurrence(series, key, start, end)
-    start, end = floor_minute(start), floor_minute(end)
-    minutes = in_minutes(end - start)
-    check_length(minutes)
+    if series.kind == Series.Kind.CHAIN:
+        raise PlannerError("The parts of a chain are moved one by one.")
+    if minutes is not None:
+        check_length(minutes)
     shown = find_occurrence(series, key)
+    start = shown.start if start is None else floor_minute(start)
+    minutes = shown.minutes if minutes is None else minutes
+    with transaction.atomic():
+        if scope == "one" or series.kind != Series.Kind.RECURRING:
+            plan = change_once(shown, start, minutes)
+        else:
+            plan = _retime(shown, start, minutes, following=scope == "following")
+    return overlapping(plan, start, start + timedelta(minutes=minutes), exclude=series.pk)
+
+
+def _retime(shown: Occurrence, start: datetime, minutes: int, *, following: bool) -> Plan:
+    """Change every occurrence, or (`following`) this one and the later ones."""
+    series, key = shown.series, shown.key
+    assert key is not None
     later = series.retimes.filter(effective_from__gt=key).exists()
     if start == natural_start(shown) and minutes == shown.natural_minutes and not later:
         raise PlannerError("Nothing changed.")
     delta = wall(start) - wall(key)
     if abs(delta) >= MAX_SHIFT:
         raise PlannerError("Move it by less than a week, or change the rule.")
-    with transaction.atomic():
-        series.skips.filter(original_start=key).delete()  # what you set by hand is replaced
-        if scope == "following" and not _is_first_occurrence(series, key):
-            _retime_from(series, key, in_minutes(delta), minutes)
-        else:
-            _retime_all(series, key, start, minutes)
-        plan = settle().plan
-    return overlapping(plan, start, end, exclude=series.pk)
-
-
-def retime_start(series: Series, key: datetime, start: datetime, scope: str) -> list[str]:
-    """Like `retime`, keeping the length the occurrence has now (a drag to another time)."""
-    local_only(series)
-    if scope == "one":
-        return move_occurrence(series, key, start)
-    shown = find_occurrence(series, key)
-    return retime(series, key, start, start + (shown.end - shown.start), scope)
-
-
-def retime_length(series: Series, key: datetime, minutes: int, scope: str) -> list[str]:
-    """Like `retime`, keeping the start the occurrence has now (a drag of its bottom edge)."""
-    local_only(series)
-    if scope == "one":
-        return resize_occurrence(series, key, minutes)
-    shown = find_occurrence(series, key)
-    return retime(series, key, shown.start, shown.start + timedelta(minutes=minutes), scope)
+    series.skips.filter(original_start=key).delete()  # what you set by hand is replaced
+    if following and not _is_first_occurrence(series, key):
+        _retime_from(series, key, in_minutes(delta), minutes)
+    else:
+        _retime_all(series, key, start, minutes)
+    return settle().plan
 
 
 def _retime_from(series: Series, key: datetime, shift: int, minutes: int) -> None:

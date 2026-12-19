@@ -25,7 +25,7 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
         part = chain.steps.order_by("position").last().parts.get()  # type: ignore[union-attr]
         automatic = part.start
 
-        revision = self.change("moved a part", lambda: editing.set_part_time(part, at(12, 9, 19)))
+        revision = self.change("moved a part", lambda: editing.place_part(part, at(12, 9, 19)))
         assert revision is not None
         part.refresh_from_db()
         self.assertTrue(part.pinned)
@@ -84,7 +84,7 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
 
         def refused() -> None:
             with contextlib.suppress(PlannerError):
-                editing.set_part_time(second, at(12, 7, 17))
+                editing.place_part(second, at(12, 7, 17))
 
         self.assertIsNone(self.change("moved a part", refused))
         self.assertIsNone(self.change("nothing", lambda: replan(at(12, 7, 9))))
@@ -133,16 +133,16 @@ class UndoViewTests(FrozenClockMixin, TestCase):
         automatic = part.start
 
         page = self.client.post(
-            reverse("planner:part_time", args=[part.pk]),
-            {"when_0": "2026-12-09", "when_1": "19:00", "next": "/planner/"},
+            reverse("planner:place"),
+            {"kind": "part", "id": part.pk, "when_0": "2026-12-09", "when_1": "19:00", "next": "/planner/"},
             follow=True,
         )
 
-        self.assertContains(page, "Moved a part.")
+        self.assertContains(page, "Changed a time.")
         self.assertContains(page, 'class="undo-form"')
         revision = Revision.objects.get()
         undone = self.client.post(reverse("planner:undo"), {"revision": revision.pk, "next": "/planner/"}, follow=True)
-        self.assertContains(undone, "Undid: moved a part.")
+        self.assertContains(undone, "Undid: changed a time.")
         part.refresh_from_db()
         self.assertEqual(part.start, automatic)
 

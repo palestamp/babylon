@@ -61,11 +61,9 @@ def _pin(part: StepPart, start: datetime) -> None:
 
 def _set_length(part: StepPart, minutes: int) -> None:
     """Make a part last `minutes`; its step's work changes by the difference."""
-    step, old = part.step, in_minutes(part.length)
-    if minutes == old:
-        raise PlannerError("That is the length it already has.")
+    step = part.step
     finished = sum(in_minutes(p.length) for p in step.parts.filter(done_at__isnull=False))
-    total = step.duration_minutes + minutes - old
+    total = step.duration_minutes + minutes - in_minutes(part.length)
     if total <= finished:
         raise PlannerError("The step can't be shorter than the work you already finished.")
     if step.splittable and minutes < min(step.min_part_minutes, total):
@@ -79,49 +77,31 @@ def _set_length(part: StepPart, minutes: int) -> None:
     part.save(update_fields=["end"])  # whether it is held stays as it was
 
 
-def set_part_time(part: StepPart, start: datetime) -> list[str]:
-    """Put any unfinished part at `start` (its length kept) and keep it there, then re-plan around it. Pinned
-    and finished work stays in order; what isn't pinned makes way, or has no room. Returns the titles of what it now
-    overlaps (both stay: pinned time may overlap anything)."""
-    start = floor_minute(start)
+def place_part(part: StepPart, start: datetime | None = None, minutes: int | None = None) -> list[str]:
+    """Put any unfinished part at `start`, make it last `minutes`, or both as one change; then re-plan around it. Returns
+    the titles of what it now overlaps (both stay: pinned time may overlap anything).
+
+    Only a start you set pins it (one given together with a length has to be another than it has). Pinned and finished
+    work stays in order; what isn't pinned makes way, or has no room. Another length changes the step's work by the
+    difference, so its other parts and the steps after it re-plan."""
+    if minutes is not None:
+        check_length(minutes)
     with transaction.atomic():
         part = _movable(part)
-        pinned_in_order_check(part, start, start + part.length)
-        _pin(part, start)
-        plan = settle().plan
-    return overlapping(plan, part.start, part.end, exclude=part.step.series_id)
-
-
-def resize_part(part: StepPart, minutes: int) -> list[str]:
-    """Make an unfinished part last `minutes`. The step's work changes by the difference (so its other parts and
-    the steps after it re-plan). Only a start time you set counts as placing it by hand: if it was held it stays
-    held, otherwise the planner places it. Returns the titles of what it overlaps."""
-    check_length(minutes)
-    with transaction.atomic():
-        part = _movable(part)
-        _set_length(part, minutes)
+        length = in_minutes(part.length) if minutes is None else minutes
+        resized = length != in_minutes(part.length)
+        if start is not None:
+            start = floor_minute(start)
+            if minutes is not None and start == part.start and not part.no_room:
+                start = None  # (without room it has no time yet, only a place to be seen)
+        if start is None and not resized:
+            raise PlannerError("Nothing changed.")
+        if start is not None:
+            pinned_in_order_check(part, start, start + timedelta(minutes=length))
+            _pin(part, start)
+        if resized:
+            _set_length(part, length)
         plan = settle().plan
     if part.no_room and not part.pinned:
         return []  # it took no time there
     return overlapping(plan, part.start, part.end, exclude=part.step.series_id)
-
-
-def place_part(part: StepPart, start: datetime, end: datetime) -> list[str]:
-    """Put an unfinished part at exactly `start` until `end`, as one change (its step's work changes by the
-    difference in length). Returns the titles of what it overlaps."""
-    start, end = floor_minute(start), floor_minute(end)
-    minutes = in_minutes(end - start)
-    check_length(minutes)
-    with transaction.atomic():
-        part = _movable(part)
-        moved = part.start != start or part.no_room  # without room it has no time yet, only a place to be seen
-        resized = minutes != in_minutes(part.length)
-        if not moved and not resized:
-            raise PlannerError("Nothing changed.")
-        if moved:
-            pinned_in_order_check(part, start, end)
-            _pin(part, start)
-        if resized:
-            _set_length(part, minutes)
-        plan = settle().plan
-    return overlapping(plan, start, end, exclude=part.step.series_id)

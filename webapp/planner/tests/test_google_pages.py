@@ -48,7 +48,7 @@ class SeriesPageTests(PageCase):
         self.assertIn("https://calendar.google.com/event?eid=standup", page)
         self.assertNotIn("planner:series_delete", page)
         self.assertNotIn(reverse("planner:series_delete", args=(self.series.pk,)), page)
-        self.assertNotIn(reverse("planner:occurrence_move", args=(self.series.pk,)), page)
+        self.assertNotIn(reverse("planner:place"), page)
         self.assertNotIn(reverse("planner:occurrence_skip", args=(self.series.pk,)), page)
 
     def test_the_edit_page_has_only_what_is_yours(self) -> None:
@@ -97,7 +97,8 @@ class SeriesPageTests(PageCase):
         page = self.client.get(reverse("planner:week")).content.decode()
 
         self.assertIn("open in Google Calendar", page)
-        self.assertNotIn(f'name="id" value="{self.series.pk}"', page)
+        self.assertNotIn("data-move=", page)
+        self.assertNotIn("<h4>When</h4>", page)
 
     def test_imported_events_look_different_from_your_own_on_the_week_and_the_list(self) -> None:
         Series.objects.create(
