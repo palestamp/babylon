@@ -1335,9 +1335,11 @@ button.week-event.done {
   border-left: 3px solid var(--series, transparent);
 }
 
-/* from Google Calendar (read-only here): the bar is a double rule, in a neutral ink when there is no colour */
+/* from Google Calendar (read-only here): the bar is a thin dashed line, in a neutral ink when there is no colour */
 button.week-event.google {
-  border-left-style: double;
+  padding-left: calc(0.65rem + 6px); /* the width the bar gives up, so the text lines up with other events */
+  border-left-width: 1px;
+  border-left-style: dashed;
   border-left-color: var(--series, var(--muted));
 }
 
