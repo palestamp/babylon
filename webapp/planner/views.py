@@ -102,7 +102,7 @@ def series_list(request: HttpRequest) -> HttpResponse:
         done[step.series_id] = done.get(step.series_id, 0) + (step.done_at is not None)
     next_start: dict[int, datetime] = {}
     for occurrence in result.occurrences:  # by start, so the first one seen is the next
-        if not (occurrence.suppressed or occurrence.done or occurrence.no_room) and occurrence.end > now:
+        if not (occurrence.done or occurrence.no_room) and occurrence.end > now:
             next_start.setdefault(occurrence.series.pk, occurrence.start)
     late: dict[int, list[str]] = {}
     for step in result.late:

@@ -40,7 +40,7 @@ class ConfigTests(TestCase):
         self.assertEqual(limits.rest_for(timedelta(hours=9)), timedelta(minutes=30))  # capped at the 60 minutes set
 
     def test_a_changed_rest_rate_moves_the_plan(self) -> None:
-        chain = make_chain(0, draining=True)
+        chain = make_chain(0, draining=True, deadline=at(12, 7, 22))  # both today
         for _ in range(2):
             Step.objects.create(series=chain, position=chain.steps.count() + 1, title="s", duration_minutes=60)
         replan(NOW)

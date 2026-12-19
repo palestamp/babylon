@@ -1,6 +1,7 @@
 """What the solver is asked to plan: plain values, with no database behind them."""
 
 import math
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta, tzinfo
@@ -10,10 +11,7 @@ DEFAULT_HORIZON = timedelta(days=365)  # nothing is placed further ahead than th
 LOOKBACK = timedelta(days=30)  # past occurrences kept for display
 SLOT_SECONDS = 300  # step starts are rounded up to 5 minutes
 SLOT = timedelta(seconds=SLOT_SECONDS)
-MAX_PARTS = 8  # a step is never cut into more pieces than this
 FULL_BLOCK = timedelta(hours=2)  # the most one block of effort earns rest for, whatever the block limit
-MAX_SPREAD_DAYS = 400  # how far ahead the daily pace of a spread chain looks
-MAX_TRIES = 40  # orders tried when a deadline would be missed (each is one full plan)
 LONG_AGO = datetime.min.replace(tzinfo=UTC)
 
 
@@ -25,14 +23,13 @@ class Kind(StrEnum):
 
 @dataclass(frozen=True)
 class Limits:
-    """The energy economy of draining activities: how long one block of work may be, how much a day holds
-    (both for chain steps the planner places), and the rest a block earns before the next draining one."""
+    """How long one part may be (of any chain), how much draining chain work a day holds, and the rest a draining
+    block earns before the next one."""
 
-    block: timedelta | None = None  # the longest single block
+    block: timedelta | None = None  # the longest single part
     daily: timedelta | None = None  # the most in one local day
     rest_per_hour: int = 0  # minutes of rest earned per hour of effort
     full_block: timedelta = FULL_BLOCK  # the most effort that earns rest when there is no block limit
-    tries: int = MAX_TRIES  # chain orders tried when a deadline would be missed
     freeze: timedelta = timedelta()  # parts starting within this of now keep their time (0: off)
 
     def rest_for(self, length: timedelta) -> timedelta:
@@ -69,7 +66,7 @@ class SeriesSpec:
     window_end: time | None = None  # ...and end no later than
     not_before: datetime | None = None
     deadline: datetime | None = None
-    spread: bool = False  # pace the steps evenly up to the deadline
+    spread: bool = False  # light days up to the deadline, though the work isn't draining
 
     @property
     def is_chain(self) -> bool:
@@ -155,3 +152,53 @@ class Problem:
     dependencies: Sequence[tuple[int, int]] = ()  # (chain, chain it waits for)
     limits: Limits = NO_LIMITS
     horizon: timedelta = DEFAULT_HORIZON
+
+
+@dataclass
+class Inputs:
+    """A problem, indexed."""
+
+    series: dict[int, SeriesSpec]
+    steps: dict[int, list[StepSpec]]  # series id -> its steps
+    parts: dict[int, list[PartSpec]]  # step id -> its stored parts, by index
+    occurrence_changes: dict[tuple[int, datetime], OccurrenceChange]  # (series id, rule start) -> your change
+    retimes: list[Retime]  # "this and following" changes of time
+    waits: dict[int, set[int]]  # chain id -> the chains it waits for
+    chains: set[int]  # ids of the chains
+    now: datetime
+    lo: datetime  # the first occurrence worth listing
+    hi: datetime  # the horizon: nothing is placed after this
+    tz: tzinfo
+    limits: Limits
+
+    def title(self, series_id: int) -> str:
+        series = self.series.get(series_id)
+        return series.title if series is not None else ""
+
+
+def prepare(problem: Problem) -> Inputs:
+    steps: dict[int, list[StepSpec]] = defaultdict(list)
+    for step in problem.steps:
+        steps[step.series_id].append(step)
+    parts: dict[int, list[PartSpec]] = defaultdict(list)
+    for part in sorted(problem.parts, key=lambda p: p.index):
+        parts[part.step_id].append(part)
+    chains = {series.id for series in problem.series if series.is_chain}
+    waits: dict[int, set[int]] = {series.id: set() for series in problem.series}
+    for chain, needs in problem.dependencies:
+        if chain in chains and needs in chains and chain != needs:
+            waits[chain].add(needs)
+    return Inputs(
+        series={series.id: series for series in problem.series},
+        steps=steps,
+        parts=parts,
+        occurrence_changes={(change.series_id, change.original_start): change for change in problem.changes},
+        retimes=list(problem.retimes),
+        waits=waits,
+        chains=chains,
+        now=problem.now,
+        lo=problem.now - LOOKBACK,
+        hi=problem.now + problem.horizon,
+        tz=problem.tz,
+        limits=problem.limits,
+    )

@@ -13,7 +13,6 @@ class Event:
     series_id: int
     start: datetime
     end: datetime
-    suppressed: bool = False  # something of higher priority holds all of its time: it takes none
     step_id: int | None = None
     part: int = 1  # of a step: 1-based number of this part...
     parts: int = 1  # ...out of this many
@@ -27,8 +26,8 @@ class Event:
     part_id: int | None = None  # the stored part of a step this is, if it has one
     pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why it is where it is
-    overlaps: tuple[tuple[datetime, datetime, str], ...] = ()  # an occurrence partly under something placed
-    # before it by priority: those stretches (and what holds each); it keeps the rest of its time
+    overlaps: tuple[tuple[datetime, datetime, str], ...] = ()  # an occurrence under something more
+    # important: those stretches, and what holds each (it stays where it is)
 
 
 @dataclass(frozen=True)

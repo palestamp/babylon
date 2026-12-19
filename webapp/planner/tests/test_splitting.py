@@ -6,7 +6,7 @@ from django.test import TestCase
 from planner.models import Series, Step, StepPart
 from planner.services import editing
 from planner.services.editing import PlannerError
-from planner.services.scheduler import MAX_PARTS, plan, replan
+from planner.services.scheduler import plan, replan
 
 from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan
 
@@ -138,17 +138,13 @@ class SplitPlacementTests(TestCase):
             ],
         )
 
-    def test_a_step_is_never_cut_into_more_than_the_maximum(self) -> None:
+    def test_a_step_is_cut_into_as_many_parts_as_it_takes(self) -> None:
         chain = make_chain(0, window_start=time(19), window_end=time(19, 30))  # a 30-minute gap every day
-        fits = add_step(chain, 30 * MAX_PARTS, splittable=True)
-        too_many = add_step(chain, 30 * (MAX_PARTS + 1), splittable=True)
+        step = add_step(chain, 30 * 12, splittable=True)
 
         replan(NOW)
 
-        self.assertEqual(len(parts(fits)), MAX_PARTS)
-        self.assertEqual(parts(too_many), [])
-        too_many.refresh_from_db()
-        self.assertTrue(too_many.unplaceable)
+        self.assertEqual(len(parts(step)), 12)
 
     def test_replanning_twice_changes_nothing(self) -> None:
         chain = evenings()

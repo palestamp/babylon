@@ -242,10 +242,9 @@
       </script>
     {% else %}
       {% for occurrence in occurrences %}
-        <div class="planner-item{% if occurrence.suppressed %} suppressed{% endif %}">
+        <div class="planner-item">
           <span class="when">{{ occurrence.start|date:"D j M, H:i" }}</span>
           <span class="what">{{ series.title }}</span>
-          {% if occurrence.suppressed %}<span class="note">{{ occurrence.why }}</span>{% endif %}
             {% if occurrence.overlaps %}<span class="note overlaps">{{ occurrence.why }}</span>{% endif %}
             {% if occurrence.moved_from %}
               {% if occurrence.moved_from != occurrence.start %}<span class="note">moved from {{ occurrence.moved_from|date:"D j M, H:i" }}</span>{% endif %}
@@ -305,7 +304,7 @@
       {% if skips %}
         <h5 class="mt-4">{% if series.imported %}Cancelled in Google Calendar{% else %}Skipped{% endif %}</h5>
         {% for skip in skips %}
-          <div class="planner-item suppressed">
+          <div class="planner-item skipped">
             <span class="when">{{ skip.original_start|date:"D j M, H:i" }}</span>
             {% if not series.imported %}
               <form method="post" action="{% url 'planner:occurrence_restore' skip.pk %}" class="planner-actions">

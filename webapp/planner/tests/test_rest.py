@@ -26,6 +26,9 @@ def run(limits: Limits = LIMITS) -> sch.Plan:
     )
 
 
+TODAY = at(12, 7, 22)  # a deadline that leaves one day, or the work would go to lighter ones
+
+
 def draining_chain(**fields: Any) -> Series:
     values: dict[str, Any] = {"draining": True, "window_start": time(8), "window_end": time(22), **fields}
     return make_chain(0, **values)
@@ -60,26 +63,26 @@ class RestRuleTests(TestCase):
 
 class RestBetweenBlocksTests(TestCase):
     def test_an_hour_of_work_earns_fifteen_minutes(self) -> None:
-        chain = draining_chain()
+        chain = draining_chain(deadline=TODAY)
         for _ in range(3):
             add_step(chain, 60)
         self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 9, 15), at(12, 7, 10, 30)])
 
     def test_two_hours_earn_thirty_minutes(self) -> None:
-        chain = draining_chain()
+        chain = draining_chain(deadline=TODAY)
         for _ in range(3):
             add_step(chain, 120)
         self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 10, 30), at(12, 7, 13)])
 
     def test_half_an_hour_earns_ten_minutes(self) -> None:
-        chain = draining_chain()
+        chain = draining_chain(deadline=TODAY)
         add_step(chain, 30)
         add_step(chain, 30)
         self.assertEqual(starts(run(), chain), [at(12, 7, 8), at(12, 7, 8, 40)])
 
     def test_two_draining_chains_rest_between_their_blocks(self) -> None:
-        first = draining_chain(title="Theory", priority=20)
-        second = draining_chain(title="Reading", priority=10)
+        first = draining_chain(title="Theory", priority=20, deadline=TODAY)
+        second = draining_chain(title="Reading", priority=10, deadline=TODAY)
         add_step(first, 60)
         add_step(second, 60)
         result = run()
@@ -100,7 +103,7 @@ class RestBetweenBlocksTests(TestCase):
         done = add_step(chain, 60)
         Step.objects.filter(pk=done.pk).update(done_at=at(12, 7, 9), start=at(12, 7, 8), end=at(12, 7, 9))
         StepPart.objects.create(step=done, index=0, start=at(12, 7, 8), end=at(12, 7, 9), done_at=at(12, 7, 9))
-        other = draining_chain(title="Reading", priority=1)
+        other = draining_chain(title="Reading", priority=1, deadline=TODAY)
         add_step(other, 60)
         self.assertEqual(starts(run(), other), [at(12, 7, 9, 15)])
 
@@ -190,7 +193,7 @@ class RestAroundFixedEventsTests(TestCase):
         add_step(chain, 60)
         self.assertEqual(starts(run(Limits(block=timedelta(hours=2))), chain), [at(12, 7, 18)])
 
-    def test_a_suppressed_work_day_earns_no_rest(self) -> None:
+    def test_a_work_day_under_a_vacation_is_still_there_and_earns_rest(self) -> None:
         Series.objects.create(
             title="Vacation",
             kind=Series.Kind.RECURRING,
@@ -199,7 +202,7 @@ class RestAroundFixedEventsTests(TestCase):
             duration_minutes=24 * 60,
             rrule="FREQ=DAILY;COUNT=1",
         )
-        make_work(draining=True, until=at(12, 7, 9))  # Monday's work is suppressed by the vacation
+        make_work(draining=True, until=at(12, 7, 9))  # you decide whether Monday's work is skipped
         chain = draining_chain()
         add_step(chain, 60)
         self.assertEqual(starts(run(), chain), [at(12, 8, 8)])
@@ -216,13 +219,13 @@ class RestAroundFixedEventsTests(TestCase):
 
         result = run()
 
-        self.assertFalse(any(o.suppressed for o in result.occurrences))
+        self.assertEqual(len(result.occurrences), 2)
         self.assertFalse(hasattr(result, "clashes"))
 
 
 class RestSettingTests(TestCase):
     def test_the_rate_comes_from_the_setting(self) -> None:
-        chain = draining_chain()
+        chain = draining_chain(deadline=TODAY)
         add_step(chain, 60)
         add_step(chain, 60)
         replan(NOW)

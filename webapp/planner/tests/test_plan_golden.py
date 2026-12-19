@@ -1,6 +1,6 @@
 """The whole plan for one rich calendar, compared line by line with a stored copy.
 
-The fixture touches every rule at once (priorities, suppression, cancelled / moved / resized occurrences, a
+The fixture touches every rule at once (priorities, overlaps, cancelled / moved / resized occurrences, a
 "this and following" retime, chains that wait for each other, spread, split and draining steps, rest, the
 daily budget, held parts, deadlines and the order search), and the stored copy includes every explanation.
 A refactor of the solver must leave it identical. After a deliberate change of behaviour, regenerate it with
@@ -91,7 +91,6 @@ def _occurrence_line(o: Occurrence) -> str:
         f"{o.part}/{o.parts}",
         _t(o.start),
         _t(o.end),
-        "S" if o.suppressed else "",
         "L" if o.late else "",
         "D" if o.done else "",
         "C" if o.pinned else "",

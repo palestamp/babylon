@@ -11,16 +11,12 @@ from .helpers import at, make_chain, make_plan, make_work, step_starts
 NOW = at(12, 7, 7)  # Monday morning, before work
 
 
-def local_days(plan_result, series, suppressed=None):  # noqa: ANN001, ANN201
-    return [
-        o.start.astimezone(at(1, 1).tzinfo).date()
-        for o in plan_result.occurrences
-        if o.series == series and (suppressed is None or o.suppressed == suppressed)
-    ]
+def local_days(plan_result, series):  # noqa: ANN001, ANN201
+    return [o.start.astimezone(at(1, 1).tzinfo).date() for o in plan_result.occurrences if o.series == series]
 
 
 class OccurrenceTests(TestCase):
-    def test_higher_priority_suppresses_lower_where_they_overlap(self) -> None:
+    def test_events_under_a_higher_priority_stay_and_say_so(self) -> None:
         work = make_work()
         Series.objects.create(
             title="Vacation",
@@ -34,10 +30,9 @@ class OccurrenceTests(TestCase):
 
         result = make_plan(NOW)
 
-        suppressed = {d.day for d in local_days(result, work, suppressed=True)}
-        free = {d.day for d in local_days(result, work, suppressed=False)}
-        self.assertEqual(suppressed, {9, 10})
-        self.assertTrue({7, 8, 11} <= free)
+        self.assertEqual([d.day for d in local_days(result, work)][:5], [7, 8, 9, 10, 11])
+        under = [o.start.day for o in result.occurrences if o.series == work and o.overlaps]
+        self.assertEqual(under, [9, 10])
 
     def test_an_unbound_stream_runs_through_the_horizon(self) -> None:
         work = make_work()
@@ -91,9 +86,8 @@ class OccurrenceTests(TestCase):
         first = next(o for o in occurrences if o.series == therapy)
         trip = next(o for o in occurrences if o.series.title == "Trip")
 
-        self.assertFalse(first.suppressed)
         self.assertTrue(first.pinned)
-        self.assertFalse(trip.suppressed)  # what you pinned overlaps it: both stay
+        self.assertEqual((first.overlaps, trip.overlaps), ((), ()))  # you pinned it there: nothing to resolve
 
     def test_a_skipped_occurrence_is_dropped(self) -> None:
         work = make_work(until=at(12, 9, 9))
@@ -101,7 +95,7 @@ class OccurrenceTests(TestCase):
 
         self.assertEqual([d.day for d in local_days(make_plan(NOW), work)], [7, 9])
 
-    def test_a_tie_goes_to_the_older_series(self) -> None:
+    def test_in_a_tie_the_newer_series_reports_the_overlap(self) -> None:
         first = Series.objects.create(
             title="A", kind=Series.Kind.SINGLE, priority=5, start=at(12, 8, 10), duration_minutes=60
         )
@@ -111,7 +105,7 @@ class OccurrenceTests(TestCase):
 
         result = make_plan(NOW)
 
-        outcome = {o.series: o.suppressed for o in result.occurrences}
+        outcome = {o.series: bool(o.overlaps) for o in result.occurrences}
         self.assertEqual(outcome, {first: False, second: True})
 
     def test_an_occurrence_keeps_its_wall_clock_hour_across_daylight_saving(self) -> None:

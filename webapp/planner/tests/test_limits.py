@@ -48,7 +48,7 @@ def parts_of(result: sch.Plan, step: Step) -> list[tuple[Any, Any]]:
 def daily_totals(result: sch.Plan, series: Series) -> dict[date, timedelta]:
     totals: dict[date, timedelta] = defaultdict(timedelta)
     for occurrence in result.occurrences:
-        if occurrence.series == series and not occurrence.suppressed:
+        if occurrence.series == series:
             totals[occurrence.start.astimezone(at(1, 1).tzinfo).date()] += occurrence.end - occurrence.start
     return totals
 
@@ -78,11 +78,15 @@ class BlockLimitTests(TestCase):
         self.assertTrue(result.placements[after.pk].unplaceable)  # nothing runs ahead of it
         self.assertEqual(result.placements[after.pk].reason, "")
 
-    def test_only_draining_chains_are_limited(self) -> None:
+    def test_a_part_of_any_chain_is_limited(self) -> None:
         chain = make_chain(0, window_start=time(8), window_end=time(22))  # not draining
-        step = add_step(chain, 300)
+        whole = add_step(chain, 300, splittable=True, min_part_minutes=30)
+        result = run()
 
-        self.assertEqual(len(parts_of(run(), step)), 1)
+        self.assertEqual(
+            [end - start for start, end in parts_of(result, whole)], [timedelta(hours=h) for h in (2, 2, 1)]
+        )
+        self.assertEqual(daily_totals(result, chain), {date(2026, 12, 7): timedelta(hours=5)})  # one after the other
 
     def test_without_a_block_limit_nothing_changes(self) -> None:
         chain = learning()
@@ -94,8 +98,24 @@ class BlockLimitTests(TestCase):
 
 
 class DailyLimitTests(TestCase):
-    def test_the_day_is_full_after_five_hours_and_the_rest_moves_on(self) -> None:
+    def test_work_goes_to_light_days_when_nothing_is_due(self) -> None:
         chain = learning()
+        add_step(chain, 120, splittable=True, min_part_minutes=30)
+
+        totals = daily_totals(run(), chain)
+
+        self.assertEqual(totals, {date(2026, 12, day): timedelta(minutes=30) for day in range(7, 11)})
+
+    def test_days_get_no_heavier_than_a_deadline_needs(self) -> None:
+        chain = learning(deadline=at(12, 9))  # two days for four hours
+        add_step(chain, 240, splittable=True, min_part_minutes=30)
+        result = run()
+
+        self.assertEqual(daily_totals(result, chain), {date(2026, 12, day): timedelta(hours=2) for day in (7, 8)})
+        self.assertEqual(result.late, [])
+
+    def test_the_day_is_full_after_five_hours_and_the_rest_moves_on(self) -> None:
+        chain = learning(deadline=at(12, 9))
         steps = [add_step(chain, 120) for _ in range(4)]
         result = run()
 
@@ -104,7 +124,7 @@ class DailyLimitTests(TestCase):
         self.assertEqual(parts_of(result, steps[2])[0][0], at(12, 8, 8))  # the third 2-hour step waits for Tuesday
 
     def test_a_day_that_is_exactly_full_takes_nothing_more(self) -> None:
-        chain = learning()
+        chain = learning(deadline=at(12, 8))  # all of it is due today, but only five hours fit
         steps = [add_step(chain, minutes) for minutes in (120, 120, 60, 60)]  # 5 h fill Monday
 
         result = run()
@@ -138,18 +158,18 @@ class DailyLimitTests(TestCase):
         self.assertEqual(parts_of(result, third)[0][0], at(12, 8, 8))  # 4 h done on Monday, 2 more would be 6
 
     def test_a_splittable_step_fills_the_day_and_continues_the_next(self) -> None:
-        chain = learning()
+        chain = learning(deadline=at(12, 8))
         step = add_step(chain, 420, splittable=True, min_part_minutes=30)  # 7 h
         totals = daily_totals(run(), chain)
 
         self.assertEqual(totals[date(2026, 12, 7)], timedelta(hours=5))
-        self.assertEqual(totals[date(2026, 12, 8)], timedelta(hours=2))
+        self.assertEqual(sum(totals.values(), timedelta()), timedelta(hours=7))
         self.assertTrue(step.splittable)
 
 
 class SettingsTests(TestCase):
     def test_the_limits_come_from_the_settings(self) -> None:
-        chain = learning()
+        chain = learning(deadline=at(12, 8))
         step = add_step(chain, 120, splittable=True, min_part_minutes=30)
         with override_settings(PLANNER_MAX_BLOCK_MINUTES=60, PLANNER_REST_MINUTES_PER_HOUR=0):
             replan(NOW)
