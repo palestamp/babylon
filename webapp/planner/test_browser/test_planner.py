@@ -584,4 +584,3 @@ class TestPlanner(BrowserTestCase):
         self.assertLess(whole["width"], 120)  # narrow, beside Work
         self.assertGreater(marks["width"], 5)  # the G is there
         self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner
-        self.page.screenshot(path="/private/tmp/claude-501/s/706190459112/scratchpad/issue193/after.png")
