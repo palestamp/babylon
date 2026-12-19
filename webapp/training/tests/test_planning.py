@@ -1,3 +1,4 @@
+from django.contrib.auth.models import User
 from django.test import TestCase
 
 from training.models import Exercise, PlannedExercise, Program, SetType, WorkoutSession
@@ -9,12 +10,16 @@ from training.services.planning import (
     add_workout,
     create_program,
     delete_exercise,
+    delete_program,
     delete_workout,
+    edit_planned_exercise,
+    edit_program,
+    edit_workout,
+    exercise_for,
     find_or_create_exercise,
     move_planned_exercise,
     move_workout,
-    place_planned_exercise,
-    place_workout,
+    plan_exercise,
     remove_planned_exercise,
     save_planned_sets,
 )
@@ -37,6 +42,25 @@ class ProgramTests(TestCase):
         self.assertEqual(list(Program.objects.filter(active=True)), [second])
         first.refresh_from_db()
         self.assertFalse(first.active)
+
+    def test_editing_renames_and_activates(self) -> None:
+        first, second = create_program(lifter(), "Upper/Lower"), create_program(lifter(), "5/3/1")
+
+        edit_program(second, "Wendler", activate=True)
+
+        second.refresh_from_db()
+        self.assertEqual((second.name, second.active), ("Wendler", True))
+        first.refresh_from_db()
+        self.assertFalse(first.active)
+
+    def test_deleting_keeps_sessions(self) -> None:
+        program = make_program()
+        session = train(make_workout(program, "A"), day(0), {})
+
+        delete_program(program)
+
+        session.refresh_from_db()
+        self.assertEqual((session.workout, session.title), (None, "A"))
 
     def test_a_new_program_may_be_made_the_active_one(self) -> None:
         create_program(lifter(), "Upper/Lower")
@@ -66,14 +90,16 @@ class WorkoutTests(TestCase):
         with self.assertRaisesMessage(TrainingError, "already last"):
             move_workout(self.b, 1)
 
-    def test_placing_puts_it_at_a_position_and_past_the_end_is_last(self) -> None:
-        place_workout(self.c, 1)
+    def test_editing_changes_what_is_given_and_places_it(self) -> None:
+        edit_workout(self.c, note="Heavy", position=1)
         self.assertEqual(self.order(), [(1, "C"), (2, "A"), (3, "B")])
+        self.c.refresh_from_db()
+        self.assertEqual((self.c.name, self.c.note), ("C", "Heavy"))
 
-        place_workout(self.c, 99)
-        self.assertEqual(self.order(), [(1, "A"), (2, "B"), (3, "C")])
+        edit_workout(self.c, name="Legs", position=99)
+        self.assertEqual(self.order(), [(1, "A"), (2, "B"), (3, "Legs")])
         with self.assertRaisesMessage(TrainingError, "start at 1"):
-            place_workout(self.a, 0)
+            edit_workout(self.a, position=0)
 
     def test_deleting_closes_the_gap_and_keeps_sessions(self) -> None:
         session = train(self.b, day(0), {})
@@ -147,12 +173,32 @@ class PlannedExerciseTests(TestCase):
             add_planned_exercise(self.workout, make_exercise(name)) for name in ("Bench press", "Row", "Curl")
         )
 
-        place_planned_exercise(curl, 2)
+        edit_planned_exercise(curl, [SetRow(type=SetType.WORKING, reps_min=5, reps_max=5)], position=2)
 
         self.assertEqual(
             list(self.workout.exercises.values_list("position", "exercise__name")),
             [(1, "Bench press"), (2, "Curl"), (3, "Row")],
         )
+        self.assertEqual(list(curl.sets.values_list("reps_min", "reps_max")), [(5, 5)])
+
+    def test_planning_by_name_saves_nothing_when_anything_is_refused(self) -> None:
+        planned = plan_exercise(lifter(), self.workout, "Pull-up", "bodyweight", position=1)
+        self.assertEqual((planned.exercise.name, planned.position, planned.sets.count()), ("Pull-up", 1, 3))
+
+        with self.assertRaisesMessage(TrainingError, "at least one set"):
+            plan_exercise(lifter(), self.workout, "Dips", "bodyweight", sets=[])
+        self.assertFalse(Exercise.objects.filter(name="Dips").exists())
+        self.assertEqual(self.workout.exercises.count(), 1)
+
+    def test_who_may_add_or_bring_back_an_exercise(self) -> None:
+        stranger = User.objects.create_user("stranger")
+        Exercise.objects.create(name="Lunge", archived=True)
+
+        with self.assertRaisesMessage(TrainingError, "may not add one"):
+            exercise_for(stranger, "Dips", "bodyweight")
+        with self.assertRaisesMessage(TrainingError, "Lunge is archived"):
+            exercise_for(stranger, "lunge", "weighted")
+        self.assertFalse(exercise_for(lifter(), "lunge", "weighted").archived)
 
 
 class AddExerciseTests(TestCase):

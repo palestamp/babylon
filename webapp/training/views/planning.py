@@ -18,7 +18,7 @@ from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, Program,
 from ..services import involvement, muscles, planning
 from ..services.profile import body_of
 from ..services.sessions import TrainingError
-from .common import exercise_named, lifter
+from .common import lifter
 
 DIRECTIONS = {"up": -1, "down": 1}
 PLAN_CHANGED = "training-plan-changed"  # the editor's muscles reload on it (partials/workout_muscles.html)
@@ -90,9 +90,9 @@ def program_new(request: HttpRequest) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def program_rename(request: HttpRequest, pk: int) -> HttpResponse:
-    form = ProgramForm(request.POST, instance=_program(request, pk))
+    form = ProgramForm(request.POST)
     if form.is_valid():
-        form.save()
+        planning.edit_program(_program(request, pk), form.cleaned_data["name"])
     else:
         messages.warning(request, "A program needs a name.")
     return _plan_at(f"program-{pk}")
@@ -106,7 +106,7 @@ def program_activate(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def program_delete(request: HttpRequest, pk: int) -> HttpResponse:
-    _program(request, pk).delete()
+    planning.delete_program(_program(request, pk))
     return HttpResponseClientRedirect(reverse("training:plan"))
 
 
@@ -126,9 +126,9 @@ def workout_add(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def workout_edit(request: HttpRequest, pk: int) -> HttpResponse:
-    form = WorkoutForm(request.POST, instance=_workout(request, pk))
+    form = WorkoutForm(request.POST)
     if form.is_valid():
-        form.save()
+        planning.edit_workout(_workout(request, pk), form.cleaned_data["name"], form.cleaned_data["note"])
     else:
         messages.warning(request, "A workout needs a name.")
     return redirect("training:workout", pk)
@@ -230,12 +230,11 @@ def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
     if not form.is_valid():
         return _exercise_list(request, item, add_error="Name the exercise to add.")
     try:
-        exercise = exercise_named(
-            request, form.cleaned_data["name"], form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED
+        added = planning.plan_exercise(
+            lifter(request), item, form.cleaned_data["name"], form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED
         )
     except TrainingError as error:
         return _exercise_list(request, item, add_error=str(error))
-    added = planning.add_planned_exercise(item, exercise)
     return _plan_changed(_exercise_list(request, item, editing=added.pk))
 
 

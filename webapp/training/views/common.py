@@ -4,7 +4,6 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest
 
-from ..access import ADD_EXERCISE, CHANGE_EXERCISE
 from ..models import Exercise
 from ..services import planning
 
@@ -19,9 +18,5 @@ def lifter(request: HttpRequest) -> User:
 
 
 def exercise_named(request: HttpRequest, name: str, kind: str) -> Exercise:
-    """The exercise a form names, added to the catalogue if the person may add exercises and brought back from the
-    archive if they may change exercises (else TrainingError)."""
-    user = lifter(request)
-    return planning.find_or_create_exercise(
-        name, kind, may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
-    )
+    """The exercise a form names (`planning.exercise_for`: added or brought back only if the person may)."""
+    return planning.exercise_for(lifter(request), name, kind)

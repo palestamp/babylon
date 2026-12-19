@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from django.contrib.auth.models import User
 from django.db import transaction
 
+from ..access import ADD_EXERCISE, CHANGE_EXERCISE
 from ..models import Exercise, PlannedExercise, PlannedSet, Program, SetType, Workout
 from . import muscles
 from .common import TrainingError, renumber
@@ -55,6 +56,21 @@ def create_program(user: User, name: str, *, activate: bool = False) -> Program:
     return program
 
 
+def edit_program(program: Program, name: str | None = None, *, activate: bool = False) -> None:
+    """Rename it (a name checked by `ProgramForm`) and/or run it from now on (`activate_program`)."""
+    with transaction.atomic():
+        if name is not None:
+            program.name = name
+            program.save(update_fields=["name"])
+        if activate:
+            activate_program(program)
+
+
+def delete_program(program: Program) -> None:
+    """Delete it with its workouts and their planned exercises. Its sessions stay as they were, without the link."""
+    program.delete()
+
+
 def activate_program(program: Program) -> None:
     """Run `program` from now on: its owner's workout of the day comes from it (other people's are untouched)."""
     with transaction.atomic():
@@ -78,10 +94,20 @@ def move_workout(workout: Workout, direction: int) -> None:
         _move(list(workout.program.workouts.all()), workout, direction)
 
 
-def place_workout(workout: Workout, position: int) -> None:
-    """At `position` in the rotation (1 is the first; past the end is last)."""
+def edit_workout(
+    workout: Workout, name: str | None = None, note: str | None = None, position: int | None = None
+) -> None:
+    """Change its name and note (checked by `WorkoutForm`) and/or put it at `position` in the rotation."""
     with transaction.atomic():
-        _place(list(workout.program.workouts.all()), workout, position)
+        fields = [field for field, value in (("name", name), ("note", note)) if value is not None]
+        if name is not None:
+            workout.name = name
+        if note is not None:
+            workout.note = note
+        if fields:
+            workout.save(update_fields=fields)
+        if position is not None:
+            _place(list(workout.program.workouts.all()), workout, position)
 
 
 def delete_workout(workout: Workout) -> None:
@@ -125,6 +151,41 @@ def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True, ma
     return found
 
 
+def exercise_for(user: User, name: str, kind: str) -> Exercise:
+    """The exercise `user` names when planning or training: added to the catalogue if they may add exercises,
+    brought back from the archive if they may change exercises (`training.access`), else refused."""
+    return find_or_create_exercise(
+        name, kind, may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
+    )
+
+
+def plan_exercise(
+    user: User,
+    workout: Workout,
+    name: str,
+    kind: str,
+    sets: Sequence[SetRow] | None = None,
+    position: int | None = None,
+) -> PlannedExercise:
+    """The exercise `user` names (`exercise_for`) added to `workout` (`add_planned_exercise`), with `sets` in place
+    of the default ones and at `position` when given; nothing is saved if any of it is refused."""
+    with transaction.atomic():
+        planned = add_planned_exercise(workout, exercise_for(user, name, kind))
+        edit_planned_exercise(planned, sets, position)
+    return planned
+
+
+def edit_planned_exercise(
+    planned: PlannedExercise, sets: Sequence[SetRow] | None = None, position: int | None = None
+) -> None:
+    """Replace its sets (`save_planned_sets`) and/or put it at `position` in its workout."""
+    with transaction.atomic():
+        if sets is not None:
+            save_planned_sets(planned, sets)
+        if position is not None:
+            _place(list(planned.workout.exercises.all()), planned, position)
+
+
 def add_planned_exercise(workout: Workout, exercise: Exercise) -> PlannedExercise:
     """`exercise` at the end of `workout`, with three working sets of 8-12 to start from."""
     with transaction.atomic():
@@ -161,12 +222,6 @@ def move_planned_exercise(planned: PlannedExercise, direction: int) -> None:
     """One place earlier (-1) or later (+1) in its workout."""
     with transaction.atomic():
         _move(list(planned.workout.exercises.all()), planned, direction)
-
-
-def place_planned_exercise(planned: PlannedExercise, position: int) -> None:
-    """At `position` in its workout (1 is the first; past the end is last)."""
-    with transaction.atomic():
-        _place(list(planned.workout.exercises.all()), planned, position)
 
 
 def remove_planned_exercise(planned: PlannedExercise) -> None:

@@ -13,14 +13,13 @@ from collections.abc import Callable, Sequence
 
 from django.contrib.auth.models import User
 from django.core.exceptions import NON_FIELD_ERRORS
-from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.forms import BaseForm
 
 from webapp.mcp_server.registry import Args, Tool, ToolError
 from webapp.mcp_server.text import tsv
 
-from ..access import ADD_EXERCISE, CHANGE_EXERCISE
+from ..access import ADD_EXERCISE
 from ..forms import MAX_REPS, AddExerciseForm, ExerciseForm, PlannedSetRowForm, ProgramForm, WorkoutForm
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, PlannedSet, Program, SetType, Workout
 from ..services import muscles, planning, rotation
@@ -315,20 +314,15 @@ def update_program(args: Args, user: User) -> str:
         raise ToolError('"activate" can only be true: to stop running a program, activate another one.')
     if args.get("name") is None and activate is None:
         raise ToolError('Give "name" or "activate".')
-    with transaction.atomic():
-        if args.get("name") is not None:
-            form = ProgramForm(_given(args, "name"), instance=program)
-            _valid(form)
-            form.save()
-        if activate:
-            planning.activate_program(program)
+    name = _valid(ProgramForm(_given(args, "name")))["name"] if args.get("name") is not None else None
+    planning.edit_program(program, name, activate=bool(activate))
     return _plan_text(user, program=program.pk)
 
 
 def delete_program(args: Args, user: User) -> str:
     program = _program(args, user)
     count = program.workouts.count()
-    program.delete()
+    planning.delete_program(program)
     return f"Deleted prog{program.pk} {program.name} and its {count} workouts. Logged sessions are kept."
 
 
@@ -345,13 +339,9 @@ def update_workout(args: Args, user: User) -> str:
     changes = _given(args, "name", "note")
     if not changes and position is None:
         raise ToolError('Give "name", "note" or "position".')
-    with transaction.atomic():
-        if changes:
-            form = WorkoutForm({"name": workout.name, "note": workout.note, **changes}, instance=workout)
-            _valid(form)
-            form.save()
-        if position is not None:
-            planning.place_workout(workout, position)
+    # the form wants both fields; a call may change one
+    data = _valid(WorkoutForm({"name": workout.name, "note": workout.note, **changes}))
+    planning.edit_workout(workout, data["name"], data["note"], position)
     return _plan_text(user, program=workout.program_id)
 
 
@@ -381,15 +371,7 @@ def add_planned_exercise(args: Args, user: User) -> str:
     sets = _sets(args)
     position = _position(args)
     created = planning.exercise_named(name) is None
-    with transaction.atomic():
-        exercise = planning.find_or_create_exercise(
-            name, data["kind"], may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
-        )
-        planned = planning.add_planned_exercise(workout, exercise)
-        if sets is not None:
-            planning.save_planned_sets(planned, sets)
-        if position is not None:
-            planning.place_planned_exercise(planned, position)
+    exercise = planning.plan_exercise(user, workout, name, data["kind"], sets, position).exercise
     added = f"Added ex{exercise.pk} {exercise.name} to the catalogue (kind {exercise.kind}).\n" if created else ""
     return added + _plan_text(user, workout=workout.pk)
 
@@ -400,11 +382,7 @@ def update_planned_exercise(args: Args, user: User) -> str:
     position = _position(args)
     if sets is None and position is None:
         raise ToolError('Give "sets" or "position".')
-    with transaction.atomic():
-        if sets is not None:
-            planning.save_planned_sets(planned, sets)
-        if position is not None:
-            planning.place_planned_exercise(planned, position)
+    planning.edit_planned_exercise(planned, sets, position)
     return _plan_text(user, workout=planned.workout_id)
 
 
