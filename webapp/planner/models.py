@@ -7,6 +7,7 @@ from django.db import models
 from django.db.models import F, Q
 
 DEFAULT_MIN_PART_MINUTES = 30
+DEADLINE_TOO_EARLY = "The deadline must be after the earliest start."
 
 
 class Series(models.Model):
@@ -84,20 +85,24 @@ class Series(models.Model):
             models.CheckConstraint(
                 condition=Q(kind="chain") | Q(start__isnull=False, duration_minutes__isnull=False),
                 name="planner_series_event_has_start",
+                violation_error_message="A single or recurring event needs a start and a duration.",
             ),
             models.CheckConstraint(
                 condition=~Q(kind="recurring") | ~Q(rrule=""),
                 name="planner_series_recurring_has_rrule",
+                violation_error_message="A recurring event needs an rrule, such as FREQ=WEEKLY;BYDAY=MO,WE.",
             ),
             models.CheckConstraint(
                 condition=Q(deadline__isnull=True) | Q(not_before__isnull=True) | Q(deadline__gt=F("not_before")),
                 name="planner_series_deadline_after_start",
+                violation_error_message=DEADLINE_TOO_EARLY,
             ),
             models.CheckConstraint(
                 condition=Q(window_start__isnull=True)
                 | Q(window_end__isnull=True)
                 | Q(window_end__gt=F("window_start")),
                 name="planner_series_window_in_one_day",
+                violation_error_message="The window must end after it starts, within one day.",
             ),
         ]
 
@@ -110,19 +115,12 @@ class Series(models.Model):
         return self.google_event_id is not None
 
     def clean(self) -> None:
-        if self.kind != self.Kind.CHAIN and (self.start is None or self.duration_minutes is None):
-            raise ValidationError("A single or recurring event needs a start and a duration.")
-        if self.kind == self.Kind.RECURRING:
-            if not self.rrule:
-                raise ValidationError("A recurring event needs a rule.")
+        """What the constraints can't say."""
+        if self.kind == self.Kind.RECURRING and self.rrule:
             try:
                 rrulestr(self.rrule, dtstart=datetime(2000, 1, 1))
             except (ValueError, TypeError) as error:
-                raise ValidationError(f"Invalid recurrence rule: {error}") from error
-        if self.window_start and self.window_end and self.window_end <= self.window_start:
-            raise ValidationError("The window must end after it starts, within one day.")
-        if self.deadline and self.not_before and self.deadline <= self.not_before:
-            raise ValidationError("The deadline must be after the earliest start.")
+                raise ValidationError(f"The recurrence rule is not valid: {error}") from error
         if self.spread and (self.kind != self.Kind.CHAIN or self.deadline is None):
             raise ValidationError("Spreading steps evenly needs a chain with a deadline.")
 
@@ -161,6 +159,7 @@ class Step(models.Model):
             models.CheckConstraint(
                 condition=Q(deadline__isnull=True) | Q(not_before__isnull=True) | Q(deadline__gt=F("not_before")),
                 name="planner_step_deadline_after_start",
+                violation_error_message=DEADLINE_TOO_EARLY,
             ),
         ]
 
@@ -174,8 +173,6 @@ class Step(models.Model):
     def clean(self) -> None:
         if self.series_id and self.series.kind != Series.Kind.CHAIN:
             raise ValidationError("Steps belong to a chain.")
-        if self.deadline and self.not_before and self.deadline <= self.not_before:
-            raise ValidationError("The deadline must be after the earliest start.")
         if self.splittable and self.min_part_minutes > self.duration_minutes:
             raise ValidationError("The shortest part can't be longer than the step.")
         if self.pk:
