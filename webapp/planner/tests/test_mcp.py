@@ -167,7 +167,7 @@ class WriteTests(PlannerToolCase):
 
     def test_a_series_that_does_not_make_sense_is_refused(self) -> None:
         attempts: list[tuple[dict[str, Any], str]] = [
-            ({"kind": "single", "start": "2026-12-09 14:00"}, "needs a start and minutes"),
+            ({"kind": "single", "start": "2026-12-09 14:00"}, "needs a start and a duration"),
             (
                 {"kind": "recurring", "start": "2026-12-09 14:00", "minutes": 30, "rrule": "FREQ=SOMETIMES"},
                 "is not valid",
@@ -418,3 +418,46 @@ class WhatIfTests(PlannerToolCase):
                 text, is_error = self.call("planner_what_if", **arguments)
                 self.assertTrue(is_error)
                 self.assertIn(message, text)
+
+    def test_what_would_be_refused_is_refused_here_too(self) -> None:
+        """A draft goes through the same form as a series that is saved."""
+        attempts: list[tuple[dict[str, Any], str]] = [
+            ({"title": "X", "kind": "chain", "spread": True}, "needs a chain with a deadline"),
+            ({"title": "X", "kind": "chain", "depends_on": [f"s{self.work.pk}"]}, "depends_on"),
+            (
+                {"title": "X", "kind": "single", "start": "2026-12-08", "minutes": 30, "steps": [{"title": "A"}]},
+                "Only a chain has steps",
+            ),
+            ({"title": "X", "kind": "chain", "steps": ["A"]}, "step 1 must be an object"),
+        ]
+        for item, message in attempts:
+            with self.subTest(item):
+                text, is_error = self.call("planner_what_if", add=[item])
+                self.assertTrue(is_error)
+                self.assertIn(message, text)
+
+
+class UpdateTests(PlannerToolCase):
+    def test_what_isnt_given_stays_as_it_was(self) -> None:
+        other = make_chain(1, title="First")
+        Series.objects.filter(pk=self.chain.pk).update(
+            description="Novels", not_before=at(12, 7, 8), deadline=at(12, 20, 22), spread=True, allowed_weekdays="024"
+        )
+        self.chain.depends_on.add(other)
+        before = Series.objects.filter(pk=self.chain.pk).values().get()
+
+        self.text("planner_update_series", series=f"s{self.chain.pk}", title="Reading more")
+
+        after = Series.objects.filter(pk=self.chain.pk).values().get()
+        self.assertEqual({**before, "title": "Reading more", "updated_at": after["updated_at"]}, after)
+        self.assertEqual(list(self.chain.depends_on.all()), [other])
+
+    def test_a_moved_single_event_keeps_its_move_when_only_its_title_changes(self) -> None:
+        dentist = Series.objects.create(
+            title="Dentist", kind=Series.Kind.SINGLE, start=at(12, 9, 14), duration_minutes=45
+        )
+        Skip.objects.create(series=dentist, original_start=at(12, 9, 14), moved_to=at(12, 9, 16))
+
+        self.text("planner_update_series", series=f"s{dentist.pk}", title="Dentist, at last")
+
+        self.assertEqual(dentist.skips.get().moved_to, at(12, 9, 16))
