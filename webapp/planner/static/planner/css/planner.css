@@ -1349,7 +1349,7 @@ button.week-event.google.done {
 
 /* rest buffers: the time after a draining block in which no other draining block can start */
 .week-rest {
-  --stripe: 10%;
+  --stripe: 15%;
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
@@ -1363,7 +1363,7 @@ button.week-event.google.done {
 }
 
 .week-page.busy .week-rest {
-  --stripe: 26%; /* stands out while a block is dragged */
+  --stripe: 39%; /* stands out while a block is dragged */
 }
 
 .week-rest.ghost {
