@@ -131,10 +131,11 @@ class PlannerViewTests(TestCase):
     def test_login_required(self) -> None:
         self.client.logout()
 
-        response = self.get("planner:series_list")
-
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/accounts/login/", response["Location"])
+        for name in ("series_list", "week", "settings"):
+            with self.subTest(name):
+                response = self.get(f"planner:{name}")
+                self.assertEqual(response.status_code, 302)
+                self.assertIn("/accounts/login/", response["Location"])
 
     def test_nav_tab_is_active(self) -> None:
         self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/"')

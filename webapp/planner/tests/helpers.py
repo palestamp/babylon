@@ -1,8 +1,12 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, time, timedelta
 from typing import Any
+from unittest import TestCase
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
+
+from django.db import transaction
 
 from planner.models import Series, SeriesRetime, Skip, Step, StepPart
 from planner.services.scheduler import DEFAULT_HORIZON, NO_LIMITS, Limits, Plan, Snapshot, current, plan_for
@@ -13,6 +17,26 @@ AMS = ZoneInfo("Europe/Amsterdam")  # the project's TIME_ZONE
 def at(month: int, day: int, hour: int = 0, minute: int = 0, year: int = 2026) -> datetime:
     """A local (Amsterdam) wall-clock time. 2026-12-07 is a Monday."""
     return datetime(year, month, day, hour, minute, tzinfo=AMS)
+
+
+@contextmanager
+def fresh(test: TestCase, name: str) -> Iterator[None]:
+    """One row of a table test: a `subTest` whose database writes are taken back, so rows don't see each other."""
+    with test.subTest(name), transaction.atomic():
+        yield
+        transaction.set_rollback(True)
+
+
+def moments(text: str) -> list[datetime]:
+    """Times in December 2026, written like "7 18:00, 8 9:30" (the day, then the local time)."""
+    days = (moment.split() for moment in text.split(", ") if moment)
+    return [at(12, int(day), *map(int, clock.split(":"))) for day, clock in days]
+
+
+def intervals(text: str) -> list[tuple[datetime, datetime]]:
+    """Starts and ends in December 2026, written like "7 18:00-19:00, 8 9:00-9:30"."""
+    spans = (span.split("-") for span in text.split(", ") if span)
+    return [(moments(start)[0], moments(f"{start.split()[0]} {end}")[0]) for start, end in spans]
 
 
 def make_work(**fields: Any) -> Series:

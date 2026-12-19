@@ -10,7 +10,7 @@ from django.test import SimpleTestCase
 from planner.google import convert
 from planner.google.convert import BUSY, Change, Imported, ended_before
 
-from .helpers import AMS, at
+from .helpers import AMS
 
 CONVERT = Path(convert.__file__)
 
@@ -127,44 +127,32 @@ class SingleEventTests(SimpleTestCase):
         self.assertEqual((imported.start, imported.minutes), (utc(12, 14, 14), 30))
 
 
+MONDAYS = "RRULE:FREQ=WEEKLY;BYDAY=MO"
+EXCLUDED = "EXDATE;TZID=Europe/Amsterdam:20261221T100000,20261228T100000"
+# what it shows, Google's `recurrence` lines, then the last start and the occurrences left out (the rule stays)
+RULES: list[tuple[str, list[str], datetime | None, list[datetime]]] = [
+    ("without an end", [MONDAYS], None, []),
+    ("UNTIL in UTC is the last start", [f"{MONDAYS};UNTIL=20261228T085959Z"], utc(12, 28, 8, 59, 59), []),
+    ("UNTIL as a date lasts until that day ends", [f"{MONDAYS};UNTIL=20261228"], utc(12, 28, 22, 59, 59), []),
+    ("COUNT becomes the last start", [f"{MONDAYS};COUNT=3"], utc(12, 28, 9), []),
+    ("excluded dates, local", [MONDAYS, EXCLUDED], None, [utc(12, 21, 9), utc(12, 28, 9)]),
+    ("excluded dates, UTC", [MONDAYS, "EXDATE:20270104T090000Z"], None, [datetime(2027, 1, 4, 9, tzinfo=UTC)]),
+    ("an unreadable one is ignored", [MONDAYS, "EXDATE:2026-12-21", "EXDATE:20261228T090000Z"], None, [utc(12, 28, 9)]),
+    ("only the first rule is kept", [MONDAYS, "RRULE:FREQ=DAILY"], None, []),
+    ("extra dates are ignored", [MONDAYS, "RDATE;TZID=Europe/Amsterdam:20261216T100000"], None, []),
+]
+
+
 class RecurringEventTests(SimpleTestCase):
-    def test_the_rule_is_kept_without_its_end(self) -> None:
-        imported = convert.convert(weekly(), tz=AMS)
+    def test_how_a_rule_is_read(self) -> None:
+        for name, lines, until, excluded in RULES:
+            with self.subTest(name):
+                imported = convert.convert(event(recurrence=lines), tz=AMS)
 
-        assert imported is not None
-        self.assertEqual((imported.rrule, imported.until, imported.changes), ("FREQ=WEEKLY;BYDAY=MO", None, ()))
-        self.assertTrue(imported.recurring)
-
-    def test_until_in_utc_becomes_the_last_start(self) -> None:
-        item = event(recurrence=["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261228T085959Z"])
-
-        imported = convert.convert(item, tz=AMS)
-
-        assert imported is not None
-        self.assertEqual((imported.rrule, imported.until), ("FREQ=WEEKLY;BYDAY=MO", utc(12, 28, 8, 59, 59)))
-
-    def test_until_as_a_date_lets_occurrences_start_until_that_day_ends(self) -> None:
-        imported = convert.convert(event(recurrence=["RRULE:FREQ=WEEKLY;UNTIL=20261228"]), tz=AMS)
-
-        assert imported is not None
-        self.assertEqual(imported.until, utc(12, 28, 22, 59, 59))
-
-    def test_a_count_becomes_the_start_of_the_last_occurrence(self) -> None:
-        imported = convert.convert(event(recurrence=["RRULE:FREQ=WEEKLY;COUNT=3"]), tz=AMS)
-
-        assert imported is not None
-        self.assertEqual((imported.rrule, imported.until), ("FREQ=WEEKLY", at(12, 28, 10).astimezone(UTC)))
-
-    def test_excluded_dates_are_cancelled_occurrences(self) -> None:
-        item = weekly("EXDATE;TZID=Europe/Amsterdam:20261221T100000,20261228T100000", "EXDATE:20270104T090000Z")
-
-        imported = convert.convert(item, tz=AMS)
-
-        assert imported is not None
-        self.assertEqual(
-            imported.changes,
-            (Change(utc(12, 21, 9)), Change(utc(12, 28, 9)), Change(datetime(2027, 1, 4, 9, tzinfo=UTC))),
-        )
+                assert imported is not None
+                self.assertEqual((imported.rrule, imported.until), ("FREQ=WEEKLY;BYDAY=MO", until))
+                self.assertEqual(imported.changes, tuple(Change(start) for start in excluded))
+                self.assertTrue(imported.recurring)
 
     def test_changed_occurrences(self) -> None:
         exceptions = [
@@ -191,12 +179,6 @@ class RecurringEventTests(SimpleTestCase):
             ),
         )
 
-    def test_an_excluded_date_that_cannot_be_read_is_ignored(self) -> None:
-        imported = convert.convert(weekly("EXDATE:2026-12-21", "EXDATE:20261228T090000Z"), tz=AMS)
-
-        assert imported is not None
-        self.assertEqual(imported.changes, (Change(utc(12, 28, 9)),))
-
     def test_a_changed_occurrence_wins_over_the_excluded_date(self) -> None:
         item = weekly("EXDATE;TZID=Europe/Amsterdam:20261221T100000")
 
@@ -207,14 +189,6 @@ class RecurringEventTests(SimpleTestCase):
 
     def test_a_rule_the_planner_cannot_read_is_not_imported(self) -> None:
         self.assertIsNone(convert.convert(event(recurrence=["RRULE:FREQ=SOMETIMES"]), tz=AMS))
-
-    def test_only_the_first_rule_is_kept_and_extra_dates_are_ignored(self) -> None:
-        item = weekly("RRULE:FREQ=DAILY", "RDATE;TZID=Europe/Amsterdam:20261216T100000")
-
-        imported = convert.convert(item, tz=AMS)
-
-        assert imported is not None
-        self.assertEqual((imported.rrule, imported.changes), ("FREQ=WEEKLY;BYDAY=MO", ()))
 
 
 class EndedTests(SimpleTestCase):

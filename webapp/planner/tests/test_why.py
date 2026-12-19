@@ -1,11 +1,12 @@
-from datetime import timedelta
+from datetime import time, timedelta
+from typing import Any
 
 from django.test import TestCase
 
 from planner.models import Series, Step
 from planner.services.scheduler import Limits, Plan
 
-from .helpers import at, make_chain, make_work
+from .helpers import at, fresh, intervals, make_chain, make_work
 from .test_history import add_part, add_step, open_day_chain, run
 
 LIMITS = Limits(block=timedelta(hours=2), daily=timedelta(hours=5), rest_per_hour=15)
@@ -15,12 +16,30 @@ def why(result: Plan, step: Step, part: int = 0) -> str:
     return str(result.placements[step.pk].parts[part].why)
 
 
-class BindingBoundTests(TestCase):
-    def test_the_first_step_starts_at_the_first_free_time(self) -> None:
-        chain = open_day_chain()
-        step = add_step(chain)
+EVENING = {"window_start": time(18), "window_end": time(22)}
+# what is busy on Monday from 8:00 on, the chain's fields, why its one-hour step is where it is
+REASONS: list[tuple[str, dict[str, Any], str]] = [
+    ("", {}, "the first free time from now"),
+    ("", {"not_before": at(12, 8, 9)}, "the chain starts Tue 8 Dec 09:00"),
+    ("", EVENING, "this chain's window opens at 18:00"),
+    ("", {"allowed_weekdays": "1"}, "Monday is not one of this chain's days"),
+    ("7 8:00-9:00", {}, "Busy until 09:00"),
+    ("7 8:30-9:00", {}, "the first free stretch of 60 min"),  # 08:00-08:30 is only half an hour
+]
 
-        self.assertEqual(why(run(at(12, 7, 8)), step), "the first free time from now")
+
+class BindingBoundTests(TestCase):
+    def test_what_held_the_first_step_back_is_named(self) -> None:
+        for busy, fields, reason in REASONS:
+            with fresh(self, reason):
+                for start, end in intervals(busy):
+                    minutes = (end - start) // timedelta(minutes=1)
+                    Series.objects.create(
+                        title="Busy", kind=Series.Kind.SINGLE, priority=90, start=start, duration_minutes=minutes
+                    )
+                step = add_step(make_chain(0, **{"window_start": None, "window_end": None, **fields}))
+
+                self.assertEqual(why(run(at(12, 7, 8)), step), reason)
 
     def test_without_a_break_it_just_follows(self) -> None:
         chain = open_day_chain()
@@ -47,35 +66,8 @@ class BindingBoundTests(TestCase):
         self.assertEqual(why(result, dated), "the step is not before Thu 10 Dec 09:00")
         self.assertEqual(why(result, after), "it waits for Theory")
 
-    def test_a_chain_start_date_names_itself(self) -> None:
-        chain = open_day_chain(not_before=at(12, 8, 9))
-        step = add_step(chain)
-
-        self.assertEqual(why(run(at(12, 7, 8)), step), "the chain starts Tue 8 Dec 09:00")
-
 
 class PushedLaterTests(TestCase):
-    def test_something_of_higher_priority_in_the_way_is_named(self) -> None:
-        Series.objects.create(
-            title="Meeting", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 8), duration_minutes=60
-        )
-        chain = open_day_chain()
-        step = add_step(chain)
-
-        self.assertEqual(why(run(at(12, 7, 8)), step), "Meeting until 09:00")
-
-    def test_the_window_that_has_not_opened_is_named(self) -> None:
-        chain = make_chain(0)  # 18:00-22:00
-        step = add_step(chain)
-
-        self.assertEqual(why(run(at(12, 7, 8)), step), "this chain's window opens at 18:00")
-
-    def test_a_day_that_is_not_allowed_is_named(self) -> None:
-        chain = open_day_chain(allowed_weekdays="1")  # Tuesdays only
-        step = add_step(chain)
-
-        self.assertEqual(why(run(at(12, 7, 8)), step), "Monday is not one of this chain's days")
-
     def test_work_and_its_rest_are_named(self) -> None:
         make_work(draining=True)  # 09:00-18:00
         chain = open_day_chain(draining=True)
@@ -110,15 +102,6 @@ class PushedLaterTests(TestCase):
         result = run(at(12, 7, 8))
 
         self.assertEqual(why(result, steps[1]), "spread evenly: Mon already has its share")
-
-    def test_a_gap_that_is_too_short_falls_back_to_the_first_free_stretch(self) -> None:
-        Series.objects.create(
-            title="Call", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 8, 30), duration_minutes=30
-        )
-        chain = open_day_chain()
-        step = add_step(chain, 60)  # 08:00-08:30 is only half an hour
-
-        self.assertEqual(why(run(at(12, 7, 8)), step), "the first free stretch of 60 min")
 
     def test_the_later_parts_of_a_split_step_say_nothing_more(self) -> None:
         Series.objects.create(

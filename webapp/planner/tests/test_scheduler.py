@@ -1,4 +1,5 @@
 from datetime import time, timedelta
+from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -6,7 +7,7 @@ from django.test import TestCase
 from planner.models import Series, Skip, Step
 from planner.services.scheduler import replan
 
-from .helpers import at, make_chain, make_plan, make_work, plan, step_starts
+from .helpers import at, fresh, make_chain, make_plan, make_work, moments, plan, step_starts
 
 NOW = at(12, 7, 7)  # Monday morning, before work
 
@@ -134,6 +135,18 @@ class OccurrenceTests(TestCase):
             series.full_clean()
 
 
+# what it shows, the chain's fields, when its three steps start
+CHAINS: list[tuple[str, dict[str, Any], str]] = [
+    ("one after the other without a break", {}, "7 18:00, 7 19:00, 7 20:00"),
+    (
+        "inside its weekdays (Sat, Sun) and window",
+        {"allowed_weekdays": "56", "window_start": time(10), "window_end": time(12)},
+        "12 10:00, 12 11:00, 13 10:00",
+    ),
+    ("not before its start date", {"not_before": at(12, 20, 12)}, "20 18:00, 20 19:00, 20 20:00"),
+]
+
+
 class ChainTests(TestCase):
     def test_steps_avoid_busy_time(self) -> None:
         make_work()
@@ -144,26 +157,14 @@ class ChainTests(TestCase):
         starts = [o.start for o in result.occurrences if o.series == chain]
         self.assertEqual(starts, [at(12, 7, 8), at(12, 7, 18)])  # the second waits for work to end
 
-    def test_steps_stay_inside_weekdays_and_window(self) -> None:
-        chain = make_chain(3, allowed_weekdays="56", window_start=time(10), window_end=time(12))
+    def test_when_the_steps_start(self) -> None:
+        for name, fields, expected in CHAINS:
+            with fresh(self, name):
+                chain = make_chain(3, **fields)
 
-        replan(NOW)
+                replan(NOW)
 
-        self.assertEqual(step_starts(chain), [at(12, 12, 10), at(12, 12, 11), at(12, 13, 10)])  # Sat, Sat, Sun
-
-    def test_steps_follow_each_other_without_a_break(self) -> None:
-        chain = make_chain(3)
-
-        replan(NOW)
-
-        self.assertEqual(step_starts(chain), [at(12, 7, 18), at(12, 7, 19), at(12, 7, 20)])
-
-    def test_not_before_delays_the_start(self) -> None:
-        chain = make_chain(1, not_before=at(12, 20, 12))
-
-        replan(NOW)
-
-        self.assertEqual(step_starts(chain), [at(12, 20, 18)])
+                self.assertEqual(step_starts(chain), moments(expected))
 
     def test_steps_keep_their_order_around_obstacles(self) -> None:
         make_work()

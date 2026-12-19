@@ -7,17 +7,38 @@ from planner.services import editing, history
 from planner.services.editing import PlannerError
 from planner.services.scheduler import replan
 
-from .helpers import NOW, FrozenClockMixin, at, make_plan, make_work
+from .helpers import AMS, NOW, FrozenClockMixin, at, fresh, make_plan, make_work
 
 
-def starts(series: Series) -> list[tuple[int, int, int]]:
-    """(day, hour, minutes) of the occurrences of the next two weeks, as they are planned."""
-    plan = make_plan(NOW)
-    return [
-        (o.start.astimezone(at(1, 1).tzinfo).day, o.start.astimezone(at(1, 1).tzinfo).hour, o.minutes)
-        for o in plan.occurrences
-        if o.series.pk == series.pk and o.start < at(12, 22)
-    ]
+def starts(series: Series) -> str:
+    """The occurrences of the next two weeks as planned: "7@9 9@10/90" is the 7th at 9:00, the 9th at 10:00 for 90
+    minutes (60 isn't written)."""
+    mine = [o for o in make_plan(NOW).occurrences if o.series.pk == series.pk and o.start < at(12, 22)]
+    local = [(o.start.astimezone(AMS), o.minutes) for o in mine]
+    return " ".join(f"{start.day}@{start.hour}" + (f"/{minutes}" if minutes != 60 else "") for start, minutes in local)
+
+
+Change = tuple[str, int, int, int]  # the scope, the day of the occurrence, its new hour and minutes
+
+# what it shows, the day skipped first, the changes, the occurrences then (written as `starts` does)
+RETIMES: list[tuple[str, int | None, list[Change], str]] = [
+    ("one: only that one", None, [("one", 9, 11, 60)], "7@9 9@11 14@9 16@9 21@9"),
+    ("following: not the earlier ones", None, [("following", 14, 10, 90)], "7@9 9@9 14@10/90 16@10/90 21@10/90"),
+    ("all: the earlier ones too", None, [("all", 9, 10, 120)], "7@10/120 9@10/120 14@10/120 16@10/120 21@10/120"),
+    (
+        "a later change replaces an earlier one from its start",
+        None,
+        [("following", 9, 10, 60), ("following", 16, 12, 60)],
+        "7@9 9@10 14@10 16@12 21@12",
+    ),
+    (
+        "putting the time back from a later event ends the change",
+        None,
+        [("following", 9, 10, 60), ("following", 16, 9, 60)],
+        "7@9 9@10 14@10 16@9 21@9",
+    ),
+    ("what you skipped stays skipped", 16, [("following", 14, 10, 60)], "7@9 9@9 14@10 21@10"),
+]
 
 
 class RetimeTests(FrozenClockMixin, TestCase):
@@ -29,16 +50,22 @@ class RetimeTests(FrozenClockMixin, TestCase):
         self.series = make_work(rrule="FREQ=WEEKLY;BYDAY=MO,WE", duration_minutes=60)
         replan(NOW)
 
-    def test_this_event_changes_only_that_one(self) -> None:
-        editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 11), 60, "one")
+    def test_which_occurrences_change(self) -> None:
+        for name, skipped, changes, expected in RETIMES:
+            with fresh(self, name):
+                series = Series.objects.get(pk=self.series.pk)
+                if skipped:
+                    editing.skip_occurrence(series, at(12, skipped, 9))
+                for scope, day, hour, minutes in changes:
+                    editing.place_occurrence(series, at(12, day, 9), at(12, day, hour), minutes, scope)
 
-        self.assertEqual(starts(self.series), [(7, 9, 60), (9, 11, 60), (14, 9, 60), (16, 9, 60), (21, 9, 60)])
-
-    def test_following_leaves_the_earlier_events_alone(self) -> None:
-        editing.place_occurrence(self.series, at(12, 14, 9), at(12, 14, 10), 90, "following")
-
-        self.assertEqual(starts(self.series), [(7, 9, 60), (9, 9, 60), (14, 10, 90), (16, 10, 90), (21, 10, 90)])
-        self.assertEqual(SeriesRetime.objects.get().effective_from, at(12, 14, 9))
+                self.assertEqual(starts(series), expected)
+                # only "following" is stored as a change from an occurrence on
+                following = [at(12, day, 9) for scope, day, _, _ in changes if scope == "following"]
+                self.assertEqual(
+                    list(SeriesRetime.objects.order_by("effective_from").values_list("effective_from", flat=True)),
+                    following,
+                )
 
     def test_following_can_move_the_day(self) -> None:
         # Monday 14 December to Tuesday: the series keeps one rule, the later ones move a day
@@ -48,29 +75,11 @@ class RetimeTests(FrozenClockMixin, TestCase):
         mine = [o.start for o in plan.occurrences if o.series.pk == self.series.pk and o.start < at(12, 23)]
         self.assertEqual(mine, [at(12, 7, 9), at(12, 9, 9), at(12, 15, 9), at(12, 17, 9), at(12, 22, 9)])
 
-    def test_a_later_change_replaces_an_earlier_one_from_its_start(self) -> None:
-        editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 10), 60, "following")
-        editing.place_occurrence(self.series, at(12, 16, 9), at(12, 16, 12), 60, "following")
-
-        self.assertEqual(starts(self.series), [(7, 9, 60), (9, 10, 60), (14, 10, 60), (16, 12, 60), (21, 12, 60)])
-
     def test_an_earlier_change_absorbs_the_later_ones(self) -> None:
         editing.place_occurrence(self.series, at(12, 16, 9), at(12, 16, 10), 60, "following")
         editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 10), 60, "following")
 
         self.assertEqual(SeriesRetime.objects.get().effective_from, at(12, 9, 9))
-
-    def test_putting_the_time_back_from_a_later_event_ends_the_change(self) -> None:
-        editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 10), 60, "following")
-        editing.place_occurrence(self.series, at(12, 16, 9), at(12, 16, 9), 60, "following")
-
-        self.assertEqual(starts(self.series)[-2:], [(16, 9, 60), (21, 9, 60)])
-
-    def test_all_changes_the_series_and_earlier_events_too(self) -> None:
-        editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 10), 120, "all")
-
-        self.assertEqual(starts(self.series), [(7, 10, 120), (9, 10, 120), (14, 10, 120), (16, 10, 120), (21, 10, 120)])
-        self.assertFalse(SeriesRetime.objects.exists())
 
     def test_all_on_another_day_moves_the_weekdays_of_the_rule(self) -> None:
         editing.place_occurrence(self.series, at(12, 9, 9), at(12, 10, 9), 60, "all")  # Wednesday to Thursday
@@ -85,17 +94,11 @@ class RetimeTests(FrozenClockMixin, TestCase):
         self.assertFalse(SeriesRetime.objects.exists())
         self.assertEqual(Series.objects.get(pk=self.series.pk).start, at(12, 7, 10))
 
-    def test_what_you_changed_one_by_one_stays(self) -> None:
-        editing.skip_occurrence(self.series, at(12, 16, 9))
-        editing.place_occurrence(self.series, at(12, 14, 9), at(12, 14, 10), 60, "following")
-
-        self.assertEqual(starts(self.series), [(7, 9, 60), (9, 9, 60), (14, 10, 60), (21, 10, 60)])
-
     def test_all_keeps_a_skipped_event_skipped(self) -> None:
         editing.skip_occurrence(self.series, at(12, 16, 9))
         editing.place_occurrence(self.series, at(12, 14, 9), at(12, 14, 10), 60, "all")
 
-        self.assertEqual(starts(self.series), [(7, 10, 60), (9, 10, 60), (14, 10, 60), (21, 10, 60)])
+        self.assertEqual(starts(self.series), "7@10 9@10 14@10 21@10")
         self.assertEqual(Skip.objects.get().original_start, at(12, 16, 10))
 
     def test_a_held_event_stays_where_you_put_it(self) -> None:
@@ -165,7 +168,7 @@ class RetimeTests(FrozenClockMixin, TestCase):
 
         editing.remove_retime(SeriesRetime.objects.get())
 
-        self.assertEqual(starts(self.series), [(7, 9, 60), (9, 9, 60), (14, 9, 60), (16, 9, 60), (21, 9, 60)])
+        self.assertEqual(starts(self.series), "7@9 9@9 14@9 16@9 21@9")
 
     def test_a_single_event_has_nothing_to_follow(self) -> None:
         single = make_work(title="Dentist", kind=Series.Kind.SINGLE, rrule="", start=at(12, 8, 14))

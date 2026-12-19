@@ -8,7 +8,7 @@ from planner.services import editing
 from planner.services.editing import PlannerError
 from planner.services.scheduler import replan
 
-from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan, plan
+from .helpers import NOW, FrozenClockMixin, at, fresh, intervals, make_chain, make_plan, plan
 
 
 def blocker(start: Any, end: Any) -> Series:
@@ -40,6 +40,17 @@ def parts(step: Step) -> list[tuple[Any, Any]]:
     return [(p.start, p.end) for p in StepPart.objects.filter(step=step).order_by("index")]
 
 
+# what it shows, what is busy between 18:00 and 22:00, the shortest part (None: may not be split), where the two hours go
+SPLITS: list[tuple[str, str, int | None, str]] = [
+    ("in one piece when a slot is free right away", "", 30, "7 18:00-20:00"),
+    ("split when that finishes sooner", "7 19:00-20:00", 30, "7 18:00-19:00, 7 20:00-21:00"),
+    ("may not be split: waits for a whole slot", "7 19:00-20:00", None, "7 20:00-22:00"),
+    # the 20-minute gap is skipped; 100 minutes are free but 90 are taken so that a 30-minute piece is left
+    ("no part under the minimum", "7 18:20-19:00, 7 20:40-22:00", 30, "7 19:00-20:30, 8 18:00-18:30"),
+    ("no remainder under the minimum", "7 19:30-20:00, 7 21:00-22:00", 45, "7 18:00-19:15, 7 20:00-20:45"),
+]
+
+
 class SplitPlacementTests(TestCase):
     def test_a_two_hour_step_fills_two_one_hour_gaps(self) -> None:
         chain = evenings()
@@ -66,52 +77,24 @@ class SplitPlacementTests(TestCase):
         self.assertTrue(after.unplaceable)  # nothing runs ahead of a step that cannot be placed
         self.assertEqual([s.pk for s in make_plan(NOW).unplaceable], [step.pk, after.pk])
 
-    def test_it_stays_in_one_piece_when_one_slot_is_free_right_away(self) -> None:
-        chain = make_chain(0, window_start=time(18), window_end=time(22))
-        step = add_step(chain, 120, splittable=True)
+    def test_where_a_two_hour_step_goes(self) -> None:
+        for name, busy, shortest, expected in SPLITS:
+            with fresh(self, name):
+                for start, end in intervals(busy):
+                    blocker(start, end)
+                step = add_step(make_chain(0), 120, splittable=bool(shortest), min_part_minutes=shortest or 30)
+
+                replan(NOW)
+
+                self.assertEqual(parts(step), intervals(expected))
+
+    def test_parts_never_overlap_what_is_already_taken(self) -> None:
+        blocker(at(12, 8, 19), at(12, 8, 19, 30))  # half of Tuesday's hour
+        step = add_step(evenings(), 120, splittable=True)
 
         replan(NOW)
 
-        self.assertEqual(parts(step), [(at(12, 7, 18), at(12, 7, 20))])
-
-    def test_it_is_split_when_that_finishes_sooner(self) -> None:
-        chain = make_chain(0, window_start=time(18), window_end=time(22))
-        blocker(at(12, 7, 19), at(12, 7, 20))  # leaves 18-19 and 20-22
-        step = add_step(chain, 120, splittable=True)
-
-        replan(NOW)
-
-        self.assertEqual(parts(step), [(at(12, 7, 18), at(12, 7, 19)), (at(12, 7, 20), at(12, 7, 21))])
-
-    def test_a_step_that_may_not_be_split_waits_for_a_whole_slot(self) -> None:
-        chain = make_chain(0, window_start=time(18), window_end=time(22))
-        blocker(at(12, 7, 19), at(12, 7, 20))
-        step = add_step(chain, 120)
-
-        replan(NOW)
-
-        self.assertEqual(parts(step), [(at(12, 7, 20), at(12, 7, 22))])
-
-    def test_no_part_is_shorter_than_the_minimum(self) -> None:
-        chain = make_chain(0, window_start=time(18), window_end=time(22))
-        blocker(at(12, 7, 18, 20), at(12, 7, 19))  # a 20-minute gap, then 19:00-20:40, then a block
-        blocker(at(12, 7, 20, 40), at(12, 7, 22))
-        step = add_step(chain, 120, splittable=True, min_part_minutes=30)
-
-        replan(NOW)
-
-        # the 20-minute gap is skipped; 100 minutes are free but 90 are taken so that a 30-minute piece is left
-        self.assertEqual(parts(step), [(at(12, 7, 19), at(12, 7, 20, 30)), (at(12, 8, 18), at(12, 8, 18, 30))])
-
-    def test_a_remainder_shorter_than_the_minimum_is_avoided(self) -> None:
-        chain = make_chain(0, window_start=time(18), window_end=time(22))
-        blocker(at(12, 7, 19, 30), at(12, 7, 20))  # 90 minutes, a block, 60 minutes, a block
-        blocker(at(12, 7, 21), at(12, 7, 22))
-        step = add_step(chain, 120, splittable=True, min_part_minutes=45)
-
-        replan(NOW)
-
-        self.assertEqual(parts(step), [(at(12, 7, 18), at(12, 7, 19, 15)), (at(12, 7, 20), at(12, 7, 20, 45))])
+        self.assertEqual(parts(step), intervals("8 19:30-20:00, 10 19:00-20:00, 15 19:00-19:30"))
 
     def test_the_next_step_follows_the_last_part(self) -> None:
         chain = evenings()
@@ -121,22 +104,6 @@ class SplitPlacementTests(TestCase):
         replan(NOW)
 
         self.assertEqual(parts(second), [(at(12, 15, 19), at(12, 15, 19, 30))])  # Thursday's hour is gone
-
-    def test_parts_never_overlap_what_is_already_taken(self) -> None:
-        chain = evenings()
-        blocker(at(12, 8, 19), at(12, 8, 19, 30))  # half of Tuesday's hour
-        step = add_step(chain, 120, splittable=True, min_part_minutes=30)
-
-        replan(NOW)
-
-        self.assertEqual(
-            parts(step),
-            [
-                (at(12, 8, 19, 30), at(12, 8, 20)),
-                (at(12, 10, 19), at(12, 10, 20)),
-                (at(12, 15, 19), at(12, 15, 19, 30)),
-            ],
-        )
 
     def test_a_step_is_cut_into_as_many_parts_as_it_takes(self) -> None:
         chain = make_chain(0, window_start=time(19), window_end=time(19, 30))  # a 30-minute gap every day

@@ -7,7 +7,7 @@ from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
 from planner.services.scheduler import Limits, replan
 
-from .helpers import NOW, at, make_chain, plan
+from .helpers import NOW, at, fresh, intervals, make_chain, moments, plan
 
 LIMITS = Limits(block=timedelta(hours=2), daily=timedelta(hours=5), rest_per_hour=15)
 
@@ -123,6 +123,18 @@ class FinishedWorkIsHistoryTests(TestCase):
         self.assertEqual(spans(result, later), [(at(12, 7, 9, 45), at(12, 7, 10, 45))])  # 15 minutes of rest
 
 
+FREEZE = Limits(freeze=timedelta(hours=1))
+# what it shows, the time on Monday, the limits, what changed on the first step (planned 9:00-10:00), both steps then
+UNPINNED: list[tuple[str, str, Limits, dict[str, Any], str]] = [
+    ("not started", "7 8:30", sch.NO_LIMITS, {}, "7 8:30-9:30, 7 9:30-10:30"),
+    ("its time has begun", "7 9:30", sch.NO_LIMITS, {}, "7 9:30-10:30, 7 10:30-11:30"),
+    ("its time is over: missed", "7 10:30", sch.NO_LIMITS, {}, "7 10:30-11:30, 7 11:30-12:30"),
+    ("a freeze horizon keeps it put", "7 9:30", FREEZE, {}, "7 9:00-10:00, 7 10:00-11:00"),
+    ("moved", "7 9:30", sch.NO_LIMITS, {"pinned_not_before": at(12, 7, 14)}, "7 14:00-15:00, 7 15:00-16:00"),
+    ("shortened", "7 9:30", sch.NO_LIMITS, {"duration_minutes": 30}, "7 9:30-10:00, 7 10:00-11:00"),
+]
+
+
 class UnpinnedPartTests(TestCase):
     """A part you haven't pinned or finished is just work still to do: it is planned from now, even once its
     planned time has begun (pin it, or use a freeze horizon, to keep it put)."""
@@ -133,44 +145,14 @@ class UnpinnedPartTests(TestCase):
         self.second = add_step(self.chain)
         add_part(self.first, 0, at(12, 7, 9), at(12, 7, 10))  # planned 09:00-10:00, not ticked yet
 
-    def test_a_part_whose_time_has_begun_is_planned_from_now(self) -> None:
-        result = run(at(12, 7, 9, 30))
+    def test_where_it_goes(self) -> None:
+        for name, now, limits, changed, expected in UNPINNED:
+            with fresh(self, name):
+                Step.objects.filter(pk=self.first.pk).update(**changed)
 
-        self.assertEqual(spans(result, self.first), [(at(12, 7, 9, 30), at(12, 7, 10, 30))])
-        self.assertEqual(spans(result, self.second), [(at(12, 7, 10, 30), at(12, 7, 11, 30))])  # the tail follows
+                result = run(moments(now)[0], limits)
 
-    def test_a_freeze_horizon_keeps_it_put_while_you_work(self) -> None:
-        freeze = Limits(freeze=timedelta(hours=1))
-
-        result = run(at(12, 7, 9, 30), freeze)
-
-        self.assertEqual(spans(result, self.first), [(at(12, 7, 9), at(12, 7, 10))])
-        self.assertEqual(spans(result, self.second), [(at(12, 7, 10), at(12, 7, 11))])
-
-    def test_when_its_time_is_over_it_is_missed_and_placed_again_from_now(self) -> None:
-        result = run(at(12, 7, 10, 30))
-
-        self.assertEqual(spans(result, self.first), [(at(12, 7, 10, 30), at(12, 7, 11, 30))])
-        self.assertEqual(spans(result, self.second), [(at(12, 7, 11, 30), at(12, 7, 12, 30))])
-
-    def test_a_step_that_has_not_started_is_still_placed_from_now(self) -> None:
-        result = run(at(12, 7, 8, 30))
-
-        self.assertEqual(spans(result, self.first), [(at(12, 7, 8, 30), at(12, 7, 9, 30))])
-
-    def test_moving_the_step_releases_it(self) -> None:
-        Step.objects.filter(pk=self.first.pk).update(pinned_not_before=at(12, 7, 14))
-
-        result = run(at(12, 7, 9, 30))
-
-        self.assertEqual(spans(result, self.first), [(at(12, 7, 14), at(12, 7, 15))])
-
-    def test_a_step_that_was_shortened_is_not_held_to_its_old_part(self) -> None:
-        Step.objects.filter(pk=self.first.pk).update(duration_minutes=30)
-
-        result = run(at(12, 7, 9, 30))
-
-        self.assertEqual(spans(result, self.first), [(at(12, 7, 9, 30), at(12, 7, 10))])
+                self.assertEqual([*spans(result, self.first), *spans(result, self.second)], intervals(expected))
 
     def test_a_later_step_never_runs_ahead_of_the_one_before_it(self) -> None:
         add_part(self.second, 0, at(12, 7, 9, 30), at(12, 7, 10, 30))  # planned in parallel

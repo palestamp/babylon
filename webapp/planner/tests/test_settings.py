@@ -98,8 +98,3 @@ class SettingsPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Setting.objects.exists())
         self.assertContains(response, "greater than or equal to")
-
-    def test_login_is_required(self) -> None:
-        self.client.logout()
-
-        self.assertEqual(self.client.get(self.url).status_code, 302)
