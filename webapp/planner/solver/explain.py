@@ -30,6 +30,15 @@ def clock(moment: datetime, tz: tzinfo) -> str:
     return f"{local:%a} {local.day} {local:%b} {local:%H:%M}"
 
 
+def no_room_before(pin: datetime, tz: tzinfo) -> str:
+    """Why work has no time: it belongs before something you pinned, and doesn't fit there."""
+    return f"no room before what you pinned at {clock(pin, tz)}"
+
+
+def over_block_limit(block: timedelta) -> str:
+    return f"longer than the {minutes(block)}-minute limit for one block: allow splitting or shorten it"
+
+
 def why_held(part: PartSpec, limits: Limits) -> str:
     if part.pinned:
         return PINNED

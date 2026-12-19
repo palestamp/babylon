@@ -79,6 +79,7 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
     def test_a_refusal_or_a_replan_alone_records_nothing(self) -> None:
         chain = make_chain(2)
         replan(NOW)
+        StepPart.objects.filter(step__series=chain, step__position=1).update(pinned=True)
         second = chain.steps.order_by("position").last().parts.get()  # type: ignore[union-attr]
 
         def refused() -> None:

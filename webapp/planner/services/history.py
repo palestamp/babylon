@@ -27,13 +27,14 @@ def capture() -> str:
 
 def fingerprint(data: str) -> str:
     """`data` without what re-planning rewrites (a step's computed span and flags, the times of parts that are
-    neither pinned nor finished), so that only a change you made counts as a change."""
+    neither pinned nor finished, and which have no room), so that only a change you made counts as a change."""
     records: list[list[dict[str, Any]]] = json.loads(data)
     for record in records[1]:
         for name in DERIVED_STEP:
             record["fields"].pop(name, None)
     for record in records[2]:
         fields = record["fields"]
+        fields.pop("no_room", None)
         if not fields.get("pinned") and not fields.get("done_at"):
             fields.pop("start", None)
             fields.pop("end", None)
