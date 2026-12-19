@@ -5,7 +5,6 @@ from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
-from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -335,8 +334,10 @@ def _catalogue_row(exercise: Exercise) -> dict[str, Any]:
 def exercise_new(request: HttpRequest) -> HttpResponse:
     form = ExerciseForm(request.POST)
     if form.is_valid():
-        with transaction.atomic():
-            muscles.apply_suggestion(form.save())
+        try:
+            planning.add_exercise(form.cleaned_data["name"], form.cleaned_data["kind"])
+        except TrainingError as error:
+            messages.warning(request, str(error))
     else:
         messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
     return redirect("training:exercises")

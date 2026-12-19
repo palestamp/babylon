@@ -1,7 +1,7 @@
 """Building the plan: programs, their workouts, planned exercises and their sets, and the exercise catalogue.
 Nothing here touches a session: a session holds its own copy of what it was started from."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
@@ -33,13 +33,26 @@ def _move[T: (Workout, PlannedExercise)](rows: list[T], row: T, direction: int) 
     renumber(rows)
 
 
+def _place[T: (Workout, PlannedExercise)](rows: list[T], row: T, position: int) -> None:
+    """Put `row` at `position` (1 is the first; past the end is last) and close the gap."""
+    if position < 1:
+        raise TrainingError("Places start at 1.")
+    index = next(i for i, other in enumerate(rows) if other.pk == row.pk)
+    rows.insert(min(position, len(rows)) - 1, rows.pop(index))
+    renumber(rows)
+
+
 # ---- programs ----
 
 
-def create_program(user: User, name: str) -> Program:
-    """A new program of `user`'s; the first one they make is their active one."""
-    active = not Program.objects.of(user).filter(active=True).exists()
-    return Program.objects.create(user=user, name=name, active=active)
+def create_program(user: User, name: str, *, activate: bool = False) -> Program:
+    """A new program of `user`'s; the first one they make is their active one, and so is this one if `activate`."""
+    with transaction.atomic():
+        active = not Program.objects.of(user).filter(active=True).exists()
+        program = Program.objects.create(user=user, name=name, active=active)
+        if activate and not active:
+            activate_program(program)
+    return program
 
 
 def activate_program(program: Program) -> None:
@@ -53,16 +66,22 @@ def activate_program(program: Program) -> None:
 # ---- workouts ----
 
 
-def add_workout(program: Program, name: str) -> Workout:
+def add_workout(program: Program, name: str, note: str = "") -> Workout:
     """A workout at the end of the rotation."""
     last = program.workouts.order_by("-position").values_list("position", flat=True).first() or 0
-    return Workout.objects.create(program=program, position=last + 1, name=name)
+    return Workout.objects.create(program=program, position=last + 1, name=name, note=note)
 
 
 def move_workout(workout: Workout, direction: int) -> None:
     """One place earlier (-1) or later (+1) in the rotation."""
     with transaction.atomic():
         _move(list(workout.program.workouts.all()), workout, direction)
+
+
+def place_workout(workout: Workout, position: int) -> None:
+    """At `position` in the rotation (1 is the first; past the end is last)."""
+    with transaction.atomic():
+        _place(list(workout.program.workouts.all()), workout, position)
 
 
 def delete_workout(workout: Workout) -> None:
@@ -76,22 +95,28 @@ def delete_workout(workout: Workout) -> None:
 # ---- planned exercises ----
 
 
+def _clean(name: str) -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise TrainingError("An exercise needs a name.")
+    return name
+
+
+def exercise_named(name: str) -> Exercise | None:
+    """The catalogue exercise called `name`, archived or not: case and spacing don't matter."""
+    wanted = _clean(name).casefold()
+    return next((e for e in Exercise.objects.all() if e.name.casefold() == wanted), None)
+
+
 def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True, may_restore: bool = True) -> Exercise:
     """The catalogue exercise called `name` (case doesn't matter), or a new one with the muscles its name suggests,
     when `may_create` (someone who may add exercises, `training.access`). An archived one comes back, for everyone,
     when `may_restore` (someone who may change exercises); else it is refused."""
-    name = " ".join(name.split())
-    if not name:
-        raise TrainingError("An exercise needs a name.")
-    wanted = name.casefold()
-    found = next((e for e in Exercise.objects.all() if e.name.casefold() == wanted), None)
+    found = exercise_named(name)
     if found is None:
         if not may_create:
-            raise TrainingError(f"There is no exercise called {name} yet, and this account may not add one.")
-        with transaction.atomic():
-            created = Exercise.objects.create(name=name, kind=kind)
-            muscles.apply_suggestion(created)
-        return created
+            raise TrainingError(f"There is no exercise called {_clean(name)} yet, and this account may not add one.")
+        return add_exercise(name, kind)
     if found.archived:
         if not may_restore:
             raise TrainingError(f"{found.name} is archived, and this account may not bring it back.")
@@ -138,6 +163,12 @@ def move_planned_exercise(planned: PlannedExercise, direction: int) -> None:
         _move(list(planned.workout.exercises.all()), planned, direction)
 
 
+def place_planned_exercise(planned: PlannedExercise, position: int) -> None:
+    """At `position` in its workout (1 is the first; past the end is last)."""
+    with transaction.atomic():
+        _place(list(planned.workout.exercises.all()), planned, position)
+
+
 def remove_planned_exercise(planned: PlannedExercise) -> None:
     """Take it out of the workout and close the gap. Sessions keep their copy."""
     workout = planned.workout
@@ -147,6 +178,23 @@ def remove_planned_exercise(planned: PlannedExercise) -> None:
 
 
 # ---- the catalogue ----
+
+
+def add_exercise(
+    name: str, kind: str, primary: Collection[str] | None = None, secondary: Collection[str] | None = None
+) -> Exercise:
+    """A new catalogue exercise, refused when one of that name (case doesn't matter) is there already. It works
+    `primary` and `secondary` when either is given, else the muscles its name suggests."""
+    existing = exercise_named(name)
+    if existing is not None:
+        raise TrainingError(f"The catalogue already has {existing.name}.")
+    with transaction.atomic():
+        exercise = Exercise.objects.create(name=_clean(name), kind=kind)
+        if primary is None and secondary is None:
+            muscles.apply_suggestion(exercise)
+        else:
+            muscles.set_muscles(exercise, primary or [], secondary or [])
+    return exercise
 
 
 def delete_exercise(exercise: Exercise) -> None:

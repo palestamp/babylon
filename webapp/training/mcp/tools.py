@@ -12,14 +12,16 @@ import typing as t
 from collections.abc import Callable, Sequence
 
 from django.contrib.auth.models import User
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
+from django.forms import BaseForm
 
 from webapp.mcp_server.registry import Args, Tool, ToolError
 from webapp.mcp_server.text import tsv
 
 from ..access import ADD_EXERCISE, CHANGE_EXERCISE
-from ..forms import MAX_REPS
+from ..forms import MAX_REPS, AddExerciseForm, ExerciseForm, PlannedSetRowForm, ProgramForm, WorkoutForm
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, PlannedSet, Program, SetType, Workout
 from ..services import muscles, planning, rotation
 from ..services.common import TrainingError
@@ -28,7 +30,7 @@ from ..services.planning import SetRow
 READ_SCOPE = "training:read"
 WRITE_SCOPE = "training:write"
 
-MAX_NAME = 100  # the models' name length
+MAX_NAME = Program._meta.get_field("name").max_length  # the same for workouts and exercises
 MAX_SETS = 30  # planned sets of one exercise
 MAX_SET_COUNT = 10  # `count` of one row of "sets"
 KINDS = [kind.value for kind in Exercise.Kind]
@@ -59,25 +61,21 @@ def _lifter(user: object) -> User:
     return user
 
 
-def _text(args: Args, key: str, *, required: bool = False, limit: int | None = None) -> str | None:
-    """The text at `key`, stripped; None when it is missing (empty text is refused where `required`)."""
+def _text(args: Args, key: str) -> str | None:
+    """The text at `key`, or None when it is missing."""
     value = args.get(key)
     if value is None:
-        if required:
-            raise ToolError(f'"{key}" is required.')
         return None
     if not isinstance(value, str):
         raise ToolError(f'"{key}" must be text.')
-    text = " ".join(value.split()) if limit else value.strip()
-    if required and not text:
-        raise ToolError(f'"{key}" can\'t be empty.')
-    if limit and len(text) > limit:
-        raise ToolError(f'"{key}" is at most {limit} characters.')
-    return text
+    return value
 
 
-def _name(args: Args, key: str = "name", *, required: bool = True) -> str | None:
-    return _text(args, key, required=required, limit=MAX_NAME)
+def _flag(args: Args, key: str) -> bool:
+    value = args.get(key, False)
+    if not isinstance(value, bool):
+        raise ToolError(f'"{key}" must be true or false.')
+    return value
 
 
 def _int(value: object, key: str, low: int, high: int) -> int:
@@ -93,6 +91,23 @@ def _choice(args: Args, key: str, choices: Sequence[str], default: str) -> str:
     if value not in choices:
         raise ToolError(f'"{key}" must be one of: {", ".join(choices)}.')
     return t.cast(str, value)
+
+
+def _valid(form: BaseForm, where: str = "") -> dict[str, t.Any]:
+    """The cleaned data of a form the pages use, or its errors said to the assistant as '"field": problem'."""
+    if form.is_valid():
+        return form.cleaned_data
+    problems = [
+        f'"{where}{field}": {message}' if field != NON_FIELD_ERRORS else f"{where.rstrip('.')}: {message}"
+        for field, messages in form.errors.items()
+        for message in messages
+    ]
+    raise ToolError(" ".join(problems))
+
+
+def _given(args: Args, *keys: str) -> dict[str, t.Any]:
+    """The arguments among `keys` that the call gives, to fill a form."""
+    return {key: args[key] for key in keys if args.get(key) is not None}
 
 
 def _pk(value: object, prefix: str) -> int:
@@ -129,7 +144,8 @@ def _planned(args: Args, user: User, key: str = "planned") -> PlannedExercise:
 
 
 def _sets(args: Args, key: str = "sets") -> list[SetRow] | None:
-    """The planned sets at `key` (rows of type, reps_min, reps_max and count), in order; None when not given."""
+    """The planned sets at `key`, in order, each row checked as the set editor checks it (`count` repeats a row);
+    None when not given."""
     value = args.get(key)
     if value is None:
         return None
@@ -137,14 +153,10 @@ def _sets(args: Args, key: str = "sets") -> list[SetRow] | None:
         raise ToolError(f'"{key}" must be a list of objects like {{"type": "working", "reps_min": 8, "reps_max": 12}}.')
     rows: list[SetRow] = []
     for number, row in enumerate(value, start=1):
-        where = f"{key}[{number}]"
-        kind = row.get("type", SetType.WORKING.value)
-        if kind not in SET_TYPES:
-            raise ToolError(f'"{where}.type" must be one of: {", ".join(SET_TYPES)}.')
-        low = _int(row.get("reps_min"), f"{where}.reps_min", 1, MAX_REPS)
-        high = _int(row.get("reps_max", low), f"{where}.reps_max", low, MAX_REPS)
-        count = _int(row.get("count", 1), f"{where}.count", 1, MAX_SET_COUNT)
-        rows += [SetRow(type=kind, reps_min=low, reps_max=high)] * count
+        where = f"{key}[{number}]."
+        data = _valid(PlannedSetRowForm({"type": SetType.WORKING.value, **row}), where)
+        count = _int(row.get("count", 1), f"{where}count", 1, MAX_SET_COUNT)
+        rows += [SetRow(type=data["type"], reps_min=data["reps_min"], reps_max=data["reps_max"])] * count
     if len(rows) > MAX_SETS:
         raise ToolError(f"An exercise has at most {MAX_SETS} planned sets.")
     return rows
@@ -155,16 +167,11 @@ def _position(args: Args, key: str = "position") -> int | None:
     return None if value is None else _int(value, key, 1, 1000)
 
 
-def _exercise_name(args: Args) -> str:
-    """The exercise a call names: an id (ex12) or a name, which may be new to the catalogue."""
-    named = _name(args, "exercise")
-    assert named is not None  # required
-    if named.lower().startswith("ex") and named[2:].isdigit():
-        found = Exercise.objects.filter(pk=int(named[2:])).values_list("name", flat=True).first()
-        if found is None:
-            raise ToolError(f"There is no exercise {named}: see training_exercises.")
-        return found
-    return named
+def _muscles(args: Args, key: str) -> list[str] | None:
+    value = args.get(key)
+    if value is not None and (not isinstance(value, list) or not all(isinstance(m, str) for m in value)):
+        raise ToolError(f'"{key}" must be a list of: {", ".join(MUSCLES)}.')
+    return value
 
 
 # --- formatting -----------------------------------------------------------------
@@ -244,9 +251,7 @@ def _plan_text(user: User, *, program: int | None = None, workout: int | None = 
 def _catalogue_text(user: User, args: Args) -> str:
     query = (_text(args, "query") or "").casefold()
     muscle = _choice(args, "muscle", ["", *MUSCLES], "")
-    archived = args.get("include_archived", False)
-    if not isinstance(archived, bool):
-        raise ToolError('"include_archived" must be true or false.')
+    archived = _flag(args, "include_archived")
     exercises = Exercise.objects.order_by("name").annotate(
         mine=Count("planned__workout", filter=Q(planned__workout__program__user=user), distinct=True)
     )
@@ -297,31 +302,24 @@ def exercises(args: Args, user: User) -> str:
 
 
 def add_program(args: Args, user: User) -> str:
-    name = _name(args)
-    activate = args.get("activate", False)
-    if not isinstance(activate, bool):
-        raise ToolError('"activate" must be true or false.')
-    assert name is not None
-    with transaction.atomic():
-        program = planning.create_program(user, name)
-        if activate and not program.active:
-            planning.activate_program(program)
+    data = _valid(ProgramForm(_given(args, "name")))
+    program = planning.create_program(user, data["name"], activate=_flag(args, "activate"))
     state = "active" if program.active else "not active"
     return f"Added prog{program.pk} {program.name} ({state}). Add workouts with training_add_workout."
 
 
 def update_program(args: Args, user: User) -> str:
     program = _program(args, user)
-    name = _name(args, required=False)
     activate = args.get("activate")
     if activate not in (None, True):
         raise ToolError('"activate" can only be true: to stop running a program, activate another one.')
-    if name is None and activate is None:
+    if args.get("name") is None and activate is None:
         raise ToolError('Give "name" or "activate".')
     with transaction.atomic():
-        if name is not None:
-            program.name = name
-            program.save(update_fields=["name"])
+        if args.get("name") is not None:
+            form = ProgramForm(_given(args, "name"), instance=program)
+            _valid(form)
+            form.save()
         if activate:
             planning.activate_program(program)
     return _plan_text(user, program=program.pk)
@@ -336,41 +334,24 @@ def delete_program(args: Args, user: User) -> str:
 
 def add_workout(args: Args, user: User) -> str:
     program = _program(args, user)
-    name = _name(args)
-    note = _text(args, "note") or ""
-    assert name is not None
-    with transaction.atomic():
-        workout = planning.add_workout(program, name)
-        if note:
-            workout.note = note
-            workout.save(update_fields=["note"])
+    data = _valid(WorkoutForm(_given(args, "name", "note")))
+    planning.add_workout(program, data["name"], data["note"])
     return _plan_text(user, program=program.pk)
-
-
-def _place[T: (Workout, PlannedExercise)](
-    row: T, position: int, siblings: Callable[[], list[T]], move: Callable[[T, int], None]
-) -> None:
-    """Move `row` one place at a time until it is at `position` (or last)."""
-    target = min(position, len(siblings()))
-    while (current := next(i for i, other in enumerate(siblings(), start=1) if other.pk == row.pk)) != target:
-        move(row, -1 if target < current else 1)
 
 
 def update_workout(args: Args, user: User) -> str:
     workout = _workout(args, user)
-    name = _name(args, required=False)
-    note = _text(args, "note")
     position = _position(args)
-    if name is None and note is None and position is None:
+    changes = _given(args, "name", "note")
+    if not changes and position is None:
         raise ToolError('Give "name", "note" or "position".')
     with transaction.atomic():
-        if name is not None:
-            workout.name = name
-        if note is not None:
-            workout.note = note
-        workout.save(update_fields=["name", "note"])
+        if changes:
+            form = WorkoutForm({"name": workout.name, "note": workout.note, **changes}, instance=workout)
+            _valid(form)
+            form.save()
         if position is not None:
-            _place(workout, position, lambda: list(workout.program.workouts.all()), planning.move_workout)
+            planning.place_workout(workout, position)
     return _plan_text(user, program=workout.program_id)
 
 
@@ -382,22 +363,33 @@ def delete_workout(args: Args, user: User) -> str:
     )
 
 
+def _exercise_name(named: str) -> str:
+    """The name of the exercise a call names: an id (ex12) or a name, which may be new to the catalogue."""
+    if named.strip().lower().startswith("ex") and named.strip()[2:].isdigit():
+        found = Exercise.objects.filter(pk=int(named.strip()[2:])).values_list("name", flat=True).first()
+        if found is None:
+            raise ToolError(f"There is no exercise {named.strip()}: see training_exercises.")
+        return found
+    return named
+
+
 def add_planned_exercise(args: Args, user: User) -> str:
     workout = _workout(args, user)
-    name = _exercise_name(args)
-    kind = _choice(args, "kind", KINDS, Exercise.Kind.WEIGHTED)
+    given = {"name": args.get("exercise"), "kind": args.get("kind") or Exercise.Kind.WEIGHTED}
+    data = _valid(AddExerciseForm({key: value for key, value in given.items() if value is not None}))
+    name = _exercise_name(data["name"])
     sets = _sets(args)
     position = _position(args)
-    created = not Exercise.objects.filter(name__iexact=name).exists()
+    created = planning.exercise_named(name) is None
     with transaction.atomic():
         exercise = planning.find_or_create_exercise(
-            name, kind, may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
+            name, data["kind"], may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
         )
         planned = planning.add_planned_exercise(workout, exercise)
         if sets is not None:
             planning.save_planned_sets(planned, sets)
         if position is not None:
-            _place(planned, position, lambda: list(workout.exercises.all()), planning.move_planned_exercise)
+            planning.place_planned_exercise(planned, position)
     added = f"Added ex{exercise.pk} {exercise.name} to the catalogue (kind {exercise.kind}).\n" if created else ""
     return added + _plan_text(user, workout=workout.pk)
 
@@ -412,8 +404,7 @@ def update_planned_exercise(args: Args, user: User) -> str:
         if sets is not None:
             planning.save_planned_sets(planned, sets)
         if position is not None:
-            workout = planned.workout
-            _place(planned, position, lambda: list(workout.exercises.all()), planning.move_planned_exercise)
+            planning.place_planned_exercise(planned, position)
     return _plan_text(user, workout=planned.workout_id)
 
 
@@ -424,20 +415,9 @@ def remove_planned_exercise(args: Args, user: User) -> str:
 
 
 def add_exercise(args: Args, user: User) -> str:
-    name = _name(args)
-    assert name is not None
-    kind = _choice(args, "kind", KINDS, Exercise.Kind.WEIGHTED)
-    given = {key: args.get(key) for key in ("primary", "secondary")}
-    for key, value in given.items():
-        if value is not None and (not isinstance(value, list) or not all(m in MUSCLES for m in value)):
-            raise ToolError(f'"{key}" must be a list of: {", ".join(MUSCLES)}.')
-    existing = Exercise.objects.filter(name__iexact=name).first()
-    if existing is not None:
-        raise ToolError(f"The catalogue already has ex{existing.pk} {existing.name}: plan that one.")
-    with transaction.atomic():
-        exercise = planning.find_or_create_exercise(name, kind)
-        if given["primary"] is not None or given["secondary"] is not None:
-            muscles.set_muscles(exercise, given["primary"] or [], given["secondary"] or [])
+    form = ExerciseForm({"kind": Exercise.Kind.WEIGHTED.value, **_given(args, "name", "kind")})
+    data = _valid(form)
+    exercise = planning.add_exercise(data["name"], data["kind"], _muscles(args, "primary"), _muscles(args, "secondary"))
     worked = muscles.describe(dict(exercise.muscles.values_list("muscle", "role"))) or "no muscles yet"
     return f"Added ex{exercise.pk} {exercise.name} ({exercise.kind}): {worked}."
 

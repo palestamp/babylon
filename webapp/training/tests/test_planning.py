@@ -4,6 +4,7 @@ from training.models import Exercise, PlannedExercise, Program, SetType, Workout
 from training.services.planning import (
     SetRow,
     activate_program,
+    add_exercise,
     add_planned_exercise,
     add_workout,
     create_program,
@@ -12,6 +13,8 @@ from training.services.planning import (
     find_or_create_exercise,
     move_planned_exercise,
     move_workout,
+    place_planned_exercise,
+    place_workout,
     remove_planned_exercise,
     save_planned_sets,
 )
@@ -35,6 +38,13 @@ class ProgramTests(TestCase):
         first.refresh_from_db()
         self.assertFalse(first.active)
 
+    def test_a_new_program_may_be_made_the_active_one(self) -> None:
+        create_program(lifter(), "Upper/Lower")
+
+        second = create_program(lifter(), "5/3/1", activate=True)
+
+        self.assertEqual(list(Program.objects.filter(active=True)), [second])
+
 
 class WorkoutTests(TestCase):
     def setUp(self) -> None:
@@ -55,6 +65,15 @@ class WorkoutTests(TestCase):
             move_workout(self.a, -1)
         with self.assertRaisesMessage(TrainingError, "already last"):
             move_workout(self.b, 1)
+
+    def test_placing_puts_it_at_a_position_and_past_the_end_is_last(self) -> None:
+        place_workout(self.c, 1)
+        self.assertEqual(self.order(), [(1, "C"), (2, "A"), (3, "B")])
+
+        place_workout(self.c, 99)
+        self.assertEqual(self.order(), [(1, "A"), (2, "B"), (3, "C")])
+        with self.assertRaisesMessage(TrainingError, "start at 1"):
+            place_workout(self.a, 0)
 
     def test_deleting_closes_the_gap_and_keeps_sessions(self) -> None:
         session = train(self.b, day(0), {})
@@ -122,6 +141,40 @@ class PlannedExerciseTests(TestCase):
         )
         with self.assertRaisesMessage(TrainingError, "already last"):
             move_planned_exercise(PlannedExercise.objects.get(pk=row.pk), 1)
+
+    def test_placing_keeps_places_dense(self) -> None:
+        bench, row, curl = (
+            add_planned_exercise(self.workout, make_exercise(name)) for name in ("Bench press", "Row", "Curl")
+        )
+
+        place_planned_exercise(curl, 2)
+
+        self.assertEqual(
+            list(self.workout.exercises.values_list("position", "exercise__name")),
+            [(1, "Bench press"), (2, "Curl"), (3, "Row")],
+        )
+
+
+class AddExerciseTests(TestCase):
+    def test_a_new_one_gets_the_muscles_its_name_suggests(self) -> None:
+        bench = add_exercise("  Bench   press ", Exercise.Kind.WEIGHTED)
+
+        self.assertEqual(bench.name, "Bench press")
+        self.assertIn("chest", bench.muscles.values_list("muscle", flat=True))
+
+    def test_given_muscles_replace_the_suggestion(self) -> None:
+        bench = add_exercise("Bench press", Exercise.Kind.WEIGHTED, ["triceps"], [])
+
+        self.assertEqual(dict(bench.muscles.values_list("muscle", "role")), {"triceps": "primary"})
+
+    def test_a_name_already_there_is_refused_whatever_its_case(self) -> None:
+        make_exercise("Bench press")
+
+        with self.assertRaisesMessage(TrainingError, "already has Bench press"):
+            add_exercise("bench PRESS", Exercise.Kind.WEIGHTED)
+        with self.assertRaisesMessage(TrainingError, "Not a muscle group"):
+            add_exercise("Dips", Exercise.Kind.BODYWEIGHT, ["arms"])
+        self.assertFalse(Exercise.objects.filter(name="Dips").exists())
 
 
 class DeleteExerciseTests(TestCase):

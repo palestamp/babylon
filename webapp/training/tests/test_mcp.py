@@ -105,7 +105,11 @@ class AccessTests(TrainingToolCase):
         planned = self.upper.exercises.get()
         cases: list[tuple[str, dict[str, Any], str]] = [
             ("training_plan", {"workout": "x"}, 'like "wo12"'),
-            ("training_add_workout", {"program": f"prog{self.program.pk}", "name": "  "}, "can't be empty"),
+            (
+                "training_add_workout",
+                {"program": f"prog{self.program.pk}", "name": "  "},
+                '"name": This field is required',
+            ),
             ("training_add_workout", {"program": f"prog{self.program.pk}", "name": "x" * 101}, "at most 100"),
             ("training_update_program", {"program": f"prog{self.program.pk}"}, 'Give "name" or "activate"'),
             ("training_update_program", {"program": f"prog{self.program.pk}", "activate": False}, "activate another"),
@@ -113,7 +117,7 @@ class AccessTests(TrainingToolCase):
             (
                 "training_update_planned_exercise",
                 {"planned": f"pe{planned.pk}", "sets": [{"reps_min": 8, "reps_max": 6}]},
-                '"sets[1].reps_max" must be from 8',
+                "sets[1]: The most reps can't be fewer",
             ),
             (
                 "training_update_planned_exercise",
@@ -121,8 +125,8 @@ class AccessTests(TrainingToolCase):
                 "at most 30",
             ),
             ("training_add_planned_exercise", {"workout": f"wo{self.upper.pk}", "exercise": "ex999"}, "no exercise"),
-            ("training_add_exercise", {"name": "Lunge", "primary": ["legs"]}, "must be a list of: chest"),
-            ("training_add_exercise", {"name": "bench PRESS"}, f"already has ex{self.bench.pk} Bench press"),
+            ("training_add_exercise", {"name": "Lunge", "primary": ["legs"]}, "Not a muscle group: legs"),
+            ("training_add_exercise", {"name": "bench PRESS"}, "already has Bench press"),
         ]
         for name, arguments, message in cases:
             with self.subTest(name=name, arguments=arguments):

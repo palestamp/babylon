@@ -272,6 +272,9 @@ class PlanningViewTests(TestCase):
         self.assertContains(
             self.post("exercise_new", name="Bench press", kind="weighted", follow=True), "already exists"
         )
+        self.assertContains(
+            self.post("exercise_new", name="bench PRESS", kind="weighted", follow=True), "already has Bench press"
+        )
         self.assertContains(self.post("exercise_edit", self.row.pk, name="", kind="weighted", follow=True), "required")
         self.post("exercise_delete", self.bench.pk)
         self.assertContains(self.get("exercises"), "archive it instead")
