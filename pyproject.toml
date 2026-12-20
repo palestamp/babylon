@@ -73,7 +73,6 @@ module = [
     "planner.models",
     "planner.forms",
     "planner.views",
-    "planner.admin",
     "planner.apps",
     "planner.urls",
     "planner.services.*",
@@ -91,7 +90,7 @@ disallow_untyped_defs = true
 
 # admin classes aren't subscriptable at runtime, so they can't be parametrised
 [[tool.mypy.overrides]]
-module = ["library.admin", "planner.admin", "tasks.admin"]
+module = ["library.admin", "tasks.admin", "webapp.admin_panel.*"]
 disable_error_code = ["type-arg"]
 
 [tool.django-stubs]

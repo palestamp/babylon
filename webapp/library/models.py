@@ -543,8 +543,14 @@ class ApiToken(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(null=True, blank=True)
 
+    raw_key: str  # only on the instance that `set_new_key` was called on
+
     def __str__(self) -> str:
-        return f"token for {self.user_id}"
+        return f"token of {self.user.username}"
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_at is not None and self.expires_at <= timezone.now()
 
     @staticmethod
     def hash_key(key: str) -> str:
@@ -553,9 +559,17 @@ class ApiToken(models.Model):
     @classmethod
     def issue(cls, user: t.Any, expires_in_days: int | None = None) -> tuple[ApiToken, str]:
         """Create a token for `user` ; returns it with the raw key."""
-        key = secrets.token_hex(20)
-        expires_at = timezone.now() + dt.timedelta(days=expires_in_days) if expires_in_days else None
-        return cls.objects.create(user=user, key_hash=cls.hash_key(key), expires_at=expires_at), key
+        token = cls(user=user)
+        key = token.set_new_key(expires_in_days)
+        token.save()
+        return token, key
+
+    def set_new_key(self, expires_in_days: int | None = None) -> str:
+        """Give an unsaved token its key, and return it: only the hash is saved."""
+        self.raw_key = secrets.token_hex(20)
+        self.key_hash = self.hash_key(self.raw_key)
+        self.expires_at = timezone.now() + dt.timedelta(days=expires_in_days) if expires_in_days else None
+        return self.raw_key
 
     @classmethod
     def authenticate(cls, key: str) -> t.Any | None:
@@ -563,6 +577,4 @@ class ApiToken(models.Model):
         token = cls.objects.select_related("user").filter(key_hash=cls.hash_key(key)).first()
         if token is None or not token.user.is_active:
             return None
-        if token.expires_at is not None and token.expires_at <= timezone.now():
-            return None
-        return token.user
+        return None if token.is_expired else token.user

@@ -228,3 +228,18 @@ class AdminTests(TasksCase):
         self.assertEqual(self.client.get(reverse("admin:tasks_scheduledtask_add")).status_code, 403)
         delete = reverse("admin:tasks_scheduledtask_delete", args=[self.row("good").pk])
         self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
+
+    def test_runs_are_listed_with_how_they_went(self) -> None:
+        self.run_once()
+        url = reverse("admin:django_tasks_database_dbtaskresult_changelist")
+
+        page = self.client.get(url)
+        self.assertContains(page, "Deleted 3 things.")
+        self.assertContains(page, "no such calendar")
+        self.assertNotContains(self.client.get(url, {"status__exact": "FAILED"}), "Deleted 3 things.")
+
+        failed = DBTaskResult.objects.failed().get()
+        self.assertContains(
+            self.client.get(reverse("admin:django_tasks_database_dbtaskresult_change", args=[failed.pk])), "Traceback"
+        )
+        self.assertContains(self.client.get(reverse("admin:index")), "1 failed")

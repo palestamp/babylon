@@ -13,7 +13,8 @@
 
 # Accounts
 
-Superusers open everything. Other accounts get an app, or a role in it, by group in `/admin/`:
+Owners (superusers) open everything, and only they open `/admin/`: people and their roles, API tokens, connected apps,
+schedules and task runs. Other accounts get an app, or a role in it, as a role there:
 
 - **Library visitor**: browses the catalogue (books, covers, works, search). No reviews, lists, read state or stats.
 - **Library tenant**: adds and edits books and works but deletes neither; keeps her own reviews, read works and lists,
@@ -21,7 +22,7 @@ Superusers open everything. Other accounts get an app, or a role in it, by group
 - **Training tenant**: her own programs and sessions; adds exercises, but never changes or removes a shared one.
 
 Reviews, read works and lists are each person's own, the owner's included. Planner access is the
-`planner.open_planner` permission.
+`planner.open_planner` permission, under "Single permissions" of a person.
 
 # API
 

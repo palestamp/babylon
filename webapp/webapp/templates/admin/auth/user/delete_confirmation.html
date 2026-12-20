@@ -1,0 +1,9 @@
+{% extends "admin/delete_confirmation.html" %}
+
+{% block delete_confirm %}
+  <p class="errornote">
+    This also deletes everything that is only theirs: reviews, reads, lists, training programs and sessions. To keep it,
+    <a href="{% url 'admin:auth_user_change' object.pk %}">go back</a> and switch off “Can log in” instead.
+  </p>
+  {{ block.super }}
+{% endblock %}
