@@ -44,6 +44,7 @@ def series_list(request: HttpRequest) -> HttpResponse:
     def reason(step: Step) -> str:
         return result.placements[step.pk].reason
 
+    stand = standings(snapshot, result, now)
     overview = [
         {
             "series": s.series,
@@ -61,9 +62,10 @@ def series_list(request: HttpRequest) -> HttpResponse:
             )
             or None,
         }
-        for s in standings(snapshot, result, now)
+        for s in stand
+        if not s.over
     ]
-    return render(request, "planner/series_list.html", {"overview": overview})
+    return render(request, "planner/series_list.html", {"overview": overview, "past": len(stand) - len(overview)})
 
 
 def _shown_monday(query: QueryDict, now: datetime) -> date:

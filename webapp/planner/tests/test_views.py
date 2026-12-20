@@ -39,13 +39,40 @@ class PlannerViewTests(TestCase):
 
     def test_a_series_with_nothing_coming_shows_a_dash(self) -> None:
         past = timezone.now() - timedelta(days=3)
-        old = Series.objects.create(title="Old", kind=Series.Kind.SINGLE, start=past, duration_minutes=30)
+        old = make_work(title="Old", start=past, rrule="FREQ=DAILY", until=past + timedelta(days=1))
 
         response = self.get("planner:series_list")
 
         self.assertIsNone(response.context["overview"][0]["next"])
         self.assertContains(response, "<td>–</td>", html=True)
         self.assertContains(response, old.title)
+
+    def test_single_events_that_are_over_are_not_listed(self) -> None:
+        now = timezone.now()
+
+        def single(title: str, start: timedelta, moved: timedelta | None = None, minutes: int | None = None) -> None:
+            series = Series.objects.create(title=title, kind=Series.Kind.SINGLE, start=now + start, duration_minutes=60)
+            if moved is not None:
+                Skip.objects.create(
+                    series=series, original_start=now + start, moved_to=now + moved, duration_minutes=minutes
+                )
+
+        day, hour = timedelta(days=1), timedelta(hours=1)
+        single("Over", -2 * hour)
+        single("Moved back and over", day, moved=-day)
+        single("Going on", -hour / 2)
+        single("Still going, made longer", -2 * hour, moved=-2 * hour, minutes=180)
+        single("Moved to tomorrow", -day, moved=day)
+        single("Beyond the plan", 3000 * day)
+
+        response = self.get("planner:series_list")
+
+        self.assertEqual(
+            {row["series"].title for row in response.context["overview"]},
+            {"Going on", "Still going, made longer", "Moved to tomorrow", "Beyond the plan"},
+        )
+        self.assertContains(response, "2 past events not listed")
+        self.assertEqual(Series.objects.count(), 6)  # only hidden: the week still shows them
 
     def test_a_recurring_series_shows_its_next_occurrence(self) -> None:
         work = make_work(start=timezone.now() - timedelta(days=3), rrule="FREQ=DAILY")
