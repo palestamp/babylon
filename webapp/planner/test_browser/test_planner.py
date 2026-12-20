@@ -172,11 +172,47 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(week)
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
-        self.page.locator(".week-detail:visible").get_by_role("button", name="Done").click()
+        self.page.locator(".week-detail:visible").get_by_role("button", name="Mark as finished").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.goto(self.url(reverse("planner:series_list")))
         expect(self.page.get_by_text("1 of 2")).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_a_changed_date_is_saved_before_finishing_and_the_week_follows_it(self) -> None:
+        today = timezone.localdate()
+        monday = today + timedelta(days=7 - today.weekday())
+        opens = timezone.make_aware(datetime.combine(monday, time(9)))
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, not_before=opens)
+        step = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        replan()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.evaluate("window.__loaded = true")
+
+        self.page.locator(".week-event", has_text="Ch1").click()
+        dialog = self.page.locator(".week-detail:visible")
+        finish = dialog.get_by_role("button", name="Mark as finished")
+        expect(finish).to_be_enabled()
+        target = monday + timedelta(days=8)
+        dialog.locator("input[name=when_0]").fill(target.isoformat())
+        expect(finish).to_be_disabled()
+        expect(dialog.get_by_text("save the new time first")).to_be_visible()
+        dialog.locator("input[name=when_0]").fill(monday.isoformat())  # as it was: nothing to lose
+        expect(finish).to_be_enabled()
+        dialog.locator("input[name=when_0]").fill(target.isoformat())
+        dialog.get_by_role("button", name="Save").click()
+
+        shown = monday + timedelta(days=7)
+        expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Ch1")).to_have_count(1)
+        expect(self.page.locator(".page-head h2")).to_contain_text(f"{shown.day} {shown:%b}")
+        expect(self.page).to_have_url(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
+        self.assertTrue(self.page.evaluate("window.__loaded === true"))
+        part = step.parts.get()
+        self.assertEqual((timezone.localdate(part.start), part.done_at), (target, None))
+
+        self.page.keyboard.press("Control+z")  # undone, on the week now shown
+        expect(self.page.locator(".week-event", has_text="Ch1")).to_have_count(0)
+        expect(self.page).to_have_url(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
         self.assert_no_js_errors()
 
     def test_unpin_a_part_from_the_week_panel(self) -> None:
