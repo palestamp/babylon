@@ -1,4 +1,6 @@
-## Instructions
+---
+description: Commit the current changes with a Conventional Commits message and push
+---
 
 1. Check diffs
 
