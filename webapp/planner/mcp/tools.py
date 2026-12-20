@@ -107,7 +107,7 @@ TOOLS: list[Tool] = [
         "planner_steps",
         "The steps of one chain in order, each followed by its parts. Columns: id (t<n> a step, p<n> a part), "
         "place (step number, or step.part), title, min, state (open, done <time>), start, end (local), deadline, "
-        "flags (late, no room, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed).",
+        "flags (late, no room, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed), description (a step's).",
         arguments.ChainArguments,
         planner_steps,
     ),

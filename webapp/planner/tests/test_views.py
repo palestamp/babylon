@@ -220,6 +220,12 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.assertIsNotNone(step.start)
         self.assertContains(response, "A step needs a title")
 
+    def test_a_long_step_title_is_refused_with_the_reason(self) -> None:
+        chain = make_chain(steps=1)
+        response = self.post("planner:step_add", chain.pk, title="x" * 41, duration_minutes="45", follow=True)
+        self.assertContains(response, "Keep the title to 40 characters (this one has 41)")
+        self.assertFalse(chain.steps.filter(title="x" * 41).exists())
+
     def test_steps_cannot_be_added_to_an_event(self) -> None:
         response = self.post("planner:step_add", make_work().pk, title="x", duration_minutes="5", follow=True)
 
