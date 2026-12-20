@@ -1,6 +1,7 @@
 name: Release
 
-# The only way to release: Actions -> Release -> Run workflow (or `gh workflow run release.yaml -f bump=auto`).
+# The only way to release: started by release-on-label.yaml when a merged PR has the label `release`, or by hand:
+# Actions -> Release -> Run workflow (or `gh workflow run release.yaml -f bump=auto`).
 # Bumps `version` in pyproject.toml, tags that commit, creates the GitHub release (notes from merged PRs)
 # and publishes the Docker image tagged with the version and `latest`.
 

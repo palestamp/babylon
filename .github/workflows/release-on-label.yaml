@@ -1,0 +1,55 @@
+name: Release on label
+
+# Starts the Release workflow by itself: when CI passes on main and a PR merged since the last release has the label
+# `release`. Looking at all of them, not only the latest, keeps a labelled PR from being forgotten when another one is
+# merged before its CI has finished, or when its CI fails and a later PR fixes it.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-on-label
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # `push` only: a pull request from a branch called main, or the nightly run, never releases
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TESTED: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Release when a merged PR asks for it
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$TESTED" ]; then
+            echo "main has moved on since $TESTED: the CI run of its latest commit decides."
+            exit 0
+          fi
+          last=$(git describe --tags --abbrev=0 --match '[0-9]*')
+          for commit in $(git rev-list --first-parent "$last..HEAD"); do
+            labelled=$(gh api "repos/$GH_REPO/commits/$commit/pulls" \
+              --jq '.[] | select(.merged_at != null and any(.labels[]; .name == "release")) | .number')
+            if [ -n "$labelled" ]; then
+              echo "Releasing: #$labelled has the label."
+              gh workflow run release.yaml --ref main -f bump=auto
+              exit 0
+            fi
+          done
+          echo "No PR merged since $last has the label release."

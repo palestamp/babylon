@@ -36,6 +36,7 @@ INERT = (
     ".github/dependabot.yml",
     ".github/workflows/docker-build-push.yaml",
     ".github/workflows/release.yaml",
+    ".github/workflows/release-on-label.yaml",
     ".github/workflows/secrets.yaml",
     ".dockerignore",
     ".gitignore",
