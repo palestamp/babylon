@@ -1,11 +1,11 @@
-from ..services.jobs import JobProgress
+from ..services.task_progress import ProgressWriter
 from .goodreads import GoodreadsClient
 from .models import BookInfo
 from .open_library_client import OpenLibraryClient
 
 
 class BookInfoProvider:
-    def __init__(self, notifier: JobProgress) -> None:
+    def __init__(self, notifier: ProgressWriter) -> None:
         self.openlibrary = OpenLibraryClient()
         self.goodreads = GoodreadsClient()
         self.notifier = notifier

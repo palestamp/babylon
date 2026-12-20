@@ -20,6 +20,7 @@ dependencies = [
     "django-oauth-toolkit>=3.4.2",
     "python-dateutil>=2.9.0.post0",
     "google-auth>=2.63.5",
+    "django-tasks-db>=0.13.0",
 ]
 
 [dependency-groups]
@@ -81,7 +82,7 @@ module = [
     "planner.mcp.*",
     "planner.management.*",
     "training.*",
-    "scheduler.*",
+    "tasks.*",
     "library.admin",
     "library.browser",
     "webapp.*",
@@ -90,7 +91,7 @@ disallow_untyped_defs = true
 
 # admin classes aren't subscriptable at runtime, so they can't be parametrised
 [[tool.mypy.overrides]]
-module = ["library.admin", "planner.admin", "scheduler.admin"]
+module = ["library.admin", "planner.admin", "tasks.admin"]
 disable_error_code = ["type-arg"]
 
 [tool.django-stubs]
@@ -98,7 +99,7 @@ django_settings_module = "webapp.settings"
 
 [tool.coverage.run]
 branch = true
-source = ["library", "planner", "scheduler", "training"]
+source = ["library", "planner", "tasks", "training"]
 omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py", "*/harness.py"]
 
 [tool.coverage.report]
@@ -130,4 +131,4 @@ ignore = [
 "**/test_browser/*" = ["PLC0415"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["library", "planner", "scheduler", "training", "webapp"]
+known-first-party = ["library", "planner", "tasks", "training", "webapp"]

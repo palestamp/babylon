@@ -135,17 +135,18 @@ imports them as read-only events (all-day events, and events that account organi
 SQLite runs in WAL mode with `synchronous=NORMAL`, a 5 s busy timeout and `BEGIN IMMEDIATE` transactions
 (see `DATABASES` in `settings.py`), so concurrent requests queue instead of failing with "database is locked".
 
-Housekeeping and the Google Calendar sync are scheduled jobs: the Docker image runs `manage.py run_scheduler` next to the
-web server, and `/admin/scheduler/` shows how each job's last run went and lets you change its schedule, turn it off or
-run it now. (`--once` runs what is due and stops, which is also how to try it in development.)
+Slow work (looking up a new book), housekeeping and the Google Calendar sync are background tasks (Django's Tasks
+framework, kept in the database). `manage.py run_worker` runs them; the Docker image starts it next to the web server.
+**In development run it too, in a second terminal**, or a new book waits forever (`--once` runs what is due or waiting
+and stops). `/admin/tasks/` shows when each scheduled task runs and how it went, and lets you change its schedule, turn
+it off or run it now; every run is listed under "Tasks Database Backend".
 
 The app does not back up the database itself: back up the volume from the host (rsync, restic, ...), e.g. with
-`sqlite3 db.sqlite3 ".backup 'copy.sqlite3'"`, which is safe while the app runs. Without Docker, keep `python manage.py run_scheduler` running as
-a service, or use the commands by hand:
+`sqlite3 db.sqlite3 ".backup 'copy.sqlite3'"`, which is safe while the app runs. Without Docker, keep `python manage.py run_worker` running as
+a service. By hand:
 
 ```bash
 python manage.py clearsessions
-python manage.py purge_jobs
 python manage.py purge_planner
 python manage.py check_database [FILE]      # PRAGMA integrity_check + foreign_key_check
 ```

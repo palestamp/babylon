@@ -7,6 +7,7 @@ Set ``BROWSER_HEADED=1`` to watch the browser.
 
 import json
 import os
+import threading
 import unittest
 from collections.abc import Callable
 from datetime import timedelta
@@ -19,6 +20,7 @@ from django.http.response import HttpResponseBase
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django_tasks_db.management.commands.db_worker import Worker
 from oauth2_provider.models import AccessToken, get_application_model
 from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, sync_playwright
 
@@ -39,6 +41,20 @@ os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
 
 def browser_test(cls: type[T]) -> type[T] | Callable[..., Any]:
     return unittest.skipUnless(os.environ.get("BROWSER_TESTS") == "1", "set BROWSER_TESTS=1 to run browser tests")(cls)
+
+
+def run_tasks() -> None:
+    """Run every enqueued background task now, as the worker process would."""
+    Worker(
+        queue_names=["*"],
+        excluded_queue_names=[],
+        interval=0,
+        batch=True,
+        backend_name="default",
+        startup_delay=False,
+        max_tasks=None,
+        worker_id="tests",
+    ).run()
 
 
 class BrowserTestCase(StaticLiveServerTestCase):
@@ -85,6 +101,19 @@ class BrowserTestCase(StaticLiveServerTestCase):
 
     def assert_no_js_errors(self) -> None:
         self.assertEqual(self.js_errors, [])
+
+    def run_tasks_in_background(self) -> None:
+        """`run_tasks` in a thread with its own connection, while the page goes on."""
+
+        def work() -> None:
+            try:
+                run_tasks()
+            finally:
+                connection.close()
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 20)
 
     def set_viewport(self, name: str) -> None:
         self.page.set_viewport_size(VIEWPORTS[name])  # type: ignore[arg-type]

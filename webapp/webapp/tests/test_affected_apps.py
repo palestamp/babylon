@@ -9,7 +9,7 @@ from django.test import SimpleTestCase
 from webapp import affected_apps
 from webapp.affected_apps import PROJECT, PROJECT_IMPORTS, affected, discover_apps, everything
 
-APPS = frozenset({"library", "planner", "scheduler", "training"})
+APPS = frozenset({"library", "planner", "tasks", "training"})
 
 
 def select(*paths: str) -> affected_apps.Affected:
@@ -78,8 +78,8 @@ class SelectionTests(SimpleTestCase):
         self.assertEqual(
             everything(APPS).output().splitlines(),
             [
-                "tests=library planner scheduler training webapp",
-                "coverage=library,planner,scheduler,training",
+                "tests=library planner tasks training webapp",
+                "coverage=library,planner,tasks,training",
                 "browser=library.test_browser planner.test_browser training.test_browser webapp.test_browser",
             ],
         )

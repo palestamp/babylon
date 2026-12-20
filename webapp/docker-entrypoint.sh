@@ -9,12 +9,12 @@ fi
 
 python manage.py migrate --noinput
 
-# Housekeeping and the Google Calendar sync, on the schedules in /admin/scheduler/ (one container per database).
-# Started again if it ever stops.
+# The background worker: tasks enqueued by pages, and the scheduled ones (/admin/tasks/). One per database; started
+# again if it ever stops.
 (
     while true; do
-        python manage.py run_scheduler || echo "run_scheduler stopped" >&2
-        sleep 30
+        python manage.py run_worker || echo "run_worker stopped" >&2
+        sleep 10
     done
 ) &
 

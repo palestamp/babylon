@@ -71,7 +71,8 @@ INSTALLED_APPS = [
     "library.apps.LibraryConfig",
     "planner.apps.PlannerConfig",
     "training.apps.TrainingConfig",
-    "scheduler.apps.SchedulerConfig",
+    "tasks.apps.TasksConfig",
+    "django_tasks_db",
 ]
 
 MIDDLEWARE = [
@@ -249,8 +250,9 @@ LOGGING = {
             "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO").upper(),
             "handlers": ["console"],
         },
-        # it logs every start and finish, and the scheduler runs one every few minutes; failures still show
+        # they log every start, finish and look at the queue; failures still show
         "django.tasks": {"level": "WARNING"},
+        "django_tasks_db": {"level": "WARNING"},
     },
     "formatters": {
         "simple": {
@@ -280,7 +282,7 @@ PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOU
 # Planner: events you invite GOOGLE_CALENDAR_ID (a Google account) to are imported, read-only
 # (planner/services/google_sync.py). The service account's JSON key is GOOGLE_SERVICE_ACCOUNT_FILE; the calendar is
 # shared with that service account ("See all event details"). Off unless both are set. How often it syncs is the
-# job sync_google_calendar in the admin (/admin/scheduler/).
+# task sync_google_calendar in the admin (/admin/tasks/).
 GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")
 GOOGLE_CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "")
 
@@ -306,12 +308,5 @@ READING_BUDGET_CENTS_PER_PAGE = float(os.environ.get("READING_BUDGET_CENTS_PER_P
 READING_BUDGET_INITIAL = int(os.environ.get("READING_BUDGET_INITIAL", "0"))  # cents
 READING_BUDGET_SEED = os.environ.get("READING_BUDGET_SEED", "") or SECRET_KEY  # keeps the random draws unpredictable
 
-# Django tasks: run by whoever enqueues them. The scheduler (scheduler/runner.py) relies on it: its own process runs the
-# scheduled ones. Enqueued in a request, a task would hold up the page: long work there is a `Job` (below).
-TASKS = {"default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}}
-
-# Background jobs (library/services/jobs.py): they run in a thread pool of the web process.
-JOB_WORKERS = int(os.environ.get("JOB_WORKERS", "2"))
-JOB_STALE_SECONDS = 600  # a pending/running job without progress for this long counts as interrupted
-JOB_RETENTION_HOURS = 24  # `purge_jobs` deletes finished jobs older than this
-JOBS_EAGER = False  # run jobs inline in the caller (tests)
+# Background tasks: enqueued in the database, run by one worker process (`manage.py run_worker`, the `tasks` app).
+TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
