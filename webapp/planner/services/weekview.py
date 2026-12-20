@@ -69,6 +69,24 @@ class Block:
         return 100 / self.lanes
 
     @property
+    def name(self) -> str:
+        """What its card leads with: the step for a chain (its cards would all start the same), else the event."""
+        occurrence = self.occurrence
+        return occurrence.series.title if occurrence.step is None else occurrence.step.title
+
+    @property
+    def context(self) -> str:
+        """The chain a step belongs to, unless the step's own name already starts with it ("Ulysses 13")."""
+        occurrence = self.occurrence
+        if occurrence.step is None:
+            return ""
+        series, step = occurrence.series.title.strip(), occurrence.step.title.strip()
+        rest = step[len(series) :]
+        if step.casefold().startswith(series.casefold()) and not rest[:1].isalpha():
+            return ""
+        return series
+
+    @property
     def label(self) -> str:
         occurrence = self.occurrence
         if occurrence.step is None:

@@ -17,7 +17,7 @@ from django.utils import timezone
 from webapp.mcp_server.forms import IdField, IdListField, RowsField, ToolArguments
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..forms import ImportedSeriesForm, SeriesForm, StepForm
+from ..forms import STEP_TITLE_HINT, ImportedSeriesForm, SeriesForm, StepForm
 from ..models import Series, Step, StepPart
 from ..services.editing import SCOPES
 
@@ -85,9 +85,11 @@ class StepOrPartField(IdField):
 
 
 class StepFields(forms.Form):
-    title = forms.CharField()
+    title = forms.CharField(help_text=STEP_TITLE_HINT)  # `StepForm` holds it to that
     minutes = _minutes("Length of the step.", required=True)
-    description = forms.CharField(required=False)
+    description = forms.CharField(
+        required=False, help_text="What the title leaves out: chapters, pages, sources, what to do."
+    )
     splittable = forms.BooleanField(
         required=False, help_text="May be cut into parts that fill several gaps (default false)."
     )

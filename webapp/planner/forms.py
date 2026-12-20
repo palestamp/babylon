@@ -169,6 +169,12 @@ class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[t
         widgets = {"color": ColorInput()}
 
 
+STEP_TITLE_LENGTH = 40  # what two lines of a card on the week hold
+STEP_TITLE_HINT = (
+    f"A short name, at most {STEP_TITLE_LENGTH} characters; chapters, pages and sources go in the description."
+)
+
+
 class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Step
@@ -183,10 +189,22 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         ]
         field_classes = {"not_before": DateTimeField, "deadline": DateTimeField}
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+        help_texts = {"title": STEP_TITLE_HINT}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["min_part_minutes"].required = False
+
+    def clean_title(self) -> str:
+        """Only a new or changed title has to be short, so a step named before the limit can still be edited."""
+        title = str(self.cleaned_data["title"])
+        if len(title) > STEP_TITLE_LENGTH and title != self.initial.get("title"):
+            raise ValidationError(
+                f"Keep the title to {STEP_TITLE_LENGTH} characters (this one has {len(title)}): "
+                "chapters, pages and sources go in the description.",
+                code="too_long",
+            )
+        return title
 
     def clean_min_part_minutes(self) -> int:
         return int(self.cleaned_data["min_part_minutes"] or DEFAULT_MIN_PART_MINUTES)

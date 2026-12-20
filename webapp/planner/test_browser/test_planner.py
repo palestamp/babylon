@@ -331,7 +331,7 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.locator(".week-scope")).to_have_count(0)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Yoga")).to_have_text(
-            "12:00–13:00Yoga"
+            "Yoga 12:00–13:00"
         )
         self.assertEqual(series.retimes.count(), 1)
         self.assert_no_js_errors()
@@ -592,6 +592,50 @@ class TestPlanner(BrowserTestCase):
         self.page.click("#week-previous")
         expect(self.page.locator(".page-head h2")).to_contain_text("30 Nov")
         self.assert_no_js_errors()
+
+    def test_a_card_shows_whole_lines_and_keeps_its_time_when_it_has_room(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        day = datetime.combine(monday + timedelta(days=2), time(), tzinfo=timezone.get_current_timezone())
+        long_name = "Prolegomena excerpt: Kant on his general project (Ak 4:255-280, 27 pp) and the guide's chapter 4"
+        for hour, minutes, title in (
+            (7, 30, "Short"),
+            (8, 30, long_name),
+            (9, 45, "Short"),
+            (10, 60, long_name),
+            (12, 80, long_name),
+            (14, 120, long_name),
+        ):
+            Series.objects.create(
+                title=title,
+                kind=Series.Kind.SINGLE,
+                start=day + timedelta(hours=hour),
+                duration_minutes=minutes,
+            )
+        replan()
+        for viewport in ("laptop", "desktop"):
+            with self.subTest(viewport=viewport):
+                self.set_viewport(viewport)
+                self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+                expect(self.page.locator(".week-event")).to_have_count(6)
+                cards = self.page.locator(".week-event").evaluate_all(
+                    """buttons => buttons.map(button => {
+                        const text = button.querySelector('.week-text').getBoundingClientRect();
+                        const line = parseFloat(getComputedStyle(button).lineHeight);
+                        const shown = selector => {
+                            const box = button.querySelector(selector).getBoundingClientRect();
+                            return box.top >= text.top - 1 && box.bottom <= text.bottom + 1;
+                        };
+                        const lines = text.height / line;
+                        return [Math.abs(lines - Math.round(lines)) < 0.05 &&
+                                    text.bottom <= button.getBoundingClientRect().bottom + 0.5,
+                                shown('.week-title'), shown('.week-when')];
+                    })"""
+                )
+                # whole lines, the whole name box, the time: only a short card with a long name drops its time
+                self.assertEqual(
+                    cards,
+                    [[True, True, time_shown] for time_shown in (True, False, True, False, True, True)],
+                )
 
     def test_marks_in_a_narrow_block_do_not_cover_its_text(self) -> None:
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())

@@ -20,7 +20,7 @@ from .actions import (
     reports_moves,
     warn_overlaps,
 )
-from .forms import ImportedSeriesForm, MoveStepForm, SeriesForm, SettingsForm, StepForm
+from .forms import STEP_TITLE_LENGTH, ImportedSeriesForm, MoveStepForm, SeriesForm, SettingsForm, StepForm
 from .models import Series, SeriesRetime, Skip, Step, StepPart
 from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
@@ -105,6 +105,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
     context = {
         "series": series,
         "step_form": StepForm(),
+        "step_title_length": STEP_TITLE_LENGTH,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
         "notes": result.notes.get(pk, []),
     }
@@ -225,6 +226,8 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     form = StepForm(request.POST)
     with refusals(request):
         if not form.is_valid():
+            if form.has_error("title", "too_long"):
+                raise PlannerError(" ".join(map(str, form.errors["title"])))
             raise PlannerError("A step needs a title and a duration.")
         after = request.POST.get("after", "")
         editing.add_step(series, form, after=int(after) if after.isdecimal() else None)

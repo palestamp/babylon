@@ -101,6 +101,7 @@ class ReadTests(PlannerToolCase):
         self.assertIn("18:00-22:00", reading[5])
 
     def test_steps_show_each_step_and_its_parts(self) -> None:
+        Step.objects.filter(pk=self.first.pk).update(description="Ak 4:387-392")
         table = rows(self.text("planner_steps", series=f"s{self.chain.pk}"))
 
         self.assertEqual(
@@ -114,6 +115,7 @@ class ReadTests(PlannerToolCase):
         )
         self.assertEqual(table[1][4], "open")
         self.assertEqual(table[2][1], "1.1")
+        self.assertEqual([row[-1] for row in table], ["description", "Ak 4:387-392", "-", "-", "-"])
 
     def test_free_time_is_what_nothing_takes(self) -> None:
         text = self.text("planner_free_time", start="2026-12-07", days=1)
@@ -209,6 +211,28 @@ class WriteTests(PlannerToolCase):
         )
         self.assertIn(f"2. Notes to s{self.chain.pk} Reading: planned 2026-12-07 19:00-2026-12-07 19:30", text)
         self.assertIn("Plan updated: 1 step moved", text)  # Step 2 makes room
+
+    def test_a_step_title_is_short_and_the_rest_goes_in_its_description(self) -> None:
+        chain, long_title = f"s{self.chain.pk}", "GMM Preface (Ak 4:387-392, guide pp. 18-19)"
+        text, is_error = self.call("planner_add_step", series=chain, title=long_title, minutes=30)
+        self.assertTrue(is_error)
+        self.assertIn("go in the description", text)
+        self.assertFalse(Step.objects.filter(title=long_title).exists())
+
+        self.text(
+            "planner_add_step", series=chain, title="GMM Preface", description="Ak 4:387-392, pp. 18-19", minutes=30
+        )
+        self.assertEqual(Step.objects.get(title="GMM Preface").description, "Ak 4:387-392, pp. 18-19")
+
+    def test_a_step_named_before_the_limit_can_still_change(self) -> None:
+        Step.objects.filter(pk=self.first.pk).update(title="x" * 60)
+
+        self.text("planner_update_step", step=f"t{self.first.pk}", minutes=90)
+        _, is_error = self.call("planner_update_step", step=f"t{self.first.pk}", title="y" * 41)
+
+        self.assertTrue(is_error)
+        self.first.refresh_from_db()
+        self.assertEqual((self.first.title, self.first.duration_minutes), ("x" * 60, 90))
 
     def test_tick_off_steps_and_parts_in_order(self) -> None:
         text, is_error = self.call("planner_set_done", id=f"t{self.second.pk}")

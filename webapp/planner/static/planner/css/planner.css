@@ -1,5 +1,5 @@
 /* Planner: a LaTeX-style look. Ink on paper plus one accent, Computer Modern type, hairline rules.
-   An event is a line down its left side and its text: ink for chain work, grey for fixed events,
+   An event is a line down its left side and its text (a step of a chain in italics),
    dotted for skipped ones, accent for late ones. No boxes; the only fill is a light tint of the
    series colour in the week, which shows how far a block reaches. */
 
@@ -567,6 +567,7 @@
 .week-event,
 button.week-event {
   --tint: 3%;
+  --line: 1.08rem;
   position: absolute;
   z-index: 2;
   display: flex;
@@ -575,7 +576,7 @@ button.week-event {
   box-sizing: border-box;
   min-height: 1.1rem;
   margin: 0;
-  padding: 0.5rem 0.3rem 0 0.65rem;
+  padding: 0.15rem 0.3rem 0.1rem 0.65rem;
   overflow: hidden;
   border: 0;
   border-radius: 0;
@@ -586,7 +587,7 @@ button.week-event {
   cursor: pointer;
   font: inherit;
   font-size: var(--fs-xs);
-  line-height: 1.2;
+  line-height: var(--line);
   text-align: left;
   text-decoration: none;
 }
@@ -594,10 +595,6 @@ button.week-event {
 .week-event:hover,
 .week-event.selected {
   --tint: 8%;
-}
-
-.week-event.fixed {
-  color: var(--muted);
 }
 
 .week-event.late {
@@ -625,21 +622,46 @@ button.week-event.no-room {
   font-weight: 700;
 }
 
-/* short events read as one run of text; tall ones stack time, title and step.
-   The marks (.week-marks) share the width: see there */
+/* A card's text: its name first, then its time (with the part and the marks), then the chain it belongs to.
+   Where a card sits already says when it starts, so when there is little room the name wins. Every line is
+   --line high and the text is as tall as the whole lines that fit, so no line is ever cut through.
+   One line: the name, and the start time if it fits beside it (else it wraps out of sight).
+   Two lines: the name takes both if it needs them. From three on, a line is kept for the time */
 .week-text {
   display: flex;
-  flex: 1 1 auto; /* the whole width, so the marks sit at the block's right edge */
-  align-items: flex-start;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: 0.35rem;
   min-width: 0;
+  height: max(var(--line), round(down, 100cqh, var(--line)));
+  overflow: hidden;
 }
 
-.week-label {
+.week-title {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-step {
+  font-style: italic;
+}
+
+.week-when {
+  display: flex;
   min-width: 0;
+  white-space: nowrap;
+}
+
+.week-time,
+.week-context {
+  color: var(--muted);
 }
 
 .week-time {
-  margin-right: 0.35rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -647,24 +669,71 @@ button.week-event.no-room {
   display: none;
 }
 
-.week-part {
-  font-style: italic;
-}
-
-@container (min-height: 3.7rem) {
+@container (min-height: 2.16rem) {
   .week-text,
-  .week-label > span {
+  .week-context {
     display: block;
   }
 
-  .week-time {
-    margin-right: 0;
-    color: var(--muted);
+  .week-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--name-lines, 2);
+    white-space: normal;
   }
 
+  .week-context {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@container (min-height: 3.24rem) and (min-width: 7.5rem) {
   .week-end {
     display: inline;
   }
+}
+
+@container (min-height: 4.32rem) {
+  .week-title {
+    --name-lines: 3;
+  }
+}
+
+@container (min-height: 5.4rem) {
+  .week-title {
+    --name-lines: 4;
+  }
+}
+
+@container (min-height: 6.48rem) {
+  .week-title {
+    --name-lines: 5;
+  }
+}
+
+/* side by side with another: smaller type and less indent, to fit a word on a line */
+@container (max-width: 6rem) {
+  .week-text {
+    margin-left: -0.35rem;
+    font-size: 0.8rem;
+  }
+}
+
+/* "no room" matters more than the name: it comes first and is never dropped */
+.week-event.no-room .week-text {
+  display: flex;
+  flex-wrap: nowrap;
+}
+
+.week-event.no-room .week-when {
+  flex-shrink: 0;
+  order: -1;
+}
+
+.week-event.no-room .week-context {
+  display: none;
 }
 
 .week-now {
@@ -1120,6 +1189,12 @@ button.week-event.no-room {
   font-style: italic;
 }
 
+.modal-description {
+  margin-top: 0.3rem;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 .modal-when {
   margin-top: 0.5rem;
   font-variant-numeric: tabular-nums;
@@ -1197,35 +1272,20 @@ button.week-event.no-room {
   text-decoration: underline;
 }
 
-/* marks in a block's top right corner, bold red: ↓ from Google Calendar, * placed by hand, ! overlaps.
-   They never cover the text, which matters in a narrow block (side by side with another): in a short
-   block the text comes first and the marks get what width is left (none, and they are cut off); a tall one has
-   lines to spare, so they float and the text wraps around them */
+/* marks at the right end of a block's time line, bold red: ↓ from Google Calendar, * placed by hand, ! overlaps.
+   There they take no width from the name */
 .week-marks {
   display: flex;
-  flex-shrink: 1000;
-  order: 1;
   gap: 0.2rem;
-  min-width: 0;
   margin: 0 0.1rem 0 auto;
-  overflow: hidden;
-}
-
-.week-mark:first-child {
-  margin-left: 0.3rem; /* inside, so the marks can shrink to nothing */
-}
-
-@container (min-height: 3.7rem) {
-  .week-marks {
-    float: right;
-  }
+  padding-left: 0.3rem;
 }
 
 .week-mark {
   color: var(--accent);
   font-size: var(--fs-xs);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: inherit;
 }
 
 /* the reason a block is where it is: a small ? beside the time, with the text in a tip */
@@ -1317,7 +1377,8 @@ button.week-event {
 }
 
 /* what is over (finished parts, events that have ended) is toned down, bar included */
-.week-event.done .week-time {
+.week-event.done .week-time,
+.week-event.done .week-context {
   color: var(--faint);
 }
 

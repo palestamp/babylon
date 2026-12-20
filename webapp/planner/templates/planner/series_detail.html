@@ -176,7 +176,7 @@
       <form method="post" action="{% url 'planner:step_add' series.pk %}" x-data="{ split: false }">
         {% csrf_token %}
         <div class="add-step-fields">
-          <input type="text" name="title" class="form-control form-control-sm add-title" placeholder="title" aria-label="title" required />
+          <input type="text" name="title" class="form-control form-control-sm add-title" placeholder="title" aria-label="title" pattern=".{1,{{ step_title_length }}}" title="{{ step_form.title.help_text }}" required />
           <input type="text" name="description" class="form-control form-control-sm add-description" placeholder="description (optional)" aria-label="description" />
           <label class="planner-minutes-field"><input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" /> min</label>
           <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>
