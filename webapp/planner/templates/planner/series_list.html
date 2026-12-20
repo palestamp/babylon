@@ -30,9 +30,12 @@
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="7" class="text-muted">No series yet. Create one with the button above.</td></tr>
+          <tr><td colspan="7" class="text-muted">{% if past %}Nothing coming up.{% else %}No series yet.{% endif %} Create one with the button above.</td></tr>
         {% endfor %}
       </tbody>
     </table>
+    {% if past %}
+      <p class="text-muted"><small>{{ past }} past event{{ past|pluralize }} not listed: see the <a href="{% url 'planner:week' %}">week</a>, until the nightly clean-up deletes {{ past|pluralize:"it,them" }}.</small></p>
+    {% endif %}
   </div>
 {% endblock %}

@@ -2,9 +2,9 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from ..models import Series, Step
+from ..models import Series, Skip, Step
 from .scheduler import Plan, Snapshot
 
 
@@ -16,14 +16,28 @@ class Standing:
     steps: int = 0
     done: int = 0
     next: datetime | None = None  # the next start that takes time
+    over: bool = False  # a single event that has ended: nothing more will come of it
     waiting_for: list[str] = field(default_factory=list)  # titles of the chains it waits for
     late: list[Step] = field(default_factory=list)
     unplaceable: list[Step] = field(default_factory=list)
 
 
+def _is_over(series: Series, change: Skip | None, now: datetime) -> bool:
+    """Whether a single event has ended, at the time and length you gave it. Having no next start doesn't say so: an
+    event beyond the horizon of the plan has none either."""
+    if series.kind != Series.Kind.SINGLE or series.start is None:
+        return False
+    start = (change.moved_to if change is not None else None) or series.start
+    minutes = (change.duration_minutes if change is not None else None) or series.duration_minutes or 0
+    return start + timedelta(minutes=minutes) <= now
+
+
 def standings(snapshot: Snapshot, plan: Plan, now: datetime) -> list[Standing]:
     """Every series, in the order of the snapshot."""
     found = {series.pk: Standing(series) for series in snapshot.series}
+    changes = {skip.series_id: skip for skip in snapshot.skips}
+    for series in snapshot.series:
+        found[series.pk].over = _is_over(series, changes.get(series.pk), now)
     for step in snapshot.steps:
         found[step.series_id].steps += 1
         found[step.series_id].done += step.done_at is not None

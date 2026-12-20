@@ -7,7 +7,7 @@
 {% block planner_main %}
   <div class="list-page week-page" x-data="{ selected: null }" @keydown.escape.window="selected = null">
 
-    <div class="page-head">
+    <div class="page-head" id="week-head">
       <h2>{{ week.monday|date:"j M" }} – {{ week.sunday|date:"j M Y" }}</h2>
       <a class="btn btn-default btn-sm ml-auto" id="week-previous" href="{% url 'planner:week' %}?start={{ week.previous|date:'Y-m-d' }}">&larr; previous</a>
       <a class="btn btn-default btn-sm" id="week-current" href="{% url 'planner:week' %}?start={{ this_week|date:'Y-m-d' }}">this week</a>
@@ -124,6 +124,22 @@
         };
       }
 
+      // put the answer in place of the week shown; it may be another week, when something was moved there
+      async function show(response) {
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        const isWeek = page.getElementById("week-body") !== null; // asked first: the swap takes it out of `page`
+        for (const id of ["week-head", "week-body", "messages"]) {
+          const fresh = page.getElementById(id);
+          if (fresh) document.getElementById(id).replaceWith(fresh);
+        }
+        if (isWeek) {
+          document.title = page.title;
+          history.replaceState(history.state, "", response.url);
+          document.querySelector("#undo-form [name=next]").value = location.pathname + location.search;
+        }
+        if (window.Alpine) Alpine.$data(root).selected = null;
+      }
+
       async function save(block, values) {
         const form = root.querySelector("#week-move");
         const body = new FormData(form);
@@ -133,12 +149,7 @@
         try {
           const response = await fetch(form.action, { method: "POST", body, credentials: "same-origin" });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const page = new DOMParser().parseFromString(await response.text(), "text/html");
-          for (const id of ["week-body", "messages"]) {
-            const fresh = page.getElementById(id);
-            if (fresh) document.getElementById(id).replaceWith(fresh);
-          }
-          if (window.Alpine) Alpine.$data(root).selected = null;
+          await show(response);
         } catch (error) {
           block.classList.remove("saving");
           block.style.transform = "";
@@ -279,12 +290,7 @@
         try {
           const response = await fetch(form.action, { method: "POST", body: new FormData(form, event.submitter), credentials: "same-origin" });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const page = new DOMParser().parseFromString(await response.text(), "text/html");
-          for (const id of ["week-body", "messages"]) {
-            const fresh = page.getElementById(id);
-            if (fresh) document.getElementById(id).replaceWith(fresh);
-          }
-          if (window.Alpine) Alpine.$data(root).selected = null;
+          await show(response);
         } catch (error) {
           const note = document.createElement("div");
           note.className = "alert alert-warning";

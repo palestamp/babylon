@@ -1244,6 +1244,12 @@ button.week-event.no-room {
   gap: 0.5rem 1.1rem;
 }
 
+.modal-unsaved {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+}
+
 .modal-primary form,
 .modal-quiet form {
   margin: 0;
