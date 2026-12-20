@@ -1,4 +1,4 @@
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.urls import reverse
 
 from webapp.admin_panel.site import SECTIONS
@@ -16,6 +16,9 @@ PAGES = [
 @browser_test
 class TestAdminPanel(BrowserTestCase):
     def test_add_a_person_with_a_role(self) -> None:
+        # A live-server test case empties the database between tests, which removes the roles the
+        # migrations made once another browser test has run first: bring one's own.
+        Group.objects.create(name="Panel test role")
         self.page.goto(self.url(reverse("home")))
         self.page.click("text=admin")
         self.page.click(".panel-tabs >> text=people")
@@ -23,11 +26,11 @@ class TestAdminPanel(BrowserTestCase):
         self.page.fill("#id_username", "ann")
         self.page.fill("#id_password1", "correct horse battery")
         self.page.fill("#id_password2", "correct horse battery")
-        self.page.check("label:has-text('Training tenant') input")
+        self.page.check("label:has-text('Panel test role') input")
         self.page.click("input[name=_save]")
         self.page.wait_for_selector(".messagelist")
 
-        self.assertEqual([group.name for group in User.objects.get(username="ann").groups.all()], ["Training tenant"])
+        self.assertEqual([group.name for group in User.objects.get(username="ann").groups.all()], ["Panel test role"])
         self.assert_no_js_errors()
 
     def test_no_page_is_wider_than_a_phone(self) -> None:
