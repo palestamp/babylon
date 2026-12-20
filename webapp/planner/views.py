@@ -1,8 +1,9 @@
 from datetime import date, datetime, time, timedelta
+from urllib.parse import urlsplit
 
 from django.conf import settings as django_settings
 from django.contrib import messages
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -13,6 +14,7 @@ from .actions import (
     action,
     back,
     detail_url,
+    next_url,
     posted_int,
     posted_object,
     posted_occurrence,
@@ -64,17 +66,21 @@ def series_list(request: HttpRequest) -> HttpResponse:
     return render(request, "planner/series_list.html", {"overview": overview})
 
 
+def _shown_monday(query: QueryDict, now: datetime) -> date:
+    """The week the week page shows: the one of `start`, else the current one."""
+    try:
+        return monday_of(date.fromisoformat(query.get("start", "")))
+    except ValueError:
+        return monday_of(timezone.localdate(now))
+
+
 def week(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
-    try:
-        wanted = date.fromisoformat(request.GET.get("start", ""))
-    except ValueError:
-        wanted = timezone.localdate(now)
     movable = scheduler.movable_part_pks(snapshot)
     grid = build_week(
         result.occurrences,
-        monday_of(wanted),
+        _shown_monday(request.GET, now),
         now,
         timezone.get_current_timezone(),
         movable,
@@ -347,7 +353,20 @@ def place(request: HttpRequest) -> HttpResponse:
             original, scope = posted_occurrence(request), request.POST.get("scope", "one")
             overlaps = editing.place_occurrence(series, original, start, minutes, scope)
         warn_overlaps(request, overlaps)
+        if start is not None:
+            return _follow(request, series.pk, start, minutes or 0)
     return back(request, series.pk)
+
+
+def _follow(request: HttpRequest, series_id: int, start: datetime, minutes: int) -> HttpResponse:
+    """Back to the page, but from a week that no longer shows what was moved to the week where it is now."""
+    page, week_page = urlsplit(next_url(request) or ""), reverse("planner:week")
+    if page.path == week_page:
+        shown = _shown_monday(QueryDict(page.query), timezone.now())
+        first, last = (timezone.localdate(moment) for moment in (start, start + timedelta(minutes=minutes)))
+        if first >= shown + timedelta(days=7) or last < shown:
+            return HttpResponseRedirect(f"{week_page}?start={monday_of(first).isoformat()}")
+    return back(request, series_id)
 
 
 def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:

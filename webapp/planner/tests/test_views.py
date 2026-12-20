@@ -359,6 +359,26 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.post("planner:part_unpin", part.pk)
         self.assertFalse(first.parts.get().pinned)
 
+    def test_the_week_page_follows_what_moved_to_another_week(self) -> None:
+        chain = make_chain(1)
+        replan()
+        part = chain.steps.get().parts.get()
+        week = reverse("planner:week")
+        here = f"{week}?start=2030-01-07"
+
+        for day, start, end, page, expected in (
+            ("2030-01-09", "10:00", "11:00", here, here),  # the same week
+            ("2030-01-15", "10:00", "11:00", here, f"{week}?start=2030-01-14"),
+            ("2030-01-02", "10:00", "11:00", here, f"{week}?start=2029-12-31"),
+            ("2030-01-06", "23:30", "00:30", here, here),  # runs on into the week shown
+            ("2030-01-16", "10:00", "11:00", "/planner/", "/planner/"),
+            ("2030-01-17", "10:00", "", here, here),  # refused: stay
+        ):
+            with self.subTest(day=day, page=page):
+                data = {"kind": "part", "id": part.pk, "when_0": day, "when_1": start, "end": end, "next": page}
+                response = self.client.post(reverse("planner:place"), data)
+                self.assertRedirects(response, expected, fetch_redirect_response=False)
+
     def test_set_time_form_and_view(self) -> None:
         chain = make_chain(1)
         step = chain.steps.get()
