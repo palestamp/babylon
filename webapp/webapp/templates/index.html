@@ -37,6 +37,7 @@
   </nav>
   <form action="{% url 'logout' %}" method="post" class="home-logout">
     {% csrf_token %}
+    {% if user.is_superuser %}<a class="btn btn-link btn-sm" href="{% url 'admin:index' %}">admin</a>{% endif %}
     <button type="submit" class="btn btn-link btn-sm">log out</button>
   </form>
 {% endblock %}

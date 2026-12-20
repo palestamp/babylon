@@ -3,11 +3,9 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from oauth2_provider.generators import generate_client_secret
 from oauth2_provider.models import get_application_model
 
-# claude.ai (web, desktop, mobile) sends the user back here after they authorize a connector
-CLAUDE_CALLBACKS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"]
+from webapp.mcp_server.clients import CLAUDE_CALLBACKS, SETUP, new_client, save_with_secret
 
 
 class Command(BaseCommand):
@@ -27,17 +25,10 @@ class Command(BaseCommand):
         name = options["name"]
         if application.objects.filter(name=name).exists():
             raise CommandError(f"A client named '{name}' already exists; delete it in the admin or pick another --name")
-        secret = generate_client_secret()
-        client = application.objects.create(
-            name=name,
-            client_type=application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=application.GRANT_AUTHORIZATION_CODE,
-            redirect_uris=" ".join(options["redirect_uris"] or CLAUDE_CALLBACKS),
-            client_secret=secret,  # hashed on save
-        )
+        client = new_client(name, " ".join(options["redirect_uris"] or CLAUDE_CALLBACKS))
+        secret = save_with_secret(client)
         self.stdout.write(self.style.SUCCESS(f"✓ Created OAuth client '{name}'"))
         self.stdout.write(f"Client ID:     {client.client_id}")
         self.stdout.write(f"Client secret: {secret}")
-        self.stdout.write("\nIn claude.ai: Settings → Connectors → Add custom connector, then in Advanced settings")
-        self.stdout.write("enter the Client ID and secret. Server URL: https://<your-host>/library/mcp")
+        self.stdout.write(f"\n{SETUP}")
         self.stdout.write(self.style.WARNING("\n⚠ Store the secret securely! It won't be shown again."))

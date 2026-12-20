@@ -58,7 +58,7 @@ if env_bool("DJANGO_BEHIND_PROXY", False):
 # Application definition
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "webapp.admin_panel.apps.PanelConfig",  # django.contrib.admin
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
