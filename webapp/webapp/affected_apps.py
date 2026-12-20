@@ -86,7 +86,7 @@ class Affected:
         )
 
     def _browser_labels(self) -> list[str]:
-        apps = sorted(self.browser - {PROJECT})
+        apps = sorted(app for app in self.browser - {PROJECT} if (BASE_DIR / app / "test_browser").is_dir())
         return [*apps, PROJECT] if self.browser else []
 
 

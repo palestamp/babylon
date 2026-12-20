@@ -84,7 +84,6 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
-| `BACKUP_INTERVAL_HOURS` | `24` | Docker image only: hours between housekeeping runs (`clearsessions`, `purge_jobs`, `purge_planner`); `0` disables |
 | `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
 | `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
@@ -101,7 +100,6 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `AI_SEARCH_LIMIT`, `AI_SEARCH_MARGIN` | `40`, `0.15` | `#about:` search: most books returned, and how far (cosine) below the best match a book may score |
 | `PLANNER_MAX_BLOCK_MINUTES`, `PLANNER_MAX_DAILY_MINUTES`, `PLANNER_REST_MINUTES_PER_HOUR` | `120`, `300`, `15` | Planner defaults (editable on the planner's settings page, where a stored value wins), for series marked "draining": the longest single block and the most chain work per day (0 turns either limit off), and the rest earned per hour of a block before the next draining one (a long fixed event such as Work counts as at most one full block) |
 | `GOOGLE_SERVICE_ACCOUNT_FILE`, `GOOGLE_CALENDAR_ID` | empty | Planner: import the Google Calendar events you invite `GOOGLE_CALENDAR_ID` (a Google account, e.g. a spare Gmail address) to, as read-only events. The file is a service account's JSON key; share that calendar with the service account's address ("See all event details"). Off unless both are set; see "Google Calendar" below |
-| `GOOGLE_SYNC_INTERVAL_SECONDS` | `300` | Docker image only: seconds between Google Calendar syncs; `0` leaves only "Sync now" on the planner settings page |
 | `READING_BUDGET_START`, `READING_BUDGET_CENTS_PER_PAGE`, `READING_BUDGET_INITIAL`, `READING_BUDGET_SEED` | off, `3`, `0`, `DJANGO_SECRET_KEY` | Reading budget on the stats page: set a start date (`YYYY-MM-DD`) to turn it on; cents earned per page read (on average), starting balance in cents, and the secret seed of the random draws |
 
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
@@ -137,13 +135,18 @@ imports them as read-only events (all-day events, and events that account organi
 SQLite runs in WAL mode with `synchronous=NORMAL`, a 5 s busy timeout and `BEGIN IMMEDIATE` transactions
 (see `DATABASES` in `settings.py`), so concurrent requests queue instead of failing with "database is locked".
 
-The Docker image runs a daily housekeeping loop: `clearsessions` (purges expired sessions) and `purge_jobs`.
+Housekeeping and the Google Calendar sync are scheduled jobs: the Docker image runs `manage.py run_scheduler` next to the
+web server, and `/admin/scheduler/` shows how each job's last run went and lets you change its schedule, turn it off or
+run it now. (`--once` runs what is due and stops, which is also how to try it in development.)
+
 The app does not back up the database itself: back up the volume from the host (rsync, restic, ...), e.g. with
-`sqlite3 db.sqlite3 ".backup 'copy.sqlite3'"`, which is safe while the app runs. Without Docker, schedule from cron:
+`sqlite3 db.sqlite3 ".backup 'copy.sqlite3'"`, which is safe while the app runs. Without Docker, keep `python manage.py run_scheduler` running as
+a service, or use the commands by hand:
 
 ```bash
 python manage.py clearsessions
 python manage.py purge_jobs
+python manage.py purge_planner
 python manage.py check_database [FILE]      # PRAGMA integrity_check + foreign_key_check
 ```
 

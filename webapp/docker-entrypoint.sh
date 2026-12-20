@@ -9,29 +9,14 @@ fi
 
 python manage.py migrate --noinput
 
-# Daily housekeeping (single replica per database): purge expired sessions and finished jobs.
-# BACKUP_INTERVAL_HOURS=0 disables it.
-if [ "${BACKUP_INTERVAL_HOURS:-24}" != "0" ]; then
-    (
-        while true; do
-            python manage.py clearsessions || echo "clearsessions failed" >&2
-            python manage.py purge_jobs || echo "purge_jobs failed" >&2
-            python manage.py purge_planner || echo "purge_planner failed" >&2
-            sleep "$(( ${BACKUP_INTERVAL_HOURS:-24} * 3600 ))"
-        done
-    ) &
-fi
-
-# Google Calendar import (planner): only when configured; GOOGLE_SYNC_INTERVAL_SECONDS=0 leaves "Sync now" only.
-if [ -n "${GOOGLE_SERVICE_ACCOUNT_FILE:-}" ] && [ -n "${GOOGLE_CALENDAR_ID:-}" ] \
-    && [ "${GOOGLE_SYNC_INTERVAL_SECONDS:-300}" != "0" ]; then
-    (
-        while true; do
-            python manage.py sync_google_calendar >/dev/null || echo "sync_google_calendar failed" >&2
-            sleep "${GOOGLE_SYNC_INTERVAL_SECONDS:-300}"
-        done
-    ) &
-fi
+# Housekeeping and the Google Calendar sync, on the schedules in /admin/scheduler/ (one container per database).
+# Started again if it ever stops.
+(
+    while true; do
+        python manage.py run_scheduler || echo "run_scheduler stopped" >&2
+        sleep 30
+    done
+) &
 
 exec gunicorn webapp.wsgi:application \
     --bind "0.0.0.0:${PORT:-8000}" \
