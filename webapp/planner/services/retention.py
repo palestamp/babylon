@@ -9,7 +9,7 @@ Nothing past changes, so keeping it only makes every undo snapshot (`history.cap
 * undo snapshots older than that (undoing them would bring the old rows back).
 
 Retimes stay: a "this and following" change still applies to the occurrences after the cutoff.
-Run daily by `manage.py purge_planner` (the Docker entrypoint does it)."""
+Run daily by the background worker (`planner/tasks.py`), or by hand with `manage.py purge_planner`."""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta

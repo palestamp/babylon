@@ -185,6 +185,8 @@ class TestBookNew(BrowserTestCase):
         self.page.fill("#id_purchase_date", "2024-02-03")
         self.page.fill("#id_purchase_price", "1500")
         self.page.click("input[value=submit]")
+        self.page.wait_for_url(re.compile(r"/library/tasks/[0-9a-f]+$"))
+        self.run_tasks_in_background()
         self.page.wait_for_url(re.compile(r"/library/books/\d+$"))
         book = Book.objects.get(title="Hand Made")
         self.assertEqual(book.isbn, "9780306406157")
@@ -202,6 +204,8 @@ class TestBookNew(BrowserTestCase):
             self.page.click("summary")
             self.page.fill("#id_title", "Mine")
             self.page.click("input[value=submit]")
+            self.page.wait_for_url(re.compile(r"/library/tasks/[0-9a-f]+$"))
+            self.run_tasks_in_background()
             self.page.wait_for_url(re.compile(r"/library/books/\d+$"))
         book = Book.objects.get()
         self.assertEqual((book.title, book.author), ("Mine", "Scraped Author"))
@@ -224,10 +228,12 @@ class TestBookNew(BrowserTestCase):
             self.page.uncheck("input[name=improve_description]")
             self.page.fill("#id_isbn", "9780306406157")
             self.page.click("input[value=submit]")
-            expect(self.page.locator("#job-error")).to_contain_text("failed to scrape")
+            self.page.wait_for_url(re.compile(r"/library/tasks/[0-9a-f]+$"))
+            self.run_tasks_in_background()
+            expect(self.page.locator("#task-error")).to_contain_text("failed to scrape")
         self.assertEqual(Book.objects.count(), 0)
 
-    def test_long_job_shows_progress_then_redirects(self) -> None:
+    def test_long_task_shows_progress_then_redirects(self) -> None:
         release = threading.Event()
         info = mock.Mock()
         info.as_dict.return_value = {"title": "Slow Book", "author": "Patient"}
@@ -242,9 +248,9 @@ class TestBookNew(BrowserTestCase):
             self.page.uncheck("input[name=improve_description]")
             self.page.fill("#id_isbn", "9780306406157")
             self.page.click("input[value=submit]")
-            # The POST has returned while the job is still running.
-            self.page.wait_for_url(re.compile(r"/library/jobs/[0-9a-f]+$"))
-            expect(self.page.locator("#job-progress")).to_contain_text("Working")
+            self.page.wait_for_url(re.compile(r"/library/tasks/[0-9a-f]+$"))
+            self.run_tasks_in_background()
+            expect(self.page.locator("#task-progress")).to_contain_text("Working")
             self.assertEqual(Book.objects.count(), 0)
             release.set()
             self.page.wait_for_url(re.compile(r"/library/books/\d+$"))

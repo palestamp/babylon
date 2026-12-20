@@ -1,6 +1,8 @@
 import logging
+from typing import cast
 
 from django.contrib.auth.decorators import permission_required
+from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.db import DatabaseError
 from django.db.models import Prefetch
@@ -16,17 +18,17 @@ from django_htmx.http import (
 from ..access import ADD_BOOK, CHANGE_BOOK, DELETE_BOOK, reader
 from ..forms import BookForm, NewBookForm
 from ..models import Book, List, Review, Work
+from ..services import task_progress
 from ..services.ai import ai_enabled
-from ..services.book_creation import CreationOptions, create_book
 from ..services.book_embedder import embedded_values
 from ..services.book_events import get_book_events
 from ..services.book_listing import listing_queryset
 from ..services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from ..services.book_status import get_book_status
 from ..services.book_updates import update_book
-from ..services.jobs import JobOutcome, JobProgress, start_job
 from ..services.semantic_recommender import SemanticRecommender
 from ..services.works import works_progress
+from ..tasks import add_book
 from ._helpers import HtmxHttpRequest
 
 logger = logging.getLogger(__name__)
@@ -138,21 +140,9 @@ def book_new(request: HttpRequest) -> HttpResponse:
     if not form.is_valid():
         return render(request, "library/book_new.html", {"form": form})
 
-    data = form.cleaned_data
-    options = CreationOptions(
-        collect_missing_attributes=bool(form.can_collect_missing_attributes()),
-        improve_description=form.can_improve_description(),
-        collect_works=form.can_collect_works(),
-    )
-
-    own = reader(request.user)
-
-    def work(progress: JobProgress) -> JobOutcome:
-        result = create_book(data, options, progress, own)
-        return JobOutcome(reverse("library:book_detail", args=(result.book.pk,)), result.warnings)
-
-    job = start_job("book_new", request.user, work)
-    return HttpResponseRedirect(reverse("library:job_detail", args=(job.pk,)))
+    submitted = {name: request.POST[name] for name in form.fields if name in request.POST}
+    progress = task_progress.start(cast(User, request.user), add_book, submitted, reader(request.user))
+    return HttpResponseRedirect(reverse("library:task_detail", args=(progress.pk,)))
 
 
 @require_http_methods(["GET"])
