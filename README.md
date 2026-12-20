@@ -170,8 +170,9 @@ uv run ruff check --fix . && uv run ruff format .
 
 ## Releasing
 
-Merging to `main` does not release. Run the `Release` workflow (Actions tab, or
-`gh workflow run release.yaml -f bump=auto`) from `main` once CI is green. It derives the next
+Put the label `release` on a PR to release it: after the merge, once CI passes on `main`, the `Release` workflow starts
+by itself, with everything merged since the last release. Other merges do not release; run the workflow yourself then
+(Actions tab, or `gh workflow run release.yaml -f bump=auto`) from `main` once CI is green. It derives the next
 version from the last tag (`auto`: breaking `!` commits bump major, `feat` bumps minor, anything else
 patch), commits the new `version` to `pyproject.toml`, tags that commit, creates the GitHub release and
 publishes `palestamp/babylon:<version>` and `:latest`.
