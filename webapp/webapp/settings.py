@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "library.apps.LibraryConfig",
     "planner.apps.PlannerConfig",
     "training.apps.TrainingConfig",
+    "dutch.apps.DutchConfig",
     "tasks.apps.TasksConfig",
     "django_tasks_db",
 ]
@@ -151,6 +152,7 @@ DATABASE_PATH: str = os.environ.get(
     "DATABASE_PATH",
     str(BASE_DIR / "db.sqlite3") if DEVELOPMENT else "/var/opt/babylon/db.sqlite3",
 )
+DUTCH_DATABASE_PATH: str = os.environ.get("DUTCH_DATABASE_PATH", str(Path(DATABASE_PATH).with_name("dutch.sqlite3")))
 
 DATABASES = {
     "default": {
@@ -170,8 +172,27 @@ DATABASES = {
                 "PRAGMA temp_store=MEMORY;"
             ),
         },
-    }
+    },
+    # The dictionary's words (`dutch/routers.py`): rebuilt from the downloaded sources by `import_dutch`,
+    # so it needs no backup, and its long import never holds the main database's write lock.
+    "dutch": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": DUTCH_DATABASE_PATH,
+        "OPTIONS": {
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 5,
+            "init_command": (
+                "PRAGMA journal_mode=WAL;"
+                "PRAGMA synchronous=NORMAL;"
+                "PRAGMA busy_timeout=5000;"
+                "PRAGMA foreign_keys=ON;"
+                "PRAGMA cache_size=-20000;"
+                "PRAGMA temp_store=MEMORY;"
+            ),
+        },
+    },
 }
+DATABASE_ROUTERS = ["dutch.routers.LexiconRouter"]
 
 
 # Password validation
@@ -287,6 +308,11 @@ GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")
 GOOGLE_CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "")
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
+# The dictionary: where `import_dutch` keeps the files it downloads (and looks for GiGaNT-Molex), and the
+# optional Google Cloud Translation key for words the open sources leave without a translation.
+DUTCH_SOURCES_DIR: str = os.environ.get("DUTCH_SOURCES_DIR", str(Path(DATABASE_PATH).with_name("dutch-sources")))
+GOOGLE_TRANSLATE_API_KEY = os.environ.get("GOOGLE_TRANSLATE_API_KEY", "")
+
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")
 OPENAI_TIMEOUT = float(os.environ.get("OPENAI_TIMEOUT", "30"))

@@ -85,6 +85,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
+| `DUTCH_DATABASE_PATH` | `dutch.sqlite3` beside `DATABASE_PATH` | The dictionary's words: a SQLite file of its own, rebuilt by `manage.py import_dutch` (no backup needed) |
+| `DUTCH_SOURCES_DIR` | `dutch-sources/` beside `DATABASE_PATH` | Where `import_dutch` keeps its downloads (about 500 MB); put the GiGaNT-Molex zip here to use it |
 | `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
 | `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
@@ -94,7 +96,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | on when HSTS is on | |
 | `DJANGO_SECURE_HSTS_PRELOAD` | off | Deliberate opt-in; the preload check (W021) is silenced otherwise |
 | `BABYLON_CONTACT_EMAIL` | empty | Contact address for the Open Library User-Agent |
-| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library, planner and training pages: a message becomes an issue in that repository, labelled `app:library`, `app:planner` or `app:training`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
+| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library, planner, training and Dutch pages: a message becomes an issue in that repository, labelled `app:library`, `app:planner`, `app:training` or `app:dutch`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
+| `GOOGLE_TRANSLATE_API_KEY` | empty | Google Cloud Translation key: the dictionary offers "translate with Google" on a word the open sources leave untranslated; without it the button is not shown |
 | `OPENAI_API_KEY` | empty | Enables the AI features (embeddings and recommendations, description improvement, works lookup); without it they are off and everything else works |
 | `OPENAI_BASE_URL`, `OPENAI_TIMEOUT`, `OPENAI_MAX_RETRIES` | empty, `30`, `2` | OpenAI-compatible endpoint, request timeout in seconds, client retries |
 | `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |

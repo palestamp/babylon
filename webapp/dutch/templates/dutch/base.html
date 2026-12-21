@@ -1,0 +1,32 @@
+{% extends 'app_base.html' %}
+{% load static %}
+
+{% block title %}
+  Dutch
+{% endblock %}
+
+{% block tabs %}
+  {% with name=request.resolver_match.url_name %}
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'home' or name == 'word' %}active{% endif %}" href="{% url 'dutch:home' %}">search</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'saved' %}active{% endif %}" href="{% url 'dutch:saved' %}">saved</a>
+    </li>
+  {% endwith %}
+{% endblock %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'dutch/css/dutch.css' %}" />
+{% endblock %}
+
+{% block main %}
+  <div class="dutch">
+    {% block dutch_main %}{% endblock %}
+    <p class="dutch-credits">
+      Words from <a href="https://en.wiktionary.org/">Wiktionary</a> (via <a href="https://kaikki.org/">kaikki.org</a>)
+      and <a href="https://www.wikdict.com/">WikDict</a>, CC BY-SA; articles and forms also from GiGaNT-Molex
+      (Instituut voor de Nederlandse Taal) where imported.
+    </p>
+  </div>
+{% endblock %}

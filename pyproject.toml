@@ -81,6 +81,7 @@ module = [
     "planner.mcp.*",
     "planner.management.*",
     "training.*",
+    "dutch.*",
     "tasks.*",
     "library.admin",
     "library.browser",
@@ -98,7 +99,7 @@ django_settings_module = "webapp.settings"
 
 [tool.coverage.run]
 branch = true
-source = ["library", "planner", "tasks", "training"]
+source = ["dutch", "library", "planner", "tasks", "training"]
 omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py", "*/harness.py"]
 
 [tool.coverage.report]
@@ -130,4 +131,4 @@ ignore = [
 "**/test_browser/*" = ["PLC0415"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["library", "planner", "tasks", "training", "webapp"]
+known-first-party = ["dutch", "library", "planner", "tasks", "training", "webapp"]

@@ -82,6 +82,7 @@ class IssueTests(SimpleTestCase):
         self.assertEqual(feedback.app_of("/library/"), "library")
         self.assertEqual(feedback.app_of("/planner/week/?day=2026-12-07"), "planner")
         self.assertEqual(feedback.app_of("/training/plan/"), "training")
+        self.assertEqual(feedback.app_of("/dutch/w/huis/noun/"), "dutch")
         for path in ("/", "/accounts/login/", "/admin/", "/nowhere/", "", "//example.com/library/"):
             with self.subTest(path=path):
                 self.assertIsNone(feedback.app_of(path))

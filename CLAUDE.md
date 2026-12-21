@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Babylon is a personal Django project with three apps under `webapp/`: `library` (books and reviews), `planner` (a calendar planner) and `training` (a weightlifting tracker), plus `tasks` (the background worker, admin only). SQLite, HTMX + Bootstrap 4 templates, a read-only GraphQL API for the library.
+Babylon is a personal Django project with four apps under `webapp/`: `library` (books and reviews), `planner` (a calendar planner), `training` (a weightlifting tracker) and `dutch` (a Dutch ⇄ English/Russian dictionary), plus `tasks` (the background worker, admin only). SQLite, HTMX + Bootstrap 4 templates, a read-only GraphQL API for the library.
 
 ## Where the details are
 
@@ -11,6 +11,7 @@ Each area keeps its own CLAUDE.md, loaded when you work in that folder. Read it 
 | `webapp/library/` | models, domain rules (owned/sold, lifecycle, budget), per-person reading data and roles, search/FTS, covers, embeddings, OpenAI, GraphQL, library MCP tools, test kinds |
 | `webapp/planner/` | solver, `scheduler`, `rules/` and golden tests, pinning and writing rules, editing/actions/history/undo, week view, Google Calendar import, planner MCP tools |
 | `webapp/training/` | plan vs log, per-person ownership, sessions, muscles and recovery, mobile-first UI, training MCP tools |
+| `webapp/dutch/` | its own database and router, the import (sources, order, licences), search, conjugation, Google Translate |
 | `webapp/tasks/` | background worker, scheduled and person-started tasks |
 | `webapp/webapp/mcp_server/` | the MCP server every app's tools share: auth, scopes, forms, adding a tool |
 | `webapp/webapp/admin_panel/` | the admin: sections, secrets, look |
@@ -31,12 +32,13 @@ Run all manage.py commands from `PROJECT_ROOT/webapp`. Dev mode (`DJANGO_DEVELOP
 
 ```bash
 DJANGO_DEVELOPMENT=1 uv run python manage.py migrate
+DJANGO_DEVELOPMENT=1 uv run python manage.py migrate --database dutch   # the dictionary's words have their own SQLite file
 DJANGO_DEVELOPMENT=1 uv run python manage.py makemigrations
 DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
-DJANGO_DEVELOPMENT=1 uv run python manage.py test library planner tasks training webapp   # tests live in each app's tests/ package; webapp/tests/ covers the project shell (Home, header, shared assets)
+DJANGO_DEVELOPMENT=1 uv run python manage.py test dutch library planner tasks training webapp   # tests live in each app's tests/ package; webapp/tests/ covers the project shell (Home, header, shared assets)
 
 # Browser tests (Playwright/Chromium, skipped by default; one-time: uv run playwright install chromium)
-BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser planner.test_browser training.test_browser webapp.test_browser   # BROWSER_HEADED=1 to watch
+BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test dutch.test_browser library.test_browser planner.test_browser training.test_browser webapp.test_browser   # BROWSER_HEADED=1 to watch
 
 DJANGO_DEVELOPMENT=1 uv run mypy . --config-file=../pyproject.toml   # clean (0 errors): keep it that way
 uv run ruff check . && uv run ruff format --check .                    # lint + format (the only formatter; CI enforces both)
@@ -45,6 +47,7 @@ uv run ruff check . && uv run ruff format --check .                    # lint + 
 DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@example.com --username admin
 DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token for the GraphQL API and the MCP server
 DJANGO_DEVELOPMENT=1 uv run python manage.py create_mcp_client            # OAuth client id/secret for the claude.ai connector
+DJANGO_DEVELOPMENT=1 uv run python manage.py import_dutch       # download the dictionary's sources and build it (~1 min)
 DJANGO_DEVELOPMENT=1 uv run python manage.py run_worker                   # background tasks (--once for one round)
 ./dev-reset.sh   # delete the dev DB, migrate, create admin/admin (run from webapp/)
 uv run python manage.py runserver 0.0.0.0:8921                           # production-like
@@ -55,7 +58,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - The project package `webapp/webapp/` holds what the apps share: the shell `templates/app_base.html` (Home at `/` has one link per app; the library's `base.html` and the planner's pages extend it), `forms.py` (`BootstrapFormMixin`), `static/webapp/` (`css/site.css`, which also declares the fonts the planner and training share: "Babylon CM" for titles, "Babylon UI" (Inter) for text, in `fonts/`), `harness.py` (test bases), `http_client.py`, `feedback.py`, `access.py`, `background.py`. It belongs to the project and is tested in `webapp/tests/`.
 - No app imports another: shared things are found by convention (`<app>/mcp/tools.py`, `<app>/tasks.py` `SCHEDULES`).
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).
-- Which apps an account opens (`webapp/access.py`, `can_open`): the library and the planner hold one person's data and need `library.open_library` / `planner.open_planner`, and training `training.open_training` (each person seeing only their own); superusers have every permission, grant others in `/admin/`. The permissions live on `Book`, `Series` and `Program`'s `Meta`. Enforced by `AppAccessMiddleware` (403 by URL namespace), the GraphQL view and the MCP scopes a caller keeps.
+- Which apps an account opens (`webapp/access.py`, `can_open`): the library and the planner hold one person's data and need `library.open_library` / `planner.open_planner`, training `training.open_training` (each person seeing only their own), and the dictionary `dutch.open_dutch` (shared words, each person's saved words their own); superusers have every permission, grant others in `/admin/`. The permissions live on `Book`, `Series`, `Program` and `SavedWord`'s `Meta`. Enforced by `AppAccessMiddleware` (403 by URL namespace), the GraphQL view and the MCP scopes a caller keeps.
 - **Roles** are groups made by data migrations, described in each app's `access.py` (permission names as constants; never spell the strings); each app's CLAUDE.md lists its roles. Views use `@permission_required(..., raise_exception=True)`, templates hide controls with `perms.<app>.*`, tests are `<app>/tests/test_roles.py`.
 
 ## Gotchas
@@ -67,7 +70,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - SQLite runs in WAL with `transaction_mode: IMMEDIATE`; restore with `restore_database` / `check_database` (`library/services/database_backup.py`); back up with SQLite's `.backup`, never by copying the `.sqlite3` file alone (the `-wal` file holds recent writes). The app makes no backups itself; the background worker runs the clean-ups daily.
 - Never hold `transaction.atomic()` across a network call (SQLite allows one writer): wrap only the DB writes, use `bulk_create`/`bulk_update` for multi-row writes, and page commands with a `pk__gt` cursor, not sliced offsets.
 - Outbound HTTP goes through `webapp/http_client.get` / `post_json`, shared by every app (timeout, `raise_for_status`; GET retries, a POST never does); never call `requests.get` directly (`webapp/tests/test_http_client` greps every app for it).
-- The feedback box (`webapp/feedback.py`, `templates/feedback/`, shown by the `feedback` context processor on library, planner and training pages only; a new app joins `APPS` and gets its `app:<app>` label on GitHub) files a GitHub issue labelled `app:<app>`, the app taken from the posted page path, never from a client-sent label. Off without `GITHUB_FEEDBACK_TOKEN`; a new env var needs the matching change in the runtipi-appstore repo.
+- The feedback box (`webapp/feedback.py`, `templates/feedback/`, shown by the `feedback` context processor on library, planner, training and Dutch pages only; a new app joins `APPS` and gets its `app:<app>` label on GitHub) files a GitHub issue labelled `app:<app>`, the app taken from the posted page path, never from a client-sent label. Off without `GITHUB_FEEDBACK_TOKEN`; a new env var needs the matching change in the runtipi-appstore repo.
 - `ALLOWED_HOSTS` doesn't include `localhost`; use `127.0.0.1` (or `HTTP_HOST="127.0.0.1"` with the test client in `manage.py shell`).
 - Migrations are numbered per branch: after merging or pulling `main`, check for two `00NN` files with the same number and renumber yours (update its `dependencies`).
 
@@ -77,7 +80,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - Each app keeps its own tests (`<app>/tests/`), browser tests (`<app>/test_browser/`) and query budgets (`<app>/tests/test_query_budgets.py`, based on `QueryBudgetCase` in `webapp/harness.py`); nothing of one app lives in another. Query counts live only in `test_query_budgets`: each asserts a constant count as data grows plus a ceiling; don't add ad-hoc `assertNumQueries` elsewhere, and put new hot paths there.
 - Browser tests: subclass `BrowserTestCase` (`webapp/harness.py`, logged-in `self.page`) with `@browser_test` in the app's `test_browser/` package; run them for UI/HTMX changes.
 - mypy config is `[tool.mypy]` in `pyproject.toml` only. `check_untyped_defs` is global. Annotate every function outside migrations and tests; `disallow_untyped_defs` enforces it only for the modules listed in `[[tool.mypy.overrides]]`, so add new modules there. Avoid new `# type: ignore`; justify and comment the ones that remain.
-- CI enforces a coverage floor (`fail_under` in `[tool.coverage.report]`; unit tests only): `uv run coverage run --rcfile=../pyproject.toml manage.py test library planner tasks training webapp && uv run coverage report --rcfile=../pyproject.toml`.
+- CI enforces a coverage floor (`fail_under` in `[tool.coverage.report]`; unit tests only): `uv run coverage run --rcfile=../pyproject.toml manage.py test dutch library planner tasks training webapp && uv run coverage report --rcfile=../pyproject.toml`.
 - Releases: only the manual `Release` workflow (`gh workflow run release.yaml -f bump=auto`): bumps `pyproject.toml`, tags, creates the release and publishes the Docker image (`<version>` + `latest`). A PR with the label `release` starts it by itself once CI passes on `main` after the merge (`release-on-label.yaml`); other merges don't release.
 - CI (`.github/workflows/ci.yaml`) is sized for Actions minutes (billed per job, rounded up to a minute): one `checks` job (lint, mypy, migration drift + `uv lock --check`, `check --deploy`, `pip-audit`), then what `webapp/affected_apps.py` (job `changes`) picks: an app's files → that app + the project's tests; browser tests only when its pages changed; Docker only when `DOCKER_INPUTS` changed; project package, migrations, `apps.py`, deps, CI → everything; docs → nothing. PRs: checks, unit tests, Docker; no browser tests, so run them locally for page changes. Push to `main`: checks and browser tests of the pages the push changed (the release waits for them). Nightly: `pip-audit`, plus unit tests and Docker for what changed since the last nightly run that passed. `workflow_dispatch` runs everything. A new app is found by its `apps.py`; if the project package starts importing another app module, add it to `PROJECT_IMPORTS` (a test enforces it). Actions are pinned by SHA; Dependabot keeps them current.
 - After a commit, a hook names the CLAUDE.md files covering what it touched. Update them only for durable changes, keep each short, and put a fact in the narrowest file that covers it.

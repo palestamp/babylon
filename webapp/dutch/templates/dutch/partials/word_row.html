@@ -1,0 +1,11 @@
+{# one result: `found` (search.Found) #}
+<li class="dutch-row">
+  <span class="dutch-row-main">
+    <span class="dutch-row-word">
+      <a href="{% url 'dutch:word' found.entry.lemma found.entry.pos %}">{% include 'dutch/partials/headword.html' with entry=found.entry %}</a>
+      <span class="dutch-pos">{{ found.entry.pos }}</span>
+    </span>
+    {% if found.english %}<span class="dutch-meaning" lang="en">{{ found.english|join:'; ' }}</span>{% endif %}
+    {% if found.russian %}<span class="dutch-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+  </span>
+</li>

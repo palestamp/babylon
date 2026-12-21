@@ -1,0 +1,1 @@
+{# a Dutch word with its article in the article's colour: `entry` #}{% if entry.article == 'de/het' %}<span class="dutch-article"><span class="dutch-article-de">de</span>/<span class="dutch-article-het">het</span></span> {% elif entry.article %}<span class="dutch-article dutch-article-{{ entry.article }}">{{ entry.article }}</span> {% endif %}{{ entry.lemma }}

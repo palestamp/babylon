@@ -1,0 +1,385 @@
+/* Dutch, the dictionary: mobile first, in the planner's look (as training is): one sheet of paper on the site's grey, ink plus
+   one accent, Computer Modern for the words and titles, Inter for the rest (both declared in the shared site.css),
+   hairline rules, no boxes or shadows. The article is the one colour on a word: de in ink-blue, het in the accent,
+   so it is learnt with the word. Controls keep 44px touch targets and 16px inputs on a phone. */
+
+.dutch {
+  --paper: #fdfdfb;
+  --ink: #1a1a18;
+  --muted: #565650;
+  --faint: #8a8a82;
+  --rule: #6f6f68;
+  --hair: #dedcd2;
+  --accent: #a6381f;
+  --de: #1f4f8a;
+  --het: #a6381f;
+  --serif: "Babylon CM", "Latin Modern Roman", "CMU Serif", Georgia, "Times New Roman", serif;
+  --ui: "Babylon UI", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-xs: 12px;
+  --fs-small: 13px;
+  --fs: 15px;
+  --fs-lead: 17px;
+  --tap: 44px;
+
+  box-sizing: border-box;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.25rem calc(1rem + env(safe-area-inset-right)) calc(1.5rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: var(--fs);
+  line-height: 1.45;
+  font-feature-settings: "cv11", "ss03";
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+
+.dutch *,
+.dutch *::before,
+.dutch *::after {
+  box-sizing: border-box;
+}
+
+.dutch-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.dutch-title,
+.dutch-label {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+
+.dutch-title {
+  font-size: 1.5rem;
+}
+
+.dutch-label {
+  padding-bottom: .25rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-lead);
+}
+
+.dutch-muted,
+.dutch-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.dutch a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+}
+
+.dutch a:hover {
+  text-decoration-color: var(--ink);
+}
+
+/* ---- the search box: a blank to write on ---- */
+.dutch-search {
+  display: flex;
+  gap: .5rem;
+  align-items: flex-end;
+}
+
+.dutch-search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: .25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  outline: none;
+}
+
+.dutch-search input[type="search"]:focus {
+  border-bottom-color: var(--ink);
+}
+
+.dutch ::placeholder {
+  color: var(--faint);
+  font-family: var(--ui);
+  font-size: var(--fs);
+  font-style: italic;
+  opacity: 1;
+}
+
+/* a button is an underlined word, its tap area the full 44px */
+.dutch .btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 .25rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: var(--fs);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 3px;
+}
+
+.dutch .btn:hover,
+.dutch .btn:focus {
+  background: none;
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+
+.dutch .btn-primary {
+  padding: 0 .75rem;
+  border: 1px solid var(--ink);
+  text-decoration: none;
+}
+
+.dutch form {
+  margin: 0;
+}
+
+/* ---- lists of words between ink rules, hairlines between rows ---- */
+.dutch-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--rule);
+}
+
+.dutch-row {
+  display: flex;
+  gap: .75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: .55rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.dutch-row:first-child {
+  border-top: 0;
+}
+
+.dutch-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: .1rem;
+  min-width: 0;
+}
+
+.dutch-row-word {
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+}
+
+.dutch-row-word a {
+  text-decoration: none;
+}
+
+.dutch-pos {
+  color: var(--faint);
+  font-family: var(--ui);
+  font-size: var(--fs-xs);
+  font-style: italic;
+}
+
+.dutch-meaning {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.dutch-meaning[lang="ru"] {
+  color: var(--ink);
+}
+
+/* ---- the article: the word's one colour ---- */
+.dutch-article {
+  font-family: var(--serif);
+  font-style: italic;
+}
+
+.dutch-article-de {
+  color: var(--de);
+}
+
+.dutch-article-het {
+  color: var(--het);
+}
+
+/* ---- a word's page ---- */
+.dutch-word {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.dutch-word h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.dutch-facts {
+  margin: 0;
+  color: var(--muted);
+}
+
+.dutch-facts strong {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+  font-weight: 400;
+}
+
+.dutch-meanings {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.dutch-meanings li {
+  padding: .15rem 0;
+}
+
+.dutch-examples {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dutch-examples li {
+  padding: .35rem 0 .35rem .75rem;
+  border-left: 2px solid var(--hair);
+}
+
+.dutch-examples q {
+  display: block;
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+  quotes: none;
+}
+
+.dutch-examples span {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+/* the conjugation: a ruled table that scrolls sideways on a narrow phone rather than squeeze */
+.dutch-table-wrap {
+  overflow-x: auto;
+}
+
+.dutch-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.dutch-table th,
+.dutch-table td {
+  padding: .4rem .75rem .4rem 0;
+  border-top: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.dutch-table thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  text-transform: lowercase;
+}
+
+.dutch-table tbody th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.dutch-table td {
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+}
+
+.dutch-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+}
+
+.dutch-google {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+.dutch-credits {
+  margin: 1rem 0 0;
+  padding-top: .5rem;
+  border-top: 1px solid var(--hair);
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+.dutch-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 .75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- the shared feedback box (webapp feedback.css) in the bottom right corner, made thumb-sized; this sheet
+   loads only on Dutch pages ---- */
+.feedback {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  right: calc(1rem + env(safe-area-inset-right));
+}
+
+.feedback-toggle,
+.feedback-send,
+.feedback-close {
+  min-height: var(--tap, 44px);
+  min-width: var(--tap, 44px);
+}
+
+.feedback-card textarea {
+  font-size: 16px;                   /* smaller makes iOS zoom in on focus */
+}
+
+/* room under the credits, so the closed box never covers the last line or a button */
+body:has(.feedback) .dutch {
+  padding-bottom: calc(1.5rem + var(--tap) + 1rem + env(safe-area-inset-bottom));
+}
+
+/* a desk with a mouse: the planner's scale, controls back to their size */
+@media (min-width: 768px) and (pointer: fine) {
+  .dutch {
+    --fs-xs: 11px;
+    --fs-small: 12px;
+    --fs: 13px;
+    --fs-lead: 15px;
+    --tap: 32px;
+    margin-top: 1rem;
+  }
+}

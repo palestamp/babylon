@@ -1,0 +1,29 @@
+{% if results %}
+  {% if results.dutch %}
+    <section>
+      <h2 class="dutch-label">Dutch</h2>
+      <ul class="dutch-rows">{% for found in results.dutch %}{% include 'dutch/partials/word_row.html' %}{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if results.from_english %}
+    <section>
+      <h2 class="dutch-label">Dutch for English “{{ results.query }}”</h2>
+      <ul class="dutch-rows">{% for found in results.from_english %}{% include 'dutch/partials/word_row.html' %}{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if results.from_russian %}
+    <section>
+      <h2 class="dutch-label">Dutch for Russian “{{ results.query }}”</h2>
+      <ul class="dutch-rows">{% for found in results.from_russian %}{% include 'dutch/partials/word_row.html' %}{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if not results.found %}
+    <p class="dutch-empty">Nothing found for “{{ results.query }}”.</p>
+    {% if results.near %}
+      <section>
+        <h2 class="dutch-label">Starting with “{{ results.query }}”</h2>
+        <ul class="dutch-rows">{% for found in results.near %}{% include 'dutch/partials/word_row.html' %}{% endfor %}</ul>
+      </section>
+    {% endif %}
+  {% endif %}
+{% endif %}
