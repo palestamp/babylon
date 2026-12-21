@@ -1,0 +1,108 @@
+"""`import_dictionary`: downloads what is missing (never inside the build's transaction), then builds."""
+
+import tempfile
+from io import StringIO
+from pathlib import Path
+from unittest import mock
+
+from django.core.management import CommandError, call_command
+from django.test import SimpleTestCase, TestCase
+
+from dictionary.importer import download
+from dictionary.models import Entry
+from dictionary.routers import DATABASE
+
+from .sources import MOLEX, write_molex, write_sources
+
+
+class CommandTests(TestCase):
+    databases = {"default", DATABASE}
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def run_command(self, *args: str) -> str:
+        out = StringIO()
+        call_command("import_dictionary", "--sources", str(self.folder), *args, stdout=out)
+        return out.getvalue()
+
+    def test_offline_from_the_files_there(self) -> None:
+        write_sources(self.folder)
+        out = self.run_command("--offline")
+        self.assertIn("no GiGaNT-Molex zip", out)
+        self.assertIn("dictionary built:", out)
+        self.assertTrue(Entry.objects.using(DATABASE).filter(lemma="huis").exists())
+
+    def test_a_molex_zip_in_the_folder_is_used(self) -> None:
+        write_sources(self.folder)
+        write_molex(self.folder / "GiGaNT-Molex_2.0.zip", MOLEX)
+        self.assertIn("GiGaNT-Molex (GiGaNT-Molex_2.0.zip)", self.run_command("--offline"))
+        self.assertEqual(Entry.objects.using(DATABASE).get(lemma="pad").article, "het")
+
+    def test_missing_sources_are_named(self) -> None:
+        with self.assertRaisesMessage(CommandError, "missing sources"):
+            self.run_command("--offline")
+
+    def test_a_molex_path_that_isnt_there(self) -> None:
+        write_sources(self.folder)
+        with self.assertRaisesMessage(CommandError, "no such file"):
+            self.run_command("--offline", "--molex", str(self.folder / "nope.zip"))
+
+    def test_a_broken_molex_is_reported(self) -> None:
+        write_sources(self.folder)
+        write_molex(self.folder / "molex.zip", [("x",)])
+        with self.assertRaisesMessage(CommandError, "GiGaNT-Molex: no lemma read"):
+            self.run_command("--offline", "--molex", str(self.folder / "molex.zip"))
+
+    def test_it_downloads_what_is_missing(self) -> None:
+        write_sources(self.folder)
+        self.folder.joinpath("frequency-nl.txt").unlink()
+        fetched: list[str] = []
+
+        def fetch(url: str, target: Path) -> None:
+            fetched.append(url)
+            target.write_text("huis 1\n", encoding="utf-8")
+
+        with mock.patch.object(download, "fetch", side_effect=fetch):
+            self.run_command()
+        self.assertEqual(fetched, [download.FREQUENCY])
+
+
+class DownloadTests(SimpleTestCase):
+    def test_the_newest_wikdict_release(self) -> None:
+        listing = '<a href="2_2026-06/">2_2026-06/</a> <a href="2_2026-11/">2_2026-11/</a> <a href="2/">2/</a>'
+        with mock.patch("webapp.http_client.get", return_value=mock.Mock(text=listing)):
+            self.assertEqual(download.latest_wikdict(), download.WIKDICT + "2_2026-11/")
+
+    def test_no_wikdict_release(self) -> None:
+        with (
+            mock.patch("webapp.http_client.get", return_value=mock.Mock(text="nothing")),
+            self.assertRaises(RuntimeError),
+        ):
+            download.latest_wikdict()
+
+    def test_a_download_lands_whole_or_not_at_all(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "file.gz"
+            response = mock.Mock(iter_content=mock.Mock(return_value=[b"ab", b"cd"]))
+            with mock.patch("webapp.http_client.get", return_value=response) as get:
+                download.fetch("https://example.org/file.gz", target)
+            self.assertEqual(target.read_bytes(), b"abcd")
+            self.assertFalse(Path(folder, "file.gz.part").exists())
+            self.assertTrue(get.call_args.kwargs["stream"])
+
+    def test_refresh_downloads_everything_again(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            sources = download.Sources(Path(folder))
+            write_sources(Path(folder))
+            with (
+                mock.patch.object(download, "latest_wikdict", return_value="https://w/2_2026-11/"),
+                mock.patch.object(download, "fetch") as fetch,
+            ):
+                download.download(sources, refresh=True, say=lambda _: None)
+            self.assertEqual(fetch.call_count, 8)
+            self.assertIn(
+                mock.call("https://w/2_2026-11/nl-ru.sqlite3", sources.wikdict("nl-ru")), fetch.call_args_list
+            )

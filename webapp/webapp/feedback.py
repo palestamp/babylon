@@ -1,7 +1,7 @@
-"""The feedback box: a message typed in the corner of a library, planner or training page becomes a GitHub issue.
+"""The feedback box: a message typed in the corner of a library, planner, training or dictionary page becomes a GitHub issue.
 
 The issue goes to `FEEDBACK_GITHUB_REPO` and carries the label `app:<app>` (`app:library`,
-`app:planner`, `app:training`), taken from the page the message was sent from. Without `GITHUB_FEEDBACK_TOKEN` the box is not shown and the view is a 404.
+`app:planner`, `app:training`, `app:dictionary`), taken from the page the message was sent from. Without `GITHUB_FEEDBACK_TOKEN` the box is not shown and the view is a 404.
 """
 
 import logging
@@ -20,7 +20,12 @@ from webapp import http_client
 
 logger = logging.getLogger(__name__)
 
-APPS = ("library", "planner", "training")  # the apps that have the box; each is also the suffix of its label
+APPS = (
+    "library",
+    "planner",
+    "training",
+    "dictionary",
+)  # the apps that have the box; each is also the suffix of its label
 MAX_MESSAGE = 2000
 TITLE_LENGTH = 80
 SECONDS_BETWEEN = 5  # one message per session in this time: a double click must not file two issues
@@ -90,7 +95,7 @@ def feedback(request: HttpRequest) -> HttpResponse:
     message = request.POST.get("message", "").strip()
     if app is None or not message or len(message) > MAX_MESSAGE:
         return HttpResponseBadRequest(
-            "a message of 1 to 2000 characters from a library, planner or training page is needed"
+            "a message of 1 to 2000 characters from a library, planner, training or dictionary page is needed"
         )
 
     now = time.time()

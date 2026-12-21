@@ -1,0 +1,40 @@
+{% extends 'dictionary/base.html' %}
+
+{% block title %}
+  Saved · Dictionary
+{% endblock %}
+
+{% block dictionary_main %}
+  <section class="dictionary-panel">
+    <h1 class="dictionary-title">Saved words</h1>
+    {% if saved %}
+      <ul class="dictionary-rows">
+        {% for item in saved %}
+          <li class="dictionary-row">
+            {% if item.found %}
+              {% with found=item.found %}
+                <span class="dictionary-row-main">
+                  <span class="dictionary-row-word">
+                    <a href="{% url 'dictionary:word' found.entry.lemma found.entry.pos %}">{% include 'dictionary/partials/headword.html' with entry=found.entry %}</a>
+                    <span class="dictionary-pos">{{ found.entry.pos }}</span>
+                  </span>
+                  {% if found.english %}<span class="dictionary-meaning" lang="en">{{ found.english|join:'; ' }}</span>{% endif %}
+                  {% if found.russian %}<span class="dictionary-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+                </span>
+              {% endwith %}
+            {% else %}
+              <span class="dictionary-row-main"><span class="dictionary-row-word">{{ item.word.lemma }}</span><span class="dictionary-meaning">no longer in the dictionary</span></span>
+            {% endif %}
+            <form method="post" action="{% url 'dictionary:save' item.word.lemma item.word.pos %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'dictionary:saved' %}" />
+              <button type="submit" class="btn">forget</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="dictionary-empty">Nothing saved yet: save a word from its page.</p>
+    {% endif %}
+  </section>
+{% endblock %}
