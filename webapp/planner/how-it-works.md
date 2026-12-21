@@ -31,7 +31,7 @@ allocation of time considering CONSTRAINTS.
 ## Energy
 
 * Chains and labels can be marked as draining (for example, Work).
-* Each day has a finite energy: the most minutes of Chain work marked as draining in one day. Labels such as Work don't use it, they only cause rest. This is a non-strict constraint.
+* Each day has a finite energy: the most minutes of Chain work marked as draining in one day. Labels such as Work don't use it, they only cause rest. A day can be given an energy of its own, more or less than usual. This is a non-strict constraint.
 * After a draining block, the next draining block can only start once the rest is over. Rest is 15 minutes per hour of the block, rounded up to 5 minutes.
 * A block never earns more than 30 minutes of rest, however long it is.
 * Anything that isn't draining may happen during rest.

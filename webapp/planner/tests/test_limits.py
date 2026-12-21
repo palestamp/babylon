@@ -1,5 +1,6 @@
 import random
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, time, timedelta
 from typing import Any
 
@@ -7,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from planner.models import Series, Step, StepPart
+from planner.models import DayBudget, Series, Step, StepPart
 from planner.services import scheduler as sch
 from planner.services.scheduler import Limits, replan
 
@@ -165,6 +166,60 @@ class DailyLimitTests(TestCase):
         self.assertEqual(totals[date(2026, 12, 7)], timedelta(hours=5))
         self.assertEqual(sum(totals.values(), timedelta()), timedelta(hours=7))
         self.assertTrue(step.splittable)
+
+
+class DayBudgetTests(TestCase):
+    """A day can have a budget of its own, more or less than the usual one."""
+
+    def test_a_day_without_budget_takes_no_draining_work(self) -> None:
+        chain = learning(deadline=at(12, 9))
+        add_step(chain, 240, splittable=True, min_part_minutes=30)
+
+        result = run(limits=replace(LIMITS, days={date(2026, 12, 7): timedelta()}))
+
+        totals = daily_totals(result, chain)
+        self.assertNotIn(date(2026, 12, 7), totals)
+        self.assertEqual(totals, {date(2026, 12, 8): timedelta(hours=4)})  # the deadline makes Tuesday take it all
+        self.assertEqual(result.late, [])
+
+    def test_a_smaller_budget_moves_work_on_to_the_next_day(self) -> None:
+        chain = learning(deadline=at(12, 8))
+        steps = [add_step(chain, 60) for _ in range(3)]
+
+        result = run(limits=replace(LIMITS, days={date(2026, 12, 7): timedelta(hours=2)}))
+
+        self.assertEqual(daily_totals(result, chain)[date(2026, 12, 7)], timedelta(hours=2))
+        self.assertEqual(parts_of(result, steps[2])[0][0], at(12, 8, 8))
+        self.assertEqual(
+            str(result.placements[steps[2].pk].parts[0].why), "Mon has no room left in the 120 min daily budget"
+        )
+
+    def test_a_bigger_budget_lets_the_day_take_more(self) -> None:
+        chain = learning(deadline=at(12, 8))
+        steps = [add_step(chain, 120) for _ in range(4)]  # 8 h, due today: only 5 fit on a usual day
+
+        result = run(limits=replace(LIMITS, days={date(2026, 12, 7): timedelta(hours=8)}))
+
+        self.assertEqual(daily_totals(result, chain)[date(2026, 12, 7)], timedelta(hours=8))
+        self.assertTrue(all(parts_of(result, step)[0][0].date() == date(2026, 12, 7) for step in steps))
+
+    def test_a_day_has_its_budget_also_without_a_usual_one(self) -> None:
+        chain = learning(deadline=at(12, 8))
+        steps = [add_step(chain, 60) for _ in range(2)]
+
+        result = run(limits=Limits(days={date(2026, 12, 7): timedelta(hours=1)}))
+
+        self.assertEqual(parts_of(result, steps[1])[0][0], at(12, 8, 8))
+
+    def test_the_stored_day_budgets_are_planned_with(self) -> None:
+        chain = learning(deadline=at(12, 9))
+        add_step(chain, 120, splittable=True, min_part_minutes=30)
+        DayBudget.objects.create(date=date(2026, 12, 7), minutes=0)
+
+        replan(NOW)
+
+        self.assertEqual(sch.stored_limits().days, {date(2026, 12, 7): timedelta()})
+        self.assertFalse(StepPart.objects.filter(start__lt=at(12, 8)).exists())
 
 
 class SettingsTests(TestCase):

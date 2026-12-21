@@ -101,6 +101,9 @@ class Day:
     blocks: list[Block] = field(default_factory=list)  # by start
     today: bool = False
     now_top: float | None = None  # where the "now" line goes, in percent, on today's column
+    budget: int | None = None  # the most draining chain work this day, in minutes (None: no limit)
+    own_budget: bool = False  # the day has a budget of its own, not the usual one
+    drained: int = 0  # minutes of draining chain work planned this day (by start, like the planner counts it)
 
 
 @dataclass
@@ -190,10 +193,21 @@ def build_week(
         day = monday + timedelta(days=offset)
         day_start = datetime.combine(day, time.min, tzinfo=tz)
         day_end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz)
+        daily = limits.daily_on(day)
         column = Day(
             date=day,
             today=day == today,
             now_top=_height(now_minutes - DAY_START) if day == today and DAY_START <= now_minutes < DAY_END else None,
+            budget=in_minutes(daily) if daily is not None else None,
+            own_budget=day in limits.days,
+            drained=sum(
+                occurrence.minutes
+                for occurrence, start, _ in placed
+                if start.date() == day
+                and occurrence.step is not None
+                and occurrence.series.draining
+                and not occurrence.no_room
+            ),
         )
         for occurrence, start, end in placed:
             if end <= day_start or start >= day_end:

@@ -53,8 +53,13 @@ class Bounds:
     """What every chain has to keep to."""
 
     max_part: int
-    energy: int  # the most draining work in one day
+    daily: int  # the most draining work in one day
     horizon: int
+    days: Mapping[int, int] = field(default_factory=dict)  # day -> its own budget, where it has one
+
+    def energy(self, day: int) -> int:
+        """The most draining work on this day."""
+        return self.days.get(day, self.daily)
 
 
 class Layout:
@@ -122,7 +127,7 @@ class Layout:
         longest = min(left, self.bounds.max_part, task.ends - max(begins, gap.start))
         load = (calendar.load.get(gap.day, 0) if draining else 0) + self.added[gap.day]
         if draining:
-            longest = min(longest, self.bounds.energy - load)
+            longest = min(longest, self.bounds.energy(gap.day) - load)
         if longest < shortest:
             return None
         if self.light_days and task.number > self.hurry:

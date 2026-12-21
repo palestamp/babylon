@@ -21,6 +21,7 @@
             <span class="week-dow">{{ day.date|date:"D" }}</span>
             <strong class="week-dnum">{{ day.date|date:"j" }}</strong>
             {% if forloop.first or day.date.day == 1 %}<span class="week-month">{{ day.date|date:"M" }}</span>{% endif %}
+            {% include './partials/day_budget.html' %}
           </div>
         {% endfor %}
 
@@ -282,7 +283,7 @@
       // the dialog's forms, the Undo button and Cmd/Ctrl+Z save in the background too: the week is swapped in place
       document.addEventListener("submit", async (event) => {
         const form = event.target;
-        if (!form.closest(".week-modal, #messages, #undo-form") || saving) return;
+        if (!form.closest(".week-modal, .week-budget, #messages, #undo-form") || saving) return;
         event.preventDefault();
         saving = true;
         try {

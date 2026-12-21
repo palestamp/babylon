@@ -179,7 +179,7 @@ def ways_out(world: World, q: Part, taken: list[Part], p: Part) -> Iterator[Part
 
     def light(y: Part) -> bool:
         if y.day not in days:
-            most = world.limits.energy if both_late else max(day_load(y), smallest(q.step))
+            most = world.limits.energy(y.day) if both_late else max(day_load(y), smallest(q.step))
             days[y.day] = not q.draining or load(y) + work_on(taken, y.day) <= most
         return days[y.day]
 
@@ -211,7 +211,7 @@ def can_have(world: World, p: Part, x: Part) -> bool:
     others = giving_way(world, p)
     in_the_way = [q for q in others if clash(q, x)]
     on_the_day = [q for q in others if q not in in_the_way and q.draining and p.draining and q.day == x.day != p.day]
-    most = world.limits.energy if hurries(p) else max(load(p), smallest(p.step))
+    most = world.limits.energy(x.day) if hurries(p) else max(load(p), smallest(p.step))
     return any(
         (not p.draining or x.day == p.day or own_load(x, p) + work_on(stay, x.day) <= most)
         and can_make_way(world, [*in_the_way, *(q for q in on_the_day if q not in stay)], [x], p)
@@ -445,10 +445,11 @@ def draining_is_marked(_: World, label: Label) -> Checks:
 @golden.guard(
     "Each day has a finite energy: the most minutes of Chain work marked as draining in one day.",
     "Labels such as Work don't use it, they only cause rest.",
+    "A day can be given an energy of its own, more or less than usual.",
 )
 def energy_of_a_day(world: World, p: Part) -> Checks:
     if p.planned and p.draining:
-        yield must(load(p) <= world.limits.energy, "asks more energy than its day has")
+        yield must(load(p) <= world.limits.energy(p.day), "asks more energy than its day has")
 
 
 @golden.guard(

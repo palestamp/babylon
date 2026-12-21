@@ -233,6 +233,14 @@ class GoldenRuleTests(SimpleTestCase):
             with self.subTest(rule=name):
                 self.assertIn(name, golden.check(*case()).broken)
 
+    def test_a_day_can_have_an_energy_of_its_own(self) -> None:
+        usual = ask(DRAINING, steps=LONG)  # two hours on Monday
+        monday = NOW.date()
+        less = ask(DRAINING, steps=LONG, limits=Limits(days={monday: HOUR}))
+        more = ask(DRAINING, steps=LONG, limits=Limits(daily=HOUR, days={monday: 3 * HOUR}))
+        self.assertIn("energy_of_a_day", golden.check(*made_for(usual, less)).broken)
+        self.assertNotIn("energy_of_a_day", golden.check(*made_for(usual, more)).broken)
+
     def test_every_question_is_asked_and_doesnt_make_the_plan_wrong(self) -> None:
         for name, problem in QUESTIONS.items():
             with self.subTest(question=name):
