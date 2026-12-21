@@ -8,11 +8,7 @@
   <div class="list-page year-page">
     <div class="page-head" id="year-head">
       <h2>{{ year.first|date:"M Y" }} – {{ year.last|date:"M Y" }}</h2>
-      <nav class="year-nav ml-auto" aria-label="years">
-        <a class="btn btn-default btn-sm" id="year-previous" href="{% url 'planner:year' %}?month={{ year.previous|date:'Y-m' }}" title="the 12 months before">&larr;</a>
-        <a class="btn btn-default btn-sm" id="year-current" href="{% url 'planner:year' %}?month={{ this_month|date:'Y-m' }}">This month</a>
-        <a class="btn btn-default btn-sm" id="year-next" href="{% url 'planner:year' %}?month={{ year.next|date:'Y-m' }}" title="the 12 months after">&rarr;</a>
-      </nav>
+      {% include './partials/period_nav.html' with name='year' view='planner:year' param='month' previous=year.previous|date:'Y-m' current=this_month|date:'Y-m' next=year.next|date:'Y-m' %}
     </div>
 
     {# hovering a chain or an event lights up all of its bars, in every month #}

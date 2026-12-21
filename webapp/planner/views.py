@@ -26,7 +26,7 @@ from .forms import STEP_TITLE_LENGTH, ImportedSeriesForm, MoveStepForm, SeriesFo
 from .models import Series, SeriesRetime, Skip, Step, StepPart
 from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
-from .services.overview import movable_from, standings
+from .services.overview import Standing, movable_from, standings
 from .services.weekview import build_week, monday_of
 from .services.yearview import build_year
 from .solver import in_minutes
@@ -45,9 +45,8 @@ def series_list(request: HttpRequest) -> HttpResponse:
     def reason(step: Step) -> str:
         return result.placements[step.pk].reason
 
-    stand = standings(snapshot, result, now)
-    overview = [
-        {
+    def row(s: Standing) -> dict[str, object]:
+        return {
             "series": s.series,
             "steps": s.steps,
             "done": s.done,
@@ -63,10 +62,18 @@ def series_list(request: HttpRequest) -> HttpResponse:
             )
             or None,
         }
-        for s in stand
-        if not s.over
-    ]
-    return render(request, "planner/series_list.html", {"overview": overview, "past": len(stand) - len(overview)})
+
+    stand = standings(snapshot, result, now)
+    shown = [s for s in stand if not s.over]
+    return render(
+        request,
+        "planner/series_list.html",
+        {
+            "overview": [row(s) for s in shown if not s.series.imported],
+            "google": [row(s) for s in shown if s.series.imported],  # folded away: many, and they change there
+            "past": len(stand) - len(shown),
+        },
+    )
 
 
 def _shown_monday(query: QueryDict, now: datetime) -> date:

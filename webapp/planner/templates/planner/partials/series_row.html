@@ -1,0 +1,13 @@
+{# One series in the list: its own row, or one folded under "from Google Calendar". #}
+<tr{% if item.series.imported %} class="google"{% endif %}>
+  <td><a href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>{% if item.series.imported %} {% include './google.html' %}{% endif %}{% if item.series.draining %} {% include './draining.html' %}{% endif %}</td>
+  <td>{{ item.series.get_kind_display }}</td>
+  <td>{{ item.series.priority }}</td>
+  <td>{% if item.series.kind == 'chain' and item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>
+  <td>{% if item.next %}{{ item.next|date:"D j M H:i" }}{% else %}–{% endif %}</td>
+  <td>{{ item.waiting_for|join:", " }}</td>
+  <td>
+    {% if item.late %}<span class="chip chip-late"{% if item.late_notes %} title="{{ item.late_notes }}"{% endif %}>late</span>{% endif %}
+    {% if item.cannot is not None %}<span class="chip chip-late" title="{{ item.cannot }}">can't place</span>{% endif %}
+  </td>
+</tr>
