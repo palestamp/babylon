@@ -106,3 +106,14 @@ class DownloadTests(SimpleTestCase):
             self.assertIn(
                 mock.call("https://w/2_2026-11/nl-ru.sqlite3", sources.wikdict("nl-ru")), fetch.call_args_list
             )
+            urls = [call.args[0] for call in fetch.call_args_list]
+            # the real files (a rename once turned `kaikki.org-dictionary-Dutch` into a 404)
+            self.assertEqual(
+                urls[:4],
+                [
+                    "https://kaikki.org/dictionary/Dutch/kaikki.org-dictionary-Dutch.jsonl.gz",
+                    "https://kaikki.org/dictionary/downloads/nl/nl-extract.jsonl.gz",
+                    "https://kaikki.org/dictionary/downloads/ru/ru-extract.jsonl.gz",
+                    "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/nl/nl_50k.txt",
+                ],
+            )

@@ -74,7 +74,7 @@ def fetch(url: str, target: Path) -> None:
 def download(sources: Sources, *, refresh: bool, say: Callable[[str], None]) -> None:
     sources.folder.mkdir(parents=True, exist_ok=True)
     wanted: list[tuple[str, Path]] = [
-        (f"{KAIKKI}/Dutch/kaikki.org-dutch-Dutch.jsonl.gz", sources.english),
+        (f"{KAIKKI}/Dutch/kaikki.org-dictionary-Dutch.jsonl.gz", sources.english),
         (f"{KAIKKI}/downloads/nl/nl-extract.jsonl.gz", sources.dutch),
         (f"{KAIKKI}/downloads/ru/ru-extract.jsonl.gz", sources.russian),
         (FREQUENCY, sources.frequency),
