@@ -332,12 +332,34 @@
   font-size: var(--fs-xs);
 }
 
+/* the sources' credit: small print on the grey below the sheet, at the foot of the screen (after the sheet when the page
+   is longer than that) */
+body:has(.dutch-credits) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: 0; /* the credits end at the edge of the screen */
+}
+
+body:has(.dutch-credits) > footer {
+  margin-top: auto;
+}
+
 .dutch-credits {
-  margin: 1rem 0 0;
-  padding-top: .5rem;
-  border-top: 1px solid var(--hair);
-  color: var(--faint);
-  font-size: var(--fs-xs);
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1rem calc(1rem + env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+  color: #565650;
+  font-family: "Babylon UI", "Inter", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.dutch-credits a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 .dutch-recent {
@@ -367,9 +389,11 @@
   font-size: 16px;                   /* smaller makes iOS zoom in on focus */
 }
 
-/* room under the credits, so the closed box never covers the last line or a button */
-body:has(.feedback) .dutch {
-  padding-bottom: calc(1.5rem + var(--tap) + 1rem + env(safe-area-inset-bottom));
+/* room under the credits where the closed box would cover them (a wide screen has it beside them) */
+@media (max-width: 62rem) {
+  body:has(.feedback) .dutch-credits {
+    padding-bottom: calc(1rem + 44px + .5rem + env(safe-area-inset-bottom));
+  }
 }
 
 /* a desk with a mouse: the planner's scale, controls back to their size */

@@ -6,8 +6,5 @@
   <td>{% if item.series.kind == 'chain' and item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>
   <td>{% if item.next %}{{ item.next|date:"D j M H:i" }}{% else %}–{% endif %}</td>
   <td>{{ item.waiting_for|join:", " }}</td>
-  <td>
-    {% if item.late %}<span class="chip chip-late"{% if item.late_notes %} title="{{ item.late_notes }}"{% endif %}>late</span>{% endif %}
-    {% if item.cannot is not None %}<span class="chip chip-late" title="{{ item.cannot }}">can't place</span>{% endif %}
-  </td>
+  <td>{% if item.late %}<span class="chip chip-late"{% if item.late_notes %} title="{{ item.late_notes }}"{% endif %}>late</span>{% endif %}{% if item.cannot is not None %} <span class="chip chip-late" title="{{ item.cannot }}">can't place</span>{% endif %}</td>
 </tr>

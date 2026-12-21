@@ -753,3 +753,24 @@ class TestPlanner(BrowserTestCase):
         self.assertLess(whole["width"], 120)  # narrow, beside Work
         self.assertGreater(marks["width"], 5)  # the g is there
         self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner
+
+    def test_the_series_and_settings_pages_fit_a_phone(self) -> None:
+        chain = Series.objects.create(
+            title="Introduction to programming", kind=Series.Kind.CHAIN, window_start=time(18), window_end=time(22)
+        )
+        Step.objects.create(series=chain, position=1, title="Variables", duration_minutes=60)
+        replan()
+        self.set_viewport("mobile")
+
+        for name in ("series_list", "settings"):
+            with self.subTest(page=name):
+                self.page.goto(self.url(reverse(f"planner:{name}")))
+                overflow = self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                self.assertLessEqual(overflow, 0)
+        self.page.goto(self.url(reverse("planner:series_list")))
+        # stacked: the name has a line of its own, above the rest of its row
+        cells = self.page.locator(".series-table tbody tr").first.locator("td")
+        name_box, kind_box = cells.nth(0).bounding_box(), cells.nth(1).bounding_box()
+        assert name_box is not None and kind_box is not None
+        self.assertLessEqual(name_box["y"] + name_box["height"], kind_box["y"] + 0.5)
+        self.assert_no_js_errors()
