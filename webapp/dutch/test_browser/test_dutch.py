@@ -56,6 +56,16 @@ class TestDutch(BrowserTestCase):
         self.assert_fits_the_screen()  # a wide table scrolls inside its own box
         self.assert_no_js_errors()
 
+    def test_the_credits_sit_at_the_foot_of_the_screen(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("dutch:home")))
+
+        credits_box = self.page.locator("footer .dutch-credits").bounding_box()
+        assert credits_box is not None and self.page.viewport_size is not None
+        self.assertAlmostEqual(credits_box["y"] + credits_box["height"], self.page.viewport_size["height"], delta=1)
+        self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
 
 @browser_test
 @override_settings(FEEDBACK_GITHUB_TOKEN="ghp_test_token")
@@ -75,7 +85,11 @@ class TestDutchFeedback(BrowserTestCase):
         self.assertGreater(box["x"], width / 2)  # the right half
         self.assertGreater(box["y"], height / 2)  # the bottom half
         self.page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        page_end = self.page.evaluate("document.querySelector('.dutch-credits').getBoundingClientRect().bottom")
+        # where the credits' text ends: their padding is the room left for the box
+        page_end = self.page.evaluate(
+            "(() => { const p = document.querySelector('.dutch-credits');"
+            " return p.getBoundingClientRect().bottom - parseFloat(getComputedStyle(p).paddingBottom); })()"
+        )
         top = toggle.bounding_box()
         assert top is not None
         self.assertLessEqual(page_end, top["y"])

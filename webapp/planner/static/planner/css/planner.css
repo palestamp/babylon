@@ -1655,18 +1655,21 @@ button.week-event.google.done {
   table-layout: fixed;
 }
 
-.planner .series-table td:nth-child(1),
-.planner .series-table th:nth-child(1) { width: 27%; }
-.planner .series-table td:nth-child(2),
-.planner .series-table th:nth-child(2) { width: 11%; }
-.planner .series-table td:nth-child(3),
-.planner .series-table th:nth-child(3) { width: 9%; }
-.planner .series-table td:nth-child(4),
-.planner .series-table th:nth-child(4) { width: 7%; }
-.planner .series-table td:nth-child(5),
-.planner .series-table th:nth-child(5) { width: 17%; }
-.planner .series-table td:nth-child(6),
-.planner .series-table th:nth-child(6) { width: 16%; }
+/* on a phone the rows are stacked instead (below) */
+@media (min-width: 768px) {
+  .planner .series-table td:nth-child(1),
+  .planner .series-table th:nth-child(1) { width: 27%; }
+  .planner .series-table td:nth-child(2),
+  .planner .series-table th:nth-child(2) { width: 11%; }
+  .planner .series-table td:nth-child(3),
+  .planner .series-table th:nth-child(3) { width: 9%; }
+  .planner .series-table td:nth-child(4),
+  .planner .series-table th:nth-child(4) { width: 7%; }
+  .planner .series-table td:nth-child(5),
+  .planner .series-table th:nth-child(5) { width: 17%; }
+  .planner .series-table td:nth-child(6),
+  .planner .series-table th:nth-child(6) { width: 16%; }
+}
 
 .google-fold {
   margin-top: -1rem; /* sit right under the table's closing rule */
@@ -1873,4 +1876,112 @@ button.week-event.google.done {
   padding: 16px 0;
   color: var(--ui-second);
   font-size: 13px;
+}
+
+/* ---- a phone: the series and settings tables become stacked blocks, a priority level its name above its series ---- */
+@media (max-width: 767.98px) {
+  .planner .series-table,
+  .planner .series-table tbody,
+  .planner .series-table td,
+  .planner .planner-settings,
+  .planner .planner-settings tbody,
+  .planner .planner-settings td {
+    display: block;
+  }
+
+  .planner .series-table thead,
+  .planner .planner-settings thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .planner .series-table tr,
+  .planner .planner-settings tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.9rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--hair);
+  }
+
+  .planner .series-table tr:first-child,
+  .planner .planner-settings tr:first-child {
+    border-top: 0;
+  }
+
+  .planner .series-table td,
+  .planner .planner-settings td {
+    padding: 0;
+    border: 0;
+  }
+
+  .planner .series-table td:empty {
+    display: none;
+  }
+
+  .planner .series-table td:first-child,
+  .planner .planner-settings td:first-child,
+  .planner .planner-settings td:last-child {
+    flex-basis: 100%;
+  }
+
+  .planner .series-table td:first-child {
+    font-size: var(--fs-lead);
+  }
+
+  /* the column heads are gone: the cells that don't speak for themselves are named */
+  .planner .series-table td:nth-child(3)::before {
+    content: "priority ";
+  }
+
+  .planner .series-table td:nth-child(4):not(:empty)::after {
+    content: " done";
+  }
+
+  .planner .series-table td:nth-child(5)::before {
+    content: "next ";
+  }
+
+  .planner .series-table td:nth-child(6):not(:empty)::before {
+    content: "waits for ";
+  }
+
+  .planner .planner-settings td:nth-child(3)::before {
+    content: "default ";
+  }
+
+  .planner .series-table td::before,
+  .planner .series-table td::after,
+  .planner .planner-settings td::before {
+    color: var(--muted);
+  }
+
+  .planner-settings input[type="number"] {
+    font-size: 16px; /* smaller makes iOS zoom in on focus */
+  }
+
+  .planner code {
+    overflow-wrap: anywhere;
+  }
+
+  .planner-level {
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .planner-level + .planner-gap {
+    border-bottom: 1px solid var(--hair);
+  }
+
+  .planner-level-name {
+    flex-basis: auto;
+  }
+
+  .planner-level-series {
+    flex-direction: column;
+  }
 }
