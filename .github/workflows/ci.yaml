@@ -5,18 +5,19 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "0 5 * * *"  # nightly: the dependency audit, and the tests of what changed on main since the last good night
+    - cron: "0 5 * * *"  # nightly: the dependency audit, and unit tests of what changed on main since the last good night
   workflow_dispatch:  # by hand: everything
 
 # Minutes are billed per job, each rounded up to a whole minute: keep small checks in one job, and test a change once.
-# - pull request: checks; unit tests of the affected apps on every push; their browser tests only when it is opened
-#   or reopened (later pushes leave them to the nightly run); Docker only when the image's inputs changed
-# - push to main: checks only (the pull request tested the same code; `release-on-label` waits for this run)
-# - nightly: the audit; tests, browser tests and Docker for what changed since the last nightly run that passed
+# - pull request: checks, unit tests of the affected apps, Docker when the image's inputs changed; no browser tests
+#   (run them locally for page changes)
+# - push to main: checks and the browser tests of the apps whose pages the push changed, on the merged code;
+#   `release-on-label` waits for this run, so a broken page is never released
+# - nightly: the audit, plus unit tests and Docker for what changed since the last nightly run that passed (pull
+#   requests that pass alone but clash once merged)
 
 concurrency:
-  # the opened run has its own group, so a push right after opening doesn't cancel its browser tests
-  group: ci-${{ github.ref }}-${{ github.event.action == 'synchronize' && 'push' || github.event.action || github.event_name }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -92,24 +93,28 @@ jobs:
       - id: affected
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
         run: |
           pick() { uv run --no-project python -m webapp.affected_apps "$@"; }
           case "$GITHUB_EVENT_NAME" in
             pull_request)
-              if [ "$PR_ACTION" = synchronize ]; then flags=--no-browser; else flags=; fi
-              git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | pick $flags ;;
+              git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | pick --no-browser ;;
+            push)  # main: the pull request ran the rest
+              if git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+                git diff --name-only "$BEFORE" HEAD | pick --browser-only
+              else
+                pick --all --browser-only
+              fi ;;
             schedule)
               base=$(gh run list --workflow ci.yaml --event schedule --branch main --status success --limit 1 \
                 --json headSha --jq '.[0].headSha // empty')
               if [ -n "$base" ] && git merge-base --is-ancestor "$base" HEAD; then
                 echo "changes since $base" >&2
-                git diff --name-only "$base" HEAD | pick
+                git diff --name-only "$base" HEAD | pick --no-browser
               else
-                pick --all
+                pick --all --no-browser
               fi ;;
-            workflow_dispatch) pick --all ;;
-            *) pick </dev/null ;;  # push to main: its pull request ran the tests
+            *) pick --all ;;  # workflow_dispatch: by hand, everything
           esac | tee -a "$GITHUB_OUTPUT"
 
   tests:
@@ -158,7 +163,7 @@ jobs:
           curl -sf -o /dev/null "http://127.0.0.1:8000$css"
 
   browser-tests:
-    # Slow: only for the apps whose pages changed (or everything, when what they share changed), see `changes`.
+    # Slow: on pushes to main only, for the apps whose pages changed (or everything, when what they share changed).
     needs: changes
     if: needs.changes.outputs.browser != ''
     runs-on: ubuntu-latest

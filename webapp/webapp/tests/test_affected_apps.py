@@ -123,6 +123,11 @@ class CommandLineTests(SimpleTestCase):
         self.assertIn("tests=training webapp", lines)
         self.assertIn("browser=", lines)
 
+    def test_browser_only_keeps_only_the_browser_tests(self) -> None:
+        lines = self.run_main(["--browser-only"], "webapp/training/views.py\nDockerfile\n")
+
+        self.assertEqual(lines, ["tests=", "coverage=", "browser=training.test_browser webapp.test_browser", "docker="])
+
     def test_all_selects_everything(self) -> None:
         self.assertEqual(self.run_main(["--all"], ""), everything(discover_apps()).output().splitlines())
 

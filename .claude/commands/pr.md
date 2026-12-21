@@ -12,4 +12,4 @@ Ship the current work: $ARGUMENTS
    - It exists: just give me its URL.
    - It does not: open one with `gh pr create` (title from the commit, a short body of what changed and why, no AI attribution) and give me the URL.
 
-Do not merge. If Python changed, run the full local CI set from CLAUDE.md before committing: the pre-commit hooks only cover lint and format, not mypy or the tests.
+Do not merge. If Python changed, run the full local CI set from CLAUDE.md before committing: the pre-commit hooks only cover lint and format, not mypy or the tests. If pages changed (templates, static files, views, forms, urls), also run the browser tests of those apps: CI runs them only after the merge to `main`.

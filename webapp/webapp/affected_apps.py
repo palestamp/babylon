@@ -8,7 +8,8 @@ Reads changed paths (relative to the repository root, one per line) on stdin and
     docker=true                                  empty: the image's inputs (`DOCKER_INPUTS`) did not change
 
 Run from `webapp/`: `git diff --name-only origin/main...HEAD | python -m webapp.affected_apps`;
-`--all` selects everything, `--no-browser` leaves browser tests out (later pushes to a pull request).
+`--all` selects everything; `--no-browser` leaves browser tests out (pull requests, the nightly run);
+`--browser-only` keeps only the browser tests (pushes to main, where the pull request already ran the rest).
 Standard library only: CI runs it before `uv sync`.
 
 The rules follow how the apps depend on each other (`ImportRulesTests` in `webapp/tests/test_affected_apps.py`
@@ -146,6 +147,8 @@ def main(argv: list[str]) -> None:
     result = everything(apps) if "--all" in argv else affected(sys.stdin.read().splitlines(), apps)
     if "--no-browser" in argv:
         result = replace(result, browser=frozenset())
+    if "--browser-only" in argv:
+        result = replace(result, tests=frozenset(), docker=False)
     print(result.output())
 
 
