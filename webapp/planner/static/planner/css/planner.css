@@ -27,6 +27,15 @@
   font-display: swap;
 }
 
+/* Inter (SIL OFL, `INTER-LICENSE.txt`), cut to Latin: the sans for small interface details (the year so far) */
+@font-face {
+  font-family: "Planner UI";
+  src: url("../fonts/Inter-Variable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ---- tokens, page and type ---- */
 .planner {
   --paper: #fdfdfb;
@@ -38,17 +47,22 @@
   --hair: #dedcd2;
   --accent: #a6381f;
   --serif: "Planner CM", "Latin Modern Roman", "CMU Serif", Georgia, "Times New Roman", serif;
-  --fs-xs: 0.9rem;
-  --fs-small: 1rem;
-  --fs: 1.1rem;
-  --fs-lead: 1.25rem;
+  --ui: "Planner UI", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* text is Inter on a small interface scale (as in Linear: 11 / 12 / 13 px, ranked by weight and tone); titles stay
+     Computer Modern */
+  --fs-xs: 11px;
+  --fs-small: 12px;
+  --fs: 13px;
+  --fs-lead: 15px;
   color: var(--ink);
-  font-family: var(--serif);
+  font-family: var(--ui);
   font-size: var(--fs);
-  line-height: 1.3;
-  font-synthesis: none;
+  line-height: 1.45;
+  font-feature-settings: "cv11", "ss03";
+  font-synthesis: style; /* the sans has no italic of its own: labels and notes lean */
   font-variant-numeric: lining-nums;
-  -webkit-text-stroke-width: 0.2px;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
 }
 
 [x-cloak] {
@@ -63,7 +77,8 @@
   background: var(--paper);
 }
 
-.planner > .list-page.week-page {
+.planner > .list-page.week-page,
+.planner > .list-page.year-page {
   max-width: 90rem;
 }
 
@@ -81,16 +96,20 @@
 .planner .page-head h2,
 .planner .series-title h2 {
   margin: 0;
-  font-size: 1.44em;
+  font-size: 1.584rem;
 }
 
 .planner .list-section-title {
   margin: 0 0 0.5em;
-  font-size: 1.2em;
+  font-size: 1.32rem;
 }
 
 .planner strong {
-  font-weight: 700;
+  font-weight: 590;
+}
+
+.planner table {
+  font-variant-numeric: tabular-nums;
 }
 
 .planner .text-muted {
@@ -122,7 +141,8 @@
   border: 1px solid #1a1a18;
   background: #fdfdfb;
   color: #1a1a18;
-  font-family: "Planner CM", "Latin Modern Roman", Georgia, serif;
+  font-family: "Planner UI", "Inter", system-ui, sans-serif;
+  font-size: 13px;
 }
 
 /* an action far down a long page still shows its answer (why a drop was refused, the Undo button) */
@@ -130,6 +150,40 @@
   position: sticky;
   top: 0;
   z-index: 30;
+}
+
+/* marks that stand for a word: draining is a dagger, as for a footnote; from Google Calendar is a blue g */
+.draining-mark {
+  color: var(--muted);
+  font-family: var(--serif);
+  font-size: 1.05em;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.google-mark {
+  color: #3f6aa8; /* the one blue in the planner: what comes from Google */
+  font-family: var(--ui);
+  font-size: 1em;
+  font-style: normal;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.week-mark.google-mark {
+  color: #3f6aa8;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---- links and buttons ---- */
@@ -499,11 +553,22 @@
   border-top: 1.6px solid var(--ink);
 }
 
+/* the grid's type is the year's: Inter at 11 / 12 / 13 px, ranked by weight and three tones of ink, even figures */
 .week {
   --hour: 3.25rem;
+  --ui-ink: var(--ink);
+  --ui-second: #5b5b55;
+  --ui-third: #9a9a92;
   display: grid;
   grid-template-columns: 3.5rem repeat(7, minmax(7.5rem, 1fr));
   min-width: 62rem;
+  font-family: var(--ui);
+  font-size: 12px;
+  font-feature-settings: "cv11", "ss03";
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em;
+  -webkit-text-stroke-width: 0;
+  -webkit-font-smoothing: antialiased;
 }
 
 .list-page.week-page {
@@ -523,15 +588,27 @@
   padding: 0.55rem 0.2rem 0.45rem 2px;
 }
 
-/* headers on both axes: one size, one style, one colour */
+/* the day's number is what you look for; its name, its month and the hours are quieter */
 .planner .week-dow,
 .planner .week-month,
-.planner .week-dnum,
 .week-hours span {
-  color: var(--ink);
-  font-size: var(--fs-small);
+  color: var(--ui-third);
+  font-size: 11px;
   font-style: normal;
-  font-weight: 400;
+  font-weight: 510;
+}
+
+.planner .week-dow,
+.planner .week-month {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.planner .week-dnum {
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 590;
 }
 
 .week-head.today .week-dow,
@@ -567,7 +644,7 @@
 .week-event,
 button.week-event {
   --tint: 3%;
-  --line: 1.08rem;
+  --line: 1rem;
   position: absolute;
   z-index: 2;
   display: flex;
@@ -586,7 +663,8 @@ button.week-event {
   container-type: size;
   cursor: pointer;
   font: inherit;
-  font-size: var(--fs-xs);
+  font-size: 12px;
+  font-weight: 510;
   line-height: var(--line);
   text-align: left;
   text-decoration: none;
@@ -619,7 +697,7 @@ button.week-event.no-room {
 
 .week-event.no-room .week-time {
   color: inherit;
-  font-weight: 700;
+  font-weight: 590;
 }
 
 /* A card's text: its name first, then its time (with the part and the marks), then the chain it belongs to.
@@ -647,7 +725,7 @@ button.week-event.no-room {
 }
 
 .week-step {
-  font-style: italic;
+  font-style: normal; /* the sans has no italic: a step reads by its place in the card */
 }
 
 .week-when {
@@ -659,17 +737,19 @@ button.week-event.no-room {
 .week-time,
 .week-context {
   color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
 }
 
-.week-time {
-  font-variant-numeric: tabular-nums;
+.week-context {
+  color: var(--ui-third);
 }
 
 .week-end {
   display: none;
 }
 
-@container (min-height: 2.16rem) {
+@container (min-height: 2rem) {
   .week-text,
   .week-context {
     display: block;
@@ -689,25 +769,25 @@ button.week-event.no-room {
   }
 }
 
-@container (min-height: 3.24rem) and (min-width: 7.5rem) {
+@container (min-height: 3rem) and (min-width: 7.5rem) {
   .week-end {
     display: inline;
   }
 }
 
-@container (min-height: 4.32rem) {
+@container (min-height: 4rem) {
   .week-title {
     --name-lines: 3;
   }
 }
 
-@container (min-height: 5.4rem) {
+@container (min-height: 5rem) {
   .week-title {
     --name-lines: 4;
   }
 }
 
-@container (min-height: 6.48rem) {
+@container (min-height: 6rem) {
   .week-title {
     --name-lines: 5;
   }
@@ -717,7 +797,7 @@ button.week-event.no-room {
 @container (max-width: 6rem) {
   .week-text {
     margin-left: -0.35rem;
-    font-size: 0.8rem;
+    font-size: 11px;
   }
 }
 
@@ -754,6 +834,20 @@ button.week-event.no-room {
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
+}
+
+/* ← previous · this week · next →: one component, `partials/period_nav.html` */
+.period-nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.planner .period-nav .btn {
+  font-family: var(--ui);
+  font-size: 12px;
+  font-weight: 510;
+  -webkit-text-stroke-width: 0;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* ---- series page ---- */
@@ -1102,7 +1196,11 @@ button.week-event.no-room {
   padding: 0.1rem 0.5rem;
   border: 1px solid var(--ink);
   background: var(--paper);
-  font-size: var(--fs-small);
+  font-family: var(--ui);
+  font-size: 12px;
+  font-weight: 510;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
   pointer-events: none;
 }
 
@@ -1177,7 +1275,7 @@ button.week-event.no-room {
 
 .modal-head h3 {
   margin: 0 1.6rem 0 0;
-  font-size: 1.44em;
+  font-size: 1.584rem;
 }
 
 .modal-head p {
@@ -1289,8 +1387,8 @@ button.week-event.no-room {
 
 .week-mark {
   color: var(--accent);
-  font-size: var(--fs-xs);
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 590;
   line-height: inherit;
 }
 
@@ -1524,6 +1622,44 @@ button.week-event.google.done {
   padding-bottom: 0.4em;
 }
 
+/* the series list: Google's events folded under their own line, in columns that match the table above */
+.planner .series-table {
+  table-layout: fixed;
+}
+
+.planner .series-table td:nth-child(1),
+.planner .series-table th:nth-child(1) { width: 27%; }
+.planner .series-table td:nth-child(2),
+.planner .series-table th:nth-child(2) { width: 11%; }
+.planner .series-table td:nth-child(3),
+.planner .series-table th:nth-child(3) { width: 9%; }
+.planner .series-table td:nth-child(4),
+.planner .series-table th:nth-child(4) { width: 7%; }
+.planner .series-table td:nth-child(5),
+.planner .series-table th:nth-child(5) { width: 17%; }
+.planner .series-table td:nth-child(6),
+.planner .series-table th:nth-child(6) { width: 16%; }
+
+.google-fold {
+  margin-top: -1rem; /* sit right under the table's closing rule */
+}
+
+.google-fold > summary {
+  padding: 0.5rem 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.google-fold > summary:hover {
+  color: var(--ink);
+}
+
+.planner .google-fold .series-table {
+  margin: 0 0 0.5rem;
+  border-top: 0; /* the summary line sits on the rule above */
+}
+
 /* the choice after changing one event of a recurring series */
 .week-scope {
   position: fixed;
@@ -1536,4 +1672,171 @@ button.week-event.google.done {
   background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* ---- year: like a month view with weeks for days. A row per month, a cell per week, and each chain a bar in its
+   colour over the weeks it has work in, stacked in lanes; its parts are marks a shade darker inside it ---- */
+.year-wrap {
+  overflow-x: auto;
+}
+
+.year {
+  --head: 28px;
+  --lane: 24px;
+  min-width: 44rem;
+  border-top: 1px solid var(--rule);
+  /* the grid speaks interface, not prose: one sans at a few small sizes, ranked by weight and tone (in the manner
+     of Linear: Inter, 11 / 12 / 13 px, weights 400 / 510 / 590, three tones of ink, even-width figures) */
+  --ui-ink: var(--ink);
+  --ui-second: #5b5b55;
+  --ui-third: #9a9a92;
+  font-family: var(--ui);
+  font-size: 12px;
+  font-feature-settings: "cv11", "ss03";
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em;
+  -webkit-text-stroke-width: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.year-row {
+  border-bottom: 1px solid var(--hair);
+}
+
+.year-weeks {
+  position: relative;
+  height: calc(var(--head) + max(var(--lanes), 1) * var(--lane) + 6px);
+}
+
+.year-week {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 20%;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 0 0 8px;
+  border-left: 1px solid var(--hair);
+  line-height: 13px;
+}
+
+/* months take turns: every other one sits on a faint tint, and its name marks where it begins */
+.year-week.shaded {
+  background: #f6f5f0;
+}
+
+.year-week:hover {
+  background: #efeee8;
+}
+
+.year-month-name {
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 590;
+}
+
+.year-year {
+  color: var(--ui-third);
+  font-weight: 400;
+}
+
+.year-week-number {
+  color: var(--ui-third);
+  font-size: 11px;
+  font-weight: 510;
+}
+
+.year-bar {
+  --fill: 38%;
+  position: absolute;
+  top: calc(var(--head) + var(--lane) * var(--lane-index, 0));
+  height: calc(var(--lane) - 4px);
+  overflow: hidden;
+  border-radius: 4px;
+  --bar-fill: color-mix(in oklab, var(--series, var(--rule)) var(--fill), var(--paper));
+  background: var(--bar-fill);
+  color: var(--ui-ink);
+  font-size: 12px;
+  font-weight: 510;
+  line-height: calc(var(--lane) - 4px);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.year-bar:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.year-bar.cont-before {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.year-bar.cont-after {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.year-bar.finished {
+  opacity: 0.5;
+}
+
+.year-bar-name {
+  position: relative;
+  z-index: 4; /* over the now line too */
+  padding: 0 8px;
+  /* a halo in the bar's own colour: a mark that runs under the name doesn't cut its letters */
+  text-shadow:
+    0 0 2px var(--bar-fill),
+    0 0 2px var(--bar-fill),
+    0 0 3px var(--bar-fill);
+}
+
+/* the way through the years: one quiet group of three, in the grid's sans */
+.year-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  background: color-mix(in oklab, var(--series, var(--rule)) 85%, var(--ink));
+  opacity: 0.55;
+}
+
+.year-mark.done {
+  opacity: 0.25;
+}
+
+/* now: a line down the current week's cell, as far into it as the week has gone, like the week's */
+.year-now {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--head) - 6px); /* below the week's labels */
+  bottom: 0;
+  width: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.year-now::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.planner a.year-week,
+.planner a.year-bar {
+  text-decoration: none;
+}
+
+.year-empty {
+  padding: 16px 0;
+  color: var(--ui-second);
+  font-size: 13px;
 }

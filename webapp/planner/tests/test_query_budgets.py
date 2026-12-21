@@ -94,6 +94,11 @@ class PlannerQueryBudgets(PlannerData):
         # the same loads as the agenda: the grid is laid out in memory
         self.assert_budget(lambda: self.client.get(reverse("planner:week")), 9)
 
+    def test_year(self) -> None:
+        self.grow(1)
+        # the same loads as the week: the timeline is laid out in memory
+        self.assert_budget(lambda: self.client.get(reverse("planner:year")), 9)
+
     def test_series_detail(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")

@@ -22,7 +22,7 @@ class HomeTests(TestCase):
 
         self.assertContains(response, "Hi reader")
         self.assertContains(response, reverse("library:book_list"))
-        self.assertContains(response, reverse("planner:series_list"))
+        self.assertContains(response, f'href="{reverse("planner:week")}"')
         self.assertContains(response, reverse("training:home"))
         self.assertContains(response, "<strong>Library</strong>")
         self.assertContains(response, "<strong>Planner</strong>")

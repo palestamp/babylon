@@ -15,7 +15,7 @@
         <p class="modal-when">{% if occurrence.no_room %}no time{% else %}{{ occurrence.start|date:"D j M, H:i" }}–{{ occurrence.end|date:"H:i" }}{% endif %} – {{ occurrence.length_text }}{% if occurrence.why and not block.overlapping and not occurrence.no_room %} <span class="modal-tip" tabindex="0" role="note" data-tip="{{ occurrence.why }}" aria-label="why here: {{ occurrence.why }}">?</span>{% endif %}</p>
         {% if occurrence.pinned or occurrence.late or block.overlapping or occurrence.series.imported %}
           <p class="chips modal-status">
-            {% if occurrence.series.imported %}<span class="chip chip-google" title="Its time and title change in Google Calendar">from Google Calendar</span>{% endif %}
+            {% if occurrence.series.imported %}<span class="chip chip-google">{% include './google.html' %}</span>{% endif %}
             {% if occurrence.pinned %}
               <span class="chip">{% if occurrence.series.imported %}moved in Google Calendar{% else %}pinned{% endif %}{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
               {% if block.editable %}

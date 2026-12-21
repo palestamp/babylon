@@ -26,6 +26,24 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("#id_window_start")).to_be_visible()
         self.assert_no_js_errors()
 
+    def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
+        chain = Series.objects.create(
+            title="Driving theory", kind=Series.Kind.CHAIN, window_start=time(18), window_end=time(22)
+        )
+        Step.objects.create(series=chain, position=1, title="Signs", duration_minutes=60)
+        replan()
+
+        self.page.goto(self.url("/planner/"))
+        expect(self.page.locator(".week")).to_be_visible()
+        self.page.click("ul.nav-tabs >> text=year")
+
+        bar = self.page.locator(".year-bar")
+        expect(bar).to_have_count(1)
+        expect(bar.locator(".year-mark")).to_have_count(1)
+        bar.locator(".year-bar-name").click()
+        expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
+        self.assert_no_js_errors()
+
     def test_build_a_chain_and_work_through_it(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list")))
         self.page.click("text=new series")
@@ -667,10 +685,11 @@ class TestPlanner(BrowserTestCase):
                                 shown('.week-title'), shown('.week-when')];
                     })"""
                 )
-                # whole lines, the whole name box, the time: only a short card with a long name drops its time
+                # whole lines, the whole name box, the time: only a short card with a long name drops its time (half
+                # an hour has two lines; an hour has three, so one is kept for the time)
                 self.assertEqual(
                     cards,
-                    [[True, True, time_shown] for time_shown in (True, False, True, False, True, True)],
+                    [[True, True, time_shown] for time_shown in (True, False, True, True, True, True)],
                 )
 
     def test_marks_in_a_narrow_block_do_not_cover_its_text(self) -> None:
@@ -708,11 +727,11 @@ class TestPlanner(BrowserTestCase):
                 });
             })"""
         )
-        self.assertEqual(covered, [])  # the text comes first: a short block cuts the ↓ off, a tall one wraps around it
+        self.assertEqual(covered, [])  # the text comes first: a short block cuts the g off, a tall one wraps around it
         tall = blocks.nth(1)
         whole = tall.bounding_box()
         marks = tall.locator(".week-marks").bounding_box()
         assert whole is not None and marks is not None
         self.assertLess(whole["width"], 120)  # narrow, beside Work
-        self.assertGreater(marks["width"], 5)  # the ↓ is there
+        self.assertGreater(marks["width"], 5)  # the g is there
         self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner

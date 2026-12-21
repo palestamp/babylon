@@ -29,7 +29,7 @@
             <div class="planner-chip" draggable="true"
                  @dragstart="dragging = {{ series.pk }}" @dragend="dragging = null; over = null">
               <a href="{% url 'planner:series_detail' series.pk %}">{{ series.title }}</a>
-              <small class="text-muted">{{ series.get_kind_display }}{% if series.draining %} – draining{% endif %}</small>
+              <small class="text-muted">{{ series.get_kind_display }}{% if series.draining %} {% include './draining.html' %}{% endif %}</small>
               {% if row.series|length > 1 %}
                 <form method="post" action="{% url 'planner:priorities' %}" class="planner-inline">{% csrf_token %}
                   <input type="hidden" name="series" value="{{ series.pk }}" /><input type="hidden" name="gap" value="{{ row.index|add:1 }}" />

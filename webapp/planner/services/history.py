@@ -1,7 +1,7 @@
 """Undo. Before a change the planner's chosen state is saved (a `Revision`); undoing puts it back and re-plans.
 The plan itself is derived by `replan`, so only what you chose is stored: series (with what they wait for), steps,
 parts, the occurrences you changed and the settings. Series imported from Google Calendar are Google's: undo puts
-back only their priority, draining and colour, and leaves them otherwise as the last sync made them."""
+back only what you may change on them (`LOCAL_FIELDS`), and leaves them otherwise as the last sync made them."""
 
 import json
 from typing import Any, cast

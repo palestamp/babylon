@@ -45,6 +45,10 @@ class Series(CheckedInClean):
         default=False,
         help_text="Mentally draining: subject to the energy limits (block length, daily budget, rest after a block).",
     )
+    show_on_year = models.BooleanField(
+        default=False,
+        help_text="Show it on the year view, like a chain (single and recurring events; chains are always there).",
+    )
     color = models.CharField(
         max_length=7, default="#6c757d", validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")]
     )
@@ -84,7 +88,7 @@ class Series(CheckedInClean):
     window_end = models.TimeField(null=True, blank=True, help_text="Steps end no later than this local time.")
 
     # imported from Google Calendar (`services/google_sync.py`): Google owns its time, title and changed
-    # occurrences, so the planner shows it read-only; only priority, draining and colour are yours
+    # occurrences, so the planner shows it read-only; only priority, draining, colour and show_on_year are yours
     google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
     google_url = models.URLField(max_length=1024, blank=True, editable=False)
 

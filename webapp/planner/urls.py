@@ -1,12 +1,15 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
 app_name = "planner"
 
 urlpatterns = [
-    path("", views.series_list, name="series_list"),
-    path("week/", views.week, name="week"),
+    path("", views.week, name="week"),
+    path("week/", RedirectView.as_view(pattern_name="planner:week", query_string=True)),  # where the week was
+    path("year/", views.year, name="year"),
+    path("series/", views.series_list, name="series_list"),
     path("priorities/", views.priorities_page, name="priorities"),
     path("settings/", views.settings_page, name="settings"),
     path("google/sync/", views.google_sync_now, name="google_sync"),
