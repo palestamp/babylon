@@ -17,6 +17,7 @@ from .weekview import monday_of
 MONTHS = 12  # the window holds this many, from the shown one on
 COLUMNS = 5  # weeks to a row
 WEEK = timedelta(days=7)
+JOIN = timedelta(days=1)  # an event's occurrences closer than this read as one stretch (a holiday's days)
 
 
 def add_months(first: date, months: int) -> date:
@@ -53,11 +54,17 @@ class WeekCell:
 
 @dataclass
 class Mark:
-    """A part or an occurrence, where it falls in its bar."""
+    """A part or an occurrence, where it falls in its bar; for an event, possibly a stretch of its occurrences
+    (from `occurrence` to `until`)."""
 
     occurrence: Occurrence
     left: float  # percent of the bar
     width: float
+    until: datetime | None = None  # the end of the stretch's last occurrence, when it joins several
+
+    @property
+    def end(self) -> datetime:
+        return self.until or self.occurrence.end
 
     @property
     def label(self) -> str:
@@ -184,6 +191,19 @@ def _runs(times: list[Occurrence], chain: bool, tz: tzinfo) -> list[tuple[date, 
     return runs
 
 
+def _stretches(marks: list[Mark]) -> list[Mark]:
+    """An event's marks with the ones less than a day apart joined: a holiday's days, not its nights."""
+    joined: list[Mark] = []
+    for mark in sorted(marks, key=lambda mark: mark.occurrence.start):
+        last = joined[-1] if joined else None
+        if last is not None and mark.occurrence.start - last.end < JOIN:
+            last.width = max(last.width, mark.left + mark.width - last.left)
+            last.until = max(last.end, mark.occurrence.end)
+        else:
+            joined.append(Mark(mark.occurrence, mark.left, mark.width))
+    return joined
+
+
 def _bar(
     entry: Entry, row: Row, columns: list[int], run: tuple[date, date], times: list[Occurrence], tz: tzinfo
 ) -> Bar:
@@ -197,6 +217,8 @@ def _bar(
         if shown_from < shown_to or begin <= occurrence.start < stop:
             width = max(shown_to - shown_from, timedelta()).total_seconds() / span * 100
             marks.append(Mark(occurrence, (shown_from - begin).total_seconds() / span * 100, width))
+    if not entry.chain:
+        marks = _stretches(marks)
     return Bar(
         entry=entry,
         start=start,
