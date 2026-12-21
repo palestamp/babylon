@@ -41,10 +41,8 @@ INERT = (
     ".dockerignore",
     ".gitignore",
     ".gitleaks.toml",
-    ".mcp.json",
     ".pre-commit-config.yaml",
     "Dockerfile",
-    "scripts/claude-issues.sh",
     "webapp/dev-reset.sh",
     "webapp/docker-entrypoint.sh",
 )
