@@ -27,7 +27,17 @@ class HomeTests(TestCase):
         self.assertContains(response, "<strong>Library</strong>")
         self.assertContains(response, "<strong>Planner</strong>")
         self.assertContains(response, "<strong>Training</strong>")
-        self.assertContains(response, 'class="home-card"', count=3)
+        self.assertContains(response, "<strong>Admin</strong>")
+        self.assertContains(response, reverse("admin:index"))
+        self.assertContains(response, 'class="home-card"', count=4)
+
+    def test_only_superusers_get_the_admin_card(self) -> None:
+        self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
+
+        response = self.client.get(reverse("home"))
+
+        self.assertNotContains(response, "<strong>Admin</strong>")
+        self.assertNotContains(response, reverse("admin:index"))
 
     def test_other_pages_still_require_login(self) -> None:
         self.assertEqual(self.client.get(reverse("home")).status_code, 302)
