@@ -8,7 +8,8 @@ A weightlifting tracker, used from a phone.
 - A session (`/training/sessions/<pk>/`, phone-first: each ✓ saves its set at once, inputs empty with last time as a hint; skip / swap / add; finish shows a summary and the session stays editable; set actions answer HTMX with the row, exercise actions with the card).
 - Plan (`/training/plan/`: programs and their rotation), the workout editor (`/training/workouts/<pk>/`) and the exercise catalogue; planning pages are `training-wide` (desk-first, still phone-safe).
 - Interaction split: rare structural changes (programs, workouts, catalogue) are plain POST + redirect; the editor's cards answer HTMX with `partials/exercise_card.html` / `exercise_list.html`; Alpine holds only unsaved local state (a card's set rows, `static/training/js/training.js`, loaded before Alpine) and menus.
-- Mobile-first: its pages and its own stylesheet `static/training/css/training.css` (44px touch targets, 16px inputs, widened only by `min-width` queries); browser tests check the `mobile` viewport has no horizontal overflow.
+- Mobile-first: its pages and its own stylesheet `static/training/css/training.css` (44px touch targets, 16px inputs, widened only by `min-width` queries; a desk with a mouse, `(min-width: 768px) and (pointer: fine)`, gets compact controls); browser tests check the `mobile` viewport has no horizontal overflow.
+- The planner's look: one paper sheet, Computer Modern titles over Inter text (the shared fonts in `site.css`) on the planner's 11/12/13/15 px scale, one step larger on a phone; no boxes or shadows: an exercise is a line down its left side, buttons are underlined words (`btn-primary` an ink outline), fields are blanks, lists sit between ink rules with hairlines between rows.
 
 ## Model
 
