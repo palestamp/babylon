@@ -1835,6 +1835,12 @@ button.week-event.google.done {
   text-decoration: none;
 }
 
+.planner a.year-bar {
+  padding: 0;
+  border: 0;
+  box-shadow: none; /* a bar is only its fill: none of the shared sheet's boxes */
+}
+
 .year-empty {
   padding: 16px 0;
   color: var(--ui-second);

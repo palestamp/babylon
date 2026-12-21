@@ -146,6 +146,27 @@ class LayoutTests(TestCase):
         self.assertEqual((march.start, march.end, march.from_before, march.runs_on), (3, 4, False, False))
         self.assertEqual(year.entries[0].times, 2)
 
+    def test_an_events_days_read_as_one_stretch_and_a_chains_parts_stay_apart(self) -> None:
+        holiday = Series(title="Paris", kind=Series.Kind.RECURRING, pk=7, show_on_year=True)
+        days = [Occurrence(holiday, at(1, day, 8, year=2027), at(1, day, 22, year=2027)) for day in (11, 12, 13)]
+        # three days on: a stretch of its own
+        back = Occurrence(holiday, at(1, 16, 8, year=2027), at(1, 16, 22, year=2027))
+        ethics = chain()
+        evenings = [part(ethics, at(1, day, 18, year=2027), position=day) for day in (11, 12)]
+
+        year = year_of(*days, back, *evenings)
+
+        week = row(year, date(2027, 1, 11))
+        (paris,) = [bar for bar in week.bars if bar.entry.series.title == "Paris"]
+        stretch, alone = paris.marks
+        # 11 Jan 08:00 to 13 Jan 22:00
+        self.assertEqual((stretch.occurrence.start, stretch.end), (days[0].start, days[-1].end))
+        bar_days = (paris.end - paris.start) * 7
+        self.assertAlmostEqual(stretch.width, (2 + 14 / 24) / bar_days * 100)  # its days and the nights between them
+        self.assertEqual((alone.occurrence.start, alone.end), (back.start, back.end))
+        (chain_bar,) = [bar for bar in week.bars if bar.entry.chain]
+        self.assertEqual(len(chain_bar.marks), 2)  # a chain's parts are each their own mark
+
 
 class YearPageTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
@@ -190,7 +211,7 @@ class YearPageTests(FrozenClockMixin, TestCase):
         shown = dict(Series.objects.values_list("title", "show_on_year"))
         self.assertEqual(shown, {"Holiday": True, "Dentist": False, "Ethics": False})  # a chain is always there
         page = self.get()
-        self.assertContains(page, '<a class="year-bar event', count=1)
+        self.assertContains(page, '<a class="year-bar year-event', count=1)  # not the shared sheet's boxed .event
         self.assertContains(page, ">Holiday<")
         self.assertNotContains(page, ">Dentist<")
 
