@@ -289,7 +289,6 @@
 .dutch-table {
   width: 100%;
   border-collapse: collapse;
-  border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
 
