@@ -3,24 +3,28 @@
 PostToolUse hook (matcher: Bash) that nudges Claude to review CLAUDE.md after a
 `git commit` touching areas CLAUDE.md documents. Silent otherwise; fails open.
 """
+
+import contextlib
 import json
 import os
 import re
 import subprocess
 import sys
 
+# (pattern, the CLAUDE.md that documents it); the first match wins.
 DOCUMENTED_AREAS = [
-    r"^webapp/library/models\.py$",
-    r"^webapp/library/ownership\.py$",
-    r"^webapp/library/services/",
-    r"^webapp/library/migrations/",
-    r"^webapp/library/urls\.py$",
-    r"^webapp/library/management/commands/",
-    r"^webapp/webapp/settings\.py$",
-    r"^pyproject\.toml$",
-    r"^Dockerfile$",
-    r"^release\.sh$",
-    r"^\.claude/commands/",
+    (r"^webapp/library/(models|ownership|urls)\.py$", "webapp/library/CLAUDE.md"),
+    (r"^webapp/library/(services|migrations|management/commands|graphql|mcp)/", "webapp/library/CLAUDE.md"),
+    (r"^webapp/planner/(models|actions)\.py$", "webapp/planner/CLAUDE.md"),
+    (r"^webapp/planner/(services|solver|rules|google|mcp|migrations)/", "webapp/planner/CLAUDE.md"),
+    (r"^webapp/training/models\.py$", "webapp/training/CLAUDE.md"),
+    (r"^webapp/training/(services|mcp|migrations)/", "webapp/training/CLAUDE.md"),
+    (r"^webapp/tasks/", "webapp/tasks/CLAUDE.md"),
+    (r"^webapp/webapp/mcp_server/", "webapp/webapp/mcp_server/CLAUDE.md"),
+    (r"^webapp/webapp/admin_panel/", "webapp/webapp/admin_panel/CLAUDE.md"),
+    (r"^webapp/webapp/settings\.py$", "CLAUDE.md"),
+    (r"^(pyproject\.toml|Dockerfile|release\.sh)$", "CLAUDE.md"),
+    (r"^\.claude/commands/", "CLAUDE.md"),
 ]
 
 
@@ -45,20 +49,24 @@ def main() -> None:
 
     project_dir = os.environ.get("CLAUDE_PROJECT_DIR", data.get("cwd", "."))
     files = committed_files(project_dir)
-    if "CLAUDE.md" in files:
-        return
-    matched = [f for f in files if any(re.search(p, f) for p in DOCUMENTED_AREAS)]
-    if not matched:
+    docs: dict[str, list[str]] = {}
+    for f in files:
+        for pattern, doc in DOCUMENTED_AREAS:
+            if re.search(pattern, f):
+                docs.setdefault(doc, []).append(f)
+                break
+    stale = {doc: fs for doc, fs in docs.items() if doc not in files}
+    if not stale:
         return
 
-    listed = "\n".join(f"- {f}" for f in matched)
+    listed = "\n".join(f"- {doc}: {', '.join(fs)}" for doc, fs in stale.items())
     message = (
-        "The commit you just made touched areas documented in CLAUDE.md:\n"
+        "The commit you just made touched areas documented in these CLAUDE.md files:\n"
         f"{listed}\n"
-        "Check whether CLAUDE.md is now stale or missing something durable "
+        "Check whether each is now stale or missing something durable "
         "(commands, architecture, domain rules, gotchas). If so, make a minimal edit "
-        "and commit it as `docs: update CLAUDE.md`. If nothing durable changed, do "
-        "nothing and do not mention this reminder."
+        "in that file and commit it as `docs: update CLAUDE.md`. If nothing durable "
+        "changed, do nothing and do not mention this reminder."
     )
     print(
         json.dumps(
@@ -73,8 +81,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         main()
-    except Exception:
-        pass
     sys.exit(0)
