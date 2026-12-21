@@ -1,6 +1,6 @@
 # Planner
 
-A calendar planner, a separate app from the library: its own header tabs (series, week, settings) on the shared shell `webapp/templates/app_base.html`, reached from Home (`/`); it uses the shared `BootstrapFormMixin` from `webapp/forms.py`. The owner's own description of what a right plan is lives in `how-it-works.md`.
+A calendar planner, a separate app from the library: its own header tabs (week, year, series, settings) on the shared shell `webapp/templates/app_base.html`, reached from Home (`/`); it uses the shared `BootstrapFormMixin` from `webapp/forms.py`. The owner's own description of what a right plan is lives in `how-it-works.md`.
 
 ## Model and solver
 
@@ -32,9 +32,10 @@ A calendar planner, a separate app from the library: its own header tabs (series
 
 ## Pages
 
-- `/planner/` is the series overview (`views.series_list`: one row per series with Next and a late / can't-place Status, no day list; single events that are over are left out).
+- `/planner/` is the week (where the planner opens; the old `/planner/week/` redirects there) and `back()` falls back to it; `/planner/series/` is the series overview (`views.series_list`: one row per series with Next and a late / can't-place Status, no day list; single events that are over are left out).
 - Week blocks open a panel (`partials/item_dialog.html`) and the series page has its own `⋯` menus: actions act on `scheduler.next_part_pks` (first unfinished part of each chain's first open step) and forms carry a `next` path that `actions.next_url` honours only for `/planner/...`.
-- The week page (`/planner/week/`) is a pure layout of the same plan (`services/weekview.py`: 06:00-24:00, block size proportional to duration, no JavaScript; a card leads with its name (`Block.name`, the step for a chain), then time, then chain, and CSS container queries decide how many whole lines fit).
+- The week page is a pure layout of the same plan (`services/weekview.py`: 06:00-24:00, block size proportional to duration, no JavaScript; a card leads with its name (`Block.name`, the step for a chain), then time, then chain, and CSS container queries decide how many whole lines fit).
+- The year page (`/planner/year/`, `?month=YYYY-MM`) is chains only over 6 months back and 6 ahead (`services/yearview.py`, pure: a row per chain, a tinted span from its first part to its last, a tick per part, its deadline, today); months link to their first week.
 - Priorities are edited as dense rows in the Priorities block of `/planner/settings/` (posted to `/planner/priorities/`, whose GET redirects there; `services/priorities.py`: `place` moves a series onto a row or into a new one and renumbers N..1); the global settings are a table on `/planner/settings/` (`services/config.py`: stored `Setting` rows win over the environment defaults, read once per plan).
 - Own LaTeX-style stylesheet (`static/planner/css/planner.css`: ink on paper plus one accent; a series' colour is only its bar and a light tint of its week blocks, Computer Modern from the KaTeX fonts in `static/planner/fonts/`).
 

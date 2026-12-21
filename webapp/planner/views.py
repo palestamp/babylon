@@ -28,6 +28,7 @@ from .services import config, editing, google_sync, history, priorities, schedul
 from .services.editing import PlannerError
 from .services.overview import movable_from, standings
 from .services.weekview import build_week, monday_of
+from .services.yearview import build_year
 from .solver import in_minutes
 
 UPCOMING_OCCURRENCES = 10
@@ -100,6 +101,32 @@ def week(request: HttpRequest) -> HttpResponse:
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.block or result.limits.full_block),
         },
+    )
+
+
+def _shown_month(query: QueryDict, now: datetime) -> date:
+    """The month the year page centres on: the one of `month` (YYYY-MM), else the current one."""
+    try:
+        shown = date.fromisoformat(f"{query.get('month', '')}-01")
+    except ValueError:
+        shown = None
+    if shown is None or not 1900 <= shown.year <= 2999:  # (also keeps the window's months within `date`)
+        return timezone.localdate(now).replace(day=1)
+    return shown
+
+
+def year(request: HttpRequest) -> HttpResponse:
+    now = timezone.now()
+    snapshot, result = scheduler.current_synced(now)
+    open_chains = {step.series_id for step in snapshot.steps if step.done_at is None}
+    finished = {s.pk for s in snapshot.series if s.kind == Series.Kind.CHAIN and s.pk not in open_chains}
+    grid = build_year(
+        result.occurrences, _shown_month(request.GET, now), now, timezone.get_current_timezone(), finished
+    )
+    return render(
+        request,
+        "planner/year.html",
+        {"year": grid, "this_month": timezone.localdate(now).replace(day=1)},
     )
 
 

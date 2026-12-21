@@ -265,14 +265,14 @@ class WeekPageTests(TestCase):
         overview = self.client.get(reverse("planner:series_list"))
 
         for response in (week, overview):
-            for name in ("series_list", "week", "settings"):
+            for name in ("series_list", "week", "year", "settings"):
                 self.assertContains(response, reverse(f"planner:{name}"))
             self.assertContains(response, f'<a href="{reverse("home")}" title="home">')  # the title leads home
             self.assertNotContains(
                 response, f'href="{reverse("planner:priorities")}"'
             )  # priorities live on the settings page
-        self.assertContains(week, 'class="nav-link active" href="/planner/week/"')
-        self.assertContains(overview, 'class="nav-link active" href="/planner/"')
+        self.assertContains(week, 'class="nav-link active" href="/planner/"')
+        self.assertContains(overview, 'class="nav-link active" href="/planner/series/"')
 
 
 class RestStripTests(TestCase):

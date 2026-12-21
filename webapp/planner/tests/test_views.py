@@ -158,14 +158,16 @@ class PlannerViewTests(TestCase):
     def test_login_required(self) -> None:
         self.client.logout()
 
-        for name in ("series_list", "week", "settings"):
+        for name in ("series_list", "week", "year", "settings"):
             with self.subTest(name):
                 response = self.get(f"planner:{name}")
                 self.assertEqual(response.status_code, 302)
                 self.assertIn("/accounts/login/", response["Location"])
 
     def test_nav_tab_is_active(self) -> None:
-        self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/"')
+        self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/series/"')
+        self.assertContains(self.get("planner:week"), 'nav-link active" href="/planner/"')
+        self.assertContains(self.get("planner:year"), 'nav-link active" href="/planner/year/"')
 
 
 class PlannerPageActionTests(FrozenClockMixin, TestCase):
@@ -398,7 +400,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
             ("2030-01-15", "10:00", "11:00", here, f"{week}?start=2030-01-14"),
             ("2030-01-02", "10:00", "11:00", here, f"{week}?start=2029-12-31"),
             ("2030-01-06", "23:30", "00:30", here, here),  # runs on into the week shown
-            ("2030-01-16", "10:00", "11:00", "/planner/", "/planner/"),
+            ("2030-01-16", "10:00", "11:00", "/planner/series/", "/planner/series/"),  # another page: stay
             ("2030-01-17", "10:00", "", here, here),  # refused: stay
         ):
             with self.subTest(day=day, page=page):

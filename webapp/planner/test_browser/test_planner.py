@@ -26,6 +26,24 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("#id_window_start")).to_be_visible()
         self.assert_no_js_errors()
 
+    def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
+        chain = Series.objects.create(
+            title="Driving theory", kind=Series.Kind.CHAIN, window_start=time(18), window_end=time(22)
+        )
+        Step.objects.create(series=chain, position=1, title="Signs", duration_minutes=60)
+        replan()
+
+        self.page.goto(self.url("/planner/"))
+        expect(self.page.locator(".week")).to_be_visible()
+        self.page.click("ul.nav-tabs >> text=year")
+
+        row = self.page.locator(".year-chain")
+        expect(row).to_have_count(1)
+        expect(row.locator(".year-tick")).to_have_count(1)
+        row.locator(".year-name a").click()
+        expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
+        self.assert_no_js_errors()
+
     def test_build_a_chain_and_work_through_it(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list")))
         self.page.click("text=new series")

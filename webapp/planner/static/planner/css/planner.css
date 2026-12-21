@@ -63,7 +63,8 @@
   background: var(--paper);
 }
 
-.planner > .list-page.week-page {
+.planner > .list-page.week-page,
+.planner > .list-page.year-page {
   max-width: 90rem;
 }
 
@@ -1536,4 +1537,136 @@ button.week-event.google.done {
   background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* ---- year: one row per chain over twelve months; a tinted bar from its first part to its last, a tick per part
+   (faint once done, accent when late), a diamond at its deadline and a line at today ---- */
+.year-wrap {
+  overflow-x: auto;
+}
+
+.year {
+  min-width: 48rem;
+}
+
+.year-row {
+  display: grid;
+  grid-template-columns: 13rem 1fr;
+  align-items: center;
+  min-height: 1.9rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.year-name {
+  overflow: hidden;
+  padding-right: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.year-chain.finished .year-name a {
+  color: var(--faint);
+}
+
+.year-track {
+  position: relative;
+  align-self: stretch;
+  min-height: 1.9rem;
+}
+
+.year-months {
+  border-bottom-color: var(--rule);
+}
+
+.year-month {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0.35rem 0 0 0.3rem;
+  border-left: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.year-month.current {
+  color: var(--accent);
+}
+
+.year-year {
+  color: var(--faint);
+}
+
+.year-rule {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--hair);
+}
+
+.year-span {
+  position: absolute;
+  top: 0.45rem;
+  bottom: 0.45rem;
+  border-left: 2px solid var(--series, var(--ink));
+  background: color-mix(in oklab, var(--series, var(--paper)) 14%, var(--paper));
+}
+
+.year-span.cont-before {
+  border-left-style: dotted;
+}
+
+.year-span.cont-after {
+  border-right: 2px dotted var(--series, var(--ink));
+}
+
+.year-chain.finished .year-span {
+  background: color-mix(in oklab, var(--series, var(--paper)) 5%, var(--paper));
+}
+
+.year-tick {
+  position: absolute;
+  top: 0.45rem;
+  bottom: 0.45rem;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+
+.year-tick.done {
+  background: var(--faint);
+  opacity: 0.6;
+}
+
+.year-tick.late {
+  background: var(--accent);
+}
+
+.year-deadline {
+  position: absolute;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--accent);
+  background: var(--paper);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.year-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--accent);
+  z-index: 1;
+}
+
+.year-empty {
+  padding: 1rem 0;
+}
+
+@media (max-width: 767.98px) {
+  .year-row {
+    grid-template-columns: 8rem 1fr;
+  }
 }
