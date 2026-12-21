@@ -52,7 +52,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 
 ## Project-wide architecture
 
-- The project package `webapp/webapp/` holds what the apps share: the shell `templates/app_base.html` (Home at `/` has one link per app; the library's `base.html` and the planner's pages extend it), `forms.py` (`BootstrapFormMixin`), `static/webapp/` (`css/site.css`), `harness.py` (test bases), `http_client.py`, `feedback.py`, `access.py`, `background.py`. It belongs to the project and is tested in `webapp/tests/`.
+- The project package `webapp/webapp/` holds what the apps share: the shell `templates/app_base.html` (Home at `/` has one link per app; the library's `base.html` and the planner's pages extend it), `forms.py` (`BootstrapFormMixin`), `static/webapp/` (`css/site.css`, which also declares the fonts the planner and training share: "Babylon CM" for titles, "Babylon UI" (Inter) for text, in `fonts/`), `harness.py` (test bases), `http_client.py`, `feedback.py`, `access.py`, `background.py`. It belongs to the project and is tested in `webapp/tests/`.
 - No app imports another: shared things are found by convention (`<app>/mcp/tools.py`, `<app>/tasks.py` `SCHEDULES`).
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).
 - Which apps an account opens (`webapp/access.py`, `can_open`): the library and the planner hold one person's data and need `library.open_library` / `planner.open_planner`, and training `training.open_training` (each person seeing only their own); superusers have every permission, grant others in `/admin/`. The permissions live on `Book`, `Series` and `Program`'s `Meta`. Enforced by `AppAccessMiddleware` (403 by URL namespace), the GraphQL view and the MCP scopes a caller keeps.
