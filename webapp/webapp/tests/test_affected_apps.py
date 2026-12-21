@@ -1,7 +1,10 @@
 """CI runs only the tests a change needs (`webapp/affected_apps.py`); these keep that choice right."""
 
 import ast
+import contextlib
+import io
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.test import SimpleTestCase
@@ -70,9 +73,10 @@ class SelectionTests(SimpleTestCase):
                 "tests=planner training webapp",
                 "coverage=planner,training",
                 "browser=training.test_browser webapp.test_browser",
+                "docker=",
             ],
         )
-        self.assertEqual(select("README.md").output().splitlines(), ["tests=", "coverage=", "browser="])
+        self.assertEqual(select("README.md").output().splitlines(), ["tests=", "coverage=", "browser=", "docker="])
 
     def test_everything_runs_every_app(self) -> None:
         self.assertEqual(
@@ -81,8 +85,51 @@ class SelectionTests(SimpleTestCase):
                 "tests=library planner tasks training webapp",
                 "coverage=library,planner,tasks,training",
                 "browser=library.test_browser planner.test_browser training.test_browser webapp.test_browser",
+                "docker=true",
             ],
         )
+
+    def test_the_docker_job_runs_only_when_the_images_inputs_change(self) -> None:
+        for path in (
+            "Dockerfile",
+            ".dockerignore",
+            "webapp/docker-entrypoint.sh",
+            "webapp/webapp/settings.py",
+            "webapp/library/static/library/js/sortable.min.js",
+            "uv.lock",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(select(path).docker)
+        for path in ("webapp/planner/services/editing.py", "webapp/training/templates/training/home.html", "README.md"):
+            with self.subTest(path=path):
+                self.assertFalse(select(path).docker)
+
+    def test_a_dockerfile_change_alone_runs_no_tests(self) -> None:
+        result = select("Dockerfile")
+
+        self.assertEqual((result.tests, result.browser, result.docker), (frozenset(), frozenset(), True))
+
+
+class CommandLineTests(SimpleTestCase):
+    def run_main(self, argv: list[str], stdin: str) -> list[str]:
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(stdin)), contextlib.redirect_stdout(out):
+            affected_apps.main(argv)
+        return out.getvalue().splitlines()
+
+    def test_no_browser_keeps_the_unit_tests_and_drops_the_browser_tests(self) -> None:
+        lines = self.run_main(["--no-browser"], "webapp/training/views.py\n")
+
+        self.assertIn("tests=training webapp", lines)
+        self.assertIn("browser=", lines)
+
+    def test_browser_only_keeps_only_the_browser_tests(self) -> None:
+        lines = self.run_main(["--browser-only"], "webapp/training/views.py\nDockerfile\n")
+
+        self.assertEqual(lines, ["tests=", "coverage=", "browser=training.test_browser webapp.test_browser", "docker="])
+
+    def test_all_selects_everything(self) -> None:
+        self.assertEqual(self.run_main(["--all"], ""), everything(discover_apps()).output().splitlines())
 
     def test_apps_are_found_in_the_project(self) -> None:
         installed = {name.split(".")[0] for name in settings.INSTALLED_APPS}
