@@ -11,7 +11,7 @@ APP_PERMISSIONS = {
     "library": "library.open_library",
     "planner": "planner.open_planner",
     "training": "training.open_training",
-    "dictionary": "dictionary.open_dictionary",
+    "dutch": "dutch.open_dutch",
 }
 
 

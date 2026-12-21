@@ -12,5 +12,5 @@ node_modules/
 # Google service account keys (the planner's Google Calendar import): kept in 1Password, never in git
 *service-account*.json
 
-# The dictionary's downloaded sources (`import_dictionary`), GiGaNT-Molex included: never in git
-webapp/dictionary-sources/
+# The dictionary's downloaded sources (`import_dutch`), GiGaNT-Molex included: never in git
+webapp/dutch-sources/

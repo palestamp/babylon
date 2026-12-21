@@ -31,9 +31,9 @@
         <em>open &rarr;</em>
       </a>
     {% endif %}
-    {% if perms.dictionary.open_dictionary %}
-      <a class="home-card" href="{% url 'dictionary:home' %}">
-        <strong>Dictionary</strong>
+    {% if perms.dutch.open_dutch %}
+      <a class="home-card" href="{% url 'dutch:home' %}">
+        <strong>Dutch</strong>
         <span>Dutch, English and Russian; de or het, and every verb conjugated</span>
         <em>open &rarr;</em>
       </a>
@@ -45,7 +45,7 @@
         <em>open &rarr;</em>
       </a>
     {% endif %}
-    {% if not perms.library.open_library and not perms.planner.open_planner and not perms.training.open_training and not perms.dictionary.open_dictionary %}
+    {% if not perms.library.open_library and not perms.planner.open_planner and not perms.training.open_training and not perms.dutch.open_dutch %}
       <p>Nothing is open to your account yet.</p>
     {% endif %}
   </nav>

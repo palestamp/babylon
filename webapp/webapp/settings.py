@@ -71,7 +71,7 @@ INSTALLED_APPS = [
     "library.apps.LibraryConfig",
     "planner.apps.PlannerConfig",
     "training.apps.TrainingConfig",
-    "dictionary.apps.DictionaryConfig",
+    "dutch.apps.DutchConfig",
     "tasks.apps.TasksConfig",
     "django_tasks_db",
 ]
@@ -152,9 +152,7 @@ DATABASE_PATH: str = os.environ.get(
     "DATABASE_PATH",
     str(BASE_DIR / "db.sqlite3") if DEVELOPMENT else "/var/opt/babylon/db.sqlite3",
 )
-DICTIONARY_DATABASE_PATH: str = os.environ.get(
-    "DICTIONARY_DATABASE_PATH", str(Path(DATABASE_PATH).with_name("dictionary.sqlite3"))
-)
+DUTCH_DATABASE_PATH: str = os.environ.get("DUTCH_DATABASE_PATH", str(Path(DATABASE_PATH).with_name("dutch.sqlite3")))
 
 DATABASES = {
     "default": {
@@ -175,11 +173,11 @@ DATABASES = {
             ),
         },
     },
-    # The dictionary's words (`dictionary/routers.py`): rebuilt from the downloaded sources by `import_dictionary`,
+    # The dictionary's words (`dutch/routers.py`): rebuilt from the downloaded sources by `import_dutch`,
     # so it needs no backup, and its long import never holds the main database's write lock.
-    "dictionary": {
+    "dutch": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": DICTIONARY_DATABASE_PATH,
+        "NAME": DUTCH_DATABASE_PATH,
         "OPTIONS": {
             "transaction_mode": "IMMEDIATE",
             "timeout": 5,
@@ -194,7 +192,7 @@ DATABASES = {
         },
     },
 }
-DATABASE_ROUTERS = ["dictionary.routers.LexiconRouter"]
+DATABASE_ROUTERS = ["dutch.routers.LexiconRouter"]
 
 
 # Password validation
@@ -310,11 +308,9 @@ GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")
 GOOGLE_CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "")
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
-# The dictionary: where `import_dictionary` keeps the files it downloads (and looks for GiGaNT-Molex), and the
+# The dictionary: where `import_dutch` keeps the files it downloads (and looks for GiGaNT-Molex), and the
 # optional Google Cloud Translation key for words the open sources leave without a translation.
-DICTIONARY_SOURCES_DIR: str = os.environ.get(
-    "DICTIONARY_SOURCES_DIR", str(Path(DATABASE_PATH).with_name("dictionary-sources"))
-)
+DUTCH_SOURCES_DIR: str = os.environ.get("DUTCH_SOURCES_DIR", str(Path(DATABASE_PATH).with_name("dutch-sources")))
 GOOGLE_TRANSLATE_API_KEY = os.environ.get("GOOGLE_TRANSLATE_API_KEY", "")
 
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")

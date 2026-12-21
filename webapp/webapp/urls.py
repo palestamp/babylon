@@ -40,7 +40,7 @@ urlpatterns = [
     path("library/", include("library.urls", namespace="library")),
     path("planner/", include("planner.urls", namespace="planner")),
     path("training/", include("training.urls", namespace="training")),
-    path("dictionary/", include("dictionary.urls", namespace="dictionary")),
+    path("dutch/", include("dutch.urls", namespace="dutch")),
     path("accounts/", include("django.contrib.auth.urls")),
     path("feedback/", feedback, name="feedback"),
     path("", TemplateView.as_view(template_name="index.html"), name="home"),

@@ -8,8 +8,8 @@ if [ "$(id -u)" = 0 ]; then
 fi
 
 python manage.py migrate --noinput
-# The dictionary's words have a database of their own (rebuilt by `manage.py import_dictionary`)
-python manage.py migrate --database dictionary --noinput
+# The dictionary's words have a database of their own (rebuilt by `manage.py import_dutch`)
+python manage.py migrate --database dutch --noinput
 
 # The background worker: tasks enqueued by pages, and the scheduled ones (/admin/tasks/). One per database; started
 # again if it ever stops.
