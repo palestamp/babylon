@@ -62,7 +62,7 @@ class PageTests(DutchCase):
                 words.record_lookup(self.user, query)
         self.assertEqual(set(Lookup.objects.values_list("query", flat=True)), {"b", "c"})
 
-    def test_an_empty_dutch_says_how_to_build_it(self) -> None:
+    def test_an_empty_dictionary_says_how_to_build_it(self) -> None:
         Entry.objects.using(DATABASE).all().delete()
         self.assertContains(self.client.get(reverse("dutch:home")), "import_dutch")
 
