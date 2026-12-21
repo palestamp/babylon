@@ -26,11 +26,11 @@
               {% if row.now_left is not None %}<div class="year-now" style="left: {{ row.now_left|stringformat:'.3f' }}%" title="now"></div>{% endif %}
               {% for bar in row.bars %}
                 {% with entry=bar.entry %}
-                  <a class="year-bar{% if not entry.chain %} event{% endif %}{% if bar.from_before %} cont-before{% endif %}{% if bar.runs_on %} cont-after{% endif %}{% if entry.finished %} finished{% endif %}"
+                  <a class="year-bar{% if not entry.chain %} year-event{% endif %}{% if bar.from_before %} cont-before{% endif %}{% if bar.runs_on %} cont-after{% endif %}{% if entry.finished %} finished{% endif %}"
                      data-series="{{ entry.series.pk }}" href="{% url 'planner:series_detail' entry.series.pk %}"
                      style="--series: {{ entry.series.color }}; --lane-index: {{ bar.lane }}; left: calc({{ bar.left|stringformat:'.3f' }}% + 3px); width: calc({{ bar.width|stringformat:'.3f' }}% - 6px)"
                      title="{{ entry.series.title }}: {{ entry.first|date:'j M' }} – {{ entry.last|date:'j M Y' }}{% if entry.chain %}, {{ entry.times }} part{{ entry.times|pluralize }}{% if entry.finished %}, finished{% elif entry.late %}, late{% endif %}{% endif %}">
-                    {% for mark in bar.marks %}<span class="year-mark{% if mark.occurrence.done %} done{% endif %}" style="left: {{ mark.left|stringformat:'.3f' }}%; width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.occurrence.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – done{% endif %}"></span>{% endfor %}
+                    {% for mark in bar.marks %}<span class="year-mark{% if mark.occurrence.done %} done{% endif %}" style="left: {{ mark.left|stringformat:'.3f' }}%; width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – done{% endif %}"></span>{% endfor %}
                     <span class="year-bar-name">{{ entry.series.title }}</span>
                   </a>
                 {% endwith %}
