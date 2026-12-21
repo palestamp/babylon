@@ -37,10 +37,10 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week")).to_be_visible()
         self.page.click("ul.nav-tabs >> text=year")
 
-        row = self.page.locator(".year-chain")
-        expect(row).to_have_count(1)
-        expect(row.locator(".year-tick")).to_have_count(1)
-        row.locator(".year-name a").click()
+        bar = self.page.locator(".year-bar")
+        expect(bar).to_have_count(1)
+        expect(bar.locator(".year-mark")).to_have_count(1)
+        bar.locator(".year-bar-name").click()
         expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
         self.assert_no_js_errors()
 

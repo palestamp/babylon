@@ -14,7 +14,7 @@ from .services import config
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
 # What each kind of series uses; the rest is cleared on save so a series never carries stale settings.
-EVENT_FIELDS = {"start", "duration_minutes"}
+EVENT_FIELDS = {"start", "duration_minutes", "show_on_year"}
 RECURRING_FIELDS = {"rrule", "until"}
 CHAIN_FIELDS = {"not_before", "deadline", "spread", "window_start", "window_end"}
 KIND_FIELDS = {
@@ -85,6 +85,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "description",
             "start",
             "duration_minutes",
+            "show_on_year",
             "rrule",
             "until",
             "not_before",
@@ -142,7 +143,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
-                empty = {"rrule": "", "spread": False}.get(name)
+                empty = {"rrule": "", "spread": False, "show_on_year": False}.get(name)
                 setattr(self.instance, name, empty)
                 cleaned[name] = empty
         return cleaned
@@ -165,7 +166,7 @@ class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[t
 
     class Meta:
         model = Series
-        fields = ["priority", "draining", "color"]
+        fields = ["priority", "draining", "color", "show_on_year"]
         widgets = {"color": ColorInput()}
 
 

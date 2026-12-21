@@ -59,11 +59,14 @@ class SeriesPageTests(PageCase):
         self.assertNotIn('name="title"', page)
         self.assertNotIn('name="rrule"', page)
 
-        response = self.client.post(url, {"priority": 5, "draining": "on", "color": "#abcdef", "title": "Ignored"})
+        response = self.client.post(
+            url, {"priority": 5, "draining": "on", "color": "#abcdef", "show_on_year": "on", "title": "Ignored"}
+        )
 
         self.assertEqual(response.status_code, 302)
         self.series.refresh_from_db()
         self.assertEqual((self.series.priority, self.series.draining, self.series.title), (5, True, "Standup"))
+        self.assertTrue(self.series.show_on_year)
 
     def test_moving_or_skipping_an_occurrence_is_refused(self) -> None:
         response = self.client.post(

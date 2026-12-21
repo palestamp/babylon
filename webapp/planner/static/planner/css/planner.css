@@ -27,6 +27,15 @@
   font-display: swap;
 }
 
+/* Inter (SIL OFL, `INTER-LICENSE.txt`), cut to Latin: the sans for small interface details (the year so far) */
+@font-face {
+  font-family: "Planner UI";
+  src: url("../fonts/Inter-Variable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ---- tokens, page and type ---- */
 .planner {
   --paper: #fdfdfb;
@@ -38,6 +47,7 @@
   --hair: #dedcd2;
   --accent: #a6381f;
   --serif: "Planner CM", "Latin Modern Roman", "CMU Serif", Georgia, "Times New Roman", serif;
+  --ui: "Planner UI", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --fs-xs: 0.9rem;
   --fs-small: 1rem;
   --fs: 1.1rem;
@@ -1539,134 +1549,198 @@ button.week-event.google.done {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
-/* ---- year: one row per chain over twelve months; a tinted bar from its first part to its last, a tick per part
-   (faint once done, accent when late), a diamond at its deadline and a line at today ---- */
+/* ---- year: like a month view with weeks for days. A row per month, a cell per week, and each chain a bar in its
+   colour over the weeks it has work in, stacked in lanes; its parts are marks a shade darker inside it ---- */
 .year-wrap {
   overflow-x: auto;
 }
 
 .year {
-  min-width: 48rem;
+  --head: 28px;
+  --lane: 24px;
+  min-width: 44rem;
+  border-top: 1px solid var(--rule);
+  /* the grid speaks interface, not prose: one sans at a few small sizes, ranked by weight and tone (in the manner
+     of Linear: Inter, 11 / 12 / 13 px, weights 400 / 510 / 590, three tones of ink, even-width figures) */
+  --ui-ink: var(--ink);
+  --ui-second: #5b5b55;
+  --ui-third: #9a9a92;
+  font-family: var(--ui);
+  font-size: 12px;
+  font-feature-settings: "cv11", "ss03";
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em;
+  -webkit-text-stroke-width: 0;
+  -webkit-font-smoothing: antialiased;
 }
 
 .year-row {
-  display: grid;
-  grid-template-columns: 13rem 1fr;
-  align-items: center;
-  min-height: 1.9rem;
   border-bottom: 1px solid var(--hair);
 }
 
-.year-name {
-  overflow: hidden;
-  padding-right: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.year-chain.finished .year-name a {
-  color: var(--faint);
-}
-
-.year-track {
+.year-weeks {
   position: relative;
-  align-self: stretch;
-  min-height: 1.9rem;
+  height: calc(var(--head) + max(var(--lanes), 1) * var(--lane) + 6px);
 }
 
-.year-months {
-  border-bottom-color: var(--rule);
-}
-
-.year-month {
+.year-week {
   position: absolute;
   top: 0;
   bottom: 0;
-  padding: 0.35rem 0 0 0.3rem;
+  width: 20%;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 0 0 8px;
   border-left: 1px solid var(--hair);
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  line-height: 13px;
+}
+
+/* months take turns: every other one sits on a faint tint, and its name marks where it begins */
+.year-week.shaded {
+  background: #f6f5f0;
+}
+
+.year-week:hover {
+  background: #efeee8;
+}
+
+.year-month-name {
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 590;
+}
+
+.year-year {
+  color: var(--ui-third);
+  font-weight: 400;
+}
+
+.year-week-number {
+  color: var(--ui-third);
+  font-size: 11px;
+  font-weight: 510;
+}
+
+.year-bar {
+  --fill: 38%;
+  position: absolute;
+  top: calc(var(--head) + var(--lane) * var(--lane-index, 0));
+  height: calc(var(--lane) - 4px);
+  overflow: hidden;
+  border-radius: 4px;
+  --bar-fill: color-mix(in oklab, var(--series, var(--rule)) var(--fill), var(--paper));
+  background: var(--bar-fill);
+  color: var(--ui-ink);
+  font-size: 12px;
+  font-weight: 510;
+  line-height: calc(var(--lane) - 4px);
   text-decoration: none;
   white-space: nowrap;
 }
 
-.year-month.current {
-  color: var(--accent);
+.year-bar:hover {
+  color: var(--ink);
+  text-decoration: none;
 }
 
-.year-year {
-  color: var(--faint);
+.year-bar.cont-before {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
-.year-rule {
-  position: absolute;
-  top: 0;
-  bottom: 0;
+.year-bar.cont-after {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.year-bar.finished {
+  opacity: 0.5;
+}
+
+.year-bar-name {
+  position: relative;
+  z-index: 4; /* over the now line too */
+  padding: 0 8px;
+  /* a halo in the bar's own colour: a mark that runs under the name doesn't cut its letters */
+  text-shadow:
+    0 0 2px var(--bar-fill),
+    0 0 2px var(--bar-fill),
+    0 0 3px var(--bar-fill);
+}
+
+/* the way through the years: one quiet group of three, in the grid's sans */
+.year-nav {
+  display: flex;
+  align-self: center;
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.planner .year-nav .btn {
+  padding: 4px 10px;
+  color: #5b5b55;
+  font-family: var(--ui);
+  font-size: 12px;
+  font-weight: 510;
+  line-height: 16px;
+  text-decoration: none;
+  -webkit-text-stroke-width: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.planner .year-nav .btn + .btn {
   border-left: 1px solid var(--hair);
 }
 
-.year-span {
-  position: absolute;
-  top: 0.45rem;
-  bottom: 0.45rem;
-  border-left: 2px solid var(--series, var(--ink));
-  background: color-mix(in oklab, var(--series, var(--paper)) 14%, var(--paper));
+.planner .year-nav .btn:hover {
+  background: var(--paper-alt);
+  color: var(--ink);
 }
 
-.year-span.cont-before {
-  border-left-style: dotted;
-}
-
-.year-span.cont-after {
-  border-right: 2px dotted var(--series, var(--ink));
-}
-
-.year-chain.finished .year-span {
-  background: color-mix(in oklab, var(--series, var(--paper)) 5%, var(--paper));
-}
-
-.year-tick {
-  position: absolute;
-  top: 0.45rem;
-  bottom: 0.45rem;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--ink);
-}
-
-.year-tick.done {
-  background: var(--faint);
-  opacity: 0.6;
-}
-
-.year-tick.late {
-  background: var(--accent);
-}
-
-.year-deadline {
-  position: absolute;
-  top: 50%;
-  width: 0.5rem;
-  height: 0.5rem;
-  border: 1px solid var(--accent);
-  background: var(--paper);
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-.year-now {
+.year-mark {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px solid var(--accent);
-  z-index: 1;
+  min-width: 3px;
+  background: color-mix(in oklab, var(--series, var(--rule)) 85%, var(--ink));
+  opacity: 0.55;
+}
+
+.year-mark.done {
+  opacity: 0.25;
+}
+
+/* now: a line down the current week's cell, as far into it as the week has gone, like the week's */
+.year-now {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--head) - 6px); /* below the week's labels */
+  bottom: 0;
+  width: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.year-now::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.planner a.year-week,
+.planner a.year-bar {
+  text-decoration: none;
 }
 
 .year-empty {
-  padding: 1rem 0;
-}
-
-@media (max-width: 767.98px) {
-  .year-row {
-    grid-template-columns: 8rem 1fr;
-  }
+  padding: 16px 0;
+  color: var(--ui-second);
+  font-size: 13px;
 }

@@ -105,7 +105,7 @@ def week(request: HttpRequest) -> HttpResponse:
 
 
 def _shown_month(query: QueryDict, now: datetime) -> date:
-    """The month the year page centres on: the one of `month` (YYYY-MM), else the current one."""
+    """The month the year page starts at: the one of `month` (YYYY-MM), else the current one."""
     try:
         shown = date.fromisoformat(f"{query.get('month', '')}-01")
     except ValueError:
