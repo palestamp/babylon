@@ -2,9 +2,9 @@
 
 import math
 from collections import defaultdict
-from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta, tzinfo
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
 DEFAULT_HORIZON = timedelta(days=365)  # nothing is placed further ahead than this
@@ -23,14 +23,19 @@ class Kind(StrEnum):
 
 @dataclass(frozen=True)
 class Limits:
-    """How long one part may be (of any chain), how much draining chain work a day holds, and the rest a draining
-    block earns before the next one."""
+    """How long one part may be (of any chain), how much draining chain work a day holds (`daily`, or a day's own
+    budget in `days`), and the rest a draining block earns before the next one."""
 
     block: timedelta | None = None  # the longest single part
     daily: timedelta | None = None  # the most in one local day
     rest_per_hour: int = 0  # minutes of rest earned per hour of effort
     full_block: timedelta = FULL_BLOCK  # the most effort that earns rest when there is no block limit
     freeze: timedelta = timedelta()  # parts starting within this of now keep their time (0: off)
+    days: Mapping[date, timedelta] = field(default_factory=dict, hash=False)  # local days with a budget of their own
+
+    def daily_on(self, day: date) -> timedelta | None:
+        """The most draining chain work on one local day (None: no limit)."""
+        return self.days.get(day, self.daily)
 
     def rest_for(self, length: timedelta) -> timedelta:
         """Rest after a draining block of `length`. Nothing drains more than a full block, so a long fixed

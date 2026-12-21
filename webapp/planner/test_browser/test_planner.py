@@ -636,6 +636,24 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual((part.start, part.pinned, part.no_room), (opens - timedelta(hours=2), True, False))
         self.assert_no_js_errors()
 
+    @override_settings(PLANNER_MAX_DAILY_MINUTES=300)
+    def test_a_day_gets_a_budget_of_its_own_from_the_week(self) -> None:
+        self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
+        monday = self.page.locator(".week-head").first.locator(".week-budget")
+        expect(monday.locator("summary")).to_contain_text("0/300")
+
+        monday.locator("summary").click()
+        monday.locator("input[name=minutes]").fill("120")
+        monday.locator("button:has-text('Save')").click()
+
+        monday = self.page.locator(".week-head").first.locator(".week-budget")  # the week was swapped in place
+        expect(monday).to_have_class("week-budget own")
+        expect(monday.locator("summary")).to_contain_text("0/120")
+        monday.locator("summary").click()
+        monday.locator("button:has-text('Usual budget')").click()
+        expect(self.page.locator(".week-head").first.locator("summary")).to_contain_text("0/300")
+        self.assert_no_js_errors()
+
     def test_the_week_can_be_paged(self) -> None:
         self.page.goto(self.url(reverse("planner:week") + "?start=2026-12-09"))
         expect(self.page.locator(".page-head h2")).to_contain_text("7 Dec")

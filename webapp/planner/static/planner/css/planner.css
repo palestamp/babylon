@@ -621,6 +621,65 @@
   border-bottom: 1px solid var(--accent);
 }
 
+/* the day's draining work against its budget: quiet unless it is the day's own budget (accent) or over it */
+.week-budget {
+  position: relative;
+  margin-left: auto;
+  color: var(--ui-third);
+  font-size: 11px;
+  font-weight: 510;
+}
+
+.week-budget > summary {
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.week-budget > summary::-webkit-details-marker {
+  display: none;
+}
+
+.week-budget > summary [aria-hidden] {
+  font-family: var(--serif);
+  font-size: 1.05em;
+}
+
+.week-budget.own > summary {
+  color: var(--accent);
+}
+
+.week-budget.over > summary {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.week-budget-form {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.3rem);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 11rem;
+  padding: 0.5rem;
+  color: var(--ui-ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.week-budget-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.week-budget-row input {
+  width: 5.5rem;
+}
+
 .week-hours,
 .week-col {
   position: relative;

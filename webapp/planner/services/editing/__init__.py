@@ -6,10 +6,12 @@
 * `parts.py`: the parts of a step you place by hand;
 * `progress.py`: finishing steps and parts;
 * `occurrences.py`: single occurrences of an event, skipped or put back;
-* `retiming.py`: another time for one occurrence, "this and the following ones", or all of them.
+* `retiming.py`: another time for one occurrence, "this and the following ones", or all of them;
+* `days.py`: a day's own daily budget.
 """
 
 from .common import IMPORTED, LOCAL_FIELDS, PlannerError
+from .days import set_day_budget
 from .occurrences import restore_occurrence, skip_occurrence
 from .parts import place_part, unpin_part
 from .progress import set_done, set_part_done
@@ -33,6 +35,7 @@ __all__ = [
     "restore_occurrence",
     "save_series",
     "save_step",
+    "set_day_budget",
     "set_done",
     "set_part_done",
     "skip_occurrence",

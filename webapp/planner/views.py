@@ -425,6 +425,21 @@ def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:
     return start, in_minutes((end if end > start else end + timedelta(days=1)) - start)
 
 
+@action("changed a day's budget")
+def day_budget(request: HttpRequest) -> HttpResponse:
+    """Give one day (`date`) a daily budget of its own (`minutes`), or the usual one back (`usual`)."""
+    with refusals(request):
+        try:
+            day = date.fromisoformat(request.POST.get("date", ""))
+        except ValueError:
+            raise PlannerError("That is not a day.") from None
+        minutes = (
+            None if "usual" in request.POST else posted_int(request, "minutes", "That is not a number of minutes.")
+        )
+        editing.set_day_budget(day, minutes)
+    return back(request)
+
+
 # --- the planner as a whole
 
 

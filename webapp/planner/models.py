@@ -287,6 +287,20 @@ class Setting(models.Model):
         return f"{self.key} = {self.value}"
 
 
+class DayBudget(models.Model):
+    """One local day whose daily budget (`max_daily_minutes`) is its own, more or less than usual; no row means the
+    usual budget. 0 means no draining chain work that day."""
+
+    date = models.DateField(unique=True)
+    minutes = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["date"]
+
+    def __str__(self) -> str:
+        return f"{self.date:%Y-%m-%d}: {self.minutes} min"
+
+
 class GoogleSync(models.Model):
     """Where the import from Google Calendar stands (one row; `services/google_sync.py`)."""
 
