@@ -3,38 +3,7 @@
    dotted for skipped ones, accent for late ones. No boxes; the only fill is a light tint of the
    series colour in the week, which shows how far a block reaches. */
 
-@font-face {
-  font-family: "Planner CM";
-  src: url("../fonts/KaTeX_Main-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Planner CM";
-  src: url("../fonts/KaTeX_Main-Italic.woff2") format("woff2");
-  font-weight: 400;
-  font-style: italic;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Planner CM";
-  src: url("../fonts/KaTeX_Main-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Inter (SIL OFL, `INTER-LICENSE.txt`), cut to Latin: the sans for small interface details (the year so far) */
-@font-face {
-  font-family: "Planner UI";
-  src: url("../fonts/Inter-Variable-latin.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
+/* the fonts ("Babylon CM" for titles, "Babylon UI" for the rest) are declared once in the shared site.css */
 
 /* ---- tokens, page and type ---- */
 .planner {
@@ -46,8 +15,8 @@
   --rule: #6f6f68;
   --hair: #dedcd2;
   --accent: #a6381f;
-  --serif: "Planner CM", "Latin Modern Roman", "CMU Serif", Georgia, "Times New Roman", serif;
-  --ui: "Planner UI", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Babylon CM", "Latin Modern Roman", "CMU Serif", Georgia, "Times New Roman", serif;
+  --ui: "Babylon UI", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   /* text is Inter on a small interface scale (as in Linear: 11 / 12 / 13 px, ranked by weight and tone); titles stay
      Computer Modern */
   --fs-xs: 11px;
@@ -141,7 +110,7 @@
   border: 1px solid #1a1a18;
   background: #fdfdfb;
   color: #1a1a18;
-  font-family: "Planner UI", "Inter", system-ui, sans-serif;
+  font-family: "Babylon UI", "Inter", system-ui, sans-serif;
   font-size: 13px;
 }
 

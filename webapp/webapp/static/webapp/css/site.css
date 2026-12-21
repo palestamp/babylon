@@ -2383,6 +2383,41 @@ form.d-flex > .btn-sm {
     padding-bottom: 0;
 }
 
+/* ---------- Shared type: the planner and training set their text in these ----------
+   "Babylon CM" is Computer Modern (the KaTeX fonts, MIT, KATEX-LICENSE.txt) for titles; "Babylon UI" is Inter
+   (SIL OFL, INTER-LICENSE.txt), cut to Latin, for everything else. A font only loads on a page that uses it. */
+@font-face {
+    font-family: "Babylon CM";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("../fonts/KaTeX_Main-Regular.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Babylon CM";
+    font-style: italic;
+    font-weight: 400;
+    font-display: swap;
+    src: url("../fonts/KaTeX_Main-Italic.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Babylon CM";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("../fonts/KaTeX_Main-Bold.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Babylon UI";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../fonts/Inter-Variable-latin.woff2") format("woff2");
+}
+
 /* ---------- Site title ---------- */
 @font-face {
     font-family: "Space Mono";
