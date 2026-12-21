@@ -1,0 +1,42 @@
+from django.contrib.auth.models import Group, User
+from django.urls import reverse
+
+from webapp.admin_panel.site import SECTIONS
+from webapp.harness import BrowserTestCase, browser_test
+
+PAGES = [
+    reverse("admin:index"),
+    *(reverse(f"admin:{label.lower().replace('.', '_')}_changelist") for label in SECTIONS),
+    reverse("admin:auth_user_add"),
+    reverse("admin:library_apitoken_add"),
+    reverse("admin:oauth2_provider_application_add"),
+]
+
+
+@browser_test
+class TestAdminPanel(BrowserTestCase):
+    def test_add_a_person_with_a_role(self) -> None:
+        # A live-server test case empties the database between tests, which removes the roles the
+        # migrations made once another browser test has run first: bring one's own.
+        Group.objects.create(name="Panel test role")
+        self.page.goto(self.url(reverse("home")))
+        self.page.click("text=admin")
+        self.page.click(".panel-tabs >> text=people")
+        self.page.click("text=Add person")
+        self.page.fill("#id_username", "ann")
+        self.page.fill("#id_password1", "correct horse battery")
+        self.page.fill("#id_password2", "correct horse battery")
+        self.page.check("label:has-text('Panel test role') input")
+        self.page.click("input[name=_save]")
+        self.page.wait_for_selector(".messagelist")
+
+        self.assertEqual([group.name for group in User.objects.get(username="ann").groups.all()], ["Panel test role"])
+        self.assert_no_js_errors()
+
+    def test_no_page_is_wider_than_a_phone(self) -> None:
+        self.set_viewport("mobile")
+        for path in [*PAGES, reverse("admin:auth_user_change", args=[self.user.pk])]:
+            with self.subTest(path=path):
+                self.page.goto(self.url(path))
+                wide = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+                self.assertLessEqual(self.page.evaluate(wide), 0)

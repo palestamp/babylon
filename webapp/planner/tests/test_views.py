@@ -39,13 +39,40 @@ class PlannerViewTests(TestCase):
 
     def test_a_series_with_nothing_coming_shows_a_dash(self) -> None:
         past = timezone.now() - timedelta(days=3)
-        old = Series.objects.create(title="Old", kind=Series.Kind.SINGLE, start=past, duration_minutes=30)
+        old = make_work(title="Old", start=past, rrule="FREQ=DAILY", until=past + timedelta(days=1))
 
         response = self.get("planner:series_list")
 
         self.assertIsNone(response.context["overview"][0]["next"])
         self.assertContains(response, "<td>–</td>", html=True)
         self.assertContains(response, old.title)
+
+    def test_single_events_that_are_over_are_not_listed(self) -> None:
+        now = timezone.now()
+
+        def single(title: str, start: timedelta, moved: timedelta | None = None, minutes: int | None = None) -> None:
+            series = Series.objects.create(title=title, kind=Series.Kind.SINGLE, start=now + start, duration_minutes=60)
+            if moved is not None:
+                Skip.objects.create(
+                    series=series, original_start=now + start, moved_to=now + moved, duration_minutes=minutes
+                )
+
+        day, hour = timedelta(days=1), timedelta(hours=1)
+        single("Over", -2 * hour)
+        single("Moved back and over", day, moved=-day)
+        single("Going on", -hour / 2)
+        single("Still going, made longer", -2 * hour, moved=-2 * hour, minutes=180)
+        single("Moved to tomorrow", -day, moved=day)
+        single("Beyond the plan", 3000 * day)
+
+        response = self.get("planner:series_list")
+
+        self.assertEqual(
+            {row["series"].title for row in response.context["overview"]},
+            {"Going on", "Still going, made longer", "Moved to tomorrow", "Beyond the plan"},
+        )
+        self.assertContains(response, "2 past events not listed")
+        self.assertEqual(Series.objects.count(), 6)  # only hidden: the week still shows them
 
     def test_a_recurring_series_shows_its_next_occurrence(self) -> None:
         work = make_work(start=timezone.now() - timedelta(days=3), rrule="FREQ=DAILY")
@@ -131,14 +158,16 @@ class PlannerViewTests(TestCase):
     def test_login_required(self) -> None:
         self.client.logout()
 
-        for name in ("series_list", "week", "settings"):
+        for name in ("series_list", "week", "year", "settings"):
             with self.subTest(name):
                 response = self.get(f"planner:{name}")
                 self.assertEqual(response.status_code, 302)
                 self.assertIn("/accounts/login/", response["Location"])
 
     def test_nav_tab_is_active(self) -> None:
-        self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/"')
+        self.assertContains(self.get("planner:series_list"), 'nav-link active" href="/planner/series/"')
+        self.assertContains(self.get("planner:week"), 'nav-link active" href="/planner/"')
+        self.assertContains(self.get("planner:year"), 'nav-link active" href="/planner/year/"')
 
 
 class PlannerPageActionTests(FrozenClockMixin, TestCase):
@@ -219,6 +248,12 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.assertEqual((step.position, step.description, step.duration_minutes), (1, "read ch. 1", 45))
         self.assertIsNotNone(step.start)
         self.assertContains(response, "A step needs a title")
+
+    def test_a_long_step_title_is_refused_with_the_reason(self) -> None:
+        chain = make_chain(steps=1)
+        response = self.post("planner:step_add", chain.pk, title="x" * 41, duration_minutes="45", follow=True)
+        self.assertContains(response, "Keep the title to 40 characters (this one has 41)")
+        self.assertFalse(chain.steps.filter(title="x" * 41).exists())
 
     def test_steps_cannot_be_added_to_an_event(self) -> None:
         response = self.post("planner:step_add", make_work().pk, title="x", duration_minutes="5", follow=True)
@@ -352,6 +387,26 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
 
         self.post("planner:part_unpin", part.pk)
         self.assertFalse(first.parts.get().pinned)
+
+    def test_the_week_page_follows_what_moved_to_another_week(self) -> None:
+        chain = make_chain(1)
+        replan()
+        part = chain.steps.get().parts.get()
+        week = reverse("planner:week")
+        here = f"{week}?start=2030-01-07"
+
+        for day, start, end, page, expected in (
+            ("2030-01-09", "10:00", "11:00", here, here),  # the same week
+            ("2030-01-15", "10:00", "11:00", here, f"{week}?start=2030-01-14"),
+            ("2030-01-02", "10:00", "11:00", here, f"{week}?start=2029-12-31"),
+            ("2030-01-06", "23:30", "00:30", here, here),  # runs on into the week shown
+            ("2030-01-16", "10:00", "11:00", "/planner/series/", "/planner/series/"),  # another page: stay
+            ("2030-01-17", "10:00", "", here, here),  # refused: stay
+        ):
+            with self.subTest(day=day, page=page):
+                data = {"kind": "part", "id": part.pk, "when_0": day, "when_1": start, "end": end, "next": page}
+                response = self.client.post(reverse("planner:place"), data)
+                self.assertRedirects(response, expected, fetch_redirect_response=False)
 
     def test_set_time_form_and_view(self) -> None:
         chain = make_chain(1)

@@ -1,8 +1,9 @@
 from datetime import date, datetime, time, timedelta
+from urllib.parse import urlsplit
 
 from django.conf import settings as django_settings
 from django.contrib import messages
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -13,6 +14,7 @@ from .actions import (
     action,
     back,
     detail_url,
+    next_url,
     posted_int,
     posted_object,
     posted_occurrence,
@@ -20,12 +22,13 @@ from .actions import (
     reports_moves,
     warn_overlaps,
 )
-from .forms import ImportedSeriesForm, MoveStepForm, SeriesForm, SettingsForm, StepForm
+from .forms import STEP_TITLE_LENGTH, ImportedSeriesForm, MoveStepForm, SeriesForm, SettingsForm, StepForm
 from .models import Series, SeriesRetime, Skip, Step, StepPart
 from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
-from .services.overview import movable_from, standings
+from .services.overview import Standing, movable_from, standings
 from .services.weekview import build_week, monday_of
+from .services.yearview import build_year
 from .solver import in_minutes
 
 UPCOMING_OCCURRENCES = 10
@@ -42,8 +45,8 @@ def series_list(request: HttpRequest) -> HttpResponse:
     def reason(step: Step) -> str:
         return result.placements[step.pk].reason
 
-    overview = [
-        {
+    def row(s: Standing) -> dict[str, object]:
+        return {
             "series": s.series,
             "steps": s.steps,
             "done": s.done,
@@ -59,22 +62,35 @@ def series_list(request: HttpRequest) -> HttpResponse:
             )
             or None,
         }
-        for s in standings(snapshot, result, now)
-    ]
-    return render(request, "planner/series_list.html", {"overview": overview})
+
+    stand = standings(snapshot, result, now)
+    shown = [s for s in stand if not s.over]
+    return render(
+        request,
+        "planner/series_list.html",
+        {
+            "overview": [row(s) for s in shown if not s.series.imported],
+            "google": [row(s) for s in shown if s.series.imported],  # folded away: many, and they change there
+            "past": len(stand) - len(shown),
+        },
+    )
+
+
+def _shown_monday(query: QueryDict, now: datetime) -> date:
+    """The week the week page shows: the one of `start`, else the current one."""
+    try:
+        return monday_of(date.fromisoformat(query.get("start", "")))
+    except ValueError:
+        return monday_of(timezone.localdate(now))
 
 
 def week(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
-    try:
-        wanted = date.fromisoformat(request.GET.get("start", ""))
-    except ValueError:
-        wanted = timezone.localdate(now)
     movable = scheduler.movable_part_pks(snapshot)
     grid = build_week(
         result.occurrences,
-        monday_of(wanted),
+        _shown_monday(request.GET, now),
         now,
         timezone.get_current_timezone(),
         movable,
@@ -95,6 +111,32 @@ def week(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _shown_month(query: QueryDict, now: datetime) -> date:
+    """The month the year page starts at: the one of `month` (YYYY-MM), else the current one."""
+    try:
+        shown = date.fromisoformat(f"{query.get('month', '')}-01")
+    except ValueError:
+        shown = None
+    if shown is None or not 1900 <= shown.year <= 2999:  # (also keeps the window's months within `date`)
+        return timezone.localdate(now).replace(day=1)
+    return shown
+
+
+def year(request: HttpRequest) -> HttpResponse:
+    now = timezone.now()
+    snapshot, result = scheduler.current_synced(now)
+    open_chains = {step.series_id for step in snapshot.steps if step.done_at is None}
+    finished = {s.pk for s in snapshot.series if s.kind == Series.Kind.CHAIN and s.pk not in open_chains}
+    grid = build_year(
+        result.occurrences, _shown_month(request.GET, now), now, timezone.get_current_timezone(), finished
+    )
+    return render(
+        request,
+        "planner/year.html",
+        {"year": grid, "this_month": timezone.localdate(now).replace(day=1)},
+    )
+
+
 def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
@@ -105,6 +147,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
     context = {
         "series": series,
         "step_form": StepForm(),
+        "step_title_length": STEP_TITLE_LENGTH,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
         "notes": result.notes.get(pk, []),
     }
@@ -225,6 +268,8 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     form = StepForm(request.POST)
     with refusals(request):
         if not form.is_valid():
+            if form.has_error("title", "too_long"):
+                raise PlannerError(" ".join(map(str, form.errors["title"])))
             raise PlannerError("A step needs a title and a duration.")
         after = request.POST.get("after", "")
         editing.add_step(series, form, after=int(after) if after.isdecimal() else None)
@@ -344,7 +389,20 @@ def place(request: HttpRequest) -> HttpResponse:
             original, scope = posted_occurrence(request), request.POST.get("scope", "one")
             overlaps = editing.place_occurrence(series, original, start, minutes, scope)
         warn_overlaps(request, overlaps)
+        if start is not None:
+            return _follow(request, series.pk, start, minutes or 0)
     return back(request, series.pk)
+
+
+def _follow(request: HttpRequest, series_id: int, start: datetime, minutes: int) -> HttpResponse:
+    """Back to the page, but from a week that no longer shows what was moved to the week where it is now."""
+    page, week_page = urlsplit(next_url(request) or ""), reverse("planner:week")
+    if page.path == week_page:
+        shown = _shown_monday(QueryDict(page.query), timezone.now())
+        first, last = (timezone.localdate(moment) for moment in (start, start + timedelta(minutes=minutes)))
+        if first >= shown + timedelta(days=7) or last < shown:
+            return HttpResponseRedirect(f"{week_page}?start={monday_of(first).isoformat()}")
+    return back(request, series_id)
 
 
 def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:
@@ -365,6 +423,21 @@ def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:
         raise PlannerError("Pick a date, a start time and an end time.")
     end = datetime.combine(timezone.localtime(start).date(), end_time, tzinfo=timezone.get_current_timezone())
     return start, in_minutes((end if end > start else end + timedelta(days=1)) - start)
+
+
+@action("changed a day's budget")
+def day_budget(request: HttpRequest) -> HttpResponse:
+    """Give one day (`date`) a daily budget of its own (`minutes`), or the usual one back (`usual`)."""
+    with refusals(request):
+        try:
+            day = date.fromisoformat(request.POST.get("date", ""))
+        except ValueError:
+            raise PlannerError("That is not a day.") from None
+        minutes = (
+            None if "usual" in request.POST else posted_int(request, "minutes", "That is not a number of minutes.")
+        )
+        editing.set_day_budget(day, minutes)
+    return back(request)
 
 
 # --- the planner as a whole

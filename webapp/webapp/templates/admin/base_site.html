@@ -1,0 +1,44 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{# Babylon's header and tabs around Django's admin pages. The breadcrumbs and the dark theme are left out. #}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title }}{% endblock %}
+
+{% block dark-mode-vars %}{% endblock %}
+
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'webapp/css/admin.css' %}" />
+  <link rel="shortcut icon" type="image/png" href="{% static 'webapp/images/favicon.ico' %}" />
+{% endblock %}
+
+{% block header %}
+  <header id="header">
+    <div id="site-name"><a href="{% url 'home' %}" title="home">Babylon</a> <span>admin</span></div>
+    {% if has_permission %}
+      <div id="user-tools">
+        <span>{{ user.get_username }}</span>
+        <a href="{% url 'admin:password_change' %}">change password</a>
+        <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+          {% csrf_token %}
+          <button type="submit">log out</button>
+        </form>
+      </div>
+    {% endif %}
+  </header>
+{% endblock %}
+
+{% block nav-breadcrumbs %}
+  {% if has_permission %}
+    <nav class="panel-tabs" aria-label="Sections">
+      {% for tab in tabs %}
+        <a href="{{ tab.url }}"{% if tab.active %} class="active" aria-current="page"{% endif %}>{{ tab.title }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+{% endblock %}
+
+{% block content_subtitle %}
+  {{ block.super }}
+  {% if intro %}<p class="panel-intro">{{ intro }}</p>{% endif %}
+{% endblock %}

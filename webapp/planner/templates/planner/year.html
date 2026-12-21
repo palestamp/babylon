@@ -1,0 +1,45 @@
+{% extends './base.html' %}
+
+{% block title %}
+  {{ year.first|date:"M Y" }} – {{ year.last|date:"M Y" }} - Planner
+{% endblock %}
+
+{% block planner_main %}
+  <div class="list-page year-page">
+    <div class="page-head" id="year-head">
+      <h2>{{ year.first|date:"M Y" }} – {{ year.last|date:"M Y" }}</h2>
+      {% include './partials/period_nav.html' with name='year' view='planner:year' param='month' previous=year.previous|date:'Y-m' current=this_month|date:'Y-m' next=year.next|date:'Y-m' %}
+    </div>
+
+    {# hovering a chain or an event lights up all of its bars, in every month #}
+    <style>{% for entry in year.entries %}.year:has(.year-bar[data-series="{{ entry.series.pk }}"]:hover) .year-bar[data-series="{{ entry.series.pk }}"]{% if not forloop.last %},{% endif %}{% endfor %}{% if year.entries %} { --fill: 62%; outline: 1px solid var(--ink); }{% endif %}</style>
+
+    <div class="year-wrap">
+      <div class="year">
+        {% for row in year.rows %}
+          <div class="year-row">
+            <div class="year-weeks" style="--lanes: {{ row.lanes }}">
+              {% for week, left in row.week_columns %}
+                <a class="year-week{% if week.opens %} opens{% endif %}{% if week.shaded %} shaded{% endif %}" href="{% url 'planner:week' %}?start={{ week.monday|date:'Y-m-d' }}" title="the week of {{ week.monday|date:'j F Y' }}"
+                   style="left: {{ left|stringformat:'.3f' }}%">{% if week.opens %}<span class="year-month-name">{{ week.opens|date:"M" }}{% if week.opens.month == 1 or forloop.parentloop.first and forloop.first %} <span class="year-year">&rsquo;{{ week.opens|date:"y" }}</span>{% endif %}</span>{% else %}<span class="year-week-number">{{ week.number }}</span>{% endif %}</a>
+              {% endfor %}
+              {% if row.now_left is not None %}<div class="year-now" style="left: {{ row.now_left|stringformat:'.3f' }}%" title="now"></div>{% endif %}
+              {% for bar in row.bars %}
+                {% with entry=bar.entry %}
+                  <a class="year-bar{% if not entry.chain %} year-event{% endif %}{% if bar.from_before %} cont-before{% endif %}{% if bar.runs_on %} cont-after{% endif %}{% if entry.finished %} finished{% endif %}"
+                     data-series="{{ entry.series.pk }}" href="{% url 'planner:series_detail' entry.series.pk %}"
+                     style="--series: {{ entry.series.color }}; --lane-index: {{ bar.lane }}; left: calc({{ bar.left|stringformat:'.3f' }}% + 3px); width: calc({{ bar.width|stringformat:'.3f' }}% - 6px)"
+                     title="{{ entry.series.title }}: {{ entry.first|date:'j M' }} – {{ entry.last|date:'j M Y' }}{% if entry.chain %}, {{ entry.times }} part{{ entry.times|pluralize }}{% if entry.finished %}, finished{% elif entry.late %}, late{% endif %}{% endif %}">
+                    {% for mark in bar.marks %}<span class="year-mark{% if mark.occurrence.done %} done{% endif %}" style="left: {{ mark.left|stringformat:'.3f' }}%; width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – done{% endif %}"></span>{% endfor %}
+                    <span class="year-bar-name">{{ entry.series.title }}</span>
+                  </a>
+                {% endwith %}
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+        {% if not year.entries %}<p class="text-muted year-empty">Nothing in these months: chains show here, and the events you mark "show on year".</p>{% endif %}
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -42,6 +42,24 @@ class LayoutTests(TestCase):
         self.assertEqual((block.left, block.width), (0, 100))
         self.assertEqual(block.label, "Event")
 
+    def test_a_card_leads_with_the_step_and_names_the_chain_once(self) -> None:
+        for chain, step, context in (
+            ("UoL Ethics", "GMM Preface", "UoL Ethics"),
+            ("Ulysses", "Ulysses 13 — Nausicaa", ""),  # the step's name says it already
+            ("Ulysses", "ulysses", ""),
+            ("Art", "Artists of the Renaissance", "Art"),  # another word
+        ):
+            with self.subTest(chain=chain, step=step):
+                series = Series(title=chain, kind=Series.Kind.CHAIN, pk=1)
+                placed = Occurrence(
+                    series, at(12, 7, 9), at(12, 7, 10), step=Step(series=series, position=1, title=step)
+                )
+                (block,) = week_of(placed).days[0].blocks
+                self.assertEqual((block.name, block.context), (step, context))
+
+        (event,) = week_of(occurrence(at(12, 7, 9), at(12, 7, 10))).days[0].blocks
+        self.assertEqual((event.name, event.context), ("Event", ""))
+
     def test_an_event_ending_at_midnight_fills_to_the_bottom(self) -> None:
         (block,) = week_of(occurrence(at(12, 7, 22), at(12, 8, 0))).days[0].blocks
 
@@ -182,6 +200,17 @@ class WeekPageTests(TestCase):
         self.assertNotContains(response, 'class="planner-tag"')  # no dots on the calendar
         self.assertContains(response, '<span class="week-end">–')  # the end time is part of the block
 
+    def test_the_panel_of_a_step_shows_its_description(self) -> None:
+        chain = make_chain(steps=1)
+        chain.steps.update(description="Ak 4:387-392, pp. 18-19")
+        replan()
+        start = chain.steps.get().start
+        assert start is not None
+
+        response = self.get(start=timezone.localtime(start).date().isoformat())
+
+        self.assertContains(response, '<p class="modal-description">Ak 4:387-392, pp. 18-19</p>')
+
     def test_an_event_wholly_under_another_stays_and_can_be_moved_or_skipped(self) -> None:
         monday = monday_of(timezone.localdate()) + timedelta(days=7)  # all of it still to come
         ten = datetime.combine(monday + timedelta(days=1), datetime.min.time().replace(hour=10), tzinfo=AMS)
@@ -236,14 +265,14 @@ class WeekPageTests(TestCase):
         overview = self.client.get(reverse("planner:series_list"))
 
         for response in (week, overview):
-            for name in ("series_list", "week", "settings"):
+            for name in ("series_list", "week", "year", "settings"):
                 self.assertContains(response, reverse(f"planner:{name}"))
             self.assertContains(response, f'<a href="{reverse("home")}" title="home">')  # the title leads home
             self.assertNotContains(
                 response, f'href="{reverse("planner:priorities")}"'
             )  # priorities live on the settings page
-        self.assertContains(week, 'class="nav-link active" href="/planner/week/"')
-        self.assertContains(overview, 'class="nav-link active" href="/planner/"')
+        self.assertContains(week, 'class="nav-link active" href="/planner/"')
+        self.assertContains(overview, 'class="nav-link active" href="/planner/series/"')
 
 
 class RestStripTests(TestCase):

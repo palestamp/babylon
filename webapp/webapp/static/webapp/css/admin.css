@@ -1,0 +1,584 @@
+/* Django's admin in Babylon's look. Loaded last, on top of Django's own stylesheets and without site.css, whose
+   Bootstrap base would fight them: the tokens below repeat the ones of site.css. */
+@font-face {
+    font-family: "Space Mono";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("../fonts/space-mono-700.woff2") format("woff2");
+}
+
+html[data-theme="light"],
+:root {
+    --ink: #3b3a37;
+    --paper: #eeece8;
+    --surface: #f7f5f1;
+    --red: #a6381f;
+    --red-strong: #8f2d16;
+    --text-subtle: #55534f;
+    --shadow-hard: 3px 3px 0 rgba(59, 58, 55, .3);
+
+    --primary: var(--ink);
+    --secondary: var(--ink);
+    --accent: var(--red);
+    --body-fg: var(--ink);
+    --body-bg: var(--paper);
+    --body-quiet-color: var(--text-subtle);
+    --body-medium-color: var(--text-subtle);
+    --body-loud-color: #2a2926;
+    --header-color: var(--ink);
+    --header-bg: var(--paper);
+    --header-branding-color: var(--ink);
+    --header-link-color: var(--ink);
+    --link-fg: var(--ink);
+    --link-hover-color: var(--red);
+    --link-selected-fg: var(--red);
+    --hairline-color: #d3d0c9;
+    --border-color: var(--ink);
+    --error-fg: var(--red);
+    --darkened-bg: #e4e1db;
+    --selected-bg: #dcdad4;
+    --selected-row: #e4e1db;
+    --button-bg: var(--ink);
+    --button-hover-bg: var(--red);
+    --default-button-bg: var(--ink);
+    --default-button-hover-bg: var(--red);
+    --close-button-bg: var(--ink);
+    --close-button-hover-bg: var(--red);
+    --delete-button-bg: var(--red);
+    --delete-button-hover-bg: var(--red-strong);
+    --object-tools-bg: var(--ink);
+    --object-tools-hover-bg: var(--red);
+    --message-info-bg: var(--surface);
+    --message-success-bg: var(--surface);
+    --message-warning-bg: var(--surface);
+    --message-error-bg: var(--surface);
+    --font-family-primary: sans-serif;
+}
+
+body {
+    font-size: 1rem;
+}
+
+#container {
+    min-width: 0;
+}
+
+/* ---------- Header and tabs ---------- */
+#header {
+    align-items: flex-end;
+    max-width: 70rem;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 1.5rem 1.25rem .75rem;
+}
+
+#site-name {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--text-subtle);
+}
+
+#site-name a:link,
+#site-name a:visited {
+    margin-right: .25rem;
+    font-family: "Space Mono", monospace;
+    font-size: 1.8rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    text-decoration: none;
+}
+
+#user-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    font-size: .875rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+#user-tools a,
+#user-tools button {
+    border: 0;
+    font-size: inherit;
+    text-decoration: underline;
+    text-transform: none;
+}
+
+#user-tools form {
+    display: inline;
+}
+
+.panel-tabs {
+    display: flex;
+    flex: none; /* a scroller in a column would otherwise shrink to nothing on a long page */
+    border-bottom: 3px solid var(--ink);
+    overflow-x: auto;
+    padding: 0 max(1.25rem, (100% - 67.5rem) / 2);
+}
+
+/* (the ids here and below outrank Django's `a:not(…)`, which underlines) */
+#container .panel-tabs a:link,
+#container .panel-tabs a:visited {
+    flex: none;
+    padding: .4rem 1rem;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+#container .panel-tabs a.active {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+/* ---------- Page ---------- */
+#content {
+    max-width: 70rem;
+    margin: 0 auto;
+    padding: 1.5rem 1.25rem 3rem;
+    box-sizing: border-box;
+}
+
+.colM,
+.colMS {
+    margin-right: 0;
+}
+
+#content h1 {
+    margin: 0 0 .25rem;
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+
+#content h2 {
+    font-size: 1.1rem;
+}
+
+.titles-and-tools {
+    align-items: flex-start;
+    margin-bottom: 1.25rem;
+}
+
+.panel-intro {
+    margin: 0;
+    color: var(--text-subtle);
+}
+
+ul.messagelist {
+    max-width: 67.5rem;
+    margin: 1rem auto 0;
+    padding: 0 1.25rem;
+}
+
+ul.messagelist li,
+ul.messagelist li.warning,
+ul.messagelist li.error {
+    margin: 0 0 .5rem;
+    border: 1px solid var(--ink);
+    box-shadow: var(--shadow-hard);
+    font-size: 1rem;
+}
+
+ul.messagelist li.warning,
+ul.messagelist li.error {
+    border-color: var(--red);
+    color: var(--red);
+}
+
+/* ---------- Overview ---------- */
+.panel-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+    gap: 1.25rem;
+}
+
+#content #content-main .panel-card {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    min-height: 6rem;
+    padding: 1.25rem;
+    border: 1px solid var(--ink);
+    background: var(--surface);
+    box-shadow: var(--shadow-hard);
+    text-decoration: none;
+}
+
+.panel-card strong {
+    font-size: 1.2rem;
+}
+
+.panel-card span {
+    color: var(--text-subtle);
+}
+
+.panel-card em {
+    font-style: normal;
+    font-weight: 700;
+    color: var(--red);
+}
+
+#content #content-main .panel-card:hover {
+    background: var(--paper);
+    border-color: var(--red);
+}
+
+/* ---------- Buttons and inputs ---------- */
+.button,
+input[type=submit],
+input[type=button],
+#container .submit-row input,
+#container .submit-row a.deletelink,
+#container a.button:link,
+#container a.button:visited,
+#changelist .actions .button,
+.change-form .actions .button,
+.object-tools a:link,
+.object-tools a:visited {
+    height: auto;
+    border-radius: 0;
+    padding: .55rem 1rem;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.25;
+    letter-spacing: 0;
+    text-transform: none;
+    text-decoration: none;
+}
+
+.button,
+input[type=submit],
+a.button {
+    box-shadow: var(--shadow-hard);
+}
+
+.object-tools a.historylink:link,
+.object-tools a.historylink:visited {
+    background: none;
+    color: var(--ink);
+    text-decoration: underline;
+}
+
+.submit-row {
+    border: 0;
+    background: none;
+    padding: 0;
+}
+
+#container .submit-row input[type=submit] {
+    white-space: normal;
+}
+
+#container .submit-row input[name=_continue],
+#container .submit-row input[name=_addanother] {
+    display: none;
+}
+
+input:not([type=checkbox], [type=radio], [type=submit], [type=hidden]),
+select,
+textarea {
+    box-sizing: border-box;
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: #fff;
+    font-size: 1rem;
+}
+
+form .aligned input:not([type=checkbox], [type=radio], [type=submit]),
+form .aligned select:not([multiple]) {
+    width: 100%;
+    max-width: 24rem;
+    height: 2.5rem;
+}
+
+form .aligned textarea {
+    width: 100%;
+    max-width: 40rem;
+    height: 6rem;
+}
+
+/* ---------- Forms ---------- */
+.module {
+    border: 0;
+    background: none;
+}
+
+fieldset.module {
+    margin: 0 0 1.5rem;
+    padding: 0 1.25rem;
+    border: 1px solid var(--ink);
+    background: var(--surface);
+}
+
+.module h2.fieldset-heading,
+.module summary .fieldset-heading {
+    margin: 0 -1.25rem;
+    padding: .6rem 1.25rem;
+    background: none;
+    color: var(--ink);
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-transform: none;
+}
+
+.module summary .fieldset-heading {
+    margin: 0;
+    padding: .6rem 0;
+}
+
+.form-row {
+    padding: 1rem 0;
+    overflow: visible;
+}
+
+.form-row:last-child {
+    border-bottom: 0;
+}
+
+.aligned .form-row > div,
+.aligned .form-row > fieldset > div {
+    width: auto;
+    max-width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .3rem;
+}
+
+.aligned label,
+.aligned legend,
+.aligned .form-row label {
+    float: none;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.help,
+form .aligned div.help,
+form .aligned .checkbox-row + .help {
+    margin: 0;
+    padding: 0;
+    font-size: .875rem;
+    color: var(--text-subtle);
+}
+
+.readonly {
+    margin: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+
+.readonly pre {
+    overflow-x: auto;
+    font-size: .8rem;
+}
+
+#id_groups > div {
+    padding: .35rem 0;
+}
+
+#id_groups label {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr;
+    align-items: baseline;
+}
+
+.checkbox-row .checkbox {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+.checkbox-row .checkbox input {
+    margin: 0;
+}
+
+.role-allows {
+    grid-column: 2;
+    font-size: .875rem;
+    font-weight: 400;
+    color: var(--text-subtle);
+}
+
+/* ---------- Lists ---------- */
+#changelist {
+    display: block;
+}
+
+#changelist .changelist-form-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* (`:has` with an id as in Django's own rule, which leaves room for a column) */
+#changelist .changelist-form-container:has(#changelist-filter) > div,
+#changelist .changelist-form-container > div {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}
+
+#changelist .results {
+    border: 1px solid var(--ink);
+    background: var(--surface);
+    overflow-x: auto;
+}
+
+#changelist table {
+    width: 100%;
+}
+
+#changelist thead th,
+#changelist thead th a:link,
+#changelist thead th a:visited {
+    background: none;
+    color: var(--text-subtle);
+    font-size: .875rem;
+    font-weight: 400;
+    text-transform: none;
+}
+
+#changelist thead th {
+    border-bottom: 1px solid var(--ink);
+}
+
+#changelist tbody th,
+#changelist tbody td {
+    padding: .7rem .6rem;
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+#changelist tbody .field-took,
+#changelist tbody .field-schedule {
+    white-space: nowrap;
+}
+
+#changelist tbody tr:nth-child(even) {
+    background: none;
+}
+
+#changelist tbody tr.selected,
+#changelist tbody tr:hover {
+    background: var(--darkened-bg);
+}
+
+#changelist .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    padding: 0 0 1rem;
+    border: 0;
+    background: none;
+}
+
+#changelist .actions select {
+    height: 2.5rem;
+    margin: 0 0 0 .5rem;
+}
+
+#changelist .paginator {
+    border: 0;
+    background: none;
+    padding: .75rem 0;
+    color: var(--text-subtle);
+}
+
+/* the filter: one row above the list instead of a column beside it */
+#changelist #changelist-filter {
+    display: flex;
+    order: -1;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem 1rem;
+    width: auto;
+    margin: 0;
+    border: 0;
+    background: none;
+}
+
+#changelist-filter h2,
+#changelist-filter summary,
+#changelist-filter #changelist-filter-extra-actions {
+    display: none;
+}
+
+#changelist-filter ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+#changelist-filter li,
+#changelist-filter li.selected {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+/* ---------- A secret, shown once ---------- */
+.secret-once {
+    box-sizing: border-box;
+    padding: 1.25rem;
+    border: 1px solid var(--ink);
+    background: var(--surface);
+    box-shadow: var(--shadow-hard);
+}
+
+.secret-warning {
+    font-weight: 700;
+    color: var(--red);
+}
+
+.secret-once dd {
+    margin: .25rem 0 1rem;
+}
+
+.secret-once code {
+    display: block;
+    padding: .6rem;
+    border: 1px solid var(--ink);
+    background: #fff;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+@media (max-width: 767px) {
+    #header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: .5rem;
+    }
+
+    #container .panel-tabs a:link,
+    #container .panel-tabs a:visited {
+        padding: .7rem .9rem;
+    }
+
+    #content {
+        padding: 1rem 1rem 3rem;
+    }
+
+    #content #content-main .panel-card {
+        min-height: 0;
+    }
+
+    .titles-and-tools {
+        flex-direction: column;
+        gap: .75rem;
+    }
+}

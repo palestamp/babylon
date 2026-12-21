@@ -448,36 +448,20 @@ class BookRecommendation(models.Model):
         return f"{self.source_book.title} -> {self.recommended_book.title} ({self.similarity_score:.3f})"
 
 
-def new_job_id() -> str:
+def new_progress_id() -> str:
     return uuid.uuid4().hex
 
 
-class Job(models.Model):
-    """A unit of background work with persisted status and progress messages (see services/jobs.py)."""
+class TaskProgress(models.Model):
+    """A background task somebody started and watches: whose it is and what it has said so far
+    (see services/task_progress.py). Its status is that of its Django task result."""
 
-    class Status(models.TextChoices):
-        PENDING = "pending"
-        RUNNING = "running"
-        DONE = "done"
-        FAILED = "failed"
-
-    id = models.CharField(primary_key=True, max_length=32, default=new_job_id, editable=False)
-    kind = models.CharField(max_length=50)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE, related_name="jobs")
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    id = models.CharField(primary_key=True, max_length=32, default=new_progress_id, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_progress")
+    result_id = models.CharField(max_length=64)
     messages = models.JSONField(default=list)
-    warnings = models.JSONField(default=list)
     error = models.CharField(max_length=500, blank=True)
-    redirect_url = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(default=timezone.now)
-
-    class Meta:
-        indexes = [models.Index(fields=["status", "updated_at"])]
-
-    @property
-    def is_active(self) -> bool:
-        return self.status in (self.Status.PENDING, self.Status.RUNNING)
 
 
 class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin
@@ -559,8 +543,14 @@ class ApiToken(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(null=True, blank=True)
 
+    raw_key: str  # only on the instance that `set_new_key` was called on
+
     def __str__(self) -> str:
-        return f"token for {self.user_id}"
+        return f"token of {self.user.username}"
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_at is not None and self.expires_at <= timezone.now()
 
     @staticmethod
     def hash_key(key: str) -> str:
@@ -569,9 +559,17 @@ class ApiToken(models.Model):
     @classmethod
     def issue(cls, user: t.Any, expires_in_days: int | None = None) -> tuple[ApiToken, str]:
         """Create a token for `user` ; returns it with the raw key."""
-        key = secrets.token_hex(20)
-        expires_at = timezone.now() + dt.timedelta(days=expires_in_days) if expires_in_days else None
-        return cls.objects.create(user=user, key_hash=cls.hash_key(key), expires_at=expires_at), key
+        token = cls(user=user)
+        key = token.set_new_key(expires_in_days)
+        token.save()
+        return token, key
+
+    def set_new_key(self, expires_in_days: int | None = None) -> str:
+        """Give an unsaved token its key, and return it: only the hash is saved."""
+        self.raw_key = secrets.token_hex(20)
+        self.key_hash = self.hash_key(self.raw_key)
+        self.expires_at = timezone.now() + dt.timedelta(days=expires_in_days) if expires_in_days else None
+        return self.raw_key
 
     @classmethod
     def authenticate(cls, key: str) -> t.Any | None:
@@ -579,6 +577,4 @@ class ApiToken(models.Model):
         token = cls.objects.select_related("user").filter(key_hash=cls.hash_key(key)).first()
         if token is None or not token.user.is_active:
             return None
-        if token.expires_at is not None and token.expires_at <= timezone.now():
-            return None
-        return token.user
+        return None if token.is_expired else token.user

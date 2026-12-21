@@ -6,10 +6,11 @@ Nothing past changes, so keeping it only makes every undo snapshot (`history.cap
   touched, not even its old finished steps;
 * single events, and recurring ones whose last start (`until`) has passed, with everything of theirs;
 * the changed occurrences (`Skip`) of the recurring events that go on;
+* the past days' own budgets (`DayBudget`);
 * undo snapshots older than that (undoing them would bring the old rows back).
 
 Retimes stay: a "this and following" change still applies to the occurrences after the cutoff.
-Run daily by `manage.py purge_planner` (the Docker entrypoint does it)."""
+Run daily by the background worker (`planner/tasks.py`), or by hand with `manage.py purge_planner`."""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -18,7 +19,7 @@ from itertools import groupby
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import Revision, Series, Skip, Step, StepPart
+from ..models import DayBudget, Revision, Series, Skip, Step, StepPart
 from . import config
 from .scheduler import replan
 
@@ -28,11 +29,12 @@ class Purged:
     series: int = 0
     occurrences: int = 0
     revisions: int = 0
+    days: int = 0
 
     def __str__(self) -> str:
         return (
-            f"Deleted {self.series} series, {self.occurrences} changed occurrence(s) "
-            f"and {self.revisions} undo snapshot(s)."
+            f"Deleted {self.series} series, {self.occurrences} changed occurrence(s), "
+            f"{self.days} day budget(s) and {self.revisions} undo snapshot(s)."
         )
 
 
@@ -107,8 +109,9 @@ def purge(now: datetime | None = None) -> Purged:
         Series.objects.filter(pk__in=series).delete()  # their steps, parts and changes go with them
         changes = _old_changes(before)
         Skip.objects.filter(pk__in=changes).delete()
+        days, _ = DayBudget.objects.filter(date__lt=timezone.localdate(before)).delete()
         revisions, _ = Revision.objects.filter(created__lt=before).delete()
-        purged = Purged(len(series), len(changes), revisions)
+        purged = Purged(len(series), len(changes), revisions, days)
         if series or changes:
             replan(now)
     return purged

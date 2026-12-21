@@ -18,9 +18,9 @@
       </a>
     {% endif %}
     {% if perms.planner.open_planner %}
-      <a class="home-card" href="{% url 'planner:series_list' %}">
+      <a class="home-card" href="{% url 'planner:week' %}">
         <strong>Planner</strong>
-        <span>your series, week and settings</span>
+        <span>your week, year, series and settings</span>
         <em>open &rarr;</em>
       </a>
     {% endif %}
@@ -31,7 +31,21 @@
         <em>open &rarr;</em>
       </a>
     {% endif %}
-    {% if not perms.library.open_library and not perms.planner.open_planner and not perms.training.open_training %}
+    {% if perms.dutch.open_dutch %}
+      <a class="home-card" href="{% url 'dutch:home' %}">
+        <strong>Dutch</strong>
+        <span>Dutch, English and Russian; de or het, and every verb conjugated</span>
+        <em>open &rarr;</em>
+      </a>
+    {% endif %}
+    {% if user.is_superuser %}
+      <a class="home-card" href="{% url 'admin:index' %}">
+        <strong>Admin</strong>
+        <span>accounts, access and the worker</span>
+        <em>open &rarr;</em>
+      </a>
+    {% endif %}
+    {% if not perms.library.open_library and not perms.planner.open_planner and not perms.training.open_training and not perms.dutch.open_dutch %}
       <p>Nothing is open to your account yet.</p>
     {% endif %}
   </nav>

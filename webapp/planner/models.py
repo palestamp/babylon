@@ -45,6 +45,10 @@ class Series(CheckedInClean):
         default=False,
         help_text="Mentally draining: subject to the energy limits (block length, daily budget, rest after a block).",
     )
+    show_on_year = models.BooleanField(
+        default=False,
+        help_text="Show it on the year view, like a chain (single and recurring events; chains are always there).",
+    )
     color = models.CharField(
         max_length=7, default="#6c757d", validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")]
     )
@@ -84,7 +88,7 @@ class Series(CheckedInClean):
     window_end = models.TimeField(null=True, blank=True, help_text="Steps end no later than this local time.")
 
     # imported from Google Calendar (`services/google_sync.py`): Google owns its time, title and changed
-    # occurrences, so the planner shows it read-only; only priority, draining and colour are yours
+    # occurrences, so the planner shows it read-only; only priority, draining, colour and show_on_year are yours
     google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
     google_url = models.URLField(max_length=1024, blank=True, editable=False)
 
@@ -281,6 +285,20 @@ class Setting(models.Model):
 
     def __str__(self) -> str:
         return f"{self.key} = {self.value}"
+
+
+class DayBudget(models.Model):
+    """One local day whose daily budget (`max_daily_minutes`) is its own, more or less than usual; no row means the
+    usual budget. 0 means no draining chain work that day."""
+
+    date = models.DateField(unique=True)
+    minutes = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["date"]
+
+    def __str__(self) -> str:
+        return f"{self.date:%Y-%m-%d}: {self.minutes} min"
 
 
 class GoogleSync(models.Model):

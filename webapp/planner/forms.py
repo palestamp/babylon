@@ -14,7 +14,7 @@ from .services import config
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
 # What each kind of series uses; the rest is cleared on save so a series never carries stale settings.
-EVENT_FIELDS = {"start", "duration_minutes"}
+EVENT_FIELDS = {"start", "duration_minutes", "show_on_year"}
 RECURRING_FIELDS = {"rrule", "until"}
 CHAIN_FIELDS = {"not_before", "deadline", "spread", "window_start", "window_end"}
 KIND_FIELDS = {
@@ -85,6 +85,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "description",
             "start",
             "duration_minutes",
+            "show_on_year",
             "rrule",
             "until",
             "not_before",
@@ -142,7 +143,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
-                empty = {"rrule": "", "spread": False}.get(name)
+                empty = {"rrule": "", "spread": False, "show_on_year": False}.get(name)
                 setattr(self.instance, name, empty)
                 cleaned[name] = empty
         return cleaned
@@ -165,8 +166,14 @@ class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[t
 
     class Meta:
         model = Series
-        fields = ["priority", "draining", "color"]
+        fields = ["priority", "draining", "color", "show_on_year"]
         widgets = {"color": ColorInput()}
+
+
+STEP_TITLE_LENGTH = 40  # what two lines of a card on the week hold
+STEP_TITLE_HINT = (
+    f"A short name, at most {STEP_TITLE_LENGTH} characters; chapters, pages and sources go in the description."
+)
 
 
 class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
@@ -183,10 +190,22 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         ]
         field_classes = {"not_before": DateTimeField, "deadline": DateTimeField}
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+        help_texts = {"title": STEP_TITLE_HINT}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["min_part_minutes"].required = False
+
+    def clean_title(self) -> str:
+        """Only a new or changed title has to be short, so a step named before the limit can still be edited."""
+        title = str(self.cleaned_data["title"])
+        if len(title) > STEP_TITLE_LENGTH and title != self.initial.get("title"):
+            raise ValidationError(
+                f"Keep the title to {STEP_TITLE_LENGTH} characters (this one has {len(title)}): "
+                "chapters, pages and sources go in the description.",
+                code="too_long",
+            )
+        return title
 
     def clean_min_part_minutes(self) -> int:
         return int(self.cleaned_data["min_part_minutes"] or DEFAULT_MIN_PART_MINUTES)

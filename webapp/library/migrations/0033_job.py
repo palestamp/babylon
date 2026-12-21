@@ -18,7 +18,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='Job',
             fields=[
-                ('id', models.CharField(default=library.models.new_job_id, editable=False, max_length=32, primary_key=True, serialize=False)),
+                ('id', models.CharField(default=library.models.new_progress_id, editable=False, max_length=32, primary_key=True, serialize=False)),
                 ('kind', models.CharField(max_length=50)),
                 ('status', models.CharField(choices=[('pending', 'Pending'), ('running', 'Running'), ('done', 'Done'), ('failed', 'Failed')], default='pending', max_length=10)),
                 ('messages', models.JSONField(default=list)),

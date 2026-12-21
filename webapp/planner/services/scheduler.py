@@ -22,7 +22,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from .. import solver
-from ..models import Series, SeriesRetime, Skip, Step, StepPart
+from ..models import DayBudget, Series, SeriesRetime, Skip, Step, StepPart
 from ..solver import DEFAULT_HORIZON, NO_LIMITS, Limits, PartPlan, Placement, hm, in_minutes
 from . import config
 from .local_time import local_clock
@@ -269,8 +269,9 @@ def load() -> Snapshot:
 
 
 def stored_limits() -> Limits:
-    """The energy economy from the settings table (0 turns a limit off)."""
+    """The energy economy from the settings table (0 turns a limit off) and the days with a budget of their own."""
     stored = config.values()
+    days = {day: timedelta(minutes=minutes) for day, minutes in DayBudget.objects.values_list("date", "minutes")}
     block, daily = stored["max_block_minutes"], stored["max_daily_minutes"]
     return Limits(
         timedelta(minutes=block) if block > 0 else None,
@@ -278,6 +279,7 @@ def stored_limits() -> Limits:
         stored["rest_minutes_per_hour"],
         timedelta(minutes=stored["full_block_minutes"]),
         timedelta(hours=stored["freeze_hours"]),
+        days,
     )
 
 

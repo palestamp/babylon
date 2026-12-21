@@ -59,11 +59,14 @@ class SeriesPageTests(PageCase):
         self.assertNotIn('name="title"', page)
         self.assertNotIn('name="rrule"', page)
 
-        response = self.client.post(url, {"priority": 5, "draining": "on", "color": "#abcdef", "title": "Ignored"})
+        response = self.client.post(
+            url, {"priority": 5, "draining": "on", "color": "#abcdef", "show_on_year": "on", "title": "Ignored"}
+        )
 
         self.assertEqual(response.status_code, 302)
         self.series.refresh_from_db()
         self.assertEqual((self.series.priority, self.series.draining, self.series.title), (5, True, "Standup"))
+        self.assertTrue(self.series.show_on_year)
 
     def test_moving_or_skipping_an_occurrence_is_refused(self) -> None:
         response = self.client.post(
@@ -115,9 +118,14 @@ class SeriesPageTests(PageCase):
         self.assertIn(" google", standup.split('"', 1)[0])  # a double bar
         self.assertIn("from Google Calendar", standup)
         self.assertNotIn("google", lunch.split('"', 1)[0])
-        self.assertEqual(week.count('aria-label="from Google Calendar">↓</span>'), 1)  # one Standup this week
+        self.assertEqual(week.count('aria-label="from Google Calendar">g</span>'), 1)  # one Standup this week
         self.assertIn('<span class="chip chip-google"', week)  # and its panel says so
         self.assertEqual(listing.count('<tr class="google">'), 1)
+        mine, folded = listing.split('<details class="google-fold">')
+        self.assertIn("Lunch", mine)
+        self.assertNotIn("Standup", mine)  # Google's events are folded away, closed
+        self.assertIn("Standup", folded)
+        self.assertIn("<summary>Synced events</summary>", folded)
 
 
 class SettingsBlockTests(PageCase):

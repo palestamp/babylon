@@ -58,7 +58,7 @@ if env_bool("DJANGO_BEHIND_PROXY", False):
 # Application definition
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "webapp.admin_panel.apps.PanelConfig",  # django.contrib.admin
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -71,6 +71,9 @@ INSTALLED_APPS = [
     "library.apps.LibraryConfig",
     "planner.apps.PlannerConfig",
     "training.apps.TrainingConfig",
+    "dutch.apps.DutchConfig",
+    "tasks.apps.TasksConfig",
+    "django_tasks_db",
 ]
 
 MIDDLEWARE = [
@@ -149,6 +152,7 @@ DATABASE_PATH: str = os.environ.get(
     "DATABASE_PATH",
     str(BASE_DIR / "db.sqlite3") if DEVELOPMENT else "/var/opt/babylon/db.sqlite3",
 )
+DUTCH_DATABASE_PATH: str = os.environ.get("DUTCH_DATABASE_PATH", str(Path(DATABASE_PATH).with_name("dutch.sqlite3")))
 
 DATABASES = {
     "default": {
@@ -168,8 +172,27 @@ DATABASES = {
                 "PRAGMA temp_store=MEMORY;"
             ),
         },
-    }
+    },
+    # The dictionary's words (`dutch/routers.py`): rebuilt from the downloaded sources by `import_dutch`,
+    # so it needs no backup, and its long import never holds the main database's write lock.
+    "dutch": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": DUTCH_DATABASE_PATH,
+        "OPTIONS": {
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 5,
+            "init_command": (
+                "PRAGMA journal_mode=WAL;"
+                "PRAGMA synchronous=NORMAL;"
+                "PRAGMA busy_timeout=5000;"
+                "PRAGMA foreign_keys=ON;"
+                "PRAGMA cache_size=-20000;"
+                "PRAGMA temp_store=MEMORY;"
+            ),
+        },
+    },
 }
+DATABASE_ROUTERS = ["dutch.routers.LexiconRouter"]
 
 
 # Password validation
@@ -248,6 +271,9 @@ LOGGING = {
             "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO").upper(),
             "handlers": ["console"],
         },
+        # they log every start, finish and look at the queue; failures still show
+        "django.tasks": {"level": "WARNING"},
+        "django_tasks_db": {"level": "WARNING"},
     },
     "formatters": {
         "simple": {
@@ -276,13 +302,17 @@ PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOU
 
 # Planner: events you invite GOOGLE_CALENDAR_ID (a Google account) to are imported, read-only
 # (planner/services/google_sync.py). The service account's JSON key is GOOGLE_SERVICE_ACCOUNT_FILE; the calendar is
-# shared with that service account ("See all event details"). Off unless both are set. The Docker image syncs
-# every GOOGLE_SYNC_INTERVAL_SECONDS (0: only the planner settings page's "Sync now").
+# shared with that service account ("See all event details"). Off unless both are set. How often it syncs is the
+# task sync_google_calendar in the admin (/admin/tasks/).
 GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")
 GOOGLE_CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "")
-GOOGLE_SYNC_INTERVAL_SECONDS = int(os.environ.get("GOOGLE_SYNC_INTERVAL_SECONDS", "300"))
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
+# The dictionary: where `import_dutch` keeps the files it downloads (and looks for GiGaNT-Molex), and the
+# optional Google Cloud Translation key for words the open sources leave without a translation.
+DUTCH_SOURCES_DIR: str = os.environ.get("DUTCH_SOURCES_DIR", str(Path(DATABASE_PATH).with_name("dutch-sources")))
+GOOGLE_TRANSLATE_API_KEY = os.environ.get("GOOGLE_TRANSLATE_API_KEY", "")
+
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "")
 OPENAI_TIMEOUT = float(os.environ.get("OPENAI_TIMEOUT", "30"))
@@ -304,8 +334,5 @@ READING_BUDGET_CENTS_PER_PAGE = float(os.environ.get("READING_BUDGET_CENTS_PER_P
 READING_BUDGET_INITIAL = int(os.environ.get("READING_BUDGET_INITIAL", "0"))  # cents
 READING_BUDGET_SEED = os.environ.get("READING_BUDGET_SEED", "") or SECRET_KEY  # keeps the random draws unpredictable
 
-# Background jobs (library/services/jobs.py): they run in a thread pool of the web process.
-JOB_WORKERS = int(os.environ.get("JOB_WORKERS", "2"))
-JOB_STALE_SECONDS = 600  # a pending/running job without progress for this long counts as interrupted
-JOB_RETENTION_HOURS = 24  # `purge_jobs` deletes finished jobs older than this
-JOBS_EAGER = False  # run jobs inline in the caller (tests)
+# Background tasks: enqueued in the database, run by one worker process (`manage.py run_worker`, the `tasks` app).
+TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}

@@ -1,0 +1,18 @@
+{# A day's draining chain work against its daily budget, in the week's day head; opens to give the day a budget of its own. #}
+<details class="week-budget{% if day.own_budget %} own{% endif %}{% if day.budget is not None and day.drained > day.budget %} over{% endif %}">
+  <summary title="draining chain work: {{ day.drained }}{% if day.budget is not None %} of {{ day.budget }}{% endif %} min{% if day.own_budget %} (this day's own budget){% elif day.budget is None %} (no daily budget){% endif %}"><span aria-hidden="true">†</span><span class="visually-hidden">draining, budget</span> {{ day.drained }}{% if day.budget is not None %}/{{ day.budget }}{% endif %}</summary>
+  <form class="week-budget-form" method="post" action="{% url 'planner:day_budget' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+    <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}" />
+    <label for="budget-{{ day.date|date:'Ymd' }}">Budget for {{ day.date|date:"D j M" }}</label>
+    <div class="week-budget-row">
+      <input id="budget-{{ day.date|date:'Ymd' }}" class="form-control form-control-sm" type="number" name="minutes" min="0" max="1440" step="5" required value="{{ day.budget|default_if_none:'' }}" />
+      <span>min</span>
+    </div>
+    <div class="week-budget-row">
+      <button type="submit" class="btn btn-default btn-sm">Save</button>
+      {% if day.own_budget %}<button type="submit" name="usual" value="1" class="btn btn-link btn-sm" formnovalidate>Usual budget</button>{% endif %}
+    </div>
+  </form>
+</details>

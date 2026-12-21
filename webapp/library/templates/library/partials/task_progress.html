@@ -1,0 +1,17 @@
+<div id="task-progress"
+  {% if state.is_active %}hx-get="{% url 'library:task_status' state.progress.pk %}" hx-trigger="load delay:1s" hx-swap="outerHTML"{% endif %}>
+  {% for message in state.progress.messages %}
+    <div class="event event-m">
+      <small class="{% if not forloop.last or not state.is_active %}progress-mark{% endif %}">{% if forloop.last and state.is_active %}▢{% else %}▨{% endif %}</small>
+      <small>{{ message }}</small>
+    </div>
+  {% empty %}
+    {% if state.is_active %}<div class="event event-m"><small>{% if state.is_waiting %}Waiting to start...{% else %}Working...{% endif %}</small></div>{% endif %}
+  {% endfor %}
+  {% if state.error %}
+    <div class="alert alert-danger" role="alert" id="task-error">{{ state.error }}</div>
+    <a href="{% url 'library:book_new' %}">back to the form</a>
+  {% elif state.is_done %}
+    <small>Done.</small>
+  {% endif %}
+</div>

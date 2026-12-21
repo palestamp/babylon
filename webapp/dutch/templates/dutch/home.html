@@ -1,0 +1,40 @@
+{% extends 'dutch/base.html' %}
+
+{% block dutch_main %}
+  <section class="dutch-panel">
+    <h1 class="dutch-title">Dutch</h1>
+    <form class="dutch-search" method="get" action="{% url 'dutch:home' %}" role="search">
+      <input
+        type="search"
+        name="q"
+        value="{{ query }}"
+        aria-label="word"
+        placeholder="a Dutch, English or Russian word"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        {% if not query %}autofocus{% endif %}
+        hx-get="{% url 'dutch:home' %}"
+        hx-trigger="input changed delay:300ms, search"
+        hx-target="#dutch-results"
+        hx-push-url="true"
+      />
+      <button type="submit" class="btn">look up</button>
+    </form>
+
+    {% if empty %}
+      <p class="dutch-empty">The dictionary is empty: run <code>manage.py import_dutch</code> to build it.</p>
+    {% endif %}
+
+    <div id="dutch-results" class="dutch-panel" aria-live="polite">{% include 'dutch/partials/results.html' %}</div>
+
+    {% if recent and not query %}
+      <section>
+        <h2 class="dutch-label">Looked up lately</h2>
+        <ul class="dutch-recent">
+          {% for lookup in recent %}<li><a href="?q={{ lookup.query|urlencode }}">{{ lookup.query }}</a></li>{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

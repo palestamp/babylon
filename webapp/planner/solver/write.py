@@ -171,8 +171,8 @@ class ChainWriter:
         chains, name = self.chains, f"{self.at.days[day]:%a}"
         load = chains.calendar.load.get(day, 0)
         shortest = self.tasks[step.id].smallest
-        if self.series.draining and load + shortest > chains.bounds.energy:
-            return f"{name} has no room left in the {chains.bounds.energy} min daily budget"
+        if self.series.draining and load + shortest > (energy := chains.bounds.energy(day)):
+            return f"{name} has no room left in the {energy} min daily budget"
         if chains.hurries(piece, self.tasks):
             return ""  # no day is too tiring for it
         if self.series.draining and load:

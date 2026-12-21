@@ -24,9 +24,9 @@
       </div>
       <div class="chips">
         <span class="chip">{{ series.get_kind_display }}</span>
-        {% if series.imported %}<span class="chip" title="Change it in Google Calendar; remove the planner's address from its guests to drop it">from Google Calendar</span>{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
+        {% if series.imported %}<span class="chip" title="Change it in Google Calendar; remove the planner's address from its guests to drop it">{% include './partials/google.html' %}</span>{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
         <span class="chip">priority {{ series.priority }}</span>
-        {% if series.draining %}<span class="chip chip-draining" title="mentally draining: the energy limits apply">draining</span>{% endif %}
+        {% if series.draining %}<span class="chip chip-draining">{% include './partials/draining.html' %}</span>{% endif %}
         {% if series.kind == 'chain' %}
           {% for other in waiting_for %}<a class="chip" href="{% url 'planner:series_detail' other.pk %}">after {{ other.title }}</a>{% endfor %}
           {% if series.not_before %}<span class="chip">from {{ series.not_before|date:"D j M Y, H:i" }}</span>{% endif %}
@@ -176,7 +176,7 @@
       <form method="post" action="{% url 'planner:step_add' series.pk %}" x-data="{ split: false }">
         {% csrf_token %}
         <div class="add-step-fields">
-          <input type="text" name="title" class="form-control form-control-sm add-title" placeholder="title" aria-label="title" required />
+          <input type="text" name="title" class="form-control form-control-sm add-title" placeholder="title" aria-label="title" pattern=".{1,{{ step_title_length }}}" title="{{ step_form.title.help_text }}" required />
           <input type="text" name="description" class="form-control form-control-sm add-description" placeholder="description (optional)" aria-label="description" />
           <label class="planner-minutes-field"><input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" /> min</label>
           <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>

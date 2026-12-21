@@ -59,3 +59,7 @@
     margin: 1.5rem 0 0;
     text-align: center;
 }
+
+.home-logout a.btn {
+    text-decoration: none;
+}

@@ -14,12 +14,13 @@
       {{ form.non_field_errors }}
 
       {% if series.imported %}
-        <p class="text-muted small">From Google Calendar: its time and title change there{% if series.google_url %} (<a href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>){% endif %}. Here you choose its priority, whether it is draining, and its colour.</p>
+        <p class="text-muted small">From Google Calendar: its time and title change there{% if series.google_url %} (<a href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>){% endif %}. Here you choose its priority, whether it is draining, its colour and whether the year view shows it.</p>
         <div class="planner-form-row">
           {% include './partials/field.html' with field=form.priority %}
           {% include './partials/field.html' with field=form.draining %}
           {% include './partials/field.html' with field=form.color %}
         </div>
+        {% include './partials/field.html' with field=form.show_on_year %}
       {% else %}
       <div class="planner-form-row">
         {% include './partials/field.html' with field=form.title %}
@@ -35,6 +36,7 @@
           {% include './partials/field.html' with field=form.start %}
           {% include './partials/field.html' with field=form.duration_minutes %}
         </div>
+        {% include './partials/field.html' with field=form.show_on_year %}
       </div>
 
       <div x-show="kind === 'recurring'" x-cloak>

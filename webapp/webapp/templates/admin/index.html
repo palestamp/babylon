@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+
+{% block bodyclass %}{{ block.super }} overview{% endblock %}
+
+{% block content %}
+  <div id="content-main" class="panel-cards">
+    {% for card in cards %}
+      <a class="panel-card" href="{{ card.url }}">
+        <strong>{{ card.title }}</strong>
+        <span>{{ card.summary.text }}</span>
+        {% if card.summary.problem %}<em>{{ card.summary.problem }}</em>{% endif %}
+      </a>
+    {% endfor %}
+  </div>
+{% endblock %}

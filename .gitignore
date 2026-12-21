@@ -3,7 +3,6 @@ __pycache__
 webapp/db.sqlite3
 webapp/staticfiles/
 **/.mypy_cache
-.claude-run/
 *.sql
 *.sqlite3
 backup*
@@ -12,3 +11,6 @@ node_modules/
 
 # Google service account keys (the planner's Google Calendar import): kept in 1Password, never in git
 *service-account*.json
+
+# The dictionary's downloaded sources (`import_dutch`), GiGaNT-Molex included: never in git
+webapp/dutch-sources/

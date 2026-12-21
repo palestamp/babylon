@@ -87,7 +87,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
         self.assertContains(page, 'name="end"')  # start and end time
         self.assertContains(page, "open series")
         self.assertNotContains(page, "start now")  # parts are pinned only by moving them
-        self.assertContains(page, 'name="next" value="/planner/week/"')
+        self.assertContains(page, 'name="next" value="/planner/"')
 
     def test_a_menu_is_not_shown_for_something_that_is_over_or_done(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 18, 30))

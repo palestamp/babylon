@@ -242,7 +242,12 @@ class Stored:
 @dataclass(frozen=True)
 class Limits:
     max_part: timedelta  # max_part_size
-    energy: timedelta  # of one day
+    daily: timedelta  # the energy of a day
+    days: dict[date, timedelta] = field(default_factory=dict, hash=False)  # days given an energy of their own
+
+    def energy(self, day: date) -> timedelta:
+        """The energy of one (local) day."""
+        return self.days.get(day, self.daily)
 
 
 class World:
@@ -254,7 +259,9 @@ class World:
         self.tz = problem.tz
         self.now = _utc(problem.now)
         self.horizon = self.now + problem.horizon
-        self.limits = Limits(problem.limits.block or ENDLESS, problem.limits.daily or ENDLESS)
+        self.limits = Limits(
+            problem.limits.block or ENDLESS, problem.limits.daily or ENDLESS, dict(problem.limits.days)
+        )
         self.chains = self._read_chains()
         self._read_steps()
         self.steps = [*chain.steps for chain in self.chains]

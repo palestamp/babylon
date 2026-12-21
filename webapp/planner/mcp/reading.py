@@ -19,7 +19,7 @@ DAY_START = time(6)  # free time is looked for 06:00-24:00, like the week page
 
 PLAN_HEADER = ["day", "start", "end", "min", "series", "kind", "title", "step", "part", "occurrence", "flags", "why"]
 SERIES_HEADER = ["id", "kind", "title", "priority", "draining", "when", "steps_done", "next", "deadline", "status"]
-STEPS_HEADER = ["id", "place", "title", "min", "state", "start", "end", "deadline", "flags", "why"]
+STEPS_HEADER = ["id", "place", "title", "min", "state", "start", "end", "deadline", "flags", "why", "description"]
 
 
 def _midnight(moment: datetime, days: int = 0) -> datetime:
@@ -149,6 +149,7 @@ def planner_steps(data: Data, _args: Args) -> str:
                 when(step.deadline),
                 flags(("late", placement.late), ("cannot place", placement.unplaceable)),
                 placement.reason,
+                step.description,
             ]
         )
         rows += [
@@ -163,6 +164,7 @@ def planner_steps(data: Data, _args: Args) -> str:
                 "",
                 flags(("pinned", part.pinned), ("late", part.late), ("no room", part.no_room)),
                 part.why,
+                "",
             ]
             for n, part in enumerate(placement.parts, start=1)
         ]

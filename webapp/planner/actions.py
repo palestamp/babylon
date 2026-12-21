@@ -101,8 +101,8 @@ def next_url(request: HttpRequest) -> str | None:
 
 
 def back(request: HttpRequest, series_id: int | None = None) -> HttpResponse:
-    """Back to the page the action was made on (`next`), else to the page of its series (or the list of all)."""
-    fallback = reverse("planner:series_list") if series_id is None else detail_url(series_id)
+    """Back to the page the action was made on (`next`), else to the page of its series (or the week)."""
+    fallback = reverse("planner:week") if series_id is None else detail_url(series_id)
     return HttpResponseRedirect(next_url(request) or fallback)
 
 

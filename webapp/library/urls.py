@@ -102,14 +102,14 @@ urlpatterns = [
         name="work_update_date_read",
     ),
     path(
-        "jobs/<str:job_id>",
-        views.job_detail,
-        name="job_detail",
+        "tasks/<str:progress_id>",
+        views.task_detail,
+        name="task_detail",
     ),
     path(
-        "jobs/<str:job_id>/status",
-        views.job_status,
-        name="job_status",
+        "tasks/<str:progress_id>/status",
+        views.task_status,
+        name="task_status",
     ),
     path(
         "works/<int:work_id>/toggle-read",

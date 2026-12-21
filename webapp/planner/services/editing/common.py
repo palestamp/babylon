@@ -6,7 +6,7 @@ from ...models import Series
 from ..scheduler import Plan
 
 IMPORTED = "This event comes from Google Calendar: change it there."
-LOCAL_FIELDS = {"priority", "draining", "color"}  # what you may change on an imported series
+LOCAL_FIELDS = {"priority", "draining", "color", "show_on_year"}  # what you may change on an imported series
 
 MIN_LENGTH = 5  # minutes
 MAX_LENGTH = 24 * 60

@@ -1,0 +1,4 @@
+<form method="post" action="{% url 'dutch:save' lemma pos %}" hx-post="{% url 'dutch:save' lemma pos %}" hx-swap="outerHTML" class="dutch-save">
+  {% csrf_token %}
+  <button type="submit" class="btn{% if not saved %} btn-primary{% endif %}" aria-pressed="{{ saved|yesno:'true,false' }}">{% if saved %}saved ✓ (forget){% else %}save{% endif %}</button>
+</form>

@@ -46,8 +46,11 @@ class Server:
         limits = inputs.limits
         self.bounds = Bounds(
             max_part=minutes_up(limits.block) if limits.block else NEVER,
-            energy=minutes_up(limits.daily) if limits.daily else NEVER,
+            daily=minutes_up(limits.daily) if limits.daily else NEVER,
             horizon=self.clock.minute(inputs.hi),
+            days={
+                n: minutes_up(own) for n, day in enumerate(self.clock.days) if (own := limits.days.get(day)) is not None
+            },
         )
         self.calendar = Calendar(
             self.clock,
@@ -189,7 +192,7 @@ class Server:
             for piece in self.laid[pk].pieces:
                 mine[self.clock.day(piece.start)] += piece.length
             for day, time in free.items():
-                free[day] = min(time, max(0, self.bounds.energy - self.calendar.load.get(day, 0) + mine[day]))
+                free[day] = min(time, max(0, self.bounds.energy(day) - self.calendar.load.get(day, 0) + mine[day]))
         return todo, sum(free.values())
 
     # --- placing it
@@ -401,7 +404,8 @@ class Server:
         return False
 
     def _is_better(self, piece: Piece, tasks: dict[int, Task], now: tuple[bool, int, int], hurries: bool) -> bool:
-        tired = piece.draining and self.calendar.load[self.clock.day(piece.start)] > self.bounds.energy
+        day = self.clock.day(piece.start)
+        tired = piece.draining and self.calendar.load[day] > self.bounds.energy(day)
         return not tired and self._worth(piece, tasks, hurries) < now
 
     def _make_way(
@@ -466,7 +470,7 @@ class Server:
             if gap.start >= until:
                 return
             load = self.calendar.load.get(gap.day, 0)
-            if piece.draining and load + length > self.bounds.energy:
+            if piece.draining and load + length > self.bounds.energy(gap.day):
                 continue
             behind = [
                 p.free_after if piece.draining else p.end for p in every or [] if gap.start < p.free_after < gap.end

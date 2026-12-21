@@ -1,0 +1,6 @@
+{# ← previous · this <period> · next →, the same on the week and the year: `view` is the page's url name, `param` its query parameter, `previous`/`current`/`next` the values it takes (and `name` the period: week or year). #}
+<nav class="period-nav ml-auto" aria-label="{{ name }}s">
+  <a class="btn btn-default btn-sm" id="{{ name }}-previous" href="{% url view %}?{{ param }}={{ previous }}">&larr; previous</a>
+  <a class="btn btn-default btn-sm" id="{{ name }}-current" href="{% url view %}?{{ param }}={{ current }}">this {{ name }}</a>
+  <a class="btn btn-default btn-sm" id="{{ name }}-next" href="{% url view %}?{{ param }}={{ next }}">next &rarr;</a>
+</nav>

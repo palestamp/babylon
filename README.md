@@ -13,7 +13,8 @@
 
 # Accounts
 
-Superusers open everything. Other accounts get an app, or a role in it, by group in `/admin/`:
+Owners (superusers) open everything, and only they open `/admin/`: people and their roles, API tokens, connected apps,
+schedules and task runs. Other accounts get an app, or a role in it, as a role there:
 
 - **Library visitor**: browses the catalogue (books, covers, works, search). No reviews, lists, read state or stats.
 - **Library tenant**: adds and edits books and works but deletes neither; keeps her own reviews, read works and lists,
@@ -21,7 +22,7 @@ Superusers open everything. Other accounts get an app, or a role in it, by group
 - **Training tenant**: her own programs and sessions; adds exercises, but never changes or removes a shared one.
 
 Reviews, read works and lists are each person's own, the owner's included. Planner access is the
-`planner.open_planner` permission.
+`planner.open_planner` permission, under "Single permissions" of a person.
 
 # API
 
@@ -84,7 +85,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated origins, e.g. `https://library.example.com` |
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
-| `BACKUP_INTERVAL_HOURS` | `24` | Docker image only: hours between housekeeping runs (`clearsessions`, `purge_jobs`, `purge_planner`); `0` disables |
+| `DUTCH_DATABASE_PATH` | `dutch.sqlite3` beside `DATABASE_PATH` | The dictionary's words: a SQLite file of its own, rebuilt by `manage.py import_dutch` (no backup needed) |
+| `DUTCH_SOURCES_DIR` | `dutch-sources/` beside `DATABASE_PATH` | Where `import_dutch` keeps its downloads (about 500 MB); put the GiGaNT-Molex zip here to use it |
 | `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
 | `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
@@ -94,14 +96,14 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | on when HSTS is on | |
 | `DJANGO_SECURE_HSTS_PRELOAD` | off | Deliberate opt-in; the preload check (W021) is silenced otherwise |
 | `BABYLON_CONTACT_EMAIL` | empty | Contact address for the Open Library User-Agent |
-| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library, planner and training pages: a message becomes an issue in that repository, labelled `app:library`, `app:planner` or `app:training`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
+| `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO` | empty, `palestamp/babylon` | Turns on the feedback box in the corner of library, planner, training and Dutch pages: a message becomes an issue in that repository, labelled `app:library`, `app:planner`, `app:training` or `app:dutch`. The token is a fine-grained personal access token limited to the repository with "Issues: read and write"; without it the box is not shown |
+| `GOOGLE_TRANSLATE_API_KEY` | empty | Google Cloud Translation key: the dictionary offers "translate with Google" on a word the open sources leave untranslated; without it the button is not shown |
 | `OPENAI_API_KEY` | empty | Enables the AI features (embeddings and recommendations, description improvement, works lookup); without it they are off and everything else works |
 | `OPENAI_BASE_URL`, `OPENAI_TIMEOUT`, `OPENAI_MAX_RETRIES` | empty, `30`, `2` | OpenAI-compatible endpoint, request timeout in seconds, client retries |
 | `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |
 | `AI_SEARCH_LIMIT`, `AI_SEARCH_MARGIN` | `40`, `0.15` | `#about:` search: most books returned, and how far (cosine) below the best match a book may score |
 | `PLANNER_MAX_BLOCK_MINUTES`, `PLANNER_MAX_DAILY_MINUTES`, `PLANNER_REST_MINUTES_PER_HOUR` | `120`, `300`, `15` | Planner defaults (editable on the planner's settings page, where a stored value wins), for series marked "draining": the longest single block and the most chain work per day (0 turns either limit off), and the rest earned per hour of a block before the next draining one (a long fixed event such as Work counts as at most one full block) |
 | `GOOGLE_SERVICE_ACCOUNT_FILE`, `GOOGLE_CALENDAR_ID` | empty | Planner: import the Google Calendar events you invite `GOOGLE_CALENDAR_ID` (a Google account, e.g. a spare Gmail address) to, as read-only events. The file is a service account's JSON key; share that calendar with the service account's address ("See all event details"). Off unless both are set; see "Google Calendar" below |
-| `GOOGLE_SYNC_INTERVAL_SECONDS` | `300` | Docker image only: seconds between Google Calendar syncs; `0` leaves only "Sync now" on the planner settings page |
 | `READING_BUDGET_START`, `READING_BUDGET_CENTS_PER_PAGE`, `READING_BUDGET_INITIAL`, `READING_BUDGET_SEED` | off, `3`, `0`, `DJANGO_SECRET_KEY` | Reading budget on the stats page: set a start date (`YYYY-MM-DD`) to turn it on; cents earned per page read (on average), starting balance in cents, and the secret seed of the random draws |
 
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
@@ -137,13 +139,19 @@ imports them as read-only events (all-day events, and events that account organi
 SQLite runs in WAL mode with `synchronous=NORMAL`, a 5 s busy timeout and `BEGIN IMMEDIATE` transactions
 (see `DATABASES` in `settings.py`), so concurrent requests queue instead of failing with "database is locked".
 
-The Docker image runs a daily housekeeping loop: `clearsessions` (purges expired sessions) and `purge_jobs`.
+Slow work (looking up a new book), housekeeping and the Google Calendar sync are background tasks (Django's Tasks
+framework, kept in the database). `manage.py run_worker` runs them; the Docker image starts it next to the web server.
+**In development run it too, in a second terminal**, or a new book waits forever (`--once` runs what is due or waiting
+and stops). `/admin/tasks/` shows when each scheduled task runs and how it went, and lets you change its schedule, turn
+it off or run it now; every run is listed under "Tasks Database Backend".
+
 The app does not back up the database itself: back up the volume from the host (rsync, restic, ...), e.g. with
-`sqlite3 db.sqlite3 ".backup 'copy.sqlite3'"`, which is safe while the app runs. Without Docker, schedule from cron:
+`sqlite3 db.sqlite3 ".backup 'copy.sqlite3'"`, which is safe while the app runs. Without Docker, keep `python manage.py run_worker` running as
+a service. By hand:
 
 ```bash
 python manage.py clearsessions
-python manage.py purge_jobs
+python manage.py purge_planner
 python manage.py check_database [FILE]      # PRAGMA integrity_check + foreign_key_check
 ```
 
@@ -170,8 +178,9 @@ uv run ruff check --fix . && uv run ruff format .
 
 ## Releasing
 
-Merging to `main` does not release. Run the `Release` workflow (Actions tab, or
-`gh workflow run release.yaml -f bump=auto`) from `main` once CI is green. It derives the next
+Put the label `release` on a PR to release it: after the merge, once CI passes on `main`, the `Release` workflow starts
+by itself, with everything merged since the last release. Other merges do not release; run the workflow yourself then
+(Actions tab, or `gh workflow run release.yaml -f bump=auto`) from `main` once CI is green. It derives the next
 version from the last tag (`auto`: breaking `!` commits bump major, `feat` bumps minor, anything else
 patch), commits the new `version` to `pyproject.toml`, tags that commit, creates the GitHub release and
 publishes `palestamp/babylon:<version>` and `:latest`.

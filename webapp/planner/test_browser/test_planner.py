@@ -26,6 +26,24 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("#id_window_start")).to_be_visible()
         self.assert_no_js_errors()
 
+    def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
+        chain = Series.objects.create(
+            title="Driving theory", kind=Series.Kind.CHAIN, window_start=time(18), window_end=time(22)
+        )
+        Step.objects.create(series=chain, position=1, title="Signs", duration_minutes=60)
+        replan()
+
+        self.page.goto(self.url("/planner/"))
+        expect(self.page.locator(".week")).to_be_visible()
+        self.page.click("ul.nav-tabs >> text=year")
+
+        bar = self.page.locator(".year-bar")
+        expect(bar).to_have_count(1)
+        expect(bar.locator(".year-mark")).to_have_count(1)
+        bar.locator(".year-bar-name").click()
+        expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
+        self.assert_no_js_errors()
+
     def test_build_a_chain_and_work_through_it(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list")))
         self.page.click("text=new series")
@@ -172,11 +190,47 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(week)
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
-        self.page.locator(".week-detail:visible").get_by_role("button", name="Done").click()
+        self.page.locator(".week-detail:visible").get_by_role("button", name="Mark as finished").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.goto(self.url(reverse("planner:series_list")))
         expect(self.page.get_by_text("1 of 2")).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_a_changed_date_is_saved_before_finishing_and_the_week_follows_it(self) -> None:
+        today = timezone.localdate()
+        monday = today + timedelta(days=7 - today.weekday())
+        opens = timezone.make_aware(datetime.combine(monday, time(9)))
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, not_before=opens)
+        step = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        replan()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.evaluate("window.__loaded = true")
+
+        self.page.locator(".week-event", has_text="Ch1").click()
+        dialog = self.page.locator(".week-detail:visible")
+        finish = dialog.get_by_role("button", name="Mark as finished")
+        expect(finish).to_be_enabled()
+        target = monday + timedelta(days=8)
+        dialog.locator("input[name=when_0]").fill(target.isoformat())
+        expect(finish).to_be_disabled()
+        expect(dialog.get_by_text("save the new time first")).to_be_visible()
+        dialog.locator("input[name=when_0]").fill(monday.isoformat())  # as it was: nothing to lose
+        expect(finish).to_be_enabled()
+        dialog.locator("input[name=when_0]").fill(target.isoformat())
+        dialog.get_by_role("button", name="Save").click()
+
+        shown = monday + timedelta(days=7)
+        expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Ch1")).to_have_count(1)
+        expect(self.page.locator(".page-head h2")).to_contain_text(f"{shown.day} {shown:%b}")
+        expect(self.page).to_have_url(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
+        self.assertTrue(self.page.evaluate("window.__loaded === true"))
+        part = step.parts.get()
+        self.assertEqual((timezone.localdate(part.start), part.done_at), (target, None))
+
+        self.page.keyboard.press("Control+z")  # undone, on the week now shown
+        expect(self.page.locator(".week-event", has_text="Ch1")).to_have_count(0)
+        expect(self.page).to_have_url(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
         self.assert_no_js_errors()
 
     def test_unpin_a_part_from_the_week_panel(self) -> None:
@@ -331,7 +385,7 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.locator(".week-scope")).to_have_count(0)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Yoga")).to_have_text(
-            "12:00–13:00Yoga"
+            "Yoga 12:00–13:00"
         )
         self.assertEqual(series.retimes.count(), 1)
         self.assert_no_js_errors()
@@ -582,6 +636,24 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual((part.start, part.pinned, part.no_room), (opens - timedelta(hours=2), True, False))
         self.assert_no_js_errors()
 
+    @override_settings(PLANNER_MAX_DAILY_MINUTES=300)
+    def test_a_day_gets_a_budget_of_its_own_from_the_week(self) -> None:
+        self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
+        monday = self.page.locator(".week-head").first.locator(".week-budget")
+        expect(monday.locator("summary")).to_contain_text("0/300")
+
+        monday.locator("summary").click()
+        monday.locator("input[name=minutes]").fill("120")
+        monday.locator("button:has-text('Save')").click()
+
+        monday = self.page.locator(".week-head").first.locator(".week-budget")  # the week was swapped in place
+        expect(monday).to_have_class("week-budget own")
+        expect(monday.locator("summary")).to_contain_text("0/120")
+        monday.locator("summary").click()
+        monday.locator("button:has-text('Usual budget')").click()
+        expect(self.page.locator(".week-head").first.locator("summary")).to_contain_text("0/300")
+        self.assert_no_js_errors()
+
     def test_the_week_can_be_paged(self) -> None:
         self.page.goto(self.url(reverse("planner:week") + "?start=2026-12-09"))
         expect(self.page.locator(".page-head h2")).to_contain_text("7 Dec")
@@ -592,6 +664,51 @@ class TestPlanner(BrowserTestCase):
         self.page.click("#week-previous")
         expect(self.page.locator(".page-head h2")).to_contain_text("30 Nov")
         self.assert_no_js_errors()
+
+    def test_a_card_shows_whole_lines_and_keeps_its_time_when_it_has_room(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        day = datetime.combine(monday + timedelta(days=2), time(), tzinfo=timezone.get_current_timezone())
+        long_name = "Prolegomena excerpt: Kant on his general project (Ak 4:255-280, 27 pp) and the guide's chapter 4"
+        for hour, minutes, title in (
+            (7, 30, "Short"),
+            (8, 30, long_name),
+            (9, 45, "Short"),
+            (10, 60, long_name),
+            (12, 80, long_name),
+            (14, 120, long_name),
+        ):
+            Series.objects.create(
+                title=title,
+                kind=Series.Kind.SINGLE,
+                start=day + timedelta(hours=hour),
+                duration_minutes=minutes,
+            )
+        replan()
+        for viewport in ("laptop", "desktop"):
+            with self.subTest(viewport=viewport):
+                self.set_viewport(viewport)
+                self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+                expect(self.page.locator(".week-event")).to_have_count(6)
+                cards = self.page.locator(".week-event").evaluate_all(
+                    """buttons => buttons.map(button => {
+                        const text = button.querySelector('.week-text').getBoundingClientRect();
+                        const line = parseFloat(getComputedStyle(button).lineHeight);
+                        const shown = selector => {
+                            const box = button.querySelector(selector).getBoundingClientRect();
+                            return box.top >= text.top - 1 && box.bottom <= text.bottom + 1;
+                        };
+                        const lines = text.height / line;
+                        return [Math.abs(lines - Math.round(lines)) < 0.05 &&
+                                    text.bottom <= button.getBoundingClientRect().bottom + 0.5,
+                                shown('.week-title'), shown('.week-when')];
+                    })"""
+                )
+                # whole lines, the whole name box, the time: only a short card with a long name drops its time (half
+                # an hour has two lines; an hour has three, so one is kept for the time)
+                self.assertEqual(
+                    cards,
+                    [[True, True, time_shown] for time_shown in (True, False, True, True, True, True)],
+                )
 
     def test_marks_in_a_narrow_block_do_not_cover_its_text(self) -> None:
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
@@ -628,11 +745,11 @@ class TestPlanner(BrowserTestCase):
                 });
             })"""
         )
-        self.assertEqual(covered, [])  # the text comes first: a short block cuts the ↓ off, a tall one wraps around it
+        self.assertEqual(covered, [])  # the text comes first: a short block cuts the g off, a tall one wraps around it
         tall = blocks.nth(1)
         whole = tall.bounding_box()
         marks = tall.locator(".week-marks").bounding_box()
         assert whole is not None and marks is not None
         self.assertLess(whole["width"], 120)  # narrow, beside Work
-        self.assertGreater(marks["width"], 5)  # the ↓ is there
+        self.assertGreater(marks["width"], 5)  # the g is there
         self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner
