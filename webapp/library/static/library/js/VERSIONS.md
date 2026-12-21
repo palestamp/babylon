@@ -7,6 +7,6 @@ To update: bump the version in `package.json`, run `scripts/vendor-js.sh`, commi
 | --- | --- | --- |
 | zxing-library.min.js | @zxing/library | 0.23.0 |
 | sortable.min.js | sortablejs | 1.15.7 |
-| vega.min.js | vega | 6.4.0 |
+| vega.min.js | vega | 6.4.3 |
 | vega-lite.min.js | vega-lite | 6.5.0 |
-| vega-embed.min.js | vega-embed | 7.3.0 |
+| vega-embed.min.js | vega-embed | 7.5.0 |

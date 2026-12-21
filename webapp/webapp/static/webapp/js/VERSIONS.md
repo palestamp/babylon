@@ -5,5 +5,5 @@ To update: bump the version in `package.json`, run `scripts/vendor-js.sh`, commi
 
 | File | Package | Version |
 | --- | --- | --- |
-| alpine.min.js | alpinejs | 3.17.5 |
+| alpine.min.js | alpinejs | 3.17.6 |
 | htmx.min.js | htmx.org | 2.0.11 |
