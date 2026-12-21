@@ -5,9 +5,11 @@ Reads changed paths (relative to the repository root, one per line) on stdin and
     tests=planner webapp                         labels for `manage.py test`; empty: no unit tests needed
     coverage=planner                             `coverage run --source` for those tests
     browser=planner.test_browser webapp.test_browser   empty: no browser tests needed
+    docker=true                                  empty: the image's inputs (`DOCKER_INPUTS`) did not change
 
 Run from `webapp/`: `git diff --name-only origin/main...HEAD | python -m webapp.affected_apps`;
-`--all` selects everything (pushes to main and the nightly run). Standard library only: CI runs it before `uv sync`.
+`--all` selects everything, `--no-browser` leaves browser tests out (later pushes to a pull request).
+Standard library only: CI runs it before `uv sync`.
 
 The rules follow how the apps depend on each other (`ImportRulesTests` in `webapp/tests/test_affected_apps.py`
 keeps them true): no app imports another, every app imports the project package `webapp`, and the project
@@ -20,7 +22,7 @@ imports only the app modules listed in `PROJECT_IMPORTS`.
 
 import sys
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -49,6 +51,19 @@ INERT = (
     "webapp/docker-entrypoint.sh",
 )
 
+# What the Docker job checks (build, collectstatic, a healthy non-root container); fnmatch patterns, `*` crosses `/`.
+DOCKER_INPUTS = (
+    "Dockerfile",
+    ".dockerignore",
+    "pyproject.toml",
+    "uv.lock",
+    "webapp/docker-entrypoint.sh",
+    "webapp/webapp/settings.py",
+    "webapp/webapp/storage.py",
+    "webapp/webapp/middleware.py",
+    "webapp/*/static/*",
+)
+
 # Inside an app: what every app's tests load (paths relative to the app's folder).
 EVERY_APP = ("apps.py", "migrations/*")
 
@@ -75,6 +90,7 @@ UI_PATHS = (
 class Affected:
     tests: frozenset[str]
     browser: frozenset[str]
+    docker: bool = False
 
     def output(self) -> str:
         apps = sorted(self.tests - {PROJECT})
@@ -83,6 +99,7 @@ class Affected:
                 f"tests={' '.join([*apps, PROJECT] if self.tests else [])}",
                 f"coverage={','.join(apps)}",
                 f"browser={' '.join(f'{label}.test_browser' for label in self._browser_labels())}",
+                f"docker={'true' if self.docker else ''}",
             ]
         )
 
@@ -97,13 +114,15 @@ def discover_apps(base: Path = BASE_DIR) -> frozenset[str]:
 
 
 def everything(apps: Collection[str]) -> Affected:
-    return Affected(frozenset([*apps, PROJECT]), frozenset([*apps, PROJECT]))
+    return Affected(frozenset([*apps, PROJECT]), frozenset([*apps, PROJECT]), docker=True)
 
 
 def affected(paths: Iterable[str], apps: Collection[str]) -> Affected:
+    paths = [line.strip() for line in paths if line.strip()]
+    docker = any(fnmatch(path, pattern) for path in paths for pattern in DOCKER_INPUTS)
     tests: set[str] = set()
     browser: set[str] = set()
-    for path in filter(None, (line.strip() for line in paths)):
+    for path in paths:
         if any(fnmatch(path, pattern) for pattern in INERT):
             continue
         app, _, inner = path.removeprefix(SOURCE_ROOT).partition("/") if path.startswith(SOURCE_ROOT) else ("", "", "")
@@ -118,12 +137,16 @@ def affected(paths: Iterable[str], apps: Collection[str]) -> Affected:
     return Affected(
         frozenset(tests | {PROJECT}) if tests else frozenset(),
         frozenset(browser | {PROJECT}) if browser else frozenset(),
+        docker,
     )
 
 
 def main(argv: list[str]) -> None:
     apps = discover_apps()
-    print((everything(apps) if "--all" in argv else affected(sys.stdin.read().splitlines(), apps)).output())
+    result = everything(apps) if "--all" in argv else affected(sys.stdin.read().splitlines(), apps)
+    if "--no-browser" in argv:
+        result = replace(result, browser=frozenset())
+    print(result.output())
 
 
 if __name__ == "__main__":

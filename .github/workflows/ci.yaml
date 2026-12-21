@@ -5,10 +5,18 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "0 5 * * *"  # nightly: browser tests and the dependency audit catch drift without a PR
+    - cron: "0 5 * * *"  # nightly: the dependency audit, and the tests of what changed on main since the last good night
+  workflow_dispatch:  # by hand: everything
+
+# Minutes are billed per job, each rounded up to a whole minute: keep small checks in one job, and test a change once.
+# - pull request: checks; unit tests of the affected apps on every push; their browser tests only when it is opened
+#   or reopened (later pushes leave them to the nightly run); Docker only when the image's inputs changed
+# - push to main: checks only (the pull request tested the same code; `release-on-label` waits for this run)
+# - nightly: the audit; tests, browser tests and Docker for what changed since the last nightly run that passed
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # the opened run has its own group, so a push right after opening doesn't cancel its browser tests
+  group: ci-${{ github.ref }}-${{ github.event.action == 'synchronize' && 'push' || github.event.action || github.event_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -22,49 +30,87 @@ defaults:
     working-directory: webapp
 
 jobs:
-  lint:
+  checks:
+    # Lint, types, lock file, migrations, Django's deploy check and the dependency audit. The nightly run only audits.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-      - run: uv python install
-      - run: uv sync --locked
-      - run: uv run ruff check --output-format=github .
-      - run: uv run ruff format --check .
-
-  mypy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-      - run: uv python install
-      - run: uv sync --locked
-      - run: uv run mypy . --config-file=../pyproject.toml
+      - id: sync
+        if: github.event_name != 'schedule'
+        run: uv python install && uv sync --locked
+      # each check runs even when an earlier one failed, so one run reports them all
+      - name: Lint
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        run: uv run ruff check --output-format=github . && uv run ruff format --check .
+      - name: Types
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        run: uv run mypy . --config-file=../pyproject.toml
+      - name: Lock file is current
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        run: uv lock --check
+        working-directory: .
+      - name: No model changes without a migration
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        run: uv run python manage.py makemigrations --check --dry-run
+      - name: Deploy check
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        env:
+          DJANGO_DEVELOPMENT: "0"
+          DJANGO_SECRET_KEY: ci-dummy-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGH
+          DJANGO_ALLOWED_HOSTS: example.com
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://example.com
+          DJANGO_BEHIND_PROXY: "1"
+          DATABASE_PATH: /tmp/ci-db.sqlite3
+        run: uv run python manage.py check --deploy --fail-level WARNING
+      - name: Known-vulnerable runtime dependencies
+        # the lock file is the source of truth
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes
 
   changes:
-    # Which apps a change affects (webapp/webapp/affected_apps.py): tests and browser tests run only for those.
-    # Pushes to main and the nightly run test everything.
+    # What a run tests (webapp/webapp/affected_apps.py): unit tests, browser tests and Docker only for what changed.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # the nightly run looks up the last nightly run that passed
     outputs:
       tests: ${{ steps.affected.outputs.tests }}
       coverage: ${{ steps.affected.outputs.coverage }}
       browser: ${{ steps.affected.outputs.browser }}
+      docker: ${{ steps.affected.outputs.docker }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - id: affected
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_ACTION: ${{ github.event.action }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | uv run --no-project python -m webapp.affected_apps
-          else
-            uv run --no-project python -m webapp.affected_apps --all
-          fi | tee -a "$GITHUB_OUTPUT"
+          pick() { uv run --no-project python -m webapp.affected_apps "$@"; }
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              if [ "$PR_ACTION" = synchronize ]; then flags=--no-browser; else flags=; fi
+              git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | pick $flags ;;
+            schedule)
+              base=$(gh run list --workflow ci.yaml --event schedule --branch main --status success --limit 1 \
+                --json headSha --jq '.[0].headSha // empty')
+              if [ -n "$base" ] && git merge-base --is-ancestor "$base" HEAD; then
+                echo "changes since $base" >&2
+                git diff --name-only "$base" HEAD | pick
+              else
+                pick --all
+              fi ;;
+            workflow_dispatch) pick --all ;;
+            *) pick </dev/null ;;  # push to main: its pull request ran the tests
+          esac | tee -a "$GITHUB_OUTPUT"
 
   tests:
     needs: changes
@@ -83,50 +129,10 @@ jobs:
       - run: uv run coverage run --rcfile=../pyproject.toml --source="$COVERAGE_SOURCE" manage.py test $TEST_LABELS --durations=10
       - run: uv run coverage report --rcfile=../pyproject.toml
 
-  migrations:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-      - run: uv python install
-      - run: uv sync --locked
-      - run: uv lock --check
-        working-directory: .
-      - name: No model changes without a migration
-        run: uv run python manage.py makemigrations --check --dry-run
-
-  audit:
-    # Known-vulnerable runtime dependencies (the lock file is the source of truth).
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
-        working-directory: .
-      - run: uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes
-
-  deploy-check:
-    runs-on: ubuntu-latest
-    env:
-      DJANGO_DEVELOPMENT: "0"
-      DJANGO_SECRET_KEY: ci-dummy-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGH
-      DJANGO_ALLOWED_HOSTS: example.com
-      DJANGO_CSRF_TRUSTED_ORIGINS: https://example.com
-      DJANGO_BEHIND_PROXY: "1"
-      DATABASE_PATH: /tmp/ci-db.sqlite3
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-      - run: uv python install
-      - run: uv sync --locked
-      - run: uv run python manage.py check --deploy --fail-level WARNING
-
   docker:
-    # Build-only on PRs (the image is published by the Release workflow), so a broken Dockerfile fails the PR.
+    # Build-only (the image is published by the Release workflow), so a broken image fails the PR that broke it.
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -152,7 +158,7 @@ jobs:
           curl -sf -o /dev/null "http://127.0.0.1:8000$css"
 
   browser-tests:
-    # Slow: on PRs only for the apps whose pages changed (or everything, when what they share changed).
+    # Slow: only for the apps whose pages changed (or everything, when what they share changed), see `changes`.
     needs: changes
     if: needs.changes.outputs.browser != ''
     runs-on: ubuntu-latest
