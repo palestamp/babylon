@@ -61,7 +61,16 @@ class SelectionTests(SimpleTestCase):
                 self.assertEqual(select(path), everything(APPS))
 
     def test_documentation_and_tooling_run_nothing(self) -> None:
-        result = select("README.md", "CLAUDE.md", ".claude/settings.json", "Dockerfile", ".github/dependabot.yml", "")
+        result = select(
+            "README.md",
+            "CLAUDE.md",
+            ".claude/settings.json",
+            "Dockerfile",
+            ".github/dependabot.yml",
+            ".github/workflows/claude-work.yaml",
+            ".github/claude/checks.sh",
+            "",
+        )
 
         self.assertEqual(result.tests, set())
         self.assertEqual(result.browser, set())

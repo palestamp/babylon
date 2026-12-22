@@ -1,0 +1,189 @@
+name: Claude work
+
+# A labelled issue becomes a pull request (README "The feedback loop"): the owner labels their issue `claude` (or
+# `claude-opus`), or comments `@claude` on the pull request.
+#
+# `work` runs Claude, and the project's code, with a read-only token and no secret that can write anywhere. `publish`
+# pushes and opens the pull request on a fresh runner, from main's code, treating what `work` left as data.
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+env:
+  DJANGO_DEVELOPMENT: "1"
+
+jobs:
+  pick:
+    if: >-
+      github.event.sender.login == github.repository_owner &&
+      ((github.event_name == 'issues' &&
+      (github.event.label.name == 'claude' || github.event.label.name == 'claude-opus')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@claude') &&
+      !contains(github.event.comment.body, '<!-- claude-report -->')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      issue: ${{ steps.pick.outputs.issue }}
+      pr: ${{ steps.pick.outputs.pr }}
+      model: ${{ steps.pick.outputs.model }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - id: pick
+        working-directory: webapp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: uv run --no-project python -m webapp.claude_loop.pick
+
+  work:
+    needs: pick
+    if: needs.pick.outputs.issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    # one run an issue; a newer request replaces the running one (a skipped job never joins the group)
+    concurrency:
+      group: claude-work-${{ needs.pick.outputs.issue }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      ISSUE: ${{ needs.pick.outputs.issue }}
+      PR: ${{ needs.pick.outputs.pr }}
+      BRANCH: claude/issue-${{ needs.pick.outputs.issue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Write what Claude reads
+        working-directory: webapp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          OUT: ${{ github.workspace }}/.claude-run
+        run: |
+          uv run --no-project python -m webapp.claude_loop.context
+          cp ../.github/claude/work.md "$OUT/work.md"
+
+      - name: Keep main's copy of the checks, and check out the branch
+        id: branch
+        run: |
+          mkdir -p "$RUNNER_TEMP/loop"
+          cp .github/claude/checks.sh "$RUNNER_TEMP/loop/"
+          printf '%s\n' '.claude-run/' '.claude-pr/' 'webapp/capture/' >> .git/info/exclude
+          if [ -n "$PR" ]; then base="origin/$BRANCH"; else base=origin/main; fi
+          git checkout -B "$BRANCH" "$base"
+          echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - run: uv python install && uv sync --locked
+      - id: playwright-version
+        run: echo "version=$(uv run playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: uv run playwright install --with-deps chromium
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: uv run playwright install-deps chromium
+
+      - id: claude
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        timeout-minutes: 75
+        env:
+          BROWSER_TESTS: "1"
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          # commits carry the owner's name: the project allows no AI attribution
+          bot_name: ${{ github.repository_owner }}
+          bot_id: ${{ github.repository_owner_id }}
+          prompt: Read `.claude-run/work.md` and follow it.
+          claude_args: |
+            --model ${{ needs.pick.outputs.model }}
+            --max-turns 200
+            --permission-mode acceptEdits
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(uv run:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git merge:*),Bash(ls:*),Bash(mkdir:*),Bash(rm:*),Bash(mv:*)"
+            --disallowedTools "WebFetch,WebSearch,Bash(git push:*),Bash(gh:*)"
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["done","partial","blocked"]},"summary":{"type":"string"},"pr_title":{"type":"string"},"pr_body":{"type":"string"},"media":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"caption":{"type":"string"}},"required":["file","caption"]}}},"required":["status","summary"]}'
+
+      - name: Keep what the run produced
+        id: kept
+        if: ${{ !cancelled() && steps.branch.outcome == 'success' }}
+        env:
+          ANSWER: ${{ steps.claude.outputs.structured_output }}
+          START: ${{ steps.branch.outputs.start }}
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out/media"
+          printf '%s' "$ANSWER" > "$out/result.json"
+          cp .claude-run/media/* "$out/media/" 2>/dev/null || true
+          if [ "$(git rev-parse "$BRANCH")" != "$START" ]; then
+            git bundle create "$out/commits.bundle" "origin/main..$BRANCH"
+            echo "commits=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the change
+        if: ${{ !cancelled() && steps.kept.outputs.commits == 'true' }}
+        timeout-minutes: 25
+        run: bash "$RUNNER_TEMP/loop/checks.sh" "$RUNNER_TEMP/out/checks.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.kept.outcome == 'success' }}
+        with:
+          name: claude-run
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+
+  publish:
+    needs: [pick, work]
+    # not when the run was replaced by a newer one
+    if: ${{ !cancelled() && (needs.work.result == 'success' || needs.work.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true  # a run that failed early left nothing
+        with:
+          name: claude-run
+          path: ${{ runner.temp }}/out
+      - name: Push, open the pull request and say so
+        working-directory: webapp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ needs.pick.outputs.issue }}
+          PR: ${{ needs.pick.outputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: OUT="$RUNNER_TEMP/out" uv run --no-project python -m webapp.claude_loop.publish

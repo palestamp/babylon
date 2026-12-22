@@ -176,6 +176,26 @@ uv run ruff check . && uv run ruff format --check .
 uv run ruff check --fix . && uv run ruff format .
 ```
 
+## The feedback loop
+
+Feedback from the app becomes a pull request with screenshots; the owner's part is to label it and to merge it. Only
+the repository owner's issues and comments reach Claude, and only the owner can start it.
+
+1. A new issue (the feedback box files one) gets a comment from Claude: what it understood, where that is in the code,
+   how it would do it and what it needs to know. `@claude …` in a comment asks again (`claude-triage.yaml`).
+2. Label the issue `claude`, or `claude-opus` for a hard one. Claude implements it, takes before and after pictures
+   with made-up data, and opens a pull request labelled `release` (`claude-work.yaml`). It is a draft when lint, types,
+   migrations or the tests (browser tests included) fail, or when only part is done. A question instead of a change
+   adds `claude-blocked`: answer, then add `claude` again.
+3. `@claude …` in a comment on the pull request revises it (a comment, not a review).
+4. Merge. CI, the release and the image follow, and the Raspberry Pi updates itself
+   (`home-server-deployments`), then comments "Deployed" on the pull request.
+
+Each run uses the owner's Claude subscription. It needs two repository secrets: `CLAUDE_CODE_OAUTH_TOKEN`, from
+`claude setup-token` (lasts a year), and `BOT_TOKEN`, a fine-grained token of the owner for this repository with
+"Contents" and "Pull requests" read and write (GitHub refuses uploads from a workflow's own token; the job that runs
+Claude never sees it). The labels `claude`, `claude-opus` and `claude-blocked` must exist.
+
 ## Releasing
 
 Put the label `release` on a PR to release it: after the merge, once CI passes on `main`, the `Release` workflow starts

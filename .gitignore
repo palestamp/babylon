@@ -14,3 +14,7 @@ node_modules/
 
 # The dictionary's downloaded sources (`import_dutch`), GiGaNT-Molex included: never in git
 webapp/dutch-sources/
+
+# the Claude workflow's scratch files and its throwaway screenshot tests (webapp/harness.py)
+.claude-run/
+webapp/capture/
