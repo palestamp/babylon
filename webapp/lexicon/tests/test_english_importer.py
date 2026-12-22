@@ -1,6 +1,8 @@
 """The English build: words with their quotations and labels, spellings as forms, and what is left out."""
 
-from lexicon.importer import english_wiktionary
+from django.test import SimpleTestCase
+
+from lexicon.importer import english_wiktionary, gcide
 from lexicon.models import Entry, Form, Gloss, Term
 
 from .english_sources import DATABASE, EnglishCase
@@ -88,9 +90,52 @@ class EnglishImportTests(EnglishCase):
         self.assertIsNone(entry("sea-green", "adj").rank)
 
     def test_the_report_and_a_rebuild(self) -> None:
-        self.assertEqual(self.report.counts["quotations"], 3)
+        self.assertEqual(self.report.counts["quotations"], 6)
         self.assertEqual(self.report.counts["entries in Russian"], 5)
         self.assertEqual(Gloss.objects.using(DATABASE).count(), self.report.counts["meanings"])
+
+
+class WebsterImportTests(EnglishCase):
+    def notes(self, lemma: str, pos: str, kind: str) -> list[str]:
+        return [n.text for n in entry(lemma, pos).notes.all() if n.kind == kind]
+
+    def test_its_meanings_and_quotations_join_the_word(self) -> None:
+        self.assertEqual(self.notes("sanction", "noun", "sense"), ["Solemn ratification; the act of a superior."])
+        [note] = [n for n in entry("sanction", "noun").notes.all() if n.kind == "sense"]
+        [quote] = note.examples.all()
+        self.assertEqual((quote.text, quote.ref), ("“The strictest professors gave it their sanction.”", "Macaulay."))
+        self.assertNotIn("Solemn ratification; the act of a superior.", meanings("sanction", "noun"))
+
+    def test_synonym_lines_and_usage_notes(self) -> None:
+        self.assertEqual(self.notes("sanction", "noun", "synonyms"), ["Ratification; authorization; countenance."])
+        usage = "Sanction, Trull. Sanction is not the other."
+        self.assertEqual(self.notes("sanction", "noun", "usage"), [usage])
+        self.assertEqual(self.notes("trull", "noun", "usage"), [usage])  # on each word it tells apart
+
+    def test_a_word_only_webster_has_gets_an_entry(self) -> None:
+        self.assertEqual(entry("fuliginous", "adj").sources, "webster")
+        self.assertEqual(meanings("fuliginous", "adj"), ["Pertaining to soot; dæmoné."])
+        [gloss] = entry("fuliginous", "adj").glosses.all()
+        self.assertEqual([q.ref for q in gloss.examples.all()], ["Shak."])
+
+    def test_only_the_1913_text_is_read(self) -> None:
+        self.assertNotIn("A thing from WordNet.", self.notes("sanction", "noun", "sense"))
+        self.assertFalse(Entry.objects.using(DATABASE).filter(lemma__iexact="sanctioned").exists())
+
+
+class GcideTests(SimpleTestCase):
+    def test_a_usage_note_names_its_words(self) -> None:
+        listed = " -- To <er>Abandon</er>, <er>Desert</er>. These differ."
+        self.assertEqual(gcide.compared(listed), ["abandon", "desert"])
+        essay = "<xex>Massacre</xex> denotes slaughter; <xex>butchery</xex> is crueler."
+        self.assertEqual(gcide.compared(essay), ["massacre", "butchery"])
+
+    def test_labels_and_characters(self) -> None:
+        [item] = gcide.parse(
+            "<p><ent>Kedge</ent> <pos>v. t.</pos> <fld>(Naut.)</fld> <def>To move a \\'94vessel<?/.</def>"
+            " [<source>1913 Webster</source>]</p>"
+        )
+        self.assertEqual((item.pos, item.senses[0].label, item.senses[0].text), ("verb", "Naut.", "To move a vessel."))
 
 
 class ParsingTests(EnglishCase):

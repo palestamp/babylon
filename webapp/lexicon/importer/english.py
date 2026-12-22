@@ -4,12 +4,15 @@
    places, with its meanings, their register labels and quotations, pronunciation, etymology, synonyms, inflections and
    Russian translations. Inflections and other spellings that have no meaning of their own (`o'er`, `fightin'`) become
    forms of their word.
-2. Russian Wiktionary and WikDict: more Russian meanings, and the Russian words that find an entry.
-3. The frequency list: each entry's rank, by its lemma or any of its inflections.
+2. Webster's 1913 (`gcide.py`): its meanings, synonym lines and notes on usage, beside Wiktionary's; a word or part of
+   speech that only Webster has gets an entry.
+3. Russian Wiktionary and WikDict: more Russian meanings, and the Russian words that find an entry.
+4. The frequency list: each entry's rank, by its lemma or any of its inflections.
 
 It is large (some 700,000 entries), so nothing is kept per entry in memory: the spellings wait in a temporary table
 for their words, and the Russian sources find entries with queries."""
 
+from collections import defaultdict
 from collections.abc import Callable
 from functools import lru_cache, partial
 from pathlib import Path
@@ -18,12 +21,14 @@ from typing import Any
 from django.db import connections, transaction
 
 from ..dictionaries import ENGLISH
-from ..models import Entry, Example, Form, Gloss, Language
+from ..models import Entry, Example, Form, Gloss, Language, Note, NoteKind
 from ..normalize import key
-from . import english_wiktionary
+from . import english_wiktionary, gcide
 from .base import BATCH, RU_OWN, SOURCE_WIKTIONARY, Builder, Report
 from .download import KAIKKI, RUSSIAN_WIKTIONARY, Sources
 
+GCIDE = "https://ftp.gnu.org/gnu/gcide/gcide-0.54.tar.xz"
+SOURCE_WEBSTER = "webster"
 FREQUENCY = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt"
 # the forms whose frequency counts as the word's: its own inflections, not other spellings (or a rare word spelt like a
 # common one would pass for common)
@@ -41,6 +46,10 @@ class EnglishSources(Sources):
         return self.folder / "wiktionary-en.jsonl.gz"
 
     @property
+    def webster(self) -> Path:
+        return self.folder / "gcide.tar.xz"
+
+    @property
     def frequency(self) -> Path:
         return self.folder / "frequency-en.txt"
 
@@ -50,6 +59,7 @@ class EnglishSources(Sources):
         return [
             (f"{KAIKKI}/English/kaikki.org-dictionary-English.jsonl.gz", self.english),
             (RUSSIAN_WIKTIONARY, self.russian),
+            (GCIDE, self.webster),
             (FREQUENCY, self.frequency),
         ]
 
@@ -76,7 +86,9 @@ class EnglishBuilder(Builder):
 
     def _find_entries(self, column: str, value: str) -> tuple[tuple[int, str], ...]:
         with connections[self.database].cursor() as cursor:
-            cursor.execute(f"SELECT id, pos FROM lexicon_entry WHERE {column} = %s", [value])  # noqa: S608
+            # the lowercase word first: `saw` before `SAW`
+            sql = f"SELECT id, pos FROM lexicon_entry WHERE {column} = %s ORDER BY lemma != lower(lemma), id"  # noqa: S608
+            cursor.execute(sql, [value])
             return tuple(cursor.fetchall())
 
     # ---- the English Wiktionary ----
@@ -175,8 +187,79 @@ class EnglishBuilder(Builder):
         self.flush_entries()
         self.flush_rows()
 
+    # ---- Webster's 1913 ----
+
+    def read_webster(self, path: Path) -> None:
+        missing: defaultdict[tuple[str, str], list[gcide.Entry]] = defaultdict(list)  # words only Webster has
+        usages: list[tuple[str, str, gcide.Usage]] = []  # (headword, part of speech, note), for when all words are in
+        for item in gcide.read(path):
+            if item.pos is None:
+                continue
+            usages += [(item.words[0], item.pos, usage) for usage in item.usages]
+            pk = next((pk for word in item.words for pk in self.same_word(word, item.pos)), None)
+            if pk is not None:
+                self.webster_notes(pk, item)
+            elif item.senses:
+                missing[item.words[0].lower(), item.pos].append(item)  # Webster capitalises every headword
+        for (lemma, pos), items in missing.items():
+            entry = Entry(lemma=lemma, pos=pos, sources=SOURCE_WEBSTER)
+            self.new_entry(entry, partial(self.webster_meanings, items=items))
+        self.flush_entries()
+        self._entries.cache_clear()  # it remembers these words as missing
+        self.webster_usages(usages)
+        self.flush_rows()
+
+    def same_word(self, word: str, pos: str) -> list[int]:
+        return [pk for pk, part in self._entries("key", key(word)) if part == pos]
+
+    def webster_notes(self, pk: int, item: gcide.Entry) -> None:
+        for sense in item.senses:
+            note = self.webster_note(pk, NoteKind.SENSE, sense.text, sense.label)
+            self.webster_quotes(pk, sense, note=note)
+        for line in item.synonyms:
+            self.webster_note(pk, NoteKind.SYNONYMS, line)
+
+    def webster_meanings(self, pk: int, items: list[gcide.Entry]) -> None:
+        """A word only Webster has: its meanings are the entry's own."""
+        senses = [sense for item in items for sense in item.senses]
+        for position, sense in enumerate(senses):
+            gloss = Gloss(
+                entry_id=pk,
+                lang=Language.ENGLISH,
+                text=sense.text,
+                labels=sense.label[:200],
+                position=position,
+                source=SOURCE_WEBSTER,
+            )
+            self.add(gloss)
+            self.webster_quotes(pk, sense, gloss=gloss)
+        for line in [line for item in items for line in item.synonyms]:
+            self.webster_note(pk, NoteKind.SYNONYMS, line)
+
+    def webster_note(self, pk: int, kind: NoteKind, text: str, labels: str = "") -> Note:
+        note = Note(entry_id=pk, kind=kind, text=text, labels=labels[:200], source=SOURCE_WEBSTER)
+        self.add(note)
+        return note
+
+    def webster_quotes(
+        self, pk: int, sense: gcide.Sense, *, note: Note | None = None, gloss: Gloss | None = None
+    ) -> None:
+        for position, (text, author) in enumerate(sense.quotes):
+            self.add(Example(entry_id=pk, note=note, gloss=gloss, text=text, ref=author, position=position))
+
+    def webster_usages(self, usages: list[tuple[str, str, gcide.Usage]]) -> None:
+        """A note that tells words apart goes on each of them."""
+        added: set[tuple[int, str]] = set()
+        for head, pos, usage in usages:
+            for word in (head, *usage.words):
+                found = self.same_word(word, pos) or [pk for pk, _ in self._entries("key", key(word))]
+                if found and (found[0], usage.text) not in added:
+                    added.add((found[0], usage.text))
+                    self.webster_note(found[0], NoteKind.USAGE, usage.text)
+
     def report(self) -> Report:
         report = super().report()
+        report.counts["Webster notes"] = Note.objects.using(self.database).count()
         report.counts["quotations"] = Example.objects.using(self.database).exclude(ref="").count()
         return report
 
@@ -187,6 +270,8 @@ def build(sources: EnglishSources, *, say: Callable[[str], Any]) -> Report:
         builder.clear()
         say("English Wiktionary")
         builder.read_english(sources.english)
+        say("Webster's 1913")
+        builder.read_webster(sources.webster)
         say("Russian Wiktionary")
         builder.read_russian(sources.russian, ENGLISH.language)
         say("WikDict")
@@ -196,4 +281,6 @@ def build(sources: EnglishSources, *, say: Callable[[str], Any]) -> Report:
         builder.write_terms()
         say("frequency")
         builder.rank(sources.frequency, COUNTED_FORMS)
+        say("quotation index")
+        builder.index_examples()
         return builder.report()

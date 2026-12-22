@@ -9,7 +9,7 @@ from django.http.response import HttpResponseBase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from lexicon.models import Entry, Example, Form, Gloss, Language, Lookup, SavedWord, Term
+from lexicon.models import Entry, Example, Form, Gloss, Language, Lookup, Note, NoteKind, SavedWord, Term
 from webapp.harness import QueryBudgetCase
 
 from .english_sources import DATABASE as ENGLISH_DATABASE
@@ -111,8 +111,8 @@ class EnglishBudgets(EnglishCase, BothDatabases):
         self.client.get(reverse("lexicon:home", args=["english"]))
 
     def grow(self, count: int) -> object:
-        """Each round: a word spelt like `sanction`'s past and like both halves of `bonewhite`; a quotation and a
-        spelling of `sanction`."""
+        """Each round: a word spelt like `sanction`'s past and like both halves of `bonewhite`, with a quotation that
+        holds `sanction`; a quotation, a spelling and a Webster meaning of `sanction`."""
         meaning = Gloss.objects.using(ENGLISH_DATABASE).get(
             entry__lemma="sanction", entry__pos="noun", lang=Language.ENGLISH, position=0
         )
@@ -135,6 +135,17 @@ class EnglishBudgets(EnglishCase, BothDatabases):
             Form.objects.using(ENGLISH_DATABASE).create(
                 entry_id=meaning.entry_id, form=f"sanctyon{n}", key=f"sanctyon{n}", tags="alternative", source="t"
             )
+            Example.objects.using(ENGLISH_DATABASE).create(
+                entry=entry, text=f"No sanction {n}.", ref="1901, B", year=1901, position=0
+            )
+            note = Note.objects.using(ENGLISH_DATABASE).create(
+                entry_id=meaning.entry_id, kind=NoteKind.SENSE, text="A thing.", source="t"
+            )
+            Example.objects.using(ENGLISH_DATABASE).create(
+                entry_id=meaning.entry_id, note=note, text="So it is.", ref="Shak.", position=0
+            )
+        with connections[ENGLISH_DATABASE].cursor() as cursor:
+            cursor.execute("INSERT INTO lexicon_example_fts(lexicon_example_fts) VALUES ('rebuild')")
         return None
 
     def test_a_search(self) -> None:
@@ -146,4 +157,5 @@ class EnglishBudgets(EnglishCase, BothDatabases):
         self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["english"]), {"q": "bonewhite"}), 13)
 
     def test_a_word(self) -> None:
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["english", "sanction", "noun"])), 11)
+        # as a Dutch word, and Webster's notes and the quotations that hold the word
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["english", "sanction", "noun"])), 13)

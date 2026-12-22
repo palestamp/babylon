@@ -12,7 +12,7 @@ from pathlib import Path
 from django.db import connections, reset_queries
 from django.db.models import Model
 
-from ..models import Entry, Example, Form, Gloss, Language, Term
+from ..models import Entry, Example, Form, Gloss, Language, Note, Term
 from ..normalize import key, strip_stress
 from . import wikdict, wiktionary
 from .download import Sources
@@ -74,9 +74,10 @@ class Builder:
             self.flush_rows(type(row))
 
     def flush_rows(self, model: type[Model] | None = None) -> None:
-        if model is Example:
-            self.flush_rows(Gloss)  # its quotations point at the meanings, which need their ids first
-        for kind in [model] if model else sorted(self.rows, key=lambda kind: kind is not Gloss):
+        if model is Example:  # quotations point at meanings and notes, which need their ids first
+            self.flush_rows(Gloss)
+            self.flush_rows(Note)
+        for kind in [model] if model else sorted(self.rows, key=lambda kind: kind is Example):
             rows = self.rows.pop(kind, [])
             if rows:
                 kind._default_manager.using(self.database).bulk_create(
@@ -215,8 +216,14 @@ class Builder:
 
     def clear(self) -> None:
         with connections[self.database].cursor() as cursor:
-            for table in ("term", "example", "gloss", "form", "entry"):
+            for table in ("term", "example", "note", "gloss", "form", "entry"):
                 cursor.execute(f"DELETE FROM lexicon_{table}")  # noqa: S608
+
+    def index_examples(self) -> None:
+        """Rebuild the full-text index of the example texts (`services/quotations.py` searches it)."""
+        self.flush_rows()
+        with connections[self.database].cursor() as cursor:
+            cursor.execute("INSERT INTO lexicon_example_fts(lexicon_example_fts) VALUES ('rebuild')")
 
     def rank(self, path: Path, forms: str = "1") -> None:
         """Each entry's place on the frequency list: the best of its lemma's and its forms' (`forms`: an SQL condition

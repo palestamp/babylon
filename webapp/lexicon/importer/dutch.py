@@ -252,4 +252,5 @@ def build(sources: DutchSources, *, molex_path: Path | None, say: Callable[[str]
         builder.write_glosses()
         say("frequency")
         builder.rank(sources.frequency)
+        builder.index_examples()
         return builder.report()

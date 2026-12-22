@@ -10,7 +10,7 @@ from django.db.models import Model
 
 from .dictionaries import DICTIONARIES
 
-LEXICON = frozenset({"entry", "gloss", "form", "example", "term"})  # model names stored per dictionary
+LEXICON = frozenset({"entry", "gloss", "form", "note", "example", "term"})  # model names stored per dictionary
 
 
 def _is_lexicon(model: type[Model] | Model) -> bool:

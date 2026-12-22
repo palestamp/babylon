@@ -6,9 +6,10 @@ from django.urls import reverse
 from lexicon.dictionaries import ENGLISH
 from lexicon.models import SavedWord
 from lexicon.services import words
+from lexicon.services.quotations import seen_in
 from lexicon.services.search import Found, Results, search
 
-from .english_sources import EnglishCase
+from .english_sources import DATABASE, EnglishCase
 
 HOME = "/lexicon/english/"
 SAVED = "/lexicon/english/saved/"
@@ -126,6 +127,27 @@ class EnglishPageTests(EnglishCase):
         response = self.client.get(url("see", "verb"))
         self.assertContains(response, "No Russian translation in the open sources.")
         self.assertNotContains(response, "translate into")  # no key for Google
+
+    def test_websters_meanings_synonyms_and_usage(self) -> None:
+        response = self.client.get(url("sanction", "noun"))
+        self.assertContains(response, "Webster, 1913: 1 meaning")
+        self.assertContains(response, "Ratification; authorization; countenance.")
+        self.assertContains(response, "Sanction is not the other.")
+
+    def test_a_word_only_webster_has(self) -> None:
+        response = self.client.get(url("fuliginous", "adj"))
+        self.assertContains(response, "From Webster’s dictionary of 1913.")
+        self.assertContains(response, "Shak.")
+        self.assertNotContains(response, "Webster, 1913:")
+
+    def test_seen_in_quotations_given_for_other_words(self) -> None:
+        response = self.client.get(url("trull", "noun"))
+        self.assertContains(response, "The fighting <mark>trulls</mark> of the town.")  # its plural too
+        self.assertContains(response, "quoted under")
+        self.assertNotContains(response, "<mark>trull</mark> or other")  # its own quotation is above already
+
+    def test_a_query_of_punctuation_in_a_word_is_safe(self) -> None:
+        self.assertEqual(seen_in(DATABASE, "x", ['say "no"', "o'er", "-ness", "AND"]), [])
 
     def test_saved_words_are_a_volume_of_their_own(self) -> None:
         SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun")

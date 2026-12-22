@@ -10,6 +10,7 @@
 {% block meanings %}
   <section>
     <h2 class="lexicon-label">Meanings</h2>
+    {% if d.meanings.0.gloss.source == 'webster' %}<p class="lexicon-muted">From Webster’s dictionary of 1913.</p>{% endif %}
     <ol class="lexicon-meanings" lang="en">
       {% for meaning in d.meanings %}
         <li>
@@ -29,13 +30,39 @@
 {% endblock %}
 
 {% block more %}
-  {% if entry.synonym_list %}
+  {% if entry.synonym_list or d.synonym_lines %}
     <section>
       <h2 class="lexicon-label">Synonyms</h2>
-      <ul class="lexicon-recent" lang="en">
-        {% for synonym in entry.synonym_list %}<li><a href="{% url 'lexicon:home' dictionary.slug %}?q={{ synonym|urlencode }}">{{ synonym }}</a></li>{% endfor %}
-      </ul>
+      {% if entry.synonym_list %}
+        <ul class="lexicon-recent" lang="en">
+          {% for synonym in entry.synonym_list %}<li><a href="{% url 'lexicon:home' dictionary.slug %}?q={{ synonym|urlencode }}">{{ synonym }}</a></li>{% endfor %}
+        </ul>
+      {% endif %}
+      {% for line in d.synonym_lines %}<p lang="en">{{ line.text }}</p>{% endfor %}
     </section>
+  {% endif %}
+
+  {% if d.usages %}
+    <section>
+      <h2 class="lexicon-label">Usage</h2>
+      {% for usage in d.usages %}<p lang="en">{{ usage.text }}</p>{% endfor %}
+      <p class="lexicon-muted">Webster, 1913</p>
+    </section>
+  {% endif %}
+
+  {% if d.webster %}
+    <details class="lexicon-fold">
+      <summary>Webster, 1913: {{ d.webster|length }} meaning{{ d.webster|length|pluralize }}</summary>
+      <ol class="lexicon-meanings" lang="en">
+        {% for definition in d.webster %}
+          <li>
+            {% if definition.note.labels %}<span class="lexicon-labels">{{ definition.note.labels }}</span>{% endif %}
+            {{ definition.note.text }}
+            {% for example in definition.quotes %}{% include 'lexicon/partials/quote.html' %}{% endfor %}
+          </li>
+        {% endfor %}
+      </ol>
+    </details>
   {% endif %}
 
   {% if d.spellings %}
@@ -47,5 +74,17 @@
       <summary>Etymology</summary>
       {{ entry.etymology|linebreaks }}
     </details>
+  {% endif %}
+
+  {% if d.seen %}
+    <section>
+      <h2 class="lexicon-label">Seen in</h2>
+      {% for quotation in d.seen %}
+        <figure class="lexicon-quote">
+          <blockquote lang="en">{% for text, hit in quotation.parts %}{% if hit %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor %}</blockquote>
+          <figcaption>{{ quotation.ref }} · quoted under <a href="{% url 'lexicon:word' dictionary.slug quotation.lemma quotation.pos %}">{{ quotation.lemma }}</a></figcaption>
+        </figure>
+      {% endfor %}
+    </section>
   {% endif %}
 {% endblock %}
