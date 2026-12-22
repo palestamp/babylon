@@ -1,0 +1,85 @@
+name: Claude triage
+
+# Claude comments on a new issue of the owner's, and again on each `@claude` comment the owner adds to it (README "The
+# feedback loop"). It only reads: `think` runs Claude with a read-only token and no tool that changes anything; `post`
+# writes the comment.
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  think:
+    # the owner only: the repository is public, and the loop's own reports must not start another run
+    if: >-
+      github.event.sender.login == github.repository_owner &&
+      github.event.issue.user.login == github.repository_owner &&
+      (github.event_name == 'issues' ||
+      (!github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@claude') &&
+      !contains(github.event.comment.body, '<!-- claude-report -->')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      answer: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Write what Claude reads
+        working-directory: webapp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE: ${{ github.event.issue.number }}
+          OUT: ${{ github.workspace }}/.claude-run
+        run: uv run --no-project python -m webapp.claude_loop.context
+
+      - id: claude
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: Read `.github/claude/triage.md` and follow it.
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 40
+            --permission-mode acceptEdits
+            --allowedTools "Read,Glob,Grep"
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch"
+            --json-schema '{"type":"object","properties":{"comment":{"type":"string"}},"required":["comment"]}'
+
+  post:
+    needs: think
+    if: ${{ !cancelled() && needs.think.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          ANSWER: ${{ needs.think.outputs.answer }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # the answer is data: it only ever reaches `gh` through a file
+        run: |
+          jq -r '.comment // empty' <<<"$ANSWER" | head -c 60000 > comment.md || true
+          if [ -s comment.md ]; then
+            printf '\n\n---\n_Add the `claude` label to have this built (`claude-opus` for the larger model)._\n\n<!-- claude-triage -->\n' >> comment.md
+          else
+            printf 'I could not write a comment this time ([log](%s)). Comment `@claude` to try again.\n\n<!-- claude-report -->\n' "$RUN_URL" > comment.md
+          fi
+          gh issue comment "$ISSUE" --repo "$REPO" --body-file comment.md

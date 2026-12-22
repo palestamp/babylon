@@ -3,6 +3,7 @@ name: Release on label
 # Starts the Release workflow by itself: when CI passes on main and a PR merged since the last release has the label
 # `release`. Looking at all of them, not only the latest, keeps a labelled PR from being forgotten when another one is
 # merged before its CI has finished, or when its CI fails and a later PR fixes it.
+# When CI fails on main, a labelled PR behind it gets a comment: otherwise its missing release goes unnoticed.
 
 on:
   workflow_run:
@@ -53,3 +54,23 @@ jobs:
             fi
           done
           echo "No PR merged since $last has the label release."
+
+  not-released:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TESTED: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Say so on the merged PR
+        run: |
+          gh api "repos/$GH_REPO/commits/$TESTED/pulls" \
+            --jq '.[] | select(.merged_at != null and any(.labels[]; .name == "release")) | .number' |
+          while read -r pr; do
+            gh pr comment "$pr" --body "CI failed on main after this merge, so it is not released yet ([log]($RUN_URL)). The next merge that passes releases it too."
+          done

@@ -3,14 +3,21 @@
 Browser tests are skipped unless ``BROWSER_TESTS=1``; run them with
 ``BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser planner.test_browser training.test_browser webapp.test_browser``.
 Set ``BROWSER_HEADED=1`` to watch the browser.
+
+A browser test can also show a change: ``snap`` saves a screenshot and ``recording`` a video, into ``CAPTURE_DIR``
+(``.claude-run/media`` in the repository by default). The Claude workflow puts them on its pull requests; it writes
+those tests into ``webapp/capture/``, which git ignores, and runs them with ``manage.py test capture``.
 """
 
 import json
 import os
+import tempfile
 import threading
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import Any, TypeVar
 
 from django.contrib.auth import get_user_model
@@ -22,13 +29,13 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django_tasks_db.management.commands.db_worker import Worker
 from oauth2_provider.models import AccessToken, get_application_model
-from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, sync_playwright
+from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, ViewportSize, sync_playwright
 
 from library.models import ApiToken
 
 T = TypeVar("T")
 
-VIEWPORTS = {
+VIEWPORTS: dict[str, ViewportSize] = {
     "mobile": {"width": 375, "height": 800},
     "tablet": {"width": 768, "height": 900},
     "laptop": {"width": 1050, "height": 900},
@@ -37,6 +44,12 @@ VIEWPORTS = {
 
 # Playwright's sync API runs an event loop that Django treats as an async context.
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+
+
+def capture_dir() -> Path:
+    """Where `snap` and `recording` save."""
+    folder = os.environ.get("CAPTURE_DIR") or Path(__file__).resolve().parents[2] / ".claude-run" / "media"
+    return Path(folder)
 
 
 def browser_test(cls: type[T]) -> type[T] | Callable[..., Any]:
@@ -116,7 +129,37 @@ class BrowserTestCase(StaticLiveServerTestCase):
         self.addCleanup(thread.join, 20)
 
     def set_viewport(self, name: str) -> None:
-        self.page.set_viewport_size(VIEWPORTS[name])  # type: ignore[arg-type]
+        self.page.set_viewport_size(VIEWPORTS[name])
+
+    def snap(self, name: str, page: Page | None = None) -> Path:
+        """Save a screenshot of the whole page as `<name>.png` in the capture folder."""
+        target = capture_dir() / f"{name}.png"
+        (page or self.page).screenshot(path=target, full_page=True)
+        return target
+
+    @contextmanager
+    def recording(self, name: str, viewport: str = "mobile") -> Iterator[Page]:
+        """A second page, signed in like `page`, whose video is saved as `<name>.webm` when the block ends.
+        Pause between steps (``page.wait_for_timeout(800)``) so the video can be followed."""
+        size = VIEWPORTS[viewport]
+        with tempfile.TemporaryDirectory() as raw:
+            context = self.browser.new_context(
+                storage_state=self.page.context.storage_state(),
+                viewport=size,
+                record_video_dir=raw,
+                record_video_size=size,
+            )
+            page = context.new_page()
+            page.on("pageerror", lambda e: self.js_errors.append(str(e)))
+            page.on("console", self._record_console_error)
+            try:
+                yield page
+                video = page.video
+                assert video is not None
+                context.close()  # ends the recording
+                video.save_as(capture_dir() / f"{name}.webm")
+            finally:
+                context.close()
 
     def accept_dialogs(self) -> None:
         """Accept native confirm() dialogs (hx-confirm)."""
