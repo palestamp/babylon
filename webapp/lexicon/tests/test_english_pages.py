@@ -60,10 +60,28 @@ class EnglishSearchTests(EnglishCase):
         assert results.guess
         self.assertEqual((results.guess.reading, lemmas(results.guess.words)), ("sea-green", ["sea-green"]))
 
+    def test_a_hyphen_says_where_to_take_it_apart(self) -> None:
+        results = find("bone-white")
+        assert results.guess
+        self.assertEqual((results.guess.reading, lemmas(results.guess.words)), ("bone + white", ["bone", "white"]))
+
+    def test_a_word_broken_at_a_line_end_is_joined(self) -> None:
+        results = find("bo-ne")
+        assert results.guess
+        self.assertEqual((results.guess.reading, lemmas(results.guess.words)), ("bone", ["bone"]))
+
+    def test_a_possessive_is_taken_off(self) -> None:
+        for query, reading in (("trull's", "trull"), ("bonewhite’s", "bone + white")):
+            with self.subTest(query=query):
+                results = find(query)
+                assert results.guess
+                self.assertEqual(results.guess.reading, reading)
+
     def test_no_guess_for_a_word_that_is_found_or_hopeless(self) -> None:
         self.assertIsNone(find("bone").guess)
         self.assertIsNone(find("zzzzzzzz").guess)
-        self.assertIsNone(find("bo-ne").guess)
+        self.assertIsNone(find("zz-qq").guess)
+        self.assertIsNone(find("bone-9").guess)
 
     def test_a_beginning_of_a_word(self) -> None:
         self.assertEqual(lemmas(find("sanct").near), ["sanction", "sanction"])

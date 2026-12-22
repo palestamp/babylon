@@ -2,8 +2,8 @@
 dictionary's own language (the word, or any inflected form of it: `liep` finds `lopen`) and, where the dictionary can be
 searched by English, as English at once, and both answers are shown. When nothing matches, the words that start with it
 are offered instead, and where the dictionary guesses (`Dictionary.guesses`), another reading of it: the dropped g back
-(fightin → fighting), or a compound taken apart (bonewhite → bone + white). Each list comes best first: the strongest
-match, then the most frequent word."""
+(fightin → fighting), the possessive off (ragman's), or a compound taken apart (bonewhite or rue-tinged → its two
+words). Each list comes best first: the strongest match, then the most frequent word."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -105,11 +105,18 @@ def _spelt(database: str, word: str) -> tuple[list[int], dict[int, str]]:
 
 
 def _compound(database: str, word: str) -> tuple[str, list[int]] | None:
-    """`bonewhite` as `bone-white` if that is a word, else as `bone` + `white`: the split into the most common halves."""
-    if not word.isalpha() or len(word) < 2 * PART:
+    """`bonewhite` as `bone-white` if that is a word, else as `bone` + `white`: the split into the most common halves.
+    A hyphen says where to split, and the word may be written without it."""
+    if "-" in word:
+        first, _, second = word.partition("-")
+        if not (first.isalpha() and second.isalpha()):
+            return None
+        splits, joined = [(first, second)], [first + second, f"{first} {second}"]
+    elif word.isalpha() and len(word) >= 2 * PART:
+        splits = [(word[:cut], word[cut:]) for cut in range(PART, len(word) - PART + 1)]
+        joined = [f"{first}{between}{second}" for first, second in splits for between in ("-", " ")]
+    else:
         return None
-    splits = [(word[:cut], word[cut:]) for cut in range(PART, len(word) - PART + 1)]
-    joined = [f"{first}{between}{second}" for first, second in splits for between in ("-", " ")]
     wanted = [*joined, *{half for split in splits for half in split}]
     best: dict[str, tuple[int, int]] = {}  # key -> (rank, entry), the most common entry of it
     entries = Entry.objects.using(database).filter(key__in=wanted).order_by("pk")
@@ -136,11 +143,16 @@ def _compound(database: str, word: str) -> tuple[str, list[int]] | None:
 
 def _guess(database: str, word: str) -> tuple[str, list[int]] | None:
     spoken = word.rstrip("'")
-    if len(spoken) > 3 and spoken.endswith("in"):
-        ids, _ = _spelt(database, spoken + "g")
+    reading = ""
+    if word.endswith("'s"):
+        reading = word.removesuffix("'s")
+    elif len(spoken) > 3 and spoken.endswith("in"):
+        reading = spoken + "g"
+    if reading:
+        ids, _ = _spelt(database, reading)
         if ids:
-            return spoken + "g", ids
-    return _compound(database, word)
+            return reading, ids
+    return _compound(database, word.removesuffix("'s"))
 
 
 def search(dictionary: Dictionary, query: str) -> Results:
