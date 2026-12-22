@@ -9,8 +9,20 @@ from django.http import Http404
 from django.utils import timezone
 
 from ..dictionaries import DICTIONARIES, DUTCH, ENGLISH, Dictionary
-from ..models import Entry, Example, Form, Gloss, Language, Lookup, MachineTranslation, SavedWord
+from ..models import (
+    Entry,
+    Example,
+    Form,
+    Gloss,
+    Language,
+    Lookup,
+    MachineTranslation,
+    Note,
+    NoteKind,
+    SavedWord,
+)
 from . import conjugation
+from .quotations import Seen, seen_in
 from .search import Found, with_glosses
 
 LOOKUPS_KEPT = 100  # per person and dictionary
@@ -25,6 +37,10 @@ ENGLISH_PARTS = (
     ("comparative", "comparative"),
     ("superlative", "superlative"),
 )
+# the forms "Seen in" looks for besides the word: its own inflections
+INFLECTIONS = frozenset(frozenset(tags.split()) for _, tags in ENGLISH_PARTS) | {
+    frozenset({"present", "singular", "third-person"})
+}
 SPELLING_TAGS = frozenset({"alternative", "pronunciation-spelling", "contraction"})  # forms that are spellings
 SPELLINGS_SHOWN = 8
 
@@ -36,6 +52,14 @@ class Meaning:
     gloss: Gloss
     quote: Example | None
     more: list[Example]
+
+
+@dataclass
+class Definition:
+    """A meaning as Webster gave it, with the authors it quoted."""
+
+    note: Note
+    quotes: list[Example]
 
 
 @dataclass
@@ -51,6 +75,10 @@ class Detail:
     meanings: list[Meaning]  # the English ones, with the examples that belong to each
     parts: list[tuple[str, str]]  # ("past", "sanctioned")
     spellings: list[str]  # other ways it is written
+    webster: list[Definition]
+    synonym_lines: list[Note]  # Webster's
+    usages: list[Note]  # how the word differs from those near it
+    seen: list[Seen]  # the word in quotations given for other words
     kept: SavedWord | None = None  # the person's own, if they saved it
 
 
@@ -103,7 +131,12 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
     for gloss in english:
         quotes = by_meaning.get(gloss.pk, [])
         meanings.append(Meaning(gloss, quotes[0] if quotes else None, quotes[1:]))
-    parts, spellings = [], []
+    notes = list(entry.notes.all()) if dictionary == ENGLISH else []
+    quoted: dict[int, list[Example]] = {}
+    for example in examples:
+        if example.note_id is not None:
+            quoted.setdefault(example.note_id, []).append(example)
+    parts, spellings, seen = [], [], []
     if dictionary == ENGLISH:
         own = [(f.form, f.tag_set) for f in entry.forms.all() if f.source != Form.SPELLING]  # its own inflections
         for name, tags in ENGLISH_PARTS:
@@ -112,6 +145,7 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
             if written:
                 parts.append((name, ", ".join(written)))
         spellings = list(dict.fromkeys(form for form, have in forms if have & SPELLING_TAGS and form != entry.lemma))
+        seen = seen_in(database, entry.key, [entry.lemma, *(form for form, have in own if have in INFLECTIONS)])
     translations = MachineTranslation.objects.filter(dictionary=database, lemma=lemma, pos=pos)
     machine = dict(translations.values_list("lang", "text"))
     others = list(Entry.objects.using(database).filter(lemma=lemma).exclude(pos=pos).order_by("pos"))
@@ -123,6 +157,10 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
         meanings=meanings,
         parts=parts,
         spellings=spellings[:SPELLINGS_SHOWN],
+        webster=[Definition(n, quoted.get(n.pk, [])) for n in notes if n.kind == NoteKind.SENSE],
+        synonym_lines=[n for n in notes if n.kind == NoteKind.SYNONYMS],
+        usages=[n for n in notes if n.kind == NoteKind.USAGE],
+        seen=seen,
         table=table,
         adjective={name: form for name, form in adjective.items() if form},
         machine=machine,

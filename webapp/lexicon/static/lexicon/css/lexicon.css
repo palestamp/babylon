@@ -374,6 +374,13 @@
   font-size: var(--fs-small);
 }
 
+.lexicon-quote mark {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}
+
 .lexicon-fold summary {
   min-height: var(--tap);
   padding: .65rem 0;

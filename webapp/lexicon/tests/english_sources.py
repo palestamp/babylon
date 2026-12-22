@@ -1,6 +1,8 @@
 """Tiny English sources in the real formats, and a test case whose English database is built from them by the real
 importer."""
 
+import io
+import tarfile
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -93,7 +95,14 @@ ENGLISH: list[dict[str, Any]] = [
         forms=forms(("trulls", "plural")),
     ),
     word("fight", "verb", sense("To contend in battle."), forms=forms(("fought", "past"))),
-    word("fighting", "noun", sense("The act of contending; violence.")),
+    word(
+        "fighting",
+        "noun",
+        sense(
+            "The act of contending; violence.",
+            examples=[{"text": "The fighting trulls of the town.", "ref": "1890, A Writer:", "type": "quotation"}],
+        ),
+    ),
     word("fighting", "verb", of("fight", "present participle of fight", "participle present", kind="form")),
     word("fightin'", "verb", of("fighting", "Pronunciation spelling of fighting.", "pronunciation-spelling")),
     word(
@@ -131,6 +140,43 @@ WIKDICT: dict[str, list[tuple[str | None, str, str, float, int]]] = {
     "ru-en": [("rus/белый__прил__1", "белый", "white", 20.0, 1)],
 }
 
+
+def paragraph(body: str, source: str = "1913 Webster") -> str:
+    return f"<p>{body}<br/\n[<source>{source}</source>]</p>\n\n"
+
+
+WEBSTER = "".join(
+    [
+        paragraph(
+            '<ent>Sanction</ent><br/\n<hw>Sanc"tion</hw> <pos>n.</pos> <ety>[L. <ets>sanctio</ets>]</ety>'
+            " <sn>1.</sn> <def>Solemn ratification; the act of a superior.</def>"
+            " <q><ldquo/The strictest professors gave it their sanction.<rdquo/</q> <rj><qau>Macaulay.</qau></rj>"
+        ),
+        paragraph("<def>A thing from WordNet.</def>", "WordNet 1.5"),
+        paragraph(
+            "<syn><b>Syn.</b> -- Ratification; authorization; countenance.</syn>"
+            "<usage> -- <er>Sanction</er>, <er>Trull</er>. <xex>Sanction</xex> is not the other.</usage>"
+        ),
+        paragraph(
+            "<ent>Trull</ent><br/\n<hw>Trull</hw> <pos>n.</pos> <mark>[Obs.]</mark> <def>A drab; a strumpet.</def>"
+        ),
+        paragraph(
+            '<ent>Fuliginous</ent><br/\n<hw>Fu*lig"i*nous</hw> <pos>a.</pos> <def>Pertaining to soot; d<ae/mon<eacute/.</def>'
+            " <q>Fuliginous clouds of white.</q> <rj><qau>Shak.</qau></rj>"
+        ),
+        paragraph("<ent>Sanctioned</ent><br/\n<pos>p. p.</pos> <def>of Sanction.</def>"),
+    ]
+)
+
+
+def write_gcide(path: Path, content: str) -> None:
+    data = content.encode("ascii")
+    with tarfile.open(path, "w:xz") as archive:
+        member = tarfile.TarInfo("gcide-0.54/CIDE.S")
+        member.size = len(data)
+        archive.addfile(member, io.BytesIO(data))
+
+
 FREQUENCY = ["over 900", "see 800", "saw 700", "white 600", "bone 500", "fighting 400", "sanction 30"]
 
 
@@ -138,6 +184,7 @@ def write_sources(folder: Path) -> EnglishSources:
     sources = EnglishSources(folder)
     write_jsonl(sources.english, ENGLISH)
     write_jsonl(sources.russian, RUSSIAN)
+    write_gcide(sources.webster, WEBSTER)
     for pair, rows in WIKDICT.items():
         write_wikdict(sources.wikdict(pair), rows)
     sources.frequency.write_text("\n".join(FREQUENCY) + "\n", encoding="utf-8")

@@ -1,11 +1,12 @@
 """The dictionaries' words, and what people keep of them.
 
-The words (`Entry` and its `Gloss`, `Form`, `Example`, `Term` rows) live in each dictionary's own database
+The words (`Entry` and its `Gloss`, `Form`, `Note`, `Example`, `Term` rows) live in each dictionary's own database
 (`routers.py`, the same tables in each) and are replaced whole by `import_lexicon`; nothing else writes them. An entry
 is one lemma in one part of speech (`lemma` + `pos` is unique and survives an import); the article, plural,
 diminutive, verb class and perfect auxiliary are Dutch's, the pronunciation, etymology and synonyms English's. Glosses
 are its meanings, examples the sentences and dated quotations that show one in use, forms its inflections (the
-conjugation, plural, ...) and other spellings, terms the words of another language that find it.
+conjugation, plural, ...) and other spellings, terms the words of another language that find it. Notes are what a
+second dictionary says of an English word, shown apart from its meanings (Webster's of 1913).
 
 People's own rows live in the main database and name an entry by `dictionary` (a slug of `dictionaries.py`) +
 `lemma` + `pos`: `SavedWord` (their volume of that dictionary, later the Anki cards) and `Lookup` (the words they
@@ -25,6 +26,12 @@ class Article(models.TextChoices):
 class Language(models.TextChoices):
     ENGLISH = "en"
     RUSSIAN = "ru"
+
+
+class NoteKind(models.TextChoices):
+    SENSE = "sense"  # a meaning as the second dictionary gives it
+    SYNONYMS = "synonyms"  # its line of near words
+    USAGE = "usage"  # how the word differs from those near it
 
 
 class Entry(models.Model):
@@ -96,11 +103,26 @@ class Form(models.Model):
         return frozenset(self.tags.split())
 
 
+class Note(models.Model):
+    """What a second dictionary says of an entry, in its own order."""
+
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="notes")
+    kind = models.CharField(max_length=10, choices=NoteKind.choices)
+    text = models.TextField()
+    labels = models.CharField(max_length=200, blank=True)  # "Obs.", "Naut."
+    source = models.CharField(max_length=20)
+
+    class Meta:
+        default_permissions = ()
+        ordering = ["id"]
+
+
 class Example(models.Model):
     """A sentence showing a word in use; with `ref`, a quotation from somewhere."""
 
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="examples")
     gloss = models.ForeignKey(Gloss, null=True, blank=True, on_delete=models.CASCADE, related_name="examples")
+    note = models.ForeignKey(Note, null=True, blank=True, on_delete=models.CASCADE, related_name="examples")
     text = models.TextField()
     translation = models.TextField(blank=True)  # English
     ref = models.TextField(blank=True)  # who wrote it, where: "1894, George du Maurier, Trilby, page 12"

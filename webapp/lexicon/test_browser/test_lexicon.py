@@ -172,6 +172,20 @@ class TestEnglish(BrowserTestCase):
         expect(fold.locator("figure").first).to_be_hidden()
         fold.locator("summary").click()
         expect(fold.locator("figure").first).to_be_visible()
+        webster = self.page.locator("details", has_text="Webster, 1913:")
+        webster.locator("summary").click()
+        expect(webster).to_contain_text("Solemn ratification")
+        self.assert_fits()
+
+    def test_a_word_seen_in_other_quotations(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("lexicon:word", args=["english", "trull", "noun"])))
+        expect(self.page.locator("mark")).to_have_text("trulls")
+        self.page.get_by_role("link", name="fighting", exact=True).click()
+        expect(self.page.locator("h1")).to_have_text("fighting")
+        self.assert_fits()
+
+    def assert_fits(self) -> None:
         overflow = self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         self.assertLessEqual(overflow, 0)
         self.assert_no_js_errors()
