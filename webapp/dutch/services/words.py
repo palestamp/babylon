@@ -1,4 +1,4 @@
-"""A word's page, and what a person keeps: saved words and the searches they made."""
+"""A word's page, and what a person keeps: saved words and the ones they looked up."""
 
 from dataclasses import dataclass
 
@@ -99,12 +99,10 @@ def saved(user: User) -> list[Saved]:
     return [Saved(w, found.get(ids.get((w.lemma, w.pos), 0))) for w in words]
 
 
-def record_lookup(user: User, query: str) -> None:
-    query = " ".join(query.split())[:200]
-    if not query:
-        return
+def record_lookup(user: User, lemma: str, pos: str) -> None:
+    """Remember a word opened from the search results."""
     with transaction.atomic():
-        Lookup.objects.update_or_create(user=user, query=query, defaults={"looked_up_at": timezone.now()})
+        Lookup.objects.update_or_create(user=user, lemma=lemma, pos=pos, defaults={"looked_up_at": timezone.now()})
         stale = Lookup.objects.filter(user=user).values_list("pk", flat=True)[LOOKUPS_KEPT:]
         Lookup.objects.filter(pk__in=list(stale)).delete()
 

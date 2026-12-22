@@ -49,6 +49,22 @@ class TestDutch(BrowserTestCase):
         expect(self.page.locator(".dutch-rows")).to_contain_text("huis")
         self.assert_no_js_errors()
 
+    def test_only_a_word_clicked_in_the_results_is_looked_up_lately(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("dutch:home")))
+        box = self.page.locator("input[name=q]")
+        box.fill("groot")  # found, never opened
+        expect(self.page.locator("#dutch-results")).to_contain_text("big")
+        box.fill("huis")
+        self.page.locator("#dutch-results a", has_text="huis").first.click()
+        expect(self.page.locator("h1")).to_contain_text("het huis")
+
+        self.page.goto(self.url(reverse("dutch:home")))
+        expect(self.page.locator(".dutch-recent li")).to_have_text(["huis"])
+        self.page.locator(".dutch-recent a").click()
+        expect(self.page.locator("h1")).to_contain_text("het huis")
+        self.assert_no_js_errors()
+
     def test_a_conjugation_fits_a_phone(self) -> None:
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("dutch:word", args=["opbellen", "verb"])))

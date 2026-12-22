@@ -35,8 +35,6 @@ def home(request: HttpRequest) -> HttpResponse:
     user = reader(request)
     query = request.GET.get("q", "").strip()[:200]
     results = search(query) if query else None
-    if results and results.found:
-        words.record_lookup(user, query)
     context: dict[str, object] = {"query": query, "results": results}
     if request.headers.get("HX-Target") == "dutch-results":
         return render(request, "dutch/partials/results.html", context)
@@ -46,7 +44,10 @@ def home(request: HttpRequest) -> HttpResponse:
 
 @require_GET
 def word(request: HttpRequest, lemma: str, pos: str) -> HttpResponse:
-    detail = words.detail(reader(request), lemma, pos)
+    user = reader(request)
+    detail = words.detail(user, lemma, pos)
+    if request.GET.get("from") == "search":  # the results' links say so; typing alone remembers nothing
+        words.record_lookup(user, lemma, pos)
     missing = [
         lang
         for lang, glosses in ((Language.ENGLISH, detail.english), (Language.RUSSIAN, detail.russian))

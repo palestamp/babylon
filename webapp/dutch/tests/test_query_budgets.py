@@ -25,8 +25,7 @@ class DutchBudgets(DutchCase, QueryBudgetCase):
         self.rounds = 0
         # measured from the second time on: a first lookup inserts, a repeated one updates; no saved list empty
         SavedWord.objects.create(user=self.user, lemma="huis", pos="noun")
-        for query in ("huis", "дом"):
-            Lookup.objects.create(user=self.user, query=query, looked_up_at="2026-12-21T09:00Z")
+        Lookup.objects.create(user=self.user, lemma="lopen", pos="verb", looked_up_at="2026-12-21T09:00Z")
 
     def grow(self, count: int) -> object:
         """Each round: a noun found by `huis` as a form, by `house` and by `дом`, with meanings; a saved word; a lookup."""
@@ -48,7 +47,7 @@ class DutchBudgets(DutchCase, QueryBudgetCase):
                 ]
             )
             SavedWord.objects.create(user=self.user, lemma=entry.lemma, pos="noun")
-            Lookup.objects.create(user=self.user, query=f"q{n}", looked_up_at="2026-12-21T10:00Z")
+            Lookup.objects.create(user=self.user, lemma=entry.lemma, pos="noun", looked_up_at="2026-12-21T10:00Z")
         return None
 
     def count(self, call: Callable[[], HttpResponseBase]) -> int:
@@ -65,15 +64,20 @@ class DutchBudgets(DutchCase, QueryBudgetCase):
         self.assert_budget(lambda: self.client.get(reverse("dutch:home")), 6)
 
     def test_a_dutch_search(self) -> None:
-        # session, user; exact, forms, English terms, entries, glosses; the lookup saved and trimmed; recent; empty
-        self.assert_budget(lambda: self.client.get(reverse("dutch:home"), {"q": "huis"}), 20)
+        # session, user; exact, forms, English terms, entries, glosses; recent; empty
+        self.assert_budget(lambda: self.client.get(reverse("dutch:home"), {"q": "huis"}), 11)
 
     def test_a_russian_search(self) -> None:
-        self.assert_budget(lambda: self.client.get(reverse("dutch:home"), {"q": "дом"}), 18)
+        self.assert_budget(lambda: self.client.get(reverse("dutch:home"), {"q": "дом"}), 9)
 
     def test_a_word(self) -> None:
         # session, user; the entry and its glosses, examples, forms; Google's translations; other parts; saved?
         self.assert_budget(lambda: self.client.get(reverse("dutch:word", args=["lopen", "verb"])), 11)
+
+    def test_a_word_opened_from_a_search(self) -> None:
+        # as a word, and the lookup saved and trimmed
+        url = reverse("dutch:word", args=["lopen", "verb"])
+        self.assert_budget(lambda: self.client.get(url, {"from": "search"}), 18)
 
     def test_saved_words(self) -> None:
         # session, user, messages, saved words; their entry ids, entries and glosses

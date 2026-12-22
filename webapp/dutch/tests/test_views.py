@@ -30,12 +30,11 @@ class PageTests(DutchCase):
         self.user = reader()
         self.client.force_login(self.user)
 
-    def test_search_shows_every_direction_and_remembers_it(self) -> None:
+    def test_search_shows_every_direction(self) -> None:
         response = self.client.get(reverse("dutch:home"), {"q": "house"})
         self.assertContains(response, "Dutch for English “house”")
-        self.assertContains(response, word_url("huis", "noun"))
+        self.assertContains(response, f'href="{word_url("huis", "noun")}?from=search"')
         self.assertContains(response, 'dutch-article-het">het</span>', html=False)
-        self.assertEqual(list(Lookup.objects.filter(user=self.user).values_list("query", flat=True)), ["house"])
 
     def test_htmx_gets_only_the_results(self) -> None:
         response = self.client.get(
@@ -44,23 +43,33 @@ class PageTests(DutchCase):
         self.assertContains(response, "Dutch for Russian “дом”")
         self.assertNotContains(response, "<html")
 
-    def test_a_search_finding_nothing_is_not_remembered(self) -> None:
+    def test_a_search_finding_nothing_says_so(self) -> None:
         response = self.client.get(reverse("dutch:home"), {"q": "xyzzy"})
         self.assertContains(response, "Nothing found for “xyzzy”")
+
+    def test_a_search_alone_remembers_nothing(self) -> None:
+        htmx = {"HX-Request": "true", "HX-Target": "dutch-results"}
+        for query in ("huis", "house", "дом"):
+            self.client.get(reverse("dutch:home"), {"q": query})
+            self.client.get(reverse("dutch:home"), {"q": query}, headers=htmx)
         self.assertFalse(Lookup.objects.exists())
 
-    def test_recent_lookups_are_listed(self) -> None:
-        words.record_lookup(self.user, "huis")
-        words.record_lookup(self.user, "lopen")
-        words.record_lookup(self.user, "huis")
-        self.assertEqual([lookup.query for lookup in words.recent(self.user)], ["huis", "lopen"])
-        self.assertContains(self.client.get(reverse("dutch:home")), "?q=lopen")
+    def test_a_word_opened_from_the_results_is_listed(self) -> None:
+        for lemma, pos in (("huis", "noun"), ("lopen", "verb"), ("huis", "noun")):
+            self.client.get(word_url(lemma, pos), {"from": "search"})
+        self.assertEqual([(w.lemma, w.pos) for w in words.recent(self.user)], [("huis", "noun"), ("lopen", "verb")])
+        self.assertContains(self.client.get(reverse("dutch:home")), f'href="{word_url("lopen", "verb")}"')
+
+    def test_a_word_opened_from_elsewhere_is_not_listed(self) -> None:
+        self.client.get(word_url("huis", "noun"))
+        self.client.get(word_url("nergens", "noun"), {"from": "search"})  # no such word
+        self.assertFalse(Lookup.objects.exists())
 
     def test_only_the_latest_lookups_are_kept(self) -> None:
         with mock.patch.object(words, "LOOKUPS_KEPT", 2):
-            for query in ("a", "b", "c"):
-                words.record_lookup(self.user, query)
-        self.assertEqual(set(Lookup.objects.values_list("query", flat=True)), {"b", "c"})
+            for lemma in ("a", "b", "c"):
+                words.record_lookup(self.user, lemma, "noun")
+        self.assertEqual(set(Lookup.objects.values_list("lemma", flat=True)), {"b", "c"})
 
     def test_an_empty_dictionary_says_how_to_build_it(self) -> None:
         Entry.objects.using(DATABASE).all().delete()
@@ -113,7 +122,7 @@ class PageTests(DutchCase):
     def test_each_person_sees_only_their_own(self) -> None:
         other = reader("other")
         SavedWord.objects.create(user=other, lemma="huis", pos="noun")
-        words.record_lookup(other, "geheim")
+        words.record_lookup(other, "geheim", "noun")
         self.assertContains(self.client.get(reverse("dutch:saved")), "Nothing saved yet")
         self.assertNotContains(self.client.get(reverse("dutch:home")), "geheim")
         self.assertContains(self.client.get(word_url("huis", "noun")), ">save<", html=False)
