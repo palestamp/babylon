@@ -32,7 +32,7 @@
       <section>
         <h2 class="dutch-label">Looked up lately</h2>
         <ul class="dutch-recent">
-          {% for lookup in recent %}<li><a href="?q={{ lookup.query|urlencode }}">{{ lookup.query }}</a></li>{% endfor %}
+          {% for lookup in recent %}<li><a href="{% url 'dutch:word' lookup.lemma lookup.pos %}">{{ lookup.lemma }}</a></li>{% endfor %}
         </ul>
       </section>
     {% endif %}

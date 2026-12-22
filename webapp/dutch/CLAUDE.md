@@ -4,7 +4,7 @@ A dictionary: Dutch ⇄ English and Russian in one search box, the article (de/h
 
 ## Pages
 
-- Search (`/dutch/?q=`): Cyrillic is Russian; anything else is looked up as Dutch (the lemma or any inflected form: `liep` → lopen) and as English at once; nothing found → words starting with it. Typing swaps `#dutch-results` by HTMX (`HX-Target`), pushing the URL. A search that finds something is remembered (`Lookup`, the latest 100 per person).
+- Search (`/dutch/?q=`): Cyrillic is Russian; anything else is looked up as Dutch (the lemma or any inflected form: `liep` → lopen) and as English at once; nothing found → words starting with it. Typing swaps `#dutch-results` by HTMX (`HX-Target`), pushing the URL. "Looked up lately" (`Lookup`, the latest 100 per person) holds only words opened from the results: their links carry `?from=search`, which the word page records. Searching alone records nothing (typing searches half-words).
 - A word (`/dutch/w/<lemma>/<pos>/`): article, plural, diminutive, verb class, perfect auxiliary, English and Russian meanings, examples, the conjugation (`services/conjugation.py`), adjective forms; save / forget (HTMX swaps `partials/save.html`). Saved words: `/dutch/saved/` (Anki will be built on them).
 - The planner's look, mobile-first, its own `static/dutch/css/dutch.css`; the article is the one colour (de ink-blue, het the accent). The conjugation table scrolls inside its box on a phone.
 

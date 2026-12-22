@@ -7,8 +7,8 @@ perfect auxiliary. Glosses are its meanings in English and Russian, forms its in
 terms the English and Russian words that find it.
 
 People's own rows live in the main database and name an entry by `lemma` + `pos`: `SavedWord` (their list, later
-the Anki cards) and `Lookup` (what they searched). `MachineTranslation` keeps what Google Translate said for an entry the
-open sources leave without a translation, shared by everyone, so it survives an import."""
+the Anki cards) and `Lookup` (the words they opened from a search). `MachineTranslation` keeps what Google Translate said
+for an entry the open sources leave without a translation, shared by everyone, so it survives an import."""
 
 from django.conf import settings
 from django.db import models
@@ -124,15 +124,16 @@ class SavedWord(models.Model):
 
 
 class Lookup(models.Model):
-    """What a person searched, latest first; searching it again moves it up."""
+    """A word a person opened from the search results, latest first; opening it from a search again moves it up."""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lookups")
-    query = models.CharField(max_length=200)
+    lemma = models.CharField(max_length=200)
+    pos = models.CharField(max_length=20)
     looked_up_at = models.DateTimeField()
 
     class Meta:
         ordering = ["-looked_up_at", "-id"]
-        constraints = [models.UniqueConstraint(fields=["user", "query"], name="dutch_lookup_once")]
+        constraints = [models.UniqueConstraint(fields=["user", "lemma", "pos"], name="dutch_lookup_once")]
 
 
 class MachineTranslation(models.Model):
