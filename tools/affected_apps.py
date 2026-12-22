@@ -7,12 +7,12 @@ Reads changed paths (relative to the repository root, one per line) on stdin and
     browser=planner.test_browser webapp.test_browser   empty: no browser tests needed
     docker=true                                  empty: the image's inputs (`DOCKER_INPUTS`) did not change
 
-Run from `webapp/`: `git diff --name-only origin/main...HEAD | python -m webapp.affected_apps`;
+Run from the repository root: `git diff --name-only origin/main...HEAD | python -m tools.affected_apps`;
 `--all` selects everything; `--no-browser` leaves browser tests out (pull requests, the nightly run);
 `--browser-only` keeps only the browser tests (pushes to main, where the pull request already ran the rest).
 Standard library only: CI runs it before `uv sync`.
 
-The rules follow how the apps depend on each other (`ImportRulesTests` in `webapp/tests/test_affected_apps.py`
+The rules follow how the apps depend on each other (`ImportRulesTests` in `tools/tests/test_affected_apps.py`
 keeps them true): no app imports another, every app imports the project package `webapp`, and the project
 imports only the app modules listed in `PROJECT_IMPORTS`.
 - A file of an app affects that app, plus the project's own tests, which open every app's pages.
@@ -29,14 +29,13 @@ from pathlib import Path
 
 PROJECT = "webapp"
 SOURCE_ROOT = "webapp/"  # where the apps live, relative to the repository root
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent / "webapp"  # the Django project
 
 # Paths no test reads (fnmatch patterns, `*` crosses `/`). The Docker job always runs, whatever changed.
 INERT = (
     "*.md",
     ".claude/*",
     ".vscode/*",
-    ".github/claude/*",
     ".github/dependabot.yml",
     ".github/workflows/claude-triage.yaml",
     ".github/workflows/claude-work.yaml",
@@ -50,9 +49,9 @@ INERT = (
     ".mcp.json",
     ".pre-commit-config.yaml",
     "Dockerfile",
-    "scripts/claude-issues.sh",
-    "webapp/dev-reset.sh",
-    "webapp/docker-entrypoint.sh",
+    "docker/entrypoint.sh",
+    "scripts/*",
+    "tools/*",  # CI runs the tools' own tests on every change
 )
 
 # What the Docker job checks (build, collectstatic, a healthy non-root container); fnmatch patterns, `*` crosses `/`.
@@ -61,7 +60,7 @@ DOCKER_INPUTS = (
     ".dockerignore",
     "pyproject.toml",
     "uv.lock",
-    "webapp/docker-entrypoint.sh",
+    "docker/entrypoint.sh",
     "webapp/webapp/settings.py",
     "webapp/webapp/storage.py",
     "webapp/webapp/middleware.py",

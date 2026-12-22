@@ -1,16 +1,14 @@
-"""CI runs only the tests a change needs (`webapp/affected_apps.py`); these keep that choice right."""
+"""CI runs only the tests a change needs (`tools/affected_apps.py`); these keep that choice right."""
 
 import ast
 import contextlib
 import io
+import unittest
 from pathlib import Path
 from unittest import mock
 
-from django.conf import settings
-from django.test import SimpleTestCase
-
-from webapp import affected_apps
-from webapp.affected_apps import PROJECT, PROJECT_IMPORTS, affected, discover_apps, everything
+from tools import affected_apps
+from tools.affected_apps import BASE_DIR, PROJECT, PROJECT_IMPORTS, affected, discover_apps, everything
 
 APPS = frozenset({"dutch", "library", "planner", "tasks", "training"})
 
@@ -19,7 +17,7 @@ def select(*paths: str) -> affected_apps.Affected:
     return affected(paths, APPS)
 
 
-class SelectionTests(SimpleTestCase):
+class SelectionTests(unittest.TestCase):
     def test_a_change_inside_one_app_runs_that_app_and_the_project_tests(self) -> None:
         result = select("webapp/planner/services/editing.py")
 
@@ -68,7 +66,8 @@ class SelectionTests(SimpleTestCase):
             "Dockerfile",
             ".github/dependabot.yml",
             ".github/workflows/claude-work.yaml",
-            ".github/claude/checks.sh",
+            "tools/claude_loop/publish.py",
+            "scripts/dev-reset.sh",
             "",
         )
 
@@ -103,7 +102,7 @@ class SelectionTests(SimpleTestCase):
         for path in (
             "Dockerfile",
             ".dockerignore",
-            "webapp/docker-entrypoint.sh",
+            "docker/entrypoint.sh",
             "webapp/webapp/settings.py",
             "webapp/library/static/library/js/sortable.min.js",
             "uv.lock",
@@ -120,7 +119,7 @@ class SelectionTests(SimpleTestCase):
         self.assertEqual((result.tests, result.browser, result.docker), (frozenset(), frozenset(), True))
 
 
-class CommandLineTests(SimpleTestCase):
+class CommandLineTests(unittest.TestCase):
     def run_main(self, argv: list[str], stdin: str) -> list[str]:
         out = io.StringIO()
         with mock.patch("sys.stdin", io.StringIO(stdin)), contextlib.redirect_stdout(out):
@@ -142,10 +141,7 @@ class CommandLineTests(SimpleTestCase):
         self.assertEqual(self.run_main(["--all"], ""), everything(discover_apps()).output().splitlines())
 
     def test_apps_are_found_in_the_project(self) -> None:
-        installed = {name.split(".")[0] for name in settings.INSTALLED_APPS}
-
         self.assertEqual(discover_apps(), APPS)
-        self.assertLessEqual(discover_apps(), installed)
 
 
 def imports_of(folder: Path) -> set[tuple[Path, str]]:
@@ -160,10 +156,10 @@ def imports_of(folder: Path) -> set[tuple[Path, str]]:
     return found
 
 
-class ImportRulesTests(SimpleTestCase):
+class ImportRulesTests(unittest.TestCase):
     """The selection is right only while these hold: change the rules in `affected_apps` along with them."""
 
-    base = Path(settings.BASE_DIR)
+    base = BASE_DIR
 
     def test_no_app_imports_another(self) -> None:
         offenders = [

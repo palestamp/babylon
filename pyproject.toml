@@ -86,6 +86,7 @@ module = [
     "library.admin",
     "library.browser",
     "webapp.*",
+    "tools.*",
 ]
 disallow_untyped_defs = true
 
@@ -131,4 +132,4 @@ ignore = [
 "**/test_browser/*" = ["PLC0415"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dutch", "library", "planner", "tasks", "training", "webapp"]
+known-first-party = ["dutch", "library", "planner", "tasks", "tools", "training", "webapp"]

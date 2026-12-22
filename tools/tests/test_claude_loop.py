@@ -1,16 +1,15 @@
-"""The feedback loop around Claude (`webapp/claude_loop/`): who can start it, what it reads and what it posts."""
+"""The feedback loop around Claude (`tools/claude_loop/`): who can start it, what it reads and what it posts."""
 
 import json
 import subprocess
 import tempfile
+import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from django.test import SimpleTestCase
-
-from webapp.claude_loop import context, pick, publish
-from webapp.claude_loop.marks import OPUS, REPORT_MARKER, SONNET, TRIAGE_MARKER
+from tools.claude_loop import context, pick, publish
+from tools.claude_loop.marks import OPUS, REPORT_MARKER, SONNET, TRIAGE_MARKER
 
 REPO = "me/babylon"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 8
@@ -31,7 +30,7 @@ class FakeApi:
         return self.answers.get(path, [])
 
 
-class PickTests(SimpleTestCase):
+class PickTests(unittest.TestCase):
     def issue(self, **changes: Any) -> dict[str, Any]:
         return {"number": 5, "state": "open", "user": user("me"), **changes}
 
@@ -103,7 +102,7 @@ def comment(author: str, body: str, at: str) -> dict[str, Any]:
     return {"user": user(author), "body": body, "created_at": at}
 
 
-class ContextTests(SimpleTestCase):
+class ContextTests(unittest.TestCase):
     def api(self, author: str = "me", comments: list[dict[str, Any]] | None = None) -> FakeApi:
         return FakeApi(
             {
@@ -226,7 +225,7 @@ DONE = {
 }
 
 
-class PublishTests(SimpleTestCase):
+class PublishTests(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -359,7 +358,7 @@ class PublishTests(SimpleTestCase):
                 self.assertIn(REPORT_MARKER, body)
 
 
-class TextTests(SimpleTestCase):
+class TextTests(unittest.TestCase):
     def test_claudes_words_lose_attribution_and_mentions_but_keep_their_code(self) -> None:
         text = publish.clean(
             "Fixed for @someone, see `@property`.\n```\n@browser_test\n```\n"
