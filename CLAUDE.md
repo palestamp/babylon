@@ -21,7 +21,7 @@ Each area keeps its own CLAUDE.md, loaded when you work in that folder. Read it 
 - Commits follow Conventional Commits.
 
 ## Python checks
-Before committing Python changes, run the full local CI set: `ruff check .`, `ruff format --check .`, `mypy .` and the test suite. New tests must pass mypy too: no untyped dict access and no KeyError-prone assertions. Respect the query-budget tests.
+Before committing Python changes, run the full local CI set: `ruff check .`, `ruff format --check .`, mypy and the test suite (commands below). New tests must pass mypy too: no untyped dict access and no KeyError-prone assertions. Respect the query-budget tests.
 
 ## Environment
 - macOS: use BSD-compatible commands. Do not use `sed -i` with newlines in replacements. Prefer the Edit tool for multi-line edits. Quote globs in zsh.
@@ -40,7 +40,7 @@ DJANGO_DEVELOPMENT=1 uv run python manage.py test dutch library planner tasks tr
 # Browser tests (Playwright/Chromium, skipped by default; one-time: uv run playwright install chromium)
 BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test dutch.test_browser library.test_browser planner.test_browser training.test_browser webapp.test_browser   # BROWSER_HEADED=1 to watch
 
-DJANGO_DEVELOPMENT=1 uv run mypy . --config-file=../pyproject.toml   # clean (0 errors): keep it that way
+DJANGO_DEVELOPMENT=1 uv run mypy . ../tools --config-file=../pyproject.toml   # clean (0 errors): keep it that way
 uv run ruff check . && uv run ruff format --check .                    # lint + format (the only formatter; CI enforces both)
 
 # Setup helpers
@@ -49,12 +49,14 @@ DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token 
 DJANGO_DEVELOPMENT=1 uv run python manage.py create_mcp_client            # OAuth client id/secret for the claude.ai connector
 DJANGO_DEVELOPMENT=1 uv run python manage.py import_dutch       # download the dictionary's sources and build it (~1 min)
 DJANGO_DEVELOPMENT=1 uv run python manage.py run_worker                   # background tasks (--once for one round)
-./dev-reset.sh   # delete the dev DB, migrate, create admin/admin (run from webapp/)
+../scripts/dev-reset.sh   # delete the dev DB, migrate, create admin/admin
+uv run python -m unittest discover -s tools -t .   # the tools' tests (from the repository root)
 uv run python manage.py runserver 0.0.0.0:8921                           # production-like
 ```
 
 ## Project-wide architecture
 
+- `webapp/` holds only the Django project and its tests (it is what the image ships). CI and automation code lives in `tools/` (standard library only, tests in `tools/tests/`), shell scripts run by hand in `scripts/`, the image's entrypoint in `docker/`.
 - The project package `webapp/webapp/` holds what the apps share: the shell `templates/app_base.html` (Home at `/` has one link per app; the library's `base.html` and the planner's pages extend it), `forms.py` (`BootstrapFormMixin`), `static/webapp/` (`css/site.css`, which also declares the fonts the planner and training share: "Babylon CM" for titles, "Babylon UI" (Inter) for text, in `fonts/`), `harness.py` (test bases), `http_client.py`, `feedback.py`, `access.py`, `background.py`. It belongs to the project and is tested in `webapp/tests/`.
 - No app imports another: shared things are found by convention (`<app>/mcp/tools.py`, `<app>/tasks.py` `SCHEDULES`).
 - Authentication is required for every view except login (`LoginRequiredMiddleware`).
@@ -66,7 +68,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - Settings come from env vars (table in README "Configuration"). Without `DJANGO_DEVELOPMENT=1` `DJANGO_SECRET_KEY` is required and `DEBUG` is off; CI runs `check --deploy` with a dummy production env, keep it warning-free.
 - Frontend is Bootstrap 4 (the base section of `webapp/static/webapp/css/site.css`, the stylesheet every app shares), not 5: classes like `badge bg-secondary` do nothing. The base section is pruned to the classes templates use, so a valid Bootstrap 4 class that isn't used yet may need its rules restored.
 - Dev static files have no cache headers; hard-refresh when a CSS change doesn't show. Production serves hashed files via WhiteNoise (`webapp/storage.py`, needs `collectstatic`); `/healthz` is answered by `HealthCheckMiddleware` before login/host checks.
-- The Docker image (port 8000) runs `docker-entrypoint.sh`: migrate, chown the data dir, drop to a non-root user, gunicorn. Changing the port or env vars needs a matching change in the runtipi-appstore repo (`apps/babylon`).
+- The Docker image (port 8000) runs `docker/entrypoint.sh`: migrate, chown the data dir, drop to a non-root user, gunicorn. Changing the port or env vars needs a matching change in the runtipi-appstore repo (`apps/babylon`).
 - SQLite runs in WAL with `transaction_mode: IMMEDIATE`; restore with `restore_database` / `check_database` (`library/services/database_backup.py`); back up with SQLite's `.backup`, never by copying the `.sqlite3` file alone (the `-wal` file holds recent writes). The app makes no backups itself; the background worker runs the clean-ups daily.
 - Never hold `transaction.atomic()` across a network call (SQLite allows one writer): wrap only the DB writes, use `bulk_create`/`bulk_update` for multi-row writes, and page commands with a `pk__gt` cursor, not sliced offsets.
 - Outbound HTTP goes through `webapp/http_client.get` / `post_json`, shared by every app (timeout, `raise_for_status`; GET retries, a POST never does); never call `requests.get` directly (`webapp/tests/test_http_client` greps every app for it).
@@ -81,7 +83,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - Browser tests: subclass `BrowserTestCase` (`webapp/harness.py`, logged-in `self.page`) with `@browser_test` in the app's `test_browser/` package; run them for UI/HTMX changes.
 - mypy config is `[tool.mypy]` in `pyproject.toml` only. `check_untyped_defs` is global. Annotate every function outside migrations and tests; `disallow_untyped_defs` enforces it only for the modules listed in `[[tool.mypy.overrides]]`, so add new modules there. Avoid new `# type: ignore`; justify and comment the ones that remain.
 - CI enforces a coverage floor (`fail_under` in `[tool.coverage.report]`; unit tests only): `uv run coverage run --rcfile=../pyproject.toml manage.py test dutch library planner tasks training webapp && uv run coverage report --rcfile=../pyproject.toml`.
-- The feedback loop (README; `.github/workflows/claude-*.yaml`, `.github/claude/`, `webapp/webapp/claude_loop/`): the job that runs Claude holds only a read-only token, `publish` alone writes, and only the owner's text reaches Claude; keep it so. Reports posted with `BOT_TOKEN` carry a hidden mark so that they can't start another run.
+- The feedback loop (README; `.github/workflows/claude-*.yaml`, `tools/claude_loop/`): the job that runs Claude holds only a read-only token, `publish` alone writes, and only the owner's text reaches Claude; keep it so. Reports posted with `BOT_TOKEN` carry a hidden mark so that they can't start another run.
 - Releases: only the manual `Release` workflow (`gh workflow run release.yaml -f bump=auto`): bumps `pyproject.toml`, tags, creates the release and publishes the Docker image (`<version>` + `latest`). A PR with the label `release` starts it by itself once CI passes on `main` after the merge (`release-on-label.yaml`); other merges don't release.
-- CI (`.github/workflows/ci.yaml`) is sized for Actions minutes (billed per job, rounded up to a minute): one `checks` job (lint, mypy, migration drift + `uv lock --check`, `check --deploy`, `pip-audit`), then what `webapp/affected_apps.py` (job `changes`) picks: an app's files → that app + the project's tests; browser tests only when its pages changed; Docker only when `DOCKER_INPUTS` changed; project package, migrations, `apps.py`, deps, CI → everything; docs → nothing. PRs: checks, unit tests, Docker; no browser tests, so run them locally for page changes. Push to `main`: checks and browser tests of the pages the push changed (the release waits for them). Nightly: `pip-audit`, plus unit tests and Docker for what changed since the last nightly run that passed. `workflow_dispatch` runs everything. A new app is found by its `apps.py`; if the project package starts importing another app module, add it to `PROJECT_IMPORTS` (a test enforces it). Actions are pinned by SHA; Dependabot keeps them current.
+- CI (`.github/workflows/ci.yaml`) is sized for Actions minutes (billed per job, rounded up to a minute): one `checks` job (lint, mypy, migration drift + `uv lock --check`, `check --deploy`, `pip-audit`), the tools' tests (in that job), then what `tools/affected_apps.py` (job `changes`) picks: an app's files → that app + the project's tests; browser tests only when its pages changed; Docker only when `DOCKER_INPUTS` changed; project package, migrations, `apps.py`, deps, CI → everything; docs → nothing. PRs: checks, unit tests, Docker; no browser tests, so run them locally for page changes. Push to `main`: checks and browser tests of the pages the push changed (the release waits for them). Nightly: `pip-audit`, plus unit tests and Docker for what changed since the last nightly run that passed. `workflow_dispatch` runs everything. A new app is found by its `apps.py`; if the project package starts importing another app module, add it to `PROJECT_IMPORTS` (a test enforces it). Actions are pinned by SHA; Dependabot keeps them current.
 - After a commit, a hook names the CLAUDE.md files covering what it touched. Update them only for durable changes, keep each short, and put a fact in the narrowest file that covers it.

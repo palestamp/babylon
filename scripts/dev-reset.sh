@@ -2,7 +2,7 @@
 # Reset the development database: delete webapp/db.sqlite3, migrate and create an admin/admin superuser.
 # Only touches the dev DB; never the migrations or the production database.
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../webapp"
 export DJANGO_DEVELOPMENT=1
 rm -f db.sqlite3
 uv run python manage.py migrate

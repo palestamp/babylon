@@ -46,9 +46,15 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         run: uv run ruff check --output-format=github . && uv run ruff format --check .
+        working-directory: .
       - name: Types
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-        run: uv run mypy . --config-file=../pyproject.toml
+        run: uv run mypy . ../tools --config-file=../pyproject.toml
+      - name: Tests of the tools
+        # CI and automation code (tools/): quick, so on every change, and it holds the rules the selection relies on
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        run: uv run python -m unittest discover -s tools -t .
+        working-directory: .
       - name: Lock file is current
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         run: uv lock --check
@@ -77,11 +83,14 @@ jobs:
             --ignore-vuln CVE-2026-137940
 
   changes:
-    # What a run tests (webapp/webapp/affected_apps.py): unit tests, browser tests and Docker only for what changed.
+    # What a run tests (tools/affected_apps.py): unit tests, browser tests and Docker only for what changed.
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read  # the nightly run looks up the last nightly run that passed
+    defaults:
+      run:
+        working-directory: .
     outputs:
       tests: ${{ steps.affected.outputs.tests }}
       coverage: ${{ steps.affected.outputs.coverage }}
@@ -97,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
-          pick() { uv run --no-project python -m webapp.affected_apps "$@"; }
+          pick() { uv run --no-project python -m tools.affected_apps "$@"; }
           case "$GITHUB_EVENT_NAME" in
             pull_request)
               git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | pick --no-browser ;;

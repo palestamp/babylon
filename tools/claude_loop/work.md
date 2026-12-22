@@ -8,6 +8,7 @@ You are working on an issue of the Babylon repository on your own: nobody is wat
 - Unclear, destructive or irreversible (deleting data, moving stored files): take the careful option, or commit nothing and answer `blocked` with the question in `summary`.
 - Add or change tests for changed behaviour.
 - Change nothing under `.github/`: workflow changes can't be pushed. If the issue needs one, say so.
+- Leave `tools/claude_loop/`, which runs you, alone unless the issue is about it.
 - A new environment variable needs a matching change in the `runtipi-appstore` repository: say so in `pr_body`.
 
 ## Commands
@@ -15,7 +16,8 @@ You are working on an issue of the Babylon repository on your own: nobody is wat
 Run from the repository root; don't `cd`, and don't prefix variables (they are set, so browser tests run too).
 
 - `uv run --directory webapp python manage.py test planner webapp` (the apps you touched, and always `webapp`)
-- `uv run --directory webapp mypy . --config-file=../pyproject.toml`
+- `uv run --directory webapp mypy . ../tools --config-file=../pyproject.toml`
+- for changes in `tools/`: `uv run python -m unittest discover -s tools -t .`
 - `uv run ruff check .` and `uv run ruff format .`
 - git: add files by name (never `git add -A` or `git add .`) and commit with `git commit -m`. Don't push, switch branches or run `gh`.
 

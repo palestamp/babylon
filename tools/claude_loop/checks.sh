@@ -35,14 +35,15 @@ no_attribution() {
 lint() { uv run ruff check . && uv run ruff format --check .; }
 
 changed=$(git diff --name-only origin/main...HEAD)
-selected=$(printf '%s\n' "$changed" | in_webapp uv run python -m webapp.affected_apps) || failed="${failed}selecting tests"$'\n'
+selected=$(printf '%s\n' "$changed" | uv run python -m tools.affected_apps) || failed="${failed}selecting tests"$'\n'
 tests=$(printf '%s\n' "$selected" | sed -n 's/^tests=//p')
 browser=$(printf '%s\n' "$selected" | sed -n 's/^browser=//p')
 
 check "everything committed" committed
 check "no attribution in commits" no_attribution
 check "lint" lint
-check "types" in_webapp uv run mypy . --config-file=../pyproject.toml
+check "types" in_webapp uv run mypy . ../tools --config-file=../pyproject.toml
+check "tool tests" uv run python -m unittest discover -s tools -t .
 check "migrations" in_webapp uv run python manage.py makemigrations --check --dry-run
 # the labels are words: left unquoted on purpose
 # shellcheck disable=SC2086

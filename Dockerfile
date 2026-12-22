@@ -13,6 +13,7 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY ./webapp .
+COPY docker/entrypoint.sh ./docker-entrypoint.sh
 
 # Hashed and compressed static files for WhiteNoise; the key is a build-time placeholder only.
 RUN DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput

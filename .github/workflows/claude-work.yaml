@@ -42,12 +42,11 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - id: pick
-        working-directory: webapp
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
-        run: uv run --no-project python -m webapp.claude_loop.pick
+        run: uv run --no-project python -m tools.claude_loop.pick
 
   work:
     needs: pick
@@ -76,21 +75,20 @@ jobs:
           enable-cache: true
 
       - name: Write what Claude reads
-        working-directory: webapp
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           OUT: ${{ github.workspace }}/.claude-run
         run: |
-          uv run --no-project python -m webapp.claude_loop.context
-          cp ../.github/claude/work.md "$OUT/work.md"
+          uv run --no-project python -m tools.claude_loop.context
+          cp tools/claude_loop/work.md "$OUT/work.md"
 
       - name: Keep main's copy of the checks, and check out the branch
         id: branch
         run: |
           mkdir -p "$RUNNER_TEMP/loop"
-          cp .github/claude/checks.sh "$RUNNER_TEMP/loop/"
+          cp tools/claude_loop/checks.sh "$RUNNER_TEMP/loop/"
           printf '%s\n' '.claude-run/' '.claude-pr/' 'webapp/capture/' >> .git/info/exclude
           if [ -n "$PR" ]; then base="origin/$BRANCH"; else base=origin/main; fi
           git checkout -B "$BRANCH" "$base"
@@ -178,7 +176,6 @@ jobs:
           name: claude-run
           path: ${{ runner.temp }}/out
       - name: Push, open the pull request and say so
-        working-directory: webapp
         env:
           GH_TOKEN: ${{ github.token }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
@@ -186,4 +183,4 @@ jobs:
           ISSUE: ${{ needs.pick.outputs.issue }}
           PR: ${{ needs.pick.outputs.pr }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: OUT="$RUNNER_TEMP/out" uv run --no-project python -m webapp.claude_loop.publish
+        run: OUT="$RUNNER_TEMP/out" uv run --no-project python -m tools.claude_loop.publish
