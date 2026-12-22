@@ -1,0 +1,11 @@
+{# one result: `found` (search.Found) of `dictionary` #}
+<li class="lexicon-row">
+  <span class="lexicon-row-main">
+    <span class="lexicon-row-word">
+      <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}?from=search">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
+      <span class="lexicon-pos">{{ found.entry.pos }}</span>
+    </span>
+    {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; ' }}</span>{% endif %}
+    {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+  </span>
+</li>

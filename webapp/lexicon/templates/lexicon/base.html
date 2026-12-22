@@ -1,0 +1,33 @@
+{% extends 'app_base.html' %}
+{% load static %}
+
+{% block title %}
+  Lexicon
+{% endblock %}
+
+{% block tabs %}
+  {% with name=request.resolver_match.url_name %}
+    {% for item in dictionaries %}
+      <li class="nav-item">
+        <a class="nav-link {% if item == dictionary and name != 'saved' %}active{% endif %}" href="{% url 'lexicon:home' item.slug %}">{{ item.name|lower }}</a>
+      </li>
+    {% endfor %}
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'saved' %}active{% endif %}" href="{% url 'lexicon:saved' dictionary.slug %}">saved</a>
+    </li>
+  {% endwith %}
+{% endblock %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'lexicon/css/lexicon.css' %}" />
+{% endblock %}
+
+{% block main %}
+  <div class="lexicon">
+    {% block lexicon_main %}{% endblock %}
+  </div>
+{% endblock %}
+
+{% block footer %}
+  <p class="lexicon-credits">{% include 'lexicon/credits/'|add:dictionary.slug|add:'.html' %}</p>
+{% endblock %}

@@ -1,0 +1,470 @@
+/* Lexicon, the dictionaries: mobile first, in the planner's look (as training is): one sheet of paper on the site's grey, ink plus
+   one accent, Computer Modern for the words and titles, Inter for the rest (both declared in the shared site.css),
+   hairline rules, no boxes or shadows. The article is the one colour on a word: de in ink-blue, het in the accent,
+   so it is learnt with the word. Controls keep 44px touch targets and 16px inputs on a phone. */
+
+.lexicon {
+  --paper: #fdfdfb;
+  --ink: #1a1a18;
+  --muted: #565650;
+  --faint: #8a8a82;
+  --rule: #6f6f68;
+  --hair: #dedcd2;
+  --accent: #a6381f;
+  --de: #1f4f8a;
+  --het: #a6381f;
+  --serif: "Babylon CM", "Latin Modern Roman", "CMU Serif", Georgia, "Times New Roman", serif;
+  --ui: "Babylon UI", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-xs: 12px;
+  --fs-small: 13px;
+  --fs: 15px;
+  --fs-lead: 17px;
+  --tap: 44px;
+
+  box-sizing: border-box;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.25rem calc(1rem + env(safe-area-inset-right)) calc(1.5rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: var(--fs);
+  line-height: 1.45;
+  font-feature-settings: "cv11", "ss03";
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+
+.lexicon *,
+.lexicon *::before,
+.lexicon *::after {
+  box-sizing: border-box;
+}
+
+.lexicon-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.lexicon-title,
+.lexicon-label {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+
+.lexicon-title {
+  font-size: 1.5rem;
+}
+
+.lexicon-label {
+  padding-bottom: .25rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-lead);
+}
+
+.lexicon-muted,
+.lexicon-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.lexicon a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+}
+
+.lexicon a:hover {
+  text-decoration-color: var(--ink);
+}
+
+/* ---- the search box: a blank to write on ---- */
+.lexicon-search {
+  display: flex;
+  gap: .5rem;
+  align-items: flex-end;
+}
+
+.lexicon-search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: .25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  outline: none;
+}
+
+.lexicon-search input[type="search"]:focus {
+  border-bottom-color: var(--ink);
+}
+
+.lexicon ::placeholder {
+  color: var(--faint);
+  font-family: var(--ui);
+  font-size: var(--fs);
+  font-style: italic;
+  opacity: 1;
+}
+
+/* a button is an underlined word, its tap area the full 44px */
+.lexicon .btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 .25rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: var(--fs);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 3px;
+}
+
+.lexicon .btn:hover,
+.lexicon .btn:focus {
+  background: none;
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+
+.lexicon .btn-primary {
+  padding: 0 .75rem;
+  border: 1px solid var(--ink);
+  text-decoration: none;
+}
+
+.lexicon form {
+  margin: 0;
+}
+
+/* ---- a saved word's note, written on a blank like the search's ---- */
+.lexicon-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.lexicon-note textarea {
+  width: 100%;
+  padding: .25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: max(16px, var(--fs-lead));
+  resize: vertical;
+}
+
+.lexicon-note textarea:focus {
+  border-bottom-color: var(--ink);
+  outline: none;
+}
+
+.lexicon-note-actions {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+}
+
+#lexicon-note:not(:has(form)) {
+  display: none;
+}
+
+/* ---- the volumes of saved words, one per dictionary ---- */
+.lexicon-volumes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.lexicon .lexicon-volumes a {
+  display: inline-flex;
+  gap: .35rem;
+  align-items: center;
+  min-height: var(--tap);
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+  text-decoration: none;
+}
+
+.lexicon .lexicon-volumes a[aria-current="page"] {
+  border-bottom: 2px solid var(--ink);
+}
+
+.lexicon-row-note {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-style: italic;
+}
+
+/* ---- lists of words between ink rules, hairlines between rows ---- */
+.lexicon-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--rule);
+}
+
+.lexicon-row {
+  display: flex;
+  gap: .75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: .55rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.lexicon-row:first-child {
+  border-top: 0;
+}
+
+.lexicon-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: .1rem;
+  min-width: 0;
+}
+
+.lexicon-row-word {
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+}
+
+.lexicon-row-word a {
+  text-decoration: none;
+}
+
+.lexicon-pos {
+  color: var(--faint);
+  font-family: var(--ui);
+  font-size: var(--fs-xs);
+  font-style: italic;
+}
+
+.lexicon-meaning {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.lexicon-meaning[lang="ru"] {
+  color: var(--ink);
+}
+
+/* ---- the article: the word's one colour ---- */
+.lexicon-article {
+  font-family: var(--serif);
+  font-style: italic;
+}
+
+.lexicon-article-de {
+  color: var(--de);
+}
+
+.lexicon-article-het {
+  color: var(--het);
+}
+
+/* ---- a word's page ---- */
+.lexicon-word {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.lexicon-word h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.lexicon-facts {
+  margin: 0;
+  color: var(--muted);
+}
+
+.lexicon-facts strong {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+  font-weight: 400;
+}
+
+.lexicon-meanings {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.lexicon-meanings li {
+  padding: .15rem 0;
+}
+
+.lexicon-examples {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lexicon-examples li {
+  padding: .35rem 0 .35rem .75rem;
+  border-left: 2px solid var(--hair);
+}
+
+.lexicon-examples q {
+  display: block;
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+  quotes: none;
+}
+
+.lexicon-examples span {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+/* the conjugation: a ruled table that scrolls sideways on a narrow phone rather than squeeze */
+.lexicon-table-wrap {
+  overflow-x: auto;
+}
+
+.lexicon-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-bottom: 1px solid var(--rule);
+}
+
+.lexicon-table th,
+.lexicon-table td {
+  padding: .4rem .75rem .4rem 0;
+  border-top: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.lexicon-table thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  text-transform: lowercase;
+}
+
+.lexicon-table tbody th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.lexicon-table td {
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+}
+
+.lexicon-footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+}
+
+.lexicon-google {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+/* the sources' credit: small print on the grey below the sheet, at the foot of the screen (after the sheet when the page
+   is longer than that) */
+body:has(.lexicon-credits) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: 0; /* the credits end at the edge of the screen */
+}
+
+body:has(.lexicon-credits) > footer {
+  margin-top: auto;
+}
+
+.lexicon-credits {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1rem calc(1rem + env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+  color: #565650;
+  font-family: "Babylon UI", "Inter", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.lexicon-credits a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.lexicon-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 .75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- the shared feedback box (webapp feedback.css) in the bottom right corner, made thumb-sized; this sheet
+   loads only on Lexicon pages ---- */
+.feedback {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  right: calc(1rem + env(safe-area-inset-right));
+}
+
+.feedback-toggle,
+.feedback-send,
+.feedback-close {
+  min-height: var(--tap, 44px);
+  min-width: var(--tap, 44px);
+}
+
+.feedback-card textarea {
+  font-size: 16px;                   /* smaller makes iOS zoom in on focus */
+}
+
+/* room under the credits where the closed box would cover them (a wide screen has it beside them) */
+@media (max-width: 62rem) {
+  body:has(.feedback) .lexicon-credits {
+    padding-bottom: calc(1rem + 44px + .5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* a desk with a mouse: the planner's scale, controls back to their size */
+@media (min-width: 768px) and (pointer: fine) {
+  .lexicon {
+    --fs-xs: 11px;
+    --fs-small: 12px;
+    --fs: 13px;
+    --fs-lead: 15px;
+    --tap: 32px;
+    margin-top: 1rem;
+  }
+}

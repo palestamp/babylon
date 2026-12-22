@@ -1,0 +1,29 @@
+{% if results %}
+  {% if results.words %}
+    <section>
+      <h2 class="lexicon-label">{{ dictionary.name }}</h2>
+      <ul class="lexicon-rows">{% for found in results.words %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if results.from_english %}
+    <section>
+      <h2 class="lexicon-label">{{ dictionary.name }} for English “{{ results.query }}”</h2>
+      <ul class="lexicon-rows">{% for found in results.from_english %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if results.from_russian %}
+    <section>
+      <h2 class="lexicon-label">{{ dictionary.name }} for Russian “{{ results.query }}”</h2>
+      <ul class="lexicon-rows">{% for found in results.from_russian %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if not results.found %}
+    <p class="lexicon-empty">Nothing found for “{{ results.query }}”.</p>
+    {% if results.near %}
+      <section>
+        <h2 class="lexicon-label">Starting with “{{ results.query }}”</h2>
+        <ul class="lexicon-rows">{% for found in results.near %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+      </section>
+    {% endif %}
+  {% endif %}
+{% endif %}
