@@ -7,7 +7,6 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
@@ -103,9 +102,9 @@ def save(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
     if request.headers.get("HX-Request") == "true":
         return _keep(request, current, kept, lemma, pos)
     back = request.POST.get("next", "")
-    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-        back = reverse("lexicon:word", args=[current.slug, lemma, pos])
-    return redirect(back)
+    if url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(back)
+    return redirect("lexicon:word", current.slug, lemma, pos)
 
 
 @require_POST
