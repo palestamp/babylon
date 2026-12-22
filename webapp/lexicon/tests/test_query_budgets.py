@@ -1,5 +1,5 @@
 """Query-count budgets of the Lexicon pages: constant however much data there is, counted on both databases (the
-words' and the main one). When a budget fails after a legitimate change, raise the ceiling and say why."""
+dictionary's and the main one). When a budget fails after a legitimate change, raise the ceiling and say why."""
 
 from collections.abc import Callable
 
@@ -9,19 +9,42 @@ from django.http.response import HttpResponseBase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from lexicon.models import Entry, Form, Gloss, Language, Lookup, SavedWord, Term
+from lexicon.models import Entry, Example, Form, Gloss, Language, Lookup, SavedWord, Term
 from webapp.harness import QueryBudgetCase
 
+from .english_sources import DATABASE as ENGLISH_DATABASE
+from .english_sources import EnglishCase
 from .sources import DATABASE, DutchCase
 
 
-class LexiconBudgets(DutchCase, QueryBudgetCase):
-    def setUp(self) -> None:
+class BothDatabases(QueryBudgetCase):
+    """Counts the queries of the dictionary's database (`words`) with the main one's."""
+
+    words: str
+    user: User
+
+    def signed_in(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.user = User.objects.create_user("reader", password="pw")
         self.user.user_permissions.add(Permission.objects.get(codename="open_lexicon"))
         self.client.force_login(self.user)
         self.rounds = 0
+
+    def count(self, call: Callable[[], HttpResponseBase]) -> int:
+        with (
+            CaptureQueriesContext(connections["default"]) as main,
+            CaptureQueriesContext(connections[self.words]) as words,
+        ):
+            response = call()
+        self.assertEqual(response.status_code, 200)
+        return len(main) + len(words)
+
+
+class DutchBudgets(DutchCase, BothDatabases):
+    words = DATABASE
+
+    def setUp(self) -> None:
+        self.signed_in()
         # measured from the second time on: a first visit writes the session (the dictionary used last), a first lookup
         # inserts and a repeated one updates; no saved list empty
         self.client.get(reverse("lexicon:home", args=["dutch"]))
@@ -55,15 +78,6 @@ class LexiconBudgets(DutchCase, QueryBudgetCase):
             )
         return None
 
-    def count(self, call: Callable[[], HttpResponseBase]) -> int:
-        with (
-            CaptureQueriesContext(connections["default"]) as main,
-            CaptureQueriesContext(connections[DATABASE]) as words,
-        ):
-            response = call()
-        self.assertEqual(response.status_code, 200)
-        return len(main) + len(words)
-
     def test_home(self) -> None:
         # session, user, lookups, messages' session; is the dictionary empty
         self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"])), 6)
@@ -87,3 +101,49 @@ class LexiconBudgets(DutchCase, QueryBudgetCase):
     def test_saved_words(self) -> None:
         # session, user, messages, saved words, the volumes' counts; their entry ids, entries and glosses
         self.assert_budget(lambda: self.client.get(reverse("lexicon:saved", args=["dutch"])), 9)
+
+
+class EnglishBudgets(EnglishCase, BothDatabases):
+    words = ENGLISH_DATABASE
+
+    def setUp(self) -> None:
+        self.signed_in()
+        self.client.get(reverse("lexicon:home", args=["english"]))
+
+    def grow(self, count: int) -> object:
+        """Each round: a word spelt like `sanction`'s past and like both halves of `bonewhite`; a quotation and a
+        spelling of `sanction`."""
+        meaning = Gloss.objects.using(ENGLISH_DATABASE).get(
+            entry__lemma="sanction", entry__pos="noun", lang=Language.ENGLISH, position=0
+        )
+        for _ in range(count):
+            self.rounds += 1
+            n = self.rounds
+            entry = Entry.objects.using(ENGLISH_DATABASE).create(lemma=f"word{n}", key=f"word{n}", pos="noun")
+            Gloss.objects.using(ENGLISH_DATABASE).create(
+                entry=entry, lang=Language.ENGLISH, text="a thing", position=0, source="t"
+            )
+            Form.objects.using(ENGLISH_DATABASE).bulk_create(
+                [
+                    Form(entry=entry, form=form, key=form, tags="past", source="t")
+                    for form in ("sanctioned", "bone", "white")
+                ]
+            )
+            Example.objects.using(ENGLISH_DATABASE).create(
+                entry_id=meaning.entry_id, gloss=meaning, text="So it was.", ref=f"1900, A, {n}", position=10 + n
+            )
+            Form.objects.using(ENGLISH_DATABASE).create(
+                entry_id=meaning.entry_id, form=f"sanctyon{n}", key=f"sanctyon{n}", tags="alternative", source="t"
+            )
+        return None
+
+    def test_a_search(self) -> None:
+        # as a Dutch search, without the terms: English is not searched by English
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["english"]), {"q": "sanctioned"}), 10)
+
+    def test_a_search_that_guesses(self) -> None:
+        # as a search, and the compound's words and forms, and the words starting with it
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["english"]), {"q": "bonewhite"}), 13)
+
+    def test_a_word(self) -> None:
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["english", "sanction", "noun"])), 11)

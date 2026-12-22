@@ -11,6 +11,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from lexicon.importer import download, dutch
 from lexicon.models import Entry
 
+from . import english_sources
 from .sources import DATABASE, MOLEX, write_molex, write_sources
 
 
@@ -83,6 +84,29 @@ class CommandTests(TestCase):
         with mock.patch.object(download, "fetch", side_effect=fetch):
             self.run_command()
         self.assertEqual(fetched, [dutch.FREQUENCY])
+
+
+class EnglishCommandTests(TestCase):
+    databases = {"default", english_sources.DATABASE}
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        english_sources.write_sources(self.folder)
+
+    def run_command(self, *args: str) -> str:
+        out = StringIO()
+        call_command("import_lexicon", "english", "--sources", str(self.folder), "--offline", *args, stdout=out)
+        return out.getvalue()
+
+    def test_offline_from_the_files_there(self) -> None:
+        self.assertIn("dictionary built:", self.run_command())
+        self.assertTrue(Entry.objects.using(english_sources.DATABASE).filter(lemma="trull").exists())
+
+    def test_molex_is_dutchs(self) -> None:
+        with self.assertRaisesMessage(CommandError, "--molex is for the Dutch dictionary"):
+            self.run_command("--molex", str(self.folder / "molex.zip"))
 
 
 class DownloadTests(SimpleTestCase):

@@ -8,14 +8,34 @@ from django.db.models import Count, QuerySet
 from django.http import Http404
 from django.utils import timezone
 
-from ..dictionaries import DICTIONARIES, DUTCH, Dictionary
-from ..models import Entry, Example, Gloss, Language, Lookup, MachineTranslation, SavedWord
+from ..dictionaries import DICTIONARIES, DUTCH, ENGLISH, Dictionary
+from ..models import Entry, Example, Form, Gloss, Language, Lookup, MachineTranslation, SavedWord
 from . import conjugation
 from .search import Found, with_glosses
 
 LOOKUPS_KEPT = 100  # per person and dictionary
 RECENT_SHOWN = 15
 NOTE_LENGTH = 2000
+# the principal parts an English word's page lists, by the exact tags its forms carry
+ENGLISH_PARTS = (
+    ("plural", "plural"),
+    ("past", "past"),
+    ("past participle", "participle past"),
+    ("present participle", "participle present"),
+    ("comparative", "comparative"),
+    ("superlative", "superlative"),
+)
+SPELLING_TAGS = frozenset({"alternative", "pronunciation-spelling", "contraction"})  # forms that are spellings
+SPELLINGS_SHOWN = 8
+
+
+@dataclass
+class Meaning:
+    """An English definition with its quotations: the first shown, the rest folded away."""
+
+    gloss: Gloss
+    quote: Example | None
+    more: list[Example]
 
 
 @dataclass
@@ -28,7 +48,19 @@ class Detail:
     adjective: dict[str, str]  # inflected, comparative, superlative
     machine: dict[str, str]  # lang -> what Google Translate gave
     others: list[Entry]  # the same word in another part of speech
+    meanings: list[Meaning]  # the English ones, with the examples that belong to each
+    parts: list[tuple[str, str]]  # ("past", "sanctioned")
+    spellings: list[str]  # other ways it is written
     kept: SavedWord | None = None  # the person's own, if they saved it
+
+
+def commonness(rank: int | None) -> str:
+    """How common a word is, from its place on the frequency list (the 50,000 words of film subtitles)."""
+    if rank is None:
+        return "rare"
+    if rank <= 3000:
+        return "very common"
+    return "common" if rank <= 12000 else "less common"
 
 
 def _first(forms: list[tuple[str, frozenset[str]]], tags: str) -> str:
@@ -61,14 +93,36 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
             "comparative": _first(forms, "comparative"),
             "superlative": _first(forms, "superlative"),
         }
+    examples = list(entry.examples.all())
+    english = [g for g in glosses if g.lang == Language.ENGLISH]
+    by_meaning: dict[int, list[Example]] = {}
+    for example in examples:
+        if example.gloss_id is not None:
+            by_meaning.setdefault(example.gloss_id, []).append(example)
+    meanings = []
+    for gloss in english:
+        quotes = by_meaning.get(gloss.pk, [])
+        meanings.append(Meaning(gloss, quotes[0] if quotes else None, quotes[1:]))
+    parts, spellings = [], []
+    if dictionary == ENGLISH:
+        own = [(f.form, f.tag_set) for f in entry.forms.all() if f.source != Form.SPELLING]  # its own inflections
+        for name, tags in ENGLISH_PARTS:
+            wanted = frozenset(tags.split())
+            written = dict.fromkeys(form for form, have in own if have == wanted)
+            if written:
+                parts.append((name, ", ".join(written)))
+        spellings = list(dict.fromkeys(form for form, have in forms if have & SPELLING_TAGS and form != entry.lemma))
     translations = MachineTranslation.objects.filter(dictionary=database, lemma=lemma, pos=pos)
     machine = dict(translations.values_list("lang", "text"))
     others = list(Entry.objects.using(database).filter(lemma=lemma).exclude(pos=pos).order_by("pos"))
     return Detail(
         entry=entry,
-        english=[g for g in glosses if g.lang == Language.ENGLISH],
+        english=english,
         russian=[g for g in glosses if g.lang == Language.RUSSIAN],
-        examples=list(entry.examples.all()),
+        examples=examples,
+        meanings=meanings,
+        parts=parts,
+        spellings=spellings[:SPELLINGS_SHOWN],
         table=table,
         adjective={name: form for name, form in adjective.items() if form},
         machine=machine,

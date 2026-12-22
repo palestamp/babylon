@@ -5,7 +5,8 @@ Three editions, each read for what it does best:
   gender), plural, diminutive, the full conjugation table, examples, and inflected forms pointing at their lemma.
 - Dutch Wiktionary (`read_dutch`): the perfect-tense auxiliary (its conjugation pages, per meaning), the article of
   many more nouns (compounds), translations into English and Russian.
-- Russian Wiktionary (`read_russian`): Dutch entries defined in Russian, and Russian entries translated into Dutch.
+- Russian Wiktionary (`read_russian`, for any language): its words defined in Russian, and Russian words
+  translated into it.
 """
 
 import gzip
@@ -222,7 +223,7 @@ def auxiliaries(table: set[str], sense_tags: set[str]) -> set[str]:
 
 @dataclass
 class RussianDefined:
-    """A Dutch entry of the Russian Wiktionary: its meanings, in Russian."""
+    """An entry of the Russian Wiktionary for a word of another language: its meanings, in Russian."""
 
     lemma: str
     pos: str
@@ -231,26 +232,27 @@ class RussianDefined:
 
 @dataclass
 class RussianTranslated:
-    """A Russian entry whose translations include Dutch words."""
+    """A Russian entry whose translations include words of the language read for."""
 
     word: str
     pos: str
-    dutch: list[str]
+    words: list[str]
 
 
-def read_russian(path: Path) -> Iterator[RussianDefined | RussianTranslated]:
+def read_russian(path: Path, language: str) -> Iterator[RussianDefined | RussianTranslated]:
+    quoted = f'"{language}"'
     for line in lines(path):
-        if '"nl"' not in line:  # neither Dutch nor translated into Dutch
+        if quoted not in line:  # neither a word of the language nor translated into it
             continue
         data = json.loads(line)
         word, pos, lang = data.get("word", ""), data.get("pos", ""), data.get("lang_code")
         if not word:
             continue
-        if lang == "nl":
+        if lang == language:
             glosses = [s["glosses"][-1] for s in data.get("senses", []) if s.get("glosses")]
             if glosses and pos in POS:
                 yield RussianDefined(word, pos, glosses)
         elif lang == "ru":
-            dutch = [t["word"].strip() for t in _translations(data) if t.get("lang_code") == "nl" and t.get("word")]
-            if dutch:
-                yield RussianTranslated(word, pos, dutch)
+            found = [t["word"].strip() for t in _translations(data) if t.get("lang_code") == language and t.get("word")]
+            if found:
+                yield RussianTranslated(word, pos, found)

@@ -1,0 +1,71 @@
+{% extends 'lexicon/word.html' %}
+
+{% block facts %}
+    <span class="lexicon-pos">{{ entry.pos }}</span>
+    {% if entry.plural %} · plural <strong>de {{ entry.plural }}</strong>{% endif %}
+    {% if entry.diminutive %} · diminutive <strong>het {{ entry.diminutive }}</strong>{% endif %}
+    {% if entry.verb_class %} · {{ entry.verb_class }}{% endif %}
+    {% if entry.auxiliary %} · perfect with <strong>{{ entry.auxiliary }}</strong>{% endif %}
+    {% for name, form in d.adjective.items %} · {{ name }} <strong>{{ form }}</strong>{% endfor %}
+{% endblock %}
+
+{% block meanings %}
+  {% if d.english or 'en' in d.machine %}
+    <section>
+      <h2 class="lexicon-label">English</h2>
+      {% if d.english %}
+        <ol class="lexicon-meanings" lang="en">{% for gloss in d.english %}<li>{{ gloss.text }}</li>{% endfor %}</ol>
+      {% else %}
+        <p lang="en">{{ d.machine.en }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}
+
+{% block more %}
+  {% if d.table %}
+    <section class="lexicon-panel">
+      <h2 class="lexicon-label">Conjugation</h2>
+      <div class="lexicon-table-wrap">
+        <table class="lexicon-table">
+          <thead>
+            <tr>
+              <th scope="col"></th>
+              <th scope="col">present</th>
+              <th scope="col">past</th>
+              {% if d.table.auxiliary %}<th scope="col">perfect</th>{% endif %}
+              {% if entry.separable %}<th scope="col">subordinate clause</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in d.table.rows %}
+              <tr>
+                <th scope="row">{{ row.person }}</th>
+                <td>{{ row.present|default:'—' }}</td>
+                <td>{{ row.past|default:'—' }}</td>
+                {% if d.table.auxiliary %}<td>{{ row.perfect|default:'—' }}</td>{% endif %}
+                {% if entry.separable %}<td>{{ row.subordinate|default:'—' }}</td>{% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="lexicon-facts">
+        {% if d.table.past_participle %}past participle <strong>{{ d.table.past_participle }}</strong>{% endif %}
+        {% if d.table.present_participle %} · present participle <strong>{{ d.table.present_participle }}</strong>{% endif %}
+        {% if d.table.imperative %} · imperative <strong>{{ d.table.imperative }}!</strong>{% endif %}
+      </p>
+      {% if not d.table.auxiliary %}<p class="lexicon-footnote">The perfect's auxiliary (hebben or zijn) isn't known for this verb.</p>{% endif %}
+      {% if d.table.generated %}<p class="lexicon-footnote">No source conjugates this verb: these forms follow the regular pattern, so check them.</p>{% endif %}
+    </section>
+  {% endif %}
+
+  {% if d.examples %}
+    <section>
+      <h2 class="lexicon-label">Examples</h2>
+      <ul class="lexicon-examples">
+        {% for example in d.examples %}<li><q lang="nl">{{ example.text }}</q><span lang="en">{{ example.translation }}</span></li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

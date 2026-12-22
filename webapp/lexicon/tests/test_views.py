@@ -154,7 +154,9 @@ class PageTests(DutchCase):
         response = self.client.get(SAVED)
         self.assertContains(response, "a house, home; residence")
         self.assertNotContains(response, "lopen")
-        self.assertEqual([(v.dictionary.slug, v.count) for v in words.volumes(self.user)], [("dutch", 1)])
+        self.assertEqual(
+            [(v.dictionary.slug, v.count) for v in words.volumes(self.user)], [("dutch", 1), ("english", 0)]
+        )
 
     def test_the_app_opens_the_dictionary_used_last(self) -> None:
         self.assertRedirects(self.client.get(reverse("lexicon:index")), HOME)

@@ -343,6 +343,48 @@
   font-size: var(--fs-small);
 }
 
+/* ---- an English word: register labels, quotations with their sources, folded extras ---- */
+.lexicon-ipa {
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+}
+
+.lexicon-labels {
+  color: var(--accent);
+  font-family: var(--serif);
+  font-style: italic;
+}
+
+.lexicon-quote {
+  margin: .35rem 0;
+  padding-left: .75rem;
+  border-left: 2px solid var(--hair);
+}
+
+.lexicon-quote blockquote {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--fs-lead);
+}
+
+.lexicon-quote p,
+.lexicon-quote figcaption {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.lexicon-fold summary {
+  min-height: var(--tap);
+  padding: .65rem 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lexicon-fold p {
+  margin: 0 0 .75rem;
+}
+
 /* the conjugation: a ruled table that scrolls sideways on a narrow phone rather than squeeze */
 .lexicon-table-wrap {
   overflow-x: auto;

@@ -5,7 +5,10 @@ from django.test import override_settings
 from django.urls import reverse
 from playwright.sync_api import Dialog, expect
 
+from lexicon.importer import english
 from lexicon.importer.dutch import build
+from lexicon.tests.english_sources import DATABASE as ENGLISH_DATABASE
+from lexicon.tests.english_sources import write_sources as write_english_sources
 from lexicon.tests.sources import DATABASE, write_sources
 from webapp.harness import BrowserTestCase, browser_test
 
@@ -141,4 +144,34 @@ class TestLexiconFeedback(BrowserTestCase):
         toggle.click()
         font = self.page.evaluate("getComputedStyle(document.querySelector('#feedback-message')).fontSize")
         self.assertEqual(font, "16px")
+        self.assert_no_js_errors()
+
+
+@browser_test
+class TestEnglish(BrowserTestCase):
+    databases = {"default", ENGLISH_DATABASE}
+
+    def setUp(self) -> None:
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        english.build(write_english_sources(Path(folder.name)), say=lambda _: None)
+
+    def test_a_guessed_word_opens_with_its_quotations(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("lexicon:home", args=["english"])))
+        self.page.locator("input[name=q]").press_sequentially("sanctionin'")
+        results = self.page.locator("#lexicon-results")
+        expect(results).to_contain_text("Maybe “sanctioning”")
+        results.locator("a", has_text="sanction").click()  # the verb: only it has "sanctioning"
+        expect(self.page.locator("h1")).to_have_text("sanction")
+        self.page.get_by_role("link", name="sanction (noun)").click()
+
+        expect(self.page.locator(".lexicon-quote figcaption").first).to_be_visible()
+        fold = self.page.locator("details.lexicon-fold").first
+        expect(fold.locator("figure").first).to_be_hidden()
+        fold.locator("summary").click()
+        expect(fold.locator("figure").first).to_be_visible()
+        overflow = self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        self.assertLessEqual(overflow, 0)
         self.assert_no_js_errors()
