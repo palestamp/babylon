@@ -72,7 +72,9 @@ jobs:
         working-directory: .
         run: |
           uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes
+          # CVE-2026-137940: Pillow's ImageMath, which Babylon doesn't use; no fixed release yet. Drop with the next Pillow.
+          uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes \
+            --ignore-vuln CVE-2026-137940
 
   changes:
     # What a run tests (webapp/webapp/affected_apps.py): unit tests, browser tests and Docker only for what changed.
