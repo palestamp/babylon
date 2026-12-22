@@ -19,6 +19,12 @@
   {% endif %}
   {% if not results.found %}
     <p class="lexicon-empty">Nothing found for “{{ results.query }}”.</p>
+    {% if results.guess %}
+      <section>
+        <h2 class="lexicon-label">Maybe “{{ results.guess.reading }}”</h2>
+        <ul class="lexicon-rows">{% for found in results.guess.words %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+      </section>
+    {% endif %}
     {% if results.near %}
       <section>
         <h2 class="lexicon-label">Starting with “{{ results.query }}”</h2>

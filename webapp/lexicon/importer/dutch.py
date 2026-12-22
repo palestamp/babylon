@@ -26,21 +26,13 @@ from ..dictionaries import DUTCH
 from ..models import Entry, Example, Gloss, Language
 from ..normalize import key, strip_stress
 from . import molex, wikdict, wiktionary
-from .base import Builder, Report, term_keys
+from .base import RU_OTHER_TABLE, SOURCE_WIKTIONARY, Builder, Report, term_keys
 from .download import KAIKKI, RUSSIAN_WIKTIONARY, Sources
 
-SOURCE_WIKTIONARY = "wiktionary"
 SOURCE_DUTCH = "wiktionary-nl"
-SOURCE_RUSSIAN = "wiktionary-ru"
 SOURCE_MOLEX = "molex"
-SOURCE_WIKDICT = "wikdict"
-RUSSIAN_GLOSSES = 8
 ENGLISH_GLOSSES = 6
-WEAK_AFTER = 3  # Russian meanings from weak sources are added only to fewer than this many
 FREQUENCY = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/nl/nl_50k.txt"
-
-# Where a Russian meaning comes from, best first (lower is shown first)
-RU_DEFINED, RU_DUTCH_TABLE, RU_WIKDICT, RU_TRANSLATED, RU_WIKDICT_INFERRED = range(1, 6)
 
 
 class DutchSources(Sources):
@@ -78,10 +70,21 @@ class DutchBuilder(Builder):
         super().__init__(DUTCH.slug, say)
         self.english: set[int] = set()  # entries with an English meaning from the English Wiktionary
         self.conjugated: set[int] = set()
-        self.russian: defaultdict[int, list[tuple[int, str]]] = defaultdict(list)
+        self.articles: dict[int, str] = {}
+        self.form_keys: set[str] = set()  # every form's key so far
         self.english_extra: defaultdict[int, list[tuple[int, str]]] = defaultdict(list)
         self.english_articles: defaultdict[int, set[str]] = defaultdict(set)  # several etymologies: het pad, de pad
         self.positions: defaultdict[int, int] = defaultdict(int)  # English meanings so far
+
+    def remember(self, entry: Entry) -> None:
+        super().remember(entry)
+        if entry.article:
+            assert entry.pk is not None
+            self.articles[entry.pk] = entry.article
+
+    def add_form(self, entry_id: int, form: str, tags: str, source: str) -> None:
+        super().add_form(entry_id, form, tags, source)
+        self.form_keys.add(key(form))
 
     def read_english(self, path: Path) -> None:
         forms_of: list[wiktionary.FormOf] = []
@@ -199,34 +202,14 @@ class DutchBuilder(Builder):
             self.english_extra[pk].append((1, text))
             self.add_term(pk, Language.ENGLISH, key(text), 3)
         for text in item.russian:
-            self.russian[pk].append((RU_DUTCH_TABLE, strip_stress(text)))
+            self.russian[pk].append((RU_OTHER_TABLE, strip_stress(text)))
         if item.pos == "verb" and pk not in self.conjugated and item.forms:
             for form, tags in item.forms:
                 self.add_form(pk, form, tags, SOURCE_DUTCH)
             self.conjugated.add(pk)
 
-    def read_russian(self, path: Path) -> None:
-        for item in wiktionary.read_russian(path):
-            if isinstance(item, wiktionary.RussianDefined):
-                for pk in self.resolve(item.lemma, item.pos):
-                    self.russian[pk] += [(RU_DEFINED, strip_stress(g)) for g in item.glosses]
-            else:
-                word = strip_stress(item.word)
-                for dutch in item.dutch:
-                    for pk in self.resolve(dutch, item.pos):
-                        self.russian[pk].append((RU_TRANSLATED, word))
-                        self.add_term(pk, Language.RUSSIAN, key(word), 3)
-
     def read_wikdict(self, sources: DutchSources) -> None:
-        for pair in wikdict.read(sources.wikdict("nl-ru")):
-            for pk in self.resolve(pair.word, pair.pos):
-                rank = RU_WIKDICT if pair.good else RU_WIKDICT_INFERRED
-                self.russian[pk] += [(rank, text) for text in pair.translations]
-        for pair in wikdict.read(sources.wikdict("ru-nl")):
-            for dutch in pair.translations:
-                for pk in self.resolve(dutch, pair.pos):
-                    self.russian[pk].append((RU_TRANSLATED if pair.good else RU_WIKDICT_INFERRED, pair.word))
-                    self.add_term(pk, Language.RUSSIAN, key(pair.word), 3 if pair.good else 2)
+        self.read_russian_wikdict(sources, DUTCH.language)
         for pair in wikdict.read(sources.wikdict("nl-en")):
             for pk in self.resolve(pair.word, pair.pos):
                 self.english_extra[pk] += [(2 if pair.good else 3, text) for text in pair.translations]
@@ -237,20 +220,7 @@ class DutchBuilder(Builder):
 
     def write_glosses(self) -> None:
         """The Russian meanings, and the English ones of entries the English Wiktionary gave none."""
-        for pk, candidates in self.russian.items():
-            # reverse lookups and inferred pairs only fill a gap: `pad` is not "походить"
-            shown = self.add_ranked_glosses(
-                pk,
-                Language.RUSSIAN,
-                candidates,
-                cap=RUSSIAN_GLOSSES,
-                source=SOURCE_RUSSIAN,
-                weak_from=RU_TRANSLATED,
-                enough=WEAK_AFTER,
-            )
-            for text in shown:
-                for index, word in enumerate(term_keys(text)):
-                    self.add_term(pk, Language.RUSSIAN, word, 2 if index == 0 else 1)
+        self.write_russian()
         for pk, candidates in self.english_extra.items():
             if pk not in self.english:
                 self.add_ranked_glosses(pk, Language.ENGLISH, candidates, cap=ENGLISH_GLOSSES, source=SOURCE_DUTCH)
@@ -260,7 +230,6 @@ class DutchBuilder(Builder):
         report = super().report()
         entries = Entry.objects.using(self.database)
         report.counts["nouns with an article"] = entries.filter(pos="noun").exclude(article="").count()
-        report.counts["entries in Russian"] = entries.filter(glosses__lang=Language.RUSSIAN).distinct().count()
         return report
 
 
@@ -276,7 +245,7 @@ def build(sources: DutchSources, *, molex_path: Path | None, say: Callable[[str]
         say("Dutch Wiktionary")
         builder.read_dutch(sources.dutch)
         say("Russian Wiktionary")
-        builder.read_russian(sources.russian)
+        builder.read_russian(sources.russian, DUTCH.language)
         say("WikDict")
         builder.read_wikdict(sources)
         say("meanings and search terms")

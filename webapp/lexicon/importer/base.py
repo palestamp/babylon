@@ -1,6 +1,7 @@
 """What every dictionary's build shares: entries and their rows written in batches into the dictionary's own
-database, meanings gathered from several sources and turned into search terms, and the frequency rank. Each
-dictionary's steps are in its own module (`dutch.py`)."""
+database, meanings gathered from several sources and turned into search terms, the Russian sources (the Russian
+Wiktionary and WikDict), and the frequency rank. Each dictionary's steps are in its own module (`dutch.py`,
+`english.py`)."""
 
 import re
 from collections import defaultdict
@@ -8,15 +9,26 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from django.db import connections
+from django.db import connections, reset_queries
 from django.db.models import Model
 
-from ..models import Entry, Example, Form, Gloss, Term
-from ..normalize import key
+from ..models import Entry, Example, Form, Gloss, Language, Term
+from ..normalize import key, strip_stress
+from . import wikdict, wiktionary
+from .download import Sources
 
 BATCH = 2000
 TERM_WORDS = 4  # a gloss piece longer than this is a definition, not a word to search by
 TERM_LENGTH = 60
+
+SOURCE_WIKTIONARY = "wiktionary"
+SOURCE_RUSSIAN = "wiktionary-ru"
+
+RUSSIAN_GLOSSES = 8
+WEAK_AFTER = 3  # Russian meanings from weak sources are added only to fewer than this many
+# Where a Russian meaning comes from, best first (lower is shown first): the dictionary's own translation tables, the
+# Russian Wiktionary's definitions, another edition's tables, WikDict, a Russian word translated back, WikDict's guesses
+RU_OWN, RU_DEFINED, RU_OTHER_TABLE, RU_WIKDICT, RU_TRANSLATED, RU_WIKDICT_INFERRED = range(6)
 
 _BRACKETS = re.compile(r"\([^)]*\)")
 _LEADING = re.compile(r"^(to|a|an|the) ", re.IGNORECASE)
@@ -45,10 +57,9 @@ class Builder:
         self.database = database
         self.say = say
         self.ids: dict[tuple[str, str], int] = {}  # (lemma, pos) -> entry id
-        self.form_keys: set[str] = set()  # every form's key so far
         self.by_lemma: defaultdict[str, list[int]] = defaultdict(list)
         self.by_key: defaultdict[str, list[int]] = defaultdict(list)
-        self.articles: dict[int, str] = {}
+        self.russian: defaultdict[int, list[tuple[int, str]]] = defaultdict(list)  # entry -> (rank, meaning)
         self.terms: dict[tuple[int, str, str], int] = {}  # (entry, lang, key) -> weight
         self.rows: defaultdict[type[Model], list[Model]] = defaultdict(list)
         self.pending: dict[tuple[str, str], tuple[Entry, list[Callable[[int], None]]]] = {}
@@ -56,18 +67,22 @@ class Builder:
     # ---- writing ----
 
     def add(self, row: Model) -> None:
+        row._state.db = self.database  # a row pointing at it (a quotation at its meaning) must name the same one
         rows = self.rows[type(row)]
         rows.append(row)
         if len(rows) >= BATCH:
             self.flush_rows(type(row))
 
     def flush_rows(self, model: type[Model] | None = None) -> None:
-        for kind in [model] if model else list(self.rows):
+        if model is Example:
+            self.flush_rows(Gloss)  # its quotations point at the meanings, which need their ids first
+        for kind in [model] if model else sorted(self.rows, key=lambda kind: kind is not Gloss):
             rows = self.rows.pop(kind, [])
             if rows:
                 kind._default_manager.using(self.database).bulk_create(
                     rows, batch_size=BATCH, ignore_conflicts=kind is Form
                 )
+        reset_queries()  # with DEBUG on Django keeps every query it ran, rows and all
 
     def new_entry(self, entry: Entry, then: Callable[[int], None] | None = None) -> None:
         """Queue an entry; `then(id)` adds its rows once it has an id (also for a second source of the same word)."""
@@ -90,13 +105,17 @@ class Builder:
         Entry.objects.using(self.database).bulk_create([entry for entry, _ in pending.values()], batch_size=BATCH)
         for entry, callbacks in pending.values():
             assert entry.pk is not None
-            self.ids[entry.lemma, entry.pos] = entry.pk
-            self.by_lemma[entry.lemma].append(entry.pk)
-            self.by_key[entry.key].append(entry.pk)
-            if entry.article:
-                self.articles[entry.pk] = entry.article
+            self.remember(entry)
             for then in callbacks:
                 then(entry.pk)
+        reset_queries()
+
+    def remember(self, entry: Entry) -> None:
+        """Keep the maps later sources find an entry by."""
+        assert entry.pk is not None
+        self.ids[entry.lemma, entry.pos] = entry.pk
+        self.by_lemma[entry.lemma].append(entry.pk)
+        self.by_key[entry.key].append(entry.pk)
 
     def update(self, column: str, values: Iterable[tuple[str, int]]) -> None:
         with connections[self.database].cursor() as cursor:
@@ -104,7 +123,6 @@ class Builder:
 
     def add_form(self, entry_id: int, form: str, tags: str, source: str) -> None:
         self.add(Form(entry_id=entry_id, form=form, key=key(form), tags=tags, source=source))
-        self.form_keys.add(key(form))
 
     def add_term(self, entry_id: int, lang: str, word: str, weight: int) -> None:
         if word and len(word) <= TERM_LENGTH:
@@ -143,6 +161,50 @@ class Builder:
             self.add(Gloss(entry_id=pk, lang=lang, text=text, position=position, source=source))
         return shown[:cap]
 
+    # ---- the Russian sources, for any dictionary's language ----
+
+    def read_russian(self, path: Path, language: str) -> None:
+        """The Russian Wiktionary: the words of `language` it defines, and Russian words translated into it."""
+        for item in wiktionary.read_russian(path, language):
+            if isinstance(item, wiktionary.RussianDefined):
+                for pk in self.resolve(item.lemma, item.pos):
+                    self.russian[pk] += [(RU_DEFINED, strip_stress(g)) for g in item.glosses]
+            else:
+                word = strip_stress(item.word)
+                for translated in item.words:
+                    for pk in self.resolve(translated, item.pos):
+                        self.russian[pk].append((RU_TRANSLATED, word))
+                        self.add_term(pk, Language.RUSSIAN, key(word), 3)
+
+    def read_russian_wikdict(self, sources: Sources, language: str) -> None:
+        """WikDict's pairs between `language` and Russian, both ways."""
+        for pair in wikdict.read(sources.wikdict(f"{language}-ru")):
+            for pk in self.resolve(pair.word, pair.pos):
+                rank = RU_WIKDICT if pair.good else RU_WIKDICT_INFERRED
+                self.russian[pk] += [(rank, text) for text in pair.translations]
+        for pair in wikdict.read(sources.wikdict(f"ru-{language}")):
+            for translated in pair.translations:
+                for pk in self.resolve(translated, pair.pos):
+                    self.russian[pk].append((RU_TRANSLATED if pair.good else RU_WIKDICT_INFERRED, pair.word))
+                    self.add_term(pk, Language.RUSSIAN, key(pair.word), 3 if pair.good else 2)
+
+    def write_russian(self) -> None:
+        """The Russian meanings gathered so far, and the Russian words that find an entry by them."""
+        for pk, candidates in self.russian.items():
+            # reverse lookups and inferred pairs only fill a gap: `pad` is not "походить"
+            shown = self.add_ranked_glosses(
+                pk,
+                Language.RUSSIAN,
+                candidates,
+                cap=RUSSIAN_GLOSSES,
+                source=SOURCE_RUSSIAN,
+                weak_from=RU_TRANSLATED,
+                enough=WEAK_AFTER,
+            )
+            for text in shown:
+                for index, word in enumerate(term_keys(text)):
+                    self.add_term(pk, Language.RUSSIAN, word, 2 if index == 0 else 1)
+
     def write_terms(self) -> None:
         self.flush_rows()
         for (pk, lang, word), weight in self.terms.items():
@@ -156,8 +218,9 @@ class Builder:
             for table in ("term", "example", "gloss", "form", "entry"):
                 cursor.execute(f"DELETE FROM lexicon_{table}")  # noqa: S608
 
-    def rank(self, path: Path) -> None:
-        """Each entry's place on the frequency list: the best of its lemma's and its forms'."""
+    def rank(self, path: Path, forms: str = "1") -> None:
+        """Each entry's place on the frequency list: the best of its lemma's and its forms' (`forms`: an SQL condition
+        on the form `o`, for which of them count)."""
         ranks: dict[str, int] = {}
         with path.open(encoding="utf-8") as f:
             for position, line in enumerate(f, start=1):
@@ -168,10 +231,10 @@ class Builder:
             cursor.execute("CREATE TEMP TABLE frequency (key TEXT PRIMARY KEY, rank INTEGER)")
             cursor.executemany("INSERT INTO frequency VALUES (%s, %s)", list(ranks.items()))
             cursor.execute(
-                "UPDATE lexicon_entry SET rank = (SELECT MIN(r) FROM ("
+                "UPDATE lexicon_entry SET rank = (SELECT MIN(r) FROM ("  # noqa: S608 (`forms` is the builder's own)
                 " SELECT f.rank AS r FROM frequency f WHERE f.key = lexicon_entry.key"
                 " UNION ALL SELECT f.rank FROM lexicon_form o JOIN frequency f ON f.key = o.key"
-                " WHERE o.entry_id = lexicon_entry.id))"
+                f" WHERE o.entry_id = lexicon_entry.id AND {forms}))"
             )
             cursor.execute("DROP TABLE frequency")
 
@@ -185,4 +248,7 @@ class Builder:
             (Term, "terms"),
         ):
             report.counts[name] = model._default_manager.using(self.database).count()
+        report.counts["entries in Russian"] = (
+            Entry.objects.using(self.database).filter(glosses__lang=Language.RUSSIAN).distinct().count()
+        )
         return report

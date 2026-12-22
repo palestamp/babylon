@@ -1,7 +1,9 @@
 """Finding words in a dictionary. One box for every direction: Cyrillic is Russian; anything else is looked up as the
 dictionary's own language (the word, or any inflected form of it: `liep` finds `lopen`) and, where the dictionary can be
 searched by English, as English at once, and both answers are shown. When nothing matches, the words that start with it
-are offered instead. Each list comes best first: the strongest match, then the most frequent word."""
+are offered instead, and where the dictionary guesses (`Dictionary.guesses`), another reading of it: the dropped g back
+(fightin → fighting), or a compound taken apart (bonewhite → bone + white). Each list comes best first: the strongest
+match, then the most frequent word."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -15,6 +17,8 @@ from ..normalize import is_cyrillic, key
 
 LIMIT = 12
 GLOSSES_SHOWN = 3  # meanings per language on a result
+PART = 3  # the shortest half a compound is split into
+_UNRANKED = 10**9
 
 
 @dataclass
@@ -24,6 +28,15 @@ class Found:
     entry: Entry
     english: list[str]
     russian: list[str]
+    via: str = ""  # the other spelling it was found by, and what that is: "an’: contraction"
+
+
+@dataclass
+class Guess:
+    """Another reading of a word nothing matched."""
+
+    reading: str
+    words: list[Found]
 
 
 @dataclass
@@ -34,6 +47,7 @@ class Results:
     from_english: list[Found] = field(default_factory=list)
     from_russian: list[Found] = field(default_factory=list)
     near: list[Found] = field(default_factory=list)  # words starting with it, when nothing matched
+    guess: Guess | None = None
 
     @property
     def found(self) -> bool:
@@ -71,35 +85,95 @@ def _terms(database: str, lang: str, word: str) -> list[int]:
     return _ordered(terms.order_by("-weight", F("entry__rank").asc(nulls_last=True)).values_list("entry_id", flat=True))
 
 
+def _spelt(database: str, word: str) -> tuple[list[int], dict[int, str]]:
+    """The entries written `word`, then those it is a form of; and for the latter, which form it is."""
+    entries = Entry.objects.using(database).filter(key=word).order_by(_rank(), "lemma")
+    spelt = list(entries.values_list("pk", "lemma")[: LIMIT * 4])
+    exact = [pk for pk, lemma in sorted(spelt, key=lambda row: row[1] != row[1].lower())]  # `saw` before `SAW`
+    forms = list(
+        Form.objects.using(database)
+        .filter(key=word)
+        .order_by(F("entry__rank").asc(nulls_last=True), "id")
+        .values_list("entry_id", "form", "tags", "source")[: LIMIT * 4]
+    )
+    via: dict[int, str] = {}
+    for pk, form, tags, _ in sorted(forms, key=lambda row: row[3] != Form.SPELLING):  # its own page says most
+        kinds = ", ".join(tag.replace("-", " ") for tag in tags.split())
+        if pk not in exact:
+            via.setdefault(pk, f"{form}: {kinds}" if kinds else form)
+    return _ordered([*exact, *(pk for pk, *_ in forms)]), via
+
+
+def _compound(database: str, word: str) -> tuple[str, list[int]] | None:
+    """`bonewhite` as `bone-white` if that is a word, else as `bone` + `white`: the split into the most common halves."""
+    if not word.isalpha() or len(word) < 2 * PART:
+        return None
+    splits = [(word[:cut], word[cut:]) for cut in range(PART, len(word) - PART + 1)]
+    joined = [f"{first}{between}{second}" for first, second in splits for between in ("-", " ")]
+    wanted = [*joined, *{half for split in splits for half in split}]
+    best: dict[str, tuple[int, int]] = {}  # key -> (rank, entry), the most common entry of it
+    entries = Entry.objects.using(database).filter(key__in=wanted).order_by("pk")
+    forms = Form.objects.using(database).filter(key__in=wanted).order_by("pk")
+    for rows in (entries.values_list("key", "rank", "pk"), forms.values_list("key", "entry__rank", "entry_id")):
+        have = set(best)  # a word of its own comes before the same letters as a form
+        for found, rank, pk in rows:
+            candidate = (rank or _UNRANKED, pk)
+            if found not in have and (found not in best or candidate < best[found]):
+                best[found] = candidate
+    for together in joined:
+        if together in best:
+            return together, [best[together][1]]
+    known = [
+        (max(best[first][0], best[second][0]), -min(len(first), len(second)), first, second)
+        for first, second in splits
+        if first in best and second in best
+    ]
+    if not known:
+        return None
+    _, _, first, second = min(known)
+    return f"{first} + {second}", [best[first][1], best[second][1]]
+
+
+def _guess(database: str, word: str) -> tuple[str, list[int]] | None:
+    spoken = word.rstrip("'")
+    if len(spoken) > 3 and spoken.endswith("in"):
+        ids, _ = _spelt(database, spoken + "g")
+        if ids:
+            return spoken + "g", ids
+    return _compound(database, word)
+
+
 def search(dictionary: Dictionary, query: str) -> Results:
     database = dictionary.slug
     word = key(query)[:200]
     results = Results(query=query.strip(), russian_query=is_cyrillic(word))
     if not word:
         return results
-    entries = Entry.objects.using(database)
     lists: dict[str, list[int]] = {}
+    via: dict[int, str] = {}
+    guess = None
     if results.russian_query:
         lists["from_russian"] = _terms(database, Language.RUSSIAN, word)
         if not lists["from_russian"]:
             near = Term.objects.using(database).filter(lang=Language.RUSSIAN, **_starting(word))
             lists["near"] = _ordered(near.order_by("key", "-weight").values_list("entry_id", flat=True)[: LIMIT * 4])
     else:
-        exact = entries.filter(key=word).order_by(_rank(), "lemma").values_list("pk", flat=True)
-        forms = (
-            Form.objects.using(database)
-            .filter(key=word)
-            .order_by(F("entry__rank").asc(nulls_last=True))
-            .values_list("entry_id", flat=True)
-        )
-        lists["words"] = _ordered([*exact[:LIMIT], *forms[: LIMIT * 4]])
+        lists["words"], via = _spelt(database, word)
         if Language.ENGLISH in dictionary.searched:
             lists["from_english"] = _terms(database, Language.ENGLISH, word)
         if not any(lists.values()):
-            lists["near"] = list(
-                entries.filter(**_starting(word)).order_by(_rank(), "key").values_list("pk", flat=True)[:LIMIT]
-            )
-    found = with_glosses(database, [pk for ids in lists.values() for pk in ids])
-    for name, ids in lists.items():
-        setattr(results, name, [found[pk] for pk in ids if pk in found])
+            if dictionary.guesses:
+                guess = _guess(database, word)
+            entries = Entry.objects.using(database).filter(**_starting(word))
+            lists["near"] = list(entries.order_by(_rank(), "key").values_list("pk", flat=True)[:LIMIT])
+    ids = [pk for listed in lists.values() for pk in listed] + (guess[1] if guess else [])
+    found = with_glosses(database, ids)
+    if dictionary.guesses:
+        for pk, how in via.items():
+            if pk in found:
+                found[pk].via = how
+    for name, listed in lists.items():
+        setattr(results, name, [found[pk] for pk in listed if pk in found])
+    if guess:
+        results.guess = Guess(guess[0], [found[pk] for pk in guess[1] if pk in found])
     return results

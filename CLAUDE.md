@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Babylon is a personal Django project with four apps under `webapp/`: `library` (books and reviews), `planner` (a calendar planner), `training` (a weightlifting tracker) and `lexicon` (dictionaries, so far Dutch ⇄ English/Russian, and the words saved from them), plus `tasks` (the background worker, admin only). SQLite, HTMX + Bootstrap 4 templates, a read-only GraphQL API for the library.
+Babylon is a personal Django project with four apps under `webapp/`: `library` (books and reviews), `planner` (a calendar planner), `training` (a weightlifting tracker) and `lexicon` (Dutch and English dictionaries, and the words saved from them), plus `tasks` (the background worker, admin only). SQLite, HTMX + Bootstrap 4 templates, a read-only GraphQL API for the library.
 
 ## Where the details are
 
@@ -33,6 +33,7 @@ Run all manage.py commands from `PROJECT_ROOT/webapp`. Dev mode (`DJANGO_DEVELOP
 ```bash
 DJANGO_DEVELOPMENT=1 uv run python manage.py migrate
 DJANGO_DEVELOPMENT=1 uv run python manage.py migrate --database dutch   # each dictionary's words have their own SQLite file
+DJANGO_DEVELOPMENT=1 uv run python manage.py migrate --database english
 DJANGO_DEVELOPMENT=1 uv run python manage.py makemigrations
 DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
 DJANGO_DEVELOPMENT=1 uv run python manage.py test lexicon library planner tasks training webapp   # tests live in each app's tests/ package; webapp/tests/ covers the project shell (Home, header, shared assets)
@@ -47,7 +48,7 @@ uv run ruff check . && uv run ruff format --check .                    # lint + 
 DJANGO_DEVELOPMENT=1 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@example.com --username admin
 DJANGO_DEVELOPMENT=1 uv run python manage.py generate_api_token admin   # token for the GraphQL API and the MCP server
 DJANGO_DEVELOPMENT=1 uv run python manage.py create_mcp_client            # OAuth client id/secret for the claude.ai connector
-DJANGO_DEVELOPMENT=1 uv run python manage.py import_lexicon dutch   # download a dictionary's sources and build it (~1 min)
+DJANGO_DEVELOPMENT=1 uv run python manage.py import_lexicon dutch   # download a dictionary's sources and build it (dutch ~1 min, english several)
 DJANGO_DEVELOPMENT=1 uv run python manage.py run_worker                   # background tasks (--once for one round)
 ../scripts/dev-reset.sh   # delete the dev DB, migrate, create admin/admin
 uv run python -m unittest discover -s tools -t .   # the tools' tests (from the repository root)

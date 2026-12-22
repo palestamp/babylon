@@ -86,7 +86,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `DJANGO_DEBUG` | off (on with `DJANGO_DEVELOPMENT=1`) | Debug mode |
 | `DATABASE_PATH` | `/var/opt/babylon/db.sqlite3` | SQLite file |
 | `DUTCH_DATABASE_PATH` | `dutch.sqlite3` beside `DATABASE_PATH` | The Dutch dictionary's words: a SQLite file of its own, rebuilt by `manage.py import_lexicon dutch` (no backup needed) |
-| `LEXICON_SOURCES_DIR` | `lexicon-sources/` beside `DATABASE_PATH` | Where `import_lexicon` keeps its downloads (about 500 MB); put the GiGaNT-Molex zip here to use it. A `dutch-sources/` left beside it by an earlier version is renamed to it on the first import |
+| `ENGLISH_DATABASE_PATH` | `english.sqlite3` beside `DATABASE_PATH` | The English dictionary's words, likewise rebuilt by `manage.py import_lexicon english` (about 1 GB, and as much again while importing) |
+| `LEXICON_SOURCES_DIR` | `lexicon-sources/` beside `DATABASE_PATH` | Where `import_lexicon` keeps its downloads (about 500 MB for Dutch, 600 MB more for English); put the GiGaNT-Molex zip here to use it. A `dutch-sources/` left beside it by an earlier version is renamed to it on the first import |
 | `STATIC_ROOT` | `webapp/staticfiles` | Target of `collectstatic`; WhiteNoise serves it (hashed, compressed) when not in development |
 | `PORT`, `GUNICORN_WORKERS`, `GUNICORN_THREADS` | `8000`, `2`, `4` | Docker image only: gunicorn port and concurrency |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |

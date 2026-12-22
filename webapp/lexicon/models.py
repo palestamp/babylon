@@ -3,8 +3,9 @@
 The words (`Entry` and its `Gloss`, `Form`, `Example`, `Term` rows) live in each dictionary's own database
 (`routers.py`, the same tables in each) and are replaced whole by `import_lexicon`; nothing else writes them. An entry
 is one lemma in one part of speech (`lemma` + `pos` is unique and survives an import); the article, plural,
-diminutive, verb class and perfect auxiliary are Dutch's. Glosses are its meanings, forms its inflections (the
-conjugation, plural, ...), terms the words of another language that find it.
+diminutive, verb class and perfect auxiliary are Dutch's, the pronunciation, etymology and synonyms English's. Glosses
+are its meanings, examples the sentences and dated quotations that show one in use, forms its inflections (the
+conjugation, plural, ...) and other spellings, terms the words of another language that find it.
 
 People's own rows live in the main database and name an entry by `dictionary` (a slug of `dictionaries.py`) +
 `lemma` + `pos`: `SavedWord` (their volume of that dictionary, later the Anki cards) and `Lookup` (the words they
@@ -35,8 +36,11 @@ class Entry(models.Model):
     diminutive = models.CharField(max_length=200, blank=True)
     verb_class = models.CharField(max_length=40, blank=True)  # "separable strong", from Wiktionary's table
     auxiliary = models.CharField(max_length=12, blank=True)  # perfect tense: "hebben", "zijn" or "hebben/zijn"
+    pronunciation = models.CharField(max_length=200, blank=True)  # IPA
+    etymology = models.TextField(blank=True)
+    synonyms = models.TextField(blank=True)  # one a line
     rank = models.PositiveIntegerField(null=True, blank=True)  # place on the frequency list, 1 the most common
-    sources = models.CharField(max_length=80, blank=True)  # comma-separated, `importer.dutch.SOURCE_*`
+    sources = models.CharField(max_length=80, blank=True)  # comma-separated, the importers' `SOURCE_*`
 
     class Meta:
         default_permissions = ()
@@ -49,6 +53,10 @@ class Entry(models.Model):
     def separable(self) -> bool:
         return "separable" in self.verb_class
 
+    @property
+    def synonym_list(self) -> list[str]:
+        return self.synonyms.splitlines()
+
 
 class Gloss(models.Model):
     """A meaning in English or Russian, in the order shown."""
@@ -56,6 +64,7 @@ class Gloss(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="glosses")
     lang = models.CharField(max_length=2, choices=Language.choices)
     text = models.TextField()
+    labels = models.CharField(max_length=200, blank=True)  # register and field: "archaic, Southern US", "law"
     position = models.PositiveSmallIntegerField()
     source = models.CharField(max_length=20)
 
@@ -66,7 +75,10 @@ class Gloss(models.Model):
 
 
 class Form(models.Model):
-    """An inflected form (`liep` of `lopen`, tags "past singular"): looked up by its key, and the conjugation table."""
+    """An inflected form (`liep` of `lopen`, tags "past singular") or another spelling: looked up by its key, and the
+    conjugation table."""
+
+    SPELLING = "wiktionary-of"  # the source of one its own page gives, as a form or spelling of the word
 
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="forms")
     form = models.CharField(max_length=200)
@@ -85,9 +97,14 @@ class Form(models.Model):
 
 
 class Example(models.Model):
+    """A sentence showing a word in use; with `ref`, a quotation from somewhere."""
+
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="examples")
+    gloss = models.ForeignKey(Gloss, null=True, blank=True, on_delete=models.CASCADE, related_name="examples")
     text = models.TextField()
-    translation = models.TextField()  # English
+    translation = models.TextField(blank=True)  # English
+    ref = models.TextField(blank=True)  # who wrote it, where: "1894, George du Maurier, Trilby, page 12"
+    year = models.PositiveSmallIntegerField(null=True, blank=True)
     position = models.PositiveSmallIntegerField()
 
     class Meta:

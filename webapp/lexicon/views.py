@@ -75,7 +75,7 @@ def word(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
     missing = [
         lang
         for lang, glosses in ((Language.ENGLISH, detail.english), (Language.RUSSIAN, detail.russian))
-        if lang in current.translations and not glosses and lang not in detail.machine
+        if lang in current.translations and lang != current.language and not glosses and lang not in detail.machine
     ]
     context = _context(request, current) | {
         "d": detail,
@@ -85,8 +85,9 @@ def word(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
         "kept": detail.kept,
         "missing": missing,
         "google": google.available(),
+        "commonness": words.commonness(detail.entry.rank),
     }
-    return render(request, "lexicon/word.html", context)
+    return render(request, f"lexicon/words/{current.slug}.html", context)
 
 
 def _keep(request: HttpRequest, current: Dictionary, kept: SavedWord | None, lemma: str, pos: str) -> HttpResponse:

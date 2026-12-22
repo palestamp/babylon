@@ -1,0 +1,120 @@
+"""The English search (spellings, guesses, Russian) and word page, and its volume beside the Dutch one."""
+
+from django.contrib.auth.models import Permission, User
+from django.urls import reverse
+
+from lexicon.dictionaries import ENGLISH
+from lexicon.models import SavedWord
+from lexicon.services import words
+from lexicon.services.search import Found, Results, search
+
+from .english_sources import EnglishCase
+
+HOME = "/lexicon/english/"
+SAVED = "/lexicon/english/saved/"
+
+
+def url(lemma: str, pos: str, action: str = "word") -> str:
+    return reverse(f"lexicon:{action}", args=["english", lemma, pos])
+
+
+def find(query: str) -> Results:
+    return search(ENGLISH, query)
+
+
+def lemmas(found: list[Found]) -> list[str]:
+    return [f.entry.lemma for f in found]
+
+
+class EnglishSearchTests(EnglishCase):
+    def test_a_word_and_its_forms(self) -> None:
+        self.assertEqual(lemmas(find("Sanctioned").words), ["sanction"])
+        self.assertEqual(lemmas(find("sanction").words), ["sanction", "sanction"])
+        self.assertEqual(lemmas(find("sanction").from_english), [])
+
+    def test_another_spelling_says_what_it_is(self) -> None:
+        [over] = find("o’er").words  # a curly apostrophe, as books print it
+        self.assertEqual((over.entry.lemma, over.via), ("over", "o'er: contraction, literary"))  # not "alternative"
+        self.assertEqual(find("over").words[0].via, "")
+
+    def test_the_lowercase_word_comes_first(self) -> None:
+        self.assertEqual(lemmas(find("saw").words), ["saw", "Saw", "see"])
+
+    def test_russian_finds_english(self) -> None:
+        self.assertEqual(lemmas(find("кость").from_russian), ["bone"])
+
+    def test_a_dropped_g_is_put_back(self) -> None:
+        results = find("sanctionin'")
+        self.assertFalse(results.found)
+        assert results.guess
+        self.assertEqual((results.guess.reading, lemmas(results.guess.words)), ("sanctioning", ["sanction"]))
+
+    def test_a_compound_is_taken_apart(self) -> None:
+        results = find("bonewhite")
+        assert results.guess
+        self.assertEqual(results.guess.reading, "bone + white")
+        self.assertEqual(lemmas(results.guess.words), ["bone", "white"])
+
+    def test_a_compound_written_with_a_hyphen_comes_first(self) -> None:
+        results = find("seagreen")
+        assert results.guess
+        self.assertEqual((results.guess.reading, lemmas(results.guess.words)), ("sea-green", ["sea-green"]))
+
+    def test_no_guess_for_a_word_that_is_found_or_hopeless(self) -> None:
+        self.assertIsNone(find("bone").guess)
+        self.assertIsNone(find("zzzzzzzz").guess)
+        self.assertIsNone(find("bo-ne").guess)
+
+    def test_a_beginning_of_a_word(self) -> None:
+        self.assertEqual(lemmas(find("sanct").near), ["sanction", "sanction"])
+
+
+class EnglishPageTests(EnglishCase):
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.user = User.objects.create_user("reader", password="pw")
+        self.user.user_permissions.add(Permission.objects.get(codename="open_lexicon"))
+        self.client.force_login(self.user)
+
+    def test_the_search_page_offers_a_guess(self) -> None:
+        response = self.client.get(HOME, {"q": "bonewhite"})
+        self.assertContains(response, "Maybe “bone + white”")
+        self.assertContains(response, f'href="{url("bone", "noun")}?from=search"')
+
+    def test_a_word_page(self) -> None:
+        response = self.client.get(url("sanction", "noun"))
+        self.assertContains(response, "/ˈseɪŋkʃən/")
+        self.assertContains(response, "very common")
+        self.assertContains(response, "<figcaption>1862, Anthony Trollope</figcaption>")
+        self.assertContains(response, "2 more examples")
+        self.assertContains(response, '<span class="lexicon-labels">law</span>')
+        self.assertContains(response, "From Middle French sanction")
+        self.assertContains(response, f'href="{HOME}?q=approval"')
+        self.assertContains(response, "одобрение")
+        self.assertContains(response, url("sanction", "verb"))
+
+    def test_the_principal_parts_and_other_spellings(self) -> None:
+        response = self.client.get(url("sanction", "verb"))
+        self.assertContains(response, "past participle <strong>sanctioned</strong>")
+        self.assertContains(self.client.get(url("over", "prep")), '<span lang="en">o&#x27;er</span>')
+
+    def test_a_word_without_russian_says_so(self) -> None:
+        response = self.client.get(url("see", "verb"))
+        self.assertContains(response, "No Russian translation in the open sources.")
+        self.assertNotContains(response, "translate into")  # no key for Google
+
+    def test_saved_words_are_a_volume_of_their_own(self) -> None:
+        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun")
+        self.client.post(url("trull", "noun", "save"))
+        response = self.client.get(SAVED)
+        self.assertContains(response, "A female prostitute.")
+        self.assertNotContains(response, "huis")
+        self.assertEqual(
+            [(v.dictionary.name, v.count) for v in words.volumes(self.user)], [("Dutch", 1), ("English", 1)]
+        )
+
+    def test_the_header_has_both_dictionaries_and_the_app_reopens_the_last(self) -> None:
+        response = self.client.get(HOME)
+        for slug in ("dutch", "english"):
+            self.assertContains(response, f'href="/lexicon/{slug}/"')
+        self.assertRedirects(self.client.get(reverse("lexicon:index")), HOME, fetch_redirect_response=False)

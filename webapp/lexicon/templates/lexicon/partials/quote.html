@@ -1,0 +1,6 @@
+{# a sentence showing a word in use: `example`; with its source if it is a quotation #}
+<figure class="lexicon-quote">
+  <blockquote>{{ example.text|linebreaksbr }}</blockquote>
+  {% if example.translation %}<p class="lexicon-muted">{{ example.translation }}</p>{% endif %}
+  {% if example.ref %}<figcaption>{{ example.ref }}</figcaption>{% endif %}
+</figure>

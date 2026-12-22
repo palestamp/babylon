@@ -153,6 +153,30 @@ DATABASE_PATH: str = os.environ.get(
     str(BASE_DIR / "db.sqlite3") if DEVELOPMENT else "/var/opt/babylon/db.sqlite3",
 )
 DUTCH_DATABASE_PATH: str = os.environ.get("DUTCH_DATABASE_PATH", str(Path(DATABASE_PATH).with_name("dutch.sqlite3")))
+ENGLISH_DATABASE_PATH: str = os.environ.get(
+    "ENGLISH_DATABASE_PATH", str(Path(DATABASE_PATH).with_name("english.sqlite3"))
+)
+
+
+def _words_database(path: str) -> dict[str, object]:
+    """A dictionary's words: rebuilt from downloads by `import_lexicon`, so it needs no backup, and its long import never
+    holds the main database's write lock. No `temp_store=MEMORY`: the English import keeps a large temporary table."""
+    return {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": path,
+        "OPTIONS": {
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 5,
+            "init_command": (
+                "PRAGMA journal_mode=WAL;"
+                "PRAGMA synchronous=NORMAL;"
+                "PRAGMA busy_timeout=5000;"
+                "PRAGMA foreign_keys=ON;"
+                "PRAGMA cache_size=-20000;"
+            ),
+        },
+    }
+
 
 DATABASES = {
     "default": {
@@ -173,24 +197,9 @@ DATABASES = {
             ),
         },
     },
-    # The dictionaries' words, a database each (`lexicon/routers.py`): rebuilt from downloads by `import_lexicon`,
-    # so it needs no backup, and its long import never holds the main database's write lock.
-    "dutch": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": DUTCH_DATABASE_PATH,
-        "OPTIONS": {
-            "transaction_mode": "IMMEDIATE",
-            "timeout": 5,
-            "init_command": (
-                "PRAGMA journal_mode=WAL;"
-                "PRAGMA synchronous=NORMAL;"
-                "PRAGMA busy_timeout=5000;"
-                "PRAGMA foreign_keys=ON;"
-                "PRAGMA cache_size=-20000;"
-                "PRAGMA temp_store=MEMORY;"
-            ),
-        },
-    },
+    # The dictionaries' words, a database each (`lexicon/routers.py`)
+    "dutch": _words_database(DUTCH_DATABASE_PATH),
+    "english": _words_database(ENGLISH_DATABASE_PATH),
 }
 DATABASE_ROUTERS = ["lexicon.routers.LexiconRouter"]
 

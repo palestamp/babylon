@@ -1,0 +1,51 @@
+{% extends 'lexicon/word.html' %}
+
+{% block facts %}
+  <span class="lexicon-pos">{{ entry.pos }}</span>
+  {% if entry.pronunciation %} · <span class="lexicon-ipa">{{ entry.pronunciation }}</span>{% endif %}
+  · <span {% if entry.rank %}title="number {{ entry.rank }} on a list of the 50,000 most frequent words"{% endif %}>{{ commonness }}</span>
+  {% for name, forms in d.parts %} · {{ name }} <strong>{{ forms }}</strong>{% endfor %}
+{% endblock %}
+
+{% block meanings %}
+  <section>
+    <h2 class="lexicon-label">Meanings</h2>
+    <ol class="lexicon-meanings" lang="en">
+      {% for meaning in d.meanings %}
+        <li>
+          {% if meaning.gloss.labels %}<span class="lexicon-labels">{{ meaning.gloss.labels }}</span>{% endif %}
+          {{ meaning.gloss.text }}
+          {% if meaning.quote %}{% include 'lexicon/partials/quote.html' with example=meaning.quote %}{% endif %}
+          {% if meaning.more %}
+            <details class="lexicon-fold">
+              <summary>{{ meaning.more|length }} more example{{ meaning.more|length|pluralize }}</summary>
+              {% for example in meaning.more %}{% include 'lexicon/partials/quote.html' %}{% endfor %}
+            </details>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+{% endblock %}
+
+{% block more %}
+  {% if entry.synonym_list %}
+    <section>
+      <h2 class="lexicon-label">Synonyms</h2>
+      <ul class="lexicon-recent" lang="en">
+        {% for synonym in entry.synonym_list %}<li><a href="{% url 'lexicon:home' dictionary.slug %}?q={{ synonym|urlencode }}">{{ synonym }}</a></li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if d.spellings %}
+    <p class="lexicon-muted">Also written <span lang="en">{{ d.spellings|join:', ' }}</span></p>
+  {% endif %}
+
+  {% if entry.etymology %}
+    <details class="lexicon-fold">
+      <summary>Etymology</summary>
+      {{ entry.etymology|linebreaks }}
+    </details>
+  {% endif %}
+{% endblock %}
