@@ -1,0 +1,47 @@
+{% extends 'lexicon/base.html' %}
+
+{% block title %}
+  {{ dictionary.name }} saved · Lexicon
+{% endblock %}
+
+{% block lexicon_main %}
+  <section class="lexicon-panel">
+    <h1 class="lexicon-title">Saved words</h1>
+    <nav class="lexicon-volumes" aria-label="volumes">
+      {% for volume in volumes %}
+        <a href="{% url 'lexicon:saved' volume.dictionary.slug %}" {% if volume.dictionary == dictionary %}aria-current="page"{% endif %}>{{ volume.dictionary.name }} <span class="lexicon-muted">{{ volume.count }}</span></a>
+      {% endfor %}
+    </nav>
+    {% if saved %}
+      <ul class="lexicon-rows">
+        {% for item in saved %}
+          <li class="lexicon-row">
+            <span class="lexicon-row-main">
+              {% if item.found %}
+                {% with found=item.found %}
+                  <span class="lexicon-row-word">
+                    <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
+                    <span class="lexicon-pos">{{ found.entry.pos }}</span>
+                  </span>
+                  {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; ' }}</span>{% endif %}
+                  {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+                {% endwith %}
+              {% else %}
+                <span class="lexicon-row-word">{{ item.word.lemma }}</span>
+                <span class="lexicon-meaning">no longer in the dictionary</span>
+              {% endif %}
+              {% if item.word.note %}<span class="lexicon-row-note">{{ item.word.note|linebreaksbr }}</span>{% endif %}
+            </span>
+            <form method="post" action="{% url 'lexicon:save' dictionary.slug item.word.lemma item.word.pos %}" {% if item.word.note %}onsubmit="return confirm('Forget this word and its note?')"{% endif %}>
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'lexicon:saved' dictionary.slug %}" />
+              <button type="submit" class="btn">forget</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="lexicon-empty">Nothing saved yet: save a word from its page.</p>
+    {% endif %}
+  </section>
+{% endblock %}

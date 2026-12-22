@@ -1,0 +1,44 @@
+{% extends 'lexicon/base.html' %}
+
+{% block title %}
+  {{ dictionary.name }} · Lexicon
+{% endblock %}
+
+{% block lexicon_main %}
+  <section class="lexicon-panel">
+    <h1 class="lexicon-title">{{ dictionary.name }}</h1>
+    <form class="lexicon-search" method="get" action="{% url 'lexicon:home' dictionary.slug %}" role="search">
+      <input
+        type="search"
+        name="q"
+        value="{{ query }}"
+        aria-label="word"
+        placeholder="{{ dictionary.placeholder }}"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        {% if not query %}autofocus{% endif %}
+        hx-get="{% url 'lexicon:home' dictionary.slug %}"
+        hx-trigger="input changed delay:300ms, search"
+        hx-target="#lexicon-results"
+        hx-push-url="true"
+      />
+      <button type="submit" class="btn">look up</button>
+    </form>
+
+    {% if empty %}
+      <p class="lexicon-empty">The dictionary is empty: run <code>manage.py import_lexicon {{ dictionary.slug }}</code> to build it.</p>
+    {% endif %}
+
+    <div id="lexicon-results" class="lexicon-panel" aria-live="polite">{% include 'lexicon/partials/results.html' %}</div>
+
+    {% if recent and not query %}
+      <section>
+        <h2 class="lexicon-label">Looked up lately</h2>
+        <ul class="lexicon-recent">
+          {% for lookup in recent %}<li><a href="{% url 'lexicon:word' dictionary.slug lookup.lemma lookup.pos %}">{{ lookup.lemma }}</a></li>{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -71,7 +71,7 @@ INSTALLED_APPS = [
     "library.apps.LibraryConfig",
     "planner.apps.PlannerConfig",
     "training.apps.TrainingConfig",
-    "dutch.apps.DutchConfig",
+    "lexicon.apps.LexiconConfig",
     "tasks.apps.TasksConfig",
     "django_tasks_db",
 ]
@@ -173,7 +173,7 @@ DATABASES = {
             ),
         },
     },
-    # The dictionary's words (`dutch/routers.py`): rebuilt from the downloaded sources by `import_dutch`,
+    # The dictionaries' words, a database each (`lexicon/routers.py`): rebuilt from downloads by `import_lexicon`,
     # so it needs no backup, and its long import never holds the main database's write lock.
     "dutch": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -192,7 +192,7 @@ DATABASES = {
         },
     },
 }
-DATABASE_ROUTERS = ["dutch.routers.LexiconRouter"]
+DATABASE_ROUTERS = ["lexicon.routers.LexiconRouter"]
 
 
 # Password validation
@@ -308,9 +308,9 @@ GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")
 GOOGLE_CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "")
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
-# The dictionary: where `import_dutch` keeps the files it downloads (and looks for GiGaNT-Molex), and the
+# The dictionaries: where `import_lexicon` keeps the files it downloads (and looks for GiGaNT-Molex), and the
 # optional Google Cloud Translation key for words the open sources leave without a translation.
-DUTCH_SOURCES_DIR: str = os.environ.get("DUTCH_SOURCES_DIR", str(Path(DATABASE_PATH).with_name("dutch-sources")))
+LEXICON_SOURCES_DIR: str = os.environ.get("LEXICON_SOURCES_DIR", str(Path(DATABASE_PATH).with_name("lexicon-sources")))
 GOOGLE_TRANSLATE_API_KEY = os.environ.get("GOOGLE_TRANSLATE_API_KEY", "")
 
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")

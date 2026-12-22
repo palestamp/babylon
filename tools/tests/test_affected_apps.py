@@ -10,7 +10,7 @@ from unittest import mock
 from tools import affected_apps
 from tools.affected_apps import BASE_DIR, PROJECT, PROJECT_IMPORTS, affected, discover_apps, everything
 
-APPS = frozenset({"dutch", "library", "planner", "tasks", "training"})
+APPS = frozenset({"lexicon", "library", "planner", "tasks", "training"})
 
 
 def select(*paths: str) -> affected_apps.Affected:
@@ -90,9 +90,9 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(
             everything(APPS).output().splitlines(),
             [
-                "tests=dutch library planner tasks training webapp",
-                "coverage=dutch,library,planner,tasks,training",
-                "browser=dutch.test_browser library.test_browser planner.test_browser training.test_browser"
+                "tests=lexicon library planner tasks training webapp",
+                "coverage=lexicon,library,planner,tasks,training",
+                "browser=lexicon.test_browser library.test_browser planner.test_browser training.test_browser"
                 " webapp.test_browser",
                 "docker=true",
             ],

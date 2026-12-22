@@ -1,0 +1,5 @@
+{# save or forget: `dictionary`, `lemma`, `pos`, and `kept` (the SavedWord, if saved) #}
+<form id="lexicon-save" method="post" action="{% url 'lexicon:save' dictionary.slug lemma pos %}" hx-post="{% url 'lexicon:save' dictionary.slug lemma pos %}" hx-target="this" hx-swap="outerHTML" {% if kept.note %}hx-confirm="Forget this word and its note?"{% endif %} class="lexicon-save">
+  {% csrf_token %}
+  <button type="submit" class="btn{% if not kept %} btn-primary{% endif %}" aria-pressed="{% if kept %}true{% else %}false{% endif %}">{% if kept %}saved ✓ (forget){% else %}save{% endif %}</button>
+</form>

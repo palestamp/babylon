@@ -1,0 +1,14 @@
+{# a saved word's note; `oob` when it comes along with the save button #}
+<div id="lexicon-note" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% if kept %}
+    <form class="lexicon-note" method="post" action="{% url 'lexicon:note' dictionary.slug lemma pos %}" hx-post="{% url 'lexicon:note' dictionary.slug lemma pos %}" hx-target="#lexicon-save" hx-swap="outerHTML">
+      {% csrf_token %}
+      <label for="lexicon-note-text" class="lexicon-muted">Your note</label>
+      <textarea id="lexicon-note-text" name="note" rows="2" maxlength="2000" placeholder="where you met it">{{ kept.note }}</textarea>
+      <span class="lexicon-note-actions">
+        <button type="submit" class="btn">keep note</button>
+        {% if noted %}<span class="lexicon-muted" role="status">note kept</span>{% endif %}
+      </span>
+    </form>
+  {% endif %}
+</div>

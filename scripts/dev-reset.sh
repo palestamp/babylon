@@ -6,5 +6,5 @@ cd "$(dirname "$0")/../webapp"
 export DJANGO_DEVELOPMENT=1
 rm -f db.sqlite3
 uv run python manage.py migrate
-uv run python manage.py migrate --database dutch  # kept: the dutch.sqlite3 file is rebuilt only by import_dutch
+uv run python manage.py migrate --database dutch  # kept: the dutch.sqlite3 file is rebuilt only by import_lexicon
 DJANGO_SUPERUSER_PASSWORD=admin uv run python manage.py createsuperuser --no-input --email admin@example.com --username admin
