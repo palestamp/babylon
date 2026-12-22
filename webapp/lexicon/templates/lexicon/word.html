@@ -91,8 +91,8 @@
           {% if d.table.present_participle %} · present participle <strong>{{ d.table.present_participle }}</strong>{% endif %}
           {% if d.table.imperative %} · imperative <strong>{{ d.table.imperative }}!</strong>{% endif %}
         </p>
-        {% if not d.table.auxiliary %}<p class="lexicon-note">The perfect's auxiliary (hebben or zijn) isn't known for this verb.</p>{% endif %}
-        {% if d.table.generated %}<p class="lexicon-note">No source conjugates this verb: these forms follow the regular pattern, so check them.</p>{% endif %}
+        {% if not d.table.auxiliary %}<p class="lexicon-footnote">The perfect's auxiliary (hebben or zijn) isn't known for this verb.</p>{% endif %}
+        {% if d.table.generated %}<p class="lexicon-footnote">No source conjugates this verb: these forms follow the regular pattern, so check them.</p>{% endif %}
       </section>
     {% endif %}
 
