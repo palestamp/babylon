@@ -33,9 +33,15 @@ class EnglishSearchTests(EnglishCase):
         self.assertEqual(lemmas(find("sanction").from_english), [])
 
     def test_another_spelling_says_what_it_is(self) -> None:
-        [over] = find("o’er").words  # a curly apostrophe, as books print it
+        over, adjective = find("o’er").words  # a curly apostrophe, as books print it
         self.assertEqual((over.entry.lemma, over.via), ("over", "o'er: contraction, literary"))  # not "alternative"
-        self.assertEqual(find("over").words[0].via, "")
+        self.assertEqual(over.entry.pos, "prep")  # the part of speech the spelling has its own page for, first
+        self.assertEqual(adjective.entry.pos, "adj")
+        self.assertEqual({found.via for found in find("over").words}, {""})
+
+    def test_a_results_line_does_not_repeat_itself(self) -> None:
+        [adjective] = [found for found in find("over").words if found.entry.pos == "adj"]
+        self.assertEqual(adjective.english, ["Finished. — Of a flower: wilting"])
 
     def test_the_lowercase_word_comes_first(self) -> None:
         self.assertEqual(lemmas(find("saw").words), ["saw", "Saw", "see"])
@@ -125,7 +131,7 @@ class EnglishPageTests(EnglishCase):
         SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun")
         self.client.post(url("trull", "noun", "save"))
         response = self.client.get(SAVED)
-        self.assertContains(response, "A female prostitute.")
+        self.assertContains(response, "A female prostitute")
         self.assertNotContains(response, "huis")
         self.assertEqual(
             [(v.dictionary.name, v.count) for v in words.volumes(self.user)], [("Dutch", 1), ("English", 1)]

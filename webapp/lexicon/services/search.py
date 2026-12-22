@@ -8,7 +8,7 @@ words). Each list comes best first: the strongest match, then the most frequent 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from django.db.models import F, Prefetch
+from django.db.models import BooleanField, ExpressionWrapper, F, Prefetch, Q
 from django.db.models.expressions import OrderBy
 
 from ..dictionaries import Dictionary
@@ -67,6 +67,14 @@ def _ordered(ids: Iterable[int]) -> list[int]:
     return list(dict.fromkeys(ids))[:LIMIT]
 
 
+def _brief(glosses: list[str]) -> list[str]:
+    """The first meanings, as one line joins them: no full stop before its "; ", and a general one not said again
+    before the narrower one that repeats it (`Finished. — Of a flower: withering.`)."""
+    texts = [text.removesuffix(".") for text in glosses]
+    repeated = {text for text in texts for other in texts if other.startswith((f"{text} — ", f"{text}. — "))}
+    return [text for text in texts if text not in repeated][:GLOSSES_SHOWN]
+
+
 def with_glosses(database: str, ids: list[int]) -> dict[int, Found]:
     """The entries by id, as results show them (two queries)."""
     glosses = Gloss.objects.using(database).order_by("lang", "position")
@@ -74,7 +82,7 @@ def with_glosses(database: str, ids: list[int]) -> dict[int, Found]:
     found = {}
     for entry in entries:
         meanings = list(entry.glosses.all())
-        english = [g.text for g in meanings if g.lang == Language.ENGLISH][:GLOSSES_SHOWN]
+        english = _brief([g.text for g in meanings if g.lang == Language.ENGLISH])
         russian = [g.text for g in meanings if g.lang == Language.RUSSIAN][:GLOSSES_SHOWN]
         found[entry.pk] = Found(entry, english, russian)
     return found
@@ -93,7 +101,11 @@ def _spelt(database: str, word: str) -> tuple[list[int], dict[int, str]]:
     forms = list(
         Form.objects.using(database)
         .filter(key=word)
-        .order_by(F("entry__rank").asc(nulls_last=True), "id")
+        .order_by(  # of one word's parts of speech, those the spelling has its own page for come first (o'er)
+            F("entry__rank").asc(nulls_last=True),
+            ExpressionWrapper(Q(source=Form.SPELLING), output_field=BooleanField()).desc(),
+            "id",
+        )
         .values_list("entry_id", "form", "tags", "source")[: LIMIT * 4]
     )
     via: dict[int, str] = {}

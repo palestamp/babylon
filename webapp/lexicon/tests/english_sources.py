@@ -83,7 +83,12 @@ ENGLISH: list[dict[str, Any]] = [
     word(
         "trull",
         "noun",
-        sense("A set of three trump cards in some Tarock games.", topics=["card-games", "games"]),
+        sense(
+            "A set of three trump cards in some Tarock games.",
+            topics=["card-games", "games"],
+            synonyms=[{"word": f"trump{n}", "source": "Thesaurus:trump"} for n in range(20)]
+            + [{"word": "tiers", "source": "Thesaurus:triple"}],
+        ),
         etymology_text="From French tous les trois.",
         forms=forms(("trulls", "plural")),
     ),
@@ -91,6 +96,13 @@ ENGLISH: list[dict[str, Any]] = [
     word("fighting", "noun", sense("The act of contending; violence.")),
     word("fighting", "verb", of("fight", "present participle of fight", "participle present", kind="form")),
     word("fightin'", "verb", of("fighting", "Pronunciation spelling of fighting.", "pronunciation-spelling")),
+    word(
+        "over",
+        "adj",
+        sense("Finished."),
+        sense("Finished.", "Of a flower: wilting."),
+        forms=forms(("o'er", "alternative")),
+    ),
     word("over", "prep", sense("Above; higher than."), forms=forms(("o'er", "alternative"))),
     word("o'er", "prep", of("over", "Contraction of over", "contraction literary")),
     word("bone", "noun", sense("A part of a skeleton."), forms=forms(("bones", "plural"), ("bane", "alternative"))),

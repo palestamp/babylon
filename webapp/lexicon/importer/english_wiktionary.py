@@ -5,6 +5,7 @@ word (`liep`-like forms, `o'er`, `fightin'`)."""
 
 import json
 import re
+from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from itertools import groupby
@@ -176,15 +177,7 @@ def parse(entries: list[dict[str, Any]]) -> tuple[list[Word], list[Spelling]]:
         story = etymology(data.get("etymology_text", ""))
         if story and story not in word.etymologies:
             word.etymologies.append(story)
-        word.synonyms = _unique(
-            word.synonyms
-            + [
-                item["word"]
-                for source in [data, *kept]
-                for item in source.get("synonyms", [])
-                if item.get("word") and item["word"] != lemma and not item["word"].startswith("Thesaurus:")
-            ]
-        )[:SYNONYMS_KEPT]
+        word.synonyms = _unique(word.synonyms + synonyms([data, *kept], lemma))[:SYNONYMS_KEPT]
         word.russian = _unique(
             word.russian
             + [
@@ -202,10 +195,25 @@ def _unique(items: list[str]) -> list[str]:
     return list(dict.fromkeys(items))
 
 
+def synonyms(sources: list[dict[str, Any]], lemma: str) -> list[str]:
+    """The word's own synonyms, then those from a thesaurus page short enough to show whole: a longer one is listed
+    by the alphabet (163 of them for trull), so its beginning says nothing."""
+    own: list[str] = []
+    pages: defaultdict[str, list[str]] = defaultdict(list)
+    for source in sources:
+        for item in source.get("synonyms", []):
+            text = item.get("word", "")
+            if text and text != lemma and not text.startswith("Thesaurus:"):
+                page = item.get("source", "")
+                (pages[page] if page.startswith("Thesaurus:") else own).append(text)
+    return own + [text for listed in pages.values() if len(set(listed)) <= SYNONYMS_KEPT for text in listed]
+
+
 def labels(sense: dict[str, Any]) -> list[str]:
-    register = [tag for tag in sense.get("tags", []) if tag in _LABELS]
-    topics = [topic for topic in sense.get("topics", []) if topic not in _BROAD]
-    return _unique([label.replace("-", " ") for label in [*register, *topics[:2]]])
+    register = [tag.replace("-", " ") for tag in sense.get("tags", []) if tag in _LABELS]
+    topics = [topic.replace("-", " ") for topic in sense.get("topics", []) if topic not in _BROAD]
+    topics = [topic for topic in topics if not any(f" {topic} " in f" {other} " for other in topics if other != topic)]
+    return _unique([*register, *topics[:2]])  # not "card games, games"
 
 
 def quotes(sense: dict[str, Any]) -> list[Quote]:

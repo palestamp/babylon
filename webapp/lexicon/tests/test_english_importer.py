@@ -103,6 +103,12 @@ class ParsingTests(EnglishCase):
         self.assertEqual(english_wiktionary.etymology(text), "From Middle English sawe.")
         self.assertEqual(english_wiktionary.etymology("Etymology tree\nEnglish saw"), "")
 
+    def test_a_topic_inside_another_is_not_said_twice(self) -> None:
+        self.assertEqual(english_wiktionary.labels({"topics": ["card-games", "games"]}), ["card games"])
+
+    def test_a_long_thesaurus_page_is_no_synonym_list(self) -> None:
+        self.assertEqual(entry("trull", "noun").synonym_list, ["tiers"])  # the short page's, not the 20 of the long one
+
     def test_broad_topics_say_nothing(self) -> None:
         found = english_wiktionary.labels({"tags": ["Southern-US", "countable"], "topics": ["sciences", "philosophy"]})
         self.assertEqual(found, ["Southern US", "philosophy"])
