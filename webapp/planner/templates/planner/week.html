@@ -183,6 +183,8 @@
           resize: !block.classList.contains("cont-after") && event.clientY >= box.bottom - EDGE,
           minutes: Number(block.dataset.minutes),
         };
+        // a block shows only what falls on its day from 06:00: the rest of its length is not to be drawn on it
+        drag.hidden = drag.minutes - (parseFloat(block.style.height) / 100) * WEEK_SPAN;
         block.dataset.height = block.style.height; // its own size, to put back when nothing changes
         block.setPointerCapture(event.pointerId);
       });
@@ -197,7 +199,7 @@
           const column = drag.block.closest(".week-col").getBoundingClientRect().height;
           drag.to = Math.max(5, Math.round((drag.minutes + (dy / column) * WEEK_SPAN) / SNAP) * SNAP);
           drag.block.classList.add("resizing");
-          drag.block.style.height = `${(drag.to / WEEK_SPAN) * column}px`;
+          drag.block.style.height = `${(Math.max(0, drag.to - drag.hidden) / WEEK_SPAN) * column}px`;
           showRest(drag.block, drag.to);
           const label = tip();
           label.hidden = false;
