@@ -564,6 +564,36 @@ class TestPlanner(BrowserTestCase):
         self.assertTrue(self.page.evaluate("window.__loaded === true"))
         self.assert_no_js_errors()
 
+    def test_resizing_a_block_that_began_the_day_before_keeps_its_edge_under_the_pointer(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        sleep = Series.objects.create(
+            title="Sleep",
+            kind=Series.Kind.SINGLE,
+            start=datetime.combine(monday + timedelta(days=1), time(23, 30), tzinfo=tz),
+            duration_minutes=550,  # until 08:40: only 06:00-08:40 of it shows on Wednesday
+        )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        block = self.page.locator(".week-col").nth(2).locator(".week-event", has_text="Sleep")
+        block.scroll_into_view_if_needed()
+        box = block.bounding_box()
+        column = self.page.locator(".week-col").nth(2).bounding_box()
+        assert box is not None and column is not None
+        hour = column["height"] / 18
+
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 3)
+        self.page.mouse.down()
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 3 + hour, steps=8)
+        dragged = block.bounding_box()
+        assert dragged is not None
+        self.assertAlmostEqual(dragged["y"], box["y"], delta=1.5)
+        self.assertAlmostEqual(dragged["height"], box["height"] + hour, delta=hour / 6)
+        self.page.mouse.up()
+
+        expect(block).to_have_attribute("data-minutes", "610")  # saved: the whole length, an hour more
+        self.assertEqual(Skip.objects.get(series=sleep).duration_minutes, 610)
+        self.assert_no_js_errors()
+
     def test_a_refused_drop_explains_itself_and_puts_the_block_back(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
         # start next Monday at 09:00 whatever the time now: the week grid only draws 06:00-24:00, and both steps
