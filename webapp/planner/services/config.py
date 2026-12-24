@@ -48,7 +48,7 @@ def definitions() -> list[Definition]:
             "full_block_minutes",
             "Rest cap",
             "minutes",
-            "A long fixed event (such as Work) earns rest for at most this much, when there is no block limit.",
+            "A block earns rest for at most this much of its length, and for no more than the longest block.",
             120,
             minimum=5,
         ),

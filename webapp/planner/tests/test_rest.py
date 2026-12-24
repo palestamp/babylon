@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import time, timedelta
 from typing import Any
 
@@ -52,6 +53,8 @@ RESTS: list[tuple[str, Limits, dict[int, int]]] = [
     ("a quarter, rounded up to five minutes", LIMITS, {30: 10, 45: 15, 60: 15, 120: 30}),
     ("a long event counts as at most a full block", LIMITS, {9 * 60: 30}),
     ("without a block limit, as two hours", NO_BLOCK, {9 * 60: 30}),
+    ("a longer block limit earns no more", replace(LIMITS, block=timedelta(minutes=140)), {140: 30, 9 * 60: 30}),
+    ("a shorter one earns less", replace(LIMITS, block=timedelta(hours=1)), {9 * 60: 15}),
     ("no rate, no rest", NO_RATE, {120: 0}),
 ]
 
