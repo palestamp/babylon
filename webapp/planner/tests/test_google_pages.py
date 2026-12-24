@@ -101,7 +101,7 @@ class SeriesPageTests(PageCase):
 
         self.assertIn("open in Google Calendar", page)
         self.assertNotIn("data-move=", page)
-        self.assertNotIn("<h4>When</h4>", page)
+        self.assertNotIn("change time", page)
 
     def test_imported_events_look_different_from_your_own_on_the_week_and_the_list(self) -> None:
         Series.objects.create(

@@ -470,6 +470,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
 
         self.assertContains(response, "Practice (1/2)")
         self.assertContains(response, "Practice (2/2)")
+        self.assertContains(response, 'title="part 1 of 2">1/2</span>')  # in the dialog, after the step's name
 
     def test_the_series_page_lists_parts_with_their_own_buttons(self) -> None:
         response = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
