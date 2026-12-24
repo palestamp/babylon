@@ -10,7 +10,7 @@ from unittest import mock
 from tools import affected_apps
 from tools.affected_apps import BASE_DIR, PROJECT, PROJECT_IMPORTS, affected, discover_apps, everything
 
-APPS = frozenset({"lexicon", "library", "planner", "tasks", "training"})
+APPS = frozenset({"herodotus", "lexicon", "library", "planner", "tasks", "training"})
 
 
 def select(*paths: str) -> affected_apps.Affected:
@@ -35,6 +35,16 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 app = path.split("/")[1]
                 self.assertEqual(select(path).browser, {app, PROJECT})
+
+    def test_a_change_to_a_page_built_with_npm_checks_it_and_runs_its_app(self) -> None:
+        result = select("clients/herodotus/src/app/main.ts")
+
+        self.assertEqual(result.tests, {"herodotus", PROJECT})
+        self.assertEqual(result.browser, {"herodotus", PROJECT})
+        self.assertEqual(result.client, {"herodotus"})
+        self.assertTrue(result.docker)
+        self.assertEqual(select("webapp/herodotus/views.py").client, set())
+        self.assertEqual(select("clients/unknown/main.ts"), everything(APPS))
 
     def test_changes_in_two_apps_run_both(self) -> None:
         result = select("webapp/planner/models.py", "webapp/training/templates/training/home.html")
@@ -81,19 +91,23 @@ class SelectionTests(unittest.TestCase):
                 "tests=planner training webapp",
                 "coverage=planner,training",
                 "browser=training.test_browser webapp.test_browser",
+                "client=",
                 "docker=",
             ],
         )
-        self.assertEqual(select("README.md").output().splitlines(), ["tests=", "coverage=", "browser=", "docker="])
+        self.assertEqual(
+            select("README.md").output().splitlines(), ["tests=", "coverage=", "browser=", "client=", "docker="]
+        )
 
     def test_everything_runs_every_app(self) -> None:
         self.assertEqual(
             everything(APPS).output().splitlines(),
             [
-                "tests=lexicon library planner tasks training webapp",
-                "coverage=lexicon,library,planner,tasks,training",
-                "browser=lexicon.test_browser library.test_browser planner.test_browser training.test_browser"
-                " webapp.test_browser",
+                "tests=herodotus lexicon library planner tasks training webapp",
+                "coverage=herodotus,lexicon,library,planner,tasks,training",
+                "browser=herodotus.test_browser lexicon.test_browser library.test_browser planner.test_browser"
+                " training.test_browser webapp.test_browser",
+                "client=herodotus",
                 "docker=true",
             ],
         )
@@ -133,9 +147,10 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("browser=", lines)
 
     def test_browser_only_keeps_only_the_browser_tests(self) -> None:
-        lines = self.run_main(["--browser-only"], "webapp/training/views.py\nDockerfile\n")
+        lines = self.run_main(["--browser-only"], "clients/herodotus/src/app/main.ts\nDockerfile\n")
 
-        self.assertEqual(lines, ["tests=", "coverage=", "browser=training.test_browser webapp.test_browser", "docker="])
+        browser = "browser=herodotus.test_browser webapp.test_browser"
+        self.assertEqual(lines, ["tests=", "coverage=", browser, "client=", "docker="])
 
     def test_all_selects_everything(self) -> None:
         self.assertEqual(self.run_main(["--all"], ""), everything(discover_apps()).output().splitlines())

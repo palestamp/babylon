@@ -9,6 +9,8 @@
 **/*.sqlite3
 webapp/lexicon-sources
 webapp/dutch-sources
+**/node_modules
+webapp/herodotus/static
 *.md
 Dockerfile
 .dockerignore

@@ -1,0 +1,28 @@
+{% extends 'app_base.html' %}
+{% load static %}
+
+{% block title %}
+  Herodotus
+{% endblock %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'herodotus/timeline.css' %}" />
+{% endblock %}
+
+{% block jsscripts %}
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <script type="module" src="{% static 'herodotus/timeline.js' %}"></script>
+{% endblock %}
+
+{% block tabs %}
+  <li class="nav-item">
+    <a class="nav-link active" href="{% url 'herodotus:timeline' %}">timeline</a>
+  </li>
+{% endblock %}
+
+{% block main %}
+  <nav id="navigation" aria-label="timeline"></nav>
+  <div id="app" class="timeline-wrapper" data-default-canvas-id="{{ default_canvas_id }}">
+    <div id="timeline" class="timeline-container"></div>
+  </div>
+{% endblock %}

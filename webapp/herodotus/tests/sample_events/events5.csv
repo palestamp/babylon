@@ -1,0 +1,51 @@
+person_name,birth_timestamp,death_timestamp,event_type
+Homer,-800,-701,continuous
+Sappho,-630,-570,continuous
+Solon,-638,-558,continuous
+Pythagoras,-571,-495,continuous
+Heraclitus,-535,-475,continuous
+Parmenides,-515,-450,continuous
+Aeschylus,-525,-456,continuous
+Sophocles,-497,-406,continuous
+Euripides,-480,-406,continuous
+Herodotus,-484,-425,continuous
+Thucydides,-460,-400,continuous
+Socrates,-470,-399,continuous
+Plato,-427,-347,continuous
+Aristotle,-384,-322,continuous
+Demosthenes,-384,-322,continuous
+Diogenes of Sinope,-412,-323,continuous
+Epicurus,-341,-270,continuous
+Zeno of Citium,-334,-262,continuous
+Alexander the Great,-356,-323,continuous
+Pyrrho,-360,-270,continuous
+Archimedes,-287,-212,continuous
+Menander,-342,-290,continuous
+Polybius,-200,-118,continuous
+Plutarch,46,119,continuous
+Epictetus,55,135,continuous
+Marcus Aurelius,121,180,continuous
+Cicero,-106,-43,continuous
+Julius Caesar,-100,-44,continuous
+Augustus,-63,14,continuous
+Virgil,-70,-19,continuous
+Horace,-65,-8,continuous
+Ovid,-43,17,continuous
+Seneca,4,65,continuous
+Tacitus,56,120,continuous
+Livy,-59,17,continuous
+Catullus,-84,-54,continuous
+Lucretius,-99,-55,continuous
+Galen,129,216,continuous
+Plotinus,204,270,continuous
+Proclus,412,485,continuous
+Hypatia,360,415,continuous
+Cato the Elder,-234,-149,continuous
+Cato the Younger,-95,-46,continuous
+Trajan,53,117,continuous
+Hadrian,76,138,continuous
+Constantine the Great,272,337,continuous
+Hannibal Barca,-247,-183,continuous
+Scipio Africanus,-236,-183,continuous
+Spartacus,-111,-71,continuous
+Nero,37,68,continuous

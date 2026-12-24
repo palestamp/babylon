@@ -19,6 +19,8 @@ DOCUMENTED_AREAS = [
     (r"^webapp/planner/(services|solver|rules|google|mcp|migrations)/", "webapp/planner/CLAUDE.md"),
     (r"^webapp/training/models\.py$", "webapp/training/CLAUDE.md"),
     (r"^webapp/training/(services|mcp|migrations)/", "webapp/training/CLAUDE.md"),
+    (r"^webapp/herodotus/(models|access|views|urls|query_parser|datetime_ext)\.py$", "webapp/herodotus/CLAUDE.md"),
+    (r"^(webapp/herodotus/migrations|clients/herodotus)/", "webapp/herodotus/CLAUDE.md"),
     (r"^webapp/tasks/", "webapp/tasks/CLAUDE.md"),
     (r"^webapp/webapp/mcp_server/", "webapp/webapp/mcp_server/CLAUDE.md"),
     (r"^webapp/webapp/admin_panel/", "webapp/webapp/admin_panel/CLAUDE.md"),

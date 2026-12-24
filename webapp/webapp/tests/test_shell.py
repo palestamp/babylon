@@ -29,9 +29,11 @@ class HomeTests(TestCase):
         self.assertContains(response, "<strong>Training</strong>")
         self.assertContains(response, reverse("lexicon:index"))
         self.assertContains(response, "<strong>Lexicon</strong>")
+        self.assertContains(response, f'href="{reverse("herodotus:timeline")}"')
+        self.assertContains(response, "<strong>Herodotus</strong>")
         self.assertContains(response, "<strong>Admin</strong>")
         self.assertContains(response, reverse("admin:index"))
-        self.assertContains(response, 'class="home-card"', count=5)
+        self.assertContains(response, 'class="home-card"', count=6)
 
     def test_only_superusers_get_the_admin_card(self) -> None:
         self.client.force_login(get_user_model().objects.create_user("reader", password="pw"))
@@ -51,7 +53,7 @@ class HeaderTests(TestCase):
         self.client.force_login(get_user_model().objects.create_superuser("reader", password="pw"))
 
     def test_each_app_title_leads_home(self) -> None:
-        for name in ("library:book_list", "planner:series_list", "training:home"):
+        for name in ("library:book_list", "planner:series_list", "training:home", "herodotus:timeline"):
             with self.subTest(page=name):
                 self.assertContains(self.client.get(reverse(name)), f'<a href="{reverse("home")}" title="home">')
 
@@ -76,6 +78,13 @@ class HeaderTests(TestCase):
         self.assertContains(self.client.get(reverse("planner:series_list")), sheet)
         self.assertNotContains(self.client.get(reverse("library:book_list")), sheet)
 
+    def test_only_herodotus_loads_its_page_bundle(self) -> None:
+        timeline = self.client.get(reverse("herodotus:timeline"))
+
+        for file in ("herodotus/timeline.css", "herodotus/timeline.js"):
+            self.assertContains(timeline, file)
+            self.assertNotContains(self.client.get(reverse("library:book_list")), file)
+
     def test_only_training_pages_load_the_training_stylesheet(self) -> None:
         sheet = "training/css/training.css"
 
@@ -96,6 +105,7 @@ class SharedAssetsTests(SimpleTestCase):
                 base / "library/templates",
                 base / "planner/templates",
                 base / "training/templates",
+                base / "herodotus/templates",
             )
             for path in folder.rglob("*.html")
             if remote.search(path.read_text())

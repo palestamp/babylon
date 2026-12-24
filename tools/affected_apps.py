@@ -5,6 +5,7 @@ Reads changed paths (relative to the repository root, one per line) on stdin and
     tests=planner webapp                         labels for `manage.py test`; empty: no unit tests needed
     coverage=planner                             `coverage run --source` for those tests
     browser=planner.test_browser webapp.test_browser   empty: no browser tests needed
+    client=herodotus                             pages built with npm (`clients/<app>`) to check; empty: none
     docker=true                                  empty: the image's inputs (`DOCKER_INPUTS`) did not change
 
 Run from the repository root: `git diff --name-only origin/main...HEAD | python -m tools.affected_apps`;
@@ -17,6 +18,7 @@ keeps them true): no app imports another, every app imports the project package 
 imports only the app modules listed in `PROJECT_IMPORTS`.
 - A file of an app affects that app, plus the project's own tests, which open every app's pages.
 - Browser tests run for an app only when its pages or its browser tests changed (`UI_PATHS`).
+- `clients/<app>/` is the source of that app's page: it runs the client's own checks and the app's unit and browser tests.
 - Everything else affects every app: the project package, migrations (every test database runs all of them),
   `apps.py`, the modules the project imports, dependencies, CI, and any path not known to be inert (`INERT`).
 """
@@ -29,6 +31,7 @@ from pathlib import Path
 
 PROJECT = "webapp"
 SOURCE_ROOT = "webapp/"  # where the apps live, relative to the repository root
+CLIENT_ROOT = "clients/"  # where the pages built with npm live, one folder per app
 BASE_DIR = Path(__file__).resolve().parent.parent / "webapp"  # the Django project
 
 # Paths no test reads (fnmatch patterns, `*` crosses `/`). The Docker job always runs, whatever changed.
@@ -65,6 +68,7 @@ DOCKER_INPUTS = (
     "webapp/webapp/storage.py",
     "webapp/webapp/middleware.py",
     "webapp/*/static/*",
+    "clients/*",
 )
 
 # Inside an app: what every app's tests load (paths relative to the app's folder).
@@ -94,6 +98,7 @@ class Affected:
     tests: frozenset[str]
     browser: frozenset[str]
     docker: bool = False
+    client: frozenset[str] = frozenset()
 
     def output(self) -> str:
         apps = sorted(self.tests - {PROJECT})
@@ -102,6 +107,7 @@ class Affected:
                 f"tests={' '.join([*apps, PROJECT] if self.tests else [])}",
                 f"coverage={','.join(apps)}",
                 f"browser={' '.join(f'{label}.test_browser' for label in self._browser_labels())}",
+                f"client={' '.join(sorted(self.client))}",
                 f"docker={'true' if self.docker else ''}",
             ]
         )
@@ -117,7 +123,8 @@ def discover_apps(base: Path = BASE_DIR) -> frozenset[str]:
 
 
 def everything(apps: Collection[str]) -> Affected:
-    return Affected(frozenset([*apps, PROJECT]), frozenset([*apps, PROJECT]), docker=True)
+    clients = frozenset(app for app in apps if (BASE_DIR.parent / CLIENT_ROOT / app).is_dir())
+    return Affected(frozenset([*apps, PROJECT]), frozenset([*apps, PROJECT]), docker=True, client=clients)
 
 
 def affected(paths: Iterable[str], apps: Collection[str]) -> Affected:
@@ -125,8 +132,13 @@ def affected(paths: Iterable[str], apps: Collection[str]) -> Affected:
     docker = any(fnmatch(path, pattern) for path in paths for pattern in DOCKER_INPUTS)
     tests: set[str] = set()
     browser: set[str] = set()
+    client: set[str] = set()
     for path in paths:
         if any(fnmatch(path, pattern) for pattern in INERT):
+            continue
+        if path.startswith(CLIENT_ROOT) and (app := path.split("/")[1]) in apps:
+            for chosen in (tests, browser, client):
+                chosen.add(app)
             continue
         app, _, inner = path.removeprefix(SOURCE_ROOT).partition("/") if path.startswith(SOURCE_ROOT) else ("", "", "")
         if app not in apps or not inner:
@@ -141,6 +153,7 @@ def affected(paths: Iterable[str], apps: Collection[str]) -> Affected:
         frozenset(tests | {PROJECT}) if tests else frozenset(),
         frozenset(browser | {PROJECT}) if browser else frozenset(),
         docker,
+        frozenset(client),
     )
 
 
@@ -150,7 +163,7 @@ def main(argv: list[str]) -> None:
     if "--no-browser" in argv:
         result = replace(result, browser=frozenset())
     if "--browser-only" in argv:
-        result = replace(result, tests=frozenset(), docker=False)
+        result = replace(result, tests=frozenset(), docker=False, client=frozenset())
     print(result.output())
 
 

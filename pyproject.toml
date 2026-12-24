@@ -21,6 +21,9 @@ dependencies = [
     "python-dateutil>=2.9.0.post0",
     "google-auth>=2.63.7",
     "django-tasks-db>=0.13.0",
+    "djangorestframework>=3.18.3",
+    "lark>=1.3.1",
+    "pydantic>=2.14.1",
 ]
 
 [dependency-groups]
@@ -35,6 +38,7 @@ dev = [
     "ruff>=0.17.8",
     "pre-commit>=4.7.0",
     "types-python-dateutil>=2.9.0.20261216",
+    "djangorestframework-stubs[compatible-mypy]>=3.18.2",
 ]
 
 [tool.mypy]
@@ -82,6 +86,7 @@ module = [
     "planner.management.*",
     "training.*",
     "lexicon.*",
+    "herodotus.*",
     "tasks.*",
     "library.admin",
     "library.browser",
@@ -100,7 +105,7 @@ django_settings_module = "webapp.settings"
 
 [tool.coverage.run]
 branch = true
-source = ["lexicon", "library", "planner", "tasks", "training"]
+source = ["herodotus", "lexicon", "library", "planner", "tasks", "training"]
 omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py", "*/harness.py"]
 
 [tool.coverage.report]
@@ -132,4 +137,4 @@ ignore = [
 "**/test_browser/*" = ["PLC0415"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["lexicon", "library", "planner", "tasks", "tools", "training", "webapp"]
+known-first-party = ["herodotus", "lexicon", "library", "planner", "tasks", "tools", "training", "webapp"]

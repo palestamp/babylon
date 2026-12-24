@@ -8,11 +8,20 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-dev --no-install-project
 
+# Herodotus's page; the output is the same for every platform, so it is built once, on the builder's own
+FROM --platform=$BUILDPLATFORM node:24-slim AS client
+WORKDIR /src/clients/herodotus
+COPY clients/herodotus/package.json clients/herodotus/package-lock.json ./
+RUN npm ci
+COPY clients/herodotus .
+RUN npm run build
+
 FROM python:3.15-slim-bookworm
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY ./webapp .
+COPY --from=client /src/webapp/herodotus/static ./herodotus/static
 COPY docker/entrypoint.sh ./docker-entrypoint.sh
 
 # Hashed and compressed static files for WhiteNoise; the key is a build-time placeholder only.

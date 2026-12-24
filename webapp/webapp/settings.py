@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "planner.apps.PlannerConfig",
     "training.apps.TrainingConfig",
     "lexicon.apps.LexiconConfig",
+    "herodotus.apps.HerodotusConfig",
     "tasks.apps.TasksConfig",
     "django_tasks_db",
 ]
@@ -111,6 +112,16 @@ TEMPLATES = [
 ]
 
 LOGIN_REDIRECT_URL = "home"
+
+# Herodotus's API (the only one built with Django REST Framework). Its views skip LoginRequiredMiddleware, so the
+# permission class is what closes them (herodotus/access.py).
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["herodotus.access.CanOpenHerodotus"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 200,
+}
 
 # OAuth for the MCP connector (claude.ai signs in through the normal Babylon login); PKCE is required.
 OAUTH2_PROVIDER = {

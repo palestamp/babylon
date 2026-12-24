@@ -77,7 +77,7 @@ class PersonAdmin(PanelAdmin, UserAdmin):
             "Single permissions",
             {
                 "classes": ("collapse",),
-                "description": "On top of the roles. Opening the planner is only here: it holds one person's calendar.",
+                "description": "On top of the roles. Opening the planner or Herodotus is only here.",
                 "fields": ("user_permissions",),
             },
         ),
