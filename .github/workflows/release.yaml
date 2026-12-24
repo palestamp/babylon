@@ -4,6 +4,8 @@ name: Release
 # Actions -> Release -> Run workflow (or `gh workflow run release.yaml -f bump=auto`).
 # Bumps `version` in pyproject.toml, tags that commit, creates the GitHub release (notes from merged PRs)
 # and publishes the Docker image tagged with the version and `latest`.
+# `main` requires CI to pass (the ruleset "main needs CI"), and the version commit has no CI of its own: it is pushed with
+# the owner's BOT_TOKEN, as only the repository's admin may go past that rule (GitHub doesn't let its own token do so).
 
 on:
   workflow_dispatch:
@@ -35,6 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Require green CI on this commit
@@ -73,14 +76,16 @@ jobs:
 
       - name: Bump the version, tag and release
         env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           LAST: ${{ steps.version.outputs.last }}
           NEXT: ${{ steps.version.outputs.next }}
         run: |
           uv version "$NEXT"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: release $NEXT"
-          git push origin HEAD:main
+          # unlike the workflow's own token, this one starts workflows: the tested commit plus a version needs no CI
+          git commit -am "chore: release $NEXT" -m "[skip ci]"
+          GH_TOKEN="$BOT_TOKEN" git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin HEAD:main
           notes_start=()
           git rev-parse -q --verify "refs/tags/$LAST" > /dev/null && notes_start=(--notes-start-tag "$LAST")
           gh release create "$NEXT" --target "$(git rev-parse HEAD)" --title "Release $NEXT" \
