@@ -9,6 +9,8 @@ from django.urls import reverse
 from webapp.access import can_open
 from webapp.harness import api_token
 
+APPS = ("library", "planner", "training", "lexicon", "herodotus")
+
 
 def make_user(username: str, *permissions: str) -> User:
     """A plain account (not staff), granted `permissions` ("library.open_library")."""
@@ -22,14 +24,14 @@ def make_user(username: str, *permissions: str) -> User:
 class CanOpenTests(TestCase):
     def test_a_plain_account_opens_nothing(self) -> None:
         user = make_user("guest")
-        self.assertFalse(any(can_open(user, app) for app in ("library", "planner", "training")))
+        self.assertFalse(any(can_open(user, app) for app in APPS))
 
     def test_an_app_without_a_permission_is_open(self) -> None:
         self.assertTrue(can_open(make_user("guest"), "accounts"))
 
     def test_a_superuser_opens_everything(self) -> None:
         owner = User.objects.create_superuser("owner", password="pw")
-        self.assertTrue(all(can_open(owner, app) for app in ("library", "planner", "training")))
+        self.assertTrue(all(can_open(owner, app) for app in APPS))
 
     def test_a_granted_permission_opens_its_app(self) -> None:
         user = make_user("reader", "library.open_library")
@@ -45,7 +47,7 @@ class PageTests(TestCase):
         self.client.force_login(make_user("guest"))
 
         pages = ("library:book_list", "library:library_cost_graph", "planner:series_list", "planner:week")
-        for name in (*pages, "training:home", "training:plan", "training:muscles"):
+        for name in (*pages, "training:home", "training:plan", "training:muscles", "herodotus:timeline"):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
                 self.assertContains(response, "open to your account", status_code=403)

@@ -41,6 +41,7 @@ urlpatterns = [
     path("planner/", include("planner.urls", namespace="planner")),
     path("training/", include("training.urls", namespace="training")),
     path("lexicon/", include("lexicon.urls", namespace="lexicon")),
+    path("herodotus/", include("herodotus.urls", namespace="herodotus")),
     path("accounts/", include("django.contrib.auth.urls")),
     path("feedback/", feedback, name="feedback"),
     path("", TemplateView.as_view(template_name="index.html"), name="home"),

@@ -7,6 +7,14 @@ updates:
     groups:
       vega:
         patterns: ["vega", "vega-*"]
+  - package-ecosystem: npm
+    directory: /clients/herodotus
+    schedule:
+      interval: weekly
+    groups:
+      herodotus:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

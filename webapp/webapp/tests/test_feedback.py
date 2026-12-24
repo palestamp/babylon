@@ -78,11 +78,12 @@ class IssueTests(SimpleTestCase):
         ):
             feedback.create_issue("library", "hi", "/library/")
 
-    def test_only_library_planner_and_training_pages_have_an_app(self) -> None:
+    def test_only_the_apps_pages_have_an_app(self) -> None:
         self.assertEqual(feedback.app_of("/library/"), "library")
         self.assertEqual(feedback.app_of("/planner/week/?day=2026-12-07"), "planner")
         self.assertEqual(feedback.app_of("/training/plan/"), "training")
         self.assertEqual(feedback.app_of("/lexicon/dutch/w/huis/noun/"), "lexicon")
+        self.assertEqual(feedback.app_of("/herodotus/"), "herodotus")
         for path in ("/", "/accounts/login/", "/admin/", "/nowhere/", "", "//example.com/library/"):
             with self.subTest(path=path):
                 self.assertIsNone(feedback.app_of(path))

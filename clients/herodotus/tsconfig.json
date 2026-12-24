@@ -1,0 +1,57 @@
+{
+  "compilerOptions": {
+    /* Language and Environment */
+    "target": "es2022",
+    "lib": [
+      "ES2024",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    /* Emit */
+    "noEmit": true, // Vite handles compilation
+    "isolatedModules": true, // Required for Vite/esbuild
+    "allowImportingTsExtensions": true, // Allow .ts imports with noEmit
+    "sourceMap": true, // For debugging
+    /* Interop Constraints */
+    "skipLibCheck": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true, // Add for better CommonJS interop
+    "forceConsistentCasingInFileNames": true, // Add for cross-platform safety
+    "resolveJsonModule": true,
+    /* Type Checking - Strict Mode */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true, // Add for safer inheritance
+    "noPropertyAccessFromIndexSignature": true, // Add for stricter index access
+    /* Module Resolution */
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "src/*"
+      ],
+      "@app/*": [
+        "src/app/*"
+      ],
+      "@styles/*": [
+        "src/styles/*"
+      ],
+      "@assets/*": [
+        "src/assets/*"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.test.ts"
+  ]
+}

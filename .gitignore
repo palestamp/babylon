@@ -19,3 +19,6 @@ webapp/dutch-sources/
 # the Claude workflow's scratch files and its throwaway screenshot tests (webapp/harness.py)
 .claude-run/
 webapp/capture/
+
+# Herodotus's page, built from clients/herodotus (`npm run build`); the Docker image builds its own
+webapp/herodotus/static/

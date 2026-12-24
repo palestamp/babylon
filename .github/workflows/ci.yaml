@@ -95,6 +95,7 @@ jobs:
       tests: ${{ steps.affected.outputs.tests }}
       coverage: ${{ steps.affected.outputs.coverage }}
       browser: ${{ steps.affected.outputs.browser }}
+      client: ${{ steps.affected.outputs.client }}
       docker: ${{ steps.affected.outputs.docker }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,6 +145,19 @@ jobs:
       # the coverage floor applies to the apps tested (an app whose tests did not run would count as uncovered)
       - run: uv run coverage run --rcfile=../pyproject.toml --source="$COVERAGE_SOURCE" manage.py test $TEST_LABELS --durations=10
       - run: uv run coverage report --rcfile=../pyproject.toml
+      # pages built with npm: types and unit tests, in this job because a job of their own would cost another minute
+      - if: ${{ !cancelled() && needs.changes.outputs.client != '' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/*/package-lock.json
+      - name: Types and unit tests of the npm clients
+        if: ${{ !cancelled() && needs.changes.outputs.client != '' }}
+        working-directory: clients
+        env:
+          CLIENTS: ${{ needs.changes.outputs.client }}
+        run: for app in $CLIENTS; do (cd "$app" && npm ci && npm run check && npm audit --audit-level=high) || exit 1; done
 
   docker:
     # Build-only (the image is published by the Release workflow), so a broken image fails the PR that broke it.
@@ -198,6 +212,16 @@ jobs:
         run: uv run playwright install --with-deps chromium
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: uv run playwright install-deps chromium
+      # Herodotus's page is built, not in the repository
+      - if: contains(env.BROWSER_LABELS, 'herodotus.')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/*/package-lock.json
+      - if: contains(env.BROWSER_LABELS, 'herodotus.')
+        run: npm ci && npm run build
+        working-directory: clients/herodotus
       - run: uv run python manage.py test $BROWSER_LABELS --durations=10
         env:
           BROWSER_TESTS: "1"

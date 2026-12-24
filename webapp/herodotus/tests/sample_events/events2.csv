@@ -1,0 +1,38 @@
+person_name,birth_timestamp,death_timestamp,event_type
+Napoleon Bonaparte,1769-08-15,1821-05-05,continuous
+Ludwig van Beethoven,1770-12-17,1827-03-26,continuous
+Charles Darwin,1809-02-12,1882-04-19,continuous
+Karl Marx,1818-05-05,1883-03-14,continuous
+Fyodor Dostoevsky,1821-11-11,1881-02-09,continuous
+Leo Tolstoy,1828-09-09,1910-11-20,continuous
+Abraham Lincoln,1809-02-12,1865-04-15,continuous
+Claude Monet,1840-11-14,1926-12-05,continuous
+Vincent van Gogh,1853-03-30,1890-07-29,continuous
+Sigmund Freud,1856-05-06,1939-09-23,continuous
+Henrik Ibsen,1828-03-20,1906-05-23,continuous
+Friedrich Nietzsche,1844-10-15,1900-08-25,continuous
+Thomas Edison,1847-02-11,1931-10-18,continuous
+Marie Curie,1867-11-07,1934-07-04,continuous
+Albert Einstein,1879-03-14,1955-04-18,continuous
+Vladimir Lenin,1870-04-22,1924-01-21,continuous
+Joseph Stalin,1878-12-18,1953-03-05,continuous
+Franklin D. Roosevelt,1882-01-30,1945-04-12,continuous
+Winston Churchill,1874-11-30,1965-01-24,continuous
+Adolf Hitler,1889-04-20,1945-04-30,continuous
+Benito Mussolini,1883-07-29,1945-04-28,continuous
+Pablo Picasso,1881-10-25,1973-04-08,continuous
+George Orwell,1903-06-25,1950-01-21,continuous
+Virginia Woolf,1882-01-25,1941-03-28,continuous
+Franz Kafka,1883-07-03,1924-06-03,continuous
+Marcel Proust,1871-07-10,1922-11-18,continuous
+Jean-Paul Sartre,1905-06-21,1980-04-15,continuous
+Ernest Hemingway,1899-07-21,1961-07-02,continuous
+Andrei Tarkovsky,1932-04-04,1986-12-29,continuous
+Martin Luther King Jr.,1929-01-15,1968-04-04,continuous
+Richard Feynman,1918-05-11,1988-02-15,continuous
+Stephen Hawking,1942-01-08,2018-03-14,continuous
+Aleksandr Solzhenitsyn,1918-12-11,2008-08-03,continuous
+Nelson Mandela,1918-07-18,2013-12-05,continuous
+Mikhail Gorbachev,1931-03-02,2022-08-30,continuous
+Jacques Derrida,1930-07-15,2004-10-08,continuous
+Michel Foucault,1926-10-15,1984-06-25,continuous
