@@ -169,6 +169,20 @@ The backup is verified first; the replaced database is kept as `db.sqlite3.befor
 The committed secret key of earlier versions is no longer used: any deployment must set a new `DJANGO_SECRET_KEY`
 (existing sessions are invalidated once).
 
+## Moving Herodotus's data over (once)
+
+Herodotus used to be an app of its own. `import_herodotus` copies its events, canvases and saved searches as they are,
+ids and times included. It only reads the old file, and it copies everything or nothing.
+
+1. Update the old app to its latest version and start it once (that converts old event types), then make a copy of its
+   database with SQLite's `.backup`: `sqlite3 db.sqlite3 ".backup herodotus.sqlite3"`. From here on, don't edit
+   anything in the old app.
+2. Back up Babylon's database (above), put the copy in Babylon's data directory and run
+   `python manage.py import_herodotus /var/opt/babylon/herodotus.sqlite3` in the container. It prints how many rows of
+   each kind it copied. If Herodotus was already opened here, an empty "Default Canvas" exists and the command stops:
+   `--replace` deletes what Herodotus holds here first.
+3. Compare the timeline with the old app's, then delete the copy and retire the old app.
+
 # Useful commands
 
 ```bash
