@@ -1,0 +1,23 @@
+{# finish only some of a part: `pk`, `start`, `minutes` (its length, at least 10). The field starts at the time gone since the part began, else half. #}
+<span class="partly-done" x-data="{ open: false, done: '', length: Number('{{ minutes }}'), part(share) { return Math.min(this.length - 5, Math.max(5, Math.round(this.length * share / 5) * 5)) }, show() { const gone = Math.floor((Date.now() - Date.parse('{{ start|date:'c' }}')) / 60000); this.done = gone >= 5 && gone <= this.length - 5 ? gone : this.part(0.5); this.open = true } }">
+  <button type="button" class="btn btn-link btn-sm p-0" x-show="!open" @click="show()">partly done</button>
+  <form method="post" action="{% url 'planner:part_partly_done' pk %}" class="partly-done-form" x-show="open" x-cloak autocomplete="off">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+    <label><input type="number" name="minutes" x-model="done" class="form-control form-control-sm planner-minutes" min="5" max="{{ minutes|add:'-5' }}" required aria-label="minutes finished" /> of {{ minutes }} min done</label>
+    <span class="partly-done-shares">
+      <button type="button" class="btn btn-default btn-sm" @click="done = part(0.25)">25%</button>
+      <button type="button" class="btn btn-default btn-sm" @click="done = part(0.5)">50%</button>
+      <button type="button" class="btn btn-default btn-sm" @click="done = part(0.75)">75%</button>
+    </span>
+    <label>rest
+      <select name="resume" class="form-control form-control-sm" aria-label="when the rest may continue">
+        <option value="now">right away</option>
+        <option value="hour" selected>in an hour or later</option>
+        <option value="two_hours">in two hours or later</option>
+        <option value="tomorrow">tomorrow or later</option>
+      </select>
+    </label>
+    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+    <button type="button" class="btn btn-link btn-sm p-0" @click="open = false">cancel</button>
+  </form>
+</span>

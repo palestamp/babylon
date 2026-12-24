@@ -26,6 +26,7 @@ from .forms import STEP_TITLE_LENGTH, ImportedSeriesForm, MoveStepForm, SeriesFo
 from .models import Series, SeriesRetime, Skip, Step, StepPart
 from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
+from .services.local_time import local_clock
 from .services.overview import Standing, movable_from, standings
 from .services.weekview import build_week, monday_of
 from .services.yearview import build_year
@@ -146,6 +147,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
     series = by_pk[pk]
     context = {
         "series": series,
+        "now": now,
         "step_form": StepForm(),
         "step_title_length": STEP_TITLE_LENGTH,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
@@ -334,6 +336,17 @@ def part_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
     with refusals(request):
         editing.set_part_done(part, done=request.POST.get("done") == "1")
+    return back(request, part.step.series_id)
+
+
+@action("finished some of a part")
+def part_partly_done(request: HttpRequest, pk: int) -> HttpResponse:
+    part = get_object_or_404(PARTS, pk=pk)
+    with refusals(request):
+        minutes = posted_int(request, "minutes", "Give the finished minutes as a number.")
+        start = editing.set_part_partly_done(part, minutes, request.POST.get("resume", ""))
+        when = "has no time now" if start is None else f"continues {local_clock(start)}"
+        messages.info(request, f"{minutes} min done; the rest {when}.")
     return back(request, part.step.series_id)
 
 

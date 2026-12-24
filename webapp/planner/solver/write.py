@@ -144,8 +144,13 @@ class ChainWriter:
             bounds.append((max(chains.end_of(need) for need in needs), f"it waits for {', '.join(titles)}"))
         if ends:
             bounds.append((ends, f"right after step {before}"))
-        if earlier:  # it follows the part before it; that it went to another day is the only news
-            last = self.at.day(max(p.end for p in earlier))
+        if earlier:  # it follows the part before it; only a wait you asked for, or another day, is news
+            ended = max(p.end for p in earlier)
+            if step.pinned_not_before:
+                wait = self.at.minute_after(step.pinned_not_before)
+                if ended < wait <= piece.start < wait + GRID:
+                    return f"you asked for it not before {clock(step.pinned_not_before, self.tz)}"
+            last = self.at.day(ended)
             return self._tiring(step, last, piece) if self.at.day(piece.start) != last else ""
         earliest, reason = max(bounds, key=lambda bound: bound[0])
         if piece.start < earliest + GRID:

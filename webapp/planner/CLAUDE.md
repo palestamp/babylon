@@ -13,6 +13,8 @@ A calendar planner, a separate app from the library: its own header tabs (week, 
 ## Rules that matter when writing
 
 - Moving a step = setting `Step.pinned_not_before`. Finished work is history (never deleted). Finishing a part or step means it ended when ticked (`editing.set_done`); steps finish in order.
+- Only some of the next part done (`editing.set_part_partly_done`): that part is shortened and ticked, the rest is planned again, not before `RESUME` (stored as `Step.pinned_not_before`). While that lies ahead, the week dialog and the step's row show it with "clear" (`partials/wait.html`); pinning a part before it lifts it.
+- A finished part can be corrected (`editing.place_part`: moved or resized, never into the future, finished work stays in order; an open step keeps its length, so its rest changes).
 - What you placed by hand is **pinned** and the solver leaves it alone until you unpin it:
   - a part (`StepPart.pinned`, set only by "move to" or the week's drag and drop; only pinned and finished work of the chain stays in order, so a pin is refused only across those; never trimmed, also when its step gets shorter);
   - or an occurrence (`Skip.moved_to`, singles too; `Skip.duration_minutes` is a resized one, which for a part changes the step's `duration_minutes`; a length-only `Skip` has `moved_to == original_start` and is planned normally).

@@ -123,8 +123,17 @@ def planner_set_done(data: Data, _args: Args) -> str:
     target: Step | StepPart = data["id"]
     done = data["done"] is not False
     part, step = (target, target.step) if isinstance(target, StepPart) else (None, target)
+    minutes = data["minutes"]
+    if minutes is not None and (part is None or not done):
+        raise ToolError('"minutes" finishes some of a part: give a part (p<n>) and leave "done" out.')
+    if data["resume"] and minutes is None:
+        raise ToolError('"resume" goes with "minutes".')
 
     def work() -> str:
+        if part is not None and minutes is not None:
+            start = editing.set_part_partly_done(part, minutes, data["resume"] or "hour")
+            rest = "has no time now" if start is None else f"starts {when(start)}"
+            return f"{minutes} min of part p{part.pk} of {_named(step)} are done; the rest {rest}."
         if part is not None:
             editing.set_part_done(part, done)
             what = f"Part p{part.pk} of {_named(step)}"
@@ -133,7 +142,8 @@ def planner_set_done(data: Data, _args: Args) -> str:
             what = f"Step t{step.pk} {_named(step)}"
         return f"{what} is {'done' if done else 'open again'}."
 
-    return _change(f"{'ticked off' if done else 'reopened'} {step.title}", work)
+    label = "finished some of" if minutes is not None else "ticked off" if done else "reopened"
+    return _change(f"{label} {step.title}", work)
 
 
 def planner_move_part(data: Data, _args: Args) -> str:
@@ -142,6 +152,8 @@ def planner_move_part(data: Data, _args: Args) -> str:
     def work() -> str:
         overlaps = editing.place_part(part, data["start"], data["minutes"])
         part.refresh_from_db()
+        if part.done_at is not None:
+            return f"Finished p{part.pk} ({_named(part.step)}) is now at {span(part.start, part.end)}."
         return f"Pinned p{part.pk} ({_named(part.step)}) at {span(part.start, part.end)}.{_overlaps(overlaps)}"
 
     return _change(f"moved {part.step.title}", work)

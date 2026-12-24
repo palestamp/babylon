@@ -1363,11 +1363,38 @@ button.week-event.no-room {
   border-top: 1px solid var(--ink);
 }
 
+.modal-primary {
+  flex-wrap: wrap;
+}
+
 .modal-primary,
 .modal-quiet {
   display: flex;
   align-items: baseline;
   gap: 0.5rem 1.1rem;
+}
+
+.partly-done-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+
+.partly-done-form label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.partly-done-form select.form-control {
+  width: auto;
+}
+
+.partly-done-shares {
+  display: flex;
+  gap: 0.3rem;
 }
 
 .modal-unsaved {
@@ -1583,6 +1610,10 @@ button.week-event.google.done {
 .step-row .step-title {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.step-wait {
+  font-size: var(--fs-small);
 }
 
 .step-length,

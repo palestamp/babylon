@@ -160,7 +160,8 @@ TOOLS: list[Tool] = [
     _write(
         "planner_set_done",
         "Tick off a chain step (t<n>) or one part of it (p<n>), or open it again with done=false. Steps finish in "
-        "order: the next open one is the one to tick. Finished work counts as ended when ticked.",
+        "order: the next open one is the one to tick. Finished work counts as ended when ticked. When only some of "
+        "a part got done, give the part and minutes: the rest becomes work to plan again, after resume.",
         arguments.SetDoneArguments,
         planner_set_done,
     ),
@@ -169,7 +170,8 @@ TOOLS: list[Tool] = [
         "Put a part of a chain step (p<n>) at a time and pin it there: the planner leaves it until it is unpinned "
         "and plans the rest of the chain around it. It may overlap events. Pinned and finished work of a chain stays "
         "in order; unpinned work before it that no longer fits gets no time and is reported as no room. "
-        "minutes changes its length (and the step's).",
+        "minutes changes its length (and the step's). A finished part is only corrected to when it really happened "
+        "(never ending in the future): nothing is pinned, and minutes changes how much of its step is done.",
         arguments.MovePartArguments,
         planner_move_part,
     ),

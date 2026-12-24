@@ -1,0 +1,6 @@
+{# the step starts no earlier than this, because you asked for it, and the button that lifts it: `step` #}
+<form method="post" action="{% url 'planner:step_move' step.pk %}" class="chip-form">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+  <span class="chip">not before {{ step.pinned_not_before|date:"D j M, H:i" }}</span>
+  <button type="submit" name="clear" value="1" class="btn btn-link btn-sm p-0" title="let the planner start it as soon as it fits">clear</button>
+</form>

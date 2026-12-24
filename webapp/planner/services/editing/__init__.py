@@ -14,7 +14,7 @@ from .common import IMPORTED, LOCAL_FIELDS, PlannerError
 from .days import set_day_budget
 from .occurrences import restore_occurrence, skip_occurrence
 from .parts import place_part, unpin_part
-from .progress import set_done, set_part_done
+from .progress import RESUME, set_done, set_part_done, set_part_partly_done
 from .retiming import SCOPES, place_occurrence, remove_retime
 from .series import delete_series, save_series
 from .steps import add_step, delete_step, move_step, move_step_to, save_step
@@ -23,6 +23,7 @@ __all__ = [
     "IMPORTED",
     "LOCAL_FIELDS",
     "PlannerError",
+    "RESUME",
     "SCOPES",
     "add_step",
     "delete_series",
@@ -38,6 +39,7 @@ __all__ = [
     "set_day_budget",
     "set_done",
     "set_part_done",
+    "set_part_partly_done",
     "skip_occurrence",
     "unpin_part",
 ]

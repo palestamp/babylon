@@ -1,15 +1,32 @@
 """Finishing steps and parts, and taking that back. Steps finish in order: none is skipped."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from ...models import Step, StepPart
-from ..local_time import floor_minute
-from ..scheduler import replan
-from .common import PlannerError
+from ...solver import in_minutes
+from ..local_time import floor_minute, on_wall, wall
+from ..scheduler import replan, settle
+from .common import MIN_LENGTH, PlannerError
 from .parts import fresh
+
+# how soon the rest of a partly done part may continue
+RESUME = {"now": "right away", "hour": "in an hour", "two_hours": "in two hours", "tomorrow": "tomorrow"}
+
+
+def resume_time(resume: str, now: datetime) -> datetime | None:
+    """The earliest moment the rest may start (None: as soon as it fits): `resume` is a key of `RESUME`."""
+    if resume == "now":
+        return None
+    if resume == "tomorrow":
+        return on_wall(datetime.combine(wall(now).date() + timedelta(days=1), time()))
+    hours = {"hour": 1, "two_hours": 2}.get(resume)
+    if hours is None:
+        raise PlannerError("Choose when the rest may continue.")
+    return floor_minute(now) + timedelta(hours=hours)
 
 
 def _open_step_check(step: Step) -> None:
@@ -75,6 +92,26 @@ def _finish(step: Step, now: datetime) -> None:
     _mark_done(step, now)
 
 
+def _next_part_check(part: StepPart) -> None:
+    """Only the first unfinished part of the first open step can progress."""
+    _open_step_check(part.step)
+    if part.step.parts.filter(done_at__isnull=True).order_by("index").first() != part:
+        raise PlannerError("Finish the earlier parts first.")
+
+
+def _tick(part: StepPart, length: timedelta, now: datetime) -> None:
+    """Finish `length` of a part. One that isn't over ended when ticked, so nothing finished lies in the future; one
+    that is over keeps its start."""
+    if part.end > now:
+        part.end = floor_minute(now)
+        part.start = part.end - length
+    else:
+        part.end = part.start + length
+    part.done_at = now
+    part.pinned = False
+    part.save(update_fields=["done_at", "start", "end", "pinned"])
+
+
 def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> None:
     """Finish a part (the first unfinished one of the first open step) or reopen the latest finished part."""
     now = now or timezone.now()
@@ -82,17 +119,8 @@ def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> No
         part = fresh(part)
         step = part.step
         if done:
-            _open_step_check(step)
-            if step.parts.filter(done_at__isnull=True).order_by("index").first() != part:
-                raise PlannerError("Finish the earlier parts first.")
-            if part.end > now:
-                # not over yet: the work ended when you ticked it, so nothing finished lies in the future
-                length = part.length
-                part.end = floor_minute(now)
-                part.start = part.end - length
-            part.done_at = now
-            part.pinned = False
-            part.save(update_fields=["done_at", "start", "end", "pinned"])
+            _next_part_check(part)
+            _tick(part, part.length, now)
             if not step.parts.filter(done_at__isnull=True).exists():
                 _mark_done(step, now)
         else:
@@ -104,3 +132,30 @@ def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> No
             if step.done_at is not None:
                 _mark_done(step, None)
         replan(now)
+
+
+def set_part_partly_done(part: StepPart, minutes: int, resume: str, now: datetime | None = None) -> datetime | None:
+    """Finish only `minutes` of the next part: that much is history, and the rest of it is work to plan again, not
+    before `resume` (a key of `RESUME`; an existing later "not before" stays, but "now" lifts it). Returns where the rest now starts (None:
+    it has no time)."""
+    now = now or timezone.now()
+    earliest = resume_time(resume, now)
+    with transaction.atomic():
+        part = fresh(part)
+        step = part.step
+        if part.done_at is not None:
+            raise PlannerError("That part is already finished.")
+        _next_part_check(part)
+        rest = in_minutes(part.length) - minutes
+        if minutes < MIN_LENGTH or rest < MIN_LENGTH:
+            raise PlannerError(
+                f"Finish at least {MIN_LENGTH} minutes and leave at least {MIN_LENGTH}, or mark it as finished."
+            )
+        _tick(part, timedelta(minutes=minutes), now)
+        # a pinned part can be longer than its step: the step grows, so the rest doesn't vanish
+        held = step.parts.filter(Q(done_at__isnull=False) | Q(pinned=True))
+        step.duration_minutes = max(step.duration_minutes, sum(in_minutes(p.length) for p in held) + rest)
+        step.pinned_not_before = earliest and max(earliest, step.pinned_not_before or earliest)
+        step.save(update_fields=["duration_minutes", "pinned_not_before"])
+        placement = settle(now).plan.placements[step.pk]
+    return min((p.start for p in placement.parts if not (p.done or p.pinned or p.no_room)), default=None)

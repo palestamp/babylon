@@ -36,6 +36,19 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
         self.assertEqual((part.start, part.pinned), (automatic, False))
         self.assertFalse(Revision.objects.exists())
 
+    def test_undoing_partly_done_brings_back_the_whole_part(self) -> None:
+        chain = make_chain(1)
+        replan(NOW)
+        part = StepPart.objects.get(step__series=chain)
+
+        revision = self.change("finished some of a part", lambda: editing.set_part_partly_done(part, 20, "tomorrow"))
+        assert revision is not None
+        history.undo(revision.pk)
+
+        restored = StepPart.objects.get(step__series=chain)
+        self.assertEqual((restored.pk, restored.done_at), (part.pk, None))
+        self.assertIsNone(Step.objects.get(series=chain).pinned_not_before)
+
     def test_a_change_saved_before_a_field_was_dropped_still_undoes(self) -> None:
         make_chain(1, title="Theory")
         records = list(json.loads(history.capture()).values())  # and from when it was one list per model

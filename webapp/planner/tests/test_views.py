@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import Series, Skip, Step, StepPart
+from planner.services import scheduler
 from planner.services.scheduler import replan
 
 from .helpers import FrozenClockMixin, at, make_chain, make_work
@@ -489,6 +490,42 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertContains(refused, "Finish the earlier parts first")
         first.refresh_from_db()
         self.assertIsNone(first.done_at)
+
+    def test_finishing_some_of_a_part_through_the_page(self) -> None:
+        first, second = self.step.parts.order_by("index")
+        url = reverse("planner:part_partly_done", args=[first.pk])
+
+        page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
+        self.assertContains(page, url)
+        self.assertNotContains(page, reverse("planner:part_partly_done", args=[second.pk]))
+
+        wrong = self.client.post(url, {"minutes": "half", "resume": "hour"}, follow=True)
+        self.assertContains(wrong, "Give the finished minutes as a number")
+
+        done = self.client.post(url, {"minutes": "20", "resume": "tomorrow"}, follow=True)
+        self.assertContains(done, "20 min done; the rest continues")
+        first.refresh_from_db()
+        self.assertEqual((first.done_at is not None, first.length), (True, timedelta(minutes=20)))
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+    def test_a_wait_shows_in_the_week_and_on_the_step_until_cleared(self) -> None:
+        wait = timezone.now() + timedelta(hours=1)
+        clear = reverse("planner:step_move", args=[self.step.pk])
+        series = reverse("planner:series_detail", args=[self.chain.pk])
+        for when, shown in [(wait, True), (timezone.now() - timedelta(hours=1), False)]:
+            Step.objects.filter(pk=self.step.pk).update(pinned_not_before=when)
+            start = timezone.localdate(scheduler.current()[1].placements[self.step.pk].start)
+            week = reverse("planner:week") + f"?start={(start - timedelta(days=start.weekday())).isoformat()}"
+            for page in (week, series):
+                with self.subTest(page=page, shown=shown):
+                    self.assertEqual(clear.encode() in self.client.get(page).content.split(b"step-more")[0], shown)
+
+        Step.objects.filter(pk=self.step.pk).update(pinned_not_before=wait)
+        back = self.client.post(clear, {"clear": "1", "next": series})
+
+        self.assertRedirects(back, series)
+        self.step.refresh_from_db()
+        self.assertIsNone(self.step.pinned_not_before)
 
     def test_part_done_only_accepts_post(self) -> None:
         part = self.step.parts.first()

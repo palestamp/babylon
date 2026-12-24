@@ -246,6 +246,26 @@ class WriteTests(PlannerToolCase):
         text, is_error = self.call("planner_set_done", id=f"t{self.first.pk}", done=False)
         self.assertTrue(is_error)
 
+    def test_finish_some_of_a_part(self) -> None:
+        part = self.part(self.first)
+        refused: list[tuple[dict[str, Any], str]] = [
+            ({"id": f"t{self.first.pk}", "minutes": 20}, "give a part"),
+            ({"id": f"p{part.pk}", "minutes": 20, "done": False}, "give a part"),
+            ({"id": f"p{part.pk}", "resume": "hour"}, 'goes with "minutes"'),
+            ({"id": f"p{part.pk}", "minutes": 60}, "mark it as finished"),
+        ]
+        for arguments, message in refused:
+            with self.subTest(arguments=arguments):
+                text, is_error = self.call("planner_set_done", **arguments)
+                self.assertTrue(is_error)
+                self.assertIn(message, text)
+
+        text = self.text("planner_set_done", id=f"p{part.pk}", minutes=20, resume="tomorrow")
+
+        self.assertIn("20 min of part", text)
+        self.assertIn("the rest starts 2026-12-08", text)
+        self.assertEqual(StepPart.objects.filter(step=self.first).count(), 2)
+
     def test_move_a_part_pins_it_and_unpin_lets_it_go(self) -> None:
         part = self.part(self.second)
 
