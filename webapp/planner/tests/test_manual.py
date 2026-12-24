@@ -364,18 +364,17 @@ class DialogTests(FrozenClockMixin, TestCase):
     def week(self) -> str:
         return self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
-    def test_a_movable_block_has_when_and_length_and_a_part_has_its_step(self) -> None:
+    def test_a_movable_block_has_its_time_fields_and_a_part_has_its_step(self) -> None:
         make_chain(2)
         replan(NOW)
 
         page = self.week()
 
-        self.assertEqual(page.count("<h4>When</h4>"), 2)
+        self.assertEqual(page.count("change time</button>"), 2)
         self.assertEqual(page.count('name="end"'), 2)  # start and end time, not a length
         self.assertNotIn("<h4>Length</h4>", page)
         self.assertNotIn("drag the bottom edge", page)
-        self.assertIn('class="modal-sub">1. Step 1', page)
-        self.assertIn("– 1 h", page)  # the length in words
+        self.assertIn("<h3>1. Step 1", page)
 
     def test_only_the_next_part_can_be_finished(self) -> None:
         make_chain(2)
@@ -413,7 +412,7 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
-        self.assertNotIn("<h4>When</h4>", page)
+        self.assertNotIn("change time", page)
 
 
 class RescheduleTests(FrozenClockMixin, TestCase):

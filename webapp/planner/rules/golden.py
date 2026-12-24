@@ -508,6 +508,16 @@ def your_parts_stay(_: World, s: Stored) -> Checks:
             yield must(s.part.by_hand or s.part.done, "isn't marked as yours", s.part)
 
 
+@golden.rule(
+    "The human operator can finish only some of a Part: what is done stays as it is, "
+    "and the rest is planned again as work that is left."
+)  # fmt: skip
+def rest_of_started_work(_: World, s: Step) -> Checks:
+    if any(p.done for p in s.parts) and not s.done and not s.no_place:  # (that the done part stays: `your_parts_stay`)
+        waiting = sum((p.length for p in s.parts if not p.done and not p.by_hand), NOTHING)
+        yield must(waiting == s.left, "is partly finished, and the rest of it isn't planned")
+
+
 @golden.rule("it only plans what the human left open")
 def only_what_is_left_open(_: World, p: Part) -> Checks:
     if p.planned:

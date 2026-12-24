@@ -107,6 +107,7 @@ BREAKS: dict[str, Callable[[], Case]] = {
     "rest_is_free_for_the_rest": lambda: with_part(ask(chain(), WORK), 10, at(12, 7, 10, 30)),
     "your_intervals_stay": lambda: with_event(ask(event(2, at(12, 7, 9))), 2, start=at(12, 7, 8)),
     "your_parts_stay": lambda: with_part(ask(chain(), parts=[pinned(10, at(12, 7, 9))]), 10, at(12, 7, 8)),
+    "rest_of_started_work": lambda: made_for(ask(chain(), parts=[DONE]), ask(chain(), steps=LONG, parts=[DONE])),
     "only_what_is_left_open": lambda: made_for(ask(chain()), ask(chain(), steps=[StepSpec(10, 1, 1, done_at=NOW)])),
     "no_place_before_what_you_placed": lambda: with_part(
         two_steps(parts=[pinned(11, at(12, 7, 9))]), 10, no_room=True, late=True

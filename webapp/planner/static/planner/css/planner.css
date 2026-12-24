@@ -1232,6 +1232,15 @@ button.week-event.no-room {
   pointer-events: none;
 }
 
+/* dragged to another week: the block hangs over the page, and where it came from stays as a faint copy */
+.week-page > .week-event {
+  position: fixed;
+}
+
+.week-event.lifted {
+  opacity: 0.35;
+}
+
 /* a dropped block waits where it was dropped until the saved week replaces the grid */
 .week-event.saving {
   opacity: 0.55;
@@ -1279,7 +1288,6 @@ button.week-event.no-room {
   max-height: calc(100vh - 2rem);
   padding: 1.4rem 1.6rem 1.1rem;
   overflow-y: auto;
-  border: 1px solid var(--ink);
   background: var(--paper);
 }
 
@@ -1303,27 +1311,30 @@ button.week-event.no-room {
 
 .modal-head h3 {
   margin: 0 1.6rem 0 0;
-  font-size: 1.584rem;
+  font-size: 1.25rem;
+}
+
+.modal-series {
+  color: var(--muted);
+  font-size: var(--fs-small);
 }
 
 .modal-head p {
   margin: 0.15rem 0 0;
 }
 
-.modal-sub {
+.modal-part {
   color: var(--muted);
-  font-style: italic;
+  font-family: var(--ui);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
 
 .modal-description {
   margin-top: 0.3rem;
   overflow-wrap: anywhere;
   white-space: pre-line;
-}
-
-.modal-when {
-  margin-top: 0.5rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .modal-status {
@@ -1334,14 +1345,6 @@ button.week-event.no-room {
   margin-top: 1rem;
   padding-top: 0.7rem;
   border-top: 1px solid var(--hair);
-}
-
-.modal-group h4 {
-  margin: 0 0 0.35rem;
-  color: var(--muted);
-  font-size: var(--fs-small);
-  font-style: italic;
-  font-weight: 400;
 }
 
 .modal-fields {
@@ -1374,6 +1377,16 @@ button.week-event.no-room {
   gap: 0.5rem 1.1rem;
 }
 
+.finish-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.finish-choice form {
+  display: flex; /* no line box around its button, which would push it off the row */
+}
+
 .partly-done-form {
   display: flex;
   flex-wrap: wrap;
@@ -1401,6 +1414,10 @@ button.week-event.no-room {
   color: var(--muted);
   font-size: var(--fs-small);
   font-style: italic;
+}
+
+.modal-quiet a {
+  font-size: var(--fs-small);
 }
 
 .modal-primary form,
@@ -1447,7 +1464,7 @@ button.week-event.no-room {
   line-height: inherit;
 }
 
-/* the reason a block is where it is: a small ? beside the time, with the text in a tip */
+/* the reason a block is where it is: a small ? beside the name, with the text in a tip */
 .modal-tip {
   position: relative;
   display: inline-block;
@@ -1457,7 +1474,9 @@ button.week-event.no-room {
   border-radius: 50%;
   color: var(--muted);
   cursor: help;
+  font-family: var(--ui);
   font-size: 0.8rem;
+  font-weight: 400;
   font-style: italic;
   line-height: 1.05rem;
   text-align: center;

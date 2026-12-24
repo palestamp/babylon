@@ -83,7 +83,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:week"))
 
         self.assertContains(page, "week-detail")
-        self.assertContains(page, "<h4>When</h4>")
+        self.assertContains(page, "change time")
         self.assertContains(page, 'name="end"')  # start and end time
         self.assertContains(page, "open series")
         self.assertNotContains(page, "start now")  # parts are pinned only by moving them

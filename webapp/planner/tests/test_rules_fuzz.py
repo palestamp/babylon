@@ -15,7 +15,7 @@ from planner.rules.rulebook import Breach
 from planner.rules.world import World
 from planner.solver import Limits, Plan, Problem, solve
 
-from .calendars import random_problem, student_problem
+from .calendars import partly_done, random_problem, student_problem
 from .helpers import at
 from .right_plans import right_plan
 from .rule_cases import plan_with
@@ -48,17 +48,19 @@ def made_by_the_planner(problem: Problem, plan: Plan, breaches: list[Breach]) ->
 
 class SolverTests(SimpleTestCase):
     def test_crowded_calendars_keep_the_rules(self) -> None:
-        """Calendars that use every feature at once, with work that is finished or placed by hand."""
+        """Calendars that use every feature at once, with work that is finished or placed by hand; and the same ones
+        after only some of the next part was finished."""
         checked: Counter[str] = Counter()
         broken: set[str] = set()
         for seed in range(CROWDED):
-            problem = like_the_document(random_problem(seed))
-            plan = solve(problem)
-            report = golden.check(problem, plan)
-            checked.update(report.checked)
-            broken |= report.broken
-            with self.subTest(seed=seed):
-                self.assertEqual(made_by_the_planner(problem, plan, report.breaches), [])
+            calendar = like_the_document(random_problem(seed))
+            for name, problem in {"as it was": calendar, "partly done": partly_done(calendar, seed)}.items():
+                plan = solve(problem)
+                report = golden.check(problem, plan)
+                checked.update(report.checked)
+                broken |= report.broken
+                with self.subTest(name, seed=seed):
+                    self.assertEqual(made_by_the_planner(problem, plan, report.breaches), [])
         self.assertEqual(YOURS - broken, set(), "nothing you enter breaks these here")
         self.assertEqual([rule.name for rule in golden.rules if checked[rule.name] < 10], [])  # each had its say
 

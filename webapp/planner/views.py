@@ -107,7 +107,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "actionable": set(scheduler.next_part_pks(snapshot).values()),
             "movable": movable,
             "rest_per_hour": result.limits.rest_per_hour,
-            "rest_cap": in_minutes(result.limits.block or result.limits.full_block),
+            "rest_cap": in_minutes(result.limits.tiring),
         },
     )
 

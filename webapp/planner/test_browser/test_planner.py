@@ -1,4 +1,4 @@
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 
 from django.test import override_settings
@@ -190,7 +190,9 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(week)
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
-        self.page.locator(".week-detail:visible").get_by_role("button", name="Mark as finished").click()
+        dialog = self.page.locator(".week-detail:visible")
+        dialog.get_by_role("button", name="Mark as finished").click()
+        dialog.get_by_role("button", name="all of it").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.goto(self.url(reverse("planner:series_list")))
@@ -208,7 +210,20 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="partly done").click()
+        dialog.get_by_role("button", name="Mark as finished").click()
+        dialog.get_by_role("button", name="only part").click()
+        self.page.keyboard.press("Escape")
+        self.page.locator(".week-event", has_text="Ch1").click()
+        dialog.get_by_role("button", name="Mark as finished").click()
+        whole = dialog.get_by_role("button", name="all of it").bounding_box()
+        some = dialog.get_by_role("button", name="only part").bounding_box()
+        assert whole is not None and some is not None
+        self.assertAlmostEqual(whole["y"], some["y"], delta=0.1)  # on one line
+        self.assertAlmostEqual(whole["height"], some["height"], delta=0.1)
+        dialog.get_by_role("button", name="cancel").click()
+        expect(dialog.locator(".partly-done-form")).to_be_hidden()  # opened again, it asks again
+        dialog.get_by_role("button", name="Mark as finished").click()
+        dialog.get_by_role("button", name="only part").click()
         dialog.get_by_role("button", name="50%").click()
         expect(dialog.locator("input[name=minutes]")).to_have_value("60")
         dialog.locator(".partly-done-form").get_by_role("button", name="Save").click()
@@ -224,6 +239,7 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
         self.page.locator(".week-event.done", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
+        dialog.get_by_role("button", name="change time").click()
         dialog.locator("input[name=when_0]").fill(earlier.isoformat())
         dialog.get_by_role("button", name="Save").click()
 
@@ -249,6 +265,7 @@ class TestPlanner(BrowserTestCase):
         finish = dialog.get_by_role("button", name="Mark as finished")
         expect(finish).to_be_enabled()
         target = monday + timedelta(days=8)
+        dialog.get_by_role("button", name="change time").click()
         dialog.locator("input[name=when_0]").fill(target.isoformat())
         expect(finish).to_be_disabled()
         expect(dialog.get_by_text("save the new time first")).to_be_visible()
@@ -364,7 +381,7 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.locator(".week-event", has_text="Short").click()
         expect(self.page.locator(".week-detail:visible")).to_have_count(1)  # a panel opens instead of leaving the page
-        self.page.locator(".week-detail:visible").get_by_role("link", name="open series").click()
+        self.page.locator(".week-detail:visible").get_by_title("open series").click()
         self.assertRegex(self.page.url, r"/planner/series/\d+/")
 
     def test_a_week_block_can_be_dragged_to_another_day_and_time(self) -> None:
@@ -392,6 +409,52 @@ class TestPlanner(BrowserTestCase):
         moved = Skip.objects.get(series=dentist).moved_to
         self.assertEqual(moved, datetime.combine(monday + timedelta(days=4), time(12), tzinfo=tz))
         self.assertTrue(self.page.evaluate("window.__loaded === true"))  # saved in the background: no reload
+        self.assert_no_js_errors()
+
+    def _hold_beside_the_days(self) -> tuple[Series, date, float]:
+        """Drag the dentist (Wednesday 10:00) past Sunday and hold until the next week shows."""
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        start = datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz)
+        dentist = Series.objects.create(title="Dentist", kind=Series.Kind.SINGLE, start=start, duration_minutes=60)
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        box = self.page.locator(".week-event", has_text="Dentist").bounding_box()
+        sunday = self.page.locator(".week-col").nth(6).bounding_box()
+        assert box is not None and sunday is not None
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8)
+        self.page.mouse.down()
+        self.page.mouse.move(sunday["x"] + sunday["width"] + 6, box["y"] + 8, steps=8)
+        expect(self.page.locator(".week-drag-time")).to_have_text("hold for the next week")
+        following = monday + timedelta(days=7)
+        expect(self.page.locator(f".week-col[data-date='{following.isoformat()}']")).to_have_count(1)
+        return dentist, following, box["y"] + 8
+
+    def test_a_block_held_at_the_edge_is_dragged_into_the_next_week(self) -> None:
+        dentist, following, y = self._hold_beside_the_days()
+        tuesday = self.page.locator(".week-col").nth(1).bounding_box()
+        assert tuesday is not None
+
+        self.page.mouse.move(tuesday["x"] + tuesday["width"] / 2, y + 2 * tuesday["height"] / 18, steps=8)
+        self.page.mouse.up()
+
+        expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Dentist")).to_have_count(1)
+        expect(self.page.locator(".week-event", has_text="Dentist")).to_have_count(1)  # nothing left hanging
+        tz = timezone.get_current_timezone()
+        expected = datetime.combine(following + timedelta(days=1), time(12), tzinfo=tz)
+        self.assertEqual(Skip.objects.get(series=dentist).moved_to, expected)
+        self.assertIn(following.isoformat(), self.page.url)
+        self.assert_no_js_errors()
+
+    def test_escape_brings_a_block_and_its_week_back(self) -> None:
+        dentist, following, _ = self._hold_beside_the_days()
+
+        self.page.keyboard.press("Escape")
+        self.page.mouse.up()
+
+        expect(self.page.locator(".week-col").nth(2).locator(".week-event", has_text="Dentist")).to_have_count(1)
+        expect(self.page.locator(".week-event", has_text="Dentist")).to_have_count(1)
+        self.assertIn((following - timedelta(days=7)).isoformat(), self.page.url)
+        self.assertFalse(Skip.objects.filter(series=dentist).exists())
         self.assert_no_js_errors()
 
     def _drag_recurring_block(self, name: str) -> Series:
@@ -472,7 +535,8 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".week-event", has_text="Dentist").click()
         dialog = self.page.locator(".week-detail:visible")
         expect(dialog).to_have_count(1)
-        expect(dialog).to_contain_text("When")
+        expect(dialog.locator("input[name=end]")).to_be_hidden()  # dragging is the usual way
+        dialog.get_by_role("button", name="change time").click()
         expect(dialog.locator("input[name=end]")).to_be_visible()
         self.page.keyboard.press("Escape")
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)

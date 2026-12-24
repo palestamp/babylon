@@ -72,11 +72,11 @@
     </div>
   <script>
     /* Drag a block to another day or time. The drop saves in the background (the same "place" view as the forms) and the
-       updated week replaces the old one in place, so the page is not reloaded. */
+       updated week replaces the old one in place, so the page is not reloaded. Held at the edge, the page turns. */
     (() => {
       const root = document.querySelector(".week-page");
       if (!root) return;
-      const WEEK_SPAN = 18 * 60, SNAP = 5, THRESHOLD = 4, EDGE = 7;
+      const WEEK_SPAN = 18 * 60, SNAP = 5, THRESHOLD = 4, EDGE = 7, HOLD = 600;
       const pad = (n) => String(n).padStart(2, "0");
       let drag = null;
       let saving = false;
@@ -96,7 +96,7 @@
           root.appendChild(ghost);
         }
         const box = block.getBoundingClientRect();
-        const column = block.closest(".week-col").getBoundingClientRect().height;
+        const column = grid().querySelector(".week-col").getBoundingClientRect().height;
         ghost.style.setProperty("--series", getComputedStyle(block).getPropertyValue("--series"));
         ghost.title = `rest ${rest} min: no other draining block can start here`;
         Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.bottom}px`, width: `${box.width}px`, height: `${(rest / WEEK_SPAN) * column}px` });
@@ -111,32 +111,119 @@
           return event.clientX >= r.left && event.clientX < r.right;
         });
         if (!column) return null;
-        const height = column.getBoundingClientRect().height;
-        const minutes = Math.round(((event.clientY - drag.y) / height) * WEEK_SPAN / SNAP) * SNAP;
+        const { height, top } = column.getBoundingClientRect();
+        const slipped = drag.top === undefined ? 0 : top - drag.top; // another week's grid may begin higher or lower
+        const minutes = Math.round(((event.clientY - drag.y - slipped) / height) * WEEK_SPAN / SNAP) * SNAP;
         const [date, clock] = drag.local.split("T");
         const [y, m, d] = date.split("-").map(Number);
         const [h, mi] = clock.split(":").map(Number);
-        const moved = new Date(Date.UTC(y, m - 1, d, h, mi + minutes) + (cols.indexOf(column) - drag.column) * 864e5);
+        const moved = new Date(Date.UTC(y, m - 1, d, h, mi + minutes) + Date.parse(column.dataset.date) - Date.parse(drag.day));
         return {
           date: `${moved.getUTCFullYear()}-${pad(moved.getUTCMonth() + 1)}-${pad(moved.getUTCDate())}`,
           time: `${pad(moved.getUTCHours())}:${pad(moved.getUTCMinutes())}`,
         };
       }
 
-      // put the answer in place of the week shown; it may be another week, when something was moved there
-      async function show(response) {
-        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      // put a fetched page in place of the week shown; `address` is its own
+      function swap(page, address, ids) {
         const isWeek = page.getElementById("week-body") !== null; // asked first: the swap takes it out of `page`
-        for (const id of ["week-head", "week-body", "messages"]) {
+        for (const id of ids) {
           const fresh = page.getElementById(id);
           if (fresh) document.getElementById(id).replaceWith(fresh);
         }
         if (isWeek) {
           document.title = page.title;
-          history.replaceState(history.state, "", response.url);
+          history.replaceState(history.state, "", address);
           document.querySelector("#undo-form [name=next]").value = location.pathname + location.search;
         }
+      }
+
+      const parsed = async (response) => new DOMParser().parseFromString(await response.text(), "text/html");
+
+      // the answer to a change; it may be another week, when something was moved there
+      async function show(response) {
+        swap(await parsed(response), response.url, ["week-head", "week-body", "messages"]);
+        root.querySelectorAll(":scope > .week-event").forEach((block) => block.remove());
         if (window.Alpine) Alpine.$data(root).selected = null;
+      }
+
+      // --- dragging to another week: hold the block beside the days, or over "previous" / "next", and the page turns
+
+      function turnTo(event) {
+        const inside = (r) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+        const links = { previous: document.getElementById("week-previous"), next: document.getElementById("week-next") };
+        for (const [way, link] of Object.entries(links)) if (inside(link.getBoundingClientRect())) return { way, link };
+        const wrap = root.querySelector(".week-wrap"), cols = grid().querySelectorAll(".week-col");
+        const first = cols[0].getBoundingClientRect(), last = cols[cols.length - 1].getBoundingClientRect();
+        if (event.clientY < first.top || event.clientY > first.bottom) return null;
+        if (event.clientX < first.left && wrap.scrollLeft <= 0) return { way: "previous", link: links.previous };
+        const end = Math.min(last.right, window.innerWidth - 12);
+        if (event.clientX >= end && last.right <= window.innerWidth + 1) return { way: "next", link: links.next };
+        return null;
+      }
+
+      function watchEdge(event) {
+        drag.last = event;
+        const turn = turnTo(event);
+        if (turn?.way === drag.way) return turn;
+        clearTimeout(drag.timer);
+        drag.way = turn?.way;
+        if (turn) drag.timer = setTimeout(turnPage, HOLD);
+        return turn;
+      }
+
+      async function turnPage() {
+        const mine = drag;
+        const turn = mine && turnTo(mine.last);
+        if (!turn) return;
+        try {
+          const response = await fetch(turn.link.href, { credentials: "same-origin" });
+          if (!response.ok) return;
+          const page = await parsed(response);
+          if (drag !== mine) return; // dropped meanwhile
+          lift();
+          swap(page, response.url, ["week-head", "week-body"]);
+          const { kind, id, original } = mine.block.dataset;
+          grid().querySelectorAll(".week-event[data-move]").forEach((block) => {
+            const same = block.dataset.kind === kind && block.dataset.id === id && block.dataset.original === original;
+            if (same) block.classList.add("lifted");
+          });
+          onMove(mine.last);
+          mine.timer = setTimeout(turnPage, HOLD); // held on: the week after that
+        } catch (error) {
+          /* no connection: the block stays on the week shown */
+        }
+      }
+
+      // take the block out of the week, which is about to be replaced, and keep it under the pointer
+      function lift() {
+        if (drag.top !== undefined) return;
+        const { block, last } = drag;
+        const box = block.getBoundingClientRect();
+        drag.top = block.closest(".week-col").getBoundingClientRect().top;
+        Object.assign(block.style, {
+          left: `${box.left - (last.clientX - drag.x)}px`, top: `${box.top - (last.clientY - drag.y)}px`,
+          width: `${box.width}px`, height: `${box.height}px`,
+        });
+        root.setPointerCapture(drag.pointer);
+        root.appendChild(block);
+      }
+
+      // nothing was changed: the block goes back to where it was, and so does the page
+      async function putBack(block, from) {
+        if (block.parentElement !== root) {
+          block.style.transform = "";
+          block.style.height = block.dataset.height;
+          return;
+        }
+        block.remove();
+        try {
+          const response = await fetch(from, { credentials: "same-origin" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          if (!drag) swap(await parsed(response), response.url, ["week-head", "week-body"]);
+        } catch (error) {
+          location.assign(from);
+        }
       }
 
       async function save(block, values) {
@@ -151,6 +238,7 @@
           await show(response);
         } catch (error) {
           block.classList.remove("saving");
+          if (block.parentElement === root) block.remove();
           block.style.transform = "";
           block.style.height = block.dataset.height;
           const note = document.createElement("div");
@@ -175,11 +263,10 @@
       root.addEventListener("pointerdown", (event) => {
         const block = event.target.closest(".week-event[data-move]");
         if (!block || event.button !== 0 || saving) return;
-        const cols = [...grid().querySelectorAll(".week-col")];
         const box = block.getBoundingClientRect();
         drag = {
           block, x: event.clientX, y: event.clientY, local: block.dataset.startLocal,
-          column: cols.indexOf(block.closest(".week-col")), moved: false,
+          day: block.closest(".week-col").dataset.date, moved: false, pointer: event.pointerId, from: location.href,
           resize: !block.classList.contains("cont-after") && event.clientY >= box.bottom - EDGE,
           minutes: Number(block.dataset.minutes),
         };
@@ -189,7 +276,7 @@
         block.setPointerCapture(event.pointerId);
       });
 
-      root.addEventListener("pointermove", (event) => {
+      function onMove(event) {
         if (!drag) return;
         const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
         if (!drag.moved && Math.hypot(dx, dy) < THRESHOLD) return;
@@ -211,15 +298,16 @@
         drag.block.classList.add("dragging");
         drag.block.style.transform = `translate(${dx}px, ${dy}px)`;
         showRest(drag.block, drag.minutes);
+        const turn = watchEdge(event);
         const where = target(event);
         const label = tip();
-        label.hidden = !where;
-        if (where) {
-          label.textContent = `${where.date} ${where.time}`;
-          label.style.left = `${event.clientX + 14}px`;
-          label.style.top = `${event.clientY + 14}px`;
-        }
-      });
+        label.hidden = !where && !turn;
+        if (label.hidden) return;
+        label.textContent = turn ? `hold for the ${turn.way} week` : `${where.date} ${where.time}`;
+        label.style.left = `${Math.min(event.clientX + 14, window.innerWidth - label.offsetWidth - 4)}px`;
+        label.style.top = `${event.clientY + 14}px`;
+      }
+      root.addEventListener("pointermove", onMove);
 
       // a recurring event: which of its events the change is for (this one, this and the following, all), like Google Calendar
       function askScope(x, y) {
@@ -248,7 +336,8 @@
 
       function finish(event, cancel) {
         if (!drag) return;
-        const { block, moved, resize } = drag;
+        const { block, moved, resize, from } = drag;
+        clearTimeout(drag.timer);
         const to = drag.to;
         const where = moved && !cancel && !resize ? target(event) : null;
         block.classList.remove("dragging", "resizing");
@@ -264,7 +353,7 @@
           const values = { kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", ...change };
           if (block.dataset.recurring) {
             const scope = await askScope(event.clientX, event.clientY);
-            if (!scope) { block.style.transform = ""; block.style.height = block.dataset.height; return; }
+            if (!scope) { putBack(block, from); return; }
             values.scope = scope;
           }
           save(block, values);
@@ -274,8 +363,7 @@
         } else if (where) {
           put({ when_0: where.date, when_1: where.time });
         } else {
-          block.style.transform = "";
-          block.style.height = block.dataset.height;
+          putBack(block, from);
         }
       }
       root.addEventListener("pointerup", (event) => finish(event, false));

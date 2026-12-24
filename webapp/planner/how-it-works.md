@@ -39,6 +39,7 @@ allocation of time considering CONSTRAINTS.
 ## Human operator and planner
 
 * Manual intervention (only human operator, never a planner) can override any existing constraint that is not marked as STRICT. What the human operator decided always stays intact: the planner can not touch it in any case, it only plans what the human left open. For example, if work that must come first no longer fits before something placed by hand, that work is marked as having no place, and the human decides.
+* The human operator can finish only some of a Part: what is done stays as it is, and the rest is planned again as work that is left.
 * Planner helps human operator catch mistakes but gives HO freedom to choose.
 * In case it is impossible to conclude a plan - system must delegate decision to human operator - the planner plans everything it can, marks what is late or has no place, and leaves those to the human.
 * If a step's deadline goes beyond the chain's, or its min start time is earlier than the chain's, the planner asks the user whether the chain's deadline or min start time should be adjusted or not - this helps to prevent operator mistakes.
