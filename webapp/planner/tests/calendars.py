@@ -133,6 +133,38 @@ def random_problem(seed: int) -> Problem:  # one long recipe
     )
 
 
+def partly_done(problem: Problem, seed: int) -> Problem:
+    """The same calendar after you finished only some of the next part of each chain, as the pages do it: that much
+    ended just now, and the rest waits for an hour, two, until tomorrow, or not at all.
+
+    Chains that wait for another are left out: whether one you already started has to go on waiting is undecided, and
+    the solver (yes) and the rules (no) differ."""
+    rng, now, minute = random.Random(seed), problem.now, timedelta(minutes=1)
+    steps, parts = {step.id: step for step in problem.steps}, list(problem.parts)
+    waiting = {chain for chain, _ in problem.dependencies}
+    for chain in problem.series:
+        mine = sorted((s for s in problem.steps if s.series_id == chain.id), key=lambda s: s.position)
+        step = next((s for s in mine if s.done_at is None), None)
+        if step is None or chain.id in waiting:
+            continue
+        own = sorted((p for p in parts if p.step_id == step.id), key=lambda p: p.index)
+        length = own[0].length // minute if own else step.duration_minutes
+        if length < 10:
+            continue
+        done = rng.randrange(5, length - 4, 5)
+        pk = own[0].id if own else max((p.id for p in parts), default=0) + 1
+        finished = PartSpec(pk, step.id, 0, now - done * minute, now, done_at=now)
+        parts = [finished, *(p for p in parts if p.id != pk)]
+        held = length + sum(p.length // minute for p in own[1:] if p.pinned)
+        wait = rng.choice([None, 60, 120, 1000])
+        steps[step.id] = replace(
+            step,
+            duration_minutes=max(step.duration_minutes, held),
+            pinned_not_before=now + wait * minute if wait else None,
+        )
+    return replace(problem, steps=list(steps.values()), parts=parts)
+
+
 def student_problem(seed: int) -> Problem:
     """A calmer calendar, for which a right plan exists: you sleep, work and perhaps do sports, and one to three chains
     ask for hours. Nothing is planned yet."""
