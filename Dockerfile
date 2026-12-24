@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
 # Herodotus's page; the output is the same for every platform, so it is built once, on the builder's own
-FROM --platform=$BUILDPLATFORM node:24-slim AS client
+FROM --platform=$BUILDPLATFORM node:26-slim AS client
 WORKDIR /src/clients/herodotus
 COPY clients/herodotus/package.json clients/herodotus/package-lock.json ./
 RUN npm ci
