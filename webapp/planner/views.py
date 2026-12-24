@@ -104,6 +104,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "week": grid,
             "this_week": monday_of(timezone.localdate(now)),
             "now": now,
+            "tomorrow": timezone.localdate(now) + timedelta(days=1),
             "actionable": set(scheduler.next_part_pks(snapshot).values()),
             "movable": movable,
             "rest_per_hour": result.limits.rest_per_hour,
@@ -320,6 +321,9 @@ def step_move(request: HttpRequest, pk: int) -> HttpResponse:
         if when is None and "clear" not in request.POST:
             raise PlannerError("Pick a date and time to move the step to.")
         editing.move_step(step, when)
+        first = step.parts.filter(done_at__isnull=True).order_by("index").first()
+        if when is not None and first is not None:
+            return _follow(request, step.series_id, first.start, in_minutes(first.length))
     return back(request, step.series_id)
 
 

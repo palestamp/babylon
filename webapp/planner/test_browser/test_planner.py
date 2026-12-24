@@ -266,12 +266,12 @@ class TestPlanner(BrowserTestCase):
         expect(finish).to_be_enabled()
         target = monday + timedelta(days=8)
         dialog.get_by_role("button", name="change time").click()
-        dialog.locator("input[name=when_0]").fill(target.isoformat())
+        dialog.get_by_label("date", exact=True).fill(target.isoformat())
         expect(finish).to_be_disabled()
         expect(dialog.get_by_text("save the new time first")).to_be_visible()
-        dialog.locator("input[name=when_0]").fill(monday.isoformat())  # as it was: nothing to lose
+        dialog.get_by_label("date", exact=True).fill(monday.isoformat())  # as it was: nothing to lose
         expect(finish).to_be_enabled()
-        dialog.locator("input[name=when_0]").fill(target.isoformat())
+        dialog.get_by_label("date", exact=True).fill(target.isoformat())
         dialog.get_by_role("button", name="Save").click()
 
         shown = monday + timedelta(days=7)
@@ -455,6 +455,98 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week-event", has_text="Dentist")).to_have_count(1)
         self.assertIn((following - timedelta(days=7)).isoformat(), self.page.url)
         self.assertFalse(Skip.objects.filter(series=dentist).exists())
+        self.assert_no_js_errors()
+
+    def _drag_a_part_to_the_next_day(self, choice: str) -> Step:
+        """A step of two parts next week, on Monday and Tuesday; Monday's is dragged to Tuesday, two hours later."""
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        chain = Series.objects.create(
+            title="Course",
+            kind=Series.Kind.CHAIN,
+            window_start=time(10),
+            window_end=time(14),
+            not_before=datetime.combine(monday, time(10), tzinfo=tz),
+        )
+        step = Step.objects.create(
+            series=chain, position=1, title="Essay", duration_minutes=360, splittable=True, min_part_minutes=60
+        )
+        replan()
+        self.assertEqual([timezone.localdate(p.start) for p in step.parts.order_by("index")][0], monday)
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        box = self.page.locator(".week-col").nth(0).locator(".week-event", has_text="Essay").first.bounding_box()
+        column = self.page.locator(".week-col").nth(1).bounding_box()
+        assert box is not None and column is not None
+        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8)
+        self.page.mouse.down()
+        self.page.mouse.move(column["x"] + column["width"] / 2, box["y"] + 8 + 2 * column["height"] / 18, steps=8)
+        self.page.mouse.up()
+        self.page.get_by_role("button", name=choice, exact=True).click()
+        expect(self.page.locator(".week-scope")).to_have_count(0)
+        return step
+
+    def test_a_whole_step_is_dragged_later_and_undone(self) -> None:
+        step = self._drag_a_part_to_the_next_day("Whole step from here")
+
+        columns = self.page.locator(".week-col")
+        expect(columns.nth(0).locator(".week-event", has_text="Essay")).to_have_count(0)
+        expect(columns.nth(1).locator(".week-event", has_text="Essay")).not_to_have_count(0)
+        step.refresh_from_db()
+        first = step.parts.order_by("index").first()
+        assert step.pinned_not_before is not None and first is not None
+        self.assertEqual(timezone.localtime(step.pinned_not_before).time(), time(12))
+        self.assertGreaterEqual(first.start, step.pinned_not_before)
+        self.assertFalse(step.parts.filter(pinned=True).exists())
+
+        self.page.locator("#messages").get_by_role("button", name="Undo").click()
+
+        expect(columns.nth(0).locator(".week-event", has_text="Essay")).not_to_have_count(0)
+        step.refresh_from_db()
+        self.assertIsNone(step.pinned_not_before)
+        self.assert_no_js_errors()
+
+    def test_only_one_part_of_a_step_is_dragged_and_pinned(self) -> None:
+        step = self._drag_a_part_to_the_next_day("Only this part")
+
+        expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Essay")).to_have_count(1)
+        step.refresh_from_db()
+        self.assertIsNone(step.pinned_not_before)
+        self.assertEqual(timezone.localtime(step.parts.get(pinned=True).start).time(), time(12))
+        self.assert_no_js_errors()
+
+    def test_cancelling_the_choice_leaves_the_step_alone(self) -> None:
+        step = self._drag_a_part_to_the_next_day("Cancel")
+
+        expect(self.page.locator(".week-col").nth(0).locator(".week-event", has_text="Essay")).not_to_have_count(0)
+        step.refresh_from_db()
+        self.assertIsNone(step.pinned_not_before)
+        self.assertFalse(step.parts.filter(pinned=True).exists())
+        self.assert_no_js_errors()
+
+    def test_a_step_starts_later_from_the_dialog(self) -> None:
+        chain = Series.objects.create(title="Course", kind=Series.Kind.CHAIN)
+        step = Step.objects.create(series=chain, position=1, title="Essay", duration_minutes=60)
+        replan()
+        start = step.parts.get().start
+        monday = timezone.localdate(start) - timedelta(days=timezone.localdate(start).weekday())
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.locator(".week-event", has_text="Essay").first.click()
+        dialog = self.page.get_by_role("dialog")
+        date_field = dialog.get_by_label("start the step no earlier than this date")
+        expect(date_field).to_be_hidden()
+
+        dialog.get_by_role("button", name="start step later").click()
+        later = timezone.localdate(start) + timedelta(days=9)
+        date_field.fill(later.isoformat())
+        dialog.get_by_role("button", name="Save").click()
+
+        expect(self.page.locator(".week-event", has_text="Essay")).to_have_count(1)
+        expect(self.page.locator(f'.week-col[data-date="{later.isoformat()}"]')).to_have_count(
+            1
+        )  # the week followed it
+        step.refresh_from_db()
+        assert step.pinned_not_before is not None
+        self.assertEqual(timezone.localdate(step.pinned_not_before), later)
         self.assert_no_js_errors()
 
     def _drag_recurring_block(self, name: str) -> Series:
