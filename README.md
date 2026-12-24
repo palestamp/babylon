@@ -205,3 +205,7 @@ by itself, with everything merged since the last release. Other merges do not re
 version from the last tag (`auto`: breaking `!` commits bump major, `feat` bumps minor, anything else
 patch), commits the new `version` to `pyproject.toml`, tags that commit, creates the GitHub release and
 publishes `palestamp/babylon:<version>` and `:latest`.
+
+`main` only takes commits on which the CI jobs `changes`, `checks`, `tests` and `docker` passed or had nothing to do (the
+ruleset "main needs CI", Settings → Rules), so a pull request can be left to merge by itself: `gh pr merge --auto --squash`. Only the owner may go past the rule; the
+release does, for its version commit, with `BOT_TOKEN` (see above): when that token has expired, releases fail at the push.
