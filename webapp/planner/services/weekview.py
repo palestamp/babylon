@@ -32,7 +32,8 @@ class Block:
     lane: int = 0
     lanes: int = 1
     over: bool = False  # a fixed event that has ended
-    editable: bool = False  # you can move, resize or finish it: not finished, and not over unless pinned
+    editable: bool = False  # you can move or resize it: a finished part always, else not over unless pinned
+    waits: bool = False  # its step has a "not before" of yours that still lies ahead
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
 
     @property
@@ -143,13 +144,21 @@ def _rest(occurrence: Occurrence, limits: Limits) -> int:
 
 def _editable(occurrence: Occurrence, now: datetime, movable: Collection[int]) -> bool:
     if occurrence.done:
-        return False
+        return occurrence.part_pk is not None  # history you can correct: when it happened, and how long it took
     if occurrence.step is not None:
         # a pinned part stays where you put it, even once its time is over: it still needs ticking off; one without
         # room before a pin is yours to place or tick, wherever that pin is
         return occurrence.part_pk in movable and (occurrence.end > now or occurrence.pinned or occurrence.no_room)
     # an imported event is Google's: you change it there
     return occurrence.series.kind != Series.Kind.CHAIN and not occurrence.series.imported and occurrence.end > now
+
+
+def _waits(occurrence: Occurrence, now: datetime) -> bool:
+    """You asked for its step not before a time still ahead (a part you pinned stands where it is anyway)."""
+    step = occurrence.step
+    if step is None or occurrence.done or occurrence.pinned:
+        return False
+    return step.pinned_not_before is not None and step.pinned_not_before > now
 
 
 def _lanes(blocks: list[Block]) -> None:
@@ -226,6 +235,7 @@ def build_week(
                     runs_on=end > day_end,
                     over=occurrence.step is None and occurrence.end <= now,
                     editable=_editable(occurrence, now, movable),
+                    waits=_waits(occurrence, now),
                     rest=_rest(occurrence, limits),
                 )
             )

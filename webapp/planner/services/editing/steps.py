@@ -98,11 +98,12 @@ def delete_step(step: Step) -> None:
 
 
 def move_step(step: Step, when: datetime | None) -> None:
-    """Not before `when` (or free again with None); the steps after it follow."""
+    """Not before `when`; the steps after it follow. None only lifts that: what you pinned stays."""
     if step.done_at is not None:
         raise PlannerError("A finished step can't be moved.")
     with transaction.atomic():
         step.pinned_not_before = when
         step.save(update_fields=["pinned_not_before"])
-        step.parts.update(pinned=False)  # moving it unpins its parts
+        if when is not None:
+            step.parts.update(pinned=False)  # moving it unpins its parts
         replan()

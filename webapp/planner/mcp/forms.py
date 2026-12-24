@@ -19,7 +19,7 @@ from webapp.mcp_server.registry import Args, ToolError
 
 from ..forms import STEP_TITLE_HINT, ImportedSeriesForm, SeriesForm, StepForm
 from ..models import Series, Step, StepPart
-from ..services.editing import SCOPES
+from ..services.editing import RESUME, SCOPES
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 MAX_DAYS = 31
@@ -188,6 +188,12 @@ class UpdateStepArguments(ToolArguments, StepFields):
 class SetDoneArguments(ToolArguments, forms.Form):
     id = StepOrPartField()
     done = forms.BooleanField(required=False, help_text="Default true.")
+    minutes = _minutes("p<n> only: finish just this many minutes of the part; the rest is planned again.")
+    resume = forms.ChoiceField(
+        choices=list(RESUME.items()),
+        required=False,
+        help_text="With minutes: the rest starts no earlier than this (default hour).",
+    )
 
 
 class PartArguments(ToolArguments, forms.Form):

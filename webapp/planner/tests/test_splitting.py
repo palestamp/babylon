@@ -4,9 +4,11 @@ from typing import Any
 from django.test import TestCase
 
 from planner.models import Series, Step, StepPart
+from planner.rules import golden
 from planner.services import editing
 from planner.services.editing import PlannerError
-from planner.services.scheduler import replan
+from planner.services.scheduler import replan, stored_problem
+from planner.solver import solve
 
 from .helpers import NOW, FrozenClockMixin, at, fresh, intervals, make_chain, make_plan, plan
 
@@ -235,6 +237,188 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(self.step.parts.filter(done_at__isnull=False).count(), 1)
         self.assertEqual(parts(self.step)[1], (at(12, 15, 19), at(12, 15, 20)))
+
+
+class PartlyDoneTests(FrozenClockMixin, TestCase):
+    """Two hours from Monday 07:00, and an hour of another step after them."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.chain = make_chain(0, window_start=time(7))
+        self.step = add_step(self.chain, 120)
+        self.after = add_step(self.chain, 60)
+        replan(NOW)
+        self.part = StepPart.objects.get(step=self.step)
+
+    def progress(self) -> list[tuple[Any, Any, bool]]:
+        stored = StepPart.objects.filter(step=self.step).order_by("index")
+        return [(p.start, p.end, p.done_at is not None) for p in stored]
+
+    def test_the_finished_time_is_history_and_the_rest_waits(self) -> None:
+        start = editing.set_part_partly_done(self.part, 60, "hour", at(12, 7, 8))
+
+        self.assertEqual(start, at(12, 7, 9))
+        self.assertEqual(self.progress(), [(at(12, 7, 7), at(12, 7, 8), True), (at(12, 7, 9), at(12, 7, 10), False)])
+        self.step.refresh_from_db()
+        self.assertEqual((self.step.duration_minutes, self.step.done_at), (120, None))
+        self.assertEqual(parts(self.after), [(at(12, 7, 10), at(12, 7, 11))])
+
+    def test_the_plan_that_results_keeps_the_rules(self) -> None:
+        editing.set_part_partly_done(self.part, 60, "hour", at(12, 7, 8))
+
+        problem = stored_problem(at(12, 7, 8))
+
+        self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+
+    def test_when_the_rest_may_continue(self) -> None:
+        for resume, expected in [("hour", at(12, 7, 9)), ("two_hours", at(12, 7, 10)), ("tomorrow", at(12, 8, 7))]:
+            with fresh(self, resume):
+                self.assertEqual(editing.set_part_partly_done(self.part, 60, resume, at(12, 7, 8)), expected)
+
+    def test_the_rest_says_that_it_waits(self) -> None:
+        editing.set_part_partly_done(self.part, 60, "hour", at(12, 7, 8))
+
+        rest = make_plan(at(12, 7, 8)).placements[self.step.pk].parts[1]
+
+        self.assertEqual(rest.why, "you asked for it not before Mon 7 Dec 09:00")
+
+    def test_putting_the_rest_before_its_wait_lifts_the_wait(self) -> None:
+        for name, start, kept in [("earlier", at(12, 7, 8, 30), False), ("later", at(12, 7, 12), True)]:
+            with fresh(self, name):
+                editing.set_part_partly_done(self.part, 60, "hour", at(12, 7, 8))
+                rest = StepPart.objects.get(step=self.step, done_at__isnull=True)
+
+                editing.place_part(rest, start)
+
+                self.step.refresh_from_db()
+                self.assertEqual(self.step.pinned_not_before is not None, kept)
+
+    def test_clearing_the_wait_leaves_what_you_pinned(self) -> None:
+        editing.move_step(self.step, at(12, 7, 9))
+        part = StepPart.objects.get(step=self.step)
+        editing.place_part(part, at(12, 7, 12))
+        self.step.refresh_from_db()
+
+        editing.move_step(self.step, None)
+
+        part.refresh_from_db()
+        self.assertEqual((part.start, part.pinned), (at(12, 7, 12), True))
+
+    def test_the_rest_right_away(self) -> None:
+        editing.move_step(self.step, at(12, 9, 12))  # an older wish to wait is lifted
+        part = StepPart.objects.get(step=self.step)
+
+        self.assertEqual(editing.set_part_partly_done(part, 60, "now", at(12, 7, 8)), at(12, 7, 8))
+        self.step.refresh_from_db()
+        self.assertIsNone(self.step.pinned_not_before)
+
+    def test_a_later_not_before_is_kept(self) -> None:
+        editing.move_step(self.step, at(12, 9, 12))
+        part = StepPart.objects.get(step=self.step)
+
+        self.assertEqual(editing.set_part_partly_done(part, 60, "hour", at(12, 7, 8)), at(12, 9, 12))
+
+    def test_work_ahead_of_plan_ended_when_ticked(self) -> None:
+        editing.set_part_partly_done(self.part, 30, "hour", at(12, 7, 6, 50))
+
+        self.assertEqual(self.progress()[0], (at(12, 7, 6, 20), at(12, 7, 6, 50), True))
+
+    def test_a_part_that_is_over_keeps_its_start(self) -> None:
+        editing.set_part_partly_done(self.part, 45, "hour", at(12, 7, 15))
+
+        self.assertEqual(
+            self.progress(), [(at(12, 7, 7), at(12, 7, 7, 45), True), (at(12, 7, 16), at(12, 7, 17, 15), False)]
+        )
+
+    def test_a_pinned_part_is_unpinned_and_the_rest_is_never_lost(self) -> None:
+        StepPart.objects.filter(pk=self.part.pk).update(pinned=True)
+        Step.objects.filter(pk=self.step.pk).update(duration_minutes=60)  # pinned: longer than its step
+
+        editing.set_part_partly_done(self.part, 90, "hour", at(12, 7, 9))
+
+        self.step.refresh_from_db()
+        self.assertEqual(self.step.duration_minutes, 120)
+        self.assertEqual([done for _, _, done in self.progress()], [True, False])
+        self.assertFalse(self.step.parts.filter(pinned=True).exists())
+
+    def test_the_rest_finishes_the_step_and_reopening_merges(self) -> None:
+        editing.set_part_partly_done(self.part, 60, "hour", at(12, 7, 8))
+        rest = StepPart.objects.get(step=self.step, done_at__isnull=True)
+
+        editing.set_part_done(rest, True, at(12, 7, 10))
+        self.step.refresh_from_db()
+        self.assertIsNotNone(self.step.done_at)
+
+        editing.set_part_done(rest, False, at(12, 7, 10))
+        editing.set_part_done(StepPart.objects.get(pk=self.part.pk), False, at(12, 7, 10))
+        self.assertEqual([done for _, _, done in self.progress()], [False])
+
+    def test_the_finished_time_can_be_moved_back_to_yesterday(self) -> None:
+        editing.set_part_partly_done(self.part, 60, "hour", at(12, 7, 8))
+
+        editing.place_part(self.part, at(12, 6, 15))
+
+        self.assertEqual(self.progress()[0], (at(12, 6, 15), at(12, 6, 16), True))
+        moved = StepPart.objects.get(pk=self.part.pk)
+        self.assertEqual((moved.done_at, moved.pinned), (at(12, 6, 16), False))
+
+    def test_correcting_how_long_it_took_changes_the_rest(self) -> None:
+        editing.set_part_partly_done(self.part, 60, "hour", at(12, 7, 8))
+
+        editing.place_part(self.part, at(12, 6, 15), 90)
+
+        self.assertEqual(
+            [end - start for start, end, _ in self.progress()], [timedelta(minutes=90), timedelta(minutes=30)]
+        )
+        with self.assertRaisesMessage(PlannerError, "nothing of the step"):
+            editing.place_part(self.part, minutes=120)
+
+    def test_a_finished_step_moved_back_was_done_then(self) -> None:
+        editing.set_done(self.step, True, at(12, 7, 8))
+
+        editing.place_part(StepPart.objects.get(step=self.step), at(12, 6, 10), 150)
+
+        self.step.refresh_from_db()
+        self.assertEqual((self.step.done_at, self.step.duration_minutes), (at(12, 6, 12, 30), 150))
+
+    def test_finished_work_stays_in_the_past_and_in_order(self) -> None:
+        editing.set_done(self.step, True, at(12, 7, 6))
+        editing.set_done(self.after, True, at(12, 7, 6, 45))
+        earlier, later = StepPart.objects.get(step=self.step), StepPart.objects.get(step=self.after)
+        cases = [
+            (earlier, at(12, 7, 6), "in the future"),
+            (earlier, at(12, 7, 5), "done after it"),  # would end 07:00, the later one 06:45
+            (later, at(12, 6, 10), "Move that one first"),
+        ]
+        for part, start, message in cases:
+            with self.subTest(message), self.assertRaisesMessage(PlannerError, message):
+                editing.place_part(part, start)
+
+        editing.place_part(earlier, at(12, 6, 10))  # the earlier one first, then the later one
+        editing.place_part(later, at(12, 6, 14))
+
+    def test_what_is_refused(self) -> None:
+        later = StepPart.objects.get(step=self.after)
+        cases = [
+            (self.part, 0, "hour", "at least 5"),
+            (self.part, 116, "hour", "leave at least 5"),
+            (self.part, 120, "hour", "mark it as finished"),
+            (self.part, 60, "", "Choose when"),
+            (later, 30, "hour", "earlier steps"),
+        ]
+        for part, minutes, resume, message in cases:
+            with self.subTest(message), self.assertRaisesMessage(PlannerError, message):
+                editing.set_part_partly_done(part, minutes, resume, at(12, 7, 8))
+        self.assertEqual(self.progress(), [(at(12, 7, 7), at(12, 7, 9), False)])
+
+    def test_a_splittable_step_waits_with_all_its_rest(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(splittable=True)
+
+        editing.set_part_partly_done(self.part, 30, "tomorrow", at(12, 7, 8))
+
+        self.assertEqual(
+            self.progress(), [(at(12, 7, 7, 30), at(12, 7, 8), True), (at(12, 8, 7), at(12, 8, 8, 30), False)]
+        )
 
 
 class HorizonTests(FrozenClockMixin, TestCase):

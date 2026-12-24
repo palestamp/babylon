@@ -87,6 +87,7 @@
                     {% endif %}
                   </span>
                 </div>
+                {% if step.pinned_not_before > now and not step.done_at %}<div class="step-wait">{% include './partials/wait.html' %}</div>{% endif %}
                 {% if placement.reason %}<div class="step-reason planner-late">{{ placement.reason }}</div>{% endif %}
 
                 <details class="step-more step-menu">
@@ -97,13 +98,6 @@
                       {% if step.splittable %}<span class="chip">can be split</span>{% endif %}
                       {% if step.not_before %}<span class="chip">from {{ step.not_before|date:"D j M, H:i" }}</span>{% endif %}
                       {% if step.deadline %}<span class="chip">by {{ step.deadline|date:"D j M, H:i" }}</span>{% endif %}
-                      {% if step.pinned_not_before and not step.done_at %}
-                        <form method="post" action="{% url 'planner:step_move' step.pk %}" class="chip-form">
-                          {% csrf_token %}
-                          <span class="chip">moved: not before {{ step.pinned_not_before|date:"D j M, H:i" }}</span>
-                          <button type="submit" name="clear" value="1" class="btn btn-link btn-sm p-0">clear</button>
-                        </form>
-                      {% endif %}
                     </div>
 
                     <div class="parts">
@@ -119,6 +113,10 @@
                           </div>
                           <div class="part-actions">
                             {% include './partials/part_controls.html' %}
+                            {% if part.pk == row.next_part and part.pk and part.length.total_seconds >= 600 %}
+                              {% widthratio part.length.total_seconds 60 1 as part_minutes %}
+                              {% include './partials/partly_done.html' with pk=part.pk start=part.start minutes=part_minutes %}
+                            {% endif %}
                             {% if placement.parts|length > 1 and part.pk %}
                               <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">
                                 {% csrf_token %}

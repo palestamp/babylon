@@ -73,10 +73,10 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertEqual((two.start, two.end, two.pinned), (at(12, 8, 14), at(12, 8, 15, 30), True))
         self.assertEqual(step.duration_minutes, 210)
 
-    def test_finished_work_cannot_be_moved(self) -> None:
+    def test_finished_work_cannot_be_moved_into_the_future(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 18, 30))
 
-        with self.assertRaisesMessage(PlannerError, "can't be moved"):
+        with self.assertRaisesMessage(PlannerError, "in the future"):
             editing.place_part(self.first.parts.get(), at(12, 9, 19))
 
     def test_the_deadline_search_keeps_it(self) -> None:
@@ -173,14 +173,14 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         self.assertIn('id="week-body"', page)
         self.assertIn('id="messages"', page)
 
-    def test_finished_blocks_are_not_draggable(self) -> None:
+    def test_finished_blocks_can_be_dragged_to_when_they_happened(self) -> None:
         chain = make_chain(1)
         replan(NOW)
         editing.set_done(chain.steps.get(), True, at(12, 7, 18, 30))
 
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
-        self.assertNotIn("data-move=", page)
+        self.assertIn("data-move=", page)
 
     def test_the_move_form_reaches_every_part_of_the_series_page(self) -> None:
         chain = make_chain(3)
@@ -318,13 +318,13 @@ class ResizeTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(Step.objects.get(pk=step.pk).duration_minutes, 150)
 
-    def test_finished_parts_cannot_be_resized(self) -> None:
+    def test_finished_parts_cannot_be_resized_into_the_future(self) -> None:
         chain = make_chain(1)
         replan(NOW)
         editing.set_done(chain.steps.get(), True, at(12, 7, 18, 30))
 
-        with self.assertRaisesMessage(PlannerError, "can't be moved"):
-            editing.place_part(chain.steps.get().parts.get(), minutes=90)
+        with self.assertRaisesMessage(PlannerError, "in the future"):
+            editing.place_part(chain.steps.get().parts.get(), minutes=900)
 
     def test_the_view_resizes_and_explains_a_refusal(self) -> None:
         chain = make_chain(1)
@@ -605,5 +605,5 @@ class StepOrderTests(FrozenClockMixin, TestCase):
         self.assertEqual(page.count(" disabled>"), 2)  # the first can't go up, the last can't go down
         self.assertIn('<option value="">at the end</option>', page)
         self.assertEqual(
-            page.count("<option value="), 5
+            page.split('name="after"')[1].split("</select>")[0].count("<option value="), 5
         )  # at the end + after steps 1 to 4 (step 1 is finished: after it is fine)

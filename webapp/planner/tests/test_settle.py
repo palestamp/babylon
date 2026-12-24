@@ -50,6 +50,7 @@ class OnePlanTests(FrozenClockMixin, TestCase):
             "move a part": lambda: editing.place_part(self.part(), at(12, 7, 18, 30)),
             "resize a part": lambda: editing.place_part(self.part(), minutes=45),
             "place a part": lambda: editing.place_part(self.part(), at(12, 7, 19), 30),
+            "finish some of a part": lambda: editing.set_part_partly_done(self.part(), 10, "hour"),
         }
         for name, change in changes.items():
             with self.subTest(name), counted_plans() as solved:

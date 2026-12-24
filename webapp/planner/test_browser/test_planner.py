@@ -60,7 +60,7 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".step")).to_have_count(2)
         self.assertEqual(Step.objects.filter(series__title="Driving theory", start__isnull=False).count(), 2)
 
-        self.page.locator(".step").first.get_by_role("button", name="done").click()
+        self.page.locator(".step").first.get_by_role("button", name="done", exact=True).click()
         expect(self.page.locator(".step.is-done")).to_have_count(1)
         expect(self.page.locator(".step").first.get_by_role("button", name="reopen")).to_be_visible()
 
@@ -103,7 +103,7 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".planner-part")).to_have_count(2)
         expect(self.page.locator(".planner-part").first).to_be_hidden()  # the parts are behind "details"
         self.page.locator(".step-more summary").click()
-        self.page.locator(".planner-part").first.get_by_role("button", name="done").click()
+        self.page.locator(".planner-part").first.get_by_role("button", name="done", exact=True).click()
         self.page.locator(".step-more summary").click()  # the page reloaded: details are closed again
         expect(self.page.locator(".planner-part").first.get_by_role("button", name="reopen")).to_be_visible()
         self.assert_no_js_errors()
@@ -195,6 +195,43 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.goto(self.url(reverse("planner:series_list")))
         expect(self.page.get_by_text("1 of 2")).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_finish_half_of_a_part_from_the_week_panel(self) -> None:
+        today = timezone.localdate()
+        monday = today + timedelta(days=7 - today.weekday())
+        opens = timezone.make_aware(datetime.combine(monday, time(9)))
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, not_before=opens)
+        step = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=120)
+        replan()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        self.page.locator(".week-event", has_text="Ch1").click()
+        dialog = self.page.locator(".week-detail:visible")
+        dialog.get_by_role("button", name="partly done").click()
+        dialog.get_by_role("button", name="50%").click()
+        expect(dialog.locator("input[name=minutes]")).to_have_value("60")
+        dialog.locator(".partly-done-form").get_by_role("button", name="Save").click()
+
+        expect(self.page.get_by_text("60 min done; the rest")).to_be_visible()
+        self.assertEqual(step.parts.filter(done_at__isnull=False).count(), 1)
+        self.assertEqual(step.parts.filter(done_at__isnull=True).count(), 1)
+
+        finished = step.parts.get(done_at__isnull=False)  # it was really done the day before
+        earlier = timezone.localdate() - timedelta(days=1)
+        earlier_monday = earlier - timedelta(days=earlier.weekday())
+        shown = timezone.localdate(finished.start) - timedelta(days=timezone.localdate(finished.start).weekday())
+        self.page.goto(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
+        self.page.locator(".week-event.done", has_text="Ch1").click()
+        dialog = self.page.locator(".week-detail:visible")
+        dialog.locator("input[name=when_0]").fill(earlier.isoformat())
+        dialog.get_by_role("button", name="Save").click()
+
+        expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # saved: the week was swapped in
+        expect(self.page.locator(".page-head h2")).to_contain_text(f"{earlier_monday.day} ")
+        expect(self.page.locator(".week-event.done", has_text="Ch1")).to_have_count(1)
+        finished.refresh_from_db()
+        self.assertEqual(timezone.localdate(finished.start), earlier)
         self.assert_no_js_errors()
 
     def test_a_changed_date_is_saved_before_finishing_and_the_week_follows_it(self) -> None:
