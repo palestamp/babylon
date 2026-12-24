@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import Series, Skip, Step, StepPart
-from planner.services import scheduler
+from planner.services import editing, scheduler
 from planner.services.scheduler import replan
 
 from .helpers import FrozenClockMixin, at, make_chain, make_work
@@ -519,7 +519,8 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
             week = reverse("planner:week") + f"?start={(start - timedelta(days=start.weekday())).isoformat()}"
             for page in (week, series):
                 with self.subTest(page=page, shown=shown):
-                    self.assertEqual(clear.encode() in self.client.get(page).content.split(b"step-more")[0], shown)
+                    shown_part = self.client.get(page).content.split(b"step-more")[0]
+                    self.assertEqual(b'name="clear"' in shown_part, shown)
 
         Step.objects.filter(pk=self.step.pk).update(pinned_not_before=wait)
         back = self.client.post(clear, {"clear": "1", "next": series})
@@ -527,6 +528,43 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertRedirects(back, series)
         self.step.refresh_from_db()
         self.assertIsNone(self.step.pinned_not_before)
+
+    def test_the_week_offers_to_move_the_whole_step(self) -> None:
+        move = reverse("planner:step_move", args=[self.step.pk])
+        page = self.client.get(reverse("planner:week"))
+        self.assertContains(page, f'data-step-move="{move}"', count=2)
+        self.assertContains(page, "start step later", count=2)
+        self.assertContains(page, ">tomorrow</button>", count=1)  # its second part is tomorrow already
+
+        first = self.step.parts.order_by("index").first()
+        assert first is not None
+        editing.set_part_done(first, done=True)
+
+        self.assertNotContains(self.client.get(reverse("planner:week")), "data-step-move")  # one part left: no question
+
+    def test_moving_the_whole_step_leaves_nothing_before_and_the_week_follows(self) -> None:
+        first = self.step.parts.order_by("index").first()
+        assert first is not None
+        editing.place_part(first, first.start + timedelta(days=2))  # its pin is released
+        week = reverse("planner:week")
+        target = timezone.localtime() + timedelta(days=14)
+        values = {
+            "when_0": target.strftime("%Y-%m-%d"),
+            "when_1": "19:00",
+            "kind": "part",
+            "id": first.pk,
+            "next": week,
+        }
+
+        response = self.client.post(reverse("planner:step_move", args=[self.step.pk]), values)
+
+        parts = list(self.step.parts.order_by("index"))
+        wait = Step.objects.get(pk=self.step.pk).pinned_not_before
+        assert wait is not None
+        self.assertEqual(timezone.localtime(wait).strftime("%Y-%m-%d %H:%M"), f"{target:%Y-%m-%d} 19:00")
+        self.assertTrue(all(part.start >= wait and not part.pinned for part in parts))
+        monday = timezone.localdate(parts[0].start)
+        self.assertRedirects(response, f"{week}?start={monday - timedelta(days=monday.weekday())}")
 
     def test_part_done_only_accepts_post(self) -> None:
         part = self.step.parts.first()

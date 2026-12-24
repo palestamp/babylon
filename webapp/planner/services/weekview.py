@@ -1,6 +1,7 @@
 """Lays a week of occurrences out as a calendar grid: seven day columns, 06:00 to 24:00, with every block
 sized in proportion to its duration. Pure: no queries, nothing stored."""
 
+from collections import Counter
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
@@ -34,6 +35,7 @@ class Block:
     over: bool = False  # a fixed event that has ended
     editable: bool = False  # you can move or resize it: a finished part always, else not over unless pinned
     waits: bool = False  # its step has a "not before" of yours that still lies ahead
+    split: bool = False  # its step has other unfinished parts: a move can be about all of them
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
 
     @property
@@ -198,6 +200,7 @@ def build_week(
     now_minutes = local_now.hour * 60 + local_now.minute
     days: list[Day] = []
     placed = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in occurrences]
+    open_parts = Counter(o.step.pk for o, _, _ in placed if o.step is not None and not o.done)
     for offset in range(7):
         day = monday + timedelta(days=offset)
         day_start = datetime.combine(day, time.min, tzinfo=tz)
@@ -236,6 +239,7 @@ def build_week(
                     over=occurrence.step is None and occurrence.end <= now,
                     editable=_editable(occurrence, now, movable),
                     waits=_waits(occurrence, now),
+                    split=not occurrence.done and occurrence.step is not None and open_parts[occurrence.step.pk] > 1,
                     rest=_rest(occurrence, limits),
                 )
             )

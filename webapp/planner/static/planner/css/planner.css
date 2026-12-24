@@ -1741,7 +1741,7 @@ button.week-event.google.done {
   border-top: 0; /* the summary line sits on the rule above */
 }
 
-/* the choice after changing one event of a recurring series */
+/* the choice after a drop: which events of a recurring series, or a part or its whole step */
 .week-scope {
   position: fixed;
   z-index: 40;

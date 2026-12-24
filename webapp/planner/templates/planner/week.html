@@ -38,7 +38,7 @@
                    @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
                    :class="{ selected: selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' }"
                    {% if occurrence.series.draining %}data-draining="1"{% endif %}
-                   {% if block.editable %}{% if occurrence.step %}data-move="1" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part" data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="1" data-original="{{ occurrence.key|date:'c' }}"{% if occurrence.series.kind == 'recurring' %} data-recurring="1"{% endif %} data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
+                   {% if block.editable %}{% if occurrence.step %}data-move="1" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part"{% if block.split %} data-step-move="{% url 'planner:step_move' occurrence.step.pk %}"{% endif %} data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="1" data-original="{{ occurrence.key|date:'c' }}"{% if occurrence.series.kind == 'recurring' %} data-recurring="1"{% endif %} data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
                    style="--series: {{ occurrence.series.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"
                    title="{{ block.label }} – {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.series.imported %} – from Google Calendar{% endif %}{% if occurrence.no_room %} – late{% elif occurrence.late %} – after its deadline{% endif %}{% if occurrence.why %} – {{ occurrence.why }}{% endif %}">
                   <span class="week-text"><span class="week-title{% if occurrence.step %} week-step{% endif %}">{{ block.name }}</span> <span class="week-when"><span class="week-time">{% if occurrence.no_room %}no room{% else %}{{ occurrence.start|date:"H:i" }}<span class="week-end">–{{ occurrence.end|date:"H:i" }}</span>{% endif %}{% if occurrence.step and occurrence.parts > 1 %} · {{ occurrence.part }}/{{ occurrence.parts }}{% endif %}</span>{% if occurrence.pinned or block.overlapping or occurrence.series.imported %}<span class="week-marks">{% if occurrence.series.imported %}<span class="week-mark google-mark" title="from Google Calendar: change it there" aria-label="from Google Calendar">g</span>{% endif %}{% if occurrence.pinned %}<span class="week-mark" title="{% if occurrence.series.imported %}moved in Google Calendar{% else %}pinned{% endif %}" aria-label="pinned">*</span>{% endif %}{% if block.overlapping %}<span class="week-mark" title="{{ occurrence.why }}" aria-label="{{ occurrence.why }}">!</span>{% endif %}</span>{% endif %}</span>{% if block.context %} <span class="week-context">{{ block.context }}</span>{% endif %}</span>
@@ -226,14 +226,14 @@
         }
       }
 
-      async function save(block, values) {
+      async function save(block, values, address) {
         const form = root.querySelector("#week-move");
         const body = new FormData(form);
         for (const [name, value] of Object.entries(values)) body.set(name, value);
         saving = true;
         block.classList.add("saving");
         try {
-          const response = await fetch(form.action, { method: "POST", body, credentials: "same-origin" });
+          const response = await fetch(address || form.action, { method: "POST", body, credentials: "same-origin" });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           await show(response);
         } catch (error) {
@@ -309,16 +309,18 @@
       }
       root.addEventListener("pointermove", onMove);
 
-      // a recurring event: which of its events the change is for (this one, this and the following, all), like Google Calendar
-      function askScope(x, y) {
+      // what a drop is about, when that isn't clear; `null` is to cancel
+      const EVENTS = [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]];
+      const PARTS = [["part", "Only this part"], ["step", "Whole step from here"], [null, "Cancel"]];
+      function ask(question, choices, x, y) {
         return new Promise((resolve) => {
           const box = document.createElement("div");
           box.className = "week-scope";
           box.setAttribute("role", "dialog");
-          box.setAttribute("aria-label", "change which events");
+          box.setAttribute("aria-label", question);
           const done = (value) => { box.remove(); document.removeEventListener("keydown", onKey, true); resolve(value); };
           const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
-          for (const [value, text] of [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]]) {
+          for (const [value, text] of choices) {
             const button = document.createElement("button");
             button.type = "button";
             button.className = value ? "btn btn-default btn-sm" : "btn btn-link btn-sm";
@@ -352,11 +354,18 @@
         const put = async (change) => {
           const values = { kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", ...change };
           if (block.dataset.recurring) {
-            const scope = await askScope(event.clientX, event.clientY);
+            const scope = await ask("change which events", EVENTS, event.clientX, event.clientY);
             if (!scope) { putBack(block, from); return; }
             values.scope = scope;
           }
-          save(block, values);
+          // one of several parts put later: the rest would fill the time it leaves, unless the whole step waits
+          let address = null;
+          if (block.dataset.stepMove && change.when_0 && `${change.when_0}T${change.when_1}` > block.dataset.startLocal) {
+            const what = await ask("move only this part, or the whole step", PARTS, event.clientX, event.clientY);
+            if (!what) { putBack(block, from); return; }
+            if (what === "step") address = block.dataset.stepMove;
+          }
+          save(block, values, address);
         };
         if (resize && moved && !cancel && to && to !== Number(block.dataset.minutes)) {
           put({ minutes: to });
