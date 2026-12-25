@@ -21,14 +21,14 @@ anything else, and stay. Then (`Server.place`):
 import logging
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
 from .explain import minutes_up, why_held
 from .grid import NEVER, Busy, Calendar, Clock, Piece, clash, on_grid
-from .layout import Bounds, Laid, Layout, Task
+from .layout import Bounds, Days, Laid, Layout, Task
 from .problem import Inputs, StepSpec
 from .result import Event, PartPlan
 
@@ -159,14 +159,14 @@ class Server:
         """Release tentative freezes only when doing so lets the whole step fit. Ignore preferences for light
         days in both trials. The first `fixed` pieces are pins and completed work, which stay on the calendar."""
         pk = task.step.series_id
-        if not self._lay_out(pk, [replace(task, left=left)], {}, task.number).missing:
+        if not self._lay_out(pk, [replace(task, left=left)], {}, task.number, {task.number: {}}).missing:
             return
         held = self.held[task.step.id]
         frozen = held[fixed:]
         del held[fixed:]
         for piece in frozen:
             self.calendar.remove(piece)
-        if self._lay_out(pk, [task], {}, task.number).missing:
+        if self._lay_out(pk, [task], {}, task.number, {task.number: {}}).missing:
             held.extend(frozen)
             for piece in frozen:
                 self.calendar.add(piece)
@@ -252,28 +252,40 @@ class Server:
             return Laid(unplaced={step.id for step in self.steps[pk] if step.done_at is None})
         allowed: dict[int, int] = {}  # day -> how tiring it may be
         hopeless: set[tuple[int, int]] = set()  # what heavier days don't help
+        recut: dict[int, Days] = {}  # the steps that only get done (in time) when they are cut in another way
         hurry = -1  # the steps up to this number can't all be on time: no more light days for them
-        laid = self._lay_out(pk, tasks, allowed, hurry)
+        laid = self._lay_out(pk, tasks, allowed, hurry, recut)
         while missed := sorted(miss for miss in laid.missed if miss not in hopeless):
             until, number = missed[0]
-            helped = self._heavier(pk, tasks, allowed, laid, until, number, hurry)
-            if helped is None:
+            helped = self._heavier(pk, tasks, allowed, laid, until, number, hurry, recut)
+            if helped is None and number not in recut:
+                recut[number] = {}
+                laid = self._lay_out(pk, tasks, allowed, hurry, recut)
+            elif helped is None:
                 hopeless.add(missed[0])
                 late = self._late_steps(laid)
                 if number > hurry and any(task.number == number and task.step.id in late for task in tasks):
                     hurry = number
-                    laid = self._lay_out(pk, tasks, allowed, hurry)
+                    laid = self._lay_out(pk, tasks, allowed, hurry, recut)
             else:
                 allowed, laid = helped
         for day in sorted(allowed, key=lambda day: -allowed[day]):  # a day that needn't be heavier after all
             lighter = {other: load for other, load in allowed.items() if other != day}
-            without = self._lay_out(pk, tasks, lighter, hurry)
+            without = self._lay_out(pk, tasks, lighter, hurry, recut)
             if without.score <= laid.score:
                 allowed, laid = lighter, without
         return laid
 
     def _heavier(
-        self, pk: int, tasks: list[Task], allowed: dict[int, int], laid: Laid, until: int, number: int, hurry: int
+        self,
+        pk: int,
+        tasks: list[Task],
+        allowed: dict[int, int],
+        laid: Laid,
+        until: int,
+        number: int,
+        hurry: int,
+        recut: Mapping[int, Days],
     ) -> tuple[dict[int, int], Laid] | None:
         """Let the lightest day before a missed time take one piece more, and one more, until less work is missed."""
         allowed, before = dict(allowed), laid.lost
@@ -285,7 +297,7 @@ class Server:
                 return None
             load, day = min(lighter)
             allowed[day] = load
-            laid = self._lay_out(pk, tasks, allowed, hurry)
+            laid = self._lay_out(pk, tasks, allowed, hurry, recut)
         return allowed, laid
 
     def _late_steps(self, laid: Laid) -> set[int]:
@@ -296,13 +308,22 @@ class Server:
         number = tasks[piece.step].number
         return any(tasks[step].number >= number for step in self._late_steps(self.laid[piece.chain]))
 
-    def _lay_out(self, pk: int, tasks: list[Task], allowed: dict[int, int], hurry: int) -> Laid:
+    def _lay_out(
+        self, pk: int, tasks: list[Task], allowed: dict[int, int], hurry: int, recut: Mapping[int, Days]
+    ) -> Laid:
         """All work of a chain in order, each piece at the first time it may have."""
         series = self.inputs.series[pk]
         held = [*self.held[step.id] for step in self.steps[pk]]
         light_days = series.draining or self.is_spread(pk)
         layout = Layout(
-            self.calendar, self.bounds, series, light_days=light_days, held=held, allowed=allowed, hurry=hurry
+            self.calendar,
+            self.bounds,
+            series,
+            light_days=light_days,
+            held=held,
+            allowed=allowed,
+            hurry=hurry,
+            recut=recut,
         )
         return layout.lay_out(tasks)
 

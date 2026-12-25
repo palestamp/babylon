@@ -199,9 +199,7 @@ class SolveTests(TestCase):
         limits = Limits(block=timedelta(hours=2), daily=timedelta(hours=1), rest_per_hour=15)
         plan = solve(Problem(NOW, AMS, [chain], [step], limits=limits, horizon=timedelta(days=3)))
         self.assertEqual(plan.unplaceable, [])
-        self.assertEqual(
-            sorted(p.length for p in plan.placements[10].parts), [timedelta(minutes=m) for m in (55, 55, 60)]
-        )
+        self.assertEqual([p.length for p in plan.placements[10].parts], [timedelta(minutes=m) for m in (60, 60, 50)])
 
     def test_a_deadline_moves_a_chain_ahead_of_a_higher_priority(self) -> None:
         window = {"allowed_weekdays": "0"}

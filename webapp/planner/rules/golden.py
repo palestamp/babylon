@@ -5,9 +5,10 @@ rule. So the document comes first: change it, see the test fail, then change the
 `rulebook.py`; every word they may use (`Part`, `Chain`, `p.planned`, ...) is in `world.py`.
 """
 
+from collections import defaultdict
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
-from itertools import combinations
+from itertools import combinations, groupby
 
 from .rulebook import Checks, Rulebook, must
 from .world import FOREVER, LONG_AGO, Block, Chain, Interval, Label, Part, Step, Stored, World
@@ -71,8 +72,8 @@ def piece(p: Part) -> timedelta:
 
 
 def room_for_remainder(world: World, thing: Step | Part) -> list[Part]:
-    """Find a legal next part, or two shorter ones if we can borrow minutes from earlier planned parts.
-    For example, 90 minutes left after a 60-minute part can become two 50s by shortening the 60 to 50."""
+    """A legal place for the next part, or else the planned parts of the step, when cutting them again makes all of it fit.
+    For example, 90 minutes left after a 60-minute part fit nowhere, but 50 + 50 + 50 may."""
     trial = world.trial(thing)
     step = trial.step
     planned = [p for p in step.parts if p.planned]
@@ -83,35 +84,53 @@ def room_for_remainder(world: World, thing: Step | Part) -> list[Part]:
     single = place(world, thing, start, end, length, where=lambda x: x.end <= end)
     if single is not None:
         return [single]
-    if length <= minimum or not planned:
-        return []
-    if step.left >= (len(planned) + 2) * minimum:
-        # Shortening existing parts only frees more time. Check both new parts against the current calendar.
-        return room_for_two(world, thing, 2 * minimum)
-    # A short first gap can also be skipped entirely, e.g. 50 + 60 can become 55 + 55.
-    return room_for_two(world, planned[-1], planned[-1].length + waiting)
-
-
-def room_for_two(world: World, thing: Step | Part, total: timedelta) -> list[Part]:
-    """Try a pair of legal parts, checking their combined energy and the rest between them."""
-    trial = world.trial(thing)
-    start, end = earliest(trial), latest(trial)
-    minimum = smallest(trial.step)
-    length = max(minimum, total - world.limits.max_part)
-    while length <= min(total - minimum, world.limits.max_part):
-        first = place(world, thing, start, end, length, where=lambda x: x.end <= end)
-        if first is None:
-            break
-        for second in golden.places(world, thing, first.end, end, total - length):
-            if second.end > end:
-                break
-            if clash(first, second):
-                continue
-            if first.draining and first.day == second.day and load(second) + length > world.limits.energy(second.day):
-                continue
-            return [first, second]
-        length += FIVE_MINUTES
+    total = waiting + sum((p.length for p in planned), NOTHING)
+    if planned and could_be_cut(world, planned, total, world.horizon):
+        return planned  # these, cut in another way
     return []
+
+
+def could_be_cut(world: World, own: list[Part], work: timedelta, until: datetime) -> bool:
+    """Whether this much work of a step fits before `until` in place of its `own` planned parts. Goes from one
+    start to the next and keeps every amount that can be done by then, as the bits of a number (bit n: n minutes)."""
+    minute = timedelta(minutes=1)
+    first, gone = own[0], frozenset(own)
+    after = [q.start for q in first.later if q.step is not first.step and not q.no_place]
+    until = min([until, *after, *(chain.next_start for chain in first.chain.waited_by)])
+    shortest, longest = smallest(first.step), min(work, world.limits.max_part)
+    done = 1  # what can be done on the days so far
+    days = groupby(golden.places(world, first, earliest(first), until, shortest, without=gone), key=lambda x: x.day)
+    for day, places in days:
+        today = 1  # what can be done today by the start that is looked at...
+        coming: dict[datetime, int] = defaultdict(int)  # ...and what only counts from a later one
+        for x in places:
+            if x.end > until or (x.draining and world.day(x.start - MOST_REST) != day):
+                continue  # (right after midnight it may need rest from the day before)
+            for moment in [moment for moment in coming if moment <= x.start]:
+                today |= coming.pop(moment)
+            if x.draining:
+                energy = (world.limits.energy(day) - (load(x, without=gone) - x.length)) // minute
+            else:
+                energy = work // minute
+            within = (1 << (max(0, min(energy, work // minute)) + 1)) - 1
+            length = shortest
+            while length <= longest and x.start + length <= until:
+                if length > shortest and not place(world, first, x.start, x.start + FIVE_MINUTES, length, without=gone):
+                    break
+                x.end = x.start + length
+                free = x.end + (rest_after(x) if x.draining else NOTHING)
+                coming[free] |= today << (length // minute) & within
+                length += FIVE_MINUTES
+        for more in coming.values():
+            today |= more
+        reached = done
+        for minutes in range(today.bit_length()):
+            if today >> minutes & 1:
+                reached |= done << minutes
+        done = reached & ((1 << (work // minute + 1)) - 1)
+        if done >> (work // minute) & 1:
+            return True
+    return False
 
 
 def earliest(p: Part) -> datetime:
@@ -424,6 +443,10 @@ def deadlines_are_met(world: World, p: Part) -> Checks:
             where=lambda x: x.end <= due(p.step) and can_make_way(world, [q for q in late if meets(q, x)], [x], p),
         )  # fmt: skip
         yield must(x is None, "misses its deadline, and needn't", *found(x))
+        own = [q for q in p.step.parts if q.planned]
+        if x is None and p is own[-1] and not p.step.no_place and not any(q.no_place for q in p.step.parts):
+            again = could_be_cut(world, own, sum((q.length for q in own), NOTHING), due(p.step))
+            yield must(not again, "misses its deadline, and needn't when the step is cut in another way")
 
 
 @golden.rule("(3) minimize day tiredness up to a certain threshold (min size of Part)")
