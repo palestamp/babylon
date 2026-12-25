@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from .grid import NEVER, Calendar, Gap, Piece
+from .grid import Calendar, Gap, Piece
 from .problem import SeriesSpec, StepSpec
 
 
@@ -61,6 +61,26 @@ class Bounds:
         """The most draining work on this day."""
         return self.days.get(day, self.daily)
 
+    def capacity(self, day: int, draining: bool, load: int) -> int:
+        """The longest part allowed given the block limit and the day's remaining energy."""
+        return min(self.max_part, self.energy(day) - load) if draining else self.max_part
+
+    def shortest(self, left: int, minimum: int) -> int:
+        """Even with the most parts possible, the rest must fit in the remaining blocks."""
+        count = left // minimum
+        if count == 1:
+            return left
+        if left > count * self.max_part:
+            return minimum  # no complete split exists, so place what we can
+        return max(minimum, left - (count - 1) * self.max_part)
+
+    def cut(self, left: int, length: int, minimum: int) -> int:
+        """Leave at least the minimum for each block still needed, e.g. 150 at 50–60 must be 50+50+50."""
+        remaining = -(-(left - length) // self.max_part)
+        if left > (left // minimum) * self.max_part:
+            return length  # no complete split exists, so take as much as fits
+        return min(length, left - remaining * minimum)
+
 
 class Layout:
     """Lays out the work of one chain, when days may be as tiring as `allowed` says (the others stay light) and the
@@ -89,7 +109,7 @@ class Layout:
 
     def lay_out(self, tasks: Sequence[Task]) -> Laid:
         laid = self.laid
-        for index, task in enumerate(tasks):
+        for task in tasks:
             if laid.unplaced:
                 laid.unplaced.add(task.step.id)
                 laid.missing += task.left
@@ -97,20 +117,17 @@ class Layout:
                 # work in front of this has no place before the same held work
                 laid.squeezed[task.step.id] = task.left
                 laid.missing += task.left
-            else:
-                # something matters later on: a deadline, or held work
-                matters = max([task.ends, *(later.due for later in tasks[index:] if later.due < NEVER)])
-                if left := self._place(task, matters):
-                    self._give_up(task, left)
+            elif left := self._place(task):
+                self._give_up(task, left)
         return laid
 
-    def _place(self, task: Task, matters: int) -> int:
+    def _place(self, task: Task) -> int:
         """Give the work of a step its time; returns the minutes that found none."""
         begins, left = max(self.after, task.begins, self.laid.full), task.left
         for gap in self.gaps[bisect_right(self.gaps, begins, key=lambda gap: gap.end) :]:
             if not left or gap.start >= task.ends:
                 break
-            while left and (spot := self._spot(task, gap, begins, left, matters)):
+            while left and (spot := self._spot(task, gap, begins, left)):
                 piece = self._put(task, gap, *spot)
                 left -= piece.length
                 begins = self.after = piece.free_after
@@ -120,20 +137,18 @@ class Layout:
                         self.laid.missed.append((task.due, task.number))
         return left
 
-    def _spot(self, task: Task, gap: Gap, begins: int, left: int, matters: int) -> tuple[int, int] | None:
+    def _spot(self, task: Task, gap: Gap, begins: int, left: int) -> tuple[int, int] | None:
         """Where the next piece of a step goes in this gap, and how long it is."""
         calendar, draining = self.calendar, self.series.draining
-        shortest = left if left < 2 * task.smallest else task.smallest
-        longest = min(left, self.bounds.max_part, task.ends - max(begins, gap.start))
+        shortest = self.bounds.shortest(left, task.smallest)
         load = (calendar.load.get(gap.day, 0) if draining else 0) + self.added[gap.day]
-        if draining:
-            longest = min(longest, self.bounds.energy(gap.day) - load)
+        longest = min(left, self.bounds.capacity(gap.day, draining, load), task.ends - max(begins, gap.start))
         if longest < shortest:
             return None
         if self.light_days and task.number > self.hurry:
             light = max(self.allowed.get(gap.day, 0), task.smallest if load else shortest)
             if light - load < shortest:
-                self._refuse(task, gap, begins, shortest, load, matters)
+                self._refuse(task, gap, begins, shortest, load)
                 return None
             longest = min(longest, light - load)
         spot = calendar.fit(gap, draining, begins, shortest, longest)
@@ -141,13 +156,11 @@ class Layout:
             return None
         start, length = spot
         length = min(length, task.ends - start)
-        if 0 < left - length < task.smallest:
-            length = left - task.smallest  # leave a piece that may stand alone
-        return start, length
+        return start, self.bounds.cut(left, length, task.smallest)
 
-    def _refuse(self, task: Task, gap: Gap, begins: int, shortest: int, load: int, matters: int) -> None:
+    def _refuse(self, task: Task, gap: Gap, begins: int, shortest: int, load: int) -> None:
         """This day is tiring enough: remember what one piece more would make of it."""
-        if gap.day in self.laid.refused or gap.start >= matters:
+        if gap.day in self.laid.refused:
             return
         spot = self.calendar.fit(gap, self.series.draining, begins, shortest, shortest)
         if spot is not None and spot[0] + shortest <= task.ends:

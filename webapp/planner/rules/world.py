@@ -14,7 +14,7 @@ from copy import copy
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
-from itertools import count
+from itertools import tee
 from typing import Any
 
 from planner.solver import Event, OccurrenceChange, PartPlan, PartSpec, Plan, Problem, SeriesSpec, StepSpec, clock
@@ -79,6 +79,11 @@ class Chain:
     @cached_property
     def start(self) -> datetime:
         return min((part.start for part in self.parts if not part.no_place), default=FOREVER)
+
+    @cached_property
+    def next_start(self) -> datetime:
+        """Only work still ahead can bound a prerequisite. Completed history stays where it was."""
+        return min((p.start for p in self.parts if p.planned or p.fixed), default=FOREVER)
 
     @cached_property
     def end(self) -> datetime:
@@ -176,12 +181,17 @@ class Part(Block):
     before: int = 0  # how many parts of the chain are in front of it...
     behind: int = 0  # ...and where the ones behind it begin
     tried_for: Part | None = field(default=None, repr=False)  # a place that is tried: the part it is tried for...
-    gone: frozenset[int] = frozenset()  # ...and the parts that make way for it
+    gone: frozenset[Part] = frozenset()  # ...and the parts that make way for it
 
     @property
     def planned(self) -> bool:
         """The planner chose this time: you didn't, and the work isn't finished."""
         return not self.by_hand and not self.done and not self.no_place
+
+    @property
+    def fixed(self) -> bool:
+        """A pin, or recorded work still taking time. Finished history places no limit on new work."""
+        return self.end > self.world.now if self.done else self.by_hand
 
     @property
     def draining(self) -> bool:
@@ -202,7 +212,7 @@ class Part(Block):
         return [
             block
             for block in self.world.around(self.start - NEARBY, self.end + NEARBY)
-            if block is not self and block is not self.tried_for and id(block) not in self.gone
+            if block is not self and block is not self.tried_for and block not in self.gone
         ]
 
     @property
@@ -255,7 +265,7 @@ class World:
 
     def __init__(self, problem: Problem, plan: Plan) -> None:
         self.problem, self._plan = problem, plan
-        self._remembered: dict[object, tuple[list[Any], Iterator[Any]]] = {}
+        self._remembered: dict[object, Iterator[Any]] = {}
         self.tz = problem.tz
         self.now = _utc(problem.now)
         self.horizon = self.now + problem.horizon
@@ -278,14 +288,10 @@ class World:
 
     def remember[T](self, key: object, things: Callable[[], Iterator[T]]) -> Iterator[T]:
         """The same things as the last time with this key, and only worked out as far as anybody asked for them."""
-        known, rest = self._remembered.setdefault(key, ([], things()))
-        for n in count():
-            if n == len(known):
-                try:
-                    known.append(next(rest))
-                except StopIteration:
-                    return
-            yield known[n]
+        if key not in self._remembered:
+            self._remembered[key] = things()
+        self._remembered[key], again = tee(self._remembered[key])
+        return again
 
     def all(self, kind: type) -> Sequence[object]:
         """Every thing of one kind."""

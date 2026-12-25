@@ -124,6 +124,26 @@ class SolveTests(TestCase):
             [(at(12, 7, 18), at(12, 7, 19)), (at(12, 7, 20), at(12, 7, 21))],
         )
 
+    def test_a_cut_leaves_enough_minutes_for_all_remaining_blocks(self) -> None:
+        chain = evening_chain(2, "Essay", 10)
+        hour = timedelta(hours=1)
+        step = StepSpec(10, chain.id, 1, duration_minutes=150, splittable=True, min_part_minutes=50)
+        stored = PartSpec(1, step.id, 0, at(12, 7, 18), at(12, 7, 19))
+        for freeze in (timedelta(), 24 * hour):
+            with self.subTest(freeze=freeze):
+                limits = Limits(block=hour, freeze=freeze)
+                plan = solve(Problem(NOW, AMS, [chain], [step], [stored], limits=limits))
+                self.assertEqual(plan.unplaceable, [])
+                self.assertEqual([p.length for p in plan.placements[10].parts], [timedelta(minutes=50)] * 3)
+
+    def test_a_gap_that_would_force_an_impossible_remainder_is_skipped(self) -> None:
+        chain = evening_chain(2, "Essay", 10)
+        dinner = SeriesSpec(3, "Dinner", Kind.SINGLE, start=at(12, 7, 18, 50), duration_minutes=10)
+        step = StepSpec(10, chain.id, 1, duration_minutes=120, splittable=True, min_part_minutes=50)
+        plan = solve(Problem(NOW, AMS, [chain, dinner], [step], limits=Limits(block=timedelta(hours=1))))
+        self.assertEqual(plan.unplaceable, [])
+        self.assertEqual([p.start for p in plan.placements[10].parts], [at(12, 7, 19), at(12, 7, 20)])
+
     def test_a_deadline_moves_a_chain_ahead_of_a_higher_priority(self) -> None:
         window = {"allowed_weekdays": "0"}
         high = evening_chain(2, "High", 10, **window)

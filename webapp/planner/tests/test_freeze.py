@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import timedelta
 
 from django.test import TestCase
@@ -64,10 +65,46 @@ class FreezeTests(TestCase):
         self.assertEqual(spans(result, self.steps[0]), [(at(12, 7, 8), at(12, 7, 9))])
         self.assertEqual(spans(result, self.steps[1]), [(at(12, 7, 9), at(12, 7, 10))])  # not held at 14:00
 
+    def test_a_frozen_part_cannot_block_a_prerequisite(self) -> None:
+        prerequisite = open_day_chain(not_before=at(12, 7, 10))
+        first = add_step(prerequisite)
+        self.chain.depends_on.add(prerequisite)
+        result = run(NOW, FREEZE)
+        self.assertEqual(spans(result, first), [(at(12, 7, 10), at(12, 7, 11))])
+        self.assertEqual(spans(result, self.steps[0]), [(at(12, 7, 11), at(12, 7, 12))])
+
     def test_a_pinned_part_still_holds_over_the_horizon_rules(self) -> None:
         self.steps[0].parts.update(pinned=True)
 
         self.assertEqual(spans(run(NOW), self.steps[0]), [(at(12, 7, 9), at(12, 7, 10))])  # no horizon needed
+
+    def test_only_pins_survive_a_day_with_no_energy(self) -> None:
+        self.chain.draining = True
+        self.chain.save()
+        self.steps[0].parts.update(pinned=True)
+        result = run(NOW, replace(FREEZE, days={NOW.date(): timedelta()}))
+        self.assertEqual(spans(result, self.steps[0]), [(at(12, 7, 9), at(12, 7, 10))])
+        self.assertEqual(spans(result, self.steps[1])[0][0], at(12, 8))
+
+    def test_frozen_parts_share_the_daily_budget(self) -> None:
+        self.chain.draining = True
+        self.chain.save()
+        result = run(NOW, replace(FREEZE, daily=timedelta(hours=1)))
+        self.assertEqual(spans(result, self.steps[0])[0][0], at(12, 7, 9))
+        self.assertEqual(spans(result, self.steps[1])[0][0], at(12, 8))
+
+    def test_a_smaller_block_limit_releases_a_frozen_part(self) -> None:
+        self.steps[0].splittable = True
+        self.steps[0].min_part_minutes = 30
+        self.steps[0].save()
+        result = run(NOW, replace(FREEZE, block=timedelta(minutes=30)))
+        self.assertEqual(spans(result, self.steps[0]), [(NOW, at(12, 7, 8, 30)), (at(12, 7, 8, 30), at(12, 7, 9))])
+
+    def test_freezing_a_part_cannot_leave_less_than_a_minimum_part(self) -> None:
+        step = self.steps[0]
+        step.duration_minutes, step.splittable, step.min_part_minutes = 70, True, 30
+        step.save()
+        self.assertEqual(spans(run(NOW, FREEZE), step), [(NOW, at(12, 7, 9, 10))])
 
 
 class FreezeSettingTests(TestCase):

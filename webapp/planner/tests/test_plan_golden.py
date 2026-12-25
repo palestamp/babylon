@@ -149,7 +149,7 @@ class GoldenPlanTests(TestCase):
     def check(self, name: str, lines: list[str]) -> None:
         golden = HERE / name
         text = "\n".join(line.rstrip() for line in lines) + "\n"  # the pre-commit hook trims line ends
-        if os.environ.get("GOLDEN_UPDATE"):
+        if os.environ.get("GOLDEN_UPDATE") == "1":
             golden.write_text(text)
         self.assertEqual(text.splitlines(), golden.read_text().splitlines())
 
