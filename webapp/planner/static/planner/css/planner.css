@@ -718,7 +718,7 @@ button.week-event.no-room {
 }
 
 /* where a label lies: a faint tint with its name, both under the blocks, so the name shows where there is room. Its
-   handle is the right edge of the day, a line when you point at it: it is dragged like a block, and like the tint it
+   handle is the pale line at the right edge of the day, strong when you point at it: it is dragged like a block, and like the tint it
    opens the dialog */
 .week-label-tint {
   position: absolute;
@@ -738,15 +738,17 @@ button.week-event.no-room {
 }
 
 button.week-event.week-label {
+  --edge: color-mix(in srgb, var(--series, var(--faint)) 28%, var(--paper));
   width: var(--label-strip);
   padding: 0;
   border: 0;
-  background: transparent;
+  background: linear-gradient(var(--edge) 0 0) center / 3px 100% no-repeat;
   box-shadow: none;
 }
 
 button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .resizing) {
-  background: linear-gradient(var(--series, var(--faint)) 0 0) center / 3px 100% no-repeat;
+  --edge: var(--series, var(--faint));
+  background-size: 5px 100%;
 }
 
 @media (pointer: coarse) {
