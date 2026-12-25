@@ -70,10 +70,48 @@ def piece(p: Part) -> timedelta:
     return smallest(p.step) if p.length >= 2 * smallest(p.step) else p.length
 
 
-def piece_of(step: Step) -> timedelta:
-    """The same, of the work of a step that has no place yet."""
-    waiting = step.left - sum((p.length for p in step.parts if p.planned), NOTHING)
-    return smallest(step) if waiting >= 2 * smallest(step) else waiting
+def room_for_remainder(world: World, thing: Step | Part) -> list[Part]:
+    """Find a legal next part, or two shorter ones if we can borrow minutes from earlier planned parts.
+    For example, 90 minutes left after a 60-minute part can become two 50s by shortening the 60 to 50."""
+    trial = world.trial(thing)
+    step = trial.step
+    planned = [p for p in step.parts if p.planned]
+    waiting = thing.length if isinstance(thing, Part) else step.left - sum((p.length for p in planned), NOTHING)
+    minimum = smallest(step)
+    length = minimum if waiting >= 2 * minimum else waiting
+    start, end = earliest(trial), latest(trial)
+    single = place(world, thing, start, end, length, where=lambda x: x.end <= end)
+    if single is not None:
+        return [single]
+    if length <= minimum or not planned:
+        return []
+    if step.left >= (len(planned) + 2) * minimum:
+        # Shortening existing parts only frees more time. Check both new parts against the current calendar.
+        return room_for_two(world, thing, 2 * minimum)
+    # A short first gap can also be skipped entirely, e.g. 50 + 60 can become 55 + 55.
+    return room_for_two(world, planned[-1], planned[-1].length + waiting)
+
+
+def room_for_two(world: World, thing: Step | Part, total: timedelta) -> list[Part]:
+    """Try a pair of legal parts, checking their combined energy and the rest between them."""
+    trial = world.trial(thing)
+    start, end = earliest(trial), latest(trial)
+    minimum = smallest(trial.step)
+    length = max(minimum, total - world.limits.max_part)
+    while length <= min(total - minimum, world.limits.max_part):
+        first = place(world, thing, start, end, length, where=lambda x: x.end <= end)
+        if first is None:
+            break
+        for second in golden.places(world, thing, first.end, end, total - length):
+            if second.end > end:
+                break
+            if clash(first, second):
+                continue
+            if first.draining and first.day == second.day and load(second) + length > world.limits.energy(second.day):
+                continue
+            return [first, second]
+        length += FIVE_MINUTES
+    return []
 
 
 def earliest(p: Part) -> datetime:
@@ -529,8 +567,8 @@ def no_place_before_what_you_placed(world: World, p: Part) -> Checks:
     if p.no_place:
         until = latest(p)
         yield must(until < world.horizon, "has no place, though nothing of yours is behind it")
-        x = place(world, p, earliest(p), until, piece(p), where=lambda x: x.end <= until)
-        yield must(x is None, "has no place, but fits", *found(x))
+        room = room_for_remainder(world, p)
+        yield must(not room, "has no place, but fits", *room)
 
 
 @golden.rule("Planner helps human operator catch mistakes but gives HO freedom to choose.")
@@ -542,8 +580,8 @@ def mistakes_dont_stop_the_plan(_: World, s: Step) -> Checks:
 @golden.rule("the planner plans everything it can")
 def plans_all_it_can(world: World, s: Step) -> Checks:
     if s.no_place:
-        x = place(world, s, world.now, world.horizon, piece_of(s), where=lambda x: x.end <= latest(x))
-        yield must(x is None, "has no place, but a part of it fits", *found(x))
+        room = room_for_remainder(world, s)
+        yield must(not room, "has no place, but part of it fits", *room)
 
 
 @golden.rule("marks what is late or has no place, and leaves those to the human")

@@ -252,6 +252,28 @@ class RightPlanTests(JudgedPlans):
 
 
 class GoldenRuleTests(SimpleTestCase):
+    def test_an_unplaced_remainder_can_fit_after_shortening_an_earlier_part(self) -> None:
+        morning = chain(window_start=time(7), window_end=time(8))
+        step = StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50)
+        problem = ask(morning, steps=[step], limits=Limits(block=2 * HOUR), horizon=3 * 24 * HOUR)
+        # Reproduce the old plan independently of how the solver chooses to cut the step.
+        stranded = plan_with(problem, {10: [NOW]})
+        stranded.placements[10] = replace(stranded.placements[10], unplaceable=True)
+        self.assertIn("plans_all_it_can", golden.check(problem, stranded).broken)
+        self.assertEqual(golden.check(problem, solve(problem)).breaches, [])
+        short = replace(problem, horizon=2 * 24 * HOUR)
+        self.assertNotIn("plans_all_it_can", golden.check(short, stranded).broken)
+
+    def test_a_short_first_gap_can_be_skipped_to_finish_the_step(self) -> None:
+        morning = chain(window_start=time(7), window_end=time(7, 55))
+        meeting = event(2, at(12, 7, 7, 50), 10)
+        step = StepSpec(10, 1, 1, duration_minutes=110, splittable=True, min_part_minutes=50)
+        problem = ask(morning, meeting, steps=[step], horizon=3 * 24 * HOUR)
+        stranded = solve(replace(problem, steps=[replace(step, duration_minutes=50)]))
+        stranded.placements[10] = replace(stranded.placements[10], unplaceable=True)
+        self.assertIn("plans_all_it_can", golden.check(problem, stranded).broken)
+        self.assertEqual(golden.check(problem, solve(problem)).breaches, [])
+
     def test_every_rule_catches_a_plan_that_breaks_it(self) -> None:
         for name, case in BREAKS.items():
             with self.subTest(rule=name):
