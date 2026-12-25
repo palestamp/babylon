@@ -11,7 +11,8 @@ anything else, and stay. Then (`Server.place`):
    a time, and no more than the deadlines need. A step that is late all the same hurries, with the steps before it: it
    takes the first time there is, however tiring the day gets. So does work that isn't draining.
 3. **Chains make room for each other** (`settle`): each is served again around all the others, until nothing changes.
-   A chain that misses a deadline may go before chains that are late anyway, when that is no worse for them.
+   A chain that misses a deadline, or has no place, may go before chains that are more urgent, when that is no worse
+   for them: they are late anyway, or have time elsewhere.
 4. **Every part is looked at once more** (`polish`): it moves when there is a better place for it alone, or when a chain
    that goes after it can make way without being late or making a day heavier.
 
@@ -354,18 +355,21 @@ class Server:
             if not changed:
                 break
         for pk in self.order:
-            if self._late_steps(self.laid[pk]):
-                self._go_before_late(pk)
+            if self._late_steps(self.laid[pk]) or self.laid[pk].unplaced:
+                self._go_first(pk)
 
-    def _go_before_late(self, pk: int) -> None:
-        """Serve a chain before those that are late anyway, if that helps it and is no worse for them."""
+    def _go_first(self, pk: int) -> None:
+        """Serve a chain before more urgent ones, if that helps it and is no worse for them: first before those that are
+        late anyway, then before those that are on time and may have time elsewhere."""
         waits = self.inputs.waits
-        late = [
+        others = [
             other
             for other in self.order[: self.order.index(pk)]
-            if self._late_steps(self.laid[other]) and other not in waits[pk] and pk not in waits[other]
+            if self.laid[other].pieces and other not in waits[pk] and pk not in waits[other]
         ]
-        for aside in filter(None, [late, *([other] for other in late if len(late) > 1)]):
+        late = [other for other in others if self._late_steps(self.laid[other])]
+        tries = [late, *([other] for other in late), *([other] for other in others if other not in late), others]
+        for aside in {tuple(each): each for each in tries if each}.values():
             before = {each: self.laid[each] for each in [pk, *aside]}
             for each in before:
                 self.put(each, Laid())
@@ -425,16 +429,16 @@ class Server:
 
     def _take(self, piece: Piece, tasks: dict[int, Task], now: Worth, hurries: bool) -> bool:
         """Take time from other chains, if what is there has another place just as good: from those that go after this
-        one, and to be on time also from work that is late anyway."""
-        behind, late = [], []
+        one, and to be on time also from work that goes first (it has to stay on time, unless it is late anyway)."""
+        behind, first = [], []
         for pk, laid in self.laid.items():
             if pk == piece.chain or pk in self.inputs.waits[piece.chain]:
                 continue
             if self.rank[pk] > self.rank[piece.chain]:
                 behind += laid.pieces
             elif now.late:
-                late += [q for q in laid.pieces if q.end > self.deadlines[q.step]]
-        if late and self._take_from([*behind, *late], piece, tasks, Worth(False, NEVER, 0), hurries):
+                first += laid.pieces
+        if first and self._take_from([*behind, *first], piece, tasks, Worth(False, NEVER, 0), hurries):
             return True
         return bool(behind) and self._take_from(behind, piece, tasks, now, hurries)
 

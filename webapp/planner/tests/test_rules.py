@@ -287,6 +287,15 @@ class GoldenRuleTests(SimpleTestCase):
         self.assertIn("energy_of_a_day", golden.check(*made_for(usual, less)).broken)
         self.assertNotIn("energy_of_a_day", golden.check(*made_for(usual, more)).broken)
 
+    def test_a_deadline_is_missed_needlessly_when_work_that_goes_first_could_go_elsewhere(self) -> None:
+        anywhere, morning = chain(1, deadline=at(12, 7, 11)), chain(2, deadline=at(12, 7, 12))
+        problem = ask(anywhere, replace(morning, window_start=time(7), window_end=time(8)))
+        wrong = plan_with(problem, {10: [at(12, 7, 7)], 20: [at(12, 8, 7)]})
+        right = plan_with(problem, {10: [at(12, 7, 8)], 20: [at(12, 7, 7)]})
+        self.assertIn("deadlines_are_met", golden.check(problem, wrong).broken)
+        self.assertEqual(golden.check(problem, right).broken, set())
+        self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+
     def test_every_question_is_asked_and_doesnt_make_the_plan_wrong(self) -> None:
         for name, problem in QUESTIONS.items():
             with self.subTest(question=name):

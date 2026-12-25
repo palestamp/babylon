@@ -50,10 +50,9 @@ def giving_way(world: World, p: Part) -> list[Part]:
     return [q for q in world.parts if gives_way(q, p)]
 
 
-def late_anyway(q: Part, p: Part) -> bool:
-    """The planner placed q, it misses its deadline, and its chain would go before that of p."""
-    late = q.planned and q.end > due(q.step)
-    return late and q.chain is not p.chain and q.chain not in p.chain.needs and not gives_way(q, p)
+def goes_before(q: Part, p: Part) -> bool:
+    """The planner placed q, its chain would go before that of p, and p doesn't depend on it."""
+    return q.planned and q.chain is not p.chain and q.chain not in p.chain.needs and not gives_way(q, p)
 
 
 def meets(q: Part, x: Part) -> bool:
@@ -436,11 +435,11 @@ def inside_its_label(_: World, p: Part) -> Checks:
 @golden.rule("(2) ensure deadline are followed")
 def deadlines_are_met(world: World, p: Part) -> Checks:
     if p.planned and p.end > due(p.step):
-        # what goes after it gives way, and so does what is late anyway, if it has another place
-        late = [q for q in world.parts if late_anyway(q, p)]
+        # what goes after it gives way, and so does what goes first, if it has another place that is no later than due
+        first = [q for q in world.parts if goes_before(q, p)]
         x = place(
-            world, p, earliest(p), due(p.step), p.length, without=[*giving_way(world, p), *late],
-            where=lambda x: x.end <= due(p.step) and can_make_way(world, [q for q in late if meets(q, x)], [x], p),
+            world, p, earliest(p), due(p.step), p.length, without=[*giving_way(world, p), *first],
+            where=lambda x: x.end <= due(p.step) and can_make_way(world, [q for q in first if meets(q, x)], [x], p),
         )  # fmt: skip
         yield must(x is None, "misses its deadline, and needn't", *found(x))
         own = [q for q in p.step.parts if q.planned]

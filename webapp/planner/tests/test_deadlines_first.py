@@ -1,10 +1,10 @@
-from datetime import time
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from django.test import TestCase
 
 from planner.models import Series, Step
-from planner.services.scheduler import replan
+from planner.services.scheduler import NO_LIMITS, Plan, load, plan_for, replan
 
 from .helpers import AMS, NOW, at, make_chain, make_plan
 
@@ -24,6 +24,10 @@ def add_step(chain: Series, minutes: int = 60, **fields: Any) -> Step:
 def days(chain: Series) -> list[int]:
     moments = [step.start for step in Step.objects.filter(series=chain).order_by("position")]
     return [moment.astimezone(AMS).day for moment in moments if moment is not None]
+
+
+def make_plan_within(now: datetime, days: int) -> Plan:
+    return plan_for(load(), now, NO_LIMITS, timedelta(days=days))
 
 
 class DeadlinesFirstTests(TestCase):
@@ -111,6 +115,30 @@ class DeadlinesFirstTests(TestCase):
 
         self.assertEqual(days(self.application), [7])
         self.assertEqual(make_plan(NOW).late, [])
+
+    def test_work_that_can_go_elsewhere_makes_way_for_a_deadline(self) -> None:
+        """The errand is due first, but may go at any hour; the visit is only possible 18:00-19:00."""
+        Series.objects.all().delete()
+        errand = make_chain(0, title="Errand", window_start=time(18), window_end=None)
+        add_step(errand, deadline=at(12, 7, 21))
+        visit = evenings(title="Visit")
+        add_step(visit, deadline=at(12, 7, 22))
+
+        replan(NOW)
+
+        self.assertEqual((days(errand), days(visit)), ([7], [7]))
+        self.assertEqual(make_plan(NOW).late, [])
+
+    def test_work_that_can_go_elsewhere_makes_way_for_work_without_any_other_place(self) -> None:
+        Series.objects.all().delete()
+        errand = make_chain(0, title="Errand", window_start=time(18), window_end=None)
+        add_step(errand, deadline=at(12, 7, 21))
+        visit = evenings(title="Visit", allowed_weekdays="0")
+        add_step(visit)
+
+        plan = make_plan_within(NOW, days=5)  # the next Monday is too far away
+
+        self.assertEqual((plan.unplaceable, plan.late), ([], []))
 
     def test_replanning_is_stable(self) -> None:
         replan(NOW)
