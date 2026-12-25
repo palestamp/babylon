@@ -1,0 +1,67 @@
+{% extends './base.html' %}
+
+{% block title %}
+  Time of {{ label.name }} - Planner
+{% endblock %}
+
+{% block planner_main %}
+  <div class="list-page planner-form">
+    <a class="list-page-back" href="{% url 'planner:label_edit' label.pk %}">&larr; {{ label.name }}</a>
+    <div class="series-title">
+      <h3 class="list-section-title">{% if given.pk %}Time of {{ label.name }}{% else %}New time of {{ label.name }}{% endif %}</h3>
+      <div class="series-tools">
+        {% if given.pk %}
+          <button class="btn btn-outline-danger btn-sm" hx-post="{% url 'planner:label_time_delete' given.pk %}" hx-confirm="Delete this time of '{{ label.name }}'?">delete</button>
+        {% endif %}
+      </div>
+    </div>
+
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="form-group">
+        {{ form.weekdays.errors }}
+        <label>Days</label>
+        <div>
+          {% for checkbox in form.weekdays %}
+            <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+          {% endfor %}
+        </div>
+        <small class="text-muted">{{ form.weekdays.help_text }}</small>
+      </div>
+      <div class="planner-form-row">
+        {% include './partials/field.html' with field=form.time_start %}
+        {% include './partials/field.html' with field=form.time_end %}
+      </div>
+      <div class="planner-form-row">
+        {% include './partials/field.html' with field=form.first_day %}
+        {% include './partials/field.html' with field=form.last_day %}
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">{% if given.pk %}save{% else %}add{% endif %}</button>
+    </form>
+
+    {% if retimes %}
+      <h5 class="mt-4">Changed times</h5>
+      {% for retime in retimes %}
+        <div class="planner-item">
+          <span class="when">from {{ retime.effective_from|date:"D j M Y" }}</span>
+          <span class="note">moved {{ retime.shift_minutes|stringformat:'+d' }} min, {{ retime.duration_minutes }} min long</span>
+          <form method="post" action="{% url 'planner:label_retime_remove' retime.pk %}" class="planner-actions">
+            {% csrf_token %}<button type="submit" class="btn btn-default btn-sm">remove</button>
+          </form>
+        </div>
+      {% endfor %}
+    {% endif %}
+    {% if skips %}
+      <h5 class="mt-4">Left out</h5>
+      {% for skip in skips %}
+        <div class="planner-item skipped">
+          <span class="when">{{ skip.original_start|date:"D j M, H:i" }}</span>
+          <form method="post" action="{% url 'planner:label_skip_restore' skip.pk %}" class="planner-actions">
+            {% csrf_token %}<button type="submit" class="btn btn-default btn-sm">restore</button>
+          </form>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+{% endblock %}

@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from planner.models import Series, Skip, Step, StepPart
 from planner.services import editing
 from planner.services.scheduler import replan
+from planner.tests.helpers import hours_label
 from webapp.harness import BrowserTestCase, browser_test
 
 
@@ -23,12 +24,12 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("#id_rrule")).to_be_visible()
         self.page.select_option("#id_kind", "chain")
         expect(self.page.locator("#id_start_0")).to_be_hidden()
-        expect(self.page.locator("#id_window_start")).to_be_visible()
+        expect(self.page.locator("#id_not_before_0")).to_be_visible()
         self.assert_no_js_errors()
 
     def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
         chain = Series.objects.create(
-            title="Driving theory", kind=Series.Kind.CHAIN, window_start=time(18), window_end=time(22)
+            title="Driving theory", kind=Series.Kind.CHAIN, label=hours_label(time(18), time(22))
         )
         Step.objects.create(series=chain, position=1, title="Signs", duration_minutes=60)
         replan()
@@ -92,8 +93,7 @@ class TestPlanner(BrowserTestCase):
         chain = Series.objects.create(
             title="Mock exams",
             kind=Series.Kind.CHAIN,
-            window_start=time(19),
-            window_end=time(20),
+            label=hours_label(time(19), time(20)),
             not_before=timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
         )  # from tomorrow, so the test doesn't depend on the time of day
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
@@ -187,9 +187,7 @@ class TestPlanner(BrowserTestCase):
             self.assertLessEqual(overflow, 0.5, viewport)
 
     def test_finish_a_step_from_the_week_panel(self) -> None:
-        chain = Series.objects.create(
-            title="Reading", kind=Series.Kind.CHAIN, window_start=time(9), window_end=time(11)
-        )
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, label=hours_label(time(9), time(11)))
         Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=30)
         Step.objects.create(series=chain, position=2, title="Ch2", duration_minutes=30)
         replan()
@@ -297,9 +295,7 @@ class TestPlanner(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_unpin_a_part_from_the_week_panel(self) -> None:
-        chain = Series.objects.create(
-            title="Reading", kind=Series.Kind.CHAIN, window_start=time(9), window_end=time(11)
-        )
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, label=hours_label(time(9), time(11)))
         Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=30)
         replan()
         part = chain.steps.get().parts.get()
@@ -323,8 +319,6 @@ class TestPlanner(BrowserTestCase):
         Step.objects.create(
             series=chain, position=2, title="Edit", duration_minutes=60, not_before=timezone.now() + timedelta(days=3)
         )
-        from planner.services.scheduler import replan
-
         replan()
         self.page.goto(self.url(reverse("planner:series_list")))
 
@@ -431,10 +425,9 @@ class TestPlanner(BrowserTestCase):
 
         self.page.goto(self.url(reverse("planner:series_new")))
         self.page.fill("#id_title", "Ulysses")
-        self.page.select_option("#id_label", label="Reading")
-        expect(self.page.locator("#id_draining")).to_be_hidden()  # an event with a label is time of it
+        expect(self.page.locator("#id_label")).to_be_hidden()  # only a chain has one
         self.page.select_option("#id_kind", "chain")
-        expect(self.page.locator("#id_draining")).to_be_visible()
+        self.page.select_option("#id_label", label="Reading")
         self.page.click("button:has-text('create')")
         chain = Series.objects.get(title="Ulysses")
         tz = timezone.get_current_timezone()
@@ -463,13 +456,13 @@ class TestPlanner(BrowserTestCase):
         expect(block).to_contain_text("16:00")  # the chain follows
         strip.click()
         dialog = self.page.locator(".week-modal:visible")
-        expect(dialog).to_contain_text("time of Reading")
+        expect(dialog).to_contain_text("Reading")
         dialog.get_by_role("button", name="skip this one").click()
         expect(column.locator(".week-label")).to_have_count(0)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Telemachus")).to_have_count(1)
 
         self.page.locator(".week-label-tint").last.click(position={"x": 30, "y": 60})  # where no block lies over it
-        expect(dialog).to_contain_text("time of Reading")
+        expect(dialog).to_contain_text("Reading")
 
         self.page.goto(self.url(reverse("planner:settings")))
         self.page.click("[aria-label='edit Reading']")
@@ -531,8 +524,7 @@ class TestPlanner(BrowserTestCase):
         chain = Series.objects.create(
             title="Course",
             kind=Series.Kind.CHAIN,
-            window_start=time(10),
-            window_end=time(14),
+            label=hours_label(time(10), time(14)),
             not_before=datetime.combine(monday, time(10), tzinfo=tz),
         )
         step = Step.objects.create(
@@ -1115,7 +1107,7 @@ class TestPlanner(BrowserTestCase):
 
     def test_the_series_and_settings_pages_fit_a_phone(self) -> None:
         chain = Series.objects.create(
-            title="Introduction to programming", kind=Series.Kind.CHAIN, window_start=time(18), window_end=time(22)
+            title="Introduction to programming", kind=Series.Kind.CHAIN, label=hours_label(time(18), time(22))
         )
         Step.objects.create(series=chain, position=1, title="Variables", duration_minutes=60)
         replan()

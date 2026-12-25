@@ -139,8 +139,8 @@ class OccurrenceTests(TestCase):
 CHAINS: list[tuple[str, dict[str, Any], str]] = [
     ("one after the other without a break", {}, "7 18:00, 7 19:00, 7 20:00"),
     (
-        "inside its weekdays (Sat, Sun) and window",
-        {"allowed_weekdays": "56", "window_start": time(10), "window_end": time(12)},
+        "inside its weekdays (Sat, Sun) and label",
+        {"allowed_weekdays": "56", "opens": time(10), "closes": time(12)},
         "12 10:00, 12 11:00, 13 10:00",
     ),
     ("not before its start date", {"not_before": at(12, 20, 12)}, "20 18:00, 20 19:00, 20 20:00"),
@@ -150,7 +150,7 @@ CHAINS: list[tuple[str, dict[str, Any], str]] = [
 class ChainTests(TestCase):
     def test_steps_avoid_busy_time(self) -> None:
         make_work()
-        chain = make_chain(2, window_start=time(8), window_end=time(22))
+        chain = make_chain(2, opens=time(8), closes=time(22))
 
         result = make_plan(NOW)
 
@@ -171,7 +171,7 @@ class ChainTests(TestCase):
         Series.objects.create(
             title="Dinner", kind=Series.Kind.SINGLE, priority=80, start=at(12, 7, 19), duration_minutes=90
         )
-        chain = make_chain(5, window_start=time(8), window_end=time(23))
+        chain = make_chain(5, opens=time(8), closes=time(23))
 
         replan(NOW)
 
@@ -225,7 +225,7 @@ class ChainTests(TestCase):
         self.assertEqual(replan(NOW), [])
 
     def test_steps_that_fit_nowhere_are_flagged_with_their_tail(self) -> None:
-        chain = make_chain(3, minutes=60, window_start=time(18), window_end=time(19))
+        chain = make_chain(3, minutes=60, opens=time(18), closes=time(19))
         Step.objects.filter(series=chain, position=2).update(duration_minutes=120)  # never fits in an hour
 
         replan(NOW)
@@ -262,10 +262,6 @@ class ModelTests(TestCase):
             Series(title="x", kind=Series.Kind.RECURRING, start=at(12, 7), duration_minutes=60).full_clean()
         with self.assertRaises(ValidationError):
             Series(title="x", kind=Series.Kind.SINGLE).full_clean()
-
-    def test_the_window_must_fit_in_one_day(self) -> None:
-        with self.assertRaises(ValidationError):
-            Series(title="x", kind=Series.Kind.CHAIN, window_start=time(20), window_end=time(8)).full_clean()
 
     def test_steps_belong_to_chains(self) -> None:
         work = make_work()

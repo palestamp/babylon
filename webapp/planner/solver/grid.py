@@ -123,7 +123,7 @@ class Calendar:
         self.pieces: dict[int, list[Piece]] = defaultdict(list)  # day -> the parts that matter on it
         self.load: dict[int, int] = defaultdict(int)  # day -> minutes of draining work
         self.label_times = {label: merged(times) for label, times in (label_times or {}).items()}
-        self._gaps: dict[tuple[str, time | None, time | None, Label | None], list[Gap]] = {}
+        self._gaps: dict[tuple[str, Label | None], list[Gap]] = {}
 
     def rest(self, length: int) -> int:
         """What a draining block of this length earns before the next one."""
@@ -148,8 +148,8 @@ class Calendar:
         self.add(piece, -1)
 
     def gaps(self, series: SeriesSpec) -> list[Gap]:
-        """The free time its label covers, on the chain's own days and hours if it has them."""
-        key = (series.allowed_weekdays, series.window_start, series.window_end, series.label)
+        """The free time its label covers, on the days the chain may use."""
+        key = (series.allowed_weekdays, series.label)
         if key not in self._gaps:
             self._gaps[key] = list(self._find_gaps(*key))
         return self._gaps[key]
@@ -158,9 +158,7 @@ class Calendar:
         """The times you gave a label."""
         return self.label_times.get(label.id, [])
 
-    def _find_gaps(
-        self, days: str, opens_at: time | None, closes_at: time | None, label: Label | None
-    ) -> Iterator[Gap]:
+    def _find_gaps(self, days: str, label: Label | None) -> Iterator[Gap]:
         at, events = self.clock, self.events
         starts = [event.start for event in events]
         draining = [event.start for event in events if event.draining]
@@ -171,9 +169,7 @@ class Calendar:
         left_out = merged(span for other in label.outside for span in self.times(other)) if label is not None else []
         first = 0
         for index, day in enumerate(at.days[:-1]):
-            midnight = at.midnights[index + 1]
-            opens = at.minute(at_local(day, opens_at, at.tz)) if opens_at else at.midnights[index]
-            closes = at.minute(at_local(day, closes_at, at.tz)) if closes_at else midnight
+            opens, closes = at.midnights[index], at.midnights[index + 1]
             today = [(event.start, event.end) for event in events[first : bisect_left(starts, closes)]]
             if left_out:
                 today = sorted([*today, *inside(left_out, opens, closes)])
@@ -189,7 +185,7 @@ class Calendar:
                     cursor = max(cursor, end)
                     if cursor >= until:
                         break
-            while first < len(events) and events[first].end <= midnight:
+            while first < len(events) and events[first].end <= closes:
                 first += 1
 
     def fit(self, gap: Gap, draining: bool, not_before: int, shortest: int, longest: int) -> tuple[int, int] | None:

@@ -1,5 +1,5 @@
 """Undo. Before a change the planner's chosen state is saved (a `Revision`); undoing puts it back and re-plans.
-The plan itself is derived by `replan`, so only what you chose is stored: labels, series (with what they wait for), steps,
+The plan itself is derived by `replan`, so only what you chose is stored: labels with their times, series (with what they wait for), steps,
 parts, the occurrences you changed, the settings and the days with a budget of their own. Series imported from Google Calendar are Google's: undo puts
 back only what you may change on them (`LOCAL_FIELDS`), and leaves them otherwise as the last sync made them."""
 
@@ -10,12 +10,38 @@ from django.core import serializers
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 
-from ..models import DayBudget, Label, Revision, Series, SeriesRetime, Setting, Skip, Step, StepPart
+from ..models import (
+    DayBudget,
+    Label,
+    LabelTime,
+    LabelTimeRetime,
+    LabelTimeSkip,
+    Revision,
+    Series,
+    SeriesRetime,
+    Setting,
+    Skip,
+    Step,
+    StepPart,
+)
 from .editing import LOCAL_FIELDS, PlannerError
 from .scheduler import replan
 
 KEEP = 30  # how many changes can be undone
-MODELS = (Label, Series, Step, StepPart, Skip, Setting, SeriesRetime, DayBudget)  # in the order they can be created
+# in the order they can be created
+MODELS = (
+    Label,
+    LabelTime,
+    LabelTimeSkip,
+    LabelTimeRetime,
+    Series,
+    Step,
+    StepPart,
+    Skip,
+    Setting,
+    SeriesRetime,
+    DayBudget,
+)
 UNNAMED = ("Series", "Step", "StepPart", "Skip", "Setting", "SeriesRetime", "DayBudget")  # the lists of old revisions
 Records = dict[str, list[dict[str, Any]]]  # model name -> its rows, as Django serializes them
 DERIVED_STEP = {"start", "end", "unplaceable", "late"}
@@ -28,7 +54,8 @@ def capture() -> str:
 
 
 def _records(data: str) -> Records:
-    """What was captured. Until December 2026 that was one list per model, in the order of `UNNAMED`."""
+    """What was captured. Until December 2026 that was one list per model, in the order of `UNNAMED`
+    (migration 0021 rewrites those that hold hours of a chain, which are labels now)."""
     saved: Records | list[list[dict[str, Any]]] = json.loads(data)
     if isinstance(saved, list):
         return dict(zip(UNNAMED, saved, strict=False))

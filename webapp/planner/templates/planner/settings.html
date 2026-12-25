@@ -61,8 +61,8 @@
                 <td><strong>{{ row.label.name }}</strong></td>
                 <td>
                   {% if row.label.all_time %}{{ row.covers }}{% else %}
-                    {% for series, when in row.times %}<div><a href="{% url 'planner:series_detail' series.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted">nothing yet</div>{% endfor %}
-                    <a class="planner-label-add" href="{% url 'planner:series_new' %}?label={{ row.label.pk }}">add time</a>
+                    {% for given, when in row.times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted">nothing yet</div>{% endfor %}
+                    <a class="planner-label-add" href="{% url 'planner:label_time_new' row.label.pk %}">add time</a>
                   {% endif %}
                 </td>
                 <td>{% for series in row.chains %}<a href="{% url 'planner:series_detail' series.pk %}">{{ series.title }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-muted">none</span>{% endfor %}</td>

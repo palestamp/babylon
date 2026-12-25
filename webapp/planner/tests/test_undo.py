@@ -50,7 +50,7 @@ class HistoryServiceTests(FrozenClockMixin, TestCase):
         self.assertIsNone(Step.objects.get(series=chain).pinned_not_before)
 
     def test_a_change_saved_before_a_field_was_dropped_still_undoes(self) -> None:
-        make_chain(1, title="Theory")
+        make_chain(1, title="Theory", opens=None, closes=None)
         saved = json.loads(history.capture())
         records = [saved[name] for name in history.UNNAMED]  # and from when it was one list per model
         records[0][0]["fields"]["min_gap_minutes"] = 90  # a field series used to have

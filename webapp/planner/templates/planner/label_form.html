@@ -23,7 +23,10 @@
     <form method="post">
       {% csrf_token %}
       {{ form.non_field_errors }}
-      {% include './partials/field.html' with field=form.name %}
+      <div class="planner-form-row">
+        {% include './partials/field.html' with field=form.name %}
+        {% include './partials/field.html' with field=form.color %}
+      </div>
       {% include './partials/field.html' with field=form.all_time %}
 
       <div class="form-group" x-show="all" x-cloak>
@@ -40,9 +43,13 @@
 
       <div x-show="!all" x-cloak>
         {% if label %}
-          <p class="text-muted small">Its times are on the <a href="{% url 'planner:settings' %}#labels">settings page</a> and in the week.</p>
+          <div class="form-group" id="times">
+            <label>Its times</label>
+            {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">Nothing yet, so its chains have nowhere to go.</div>{% endfor %}
+            <a class="planner-label-add" href="{% url 'planner:label_time_new' label.pk %}">add time</a>
+          </div>
         {% else %}
-          <p class="text-muted small">Its weekly time. Leave the hours empty to add time later, or to make an event you have its time.</p>
+          <p class="text-muted small">Its weekly time. Leave the hours empty to add time later.</p>
           <div class="form-group">
             {{ form.weekdays.errors }}
             <label>Days</label>

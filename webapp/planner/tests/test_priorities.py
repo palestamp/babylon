@@ -9,9 +9,7 @@ from .helpers import fresh, make_chain, make_work
 
 
 def series(title: str, priority: int) -> Series:
-    return Series.objects.create(
-        title=title, kind=Series.Kind.CHAIN, priority=priority, window_start=None, window_end=None
-    )
+    return Series.objects.create(title=title, kind=Series.Kind.CHAIN, priority=priority)
 
 
 def rows() -> list[list[str]]:

@@ -146,7 +146,7 @@ class SpreadTests(TestCase):
         self.assertEqual(per_day(starts(run(), chain)), {7: 1, 8: 1})  # two hours each, on the two days there are
 
     def test_it_waits_for_the_chain_it_depends_on(self) -> None:
-        first = make_chain(0, title="Theory", priority=5, window_start=time(18), window_end=time(22))
+        first = make_chain(0, title="Theory", priority=5, opens=time(18), closes=time(22))
         Step.objects.create(series=first, position=1, title="Read", duration_minutes=60)
         chain = exams(priority=1)
         chain.depends_on.add(first)

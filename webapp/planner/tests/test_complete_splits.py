@@ -13,7 +13,7 @@ from planner.solver import Limits, Plan, Problem, StepSpec, solve
 from planner.solver.cuts import Cut, choose
 from planner.solver.grid import Calendar
 
-from .helpers import at
+from .helpers import at, hours
 from .rule_cases import ask, chain, event, plan_with
 
 OPEN = 120  # minutes a day: 07:00-09:00
@@ -29,7 +29,7 @@ def mornings_of(gaps: Sequence[int], work: int, smallest: int, longest: int, due
         event(2 + n, at(12, 7 + n, 7 + gap // 60, gap % 60), OPEN - gap) for n, gap in enumerate(gaps) if gap < OPEN
     ]
     return ask(
-        chain(window_start=time(7), window_end=time(9), deadline=deadline),
+        chain(label=hours(time(7), time(9)), deadline=deadline),
         *meetings,
         steps=[StepSpec(10, 1, 1, duration_minutes=work, splittable=True, min_part_minutes=smallest)],
         limits=Limits(block=timedelta(minutes=longest)),
@@ -101,9 +101,7 @@ def tiring_evenings(
         if gap < EVENING
     ]
     return ask(
-        chain(
-            window_start=time(18), window_end=time(22), deadline=at(12, 7, 7) + timedelta(days=due_after), draining=True
-        ),
+        chain(label=hours(time(18), time(22)), deadline=at(12, 7, 7) + timedelta(days=due_after), draining=True),
         *dinners,
         steps=[StepSpec(10, 1, 1, duration_minutes=work, splittable=True, min_part_minutes=smallest)],
         limits=Limits(timedelta(minutes=longest), timedelta(minutes=energy), 15),

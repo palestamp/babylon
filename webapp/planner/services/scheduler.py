@@ -22,7 +22,18 @@ from django.db.models import F
 from django.utils import timezone
 
 from .. import solver
-from ..models import DayBudget, Label, Series, SeriesRetime, Skip, Step, StepPart
+from ..models import (
+    DayBudget,
+    Label,
+    LabelTime,
+    LabelTimeRetime,
+    LabelTimeSkip,
+    Series,
+    SeriesRetime,
+    Skip,
+    Step,
+    StepPart,
+)
 from ..solver import DEFAULT_HORIZON, NO_LIMITS, Limits, PartPlan, Placement, hm, in_minutes
 from . import config
 from .local_time import local_clock
@@ -31,6 +42,7 @@ __all__ = [
     "DEFAULT_HORIZON",
     "NO_LIMITS",
     "Limits",
+    "LabelOccurrence",
     "Moved",
     "Occurrence",
     "PartPlan",
@@ -40,6 +52,7 @@ __all__ = [
     "current",
     "current_synced",
     "hm",
+    "label_occurrences_of",
     "load",
     "movable_part_pks",
     "next_part_pks",
@@ -51,6 +64,7 @@ __all__ = [
 ]
 
 
+LABEL_TIMES = -1_000_000_000  # the solver knows a label's time by an id from here down: no series has it
 RENUMBERING = 10_000  # added to the index of parts while they are renumbered: above any real one
 
 
@@ -64,6 +78,9 @@ class Snapshot:
     parts: list[StepPart]
     dependencies: list[tuple[int, int]]  # (chain, chain it waits for)
     retimes: list[SeriesRetime] = field(default_factory=list)
+    label_times: list[LabelTime] = field(default_factory=list)
+    label_skips: list[LabelTimeSkip] = field(default_factory=list)
+    label_retimes: list[LabelTimeRetime] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -100,8 +117,33 @@ class Occurrence:
 
     @property
     def takes_time(self) -> bool:
-        """Nothing else can have this time: not so for time of a label, and for work without room before a pin."""
-        return not self.no_room and not self.series.is_label_time
+        """Nothing else can have this time: not so for work without room before a pin."""
+        return not self.no_room
+
+
+@dataclass(frozen=True)
+class LabelOccurrence:
+    """Where a label lies once. No `Occurrence`: it takes no time, so nothing overlaps it."""
+
+    time: LabelTime
+    start: datetime
+    end: datetime
+    key: datetime  # the start its rule gives (what pages post)
+    natural_minutes: int  # the length it has unless you resized this one
+    moved_from: datetime | None = None  # you hold it at another time this once: where it was
+    skip_pk: int | None = None  # the stored change behind that, to undo it
+
+    @property
+    def label(self) -> Label:
+        return self.time.label
+
+    @property
+    def pinned(self) -> bool:
+        return self.moved_from is not None
+
+    @property
+    def minutes(self) -> int:
+        return in_minutes(self.end - self.start)
 
 
 @dataclass
@@ -109,6 +151,7 @@ class Plan:
     """A `solver.Plan` for pages: occurrences and steps as models."""
 
     occurrences: list[Occurrence] = field(default_factory=list)  # by start; chain steps included
+    label_times: list[LabelOccurrence] = field(default_factory=list)  # by start: where your labels lie
     placements: dict[int, Placement] = field(default_factory=dict)  # step pk -> where it went
     unplaceable: list[Step] = field(default_factory=list)  # steps that fit nowhere within the horizon
     late: list[Step] = field(default_factory=list)  # steps placed after their deadline
@@ -138,12 +181,24 @@ def _series_spec(series: Series) -> solver.SeriesSpec:
         rrule=series.rrule,
         until=series.until,
         allowed_weekdays=series.allowed_weekdays,
-        window_start=series.window_start,
-        window_end=series.window_end,
         not_before=series.not_before,
         deadline=series.deadline,
         spread=series.spread,
         label=_label_spec(series.label) if series.label is not None else None,
+    )
+
+
+def _label_time_spec(given: LabelTime) -> solver.SeriesSpec:
+    """The solver lays a label's time out as it does events, but gives it no time."""
+    return solver.SeriesSpec(
+        id=LABEL_TIMES - given.pk,
+        title=given.label.name,
+        kind=solver.Kind.RECURRING if given.repeats else solver.Kind.SINGLE,
+        start=given.start,
+        duration_minutes=given.duration_minutes,
+        rrule=given.rrule,
+        until=given.until,
+        label=_label_spec(given.label),
     )
 
 
@@ -171,12 +226,14 @@ def _part_spec(part: StepPart) -> solver.PartSpec:
     )
 
 
-def _change(skip: Skip) -> solver.OccurrenceChange:
-    return solver.OccurrenceChange(skip.pk, skip.series_id, skip.original_start, skip.moved_to, skip.duration_minutes)
+def _change(skip: Skip | LabelTimeSkip) -> solver.OccurrenceChange:
+    owner = skip.series_id if isinstance(skip, Skip) else LABEL_TIMES - skip.time_id
+    return solver.OccurrenceChange(skip.pk, owner, skip.original_start, skip.moved_to, skip.duration_minutes)
 
 
-def _retime(retime: SeriesRetime) -> solver.Retime:
-    return solver.Retime(retime.series_id, retime.effective_from, retime.shift_minutes, retime.duration_minutes)
+def _retime(retime: SeriesRetime | LabelTimeRetime) -> solver.Retime:
+    owner = retime.series_id if isinstance(retime, SeriesRetime) else LABEL_TIMES - retime.time_id
+    return solver.Retime(owner, retime.effective_from, retime.shift_minutes, retime.duration_minutes)
 
 
 def problem_from(
@@ -186,11 +243,14 @@ def problem_from(
     return solver.Problem(
         now=now,
         tz=timezone.get_current_timezone(),
-        series=[_series_spec(series) for series in snapshot.series],
+        series=[
+            *(_series_spec(series) for series in snapshot.series),
+            *(_label_time_spec(given) for given in snapshot.label_times),
+        ],
         steps=[_step_spec(step) for step in snapshot.steps],
         parts=[_part_spec(part) for part in snapshot.parts],
-        changes=[_change(skip) for skip in snapshot.skips],
-        retimes=[_retime(retime) for retime in snapshot.retimes],
+        changes=[*map(_change, snapshot.skips), *map(_change, snapshot.label_skips)],
+        retimes=[*map(_retime, snapshot.retimes), *map(_retime, snapshot.label_retimes)],
         dependencies=snapshot.dependencies,
         limits=limits,
         horizon=horizon,
@@ -222,14 +282,24 @@ def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occur
     )
 
 
+def _label_occurrence(event: solver.Event, given: LabelTime) -> LabelOccurrence:
+    assert event.key is not None  # (only a part of a chain has none)
+    return LabelOccurrence(
+        given, event.start, event.end, event.key, event.natural_minutes, event.moved_from, event.change_id
+    )
+
+
 def _for_pages(solved: solver.Plan, snapshot: Snapshot) -> Plan:
     series = {s.pk: s for s in snapshot.series}
     steps = {s.pk: s for s in snapshot.steps}
+    given = {LABEL_TIMES - each.pk: each for each in snapshot.label_times}
     return Plan(
         occurrences=[
             _occurrence(e, series[e.series_id], steps[e.step_id] if e.step_id is not None else None)
             for e in solved.events
+            if e.series_id not in given
         ],
+        label_times=[_label_occurrence(e, given[e.series_id]) for e in solved.events if e.series_id in given],
         placements=solved.placements,
         unplaceable=[steps[pk] for pk in solved.unplaceable],
         late=[steps[pk] for pk in solved.late],
@@ -276,6 +346,9 @@ def load() -> Snapshot:
         list(StepPart.objects.all()),
         list(Series.depends_on.through.objects.values_list("from_series_id", "to_series_id")),
         list(SeriesRetime.objects.all()),
+        list(LabelTime.objects.select_related("label")),
+        list(LabelTimeSkip.objects.all()),
+        list(LabelTimeRetime.objects.all()),
     )
 
 
@@ -310,6 +383,12 @@ def occurrences_of(series: Series) -> list[Occurrence]:
     is planned (what they overlap isn't known)."""
     snapshot = Snapshot([series], [], list(series.skips.all()), [], [], list(series.retimes.all()))
     return plan_for(snapshot, timezone.now(), NO_LIMITS).occurrences
+
+
+def label_occurrences_of(given: LabelTime) -> list[LabelOccurrence]:
+    """The same for a label's time."""
+    snapshot = Snapshot([], [], [], [], [], [], [given], list(given.skips.all()), list(given.retimes.all()))
+    return plan_for(snapshot, timezone.now(), NO_LIMITS).label_times
 
 
 # --- storing

@@ -243,7 +243,7 @@ class WeekPageTests(TestCase):
         self.assertIn('aria-label="overlaps Big 10:30-11:00">!</span>', page)
 
     def test_late_blocks_get_the_late_style(self) -> None:
-        chain = make_chain(1, deadline=timezone.now() - timedelta(days=30), window_start=time(9), window_end=time(11))
+        chain = make_chain(1, deadline=timezone.now() - timedelta(days=30), opens=time(9), closes=time(11))
         replan()
 
         page = self.get(start=monday_of_step(chain).isoformat()).content.decode()
@@ -252,7 +252,7 @@ class WeekPageTests(TestCase):
         self.assertIn("after its deadline", page)
 
     def test_finished_parts_are_dimmed(self) -> None:
-        chain = make_chain(1, window_start=time(9), window_end=time(11))
+        chain = make_chain(1, opens=time(9), closes=time(11))
         replan()
         chain.steps.update(done_at=timezone.now())
 

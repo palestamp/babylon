@@ -31,7 +31,7 @@ TODAY = at(12, 7, 22)  # a deadline that leaves one day, or the work would go to
 
 
 def draining_chain(**fields: Any) -> Series:
-    values: dict[str, Any] = {"draining": True, "window_start": time(8), "window_end": time(22), **fields}
+    values: dict[str, Any] = {"draining": True, "opens": time(8), "closes": time(22), **fields}
     return make_chain(0, **values)
 
 
@@ -179,7 +179,7 @@ class RestAroundFixedEventsTests(TestCase):
         Series.objects.create(
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 7), duration_minutes=60
         )
-        chain = make_chain(0, draining=True, window_start=time(6), window_end=time(9))
+        chain = make_chain(0, draining=True, opens=time(6), closes=time(9))
         add_step(chain, 60)  # 08:00-09:00 would run straight into Work
 
         self.assertEqual(starts(run(), chain), [at(12, 8, 6)])

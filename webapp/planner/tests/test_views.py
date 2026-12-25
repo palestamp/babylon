@@ -26,7 +26,7 @@ class PlannerViewTests(TestCase):
     def test_series_list_links_each_series_and_shows_when_it_is_next(self) -> None:
         tomorrow = timezone.now() + timedelta(days=1)
         dentist = Series.objects.create(title="Dentist", kind=Series.Kind.SINGLE, start=tomorrow, duration_minutes=30)
-        chain = make_chain(2, title="Driving theory", window_start=None, window_end=None)
+        chain = make_chain(2, title="Driving theory", opens=None, closes=None)
         replan()
 
         response = self.get("planner:series_list")
@@ -203,8 +203,6 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
             priority="10",
             color="#336699",
             weekdays=["0", "2"],
-            window_start="18:00",
-            window_end="22:00",
         )
 
         series = Series.objects.get()
@@ -471,7 +469,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         # an hour a day at 19:00: a two-hour step needs two days
-        self.chain = make_chain(0, window_start=time(19), window_end=time(20))
+        self.chain = make_chain(0, opens=time(19), closes=time(20))
         self.step = Step.objects.create(series=self.chain, position=1, title="Practice", duration_minutes=120)
         Step.objects.filter(pk=self.step.pk).update(splittable=True)
         replan()
@@ -636,7 +634,7 @@ class StalePlanTests(TestCase):
 
     def test_every_part_a_page_shows_is_a_stored_one(self) -> None:
         # a long step stored as one block, as an older version of the rules would have left it
-        chain = make_chain(0, draining=True, window_start=time(8), window_end=time(22))
+        chain = make_chain(0, draining=True, opens=time(8), closes=time(22))
         step = Step.objects.create(
             series=chain, position=1, title="Ch7", duration_minutes=300, splittable=True, min_part_minutes=30
         )

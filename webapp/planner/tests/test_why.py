@@ -16,12 +16,12 @@ def why(result: Plan, step: Step, part: int = 0) -> str:
     return str(result.placements[step.pk].parts[part].why)
 
 
-EVENING = {"window_start": time(18), "window_end": time(22)}
+EVENING = {"opens": time(18), "closes": time(22)}
 # what is busy on Monday from 8:00 on, the chain's fields, why its one-hour step is where it is
 REASONS: list[tuple[str, dict[str, Any], str]] = [
     ("", {}, "the first free time from now"),
     ("", {"not_before": at(12, 8, 9)}, "the chain starts Tue 8 Dec 09:00"),
-    ("", EVENING, "this chain's window opens at 18:00"),
+    ("", EVENING, 'the next "18:00-22:00" starts Mon 7 Dec 18:00'),
     ("", {"allowed_weekdays": "1"}, "Monday is not one of this chain's days"),
     ("7 8:00-9:00", {}, "Busy until 09:00"),
     ("7 8:30-9:00", {}, "the first free stretch of 60 min"),  # 08:00-08:30 is only half an hour
@@ -37,7 +37,7 @@ class BindingBoundTests(TestCase):
                     Series.objects.create(
                         title="Busy", kind=Series.Kind.SINGLE, priority=90, start=start, duration_minutes=minutes
                     )
-                step = add_step(make_chain(0, **{"window_start": None, "window_end": None, **fields}))
+                step = add_step(make_chain(0, **{"opens": None, "closes": None, **fields}))
 
                 self.assertEqual(why(run(at(12, 7, 8)), step), reason)
 

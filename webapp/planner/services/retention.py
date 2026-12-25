@@ -5,7 +5,8 @@ Nothing past changes, so keeping it only makes every undo snapshot (`history.cap
 * completed chains: every step finished, the last one before the cutoff. A chain in progress is never
   touched, not even its old finished steps;
 * single events, and recurring ones whose last start (`until`) has passed, with everything of theirs;
-* the changed occurrences (`Skip`) of the recurring events that go on;
+* times of labels that ended the same way (the labels stay);
+* the changed occurrences (`Skip`, `LabelTimeSkip`) of what goes on repeating;
 * the past days' own budgets (`DayBudget`);
 * undo snapshots older than that (undoing them would bring the old rows back).
 
@@ -19,7 +20,7 @@ from itertools import groupby
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import DayBudget, Revision, Series, Skip, Step, StepPart
+from ..models import DayBudget, LabelTime, LabelTimeSkip, Revision, Series, Skip, Step, StepPart
 from . import config
 from .scheduler import replan
 
@@ -28,12 +29,14 @@ from .scheduler import replan
 class Purged:
     series: int = 0
     occurrences: int = 0
+    label_times: int = 0
     revisions: int = 0
     days: int = 0
 
     def __str__(self) -> str:
         return (
-            f"Deleted {self.series} series, {self.occurrences} changed occurrence(s), "
+            f"Deleted {self.series} series, {self.label_times} time(s) of labels, "
+            f"{self.occurrences} changed occurrence(s), "
             f"{self.days} day budget(s) and {self.revisions} undo snapshot(s)."
         )
 
@@ -65,46 +68,35 @@ def _old_chains(before: datetime) -> list[int]:
     return old
 
 
-def _length(series: Series, skip: Skip | None = None) -> timedelta:
-    minutes = (skip.duration_minutes if skip is not None else None) or series.duration_minutes or 0
+type Timed = Series | LabelTime
+type Change = Skip | LabelTimeSkip
+
+
+def _length(timed: Timed, change: Change | None = None) -> timedelta:
+    minutes = (change.duration_minutes if change is not None else None) or timed.duration_minutes or 0
     return timedelta(minutes=minutes)
 
 
-def _old_events(before: datetime) -> list[int]:
-    """Single events that ended before `before` (where you moved them included), and recurring ones that did
-    for good."""
-    old = []
-    moved = {skip.series_id: skip for skip in Skip.objects.filter(series__kind=Series.Kind.SINGLE)}
-    for series in Series.objects.filter(kind=Series.Kind.SINGLE, start__isnull=False):
-        assert series.start is not None
-        skip = moved.get(series.pk)
-        start = max(series.start, (skip.moved_to if skip is not None else None) or series.start)
-        if start + _length(series, skip) < before:
-            old.append(series.pk)
-    ends: dict[int, datetime] = {}  # recurring series -> when the last occurrence you moved ends
-    for skip in Skip.objects.filter(series__kind=Series.Kind.RECURRING, moved_to__isnull=False).select_related(
-        "series"
-    ):
-        assert skip.moved_to is not None
-        end = skip.moved_to + _length(skip.series, skip)
-        ends[skip.series_id] = max(end, ends.get(skip.series_id, end))
-    for series in Series.objects.filter(kind=Series.Kind.RECURRING, until__isnull=False):
-        assert series.until is not None
-        ended = series.until + _length(series)
-        if max(ended, ends.get(series.pk, ended)) < before:
-            old.append(series.pk)
-    return old
+def _is_over(timed: Timed, before: datetime) -> bool:
+    """It ended before `before` for good, where you moved it included: once, or with its last start (`until`)."""
+    last = timed.until if timed.rrule else timed.start
+    if last is None:
+        return False
+    changes: list[Change] = list(timed.skips.all())
+    ends = [change.moved_to + _length(timed, change) for change in changes if change.moved_to is not None]
+    length = _length(timed, changes[0] if changes and not timed.rrule else None)
+    return max([last + length, *ends]) < before
 
 
-def _old_changes(before: datetime) -> list[int]:
-    """Changed occurrences of recurring events that ended before `before`, both where the rule put them and
-    where you moved them."""
-    old = []
-    for skip in Skip.objects.filter(series__kind=Series.Kind.RECURRING).select_related("series"):
-        start = max(skip.original_start, skip.moved_to or skip.original_start)
-        if start + _length(skip.series, skip) < before:
-            old.append(skip.pk)
-    return old
+def _old_changes(timed: Timed, before: datetime) -> list[int]:
+    """Changed occurrences of what repeats that ended before `before`, both where the rule put them and where you
+    moved them."""
+    changes: list[Change] = list(timed.skips.all()) if timed.rrule else []
+    return [
+        change.pk
+        for change in changes
+        if max(change.original_start, change.moved_to or change.original_start) + _length(timed, change) < before
+    ]
 
 
 def purge(now: datetime | None = None) -> Purged:
@@ -113,13 +105,19 @@ def purge(now: datetime | None = None) -> Purged:
     if before is None:
         return Purged()
     with transaction.atomic():
-        series = _old_chains(before) + _old_events(before)
+        events = Series.objects.exclude(kind=Series.Kind.CHAIN).prefetch_related("skips")
+        times = list(LabelTime.objects.prefetch_related("skips"))
+        series = _old_chains(before) + [event.pk for event in events if _is_over(event, before)]
+        old_times = [given.pk for given in times if _is_over(given, before)]
+        changes = [pk for event in events if event.pk not in series for pk in _old_changes(event, before)]
+        label_changes = [pk for given in times if given.pk not in old_times for pk in _old_changes(given, before)]
         Series.objects.filter(pk__in=series).delete()  # their steps, parts and changes go with them
-        changes = _old_changes(before)
+        LabelTime.objects.filter(pk__in=old_times).delete()
         Skip.objects.filter(pk__in=changes).delete()
+        LabelTimeSkip.objects.filter(pk__in=label_changes).delete()
         days, _ = DayBudget.objects.filter(date__lt=timezone.localdate(before)).delete()
         revisions, _ = Revision.objects.filter(created__lt=before).delete()
-        purged = Purged(len(series), len(changes), revisions, days)
-        if series or changes:
+        purged = Purged(len(series), len(changes) + len(label_changes), len(old_times), revisions, days)
+        if series or changes or old_times or label_changes:
             replan(now)
     return purged

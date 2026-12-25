@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from ...models import Series
+from ...models import LabelTime, Series
 from ..scheduler import Plan
 
 IMPORTED = "This event comes from Google Calendar: change it there."
@@ -16,9 +16,9 @@ class PlannerError(Exception):
     """A change that is not allowed, with a message that is safe to show."""
 
 
-def local_only(series: Series) -> None:
+def local_only(series: Series | LabelTime) -> None:
     """Google owns an imported series' time and occurrences (`google_sync`): refuse to change them here."""
-    if series.imported:
+    if isinstance(series, Series) and series.imported:
         raise PlannerError(IMPORTED)
 
 

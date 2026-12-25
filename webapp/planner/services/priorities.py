@@ -7,17 +7,14 @@ from itertools import groupby
 from operator import attrgetter
 
 from django.db import transaction
-from django.db.models import Q
 
 from ..models import Series
 from .scheduler import replan
 
 
 def levels() -> list[list[Series]]:
-    """The rows, highest priority first. Within a row the older series comes first (it wins a tie). Time of a label
-    competes with nothing, so it isn't among them."""
-    label_time = Q(label__isnull=False) & ~Q(kind=Series.Kind.CHAIN)
-    by_row = Series.objects.exclude(label_time).order_by("-priority", "created_at", "pk")
+    """The rows, highest priority first. Within a row the older series comes first (it wins a tie)."""
+    by_row = Series.objects.order_by("-priority", "created_at", "pk")
     return [list(row) for _, row in groupby(by_row, key=attrgetter("priority"))]
 
 

@@ -10,7 +10,6 @@ from .explain import clock, in_minutes, lateness, no_room_before, order_note, ov
 from .grid import GRID, NEVER, Piece
 from .problem import StepSpec
 from .result import Event, PartPlan, Placement, Plan
-from .timeline import at_local
 
 
 def write_down(chains: Server, events: Sequence[Event]) -> Plan:
@@ -84,8 +83,11 @@ class ChainWriter:
             return ""
         return over_block_limit(timedelta(minutes=longest))
 
-    def _no_label_time(self) -> str:
-        return f'no room in "{self.series.label.name}"' if self.series.label is not None else ""
+    def _no_label_time(self, step: StepSpec) -> str:
+        """Said of the first step without a place: the later ones only wait for it."""
+        first = next(s.id for s in self.chains.steps[self.pk] if s.id in self.laid.unplaced)
+        label = self.series.label
+        return f'no room in "{label.name}"' if label is not None and step.id == first else ""
 
     def _place(self, step: StepSpec, parts: list[PartPlan]) -> None:
         stored = self.chains.inputs.parts.get(step.id, [])
@@ -100,7 +102,7 @@ class ChainWriter:
             unplaceable=unplaced,
             parts=tuple(parts),
             late=any(part.late for part in parts),
-            reason=self._too_long(step) or self._no_label_time() if unplaced else "".join(reasons),
+            reason=self._too_long(step) or self._no_label_time(step) if unplaced else "".join(reasons),
         )
         if unplaced:
             self.plan.unplaceable.append(step.id)
@@ -166,10 +168,6 @@ class ChainWriter:
         date = at.days[day]
         if str(date.weekday()) not in series.allowed_weekdays:
             yield f"{date:%A} is not one of this chain's days"
-        if series.window_start and earliest < at.minute(at_local(date, series.window_start, self.tz)):
-            yield f"this chain's window opens at {series.window_start:%H:%M}"
-        if series.window_end and earliest >= at.minute(at_local(date, series.window_end, self.tz)):
-            yield f"that day's window ended at {series.window_end:%H:%M}"
         yield self._label_closed(earliest)
         if at.day(piece.start) != day:  # pushed to another day: how tiring that day is comes first
             yield self._tiring(step, day, piece)

@@ -8,9 +8,9 @@ from typing import Any
 from unittest import TestCase
 
 from planner import solver
-from planner.solver import Kind, Limits, OccurrenceChange, PartSpec, Problem, SeriesSpec, StepSpec, solve
+from planner.solver import Kind, Limits, OccurrenceChange, PartSpec, SeriesSpec, StepSpec, solve
 
-from .helpers import AMS, at
+from .helpers import AMS, asked, at, hours
 
 SOLVER = Path(solver.__file__).parent
 NOW = at(12, 7, 7)  # Monday morning
@@ -27,7 +27,7 @@ WORK = SeriesSpec(
 
 def evening_chain(pk: int, title: str, priority: int, **fields: Any) -> SeriesSpec:
     """A chain that may run 18:00-22:00 any day."""
-    chain = SeriesSpec(pk, title, Kind.CHAIN, priority=priority, window_start=time(18), window_end=time(22))
+    chain = SeriesSpec(pk, title, Kind.CHAIN, priority=priority, label=hours(time(18), time(22)))
     return replace(chain, **fields)
 
 
@@ -54,7 +54,7 @@ class SolveTests(TestCase):
     def test_an_occurrence_wholly_under_a_higher_priority_stays_and_says_so(self) -> None:
         dentist = SeriesSpec(2, "Dentist", Kind.SINGLE, priority=10, start=at(12, 7, 10), duration_minutes=60)
 
-        plan = solve(Problem(NOW, AMS, [WORK, dentist], horizon=timedelta(days=1)))
+        plan = solve(asked(NOW, AMS, [WORK, dentist], horizon=timedelta(days=1)))
 
         event = next(e for e in plan.events if e.series_id == dentist.id)
         self.assertEqual((event.start, event.end), (at(12, 7, 10), at(12, 7, 11)))
@@ -70,7 +70,7 @@ class SolveTests(TestCase):
         steps = [StepSpec(40, chain.id, 1, "Read", duration_minutes=180, splittable=True, min_part_minutes=60)]
         limits = Limits(daily=timedelta(minutes=60))  # one hour a day: the second part goes to the next day
 
-        plan = solve(Problem(NOW, AMS, [sleep, driving, chain], steps, limits=limits, horizon=timedelta(days=4)))
+        plan = solve(asked(NOW, AMS, [sleep, driving, chain], steps, limits=limits, horizon=timedelta(days=4)))
 
         night = next(e for e in plan.events if e.series_id == sleep.id and e.start == at(12, 8, 23, 30))
         self.assertEqual((night.start, night.end), (at(12, 8, 23, 30), at(12, 9, 8, 40)))  # you decide what to do
@@ -90,7 +90,7 @@ class SolveTests(TestCase):
         steps = [StepSpec(50, chain.id, 1, "Draft", duration_minutes=60)]
         saturday = at(12, 12, 9)
 
-        plan = solve(Problem(saturday, AMS, [day, call, picnic, chain], steps, horizon=timedelta(days=1)))
+        plan = solve(asked(saturday, AMS, [day, call, picnic, chain], steps, horizon=timedelta(days=1)))
 
         hike = next(e for e in plan.events if e.series_id == day.id)
         self.assertEqual(hike.overlaps, ((at(12, 12, 12), at(12, 12, 13), "Call"),))
@@ -101,13 +101,13 @@ class SolveTests(TestCase):
         chain = evening_chain(2, "Theory", 10)
         steps = [StepSpec(10 + n, chain.id, n, f"Step {n}", duration_minutes=150) for n in (1, 2)]
 
-        plan = solve(Problem(NOW, AMS, [WORK, chain], steps))
+        plan = solve(asked(NOW, AMS, [WORK, chain], steps))
 
         self.assertEqual(
             [(plan.placements[s.id].start, plan.placements[s.id].end) for s in steps],
             [(at(12, 7, 18), at(12, 7, 20, 30)), (at(12, 8, 18), at(12, 8, 20, 30))],
         )
-        self.assertEqual(plan.placements[11].parts[0].why, "this chain's window opens at 18:00")
+        self.assertEqual(plan.placements[11].parts[0].why, 'the next "18:00-22:00" starts Mon 7 Dec 18:00')
         self.assertEqual(
             plan.placements[12].parts[0].why, "the first free stretch of 150 min"
         )  # 20:30-22:00 is too short
@@ -117,7 +117,7 @@ class SolveTests(TestCase):
         dinner = SeriesSpec(3, "Dinner", Kind.SINGLE, priority=20, start=at(12, 7, 19), duration_minutes=60)
         step = StepSpec(10, chain.id, 1, "Draft", duration_minutes=120, splittable=True)
 
-        plan = solve(Problem(NOW, AMS, [chain, dinner], [step]))
+        plan = solve(asked(NOW, AMS, [chain, dinner], [step]))
 
         self.assertEqual(
             [(p.start, p.end) for p in plan.placements[step.id].parts],
@@ -132,7 +132,7 @@ class SolveTests(TestCase):
         for freeze in (timedelta(), 24 * hour):
             with self.subTest(freeze=freeze):
                 limits = Limits(block=hour, freeze=freeze)
-                plan = solve(Problem(NOW, AMS, [chain], [step], [stored], limits=limits))
+                plan = solve(asked(NOW, AMS, [chain], [step], [stored], limits=limits))
                 self.assertEqual(plan.unplaceable, [])
                 self.assertEqual([p.length for p in plan.placements[10].parts], [timedelta(minutes=50)] * 3)
 
@@ -140,14 +140,14 @@ class SolveTests(TestCase):
         chain = evening_chain(2, "Essay", 10)
         dinner = SeriesSpec(3, "Dinner", Kind.SINGLE, start=at(12, 7, 18, 50), duration_minutes=10)
         step = StepSpec(10, chain.id, 1, duration_minutes=120, splittable=True, min_part_minutes=50)
-        plan = solve(Problem(NOW, AMS, [chain, dinner], [step], limits=Limits(block=timedelta(hours=1))))
+        plan = solve(asked(NOW, AMS, [chain, dinner], [step], limits=Limits(block=timedelta(hours=1))))
         self.assertEqual(plan.unplaceable, [])
         self.assertEqual([p.start for p in plan.placements[10].parts], [at(12, 7, 19), at(12, 7, 20)])
 
     def test_recut_a_step_to_fit_the_actual_gaps(self) -> None:
-        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8))
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, label=hours(time(7), time(8)))
         step = StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50)
-        problem = Problem(NOW, AMS, [chain], [step], limits=Limits(block=timedelta(hours=2)), horizon=timedelta(days=3))
+        problem = asked(NOW, AMS, [chain], [step], limits=Limits(block=timedelta(hours=2)), horizon=timedelta(days=3))
         for minutes, expected in [(150, [50, 50, 50]), (155, [55, 50, 50]), (165, [60, 55, 50])]:
             with self.subTest(minutes=minutes):
                 plan = solve(replace(problem, steps=[replace(step, duration_minutes=minutes)]))
@@ -162,28 +162,28 @@ class SolveTests(TestCase):
         self.assertEqual([p.length for p in short.placements[10].parts], [timedelta(hours=1)])
 
     def test_skip_a_short_gap_when_only_the_two_larger_gaps_can_finish_the_step(self) -> None:
-        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(7, 55))
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, label=hours(time(7), time(7, 55)))
         meeting = SeriesSpec(2, "Meeting", Kind.SINGLE, start=at(12, 7, 7, 50), duration_minutes=10)
         step = StepSpec(10, 1, 1, duration_minutes=110, splittable=True, min_part_minutes=50)
-        plan = solve(Problem(NOW, AMS, [chain, meeting], [step], horizon=timedelta(days=3)))
+        plan = solve(asked(NOW, AMS, [chain, meeting], [step], horizon=timedelta(days=3)))
         self.assertEqual(plan.unplaceable, [])
         self.assertEqual([p.start for p in plan.placements[10].parts], [at(12, 8, 7), at(12, 9, 7)])
 
     def test_recut_before_a_pin_keeps_the_pin_and_the_following_step_in_order(self) -> None:
-        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8))
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, label=hours(time(7), time(8)))
         steps = [StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50), StepSpec(11, 1, 2)]
         pin = PartSpec(1, 11, 0, at(12, 9, 7, 50), at(12, 9, 8, 50), pinned=True)
-        plan = solve(Problem(NOW, AMS, [chain], steps, [pin]))
+        plan = solve(asked(NOW, AMS, [chain], steps, [pin]))
         self.assertEqual(plan.late, [])
         self.assertEqual(plan.placements[10].end, pin.start)
         self.assertEqual(plan.placements[11].start, pin.start)
 
     def test_a_frozen_hour_can_be_recut_but_a_pinned_or_finished_hour_stays(self) -> None:
-        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8))
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, label=hours(time(7), time(8)))
         step = StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50)
         hour = timedelta(hours=1)
         stored = PartSpec(1, 10, 0, NOW, NOW + hour)
-        problem = Problem(NOW, AMS, [chain], [step], [stored], limits=Limits(block=2 * hour, freeze=hour))
+        problem = asked(NOW, AMS, [chain], [step], [stored], limits=Limits(block=2 * hour, freeze=hour))
         plan = solve(problem)
         self.assertEqual(plan.unplaceable, [])
         self.assertEqual([p.length for p in plan.placements[10].parts], [timedelta(minutes=50)] * 3)
@@ -194,10 +194,10 @@ class SolveTests(TestCase):
                 self.assertEqual([(p.start, p.end) for p in plan.placements[10].parts], [(fixed.start, fixed.end)])
 
     def test_draining_work_can_grow_by_less_than_a_minimum_part_per_day(self) -> None:
-        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8), draining=True)
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, label=hours(time(7), time(8)), draining=True)
         step = StepSpec(10, 1, 1, duration_minutes=170, splittable=True, min_part_minutes=50)
         limits = Limits(block=timedelta(hours=2), daily=timedelta(hours=1), rest_per_hour=15)
-        plan = solve(Problem(NOW, AMS, [chain], [step], limits=limits, horizon=timedelta(days=3)))
+        plan = solve(asked(NOW, AMS, [chain], [step], limits=limits, horizon=timedelta(days=3)))
         self.assertEqual(plan.unplaceable, [])
         self.assertEqual([p.length for p in plan.placements[10].parts], [timedelta(minutes=m) for m in (60, 60, 50)])
 
@@ -207,7 +207,7 @@ class SolveTests(TestCase):
         low = evening_chain(3, "Low", 1, deadline=at(12, 7, 22), **window)
         steps = [StepSpec(20, high.id, 1, duration_minutes=240), StepSpec(30, low.id, 1, duration_minutes=60)]
 
-        plan = solve(Problem(NOW, AMS, [high, low], steps))
+        plan = solve(asked(NOW, AMS, [high, low], steps))
 
         self.assertEqual(plan.late, [])
         self.assertEqual(plan.placements[30].start, at(12, 7, 18))
@@ -217,7 +217,7 @@ class SolveTests(TestCase):
         chain = evening_chain(2, "Theory", 10)
         step = StepSpec(10, chain.id, 1, duration_minutes=60)
 
-        plan = solve(Problem(NOW.astimezone(UTC), AMS, [chain], [step]))
+        plan = solve(asked(NOW.astimezone(UTC), AMS, [chain], [step]))
 
         self.assertEqual(plan.placements[step.id].start, datetime(2026, 12, 7, 17, tzinfo=UTC))
 
@@ -233,7 +233,7 @@ class PinnedTests(TestCase):
         moved = [OccurrenceChange(pk, pk, start, moved_to=tomorrow) for pk, start in starts.items()]
         stale = OccurrenceChange(5, 1, at(9, 9, 7), moved_to=tomorrow)  # not a start of its rule
 
-        plan = solve(Problem(now, AMS, [gym, late, once, ahead], changes=[*moved, stale]))
+        plan = solve(asked(now, AMS, [gym, late, once, ahead], changes=[*moved, stale]))
 
         there = [event for event in plan.events if event.start == tomorrow]
         self.assertEqual({event.series_id: event.key for event in there}, starts)
@@ -250,7 +250,7 @@ class PinnedTests(TestCase):
         step = StepSpec(10, self.CHAIN.id, 1)
         part = PartSpec(100, step.id, 0, at(12, 7, 10), at(12, 7, 11), pinned=True)
 
-        plan = solve(Problem(NOW, AMS, [WORK, self.CHAIN], [step], [part], horizon=timedelta(days=1)))
+        plan = solve(asked(NOW, AMS, [WORK, self.CHAIN], [step], [part], horizon=timedelta(days=1)))
 
         work = next(e for e in plan.events if e.series_id == WORK.id and e.start == at(12, 7, 9))
         self.assertEqual((work.end, work.overlaps), (at(12, 7, 18), ()))
@@ -262,7 +262,7 @@ class PinnedTests(TestCase):
         chain = evening_chain(2, "Study", 10, draining=True)
         step = StepSpec(10, chain.id, 1)
 
-        plan = solve(Problem(NOW, AMS, [gym, chain], [step], changes=[moved], limits=Limits(daily=timedelta(hours=1))))
+        plan = solve(asked(NOW, AMS, [gym, chain], [step], changes=[moved], limits=Limits(daily=timedelta(hours=1))))
 
         self.assertEqual(plan.placements[step.id].start, at(12, 7, 18))  # not pushed to Tuesday
 
@@ -270,7 +270,7 @@ class PinnedTests(TestCase):
         step = StepSpec(10, self.CHAIN.id, 1, duration_minutes=30)  # shortened after it was pinned
         part = PartSpec(100, step.id, 0, at(12, 7, 10), at(12, 7, 11), pinned=True)
 
-        plan = solve(Problem(NOW, AMS, [self.CHAIN], [step], [part]))
+        plan = solve(asked(NOW, AMS, [self.CHAIN], [step], [part]))
 
         self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 10), at(12, 7, 11), True)])
 
@@ -281,7 +281,7 @@ class PinnedTests(TestCase):
             PartSpec(101, step.id, 1, at(12, 7, 15), at(12, 7, 16)),
         ]
 
-        plan = solve(Problem(NOW, AMS, [self.CHAIN], [step], parts))
+        plan = solve(asked(NOW, AMS, [self.CHAIN], [step], parts))
 
         self.assertEqual(
             self.spans(plan, step.id), [(at(12, 7, 7), at(12, 7, 8), False), (at(12, 7, 10), at(12, 7, 11), True)]
@@ -291,6 +291,6 @@ class PinnedTests(TestCase):
         step = StepSpec(10, self.CHAIN.id, 1)
         part = PartSpec(100, step.id, 0, at(12, 7, 9), at(12, 7, 10))
 
-        plan = solve(Problem(at(12, 7, 9, 30), AMS, [self.CHAIN], [step], [part]))
+        plan = solve(asked(at(12, 7, 9, 30), AMS, [self.CHAIN], [step], [part]))
 
         self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 9, 30), at(12, 7, 10, 30), False)])

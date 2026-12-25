@@ -179,7 +179,7 @@ class YearPageTests(FrozenClockMixin, TestCase):
 
     def test_the_page_shows_each_chain_and_links_to_it(self) -> None:
         make_work()
-        driving = make_chain(2, window_start=time(18), window_end=time(22))
+        driving = make_chain(2, opens=time(18), closes=time(22))
         replan()
 
         response = self.get()
@@ -205,7 +205,7 @@ class YearPageTests(FrozenClockMixin, TestCase):
         event = {**common, "kind": "single", "start_0": "2026-12-26", "start_1": "10:00", "duration_minutes": "600"}
         self.client.post(reverse("planner:series_new"), {**event, "title": "Holiday"})
         self.client.post(reverse("planner:series_new"), {**event, "title": "Dentist", "show_on_year": ""})
-        chain = {**common, "kind": "chain", "weekdays": ["0"], "window_start": "18:00", "window_end": "22:00"}
+        chain = {**common, "kind": "chain", "weekdays": ["0"]}
         self.client.post(reverse("planner:series_new"), {**chain, "title": "Ethics"})
 
         shown = dict(Series.objects.values_list("title", "show_on_year"))

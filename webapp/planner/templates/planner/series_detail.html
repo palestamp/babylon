@@ -10,7 +10,7 @@
 
     <header class="series-head">
       <div class="series-title">
-        <h2>{{ series.title }}{% if series.tires %}<sup>{% include './partials/draining.html' %}</sup>{% endif %}</h2>
+        <h2>{{ series.title }}{% if series.draining %}<sup>{% include './partials/draining.html' %}</sup>{% endif %}</h2>
         <div class="series-tools">
           <a class="btn btn-default btn-sm" href="{% url 'planner:series_edit' series.pk %}">edit</a>
         </div>
@@ -18,8 +18,8 @@
       <div class="chips">
         {% if series.kind != 'chain' %}<span class="chip">{{ series.get_kind_display }}</span>{% endif %}
         {% if series.imported %}<span class="chip" title="Change it in Google Calendar; remove the planner's address from its guests to drop it">{% include './partials/google.html' %}</span>{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
-        {% if series.is_label_time %}<a class="chip" href="{% url 'planner:settings' %}#labels" title="it takes no time itself">time of {{ series.label.name }}</a>{% elif series.label %}<a class="chip" href="{% url 'planner:settings' %}#labels" title="planned only in the time this label covers">in {{ series.label.name }}</a>{% endif %}
-        {% if series.kind != 'chain' and not series.is_label_time %}<span class="chip">priority {{ series.priority }}</span>{% endif %}
+        {% if series.label %}<a class="chip" href="{% url 'planner:label_edit' series.label.pk %}" title="planned only in the time this label covers">in {{ series.label.name }}</a>{% endif %}
+        {% if series.kind != 'chain' %}<span class="chip">priority {{ series.priority }}</span>{% endif %}
         {% if series.kind == 'chain' %}
           {% for other in waiting_for %}<a class="chip" href="{% url 'planner:series_detail' other.pk %}">after {{ other.title }}</a>{% endfor %}
           {% if series.not_before %}<span class="chip">from {{ series.not_before|date:"D j M Y, H:i" }}</span>{% endif %}

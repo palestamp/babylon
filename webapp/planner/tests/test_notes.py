@@ -14,7 +14,7 @@ from .test_history import add_step, run
 
 def evenings(title: str, **fields: Any) -> Series:
     """An hour a day at 18:00."""
-    return make_chain(0, title=title, window_start=time(18), window_end=time(19), **fields)
+    return make_chain(0, title=title, opens=time(18), closes=time(19), **fields)
 
 
 class CapacityNoteTests(TestCase):

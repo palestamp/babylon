@@ -28,7 +28,7 @@ LONG_AGO = datetime(1900, 1, 1, tzinfo=UTC)
 ENDLESS = timedelta(days=9999)
 NEARBY = timedelta(days=1)
 EVERY_DAY = "0123456"
-type Asked = tuple[str, time | None, time | None, MadeLabel | None]  # what a chain may use: days, hours, label
+type Asked = tuple[str, MadeLabel | None]  # what a chain may use: days, label
 
 
 def _utc(moment: datetime) -> datetime:
@@ -344,11 +344,9 @@ class World:
         begin: datetime,
         end: datetime,
         days: str = EVERY_DAY,
-        opens_at: time | None = None,
-        closes_at: time | None = None,
         made: MadeLabel | None = None,
     ) -> Label:
-        """What is left of each day between its hours, where the label `made` lies. (It never runs past midnight.)"""
+        """What is left of each of these days where the label `made` lies. (It never runs past midnight.)"""
         label = Label(name)
         taken = [(event.start, event.end) for event in self.events if not event.dropped]
         if made is not None and made.all_time:
@@ -362,9 +360,8 @@ class World:
             taken.append((reached, FOREVER))
         taken.sort()
         first, day = 0, self.day(begin)
-        while (opens := self.at(day, opens_at or time.min)) < end:
-            midnight = self.at(day + timedelta(days=1), time.min)
-            closes = midnight if closes_at is None else self.at(day, closes_at)
+        while (opens := self.at(day, time.min)) < end:
+            closes = self.at(day + timedelta(days=1), time.min)
             cursor = opens if str(day.weekday()) in days else closes
             for start, stop in taken[first:]:
                 if start >= closes or cursor >= closes:
@@ -374,26 +371,24 @@ class World:
                 cursor = max(cursor, stop)
             if cursor < closes:
                 label.intervals.append(Interval(self, cursor, closes, label))
-            while first < len(taken) and taken[first][1] <= midnight:
+            while first < len(taken) and taken[first][1] <= closes:
                 first += 1
             day += timedelta(days=1)
         return label
 
     def label_for(self, chain: Chain) -> Label:
         """Its label as far as no event takes that time: all of it, or what is left for a chain that may only use some
-        days or hours. Without a label of yours it is the default one."""
+        days. Without a label of yours it is the default one."""
         spec = chain.spec
-        days, opens, closes, made = asked = (spec.allowed_weekdays, spec.window_start, spec.window_end, spec.label)
-        if asked == (EVERY_DAY, None, None, None):
+        days, made = asked = (spec.allowed_weekdays, spec.label)
+        if asked == (EVERY_DAY, None):
             return self.default
         if asked not in self._own_labels:
             named = "" if days == EVERY_DAY else f" on {', '.join(calendar.day_abbr[int(day)] for day in days)}"
             free = self.default.intervals
             begin, end = (free[0].start, free[-1].end) if free else (self.now, self.now)
-            name = made.name if made is not None else "default"
-            if (days, opens, closes) != (EVERY_DAY, None, None):
-                name += f"{named} {opens or time.min:%H:%M}-{closes or time.min:%H:%M}"
-            self._own_labels[asked] = self._free(name, begin, end, days, opens, closes, made)
+            name = (made.name if made is not None else "default") + named
+            self._own_labels[asked] = self._free(name, begin, end, days, made)
         return self._own_labels[asked]
 
     def _times(self, made: MadeLabel) -> list[tuple[datetime, datetime]]:

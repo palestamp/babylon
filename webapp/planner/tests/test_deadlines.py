@@ -47,7 +47,7 @@ class StartAndDeadlineTests(TestCase):
         self.assertFalse(Step.objects.filter(late=True).exists())
 
     def test_a_week_with_no_room_makes_the_step_late_but_still_places_it(self) -> None:
-        chain = make_chain(0, window_start=time(18), window_end=time(19))
+        chain = make_chain(0, opens=time(18), closes=time(19))
         Series.objects.create(  # every evening of week one is taken
             title="Away",
             kind=Series.Kind.RECURRING,
@@ -338,7 +338,7 @@ class DeadlinePageTests(TestCase):
         self.assertContains(page, 'name="day" value="2026-12-26"')  # your own date is kept, and the form has it
 
     def test_a_step_that_holds_up_a_due_one_is_late(self) -> None:
-        chain = make_chain(0, window_start=time(18), window_end=time(19))
+        chain = make_chain(0, opens=time(18), closes=time(19))
         for deadline in (None, at(12, 20), at(12, 8)):  # an hour a day from the 7th
             add_step(chain, deadline=deadline)
         with patch("django.utils.timezone.now", return_value=NOW):
@@ -456,7 +456,7 @@ class LatePartTests(TestCase):
 
     def setUp(self) -> None:
         # an hour each evening: a two-hour step needs two evenings; the deadline falls between them
-        self.chain = make_chain(0, window_start=time(18), window_end=time(19))
+        self.chain = make_chain(0, opens=time(18), closes=time(19))
         self.step = add_step(self.chain, 120, splittable=True, deadline=at(12, 7, 19, 30))
 
     def test_only_the_part_behind_the_deadline_is_late(self) -> None:

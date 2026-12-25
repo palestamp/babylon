@@ -4,7 +4,7 @@ import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 
 DEFAULT_HORIZON = timedelta(days=365)  # nothing is placed further ahead than this
@@ -69,7 +69,7 @@ class Label:
 @dataclass(frozen=True)
 class SeriesSpec:
     """Something on the calendar. Single and recurring series use `start`, `duration_minutes`, `rrule` and
-    `until`; chains use the window, the weekdays, `not_before`, `deadline` and `spread`."""
+    `until`; chains use the label, the weekdays, `not_before`, `deadline` and `spread`."""
 
     id: int
     title: str
@@ -82,8 +82,6 @@ class SeriesSpec:
     rrule: str = ""  # RFC 5545, recurring only
     until: datetime | None = None  # the last start of a bound stream
     allowed_weekdays: str = "0123456"  # digits 0 (Monday) to 6 (Sunday) a step may start on
-    window_start: time | None = None  # local time steps start no earlier than
-    window_end: time | None = None  # ...and end no later than
     not_before: datetime | None = None
     deadline: datetime | None = None
     spread: bool = False  # light days up to the deadline, though the work isn't draining
@@ -171,7 +169,7 @@ class Problem:
     """Everything one plan is made from."""
 
     now: datetime
-    tz: tzinfo  # local time: days, windows and the daily budget follow it
+    tz: tzinfo  # local time: days and the daily budget follow it
     series: Sequence[SeriesSpec]
     steps: Sequence[StepSpec] = ()
     parts: Sequence[PartSpec] = ()

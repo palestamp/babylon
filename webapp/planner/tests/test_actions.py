@@ -110,7 +110,7 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
     def test_the_week_carries_the_reason(self) -> None:
         week = self.client.get(reverse("planner:week"))
 
-        self.assertContains(week, "why here: this chain&#x27;s window opens at 18:00")
+        self.assertContains(week, "why here: the next &quot;18:00-22:00&quot; starts")
         self.assertContains(week, "why here: right after step 1")
 
     def test_the_series_page_leaves_the_reasons_to_the_week(self) -> None:

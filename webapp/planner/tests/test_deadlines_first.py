@@ -11,7 +11,7 @@ from .helpers import AMS, NOW, at, make_chain, make_plan
 
 def evenings(**fields: Any) -> Series:
     """An hour a day at 18:00, so each step takes a whole day."""
-    return make_chain(0, window_start=time(18), window_end=time(19), **fields)
+    return make_chain(0, opens=time(18), closes=time(19), **fields)
 
 
 def add_step(chain: Series, minutes: int = 60, **fields: Any) -> Step:
@@ -119,7 +119,7 @@ class DeadlinesFirstTests(TestCase):
     def test_work_that_can_go_elsewhere_makes_way_for_a_deadline(self) -> None:
         """The errand is due first, but may go at any hour; the visit is only possible 18:00-19:00."""
         Series.objects.all().delete()
-        errand = make_chain(0, title="Errand", window_start=time(18), window_end=None)
+        errand = make_chain(0, title="Errand", opens=time(18), closes=None)
         add_step(errand, deadline=at(12, 7, 21))
         visit = evenings(title="Visit")
         add_step(visit, deadline=at(12, 7, 22))
@@ -131,7 +131,7 @@ class DeadlinesFirstTests(TestCase):
 
     def test_work_that_can_go_elsewhere_makes_way_for_work_without_any_other_place(self) -> None:
         Series.objects.all().delete()
-        errand = make_chain(0, title="Errand", window_start=time(18), window_end=None)
+        errand = make_chain(0, title="Errand", opens=time(18), closes=None)
         add_step(errand, deadline=at(12, 7, 21))
         visit = evenings(title="Visit", allowed_weekdays="0")
         add_step(visit)
