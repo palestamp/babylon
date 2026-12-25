@@ -54,6 +54,7 @@ class SeriesPageTests(PageCase):
     def test_the_edit_page_has_only_what_is_yours(self) -> None:
         url = reverse("planner:series_edit", args=(self.series.pk,))
         page = self.client.get(url).content.decode()
+        self.assertNotIn(reverse("planner:series_delete", args=(self.series.pk,)), page)
 
         self.assertIn('name="priority"', page)
         self.assertNotIn('name="title"', page)

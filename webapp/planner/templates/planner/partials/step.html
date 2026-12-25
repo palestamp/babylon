@@ -1,0 +1,67 @@
+{# one step of a chain's page, a line that opens: `row` #}
+{% with step=row.step placement=row.placement %}
+  <li data-step="{{ step.pk }}" class="step{% if step.done_at %} is-done{% endif %}{% if not step.done_at %}{% if row.missed or placement.late %} is-late{% endif %}{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}"{% if row.movable %} data-reorder="{% url 'planner:step_reorder' step.pk %}"{% endif %}>
+    {% if row.movable %}
+      <button type="button" class="step-marker step-handle" title="drag to move this step, or press ↑ ↓" aria-label="move step {{ step.position }}: drag, or press the up and down arrows"><span class="step-grip" aria-hidden="true"></span>{{ step.position }}.</button>
+    {% else %}
+      <div class="step-marker">{{ step.position }}.</div>
+    {% endif %}
+    <details class="step-more">
+      <summary class="step-row">
+        <strong class="step-title">{{ step.title }}</strong>
+        {% if step.done_at %}
+          <span class="step-fact">finished {{ step.done_at|date:"D j M" }}</span>
+        {% else %}
+          {% if placement.late and not row.due %}<span class="chip chip-late">late</span>{% endif %}
+          {% if placement.unplaceable %}<span class="chip chip-late">no free slot</span>{% endif %}
+          <span class="step-fact step-length">{{ row.length }}</span>
+          {% if placement.reason %}<span class="step-reason">{{ placement.reason }}</span>{% endif %}
+        {% endif %}
+      </summary>
+
+      <div class="step-detail">
+        <div class="step-about">
+          {% if step.description %}<div class="step-description">{{ step.description }}</div>{% endif %}
+          <div class="step-tools">
+            <a href="{% url 'planner:step_edit' step.pk %}">edit</a>
+            <button type="button" class="btn btn-link btn-sm p-0 step-delete"
+                    hx-post="{% url 'planner:step_delete' step.pk %}"
+                    hx-confirm="Delete step {{ step.position }}, '{{ step.title }}'?">delete</button>
+            {% if row.can_reopen %}
+              {% include './done_button.html' with name='planner:step_done' pk=step.pk value=0 %}
+            {% endif %}
+          </div>
+        </div>
+
+        {% if not step.done_at %}
+          <div class="parts">
+            {% for part in placement.parts %}
+              <div class="part{% if part.done %} is-done{% endif %}">
+                {% if placement.parts|length > 1 %}<span class="part-index">{{ forloop.counter }}</span>{% endif %}
+                <div class="part-main">
+                  {% if part.pk %}<a class="part-when" href="{% url 'planner:week' %}?start={{ part.start|date:'Y-m-d' }}#part-{{ part.pk }}" title="{% if not part.no_room %}{{ part.start|date:'H:i' }}–{{ part.end|date:'H:i' }}, {% endif %}open in the week">{{ part.start|date:"D j M" }}</a>{% else %}<span class="part-when">{{ part.start|date:"D j M" }}</span>{% endif %}
+                  {% if part.done %}<span class="chip">done</span>{% elif part.no_room %}<span class="chip chip-late">no room</span>{% elif placement.parts|length > 1 and row.deadline and part.end > row.deadline %}<span class="chip chip-late">late</span>{% endif %}
+                </div>
+                {% if row.is_current and placement.parts|length < 2 %}
+                  {% include './done_button.html' with name='planner:step_done' pk=step.pk value=1 %}
+                {% elif part.pk and part.pk == row.next_part %}
+                  {% include './done_button.html' with name='planner:part_done' pk=part.pk value=1 %}
+                {% elif part.pk and part.pk == row.reopen_part %}
+                  {% include './done_button.html' with name='planner:part_done' pk=part.pk value=0 %}
+                {% endif %}
+              </div>
+            {% empty %}
+              {% if row.is_current or not placement.unplaceable %}
+                <div class="part">
+                  <div class="part-main text-muted">{% if not placement.unplaceable %}not placed yet{% endif %}</div>
+                  {% if row.is_current %}{% include './done_button.html' with name='planner:step_done' pk=step.pk value=1 %}{% endif %}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </details>
+    {% if not step.done_at %}{% include './step_deadline.html' %}{% endif %}
+  </li>
+{% endwith %}

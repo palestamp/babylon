@@ -7,7 +7,18 @@
 {% block planner_main %}
   <div class="list-page planner-form" x-data="{ kind: '{{ form.kind.value|default:'single' }}' }">
     <a class="list-page-back" href="{% if series %}{% url 'planner:series_detail' series.pk %}{% else %}{% url 'planner:series_list' %}{% endif %}">&larr; back</a>
-    <h3 class="list-section-title">{% if series %}Edit {{ series.title }}{% else %}New series{% endif %}</h3>
+    <div class="series-title">
+      <h3 class="list-section-title">{% if series %}Edit {{ series.title }}{% else %}New series{% endif %}</h3>
+      <div class="series-tools">
+        {% if series and not series.imported %}
+          <button class="btn btn-outline-danger btn-sm"
+                  hx-post="{% url 'planner:series_delete' series.pk %}"
+                  hx-confirm="Delete '{{ series.title }}'{% if series.kind == 'chain' %} and all its steps{% endif %}?">
+            delete
+          </button>
+        {% endif %}
+      </div>
+    </div>
 
     <form method="post">
       {% csrf_token %}

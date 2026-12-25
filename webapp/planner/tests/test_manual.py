@@ -3,6 +3,7 @@ from datetime import time
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from planner.models import Series, Skip, Step, StepPart
 from planner.services import editing
@@ -182,13 +183,16 @@ class ManualPageTests(FrozenClockMixin, TestCase):
 
         self.assertIn("data-move=", page)
 
-    def test_the_move_form_reaches_every_part_of_the_series_page(self) -> None:
+    def test_every_part_of_the_series_page_opens_in_its_week(self) -> None:
         chain = make_chain(3)
         replan(NOW)
 
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(page, "move to", count=3)
+        for part in StepPart.objects.filter(step__series=chain):
+            day = timezone.localdate(part.start).isoformat()
+            self.assertContains(page, f'href="{reverse("planner:week")}?start={day}#part-{part.pk}"', count=1)
+            self.assertContains(self.client.get(reverse("planner:week"), {"start": day}), f'data-part="{part.pk}"')
 
     def test_a_refused_move_is_explained(self) -> None:
         chain = make_chain(2)
@@ -594,14 +598,13 @@ class StepOrderTests(FrozenClockMixin, TestCase):
         self.assertContains(bad, "not a place in the list")
         self.assertEqual(self.order()[0], "Step 3")  # the last move is undone, the first remains
 
-    def test_the_series_page_offers_the_grip_buttons_and_places_only_where_allowed(self) -> None:
+    def test_the_series_page_offers_the_grip_and_places_only_where_allowed(self) -> None:
         editing.set_done(self.steps[0], True, at(12, 7, 18, 30))
 
         page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk])).content.decode()
 
         self.assertEqual(page.count('class="step-grip"'), 3)  # not on the finished step
-        self.assertEqual(page.count('value="up"'), 3)
-        self.assertEqual(page.count(" disabled>"), 2)  # the first can't go up, the last can't go down
+        self.assertEqual(page.count("data-reorder="), 3)
         self.assertIn('<option value="">at the end</option>', page)
         self.assertEqual(
             page.split('name="after"')[1].split("</select>")[0].count("<option value="), 5

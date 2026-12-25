@@ -1,0 +1,24 @@
+{# the deadline column of a step's line: the date (or a dash), and the small form it opens: `row`, `step`. The date is the effective one: the earliest of its own, those of the steps after it and the chain's; the form holds its own. Beside the line, not in it: the line is itself a button. Saved in the background, the page is swapped in place. #}
+<div class="step-due" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="if (open) { open = false; $refs.show.focus() }">
+  <button type="button" class="step-due-show{% if row.missed %} is-missed{% elif not row.due %} is-empty{% elif row.due_for %} is-inherited{% endif %}" x-ref="show" :aria-expanded="open" aria-haspopup="dialog"
+          title="{% if row.due %}{% if row.missed %}late: {% endif %}deadline {{ row.deadline|date:'D j M Y, H:i' }}{% if row.due_for %}, because of {{ row.due_for }}{% if step.deadline %} (its own is {{ step.deadline|date:'D j M Y, H:i' }}){% endif %}{% endif %}{% else %}set a deadline{% endif %}"
+          aria-label="{% if row.due %}{% if row.missed %}late, {% endif %}by {{ row.due|date:'D j M' }}{% if row.due_for %} because of {{ row.due_for }}{% endif %}: {% endif %}{% if step.deadline %}change the{% else %}set a{% endif %} deadline {% if step.deadline %}of{% else %}for{% endif %} step {{ step.position }}"
+          @click="open = !open; if (open) $nextTick(() => $refs.day.focus())">{% if row.due %}by {{ row.due|date:"D j M" }}{% if row.due_for %}*{% endif %}{% else %}<span class="step-due-none">–</span><span class="step-due-set">set deadline</span>{% endif %}</button>
+  <form class="step-due-form" role="dialog" aria-label="deadline of step {{ step.position }}" x-show="open" x-cloak autocomplete="off"
+        method="post" action="{% url 'planner:step_deadline' step.pk %}"
+        hx-post="{% url 'planner:step_deadline' step.pk %}" hx-target=".series-page" hx-select=".series-page" hx-select-oob="#messages" hx-swap="outerHTML">
+    {% csrf_token %}
+    <label>finish by the end of
+      <input type="date" name="day" value="{{ row.own_due|date:'Y-m-d' }}" class="form-control form-control-sm" x-ref="day" required />
+    </label>
+    <label>or by a time that day
+      <input type="time" name="time" value="{% if step.deadline and step.deadline|date:'H:i' != '00:00' %}{{ step.deadline|date:'H:i' }}{% endif %}" class="form-control form-control-sm" />
+    </label>
+    {% if row.due_for %}<p>It has to be finished by {{ row.due|date:"D j M" }} already, because of {{ row.due_for }}.</p>{% endif %}
+    <div class="step-due-actions">
+      {% if step.deadline %}<button type="submit" name="clear" value="1" class="btn btn-link btn-sm p-0" formnovalidate>remove</button>{% endif %}
+      <button type="button" class="btn btn-link btn-sm p-0" @click="open = false; $refs.show.focus()">cancel</button>
+      <button type="submit" class="btn btn-primary btn-sm">save</button>
+    </div>
+  </form>
+</div>

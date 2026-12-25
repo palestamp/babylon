@@ -22,6 +22,7 @@ urlpatterns = [
     path("retimes/<int:pk>/remove/", views.retime_remove, name="retime_remove"),
     path("skips/<int:pk>/restore/", views.occurrence_restore, name="occurrence_restore"),
     path("steps/<int:pk>/edit/", views.step_edit, name="step_edit"),
+    path("steps/<int:pk>/deadline/", views.step_deadline, name="step_deadline"),
     path("steps/<int:pk>/delete/", views.step_delete, name="step_delete"),
     path("steps/<int:pk>/done/", views.step_done, name="step_done"),
     path("parts/<int:pk>/done/", views.part_done, name="part_done"),

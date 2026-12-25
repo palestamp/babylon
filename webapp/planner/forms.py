@@ -1,10 +1,11 @@
 from collections.abc import Sequence
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.forms.utils import from_current_timezone, to_current_timezone
+from django.utils import timezone
 
 from webapp.forms import BootstrapFormMixin, DateInput
 
@@ -213,6 +214,20 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
 
 class MoveStepForm(forms.Form):
     when = DateTimeField(required=False)
+
+
+class StepDeadlineForm(forms.Form):
+    """A step's deadline as its chain's page says it: the last day to work on it, or a time on that day."""
+
+    day = forms.DateField()
+    time = forms.TimeField(required=False)
+
+    def deadline(self) -> datetime:
+        """Without a time (or at 00:00) the whole day counts, so the deadline is the midnight that ends it."""
+        day, clock = self.cleaned_data["day"], self.cleaned_data["time"]
+        if not clock:
+            day, clock = day + timedelta(days=1), time.min
+        return timezone.make_aware(datetime.combine(day, clock))
 
 
 class SettingsForm(BootstrapFormMixin, forms.Form):

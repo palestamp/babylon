@@ -107,13 +107,11 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
         self.chain = make_chain(2, title="Reading")
         replan(NOW)
 
-    def test_the_series_page_says_why_each_step_is_where_it_is(self) -> None:
-        page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
-
-        self.assertContains(page, "why here: this chain&#x27;s window opens at 18:00")
-        self.assertContains(page, "why here: right after step 1")
-
     def test_the_week_carries_the_reason(self) -> None:
         week = self.client.get(reverse("planner:week"))
 
-        self.assertContains(week, "right after step 1")
+        self.assertContains(week, "why here: this chain&#x27;s window opens at 18:00")
+        self.assertContains(week, "why here: right after step 1")
+
+    def test_the_series_page_leaves_the_reasons_to_the_week(self) -> None:
+        self.assertNotContains(self.client.get(reverse("planner:series_detail", args=[self.chain.pk])), "why here")

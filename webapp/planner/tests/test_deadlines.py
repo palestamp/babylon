@@ -1,4 +1,4 @@
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -10,6 +10,7 @@ from django.utils import timezone
 from planner.forms import SeriesForm, StepForm
 from planner.models import Series, Step
 from planner.services.scheduler import replan
+from planner.views import _gap
 
 from .helpers import NOW, at, make_chain, make_plan, make_work
 
@@ -289,13 +290,96 @@ class DeadlinePageTests(TestCase):
         chain.depends_on.add(first)
         add_step(chain, not_before=at(12, 8), deadline=at(12, 9))
 
-        response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        with patch("django.utils.timezone.now", return_value=NOW):  # the deadline still lies ahead
+            response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
         self.assertContains(response, "after Theory")
         self.assertContains(response, "Theory")
         self.assertContains(response, "deadline ")
-        self.assertContains(response, "from Tue 8 Dec")
-        self.assertContains(response, "by Wed 9 Dec")
+        self.assertContains(response, ">by Tue 8 Dec<")  # midnight: Tuesday is the last day there is time on
+        self.assertContains(response, 'title="deadline Wed 9 Dec 2026, 00:00"')
+
+    def test_the_series_page_shows_a_deadline_only_where_there_is_one(self) -> None:
+        chain = make_chain(0, title="Practice")
+        add_step(chain, deadline=at(12, 9, 17))
+        add_step(chain)
+
+        with patch("django.utils.timezone.now", return_value=NOW):  # the deadline still lies ahead
+            response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+
+        self.assertEqual([row["due"] for row in response.context["rows"]], [date(2026, 12, 9), None])
+        self.assertContains(response, 'title="deadline ', count=1)
+
+    def test_a_step_shows_the_deadline_that_counts(self) -> None:
+        chain = make_chain(0, deadline=at(12, 31))
+        add_step(chain, deadline=at(12, 1), done_at=at(12, 1))  # finished: asks for nothing
+        add_step(chain, deadline=at(12, 9))  # stricter than what follows: its own
+        add_step(chain)  # none: that of step 5
+        add_step(chain, deadline=at(12, 27))  # later than that of step 5
+        add_step(chain, deadline=at(12, 25))
+        add_step(chain)  # only the chain's
+        with patch("django.utils.timezone.now", return_value=NOW):
+            page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+
+        self.assertEqual(
+            [(row["due"], row["due_for"]) for row in page.context["rows"]],
+            [
+                (None, ""),
+                (date(2026, 12, 8), ""),
+                (date(2026, 12, 24), "step 5"),
+                (date(2026, 12, 24), "step 5"),
+                (date(2026, 12, 24), ""),
+                (date(2026, 12, 30), "the chain"),
+            ],
+        )
+        self.assertContains(page, "It has to be finished by Thu 24 Dec already, because of step 5.", count=2)
+        self.assertContains(page, ">by Thu 24 Dec*</button>", count=2)
+        self.assertContains(page, ">by Thu 24 Dec</button>", count=1)  # its own: no asterisk
+        self.assertContains(page, 'name="day" value="2026-12-26"')  # your own date is kept, and the form has it
+
+    def test_a_step_that_holds_up_a_due_one_is_late(self) -> None:
+        chain = make_chain(0, window_start=time(18), window_end=time(19))
+        for deadline in (None, at(12, 20), at(12, 8)):  # an hour a day from the 7th
+            add_step(chain, deadline=deadline)
+        with patch("django.utils.timezone.now", return_value=NOW):
+            page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+
+        self.assertEqual([row["missed"] for row in page.context["rows"]], [False, True, True])
+
+    def test_a_steps_deadline_is_set_changed_and_removed_from_the_chains_page(self) -> None:
+        chain = make_chain(0)
+        step = add_step(chain, not_before=at(12, 8))
+        url = reverse("planner:step_deadline", args=[step.pk])
+        for data, expected in (
+            ({"day": "2026-12-23"}, at(12, 24)),  # the whole day counts
+            ({"day": "2026-12-23", "time": "17:00"}, at(12, 23, 17)),
+            ({"day": ""}, at(12, 23, 17)),  # refused: nothing changes
+            ({"day": "2026-12-06"}, at(12, 23, 17)),  # refused: before its earliest start
+            ({"clear": "1", "day": "2026-12-23"}, None),
+        ):
+            with self.subTest(data=data):
+                response = self.client.post(url, data)
+                step.refresh_from_db()
+                self.assertEqual(step.deadline, expected)
+                self.assertRedirects(
+                    response, reverse("planner:series_detail", args=[chain.pk]), fetch_redirect_response=False
+                )
+
+    def test_the_deadline_form_opens_with_the_day_the_page_shows(self) -> None:
+        chain = make_chain(0)
+        add_step(chain, deadline=at(12, 24))
+        add_step(chain, deadline=at(12, 24, 17))
+        add_step(chain)
+
+        page = self.client.get(reverse("planner:series_detail", args=[chain.pk])).content.decode()
+
+        forms = page.split('class="step-due"')[1:]
+        self.assertEqual(['name="day" value="2026-12-23"' in form for form in forms], [True, False, False])
+        self.assertIn('name="time" value=""', forms[0])
+        self.assertIn('name="day" value="2026-12-24"', forms[1])
+        self.assertIn('name="time" value="17:00"', forms[1])
+        self.assertIn('name="day" value=""', forms[2])
+        self.assertEqual(['name="clear"' in form for form in forms], [True, True, False])
 
     def test_the_step_page_has_the_new_fields(self) -> None:
         step = add_step(make_chain(0))
@@ -407,6 +491,66 @@ class LatePartTests(TestCase):
 
             detail = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
-        self.assertContains(
-            detail, 'chip chip-late planner-late">late</span>', count=2
-        )  # the step's row, and only the late part
+        self.assertContains(detail, 'class="step-due-show is-missed"', count=1)  # the step's deadline itself is red
+        self.assertContains(detail, 'chip chip-late">late</span>', count=1)  # only the late part
+
+    def test_the_chains_deadline_is_red_only_when_the_chain_misses_it(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        with patch("django.utils.timezone.now", return_value=NOW):
+            self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+            for deadline, missed in ((at(12, 8), True), (at(12, 31), False)):  # only the step is late for the second
+                with self.subTest(deadline=deadline):
+                    Series.objects.filter(pk=self.chain.pk).update(deadline=deadline)
+                    replan(NOW)
+
+                    page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk])).content.decode()
+
+                    above = page.split('class="series-head"')[1].split('<ol class="steps"')[0]
+                    head = above.split("</header>")[0]
+                    self.assertEqual('class="is-missed"' in head, missed)
+                    self.assertIn(">2 h left<", head)
+                    self.assertNotIn("steps done", above)
+                    self.assertIn("deadline Mon 7 Dec<" if missed else "deadline Wed 30 Dec<", head)
+                    self.assertIn("finishes Tue 8 Dec", head)
+                    self.assertIn(">1 day late<" if missed else ">22 days to spare<", head)
+
+    def test_the_gap_between_the_deadline_and_the_planned_finish(self) -> None:
+        for deadline, finish, complete, expected in (
+            (at(12, 25), at(12, 26, 16, 30), True, "2 days late"),  # midnight: due by the end of the 24th
+            (at(12, 25), at(12, 25, 1), True, "1 day late"),
+            (at(12, 24, 17), at(12, 24, 19), True, "2 h late"),
+            (at(12, 25), at(12, 25), True, "just in time"),  # until midnight, for a deadline at midnight
+            (at(12, 24, 17), at(12, 24, 17), True, "just in time"),
+            (at(12, 25), at(12, 23, 20), True, "1 day to spare"),
+            (at(12, 25), at(12, 23, 20), False, ""),  # some work has no place yet
+            (at(12, 25), at(12, 26, 20), False, "2 days late"),
+        ):
+            with self.subTest(deadline=deadline, finish=finish, complete=complete):
+                self.assertEqual(_gap(deadline, finish, complete), expected)
+
+    def test_a_step_due_after_its_chain_shows_the_chains_deadline(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(deadline=at(12, 20))
+        Series.objects.filter(pk=self.chain.pk).update(deadline=at(12, 8))
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        with patch("django.utils.timezone.now", return_value=NOW):
+            self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+            replan(NOW)
+
+            page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
+
+        self.assertContains(page, ">by Mon 7 Dec*</button>")  # the date it misses
+        self.assertContains(page, "It has to be finished by Mon 7 Dec already, because of the chain.")
+
+    def test_a_step_late_for_its_chains_deadline_shows_that_one_in_red(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(deadline=None)
+        Series.objects.filter(pk=self.chain.pk).update(deadline=at(12, 7, 19, 30))
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        with patch("django.utils.timezone.now", return_value=NOW):
+            self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+            replan(NOW)
+
+            page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk])).content.decode()
+
+        shown = page.split('class="step-due"')[1].split("</button>")[0]
+        self.assertIn("is-missed", shown)
+        self.assertIn("because of the chain", shown)

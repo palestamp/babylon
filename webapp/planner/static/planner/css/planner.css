@@ -339,6 +339,7 @@
   margin-right: 0.45rem;
   color: var(--faint);
   font-style: normal;
+  font-weight: 400;
 }
 
 .planner .chip-form {
@@ -348,8 +349,7 @@
   margin: 0;
 }
 
-/* ---- callouts: a hairline box with a bold run-in label ---- */
-.note-card,
+/* ---- callouts: a hairline box with a bold label ---- */
 .add-step {
   margin: 1.2em 0;
   padding: 0.7em 1em 0.6em;
@@ -357,21 +357,8 @@
   background: transparent;
 }
 
-.note-card,
 .add-step {
   font-size: var(--fs-small);
-}
-
-.note-card ul,
-.planner-notes {
-  margin: 0.3rem 0 0;
-  padding-left: 1.2rem;
-  color: var(--accent);
-  font-style: italic;
-}
-
-.note-card ul {
-  color: inherit;
 }
 
 /* ---- booktabs tables ---- */
@@ -895,146 +882,34 @@ button.week-event.no-room {
   margin-left: auto;
 }
 
-.series-description,
-.step-description,
-.step-reason,
-.progress-meta {
+/* when a chain must finish, when it will, the difference, and the work left */
+.series-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  margin: 0.5rem 0 0;
+  font-size: var(--fs);
+}
+
+.series-left {
+  margin-left: auto; /* at the right edge, under edit and delete */
   color: var(--muted);
-  font-style: italic;
+}
+
+/* the dagger of a draining series, raised like an exponent */
+.series-title sup {
+  top: 0;
+  margin-left: 0.15em;
+  font-size: 0.65em;
+  font-weight: 400;
+  line-height: 0;
+  vertical-align: 0.6em;
 }
 
 .series-description {
-  margin: 0.5rem 0 0;
-}
-
-.progress-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 1.2rem;
-  margin: 0 0 1.2rem;
-  font-size: var(--fs-small);
-}
-
-.progress-meta strong {
-  font-style: normal;
-}
-
-.steps {
-  margin: 1.5rem 0;
-  padding: 0;
-  list-style: none;
-}
-
-.step {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  gap: 0 0.5rem;
-  margin-bottom: 1.4rem;
-}
-
-.step-marker {
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.step-card {
-  --edge: var(--ink);
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  padding-left: 0.9rem;
-  border-left: 1px solid var(--edge);
-}
-
-.step.is-late .step-card {
-  --edge: var(--accent);
-}
-
-.step.is-done .step-card {
-  --edge: var(--hair);
-  color: var(--muted);
-}
-
-.step.is-stuck .step-card {
-  border-left-style: dotted;
-}
-
-.step-title {
-  font-size: var(--fs-lead);
-}
-
-.step-description,
-.step-reason {
-  margin-top: 0.15rem;
-  font-size: var(--fs-small);
-}
-
-.step-reason {
-  color: var(--accent);
-}
-
-.parts {
-  margin-top: 0.5rem;
-}
-
-.part {
-  display: grid;
-  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0.05rem 0.75rem;
-  padding: 0.2rem 0;
-  font-size: var(--fs-small);
-}
-
-.part.single {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.part.is-done {
-  color: var(--muted);
-}
-
-.part-index {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.part-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.1rem 0.7rem;
-  min-width: 0;
-}
-
-.part-when {
-  font-variant-numeric: tabular-nums;
-}
-
-.part-why {
-  flex: 1 0 100%;
-  color: var(--muted);
-  font-size: var(--fs-xs);
   font-style: italic;
-}
-
-.part-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.15rem 1rem;
-}
-
-.part-actions > span {
-  display: contents;
-}
-
-.part-actions .planner-move {
-  flex: 1 0 100%;
-  order: 5;
-  justify-content: flex-end;
+  margin: 0.5rem 0 0;
 }
 
 .add-step-fields {
@@ -1149,27 +1024,6 @@ button.week-event.no-room {
   .planner > .list-page {
     margin: 0 auto 2rem;
     padding: 1rem;
-  }
-
-  .part {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .part.single {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .part-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
-
-  .step {
-    grid-template-columns: 1.6rem minmax(0, 1fr);
-  }
-
-  .step-card {
-    flex-direction: column;
   }
 }
 
@@ -1505,50 +1359,6 @@ button.week-event.no-room {
   color: var(--muted);
 }
 
-/* re-arranging the steps of a series: the number cell is the handle, with a grip of dots */
-.step-handle {
-  margin-left: -0.5rem;
-  padding: 0.1rem 0.2rem 0.4rem 0.5rem;
-  cursor: grab;
-  user-select: none;
-}
-
-.step-handle:hover .step-grip {
-  --dot: var(--ink);
-}
-
-.step-grip {
-  --dot: var(--faint);
-  display: inline-block;
-  width: 0.6rem;
-  height: 0.95rem;
-  margin-right: 0.25rem;
-  background: radial-gradient(circle, var(--dot) 1.1px, transparent 1.4px) 0 0 / 0.3rem 0.32rem;
-  vertical-align: -0.1em;
-}
-
-.step.dragging {
-  opacity: 0.4;
-}
-
-.step.drop-before {
-  border-top: 1px solid var(--ink);
-}
-
-.step.drop-after {
-  border-bottom: 1px solid var(--ink);
-}
-
-.step-order {
-  display: inline-flex;
-  gap: 0.35rem;
-}
-
-.step-order .btn:disabled {
-  color: var(--hair);
-  cursor: default;
-}
-
 /* the series colour: a bar on the left edge, outside the corner-shaped rule, which is untouched */
 button.week-event {
   border-left: 7px solid var(--series, transparent);
@@ -1609,86 +1419,336 @@ button.week-event.google.done {
   margin-top: 2.5rem;
 }
 
-/* the series page: one compact row per step; parts, constraints and the rarer actions sit behind "details" */
-.step {
-  margin-bottom: 0.5rem;
+/* the series page: a line per step, its handle in the left column. The line opens the step: what it is and what you can
+   do to it first, then its parts, a date each */
+.steps {
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
 }
 
-.step-card {
-  display: block;
-  padding-bottom: 0.25rem;
+/* below the add form, so the page starts with the next step to work on */
+.steps-finished {
+  margin-top: 2rem;
+}
+
+.planner .steps-finished h3 {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--ui);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.steps-finished .steps {
+  margin-top: 0.5rem;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr);
+  position: relative;
+  gap: 0 0.5rem;
+  border: solid transparent;
+  border-width: 1px 0; /* where a dragged step will land */
+}
+
+.step.dragging {
+  opacity: 0.4;
+}
+
+.step.drop-before {
+  border-top-color: var(--ink);
+}
+
+.step.drop-after {
+  border-bottom-color: var(--ink);
+}
+
+.step-marker {
+  padding: 0.3rem 0;
+  color: var(--muted);
+  font-size: var(--fs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.step-handle {
+  align-self: start;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: grab;
+  touch-action: none; /* a finger on it drags the step, not the page */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.step-grip {
+  --dot: var(--faint);
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.95rem;
+  margin-right: 0.25rem;
+  background: radial-gradient(circle, var(--dot) 1.1px, transparent 1.4px) 0 0 / 0.3rem 0.32rem;
+  vertical-align: -0.1em;
+}
+
+.step-handle:hover .step-grip,
+.step-handle:focus-visible .step-grip {
+  --dot: var(--ink);
+}
+
+.step-more {
+  --edge: var(--ink);
+  min-width: 0;
+  border-left: 1px solid var(--edge);
+}
+
+.step.is-late .step-more {
+  --edge: var(--accent);
+}
+
+.step.is-done .step-more {
+  --edge: var(--hair);
+}
+
+.step.is-stuck .step-more {
+  border-left-style: dotted;
 }
 
 .step-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.1rem 0.9rem;
-}
-
-.step-row .step-title {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
-.step-wait {
+  gap: 0.1rem 1.1rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.9rem;
   font-size: var(--fs-small);
-}
-
-.step-length,
-.step-when {
-  font-size: var(--fs-small);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-
-.step-action {
-  margin-left: auto;
-}
-
-.step-action form {
-  margin: 0;
-}
-
-.step.is-done .step-title {
-  font-size: var(--fs-small);
-  font-weight: 400;
-}
-
-.step-more {
-  font-size: var(--fs-small);
-}
-
-.step-more > summary {
-  display: inline-block;
-  color: var(--muted);
-  font-style: italic;
+  list-style: none;
   cursor: pointer;
 }
 
-.step-detail {
-  margin: 0.3rem 0 0.6rem;
-  padding: 0.4rem 0 0.2rem 0.9rem;
-  border-left: 1px solid var(--hair);
+.step-row::-webkit-details-marker {
+  display: none;
 }
 
-.step-facts {
+.step-row:hover {
+  background: var(--paper-alt);
+}
+
+.step-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--fs-lead);
+}
+
+.step.is-done .step-title {
+  color: var(--muted);
+  font-size: var(--fs);
+  font-weight: 400;
+}
+
+.step-fact {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a deadline that is missed: the date itself says so */
+.series-schedule .is-missed,
+.step-due-show.is-missed {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* the columns at the right of every line: the length, then the deadline (its own button, laid over the line's end) */
+.step {
+  --due: 6.2rem;
+}
+
+.step:not(.is-done) .step-row {
+  padding-right: calc(var(--due) + 1.6rem);
+}
+
+.step-length {
+  min-width: 5rem;
+  text-align: right;
+}
+
+.step-due {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.5rem;
+  width: var(--due);
+  font-size: var(--fs-small);
+}
+
+.step-due-show {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: calc(var(--fs-lead) * 1.5); /* on the title's line */
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.step-due-show:hover,
+.step-due-show:focus-visible,
+.step-due-show[aria-expanded="true"] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* not set on this step: a later step or the chain asks for it */
+.step-due-show.is-inherited {
+  color: var(--faint);
+}
+
+.step-due-show.is-empty {
+  color: var(--faint);
+}
+
+/* a dash until you point at the line */
+.step-due-set,
+.step:hover .step-due-none,
+.step-due-show:focus-visible .step-due-none,
+.step-due-show[aria-expanded="true"] .step-due-none {
+  display: none;
+}
+
+.step:hover .step-due-set,
+.step-due-show:focus-visible .step-due-set,
+.step-due-show[aria-expanded="true"] .step-due-set {
+  display: inline;
+}
+
+.step-due-form {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 0.3rem);
+  right: 0;
+  width: 14rem;
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.step-due-form label {
+  display: block;
+  margin: 0 0 0.6rem;
+}
+
+.step-due-form p {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+}
+
+.step-due-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.1rem 0.9rem;
-  margin-top: 0.2rem;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.step-reason {
+  flex: 1 0 100%;
+  color: var(--accent);
+}
+
+.step-detail {
+  padding: 0 0.5rem 1.1rem 0.9rem;
+  font-size: var(--fs-small);
+}
+
+/* what the step is, and at the right, like every button here, what you can do to it */
+.step-about {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem 1.5rem;
+}
+
+.step-description {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .step-tools {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 1rem;
-  margin-top: 0.5rem;
+  flex: none;
+  align-items: baseline;
+  gap: 1rem;
+  margin-left: auto;
 }
 
-.step-tools form {
+.step-tools form,
+.part-action {
   margin: 0;
+}
+
+.planner .step-delete:hover,
+.planner .step-delete:focus-visible {
+  color: var(--accent);
+}
+
+.parts {
+  margin-top: 0.9rem;
+}
+
+.part {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.2rem 0;
+}
+
+.part-index {
+  min-width: 1rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.part-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.7rem;
+  min-width: 0;
+}
+
+.part-when {
+  font-variant-numeric: tabular-nums;
+}
+
+.planner .part.is-done .part-when {
+  color: var(--muted);
+}
+
+@media (max-width: 767.98px) {
+  .step-title {
+    flex-basis: 100%; /* its length goes below it, the deadline stays at the right */
+  }
+
+  .step-length {
+    min-width: 0;
+  }
+
+  .step-row .chip {
+    order: 1;
+  }
+
+  .step-reason {
+    order: 2;
+  }
 }
 
 .add-step > summary {
