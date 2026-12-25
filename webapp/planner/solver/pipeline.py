@@ -46,7 +46,9 @@ def place_occurrence(series: SeriesSpec, slot: Slot, change: OccurrenceChange | 
     end = start + occurrence_length(slot, change)
     overlaps: tuple[tuple[datetime, datetime, str], ...] = ()
     why = PINNED
-    if moved_to is None:  # what you moved claims nothing and overlaps what it likes
+    if series.is_label_time:  # it takes no time, so nothing is in its way
+        why = PINNED if moved_to is not None else ""
+    elif moved_to is None:  # what you moved claims nothing and overlaps what it likes
         taken = claimed.within(start, end)
         overlaps = tuple((begin, stop, label or "something of higher priority") for begin, stop, label in taken)
         why = "; ".join(

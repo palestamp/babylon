@@ -84,6 +84,9 @@ class ChainWriter:
             return ""
         return over_block_limit(timedelta(minutes=longest))
 
+    def _no_label_time(self) -> str:
+        return f'no room in "{self.series.label.name}"' if self.series.label is not None else ""
+
     def _place(self, step: StepSpec, parts: list[PartPlan]) -> None:
         stored = self.chains.inputs.parts.get(step.id, [])
         free = iter([part.id for part in stored if part.id not in {part.pk for part in parts}])
@@ -97,7 +100,7 @@ class ChainWriter:
             unplaceable=unplaced,
             parts=tuple(parts),
             late=any(part.late for part in parts),
-            reason=self._too_long(step) if unplaced else "".join(reasons),
+            reason=self._too_long(step) or self._no_label_time() if unplaced else "".join(reasons),
         )
         if unplaced:
             self.plan.unplaceable.append(step.id)
@@ -167,10 +170,27 @@ class ChainWriter:
             yield f"this chain's window opens at {series.window_start:%H:%M}"
         if series.window_end and earliest >= at.minute(at_local(date, series.window_end, self.tz)):
             yield f"that day's window ended at {series.window_end:%H:%M}"
+        yield self._label_closed(earliest)
         if at.day(piece.start) != day:  # pushed to another day: how tiring that day is comes first
             yield self._tiring(step, day, piece)
         yield self._taken(piece, earliest)
         yield f"the first free stretch of {piece.length} min"
+
+    def _label_closed(self, minute: int) -> str:
+        """The chain's label doesn't lie on this minute."""
+        label, calendar = self.series.label, self.chains.calendar
+        if label is None:
+            return ""
+        if label.all_time:
+            for other in label.outside:
+                until = next((end for start, end in calendar.times(other) if start <= minute < end), None)
+                if until is not None:
+                    return f'"{other.name}" until {self._time(until)}, and "{label.name}" leaves that out'
+            return ""
+        ahead = next(((start, end) for start, end in calendar.times(label) if end > minute), None)
+        if ahead is None or ahead[0] <= minute:
+            return ""
+        return f'the next "{label.name}" starts {clock(self.at.moment(ahead[0]), self.tz)}'
 
     def _tiring(self, step: StepSpec, day: int, piece: Piece) -> str:
         chains, name = self.chains, f"{self.at.days[day]:%a}"

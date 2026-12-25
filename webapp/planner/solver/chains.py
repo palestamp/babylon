@@ -15,6 +15,7 @@ anything else, and stay. Then (`Server.place`):
    for them: they are late anyway, or have time elsewhere.
 4. **Every part is looked at once more** (`polish`): it moves when there is a better place for it alone, or when a chain
    that goes after it can make way without being late or making a day heavier.
+5. **What has no place gets the time that is left** (`fill`), as far as it goes; nothing moves for it.
 
 `planner/rules` judges the plans made here and shares no code with it: `test_rules_fuzz` holds the two against each other.
 """
@@ -28,7 +29,7 @@ from datetime import datetime, timedelta
 from typing import NamedTuple
 
 from .explain import minutes_up, why_held
-from .grid import NEVER, Busy, Calendar, Clock, Piece, clash, on_grid
+from .grid import NEVER, Busy, Calendar, Clock, Piece, Span, clash, on_grid
 from .layout import Bounds, Days, Laid, Layout, Task
 from .problem import Inputs, StepSpec
 from .result import Event, PartPlan
@@ -65,7 +66,8 @@ class Server:
         self.calendar = Calendar(
             self.clock,
             limits,
-            [self._busy(event) for event in events if event.end > event.start],
+            [self._busy(event) for event in events if event.end > event.start and not self._is_label_time(event)],
+            self._label_times(events),
         )
         self.steps = {pk: sorted(inputs.steps[pk], key=lambda s: s.position) for pk in inputs.chains}
         self.deadlines = {s.id: self.due(s) for steps in self.steps.values() for s in steps}
@@ -90,6 +92,22 @@ class Server:
         """Give all work its time: see the module's docstring."""
         self.settle()
         self.polish()
+        for _ in range(ROUNDS):
+            if not self.fill():
+                break
+            self.polish()
+
+    def _is_label_time(self, event: Event) -> bool:
+        return self.inputs.series[event.series_id].is_label_time
+
+    def _label_times(self, events: Sequence[Event]) -> dict[int, list[Span]]:
+        """Label -> where it lies."""
+        times: dict[int, list[Span]] = defaultdict(list)
+        for event in events:
+            label = self.inputs.series[event.series_id].label
+            if label is not None:
+                times[label.id].append((self.clock.minute_after(event.start), self.clock.minute(event.end)))
+        return times
 
     def _busy(self, event: Event) -> Busy:
         start, end = self.clock.minute(event.start), self.clock.minute_after(event.end)
@@ -382,6 +400,25 @@ class Server:
                 self.put(each, Laid())
             for each, laid in before.items():
                 self.put(each, laid)
+
+    def fill(self) -> bool:
+        """Work without a place takes time that came free after its chain was served, behind what the chain has. Return
+        whether any did."""
+        filled = False
+        for pk in self.order:
+            laid = self.laid[pk]
+            if not laid.unplaced and not laid.squeezed:
+                continue
+            held = {step.id: self.held[step.id] for step in self.steps[pk]}
+            for step, fixed in held.items():
+                self.held[step] = [*fixed, *(piece for piece in laid.pieces if piece.step == step)]
+            more = self.serve(pk)  # what is placed already counts as fixed
+            self.held.update(held)
+            if more.pieces:
+                pieces = [*laid.pieces, *more.pieces]
+                self.put(pk, replace(more, pieces=pieces, late=laid.late + more.late))
+                filled = True
+        return filled
 
     # --- one part at a time
 

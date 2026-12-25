@@ -352,7 +352,7 @@ class GoldenRuleTests(SimpleTestCase):
         problem = ask(chain(window_start=time(18), allowed_weekdays="01"), event(2, at(12, 7, 18), priority=9))
         world = World(problem, solve(problem))
         label = world.chains[0].label
-        self.assertEqual(label.name, "free time on Mon, Tue 18:00-00:00")
+        self.assertEqual(label.name, "default on Mon, Tue 18:00-00:00")
         self.assertEqual(
             [interval.when() for interval in label.intervals],
             ["Mon 7 Dec 19:00-00:00", "Tue 8 Dec 18:00-00:00", "Mon 14 Dec 18:00-00:00"],

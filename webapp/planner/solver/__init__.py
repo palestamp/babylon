@@ -8,7 +8,7 @@ How a plan is made (`solve`)
 1. **Prepare** (`problem.prepare`): group steps and parts by owner, and which chains wait for which.
 2. **Events** (`pipeline.place_events`): every occurrence (`recurrence.slots`) stays at its time and is never moved. It
    *overlaps* when a more important event holds some or all of its time (`place_occurrence`): that is yours to resolve.
-   Chains never take the time of an event.
+   Chains never take the time of an event. An event that carries a label takes no time: it is where that label lies.
 3. **Chains** (`chains.Server`): finished work and what you pinned stay exactly as they are; the rest goes around them
    as `planner/how-it-works.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`
    (and `layout.py`, which lays out the work of one chain);
@@ -21,6 +21,9 @@ How a plan is made (`solve`)
 Glossary
 --------
 
+label
+    Says where a chain may go (`Label`): in the occurrences of the events that carry it, or in all time but that of other
+    labels. Labels may overlap, and take no time. A chain without one may go anywhere.
 part
     A piece of a step, done in one go. No part is longer than `Limits.block`, in any chain.
 draining
@@ -56,6 +59,7 @@ from .problem import (
     LOOKBACK,
     NO_LIMITS,
     Kind,
+    Label,
     Limits,
     OccurrenceChange,
     PartSpec,
@@ -72,6 +76,7 @@ __all__ = [
     "NO_LIMITS",
     "Event",
     "Kind",
+    "Label",
     "Limits",
     "OccurrenceChange",
     "PartPlan",

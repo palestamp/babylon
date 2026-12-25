@@ -6,21 +6,40 @@ placed so far, and answers one question: what is the first time in a gap that ho
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta, tzinfo
 
 from .explain import minutes_up
-from .problem import SLOT_SECONDS, Limits, SeriesSpec
+from .problem import SLOT_SECONDS, Label, Limits, SeriesSpec
 from .result import PartPlan
 from .timeline import at_local, local_day
 
 GRID = SLOT_SECONDS // 60  # minutes: work starts on these
 NEVER = 10**9  # later than any time, longer than any work
 
+type Span = tuple[int, int]  # from and until when
+
 
 def on_grid(minute: int) -> int:
     return -(-minute // GRID) * GRID
+
+
+def merged(spans: Iterable[Span]) -> list[Span]:
+    """The same time as stretches that neither overlap nor touch, in order."""
+    found: list[Span] = []
+    for start, end in sorted(spans):
+        if found and start <= found[-1][1]:
+            found[-1] = found[-1][0], max(found[-1][1], end)
+        elif start < end:
+            found.append((start, end))
+    return found
+
+
+def inside(spans: Sequence[Span], start: int, end: int) -> list[Span]:
+    """The part of these (`merged`) stretches between two times."""
+    first, last = bisect_right(spans, start, key=lambda s: s[1]), bisect_left(spans, end, key=lambda s: s[0])
+    return [(max(begin, start), min(stop, end)) for begin, stop in spans[first:last]]
 
 
 class Clock:
@@ -94,14 +113,17 @@ class Gap:
 class Calendar:
     """What takes time: your events, and the parts placed so far."""
 
-    def __init__(self, at: Clock, limits: Limits, events: Iterable[Busy]) -> None:
+    def __init__(
+        self, at: Clock, limits: Limits, events: Iterable[Busy], label_times: Mapping[int, Iterable[Span]] | None = None
+    ) -> None:
         self.clock = at
         self.limits = limits
         self.most_rest = self.rest(NEVER)
         self.events = sorted(events, key=lambda event: (event.start, event.end))
         self.pieces: dict[int, list[Piece]] = defaultdict(list)  # day -> the parts that matter on it
         self.load: dict[int, int] = defaultdict(int)  # day -> minutes of draining work
-        self._gaps: dict[tuple[str, time | None, time | None], list[Gap]] = {}
+        self.label_times = {label: merged(times) for label, times in (label_times or {}).items()}
+        self._gaps: dict[tuple[str, time | None, time | None, Label | None], list[Gap]] = {}
 
     def rest(self, length: int) -> int:
         """What a draining block of this length earns before the next one."""
@@ -126,32 +148,47 @@ class Calendar:
         self.add(piece, -1)
 
     def gaps(self, series: SeriesSpec) -> list[Gap]:
-        """The intervals with the chain's label: free time, on its own days and hours if it has them."""
-        key = (series.allowed_weekdays, series.window_start, series.window_end)
+        """The free time its label covers, on the chain's own days and hours if it has them."""
+        key = (series.allowed_weekdays, series.window_start, series.window_end, series.label)
         if key not in self._gaps:
             self._gaps[key] = list(self._find_gaps(*key))
         return self._gaps[key]
 
-    def _find_gaps(self, days: str, opens_at: time | None, closes_at: time | None) -> Iterator[Gap]:
+    def times(self, label: Label) -> list[Span]:
+        """The times you gave a label."""
+        return self.label_times.get(label.id, [])
+
+    def _find_gaps(
+        self, days: str, opens_at: time | None, closes_at: time | None, label: Label | None
+    ) -> Iterator[Gap]:
         at, events = self.clock, self.events
         starts = [event.start for event in events]
         draining = [event.start for event in events if event.draining]
         rested = [0]  # after the first n events
         for event in events:
             rested.append(max(rested[-1], event.end + event.rest if event.draining else 0))
+        covered = self.times(label) if label is not None and not label.all_time else None
+        left_out = merged(span for other in label.outside for span in self.times(other)) if label is not None else []
         first = 0
         for index, day in enumerate(at.days[:-1]):
             midnight = at.midnights[index + 1]
             opens = at.minute(at_local(day, opens_at, at.tz)) if opens_at else at.midnights[index]
             closes = at.minute(at_local(day, closes_at, at.tz)) if closes_at else midnight
-            cursor = opens if str(day.weekday()) in days else closes
             today = [(event.start, event.end) for event in events[first : bisect_left(starts, closes)]]
-            for start, end in [*today, (closes, closes)]:
-                if cursor < start:
-                    after = bisect_left(draining, start)
-                    upcoming = draining[after] if after < len(draining) else NEVER
-                    yield Gap(index, cursor, start, rested[bisect_left(starts, cursor)], upcoming)
-                cursor = max(cursor, end)
+            if left_out:
+                today = sorted([*today, *inside(left_out, opens, closes)])
+            open_times = [(opens, closes)] if covered is None else inside(covered, opens, closes)
+            for begins, until in open_times if str(day.weekday()) in days else []:
+                cursor = begins
+                for taken, end in [*today, (until, until)]:
+                    start = min(taken, until)
+                    if cursor < start:
+                        after = bisect_left(draining, start)
+                        upcoming = draining[after] if after < len(draining) else NEVER
+                        yield Gap(index, cursor, start, rested[bisect_left(starts, cursor)], upcoming)
+                    cursor = max(cursor, end)
+                    if cursor >= until:
+                        break
             while first < len(events) and events[first].end <= midnight:
                 first += 1
 

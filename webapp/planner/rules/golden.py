@@ -283,16 +283,16 @@ def open_steps(chain: Chain) -> list[Step]:
 # ======================================================================================================= Structure
 
 
-@golden.rule("Placement `Time Interval` is always labelled.")
+@golden.rule("Placement `Time Interval` is always labelled.", "All time has the Label `default`.")
 def time_is_labelled(world: World, i: Interval) -> Checks:
     if i.end > world.now and not i.dropped:
         yield must(i.label.name != "", "has no label")
-        yield must(i.start <= i.taken_until, "begins after a moment without a label")
+        yield must(i.covers or i.start <= i.taken_until, "begins after a moment without a label")
 
 
-@golden.rule("Time Intervals can never overlap.")
+@golden.rule("Events (for example, sleep) take time, and can never overlap.")
 def intervals_never_overlap(world: World, i: Interval) -> Checks:
-    if i.end > world.now and not i.dropped:
+    if i.end > world.now and not i.dropped and not i.covers:
         yield must(i.start >= i.taken_until, "begins before another interval has ended")
 
 
@@ -332,7 +332,10 @@ def part_in_one_go(_: World, p: Part) -> Checks:
     yield must(p.shown, "isn't on the calendar as one block")
 
 
-@golden.rule("Chains are always assigned to a single Label (for Time Interval).")
+@golden.rule(
+    "Chains are always assigned to a single Label (for Time Interval).",
+    "A Chain the user gives no Label is assigned to `default`.",
+)
 def chain_has_a_label(_: World, c: Chain) -> Checks:
     yield must(c.label.name != "", "has no label")
 
@@ -419,7 +422,10 @@ def min_start(_: World, p: Part) -> Checks:
         yield must(p.start >= p.step.min_start, "begins before the minimum start time of its step")
 
 
-@golden.guard("Every Part fits completely inside one Time Interval with its Chain's Label.")
+@golden.guard(
+    "Every Part fits completely inside one Time Interval with its Chain's Label.",
+    "A Label takes no time, it only says where the Chains assigned to it can go.",
+)
 def inside_its_label(_: World, p: Part) -> Checks:
     if p.planned:
         i = p.interval
@@ -493,7 +499,7 @@ def chains_compete(world: World, p: Part) -> Checks:
 # ========================================================================================================== Energy
 
 
-@golden.rule("Chains and labels can be marked as draining (for example, Work).")
+@golden.rule("Chains and Events can be marked as draining.", "A Label can't: it takes no time.")
 def draining_is_marked(_: World, label: Label) -> Checks:
     for i in label.intervals:
         yield must(i.draining == label.draining, "has an interval that isn't marked like the others", i)
@@ -501,7 +507,7 @@ def draining_is_marked(_: World, label: Label) -> Checks:
 
 @golden.guard(
     "Each day has a finite energy: the most minutes of Chain work marked as draining in one day.",
-    "Labels such as Work don't use it, they only cause rest.",
+    "Events don't use it, they only cause rest.",
     "A day can be given an energy of its own, more or less than usual.",
 )
 def energy_of_a_day(world: World, p: Part) -> Checks:
@@ -547,7 +553,7 @@ def rest_is_free_for_the_rest(world: World, p: Part) -> Checks:
 
 @golden.rule("What the human operator decided always stays intact")
 def your_intervals_stay(world: World, i: Interval) -> Checks:
-    if i.end > world.now and i.label is not world.free_time:
+    if i.end > world.now and i.label is not world.default:
         yield must(not i.dropped, "is left out of the plan")
         if not i.dropped:
             yield must(i.asked_start is not None, "is nothing you asked for")
