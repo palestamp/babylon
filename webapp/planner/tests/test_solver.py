@@ -144,6 +144,65 @@ class SolveTests(TestCase):
         self.assertEqual(plan.unplaceable, [])
         self.assertEqual([p.start for p in plan.placements[10].parts], [at(12, 7, 19), at(12, 7, 20)])
 
+    def test_recut_a_step_to_fit_the_actual_gaps(self) -> None:
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8))
+        step = StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50)
+        problem = Problem(NOW, AMS, [chain], [step], limits=Limits(block=timedelta(hours=2)), horizon=timedelta(days=3))
+        for minutes, expected in [(150, [50, 50, 50]), (155, [55, 50, 50]), (165, [60, 55, 50])]:
+            with self.subTest(minutes=minutes):
+                plan = solve(replace(problem, steps=[replace(step, duration_minutes=minutes)]))
+                self.assertEqual(plan.unplaceable, [])
+                parts = plan.placements[10].parts
+                self.assertEqual([p.start for p in parts], [at(12, day, 7) for day in (7, 8, 9)])
+                self.assertEqual([p.length for p in parts], [timedelta(minutes=m) for m in expected])
+
+        # With only two mornings, keep the full hour that can still be placed.
+        short = solve(replace(problem, horizon=timedelta(days=2)))
+        self.assertEqual(short.unplaceable, [10])
+        self.assertEqual([p.length for p in short.placements[10].parts], [timedelta(hours=1)])
+
+    def test_skip_a_short_gap_when_only_the_two_larger_gaps_can_finish_the_step(self) -> None:
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(7, 55))
+        meeting = SeriesSpec(2, "Meeting", Kind.SINGLE, start=at(12, 7, 7, 50), duration_minutes=10)
+        step = StepSpec(10, 1, 1, duration_minutes=110, splittable=True, min_part_minutes=50)
+        plan = solve(Problem(NOW, AMS, [chain, meeting], [step], horizon=timedelta(days=3)))
+        self.assertEqual(plan.unplaceable, [])
+        self.assertEqual([p.start for p in plan.placements[10].parts], [at(12, 8, 7), at(12, 9, 7)])
+
+    def test_recut_before_a_pin_keeps_the_pin_and_the_following_step_in_order(self) -> None:
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8))
+        steps = [StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50), StepSpec(11, 1, 2)]
+        pin = PartSpec(1, 11, 0, at(12, 9, 7, 50), at(12, 9, 8, 50), pinned=True)
+        plan = solve(Problem(NOW, AMS, [chain], steps, [pin]))
+        self.assertEqual(plan.late, [])
+        self.assertEqual(plan.placements[10].end, pin.start)
+        self.assertEqual(plan.placements[11].start, pin.start)
+
+    def test_a_frozen_hour_can_be_recut_but_a_pinned_or_finished_hour_stays(self) -> None:
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8))
+        step = StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50)
+        hour = timedelta(hours=1)
+        stored = PartSpec(1, 10, 0, NOW, NOW + hour)
+        problem = Problem(NOW, AMS, [chain], [step], [stored], limits=Limits(block=2 * hour, freeze=hour))
+        plan = solve(problem)
+        self.assertEqual(plan.unplaceable, [])
+        self.assertEqual([p.length for p in plan.placements[10].parts], [timedelta(minutes=50)] * 3)
+        for fixed in (replace(stored, pinned=True), replace(stored, start=NOW - hour, end=NOW, done_at=NOW)):
+            with self.subTest(fixed=fixed):
+                plan = solve(replace(problem, parts=[fixed]))
+                self.assertEqual(plan.unplaceable, [10])
+                self.assertEqual([(p.start, p.end) for p in plan.placements[10].parts], [(fixed.start, fixed.end)])
+
+    def test_draining_work_can_grow_by_less_than_a_minimum_part_per_day(self) -> None:
+        chain = SeriesSpec(1, "Study", Kind.CHAIN, window_start=time(7), window_end=time(8), draining=True)
+        step = StepSpec(10, 1, 1, duration_minutes=170, splittable=True, min_part_minutes=50)
+        limits = Limits(block=timedelta(hours=2), daily=timedelta(hours=1), rest_per_hour=15)
+        plan = solve(Problem(NOW, AMS, [chain], [step], limits=limits, horizon=timedelta(days=3)))
+        self.assertEqual(plan.unplaceable, [])
+        self.assertEqual(
+            sorted(p.length for p in plan.placements[10].parts), [timedelta(minutes=m) for m in (55, 55, 60)]
+        )
+
     def test_a_deadline_moves_a_chain_ahead_of_a_higher_priority(self) -> None:
         window = {"allowed_weekdays": "0"}
         high = evening_chain(2, "High", 10, **window)

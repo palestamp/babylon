@@ -126,29 +126,50 @@ class Server:
         for task in self.tasks(pk, since=0):
             left = task.left
             follows = max(follows, task.begins)
+            held = self.held[task.step.id]
+            fixed = len(held)
+            begins = max(self.now, follows)
             for part in self.inputs.parts.get(task.step.id, []):
                 if part.done_at is not None or part.pinned:
                     continue
                 piece = self._hold(task.step, PartPlan(part.start, part.end, pk=part.id, why=why_held(part, limits)))
                 near = part.end > now and part.start < now + limits.freeze and not part.no_room
                 if not near or piece.start < follows or piece.end > min(task.ends, task.due):
-                    return False
+                    break
                 day = self.clock.day(piece.start)
                 capacity = self.bounds.capacity(day, piece.draining, self.calendar.load.get(day, 0))
                 if not self.bounds.shortest(left, task.smallest) <= piece.length <= min(capacity, left):
-                    return False
+                    break
                 if self.bounds.cut(left, piece.length, task.smallest) != piece.length:
-                    return False
+                    break
                 gap = next((gap for gap in gaps if gap.start <= piece.start and piece.end <= gap.end), None)
                 fits = gap and self.calendar.fit(gap, piece.draining, piece.start, piece.length, piece.length)
                 if not fits or fits[0] != piece.start:
-                    return False
-                self.held[task.step.id].append(piece)
+                    break
+                held.append(piece)
                 self.calendar.add(piece)
                 left, follows = left - piece.length, piece.end
             if left:
+                if len(held) > fixed:
+                    self._check_frozen_split(replace(task, begins=begins), left, fixed)
                 return False
         return True
+
+    def _check_frozen_split(self, task: Task, left: int, fixed: int) -> None:
+        """Release tentative freezes only when doing so lets the whole step fit. Ignore preferences for light
+        days in both trials. The first `fixed` pieces are pins and completed work, which stay on the calendar."""
+        pk = task.step.series_id
+        if not self._lay_out(pk, [replace(task, left=left)], {}, task.number).missing:
+            return
+        held = self.held[task.step.id]
+        frozen = held[fixed:]
+        del held[fixed:]
+        for piece in frozen:
+            self.calendar.remove(piece)
+        if self._lay_out(pk, [task], {}, task.number).missing:
+            held.extend(frozen)
+            for piece in frozen:
+                self.calendar.add(piece)
 
     # --- what there is to place
 
