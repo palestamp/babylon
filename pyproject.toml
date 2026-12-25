@@ -1,6 +1,6 @@
 [project]
 name = "babylon"
-version = "0.20.0"
+version = "0.21.0"
 description = "A Django-based personal library management application"
 requires-python = ">=3.15"
 dependencies = [
