@@ -25,17 +25,29 @@ from .actions import (
 from .forms import (
     STEP_TITLE_LENGTH,
     ImportedSeriesForm,
+    LabelForm,
+    LabelTimeForm,
     MoveStepForm,
     SeriesForm,
     SettingsForm,
     StepDeadlineForm,
     StepForm,
 )
-from .models import Series, SeriesRetime, Skip, Step, StepPart
+from .models import (
+    Label,
+    LabelTime,
+    LabelTimeRetime,
+    LabelTimeSkip,
+    Series,
+    SeriesRetime,
+    Skip,
+    Step,
+    StepPart,
+)
 from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
 from .services.local_time import local_clock
-from .services.overview import Standing, movable_from, standings
+from .services.overview import Standing, deleting, label_rows, movable_from, standings, times_of
 from .services.weekview import build_week, monday_of
 from .services.yearview import build_year
 from .solver import Placement, in_minutes
@@ -104,6 +116,7 @@ def week(request: HttpRequest) -> HttpResponse:
         timezone.get_current_timezone(),
         movable,
         result.limits,
+        result.label_times,
     )
     return render(
         request,
@@ -321,6 +334,102 @@ def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
     return HttpResponseClientRedirect(where)
 
 
+# --- labels
+
+
+def _labels_url() -> str:
+    return reverse("planner:settings") + "#labels"
+
+
+@action("added a label", form=True)
+def label_new(request: HttpRequest) -> HttpResponse:
+    form = LabelForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        editing.save_label(form)
+        return HttpResponseRedirect(_labels_url())
+    return render(request, "planner/label_form.html", {"form": form, "label": None})
+
+
+@action("edited a label", form=True)
+def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    label = get_object_or_404(Label, pk=pk)
+    name = label.name  # (the form changes the label, also when it isn't valid)
+    form = LabelForm(request.POST or None, instance=label)
+    if request.method == "POST" and form.is_valid():
+        editing.save_label(form)
+        return HttpResponseRedirect(_labels_url())
+    times = [(given, times_of(given, timezone.now())) for given in label.times.prefetch_related("retimes")]
+    context = {"form": form, "label": label, "name": name, "deleting": deleting(label), "times": times}
+    return render(request, "planner/label_form.html", context)
+
+
+@action("deleted a label")
+def label_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    editing.delete_label(get_object_or_404(Label, pk=pk))
+    # (the page is the same but for its #labels, which alone wouldn't load it again)
+    return HttpResponseClientRedirect(reverse("planner:settings"))
+
+
+def _label_url(label_id: int) -> str:
+    return reverse("planner:label_edit", args=(label_id,))
+
+
+def _time_form(request: HttpRequest, given: LabelTime) -> HttpResponse:
+    form = LabelTimeForm(request.POST or None, instance=given)
+    if request.method == "POST" and form.is_valid():
+        editing.save_label_time(form)
+        return HttpResponseRedirect(_label_url(given.label_id))
+    now = timezone.now()
+    changes = {
+        "skips": given.skips.filter(moved_to=None, original_start__gte=now).order_by("original_start"),
+        "retimes": given.retimes.all(),
+    }
+    context = {"form": form, "label": given.label, "given": given, **(changes if given.pk else {})}
+    return render(request, "planner/label_time_form.html", context)
+
+
+@action("added time to a label", form=True)
+def label_time_new(request: HttpRequest, pk: int) -> HttpResponse:
+    return _time_form(request, LabelTime(label=get_object_or_404(Label, pk=pk, all_time=False)))
+
+
+@action("changed a label's time", form=True)
+def label_time_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    return _time_form(request, get_object_or_404(LabelTime.objects.select_related("label"), pk=pk))
+
+
+@action("deleted a label's time")
+def label_time_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    given = get_object_or_404(LabelTime, pk=pk)
+    editing.delete_label_time(given)
+    return HttpResponseClientRedirect(_label_url(given.label_id))
+
+
+@action("left out a label's time once")
+def label_time_skip(request: HttpRequest, pk: int) -> HttpResponse:
+    given = get_object_or_404(LabelTime, pk=pk)
+    with refusals(request):
+        editing.skip_occurrence(given, posted_occurrence(request))
+    return HttpResponseRedirect(next_url(request) or _label_url(given.label_id))
+
+
+@action("put a label's time back")
+def label_skip_restore(request: HttpRequest, pk: int) -> HttpResponse:
+    skip = get_object_or_404(LabelTimeSkip.objects.select_related("time"), pk=pk)
+    editing.restore_occurrence(skip)
+    return HttpResponseRedirect(next_url(request) or _label_url(skip.time.label_id))
+
+
+@action("put a label's later times back")
+def label_retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    retime = get_object_or_404(LabelTimeRetime.objects.select_related("time"), pk=pk)
+    editing.remove_retime(retime)
+    return HttpResponseRedirect(next_url(request) or _label_url(retime.time.label_id))
+
+
+# --- priorities
+
+
 @action("changed the priorities", form=True)
 def priorities_page(request: HttpRequest) -> HttpResponse:
     """Where the priority rows are posted. They live on the settings page, so a GET goes there."""
@@ -409,7 +518,7 @@ def step_move(request: HttpRequest, pk: int) -> HttpResponse:
         editing.move_step(step, when)
         first = step.parts.filter(done_at__isnull=True).order_by("index").first()
         if when is not None and first is not None:
-            return _follow(request, step.series_id, first.start, in_minutes(first.length))
+            return _follow(request, detail_url(step.series_id), first.start, in_minutes(first.length))
     return back(request, step.series_id)
 
 
@@ -479,33 +588,42 @@ def retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
 
 @action("changed a time")
 def place(request: HttpRequest) -> HttpResponse:
-    """Move one block, resize it, or both: `kind` says whether `id` is a part, or a series (with the `start` of an
-    occurrence and, when it recurs, the `scope`). `minutes` is a new length; otherwise `when_0` is the date, `when_1` the
+    """Move one block, resize it, or both: `kind` says whether `id` is a part, a time of a label or a series (these
+    with the `start` of an occurrence and, when it recurs, the `scope`). `minutes` is a new length; otherwise `when_0` is the date, `when_1` the
     start time and `end`, if posted, the end time (one that is not after the start means the next day)."""
-    part = posted_object(request, PARTS) if request.POST.get("kind") == "part" else None
-    series = posted_object(request, Series) if part is None else part.step.series
+    part: StepPart | None = None
+    timed: Series | LabelTime
+    match request.POST.get("kind"):
+        case "part":
+            part = posted_object(request, PARTS)
+            timed = part.step.series
+        case "label":
+            timed = posted_object(request, LabelTime)
+        case _:
+            timed = posted_object(request, Series)
+    page = _label_url(timed.label_id) if isinstance(timed, LabelTime) else detail_url(timed.pk)
     with refusals(request):
         start, minutes = _posted_place(request)
         if part is not None:
             overlaps = editing.place_part(part, start, minutes)
         else:
             original, scope = posted_occurrence(request), request.POST.get("scope", "one")
-            overlaps = editing.place_occurrence(series, original, start, minutes, scope)
+            overlaps = editing.place_occurrence(timed, original, start, minutes, scope)
         warn_overlaps(request, overlaps)
         if start is not None:
-            return _follow(request, series.pk, start, minutes or 0)
-    return back(request, series.pk)
+            return _follow(request, page, start, minutes or 0)
+    return HttpResponseRedirect(next_url(request) or page)
 
 
-def _follow(request: HttpRequest, series_id: int, start: datetime, minutes: int) -> HttpResponse:
-    """Back to the page, but from a week that no longer shows what was moved to the week where it is now."""
+def _follow(request: HttpRequest, home: str, start: datetime, minutes: int) -> HttpResponse:
+    """Back to the page (`home` if it isn't said), but from a week that no longer shows what was moved to the week where it is now."""
     page, week_page = urlsplit(next_url(request) or ""), reverse("planner:week")
     if page.path == week_page:
         shown = _shown_monday(QueryDict(page.query), timezone.now())
         first, last = (timezone.localdate(moment) for moment in (start, start + timedelta(minutes=minutes)))
         if first >= shown + timedelta(days=7) or last < shown:
             return HttpResponseRedirect(f"{week_page}?start={monday_of(first).isoformat()}")
-    return back(request, series_id)
+    return HttpResponseRedirect(next_url(request) or home)
 
 
 def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:
@@ -574,7 +692,14 @@ def settings_page(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "planner/settings.html",
-        {"rows": rows, "form": form, "levels": shown, "levels_end": len(levels), "google": google},
+        {
+            "rows": rows,
+            "form": form,
+            "labels": label_rows(timezone.now()),
+            "levels": shown,
+            "levels_end": len(levels),
+            "google": google,
+        },
     )
 
 

@@ -2,13 +2,13 @@
 sized in proportion to its duration. Pure: no queries, nothing stored."""
 
 from collections import Counter
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
 
 from ..models import Series
 from ..solver import in_minutes
-from .scheduler import NO_LIMITS, Limits, Occurrence
+from .scheduler import NO_LIMITS, LabelOccurrence, Limits, Occurrence
 
 DAY_START = 6 * 60  # the grid starts at 06:00 ...
 DAY_END = 24 * 60  # ... and ends at midnight; minutes since local midnight
@@ -21,19 +21,49 @@ def _height(minutes: float) -> float:
     return minutes / SPAN * 100
 
 
-@dataclass
-class Block:
-    """One occurrence (or the part of it that falls on this day) as a rectangle in a day column."""
+@dataclass(kw_only=True)
+class Span:
+    """A stretch of a day column."""
 
-    occurrence: Occurrence
     begin: int  # minutes since local midnight, clipped to the grid
     finish: int
     from_before: bool  # it started before this day or before 06:00
     runs_on: bool  # it carries on after this day
     lane: int = 0
     lanes: int = 1
-    over: bool = False  # a fixed event that has ended
+    over: bool = False  # it has ended (a part of a chain never: it is finished or not)
     editable: bool = False  # you can move or resize it: a finished part always, else not over unless pinned
+    id: str = ""  # what the page calls it
+
+    @property
+    def top(self) -> float:
+        return _height(self.begin - DAY_START)
+
+    @property
+    def height(self) -> float:
+        return _height(self.finish - self.begin)
+
+    @property
+    def left(self) -> float:
+        return self.lane * 100 / self.lanes
+
+    @property
+    def width(self) -> float:
+        return 100 / self.lanes
+
+
+@dataclass(kw_only=True)
+class LabelBlock(Span):
+    """Where a label lies on this day."""
+
+    occurrence: LabelOccurrence
+
+
+@dataclass(kw_only=True)
+class Block(Span):
+    """One occurrence (or the part of it that falls on this day) as a rectangle in a day column."""
+
+    occurrence: Occurrence
     waits: bool = False  # its step has a "not before" of yours that still lies ahead
     split: bool = False  # its step has other unfinished parts: a move can be about all of them
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
@@ -54,22 +84,6 @@ class Block:
     def overlapping(self) -> bool:
         """Under something of higher priority, partly or wholly: it keeps its time until you shorten, move or skip it."""
         return bool(self.occurrence.overlaps)
-
-    @property
-    def top(self) -> float:
-        return _height(self.begin - DAY_START)
-
-    @property
-    def height(self) -> float:
-        return _height(self.finish - self.begin)
-
-    @property
-    def left(self) -> float:
-        return self.lane * 100 / self.lanes
-
-    @property
-    def width(self) -> float:
-        return 100 / self.lanes
 
     @property
     def name(self) -> str:
@@ -102,11 +116,17 @@ class Block:
 class Day:
     date: date
     blocks: list[Block] = field(default_factory=list)  # by start
+    label_times: list[LabelBlock] = field(default_factory=list)  # where your labels lie: under the blocks, in own lanes
     today: bool = False
     now_top: float | None = None  # where the "now" line goes, in percent, on today's column
     budget: int | None = None  # the most draining chain work this day, in minutes (None: no limit)
     own_budget: bool = False  # the day has a budget of its own, not the usual one
     drained: int = 0  # minutes of draining chain work planned this day (by start, like the planner counts it)
+
+    @property
+    def label_lanes(self) -> int:
+        """How many labels lie next to each other at most."""
+        return max((block.lanes for block in self.label_times), default=0)
 
 
 @dataclass
@@ -163,9 +183,9 @@ def _waits(occurrence: Occurrence, now: datetime) -> bool:
     return step.pinned_not_before is not None and step.pinned_not_before > now
 
 
-def _lanes(blocks: list[Block]) -> None:
+def _lanes(blocks: Sequence[Span]) -> None:
     """Put blocks that overlap in time side by side: each group of overlapping blocks shares the width."""
-    group: list[Block] = []
+    group: list[Span] = []
     lane_ends: list[int] = []
     group_end = 0
     for block in sorted(blocks, key=lambda b: (b.begin, b.finish)):
@@ -185,6 +205,18 @@ def _lanes(blocks: list[Block]) -> None:
         member.lanes = len(lane_ends)
 
 
+def _on(day: date, start: datetime, end: datetime) -> tuple[int, int, bool, bool] | None:
+    """What of a time the column of a day shows, if any: from and until when, and whether it began before or runs on."""
+    day_start = datetime.combine(day, time.min, tzinfo=start.tzinfo)
+    day_end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=start.tzinfo)
+    if end <= day_start or start >= day_end:
+        return None
+    begin = 0 if start < day_start else start.hour * 60 + start.minute
+    finish = DAY_END if end >= day_end else end.hour * 60 + end.minute
+    shown = max(begin, DAY_START), min(finish, DAY_END)
+    return (*shown, begin < DAY_START or start < day_start, end > day_end) if shown[0] < shown[1] else None
+
+
 def build_week(
     occurrences: Iterable[Occurrence],
     monday: date,
@@ -192,6 +224,7 @@ def build_week(
     tz: tzinfo,
     movable: Collection[int] = (),
     limits: Limits = NO_LIMITS,
+    label_times: Iterable[LabelOccurrence] = (),
 ) -> Week:
     """The week starting on `monday` (local dates), with `now` marking today's column. `movable` holds the pks
     of the stored parts you can move."""
@@ -200,11 +233,10 @@ def build_week(
     now_minutes = local_now.hour * 60 + local_now.minute
     days: list[Day] = []
     placed = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in occurrences]
+    labelled = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in label_times]
     open_parts = Counter(o.step.pk for o, _, _ in placed if o.step is not None and not o.done)
     for offset in range(7):
         day = monday + timedelta(days=offset)
-        day_start = datetime.combine(day, time.min, tzinfo=tz)
-        day_end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz)
         daily = limits.daily_on(day)
         column = Day(
             date=day,
@@ -222,20 +254,16 @@ def build_week(
             ),
         )
         for occurrence, start, end in placed:
-            if end <= day_start or start >= day_end:
-                continue
-            begin = 0 if start < day_start else start.hour * 60 + start.minute
-            finish = DAY_END if end >= day_end else end.hour * 60 + end.minute
-            shown_begin, shown_finish = max(begin, DAY_START), min(finish, DAY_END)
-            if shown_finish <= shown_begin:
+            shown = _on(day, start, end)
+            if shown is None:
                 continue
             column.blocks.append(
                 Block(
                     occurrence=occurrence,
-                    begin=shown_begin,
-                    finish=shown_finish,
-                    from_before=start < day_start or begin < DAY_START,
-                    runs_on=end > day_end,
+                    begin=shown[0],
+                    finish=shown[1],
+                    from_before=shown[2],
+                    runs_on=shown[3],
                     over=occurrence.step is None and occurrence.end <= now,
                     editable=_editable(occurrence, now, movable),
                     waits=_waits(occurrence, now),
@@ -243,7 +271,28 @@ def build_week(
                     rest=_rest(occurrence, limits),
                 )
             )
-        _lanes(column.blocks)
+        for lies, start, end in labelled:
+            shown = _on(day, start, end)
+            if shown is not None:
+                begin, finish, before, on = shown
+                over = lies.end <= now
+                column.label_times.append(
+                    LabelBlock(
+                        occurrence=lies,
+                        begin=begin,
+                        finish=finish,
+                        from_before=before,
+                        runs_on=on,
+                        over=over,
+                        editable=not over,
+                    )
+                )
         column.blocks.sort(key=lambda block: block.begin)
+        column.label_times.sort(key=lambda block: block.begin)
+        kinds: list[tuple[str, Sequence[Span]]] = [("b", column.blocks), ("l", column.label_times)]
+        for kind, blocks in kinds:
+            _lanes(blocks)
+            for n, block in enumerate(blocks, start=1):
+                block.id = f"d{offset + 1}{kind}{n}"
         days.append(column)
     return Week(monday=monday, days=days, hours=HOURS)

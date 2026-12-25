@@ -18,6 +18,7 @@ from itertools import tee
 from typing import Any
 
 from planner.solver import Event, OccurrenceChange, PartPlan, PartSpec, Plan, Problem, SeriesSpec, StepSpec, clock
+from planner.solver import Label as MadeLabel
 from planner.solver.pipeline import prepare
 from planner.solver.recurrence import Slot, is_moved, slots
 from planner.solver.timeline import at_local, local_day
@@ -27,6 +28,7 @@ LONG_AGO = datetime(1900, 1, 1, tzinfo=UTC)
 ENDLESS = timedelta(days=9999)
 NEARBY = timedelta(days=1)
 EVERY_DAY = "0123456"
+type Asked = tuple[str, MadeLabel | None]  # what a chain may use: days, label
 
 
 def _utc(moment: datetime) -> datetime:
@@ -35,7 +37,7 @@ def _utc(moment: datetime) -> datetime:
 
 @dataclass(eq=False)
 class Label:
-    """A name for time, like "Work" or "free time", with the intervals that carry it."""
+    """A name for time, like "Work" or "default", with the intervals that carry it."""
 
     name: str
     draining: bool = False
@@ -46,7 +48,7 @@ class Label:
         return [interval.start for interval in self.intervals]
 
     def holding(self, moment: datetime) -> Interval | None:
-        """The interval `moment` is in. (For labels whose intervals don't overlap: free time.)"""
+        """The interval `moment` is in. (For labels whose intervals don't overlap: those of chains.)"""
         index = bisect_right(self._starts, moment) - 1
         return self.intervals[index] if index >= 0 and moment < self.intervals[index].end else None
 
@@ -152,12 +154,14 @@ class Block:
 
 @dataclass(eq=False)
 class Interval(Block):
-    """A stretch of labelled time: what you set (an event), or the free time between."""
+    """A stretch of labelled time: an event, the default time between events, or time you gave a label (`covers`), which
+    lies over the others and isn't taken."""
 
     label: Label
     drains: bool = False
-    asked_start: datetime | None = None  # where you put it; free time is what is left
+    asked_start: datetime | None = None  # where you put it; default time is what is left
     asked_length: timedelta | None = None
+    covers: bool = False  # it only says where the chains of its label may go
     dropped: bool = False  # you put it there, and the plan leaves it out
     taken_until: datetime = LONG_AGO  # when everything that began before it has ended
 
@@ -278,8 +282,11 @@ class World:
         self.parts = [*chain.parts for chain in self.chains]
         self.stored = [*self._read_stored(step) for step in self.steps]
         self._labels: dict[str, Label] = {}  # events with one title share a label
-        self._own_labels: dict[tuple[str, time | None, time | None], Label] = {}
-        self.events = self._read_events()
+        self._made_labels: dict[int, Label] = {}  # those you made, by their id
+        self._own_labels: dict[Asked, Label] = {}
+        found = self._read_events()
+        self.events = [interval for interval in found if not interval.covers]
+        self.label_times = [interval for interval in found if interval.covers]
         taking_time: list[Block] = [event for event in self.events if not event.dropped]
         taking_time += [part for part in self.parts if not part.no_place]
         self._blocks = sorted(taking_time, key=lambda block: block.start)
@@ -321,14 +328,15 @@ class World:
         part.done = part.by_hand = part.no_place = False
         return part
 
-    # --- labelled time: every moment has a label, and what you didn't give one is free time
+    # --- labelled time: every moment is default time, and the labels you made lie over it
 
     @cached_property
-    def free_time(self) -> Label:
+    def default(self) -> Label:
+        """All time that no event takes."""
         taken = [event for event in self.events if not event.dropped]
         begin = self.at(self.day(min([self.now, *(event.start for event in taken)])), time.min)
         end = self.at(self.day(self.horizon) + timedelta(days=1), time.min)
-        return self._free("free time", begin, end)
+        return self._free("default", begin, end)
 
     def _free(
         self,
@@ -336,16 +344,24 @@ class World:
         begin: datetime,
         end: datetime,
         days: str = EVERY_DAY,
-        opens_at: time | None = None,
-        closes_at: time | None = None,
+        made: MadeLabel | None = None,
     ) -> Label:
-        """What is left of each day between its hours. (Free time never runs past midnight.)"""
+        """What is left of each of these days where the label `made` lies. (It never runs past midnight.)"""
         label = Label(name)
-        taken = sorted((event.start, event.end) for event in self.events if not event.dropped)
+        taken = [(event.start, event.end) for event in self.events if not event.dropped]
+        if made is not None and made.all_time:
+            taken += [span for other in made.outside for span in self._times(other)]
+        elif made is not None:  # what the label doesn't cover is as good as taken
+            reached = LONG_AGO
+            for start, stop in self._times(made):
+                if start > reached:
+                    taken.append((reached, start))
+                reached = max(reached, stop)
+            taken.append((reached, FOREVER))
+        taken.sort()
         first, day = 0, self.day(begin)
-        while (opens := self.at(day, opens_at or time.min)) < end:
-            midnight = self.at(day + timedelta(days=1), time.min)
-            closes = midnight if closes_at is None else self.at(day, closes_at)
+        while (opens := self.at(day, time.min)) < end:
+            closes = self.at(day + timedelta(days=1), time.min)
             cursor = opens if str(day.weekday()) in days else closes
             for start, stop in taken[first:]:
                 if start >= closes or cursor >= closes:
@@ -355,40 +371,50 @@ class World:
                 cursor = max(cursor, stop)
             if cursor < closes:
                 label.intervals.append(Interval(self, cursor, closes, label))
-            while first < len(taken) and taken[first][1] <= midnight:
+            while first < len(taken) and taken[first][1] <= closes:
                 first += 1
             day += timedelta(days=1)
         return label
 
     def label_for(self, chain: Chain) -> Label:
-        """Free time, or a label of its own for a chain that may only use some days or hours of it."""
-        days, opens, closes = asked = (chain.spec.allowed_weekdays, chain.spec.window_start, chain.spec.window_end)
-        if asked == (EVERY_DAY, None, None):
-            return self.free_time
+        """Its label as far as no event takes that time: all of it, or what is left for a chain that may only use some
+        days. Without a label of yours it is the default one."""
+        spec = chain.spec
+        days, made = asked = (spec.allowed_weekdays, spec.label)
+        if asked == (EVERY_DAY, None):
+            return self.default
         if asked not in self._own_labels:
             named = "" if days == EVERY_DAY else f" on {', '.join(calendar.day_abbr[int(day)] for day in days)}"
-            free = self.free_time.intervals
+            free = self.default.intervals
             begin, end = (free[0].start, free[-1].end) if free else (self.now, self.now)
-            name = f"free time{named} {opens or time.min:%H:%M}-{closes or time.min:%H:%M}"
-            self._own_labels[asked] = self._free(name, begin, end, days, opens, closes)
+            name = (made.name if made is not None else "default") + named
+            self._own_labels[asked] = self._free(name, begin, end, days, made)
         return self._own_labels[asked]
 
+    def _times(self, made: MadeLabel) -> list[tuple[datetime, datetime]]:
+        """The times you gave a label, in order."""
+        given = self._made_labels.get(made.id)
+        return sorted((i.start, i.end) for i in given.intervals if not i.dropped) if given is not None else []
+
     def interval_at(self, moment: datetime, chain: Chain) -> Interval | None:
+        own = chain.label.holding(moment)
+        if own is not None:
+            return own
         for block in self.around(moment, moment + timedelta(microseconds=1)):
             if isinstance(block, Interval):
                 return block
-        return chain.label.holding(moment) or self.free_time.holding(moment)
+        return self.default.holding(moment)
 
     @cached_property
     def intervals(self) -> list[Interval]:
         """All of your time, in order."""
-        every = sorted([*self.events, *self.free_time.intervals], key=lambda interval: interval.start)
+        every = sorted([*self.events, *self.default.intervals], key=lambda interval: interval.start)
         reached = every[0].start if every else LONG_AGO
         for interval in every:
             if not interval.dropped:
                 interval.taken_until = reached
                 reached = max(reached, interval.end)
-        return every
+        return [*every, *self.label_times]
 
     @cached_property
     def labels(self) -> list[Label]:
@@ -466,7 +492,7 @@ class World:
         return [Stored(step, spec, step.parts[became[spec.id]] if spec.id in became else None) for spec in specs]
 
     def _read_events(self) -> list[Interval]:
-        """Every event you asked for, and any the plan has besides."""
+        """Every event and time of a label you asked for, and any the plan has besides."""
         changes = {(change.series_id, _utc(change.original_start)): change for change in self.problem.changes}
         shown: dict[tuple[int, datetime], list[Event]] = {}
         for event in self._plan.events:
@@ -477,23 +503,29 @@ class World:
         for spec in self.problem.series:
             if spec.is_chain:
                 continue
-            for slot in slots(spec, inputs.lo, inputs.hi, self.tz, self.problem.retimes):
+            for slot in slots(spec, inputs.lo, inputs.hi, self.tz, self.problem.retimes, self.problem.changes):
                 where = (spec.id, _utc(slot.key))
                 change = changes.get(where)
                 events = shown.pop(where, [])
                 found += [self._event(spec, event, slot, change) for event in events]
                 if not events and (change is None or change.moved_to is not None):  # it isn't there, and not cancelled
-                    found.append(Interval(self, where[1], where[1], self._label(spec), spec.draining, dropped=True))
+                    found.append(self._interval(spec, where[1], where[1], dropped=True))
         specs = {spec.id: spec for spec in self.problem.series}
         for (pk, _), extra in shown.items():  # nothing you asked for: they have no asked_start
-            label, drains = self._label(specs[pk]), specs[pk].draining
-            found += [Interval(self, _utc(event.start), _utc(event.end), label, drains) for event in extra]
+            found += [self._interval(specs[pk], event.start, event.end) for event in extra]
         found.sort(key=lambda interval: interval.start)
         for interval in found:
             interval.label.intervals.append(interval)
         return found
 
+    def _interval(self, spec: SeriesSpec, start: datetime, end: datetime, **more: Any) -> Interval:
+        covers = spec.is_label_time
+        drains = spec.draining and not covers  # what takes no time doesn't tire
+        return Interval(self, _utc(start), _utc(end), self._label(spec), drains, covers=covers, **more)
+
     def _label(self, spec: SeriesSpec) -> Label:
+        if spec.is_label_time and spec.label is not None:
+            return self._made_labels.setdefault(spec.label.id, Label(spec.label.name))
         return self._labels.setdefault(spec.title, Label(spec.title, spec.draining))
 
     def _event(self, spec: SeriesSpec, event: Event, slot: Slot, change: OccurrenceChange | None) -> Interval:
@@ -503,12 +535,4 @@ class World:
                 start = change.moved_to
             if change.duration_minutes:
                 length = timedelta(minutes=change.duration_minutes)
-        return Interval(
-            self,
-            _utc(event.start),
-            _utc(event.end),
-            self._label(spec),
-            spec.draining,
-            asked_start=_utc(start),
-            asked_length=length,
-        )
+        return self._interval(spec, event.start, event.end, asked_start=_utc(start), asked_length=length)

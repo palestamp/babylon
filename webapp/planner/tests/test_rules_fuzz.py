@@ -15,7 +15,7 @@ from planner.rules.rulebook import Breach
 from planner.rules.world import World
 from planner.solver import Limits, Plan, Problem, solve
 
-from .calendars import partly_done, random_problem, student_problem
+from .calendars import labelled, partly_done, random_problem, student_problem
 from .helpers import at
 from .right_plans import right_plan
 from .rule_cases import plan_with
@@ -49,12 +49,14 @@ def made_by_the_planner(problem: Problem, plan: Plan, breaches: list[Breach]) ->
 class SolverTests(SimpleTestCase):
     def test_crowded_calendars_keep_the_rules(self) -> None:
         """Calendars that use every feature at once, with work that is finished or placed by hand; and the same ones
-        after only some of the next part was finished."""
+        after only some of the next part was finished, and with labels."""
         checked: Counter[str] = Counter()
         broken: set[str] = set()
-        for seed in range(CROWDED):
+        for seed in [*range(CROWDED), 1912, 1946]:  # in the last ones time comes free for work without a place
             calendar = like_the_document(random_problem(seed))
-            for name, problem in {"as it was": calendar, "partly done": partly_done(calendar, seed)}.items():
+            partly = partly_done(calendar, seed)
+            kinds = {"as it was": calendar, "partly done": partly, "labelled": labelled(partly, seed)}
+            for name, problem in kinds.items():
                 plan = solve(problem)
                 report = golden.check(problem, plan)
                 checked.update(report.checked)

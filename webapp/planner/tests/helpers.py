@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, time, timedelta
 from typing import Any
 from unittest import TestCase
@@ -7,8 +8,10 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
+from django.utils import timezone
 
-from planner.models import Series, SeriesRetime, Skip, Step, StepPart
+from planner import solver
+from planner.models import Label, LabelTime, Series, SeriesRetime, Skip, Step, StepPart
 from planner.services.scheduler import DEFAULT_HORIZON, NO_LIMITS, Limits, Plan, Snapshot, current, plan_for
 
 AMS = ZoneInfo("Europe/Amsterdam")  # the project's TIME_ZONE
@@ -52,14 +55,52 @@ def make_work(**fields: Any) -> Series:
     return Series.objects.create(**{**values, **fields})
 
 
-def make_chain(steps: int = 3, minutes: int = 60, **fields: Any) -> Series:
-    """An evening chain: any day, 18:00-22:00."""
+def hours_label(opens: time | None, closes: time | None) -> Label:
+    """A label for these hours of every day (None: midnight), with its time."""
+    start = datetime.combine(at(11, 1), opens or time.min, timezone.get_current_timezone())
+    minutes = ((closes.hour * 60 + closes.minute) if closes else 24 * 60) - start.hour * 60 - start.minute
+    label, new = Label.objects.get_or_create(name=f"{opens or time.min:%H:%M}-{closes or time.min:%H:%M}")
+    if new:
+        LabelTime.objects.create(label=label, start=start, duration_minutes=minutes, rrule="FREQ=DAILY")
+    return label
+
+
+HOURS = 1_000_000  # the labels of `hours` have ids from here on
+
+
+def hours(opens: time | None = None, closes: time | None = None) -> solver.Label:
+    """The same for the solver alone. `asked` adds its time to a problem."""
+    first = opens.hour * 60 + opens.minute if opens else 0
+    last = closes.hour * 60 + closes.minute if closes else 24 * 60
+    return solver.Label(HOURS + first * 10_000 + last, f"{opens or time.min:%H:%M}-{closes or time.min:%H:%M}")
+
+
+def asked(*args: Any, **fields: Any) -> solver.Problem:
+    """A problem with the time of every label of `hours` in it."""
+    problem = solver.Problem(*args, **fields)
+    times = []
+    for label in {each.label for each in problem.series if each.label is not None and each.label.id >= HOURS}:
+        first, last = divmod(label.id - HOURS, 10_000)
+        start = at(11, 1, *divmod(first, 60))
+        time_of = solver.SeriesSpec(label.id, label.name, solver.Kind.RECURRING, start=start, rrule="FREQ=DAILY")
+        times.append(replace(time_of, duration_minutes=last - first, label=label))
+    return replace(problem, series=[*problem.series, *sorted(times, key=lambda each: each.id)])
+
+
+def make_chain(
+    steps: int = 3,
+    minutes: int = 60,
+    opens: time | None = time(18),
+    closes: time | None = time(22),
+    **fields: Any,
+) -> Series:
+    """An evening chain: any day, 18:00-22:00, by a label for those hours (none with neither, or with your own)."""
+    if "label" not in fields and (opens or closes):
+        fields["label"] = hours_label(opens, closes)
     values: dict[str, Any] = {
         "title": "Driving theory",
         "kind": Series.Kind.CHAIN,
         "priority": 10,
-        "window_start": time(18),
-        "window_end": time(22),
     }
     series = Series.objects.create(**{**values, **fields})
     for position in range(1, steps + 1):
@@ -79,7 +120,13 @@ def plan(
     retimes: Iterable[SeriesRetime] = (),
 ) -> Plan:
     """Plan just these rows."""
-    snapshot = Snapshot(list(series), list(steps), list(skips), list(parts), list(dependencies), list(retimes))
+    rows = list(series)
+    times = LabelTime.objects.filter(label__in=[each.label_id for each in rows if each.label_id]).select_related(
+        "label"
+    )
+    snapshot = Snapshot(
+        rows, list(steps), list(skips), list(parts), list(dependencies), list(retimes), label_times=list(times)
+    )
     return plan_for(snapshot, now, limits, horizon)
 
 

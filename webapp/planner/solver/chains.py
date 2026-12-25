@@ -11,9 +11,11 @@ anything else, and stay. Then (`Server.place`):
    a time, and no more than the deadlines need. A step that is late all the same hurries, with the steps before it: it
    takes the first time there is, however tiring the day gets. So does work that isn't draining.
 3. **Chains make room for each other** (`settle`): each is served again around all the others, until nothing changes.
-   A chain that misses a deadline may go before chains that are late anyway, when that is no worse for them.
+   A chain that misses a deadline, or has no place, may go before chains that are more urgent, when that is no worse
+   for them: they are late anyway, or have time elsewhere.
 4. **Every part is looked at once more** (`polish`): it moves when there is a better place for it alone, or when a chain
    that goes after it can make way without being late or making a day heavier.
+5. **What has no place gets the time that is left** (`fill`), as far as it goes; nothing moves for it.
 
 `planner/rules` judges the plans made here and shares no code with it: `test_rules_fuzz` holds the two against each other.
 """
@@ -27,7 +29,7 @@ from datetime import datetime, timedelta
 from typing import NamedTuple
 
 from .explain import minutes_up, why_held
-from .grid import NEVER, Busy, Calendar, Clock, Piece, clash, on_grid
+from .grid import NEVER, Busy, Calendar, Clock, Piece, Span, clash, on_grid
 from .layout import Bounds, Days, Laid, Layout, Task
 from .problem import Inputs, StepSpec
 from .result import Event, PartPlan
@@ -64,7 +66,8 @@ class Server:
         self.calendar = Calendar(
             self.clock,
             limits,
-            [self._busy(event) for event in events if event.end > event.start],
+            [self._busy(event) for event in events if event.end > event.start and not self._is_label_time(event)],
+            self._label_times(events),
         )
         self.steps = {pk: sorted(inputs.steps[pk], key=lambda s: s.position) for pk in inputs.chains}
         self.deadlines = {s.id: self.due(s) for steps in self.steps.values() for s in steps}
@@ -89,6 +92,22 @@ class Server:
         """Give all work its time: see the module's docstring."""
         self.settle()
         self.polish()
+        for _ in range(ROUNDS):
+            if not self.fill():
+                break
+            self.polish()
+
+    def _is_label_time(self, event: Event) -> bool:
+        return self.inputs.series[event.series_id].is_label_time
+
+    def _label_times(self, events: Sequence[Event]) -> dict[int, list[Span]]:
+        """Label -> where it lies."""
+        times: dict[int, list[Span]] = defaultdict(list)
+        for event in events:
+            label = self.inputs.series[event.series_id].label
+            if label is not None:
+                times[label.id].append((self.clock.minute_after(event.start), self.clock.minute(event.end)))
+        return times
 
     def _busy(self, event: Event) -> Busy:
         start, end = self.clock.minute(event.start), self.clock.minute_after(event.end)
@@ -354,18 +373,21 @@ class Server:
             if not changed:
                 break
         for pk in self.order:
-            if self._late_steps(self.laid[pk]):
-                self._go_before_late(pk)
+            if self._late_steps(self.laid[pk]) or self.laid[pk].unplaced:
+                self._go_first(pk)
 
-    def _go_before_late(self, pk: int) -> None:
-        """Serve a chain before those that are late anyway, if that helps it and is no worse for them."""
+    def _go_first(self, pk: int) -> None:
+        """Serve a chain before more urgent ones, if that helps it and is no worse for them: first before those that are
+        late anyway, then before those that are on time and may have time elsewhere."""
         waits = self.inputs.waits
-        late = [
+        others = [
             other
             for other in self.order[: self.order.index(pk)]
-            if self._late_steps(self.laid[other]) and other not in waits[pk] and pk not in waits[other]
+            if self.laid[other].pieces and other not in waits[pk] and pk not in waits[other]
         ]
-        for aside in filter(None, [late, *([other] for other in late if len(late) > 1)]):
+        late = [other for other in others if self._late_steps(self.laid[other])]
+        tries = [late, *([other] for other in late), *([other] for other in others if other not in late), others]
+        for aside in {tuple(each): each for each in tries if each}.values():
             before = {each: self.laid[each] for each in [pk, *aside]}
             for each in before:
                 self.put(each, Laid())
@@ -378,6 +400,25 @@ class Server:
                 self.put(each, Laid())
             for each, laid in before.items():
                 self.put(each, laid)
+
+    def fill(self) -> bool:
+        """Work without a place takes time that came free after its chain was served, behind what the chain has. Return
+        whether any did."""
+        filled = False
+        for pk in self.order:
+            laid = self.laid[pk]
+            if not laid.unplaced and not laid.squeezed:
+                continue
+            held = {step.id: self.held[step.id] for step in self.steps[pk]}
+            for step, fixed in held.items():
+                self.held[step] = [*fixed, *(piece for piece in laid.pieces if piece.step == step)]
+            more = self.serve(pk)  # what is placed already counts as fixed
+            self.held.update(held)
+            if more.pieces:
+                pieces = [*laid.pieces, *more.pieces]
+                self.put(pk, replace(more, pieces=pieces, late=laid.late + more.late))
+                filled = True
+        return filled
 
     # --- one part at a time
 
@@ -425,16 +466,16 @@ class Server:
 
     def _take(self, piece: Piece, tasks: dict[int, Task], now: Worth, hurries: bool) -> bool:
         """Take time from other chains, if what is there has another place just as good: from those that go after this
-        one, and to be on time also from work that is late anyway."""
-        behind, late = [], []
+        one, and to be on time also from work that goes first (it has to stay on time, unless it is late anyway)."""
+        behind, first = [], []
         for pk, laid in self.laid.items():
             if pk == piece.chain or pk in self.inputs.waits[piece.chain]:
                 continue
             if self.rank[pk] > self.rank[piece.chain]:
                 behind += laid.pieces
             elif now.late:
-                late += [q for q in laid.pieces if q.end > self.deadlines[q.step]]
-        if late and self._take_from([*behind, *late], piece, tasks, Worth(False, NEVER, 0), hurries):
+                first += laid.pieces
+        if first and self._take_from([*behind, *first], piece, tasks, Worth(False, NEVER, 0), hurries):
             return True
         return bool(behind) and self._take_from(behind, piece, tasks, now, hurries)
 

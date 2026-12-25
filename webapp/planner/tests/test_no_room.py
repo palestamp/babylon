@@ -15,7 +15,7 @@ from planner.services.editing import PlannerError
 from planner.services.scheduler import replan
 from planner.solver import Kind, Limits, PartSpec, Plan, Problem, SeriesSpec, StepSpec, solve
 
-from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain, make_plan, make_work
+from .helpers import AMS, NOW, FrozenClockMixin, asked, at, hours, hours_label, make_chain, make_plan, make_work
 
 Shown = tuple[datetime, datetime, str]
 
@@ -33,7 +33,7 @@ class FivePartsTests(FrozenClockMixin, TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.series = make_chain(0, title="Ethics", window_start=time(9), window_end=time(20))
+        self.series = make_chain(0, title="Ethics", opens=time(9), closes=time(20))
         self.step = Step.objects.create(
             series=self.series, position=1, title="Prompts", duration_minutes=480, splittable=True, min_part_minutes=60
         )
@@ -151,7 +151,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
 
     def test_re_planning_alone_is_no_change_to_undo(self) -> None:
         self.squeeze()
-        Series.objects.filter(pk=self.chain.pk).update(window_start=time(16))
+        Series.objects.filter(pk=self.chain.pk).update(label=hours_label(time(16), time(22)))
         freed = history.fingerprint(history.capture())
 
         replan(NOW)
@@ -258,8 +258,7 @@ class OrderTests(SimpleTestCase):
             Kind.CHAIN,
             priority=10,
             draining=rng.random() < 0.5,
-            window_start=rng.choice([None, time(9), time(18)]),
-            window_end=rng.choice([None, time(22)]),
+            label=hours(rng.choice([None, time(9), time(18)]), rng.choice([None, time(22)])),
             deadline=rng.choice([None, at(12, 12)]),
             spread=rng.random() < 0.3,
         )
@@ -296,7 +295,7 @@ class OrderTests(SimpleTestCase):
         )
         now = at(12, 7, 7) + timedelta(hours=rng.choice([0, 0, 5, 30, 100]))
         horizon = timedelta(days=40)
-        return Problem(now, AMS, [chain, work], steps, parts, limits=limits, horizon=horizon), steps
+        return asked(now, AMS, [chain, work], steps, parts, limits=limits, horizon=horizon), steps
 
     def test_work_never_goes_after_a_later_pin(self) -> None:
         squeezed = 0
@@ -322,7 +321,7 @@ class OrderTests(SimpleTestCase):
         steps = [StepSpec(1, 1, 1, duration_minutes=120), StepSpec(2, 1, 2, duration_minutes=60)]
         pin = PartSpec(5, 2, 0, at(12, 7, 8, 30), at(12, 7, 9, 30), pinned=True)  # 90 minutes from 07:00
 
-        plan = solve(Problem(at(12, 7, 7), AMS, [chain], steps, [pin]))
+        plan = solve(asked(at(12, 7, 7), AMS, [chain], steps, [pin]))
 
         part = plan.placements[1].parts[0]
         self.assertEqual((part.start, part.end, part.no_room), (at(12, 7, 6, 30), at(12, 7, 8, 30), True))
@@ -332,7 +331,7 @@ class OrderTests(SimpleTestCase):
         steps = [StepSpec(1, 1, 1, duration_minutes=180), StepSpec(2, 1, 2, duration_minutes=60)]
         pin = PartSpec(5, 2, 0, at(12, 8, 12), at(12, 8, 13), pinned=True)
 
-        plan = solve(Problem(NOW, AMS, [chain], steps, [pin], limits=Limits(block=timedelta(hours=2))))
+        plan = solve(asked(NOW, AMS, [chain], steps, [pin], limits=Limits(block=timedelta(hours=2))))
 
         self.assertEqual(
             plan.placements[1].reason,
@@ -341,25 +340,25 @@ class OrderTests(SimpleTestCase):
         self.assertEqual(plan.placements[2].start, at(12, 8, 12))
 
     def test_it_takes_no_time_from_anything_else(self) -> None:
-        chain = SeriesSpec(1, "Chain", Kind.CHAIN, priority=10, window_start=time(18))
+        chain = SeriesSpec(1, "Chain", Kind.CHAIN, priority=10, label=hours(time(18)))
         other = SeriesSpec(2, "Other", Kind.CHAIN, priority=1)
         steps = [StepSpec(1, 1, 1), StepSpec(2, 1, 2), StepSpec(3, 2, 1)]
         pin = PartSpec(5, 2, 0, at(12, 7, 8), at(12, 7, 9), pinned=True)
 
-        plan = solve(Problem(at(12, 7, 7), AMS, [chain, other], steps, [pin]))
+        plan = solve(asked(at(12, 7, 7), AMS, [chain, other], steps, [pin]))
 
         self.assertTrue(plan.placements[1].parts[0].no_room)  # shown 07:00-08:00
         self.assertEqual(plan.placements[3].start, at(12, 7, 7))
 
     def test_the_freeze_horizon_does_not_make_it_real(self) -> None:
-        chain = SeriesSpec(1, "Chain", Kind.CHAIN, window_start=time(18))
+        chain = SeriesSpec(1, "Chain", Kind.CHAIN, label=hours(time(18)))
         steps = [StepSpec(1, 1, 1), StepSpec(2, 1, 2)]
         parts = [
             PartSpec(4, 1, 0, at(12, 7, 11), at(12, 7, 12), no_room=True),
             PartSpec(5, 2, 0, at(12, 7, 12), at(12, 7, 13), pinned=True),
         ]
 
-        plan = solve(Problem(NOW, AMS, [chain], steps, parts, limits=Limits(freeze=timedelta(hours=48))))
+        plan = solve(asked(NOW, AMS, [chain], steps, parts, limits=Limits(freeze=timedelta(hours=48))))
 
         self.assertTrue(plan.placements[1].parts[0].no_room)
 
@@ -369,7 +368,7 @@ class StableTests(FrozenClockMixin, TestCase):
         make_work(priority=90)
         rng = random.Random(1)
         for number in range(12):
-            chain = make_chain(0, title=f"Chain {number}", window_start=None, window_end=None, draining=number % 2 == 0)
+            chain = make_chain(0, title=f"Chain {number}", opens=None, closes=None, draining=number % 2 == 0)
             moment = at(12, 7, 8)
             for position in range(1, 4):
                 lengths = [rng.choice([30, 60, 120]) for _ in range(rng.randint(1, 4))]

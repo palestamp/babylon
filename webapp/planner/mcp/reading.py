@@ -10,7 +10,7 @@ from webapp.mcp_server.text import tsv
 
 from ..models import Series
 from ..services import scheduler
-from ..services.overview import Standing, standings
+from ..services.overview import Standing, label_rows, standings
 from ..solver import in_minutes
 from .forms import WEEKDAYS, Data
 from .text import day_name, flags, footer, step_label, when
@@ -18,7 +18,20 @@ from .text import day_name, flags, footer, step_label, when
 DAY_START = time(6)  # free time is looked for 06:00-24:00, like the week page
 
 PLAN_HEADER = ["day", "start", "end", "min", "series", "kind", "title", "step", "part", "occurrence", "flags", "why"]
-SERIES_HEADER = ["id", "kind", "title", "priority", "draining", "when", "steps_done", "next", "deadline", "status"]
+SERIES_HEADER = [
+    "id",
+    "kind",
+    "title",
+    "priority",
+    "draining",
+    "when",
+    "steps_done",
+    "next",
+    "deadline",
+    "status",
+    "label",
+]
+LABELS_HEADER = ["id", "name", "covers", "chains"]
 STEPS_HEADER = ["id", "place", "title", "min", "state", "start", "end", "deadline", "flags", "why", "description"]
 
 
@@ -51,34 +64,47 @@ def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Seri
     return lines
 
 
+def _when(o: scheduler.Occurrence | scheduler.LabelOccurrence) -> list[object]:
+    return [day_name(o.start), when(o.start), when(o.end), o.minutes]
+
+
 def planner_plan(data: Data, _args: Args) -> str:
     start, end = _range(data)
     snapshot, result = scheduler.current_synced()
-    rows = [
-        [
-            day_name(o.start),
-            when(o.start),
-            when(o.end),
-            o.minutes,
-            f"s{o.series.pk}",
-            o.series.kind,
-            o.series.title,
-            f"t{o.step.pk} {step_label(o.step)}" if o.step is not None else "",
-            f"p{o.part_pk} {o.part}/{o.parts}" if o.step is not None and o.part_pk else "",
-            when(o.key) if o.step is None else "",
-            flags(
-                ("overlaps", o.overlaps),
-                ("google", o.series.imported),
-                ("pinned", o.pinned),
-                ("late", o.late),
-                ("no room", o.no_room),
-                ("done", o.done),
-            ),
-            o.why,
-        ]
+    entries = [
+        (
+            o.start,
+            [
+                *_when(o),
+                f"s{o.series.pk}",
+                o.series.kind,
+                o.series.title,
+                f"t{o.step.pk} {step_label(o.step)}" if o.step is not None else "",
+                f"p{o.part_pk} {o.part}/{o.parts}" if o.step is not None and o.part_pk else "",
+                when(o.key) if o.step is None else "",
+                flags(
+                    ("overlaps", o.overlaps),
+                    ("google", o.series.imported),
+                    ("pinned", o.pinned),
+                    ("late", o.late),
+                    ("no room", o.no_room),
+                    ("done", o.done),
+                ),
+                o.why,
+            ],
+        )
         for o in result.occurrences
         if o.end > start and o.start < end
     ]
+    entries += [
+        (
+            o.start,
+            [*_when(o), f"h{o.time.pk}", "label", o.label.name, "", "", when(o.key), flags(("pinned", o.pinned)), ""],
+        )
+        for o in result.label_times
+        if o.end > start and o.start < end
+    ]
+    rows = [row for _, row in sorted(entries, key=lambda entry: entry[0])]
     return tsv(PLAN_HEADER, rows) + footer(
         [f"{len(rows)} entries from {when(start)} to {when(end)}", *_problems(snapshot, result)]
     )
@@ -91,10 +117,7 @@ def _rule(series: Series) -> str:
         until = f" until {when(series.until)}" if series.until else ""
         return f"{series.rrule} from {when(series.start)} for {series.duration_minutes} min{until}"
     days = ",".join(WEEKDAYS[int(d)] for d in series.allowed_weekdays)
-    window = (
-        f" {series.window_start:%H:%M}-{series.window_end:%H:%M}" if series.window_start and series.window_end else ""
-    )
-    return f"{days}{window}{' spread' if series.spread else ''}"
+    return f"{days}{' spread' if series.spread else ''}"
 
 
 def _status(standing: Standing) -> str:
@@ -105,6 +128,25 @@ def _status(standing: Standing) -> str:
         *(f"waits for {title}" for title in standing.waiting_for),
     ]
     return "; ".join(filter(None, said))
+
+
+def _label(series: Series) -> str:
+    if series.label is None:
+        return ""
+    return f"l{series.label.pk} {series.label.name}"
+
+
+def planner_labels(_data: Data, _args: Args) -> str:
+    rows = [
+        [
+            f"l{row.label.pk}",
+            row.label.name,
+            row.covers or "; ".join(f"h{given.pk} {times}" for given, times in row.times) or "nothing yet",
+            ", ".join(f"s{chain.pk} {chain.title}" for chain in row.chains),
+        ]
+        for row in label_rows(timezone.now())
+    ]
+    return tsv(LABELS_HEADER, rows) + footer([f"{len(rows)} labels, and default (all time) for the other chains"])
 
 
 def planner_series(_data: Data, _args: Args) -> str:
@@ -121,6 +163,7 @@ def planner_series(_data: Data, _args: Args) -> str:
             when(s.next),
             when(s.series.deadline),
             _status(s),
+            _label(s.series),
         ]
         for s in sorted(
             standings(*scheduler.current_synced(now), now), key=lambda s: (-s.series.priority, s.series.title)
@@ -192,7 +235,7 @@ def planner_free_time(data: Data, _args: Args) -> str:
     busy = sorted(
         (o.start, o.end)
         for o in result.occurrences
-        if not o.no_room and o.end > start and o.start < end and (chains_count or o.step is None)
+        if o.takes_time and o.end > start and o.start < end and (chains_count or o.step is None)
     )
     free: list[tuple[datetime, datetime]] = []
     midnight = start

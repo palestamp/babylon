@@ -10,6 +10,7 @@ A refactor of the solver must leave it identical. After a deliberate change of b
 import os
 from datetime import datetime, time, timedelta
 from pathlib import Path
+from typing import Any
 
 from django.test import TestCase
 
@@ -63,7 +64,7 @@ def build() -> None:
     StepPart.objects.create(step=second, index=0, start=at(12, 8, 18, 30), end=at(12, 8, 19, 30))  # under way
 
     essay = make_chain(
-        0, title="Essay", priority=20, window_start=time(8), window_end=time(22), draining=True, deadline=at(12, 12, 12)
+        0, title="Essay", priority=20, opens=time(8), closes=time(22), draining=True, deadline=at(12, 12, 12)
     )
     Step.objects.create(series=essay, position=1, title="Draft", duration_minutes=300, splittable=True)
     Step.objects.create(series=essay, position=2, title="Edit", duration_minutes=90, not_before=at(12, 10, 8))
@@ -71,7 +72,7 @@ def build() -> None:
 
     revision = make_chain(2, 45, title="Revision", priority=40, allowed_weekdays="56")
     revision.depends_on.add(theory)
-    late = make_chain(3, 120, title="Urgent", priority=1, deadline=at(12, 9, 22), window_start=time(19))
+    late = make_chain(3, 120, title="Urgent", priority=1, deadline=at(12, 9, 22), opens=time(19))
     step = late.steps.get(position=2)
     step.pinned_not_before = at(12, 9, 20)
     step.save()
@@ -138,7 +139,7 @@ def dump(result: Plan) -> list[str]:
 
 def build_contest() -> None:
     """Chains competing for one evening window: the deadline search promotes one and records a tie."""
-    window = {"window_start": time(20), "window_end": time(22), "allowed_weekdays": "1"}
+    window: dict[str, Any] = {"opens": time(20), "closes": time(22), "allowed_weekdays": "1"}
     make_chain(1, 60, title="High", priority=10, deadline=at(12, 8, 21), **window)
     make_chain(1, 60, title="Low", priority=1, deadline=at(12, 8, 21), **window)
     make_chain(1, 60, title="Free", priority=5, **window)

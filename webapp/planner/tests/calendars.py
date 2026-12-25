@@ -6,6 +6,7 @@ from datetime import datetime, time, timedelta
 
 from planner.solver import (
     Kind,
+    Label,
     Limits,
     OccurrenceChange,
     PartSpec,
@@ -15,7 +16,7 @@ from planner.solver import (
     StepSpec,
 )
 
-from .helpers import AMS, at
+from .helpers import AMS, asked, at, hours
 
 MONDAY = at(12, 7)
 LIMITS = [
@@ -59,8 +60,7 @@ def _chain(rng: random.Random, pk: int) -> SeriesSpec:
         created_at=MONDAY + timedelta(minutes=rng.randrange(3)),
         draining=rng.random() < 0.6,
         allowed_weekdays=rng.choice(["0123456", "0123456", "01234", "56", "135"]),
-        window_start=rng.choice([None, time(9), time(18)]),
-        window_end=rng.choice([None, time(21), time(22)]),
+        label=hours(rng.choice([None, time(9), time(18)]), rng.choice([None, time(21), time(22)])),
         not_before=_moment(rng) if rng.random() < 0.2 else None,
         deadline=deadline,
         spread=deadline is not None and rng.random() < 0.5,
@@ -119,7 +119,7 @@ def random_problem(seed: int) -> Problem:  # one long recipe
                 )
             )
     waits = [(b.id, a.id) for a, b in zip(chains, chains[1:], strict=False) if rng.random() < 0.3]
-    return Problem(
+    return asked(
         now,
         AMS,
         [*events, *chains],
@@ -159,6 +159,25 @@ def partly_done(problem: Problem, seed: int) -> Problem:
             pinned_not_before=now + wait * minute if wait else None,
         )
     return replace(problem, steps=list(steps.values()), parts=parts)
+
+
+def labelled(problem: Problem, seed: int) -> Problem:
+    """The same calendar with labels: some events become the time of one, which may overlap another; one label is all time
+    but theirs; and most chains are assigned to one of them."""
+    rng = random.Random(seed + 1_000_000)
+    work, reading = Label(1, "Work"), Label(2, "Reading")
+    free = Label(3, "Free", all_time=True, outside=rng.choice([(work,), (work, reading)]))
+    series = []
+    for each in problem.series:
+        if each.is_label_time:  # hours of a chain: they stay, for the chains that keep them
+            series.append(each)
+            continue
+        choice = [work, reading, free, None] if each.is_chain else [work, reading, None]
+        series.append(replace(each, label=rng.choice(choice)))
+    for pk, label, hour, minutes in ((101, work, 9, 480), (102, reading, 16, 360), (103, reading, 23, 120)):
+        given = SeriesSpec(pk, label.name, Kind.RECURRING, start=MONDAY.replace(hour=hour), duration_minutes=minutes)
+        series.append(replace(given, rrule="FREQ=DAILY", draining=True, label=label))
+    return replace(problem, series=series)
 
 
 def student_problem(seed: int) -> Problem:

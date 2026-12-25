@@ -128,7 +128,7 @@ class Rulebook:
         trial = world.trial(thing)
         trial.gone = frozenset(without)
         guards = [rule for rule in self.rules if rule.guard]
-        # Search only the chain's labelled time. Skip entire nights, events and days outside its window.
+        # Search only the chain's labelled time. Skip entire nights, events and other weekdays.
         for interval in trial.chain.label.intervals:
             if interval.start >= before:
                 break

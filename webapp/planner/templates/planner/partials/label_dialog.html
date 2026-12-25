@@ -1,0 +1,55 @@
+{# the dialog for where a label lies once: `block`, `occurrence`, its `id` in the page's `selected`. Forms are saved in the background by the week page's script. #}
+<div class="week-modal" x-show="selected === '{{ block.id }}'" x-cloak role="dialog" aria-modal="true" aria-label="time of {{ occurrence.label.name }}, {{ occurrence.start|date:'D j M, H:i' }}–{{ occurrence.end|date:'H:i' }}"
+     x-effect="if (selected === '{{ block.id }}') $nextTick(() => $el.querySelector('.modal-close').focus())">
+  <div class="week-modal-backdrop" @click="selected = null"></div>
+  <div class="week-detail" x-data="{ timing: false }">
+    <button type="button" class="modal-close" @click="selected = null" aria-label="close">&times;</button>
+    <header class="modal-head">
+      <h3><a href="{% url 'planner:label_edit' occurrence.label.pk %}" title="open label">{{ occurrence.label.name }}</a></h3>
+      <div class="chips modal-status">
+        <span class="chip" title="chains with this label may go here; it takes no time itself">label</span>
+        {% if occurrence.pinned %}<span class="chip">moved from {{ occurrence.moved_from|date:"D j M, H:i" }}</span>{% endif %}
+        {% if occurrence.skip_pk and block.editable %}
+          <form method="post" action="{% url 'planner:label_skip_restore' occurrence.skip_pk %}" class="planner-inline">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+            <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">put back</button>
+          </form>
+        {% endif %}
+      </div>
+    </header>
+    {% if block.editable %}
+      <section class="modal-group" x-show="timing" x-cloak>
+        <form method="post" action="{% url 'planner:place' %}" class="modal-fields" autocomplete="off">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+          <input type="hidden" name="kind" value="label" /><input type="hidden" name="id" value="{{ occurrence.time.pk }}" />
+          <input type="hidden" name="start" value="{{ occurrence.key|date:'c' }}" />
+          {% if occurrence.time.repeats %}
+            <select name="scope" class="form-control form-control-sm" aria-label="change which times">
+              <option value="one">this time</option>
+              <option value="following">this and following</option>
+              <option value="all">all times</option>
+            </select>
+          {% endif %}
+          <input type="date" name="when_0" value="{{ occurrence.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date" required />
+          <input type="time" name="when_1" value="{{ occurrence.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time" required />
+          <span class="modal-dash" aria-hidden="true">–</span>
+          <input type="time" name="end" value="{{ occurrence.end|date:'H:i' }}" class="form-control form-control-sm" aria-label="end time" required />
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        </form>
+      </section>
+      <footer class="modal-foot">
+        <div class="modal-primary"></div>
+        <div class="modal-quiet">
+          <button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true">change time</button>
+          {% if occurrence.time.repeats %}
+            <form method="post" action="{% url 'planner:label_time_skip' occurrence.time.pk %}">
+              {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+              <input type="hidden" name="start" value="{{ occurrence.key|date:'c' }}" />
+              <button type="submit" class="btn btn-outline-danger btn-sm">skip this one</button>
+            </form>
+          {% endif %}
+        </div>
+      </footer>
+    {% endif %}
+  </div>
+</div>

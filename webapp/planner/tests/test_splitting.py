@@ -25,8 +25,8 @@ def evenings(steps: int = 0, **fields: Any) -> Series:
     """Tuesday and Thursday 19:00-20:00: two free hours in a week, never more than one in a row."""
     values: dict[str, Any] = {
         "allowed_weekdays": "13",
-        "window_start": time(19),
-        "window_end": time(20),
+        "opens": time(19),
+        "closes": time(20),
     }
     return make_chain(steps, **{**values, **fields})
 
@@ -108,7 +108,7 @@ class SplitPlacementTests(TestCase):
         self.assertEqual(parts(second), [(at(12, 15, 19), at(12, 15, 19, 30))])  # Thursday's hour is gone
 
     def test_a_step_is_cut_into_as_many_parts_as_it_takes(self) -> None:
-        chain = make_chain(0, window_start=time(19), window_end=time(19, 30))  # a 30-minute gap every day
+        chain = make_chain(0, opens=time(19), closes=time(19, 30))  # a 30-minute gap every day
         step = add_step(chain, 30 * 12, splittable=True)
 
         replan(NOW)
@@ -244,7 +244,7 @@ class PartlyDoneTests(FrozenClockMixin, TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.chain = make_chain(0, window_start=time(7))
+        self.chain = make_chain(0, opens=time(7))
         self.step = add_step(self.chain, 120)
         self.after = add_step(self.chain, 60)
         replan(NOW)

@@ -40,6 +40,7 @@
         {% include './partials/field.html' with field=form.draining %}
         {% include './partials/field.html' with field=form.color %}
       </div>
+      <div x-show="kind === 'chain'" x-cloak>{% include './partials/field.html' with field=form.label %}</div>
       {% include './partials/field.html' with field=form.description %}
 
       <div x-show="kind !== 'chain'" x-cloak>
@@ -90,10 +91,6 @@
               <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
             {% endfor %}
           </div>
-        </div>
-        <div class="planner-form-row">
-          {% include './partials/field.html' with field=form.window_start %}
-          {% include './partials/field.html' with field=form.window_end %}
         </div>
       </div>
       {% endif %}

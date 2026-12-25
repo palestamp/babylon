@@ -9,6 +9,14 @@ from django.db.models import F, Q
 
 DEFAULT_MIN_PART_MINUTES = 30
 DEADLINE_TOO_EARLY = "The deadline must be after the earliest start."
+COLOR = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")
+
+
+def check_rule(rule: str) -> None:
+    try:
+        rrulestr(rule, dtstart=datetime(2000, 1, 1))
+    except (ValueError, TypeError) as error:
+        raise ValidationError(f"The recurrence rule is not valid: {error}") from error
 
 
 class CheckedInClean(models.Model):
@@ -23,6 +31,34 @@ class CheckedInClean(models.Model):
             (model, [c for c in constraints if not isinstance(c, models.CheckConstraint)])
             for model, constraints in super().get_constraints()
         ]
+
+
+class Label(models.Model):
+    """A name for time that says where the chains assigned to it (`Series.label`) may go. It is no series: it takes no time,
+    and labels may lie over each other. It covers the times it is given (`LabelTime`), or (`all_time`) everything but the
+    times of the labels `outside`. All time has the label "default": the one of a chain without a label, not stored."""
+
+    DEFAULT = "default"
+
+    name = models.CharField(max_length=60, unique=True)
+    color = models.CharField(max_length=7, default="#6c757d", validators=[COLOR])
+    all_time = models.BooleanField(
+        "all time", default=False, help_text="It covers all time, except that of the labels you leave out."
+    )
+    outside = models.ManyToManyField(
+        "self",
+        symmetrical=False,
+        related_name="left_out_by",
+        blank=True,
+        verbose_name="except",
+        limit_choices_to={"all_time": False},
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
 
 
 class Series(CheckedInClean):
@@ -49,8 +85,16 @@ class Series(CheckedInClean):
         default=False,
         help_text="Show it on the year view, like a chain (single and recurring events; chains are always there).",
     )
-    color = models.CharField(
-        max_length=7, default="#6c757d", validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")]
+    color = models.CharField(max_length=7, default="#6c757d", validators=[COLOR])
+
+    # chain: where it may go (empty: anywhere)
+    label = models.ForeignKey(
+        Label,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="chains",
+        help_text="The chain is planned only in the time this label covers.",
     )
 
     # single and recurring: the first occurrence and how long each lasts
@@ -84,8 +128,6 @@ class Series(CheckedInClean):
         validators=[RegexValidator(r"^[0-6]{1,7}$", "Digits 0 (Monday) to 6 (Sunday).")],
         help_text="Digits 0 (Monday) to 6 (Sunday) on which a step may be placed.",
     )
-    window_start = models.TimeField(null=True, blank=True, help_text="Steps start no earlier than this local time.")
-    window_end = models.TimeField(null=True, blank=True, help_text="Steps end no later than this local time.")
 
     # imported from Google Calendar (`services/google_sync.py`): Google owns its time, title and changed
     # occurrences, so the planner shows it read-only; only priority, draining, colour and show_on_year are yours
@@ -114,10 +156,7 @@ class Series(CheckedInClean):
                 name="planner_series_deadline_after_start",
             ),
             models.CheckConstraint(
-                condition=Q(window_start__isnull=True)
-                | Q(window_end__isnull=True)
-                | Q(window_end__gt=F("window_start")),
-                name="planner_series_window_in_one_day",
+                condition=Q(kind="chain") | Q(label__isnull=True), name="planner_series_only_chains_have_labels"
             ),
         ]
 
@@ -135,12 +174,9 @@ class Series(CheckedInClean):
         if self.kind == self.Kind.RECURRING:
             if not self.rrule:
                 raise ValidationError("A recurring event needs an rrule, such as FREQ=WEEKLY;BYDAY=MO,WE.")
-            try:
-                rrulestr(self.rrule, dtstart=datetime(2000, 1, 1))
-            except (ValueError, TypeError) as error:
-                raise ValidationError(f"The recurrence rule is not valid: {error}") from error
-        if self.window_start and self.window_end and self.window_end <= self.window_start:
-            raise ValidationError("The window must end after it starts, within one day.")
+            check_rule(self.rrule)
+        if self.kind != self.Kind.CHAIN and self.label_id is not None:
+            raise ValidationError({"label": "Only a chain has a label."})
         if self.deadline and self.not_before and self.deadline <= self.not_before:
             raise ValidationError(DEADLINE_TOO_EARLY)
         if self.spread and (self.kind != self.Kind.CHAIN or self.deadline is None):
@@ -275,6 +311,66 @@ class SeriesRetime(models.Model):
 
     def __str__(self) -> str:
         return f"{self.series.title} from {self.effective_from:%Y-%m-%d %H:%M}: {self.shift_minutes:+d} min"
+
+
+class LabelTime(models.Model):
+    """Time a label covers: once, or repeating (with an `rrule`). It is moved, skipped and resized like an event, but takes
+    no time: it only says where the label's chains may go."""
+
+    label = models.ForeignKey(
+        Label, on_delete=models.CASCADE, related_name="times", limit_choices_to={"all_time": False}
+    )
+    start = models.DateTimeField()
+    duration_minutes = models.PositiveIntegerField()
+    rrule = models.CharField(max_length=500, blank=True, help_text="RFC 5545 rule; empty: once.")
+    until = models.DateTimeField(null=True, blank=True, help_text="The last start; empty is unbound.")
+
+    class Meta:
+        ordering = ["label_id", "start", "pk"]
+
+    def __str__(self) -> str:
+        return self.label.name
+
+    @property
+    def repeats(self) -> bool:
+        return bool(self.rrule)
+
+    def clean(self) -> None:
+        if self.rrule:
+            check_rule(self.rrule)
+        if self.label_id and self.label.all_time:
+            raise ValidationError(f'"{self.label}" covers all time, so it has no times of its own.')
+
+
+class LabelTimeSkip(models.Model):
+    """One occurrence of a label's time that you changed: left out, or moved or resized this once (like `Skip`)."""
+
+    time = models.ForeignKey(LabelTime, on_delete=models.CASCADE, related_name="skips")
+    original_start = models.DateTimeField()
+    moved_to = models.DateTimeField(null=True, blank=True, help_text="Empty: left out.")
+    duration_minutes = models.PositiveIntegerField(null=True, blank=True, help_text="Empty: its usual length.")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["time", "original_start"], name="planner_label_skip_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.time} {self.original_start:%Y-%m-%d %H:%M}"
+
+
+class LabelTimeRetime(models.Model):
+    """Another time for "this and following" occurrences of a label's time (like `SeriesRetime`)."""
+
+    time = models.ForeignKey(LabelTime, on_delete=models.CASCADE, related_name="retimes")
+    effective_from = models.DateTimeField()
+    shift_minutes = models.IntegerField(default=0)
+    duration_minutes = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["time_id", "effective_from"]
+        constraints = [models.UniqueConstraint(fields=["time", "effective_from"], name="planner_label_retime_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.time} from {self.effective_from:%Y-%m-%d %H:%M}: {self.shift_minutes:+d} min"
 
 
 class Setting(models.Model):

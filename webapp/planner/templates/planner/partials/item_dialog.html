@@ -1,7 +1,7 @@
-{# the dialog for one week block: `block`, `day` and `n` (its id in the page's `selected`), `actionable`, `now`, `tomorrow`. Forms are saved in the background by the week page's script. The time fields open with "change time" (dragging is the usual way), those for the whole step with "start step later". `edited`: the time fields hold a change that isn't saved, which finishing the part would lose. #}
+{# the dialog for one week block: `block`, its `id` in the page's `selected`, `actionable`, `now`, `tomorrow`. Forms are saved in the background by the week page's script. The time fields open with "change time" (dragging is the usual way), those for the whole step with "start step later". `edited`: the time fields hold a change that isn't saved, which finishing the part would lose. #}
 {% with occurrence=block.occurrence %}
-  <div class="week-modal" x-show="selected === 'd{{ day }}b{{ n }}'" x-cloak role="dialog" aria-modal="true" aria-label="{{ occurrence.series.title }}, {{ occurrence.start|date:'D j M, H:i' }}–{{ occurrence.end|date:'H:i' }}"
-       x-effect="if (selected === 'd{{ day }}b{{ n }}') $nextTick(() => $el.querySelector('.modal-close').focus())">
+  <div class="week-modal" x-show="selected === '{{ block.id }}'" x-cloak role="dialog" aria-modal="true" aria-label="{{ occurrence.series.title }}, {{ occurrence.start|date:'D j M, H:i' }}–{{ occurrence.end|date:'H:i' }}"
+       x-effect="if (selected === '{{ block.id }}') $nextTick(() => $el.querySelector('.modal-close').focus())">
     <div class="week-modal-backdrop" @click="selected = null"></div>
     <div class="week-detail" x-data="{ edited: false, timing: false, later: false }">
       <button type="button" class="modal-close" @click="selected = null" aria-label="close">&times;</button>

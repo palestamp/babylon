@@ -55,8 +55,34 @@ def retimed(series: SeriesSpec, key: datetime, retimes: Iterable[Retime], tz: tz
     return Slot(key, moved.replace(tzinfo=tz).astimezone(UTC), timedelta(minutes=latest.duration_minutes))
 
 
-def slots(series: SeriesSpec, lo: datetime, hi: datetime, tz: tzinfo, retimes: Iterable[Retime]) -> Iterator[Slot]:
-    """The occurrences of a single or recurring series that overlap [lo, hi], where they are planned."""
+def slots(
+    series: SeriesSpec,
+    lo: datetime,
+    hi: datetime,
+    tz: tzinfo,
+    retimes: Iterable[Retime],
+    changes: Iterable[OccurrenceChange] = (),
+) -> Iterator[Slot]:
+    """The occurrences of a single or recurring series that overlap [lo, hi], where they are planned: also those that
+    only do because you moved them there."""
+    seen = set()
+    for slot in _by_the_rule(series, lo, hi, tz, retimes):
+        seen.add(slot.key)
+        yield slot
+    for change in changes:
+        key, moved_to = change.original_start.astimezone(UTC), change.moved_to
+        if change.series_id != series.id or moved_to is None or key in seen or not is_moved(change, key):
+            continue
+        if key not in occurrence_starts(series, key, key, tz):
+            continue  # its rule doesn't give this start any more
+        slot = retimed(series, key, [r for r in retimes if r.series_id == series.id], tz)
+        if moved_to + occurrence_length(slot, change) > lo and moved_to <= hi:
+            yield slot
+
+
+def _by_the_rule(
+    series: SeriesSpec, lo: datetime, hi: datetime, tz: tzinfo, retimes: Iterable[Retime]
+) -> Iterator[Slot]:
     mine = [r for r in retimes if r.series_id == series.id]
     # a change of time can put an occurrence a few days from its key and make it longer
     shift = max((abs(r.shift_minutes) for r in mine), default=0)

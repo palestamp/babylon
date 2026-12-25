@@ -17,8 +17,8 @@ from django.utils import timezone
 from webapp.mcp_server.forms import IdField, IdListField, RowsField, ToolArguments
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..forms import STEP_TITLE_HINT, ImportedSeriesForm, SeriesForm, StepForm
-from ..models import Series, Step, StepPart
+from ..forms import STEP_TITLE_HINT, ImportedSeriesForm, LabelForm, LabelTimeForm, SeriesForm, StepForm
+from ..models import Label, LabelTime, Series, Step, StepPart
 from ..services.editing import RESUME, SCOPES
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -51,6 +51,14 @@ def _series(**kwargs: t.Any) -> IdField:
     return IdField("s", "series", lambda _user: Series.objects.all(), **kwargs)
 
 
+def _label(**kwargs: t.Any) -> IdField:
+    return IdField("l", "label", lambda _user: Label.objects.all(), **kwargs)
+
+
+def _label_times(_user: t.Any) -> QuerySet[LabelTime]:
+    return LabelTime.objects.select_related("label")
+
+
 def _steps(_user: t.Any) -> QuerySet[Step]:
     return Step.objects.select_related("series")
 
@@ -79,6 +87,22 @@ class StepOrPartField(IdField):
         part = _part()
         part.queryset = _parts(None)
         return part.to_python(value)
+
+
+class EventOrLabelTimeField(IdField):
+    """An event ("s12") or a time of a label ("h12")."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "s", "series", lambda _user: Series.objects.all(), help_text="s<n>, or h<n> for a time of a label."
+        )
+
+    def to_python(self, value: t.Any) -> t.Any:
+        if not str(value).strip().lower().startswith("h"):
+            return super().to_python(value)
+        field = IdField("h", "label time", _label_times)
+        field.queryset = _label_times(None)
+        return field.to_python(value)
 
 
 # --- a series and its steps
@@ -110,6 +134,10 @@ class SeriesFields(forms.Form):
         required=False,
         help_text="Mentally draining: the energy limits apply (block length, daily budget, rest).",
     )
+    label = _label(
+        required=False,
+        help_text="chain: a label, l<n>: its steps go only in the time that label covers (none: anywhere).",
+    )
     description = forms.CharField(required=False)
     start = MomentField(required=False, help_text="single/recurring: the (first) start, local 'YYYY-MM-DD HH:MM'.")
     minutes = _minutes("single/recurring: how long each lasts.")
@@ -120,8 +148,6 @@ class SeriesFields(forms.Form):
         required=False,
         help_text="chain: days its steps may start (default all).",
     )
-    window_start = forms.TimeField(required=False, help_text="chain: steps start no earlier than this local 'HH:MM'.")
-    window_end = forms.TimeField(required=False, help_text="chain: steps end no later than this local 'HH:MM'.")
     not_before = MomentField(required=False, help_text="chain: starts no earlier than this.")
     deadline = MomentField(required=False, help_text="chain: should be finished by this.")
     spread = forms.BooleanField(required=False, help_text="chain: pace the steps evenly up to the deadline.")
@@ -135,6 +161,24 @@ class SeriesFields(forms.Form):
 class NewSeries(SeriesFields):
     kind = forms.ChoiceField(choices=Series.Kind.choices)
     steps = RowsField(StepFields, max_rows=MAX_STEPS, required=False, help_text="chain: its steps, in order.")
+
+
+class LabelFields(forms.Form):
+    name = forms.CharField(max_length=60)
+    all_time = forms.BooleanField(
+        required=False, help_text="It covers all time, except the time of the labels in outside (default false)."
+    )
+    outside = IdListField("l", required=False, help_text="With all_time: the labels (l<n>) whose time it leaves out.")
+
+
+class LabelTimeFields(forms.Form):
+    weekdays = forms.MultipleChoiceField(
+        choices=[(day, day) for day in WEEKDAYS], required=False, help_text="Days of the week (default all)."
+    )
+    time_start = forms.TimeField(help_text="It begins at this local 'HH:MM'.")
+    time_end = forms.TimeField(help_text="...and ends at this local 'HH:MM' (the next day if not after the start).")
+    first_day = MomentField(required=False, help_text="The first day, 'YYYY-MM-DD' (default today).")
+    last_day = MomentField(required=False, help_text="The last day (default: no end). The first day too: only once.")
 
 
 # --- the tools' arguments
@@ -175,6 +219,30 @@ class UpdateSeriesArguments(ToolArguments, SeriesFields):
     series = _series()
 
 
+class AddLabelArguments(ToolArguments, LabelFields):
+    weekdays = forms.MultipleChoiceField(
+        choices=[(day, day) for day in WEEKDAYS], required=False, help_text="Days of its weekly time (default all)."
+    )
+    time_start = forms.TimeField(required=False, help_text="Its weekly time begins at this local 'HH:MM'.")
+    time_end = forms.TimeField(
+        required=False, help_text="...and ends at this local 'HH:MM' (the next day if not after the start)."
+    )
+
+
+class UpdateLabelArguments(ToolArguments, LabelFields):
+    partial = ("name",)
+    label = _label()
+
+
+class AddLabelTimeArguments(ToolArguments, LabelTimeFields):
+    label = _label()
+
+
+class UpdateLabelTimeArguments(ToolArguments, LabelTimeFields):
+    partial = ("time_start", "time_end")
+    label_time = IdField("h", "label time", _label_times)
+
+
 class AddStepArguments(ToolArguments, StepFields):
     series = _series(help_text="The chain, s<n>.")
     after = IdField("t", "step", _steps, required=False, help_text="Step t<n>.")
@@ -206,7 +274,7 @@ class MovePartArguments(PartArguments):
 
 
 class OccurrenceArguments(ToolArguments, forms.Form):
-    series = _series()
+    series = EventOrLabelTimeField()
     occurrence = MomentField()
 
 
@@ -223,8 +291,8 @@ FORM_FIELD = {"minutes": "duration_minutes"}  # what a page's form calls an argu
 ARGUMENT = {field: argument for argument, field in FORM_FIELD.items()}
 
 
-def _filled[F: SeriesForm | ImportedSeriesForm | StepForm](
-    form: type[F], row: Series | Step | None, given: Data, what: str
+def _filled[F: SeriesForm | ImportedSeriesForm | StepForm | LabelForm | LabelTimeForm](
+    form: type[F], row: Series | Step | Label | LabelTime | None, given: Data, what: str
 ) -> F:
     """The form with the row as it is (or a new one) and these arguments; refused when it isn't valid."""
     shown = form(instance=row)
@@ -252,7 +320,9 @@ def _filled[F: SeriesForm | ImportedSeriesForm | StepForm](
 
 def _new(data: Data, fields: type[forms.Form]) -> Data:
     """What a call says about a new row; the rest gets the form's defaults."""
-    return {name: data[name] for name in fields().fields if name != "steps" and data[name] not in (None, "", [])}
+    return {
+        name: data[name] for name in vars(fields)["base_fields"] if name != "steps" and data[name] not in (None, "", [])
+    }
 
 
 def new_series(data: Data) -> tuple[SeriesForm, list[StepForm]]:
@@ -277,3 +347,25 @@ def changed_series(series: Series, changes: Data) -> SeriesForm | ImportedSeries
 
 def changed_step(step: Step, changes: Data) -> StepForm:
     return _filled(StepForm, step, changes, "step")
+
+
+def new_label(data: Data) -> LabelForm:
+    return _filled(LabelForm, None, _new(data, AddLabelArguments), "label")
+
+
+def changed_label(label: Label, changes: Data) -> LabelForm:
+    return _filled(LabelForm, label, changes, "label")
+
+
+def new_label_time(label: Label, data: Data) -> LabelTimeForm:
+    return _filled(LabelTimeForm, LabelTime(label=label), _on_days(_new(data, LabelTimeFields)), "label time")
+
+
+def changed_label_time(given: LabelTime, changes: Data) -> LabelTimeForm:
+    return _filled(LabelTimeForm, given, _on_days(changes), "label time")
+
+
+def _on_days(given: Data) -> Data:
+    """The page's form asks for days, not moments."""
+    days = {name: timezone.localdate(given[name]) for name in ("first_day", "last_day") if given.get(name) is not None}
+    return {**given, **days}

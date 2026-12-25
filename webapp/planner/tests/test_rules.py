@@ -17,9 +17,10 @@ from planner.models import Series
 from planner.rules import Rulebook, golden, must
 from planner.rules.rulebook import Checks
 from planner.rules.world import Label, Part, Step, World
+from planner.solver import Label as MadeLabel
 from planner.solver import Limits, PartSpec, Placement, Problem, StepSpec, solve
 
-from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
+from .helpers import NOW, FrozenClockMixin, at, hours, make_chain, make_work
 from .rule_cases import (
     HOUR,
     Case,
@@ -195,10 +196,10 @@ class RightPlanTests(JudgedPlans):
         for minutes in (60, 120):
             with self.subTest(minutes=minutes):
                 steps = [StepSpec(10, 1, 1), StepSpec(11, 1, 2, duration_minutes=minutes), StepSpec(20, 2, 1)]
-                other = chain(1, priority=9, window_start=time(7), window_end=time(8 + minutes // 60))
-                morning = chain(2, window_start=time(7), window_end=time(8))
+                other = chain(1, priority=9, label=hours(time(7), time(8 + minutes // 60)))
+                morning = chain(2, label=hours(time(7), time(8)))
                 other_first = ask(other, morning, steps=steps, horizon=25 * HOUR)
-                urgent_first = replace(other_first, series=[other, replace(morning, priority=10)])
+                urgent_first = ask(other, replace(morning, priority=10), steps=steps, horizon=25 * HOUR)
                 report = golden.check(urgent_first, solve(other_first))
                 self.assertEqual("chains_compete" in report.broken, minutes == 60)
 
@@ -253,7 +254,7 @@ class RightPlanTests(JudgedPlans):
 
 class GoldenRuleTests(SimpleTestCase):
     def test_an_unplaced_remainder_can_fit_after_shortening_an_earlier_part(self) -> None:
-        morning = chain(window_start=time(7), window_end=time(8))
+        morning = chain(label=hours(time(7), time(8)))
         step = StepSpec(10, 1, 1, duration_minutes=150, splittable=True, min_part_minutes=50)
         problem = ask(morning, steps=[step], limits=Limits(block=2 * HOUR), horizon=3 * 24 * HOUR)
         # Reproduce the old plan independently of how the solver chooses to cut the step.
@@ -265,7 +266,7 @@ class GoldenRuleTests(SimpleTestCase):
         self.assertNotIn("plans_all_it_can", golden.check(short, stranded).broken)
 
     def test_a_short_first_gap_can_be_skipped_to_finish_the_step(self) -> None:
-        morning = chain(window_start=time(7), window_end=time(7, 55))
+        morning = chain(label=hours(time(7), time(7, 55)))
         meeting = event(2, at(12, 7, 7, 50), 10)
         step = StepSpec(10, 1, 1, duration_minutes=110, splittable=True, min_part_minutes=50)
         problem = ask(morning, meeting, steps=[step], horizon=3 * 24 * HOUR)
@@ -286,6 +287,50 @@ class GoldenRuleTests(SimpleTestCase):
         more = ask(DRAINING, steps=LONG, limits=Limits(daily=HOUR, days={monday: 3 * HOUR}))
         self.assertIn("energy_of_a_day", golden.check(*made_for(usual, less)).broken)
         self.assertNotIn("energy_of_a_day", golden.check(*made_for(usual, more)).broken)
+
+    def test_a_deadline_is_missed_needlessly_when_work_that_goes_first_could_go_elsewhere(self) -> None:
+        anywhere, morning = chain(1, deadline=at(12, 7, 11)), chain(2, deadline=at(12, 7, 12))
+        problem = ask(anywhere, replace(morning, label=hours(time(7), time(8))))
+        wrong = plan_with(problem, {10: [at(12, 7, 7)], 20: [at(12, 8, 7)]})
+        right = plan_with(problem, {10: [at(12, 7, 8)], 20: [at(12, 7, 7)]})
+        self.assertIn("deadlines_are_met", golden.check(problem, wrong).broken)
+        self.assertEqual(golden.check(problem, right).broken, set())
+        self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+
+    def test_labels_lie_over_each_other_and_take_no_time(self) -> None:
+        """Work takes chains like any time, though it is draining; free time is all but Work; one hour has both."""
+        work, reading = MadeLabel(1, "Work"), MadeLabel(2, "Reading")
+        free = MadeLabel(3, "Free", all_time=True, outside=(work,))
+        times = replace(WORK, label=work), event(3, at(12, 7, 9), 240, label=reading, title="Reading")
+        project, essay, book = (
+            chain(1, draining=True, label=work),
+            chain(4, label=free),
+            chain(5, label=reading),
+        )
+        problem = ask(*times, project, essay, book, limits=Limits(rest_per_hour=30))
+        right = plan_with(problem, {10: [at(12, 7, 7)], 40: [at(12, 7, 10)], 50: [at(12, 7, 9)]})
+        self.assertEqual(golden.check(problem, right).broken, set())
+        self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+        outside = {
+            "work after work": {10: [at(12, 7, 13)], 40: [at(12, 7, 10)], 50: [at(12, 7, 9)]},
+            "free time in work": {10: [at(12, 7, 7)], 40: [at(12, 7, 8, 30)], 50: [at(12, 7, 9, 30)]},
+            "reading before its time": {10: [at(12, 7, 7)], 40: [at(12, 7, 10)], 50: [at(12, 7, 8)]},
+        }
+        for name, placed in outside.items():
+            with self.subTest(name):
+                self.assertIn("inside_its_label", golden.check(problem, plan_with(problem, placed)).broken)
+
+    def test_a_chain_without_a_label_has_the_default_one(self) -> None:
+        given = chain(1, label=MadeLabel(1, "Work"))
+        plain = chain(2, title="Plain")
+        problem = ask(event(3, at(12, 7, 9), 60, label=MadeLabel(1, "Work")), given, plain)
+        labels = {str(chain): chain.label.name for chain in World(problem, solve(problem)).chains}
+        self.assertEqual(labels, {"Chain 1": "Work", "Plain": "default"})
+
+    def test_the_time_you_gave_a_label_stays(self) -> None:
+        problem = ask(event(2, at(12, 7, 9), label=MadeLabel(1, "Work")))
+        checked, plan = with_event(problem, 2, start=at(12, 7, 8))
+        self.assertIn("your_intervals_stay", golden.check(checked, plan).broken)
 
     def test_every_question_is_asked_and_doesnt_make_the_plan_wrong(self) -> None:
         for name, problem in QUESTIONS.items():
@@ -339,14 +384,14 @@ class GoldenRuleTests(SimpleTestCase):
             ],
         )
 
-    def test_chain_hours_are_a_label_of_their_own(self) -> None:
-        problem = ask(chain(window_start=time(18), allowed_weekdays="01"), event(2, at(12, 7, 18), priority=9))
+    def test_the_days_of_a_chain_narrow_its_label(self) -> None:
+        problem = ask(chain(label=hours(time(18)), allowed_weekdays="01"), event(2, at(12, 7, 18), priority=9))
         world = World(problem, solve(problem))
         label = world.chains[0].label
-        self.assertEqual(label.name, "free time on Mon, Tue 18:00-00:00")
+        self.assertEqual(label.name, "18:00-00:00 on Mon, Tue")
         self.assertEqual(
             [interval.when() for interval in label.intervals],
-            ["Mon 7 Dec 19:00-00:00", "Tue 8 Dec 18:00-00:00", "Mon 14 Dec 18:00-00:00"],
+            ["Mon 7 Dec 19:00-00:00", "Tue 8 Dec 18:00-00:00"],
         )
 
 

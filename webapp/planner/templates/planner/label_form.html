@@ -1,0 +1,72 @@
+{% extends './base.html' %}
+
+{% block title %}
+  {% if label %}{{ name }}{% else %}New label{% endif %} - Planner
+{% endblock %}
+
+{% block planner_main %}
+  <div class="list-page planner-form" x-data="{ all: {{ form.all_time.value|yesno:'true,false' }} }">
+    <a class="list-page-back" href="{% url 'planner:settings' %}#labels">&larr; back</a>
+    <div class="series-title">
+      <h3 class="list-section-title">{% if label %}Edit {{ name }}{% else %}New label{% endif %}</h3>
+      <div class="series-tools">
+        {% if label %}
+          <button class="btn btn-outline-danger btn-sm"
+                  hx-post="{% url 'planner:label_delete' label.pk %}"
+                  hx-confirm="Delete the label '{{ name }}'? {{ deleting }}">
+            delete
+          </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="planner-form-row">
+        {% include './partials/field.html' with field=form.name %}
+        {% include './partials/field.html' with field=form.color %}
+      </div>
+      {% include './partials/field.html' with field=form.all_time %}
+
+      <div class="form-group" x-show="all" x-cloak>
+        {{ form.outside.errors }}
+        <label>Except the time of</label>
+        <div>
+          {% for checkbox in form.outside %}
+            <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+          {% empty %}
+            <span class="text-muted small">No other labels with times yet.</span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div x-show="!all" x-cloak>
+        {% if label %}
+          <div class="form-group" id="times">
+            <label>Its times</label>
+            {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">Nothing yet, so its chains have nowhere to go.</div>{% endfor %}
+            <a class="planner-label-add" href="{% url 'planner:label_time_new' label.pk %}">add time</a>
+          </div>
+        {% else %}
+          <p class="text-muted small">Its weekly time. Leave the hours empty to add time later.</p>
+          <div class="form-group">
+            {{ form.weekdays.errors }}
+            <label>Days</label>
+            <div>
+              {% for checkbox in form.weekdays %}
+                <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="planner-form-row">
+            {% include './partials/field.html' with field=form.time_start %}
+            {% include './partials/field.html' with field=form.time_end %}
+          </div>
+        {% endif %}
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-sm">{% if label %}save{% else %}create{% endif %}</button>
+    </form>
+  </div>
+{% endblock %}

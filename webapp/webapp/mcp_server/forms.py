@@ -84,6 +84,7 @@ class RowsField(forms.Field):
         super().__init__(**kwargs)
         self.form, self.max_rows, self.repeat, self.max_repeat = form, max_rows, repeat, max_repeat
         self.defaults = defaults or {}
+        self.user: t.Any = None  # the caller, set by `ToolArguments`: whose rows an `IdField` of a row may name
 
     def to_python(self, value: t.Any) -> list[dict[str, t.Any]] | None:
         if value is None:
@@ -93,6 +94,7 @@ class RowsField(forms.Field):
         rows: list[dict[str, t.Any]] = []
         for number, row in enumerate(value, start=1):
             form = self.form({**self.defaults, **row})
+            _scope(form, self.user)
             if not form.is_valid():
                 raise ValidationError(f"Row {number}: {_problems(form)}", code="invalid")
             times = row.get(self.repeat, 1) if self.repeat else 1
@@ -102,6 +104,15 @@ class RowsField(forms.Field):
         if len(rows) > self.max_rows:
             raise ValidationError(f"At most {self.max_rows} rows.", code="max_rows")
         return rows
+
+
+def _scope(form: forms.BaseForm, user: t.Any) -> None:
+    """Let a form's ids name only the rows this caller may see (also in the rows of a `RowsField`)."""
+    for field in form.fields.values():
+        if isinstance(field, IdField):
+            field.queryset = field.scope(user)
+        elif isinstance(field, RowsField):
+            field.user = user
 
 
 class ToolArguments(forms.BaseForm):
@@ -117,10 +128,9 @@ class ToolArguments(forms.BaseForm):
         self.user = user
         self.given = frozenset(given)
         for name, field in self.fields.items():
-            if isinstance(field, IdField):
-                field.queryset = field.scope(user)
             if name in self.partial:
                 field.required = False
+        _scope(self, user)
 
     def clean(self) -> dict[str, t.Any]:
         cleaned = super().clean() or {}

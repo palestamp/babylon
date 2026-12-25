@@ -18,7 +18,7 @@ from planner.solver import (
     solve,
 )
 
-from .helpers import AMS, NOW, at
+from .helpers import AMS, NOW, asked, at
 
 HOUR = timedelta(hours=1)
 Case = tuple[Problem, Plan]
@@ -40,7 +40,7 @@ def ask(*series: SeriesSpec, steps: list[StepSpec] | None = None, **fields: obje
     """A problem; without `steps`, every chain has one step of an hour."""
     if steps is None:
         steps = [StepSpec(s.id * 10, s.id, 1) for s in series if s.is_chain]
-    problem = Problem(NOW, AMS, list(series), steps, horizon=timedelta(days=7))
+    problem = asked(NOW, AMS, list(series), steps, horizon=timedelta(days=7))
     return replace(problem, **fields)  # type: ignore[arg-type]
 
 
@@ -118,7 +118,7 @@ def student_week(*chains: SeriesSpec, steps: list[StepSpec], **fields: object) -
         9, at(12, 7, 9), 540, priority=9, kind=Kind.RECURRING, rrule="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
         title="Work", draining=True,
     )  # fmt: skip
-    problem = Problem(NOW, AMS, [sleep, work, *chains], steps, limits=Limits(2 * HOUR, 5 * HOUR, 15))
+    problem = asked(NOW, AMS, [sleep, work, *chains], steps, limits=Limits(2 * HOUR, 5 * HOUR, 15))
     return replace(problem, horizon=timedelta(days=21), **fields)  # type: ignore[arg-type]
 
 

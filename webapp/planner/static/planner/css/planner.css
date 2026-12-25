@@ -638,6 +638,8 @@
 
 .week-hours,
 .week-col {
+  --label-strip: 0.55rem;
+  --labels: 0px; /* the room the handles of labels take at the right edge */
   position: relative;
   height: calc(var(--hour) * 18);
 }
@@ -713,6 +715,46 @@ button.week-event.no-room {
 .week-event.no-room .week-time {
   color: inherit;
   font-weight: 590;
+}
+
+/* where a label lies: a faint tint with its name, both under the blocks, so the name shows where there is room. Its
+   handle is the pale line at the right edge of the day, strong when you point at it: it is dragged like a block, and like the tint it
+   opens the dialog */
+.week-label-tint {
+  position: absolute;
+  z-index: 0;
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding: 0.15rem 0.65rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--series, var(--faint)) 5%, transparent);
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.week-event.week-label {
+  --edge: color-mix(in srgb, var(--series, var(--faint)) 28%, var(--paper));
+  width: var(--label-strip);
+  padding: 0;
+  border: 0;
+  background: linear-gradient(var(--edge) 0 0) center / 3px 100% no-repeat;
+  box-shadow: none;
+}
+
+button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .resizing) {
+  --edge: var(--series, var(--faint));
+  background-size: 5px 100%;
+}
+
+@media (pointer: coarse) {
+  .week-col {
+    --label-strip: 0.9rem; /* wide enough for a finger */
+  }
 }
 
 /* A card's text: its name first, then its time (with the part and the marks), then the chain it belongs to.
@@ -1417,6 +1459,12 @@ button.week-event.google.done {
 /* the settings page: settings, then the priorities, as two blocks */
 .settings-block {
   margin-top: 2.5rem;
+}
+
+/* the table shares its width by what the columns hold */
+.planner-labels .planner-label-edit {
+  white-space: nowrap;
+  word-break: normal;
 }
 
 /* the series page: a line per step, its handle in the left column. The line opens the step: what it is and what you can

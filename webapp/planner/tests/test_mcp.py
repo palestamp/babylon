@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from planner.models import Revision, Series, Skip, Step, StepPart
+from planner.models import Label, Revision, Series, Skip, Step, StepPart
 from planner.services.scheduler import replan
 from webapp.harness import McpCase
 
@@ -98,7 +98,7 @@ class ReadTests(PlannerToolCase):
         reading = table[2]
         self.assertEqual(reading[6], "0/2")
         self.assertEqual(reading[7], "2026-12-07 18:00")
-        self.assertIn("18:00-22:00", reading[5])
+        self.assertIn("18:00-22:00", reading[-1])
 
     def test_steps_show_each_step_and_its_parts(self) -> None:
         Step.objects.filter(pk=self.first.pk).update(description="Ak 4:387-392")
@@ -130,14 +130,15 @@ class ReadTests(PlannerToolCase):
 
 class WriteTests(PlannerToolCase):
     def test_add_a_chain_with_steps_then_undo_it(self) -> None:
+        mornings = Label.objects.create(name="Mornings")
+        mornings.times.create(start=at(12, 7, 10), duration_minutes=120, rrule="FREQ=DAILY")
         text = self.text(
             "planner_add_series",
             title="Essay",
             kind="chain",
             priority=20,
             weekdays=["sat", "sun"],
-            window_start="10:00",
-            window_end="12:00",
+            label=f"l{mornings.pk}",
             steps=[{"title": "Outline", "minutes": 60}, {"title": "Draft", "minutes": 90}],
         )
 
@@ -176,7 +177,6 @@ class WriteTests(PlannerToolCase):
             ),
             ({"kind": "chain", "weekdays": ["someday"]}, '"weekdays": Select a valid choice'),
             ({"kind": "chain", "steps": [{"title": "No length"}]}, 'Row 1: "minutes": This field is required'),
-            ({"kind": "chain", "window_start": "evening"}, '"window_start": Enter a valid time'),
         ]
         for arguments, message in attempts:
             with self.subTest(arguments):
@@ -376,7 +376,7 @@ class WriteTests(PlannerToolCase):
 
         chain = Series.objects.get(pk=self.chain.pk)
         self.assertEqual((chain.deadline, chain.priority, chain.color), (at(12, 7, 19, 30), 60, "#123456"))
-        self.assertEqual((chain.window_start, chain.allowed_weekdays), (self.chain.window_start, "0123456"))
+        self.assertEqual((chain.label, chain.allowed_weekdays), (self.chain.label, "0123456"))
         self.assertIn("Changed deadline, priority of s", text)
         self.text("planner_update_series", series=f"s{self.chain.pk}", deadline=None)
         self.assertIsNone(Series.objects.get(pk=self.chain.pk).deadline)
@@ -437,8 +437,6 @@ class WhatIfTests(PlannerToolCase):
                     "title": "Course",
                     "kind": "chain",
                     "priority": 1,
-                    "window_start": "18:00",
-                    "window_end": "22:00",
                     "deadline": "2026-12-07 20:00",
                     "depends_on": [f"s{self.chain.pk}"],
                     "steps": [{"title": "Lesson", "minutes": 60}],

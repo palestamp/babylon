@@ -43,6 +43,37 @@
     </form>
     </section>
 
+    <section id="labels" class="settings-block">
+      <div class="list-toolbar">
+        <h3 class="list-section-title mb-0">Labels</h3>
+        <a class="btn btn-default btn-sm ml-auto" href="{% url 'planner:label_new' %}">new label</a>
+      </div>
+      <p class="text-muted">
+        A label says where the chains assigned to it may go. Labels take no time and may lie over each other; a chain
+        without one has the label <em>default</em>, which is all time. Assign a chain on its edit page.
+      </p>
+      {% if labels %}
+        <table class="table planner-facts planner-labels">
+          <thead><tr><th>Label</th><th>Covers</th><th>Chains</th><th></th></tr></thead>
+          <tbody>
+            {% for row in labels %}
+              <tr>
+                <td><strong>{{ row.label.name }}</strong></td>
+                <td>
+                  {% if row.label.all_time %}{{ row.covers }}{% else %}
+                    {% for given, when in row.times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted">nothing yet</div>{% endfor %}
+                    <a class="planner-label-add" href="{% url 'planner:label_time_new' row.label.pk %}">add time</a>
+                  {% endif %}
+                </td>
+                <td>{% for series in row.chains %}<a href="{% url 'planner:series_detail' series.pk %}">{{ series.title }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-muted">none</span>{% endfor %}</td>
+                <td class="planner-label-edit"><a href="{% url 'planner:label_edit' row.label.pk %}" aria-label="edit {{ row.label.name }}">edit</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </section>
+
     <section id="google" class="settings-block">
       <div class="list-toolbar">
         <h3 class="list-section-title mb-0">Google Calendar</h3>

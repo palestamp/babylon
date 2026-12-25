@@ -52,6 +52,9 @@ def _tried(stored: Snapshot, drafts: list[Draft], removed: set[int]) -> Snapshot
         dependencies=[pair for pair in stored.dependencies if not removed & set(pair)]
         + [*draft.waits for draft in drafts],
         retimes=[retime for retime in stored.retimes if retime.series_id not in removed],
+        label_times=stored.label_times,
+        label_skips=stored.label_skips,
+        label_retimes=stored.label_retimes,
     )
 
 

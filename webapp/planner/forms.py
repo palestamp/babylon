@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django import forms
@@ -9,15 +9,16 @@ from django.utils import timezone
 
 from webapp.forms import BootstrapFormMixin, DateInput
 
-from .models import DEFAULT_MIN_PART_MINUTES, Series, Step
+from .models import DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
 from .services import config
+from .services.local_time import on_wall, wall
 
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
 # What each kind of series uses; the rest is cleared on save so a series never carries stale settings.
 EVENT_FIELDS = {"start", "duration_minutes", "show_on_year"}
 RECURRING_FIELDS = {"rrule", "until"}
-CHAIN_FIELDS = {"not_before", "deadline", "spread", "window_start", "window_end"}
+CHAIN_FIELDS = {"label", "not_before", "deadline", "spread"}
 KIND_FIELDS = {
     Series.Kind.SINGLE: EVENT_FIELDS,
     Series.Kind.RECURRING: EVENT_FIELDS | RECURRING_FIELDS,
@@ -83,6 +84,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "priority",
             "draining",
             "color",
+            "label",
             "description",
             "start",
             "duration_minutes",
@@ -93,8 +95,6 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "deadline",
             "spread",
             "depends_on",
-            "window_start",
-            "window_end",
         ]
         field_classes = {
             "start": DateTimeField,
@@ -107,8 +107,6 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "color": ColorInput(),
             "description": forms.Textarea(attrs={"rows": 2}),
             "depends_on": forms.CheckboxSelectMultiple(),
-            "window_start": TimeInput(),
-            "window_end": TimeInput(),
             "rrule": forms.TextInput(attrs={"list": "rrule-presets", "placeholder": "FREQ=WEEKLY;BYDAY=MO,WE"}),
         }
 
@@ -118,6 +116,9 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         assert isinstance(kind, forms.ChoiceField)
         kind.choices = Series.Kind.choices  # no blank choice
         self.fields["kind"].initial = Series.Kind.SINGLE
+        label = self.fields["label"]
+        assert isinstance(label, forms.ModelChoiceField)
+        label.empty_label = f"none ({Label.DEFAULT})"
         self.fields["weekdays"].initial = list(self.instance.allowed_weekdays)
         self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
         self.fields["depends_on"].widget.attrs["class"] = "form-check-input"
@@ -169,6 +170,165 @@ class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[t
         model = Series
         fields = ["priority", "draining", "color", "show_on_year"]
         widgets = {"color": ColorInput()}
+
+
+class LabelForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    """A label: all time except other labels, or the times it gets (`LabelTimeForm`). A new one can be given its first
+    weekly time here."""
+
+    weekdays = forms.MultipleChoiceField(
+        choices=WEEKDAYS,
+        required=False,
+        initial=[day for day, _ in WEEKDAYS],
+        widget=forms.CheckboxSelectMultiple,
+        label="days",
+    )
+    time_start = forms.TimeField(required=False, widget=TimeInput(), label="from")
+    time_end = forms.TimeField(
+        required=False,
+        widget=TimeInput(),
+        label="until",
+        help_text="Earlier than the start: it ends the next day.",
+    )
+
+    class Meta:
+        model = Label
+        fields = ["name", "color", "all_time", "outside"]
+        widgets = {
+            "color": ColorInput(),
+            "all_time": forms.CheckboxInput(attrs={"x-model": "all"}),
+            "outside": forms.CheckboxSelectMultiple(),
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["outside"].widget.attrs["class"] = "form-check-input"
+        self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
+        if self.instance.pk:
+            for name in ("weekdays", "time_start", "time_end"):
+                del self.fields[name]
+            outside = self.fields["outside"]
+            assert isinstance(outside, forms.ModelMultipleChoiceField)
+            assert outside.queryset is not None
+            outside.queryset = outside.queryset.exclude(pk=self.instance.pk)
+
+    def clean_name(self) -> str:
+        name = str(self.cleaned_data["name"])
+        if name.casefold() == Label.DEFAULT:
+            raise ValidationError(f'All time has the label "{Label.DEFAULT}" already: pick another name.')
+        if Label.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise ValidationError(f'There is a label "{name}" already.')
+        return name
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        times = [cleaned.get("time_start"), cleaned.get("time_end")]
+        if not cleaned.get("all_time"):
+            cleaned["outside"] = Label.objects.none()
+            if None in times and any(times):
+                self.add_error("time_start", "Give both the start and the end, or neither.")
+            if all(moment is not None for moment in times) and not cleaned.get("weekdays"):
+                self.add_error("weekdays", "Pick at least one day.")
+        elif any(moment is not None for moment in times):
+            self.add_error("all_time", "A label covers all time or the times you give it, not both.")
+        elif self.instance.pk and self.instance.times.exists():
+            self.add_error("all_time", "It has times of its own: delete those first.")
+        elif self.instance.pk and self.instance.left_out_by.exists():
+            names = ", ".join(f'"{label}"' for label in self.instance.left_out_by.all())
+            self.add_error("all_time", f"{names} leaves it out, so it needs times of its own.")
+        return cleaned
+
+    def first_time(self) -> LabelTime | None:
+        """The weekly time asked for with a new label, from today on (not saved)."""
+        start, end = self.cleaned_data.get("time_start"), self.cleaned_data.get("time_end")
+        if start is None or end is None:
+            return None
+        given = LabelTime(label=self.instance)
+        lay_out(given, self.cleaned_data["weekdays"], start, end, timezone.localdate())
+        return given
+
+
+def lay_out(given: LabelTime, weekdays: Sequence[str], start: time, end: time, first_day: date) -> None:
+    """Every one of these weekdays from `first_day` on, or without any only that day."""
+    days = sorted(int(day) for day in weekdays)
+    first = min((first_day + timedelta(days=(day - first_day.weekday()) % 7) for day in days), default=first_day)
+    begins, ends = datetime.combine(first, start), datetime.combine(first, end)
+    given.start = on_wall(begins)
+    given.duration_minutes = ((ends if ends > begins else ends + timedelta(days=1)) - begins) // timedelta(minutes=1)
+    given.rrule = f"FREQ=WEEKLY;BYDAY={','.join(WEEKDAYS[day][1][:2].upper() for day in days)}" if days else ""
+
+
+class LabelTimeForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    """One time of a label: some days of every week, or one day."""
+
+    HOURS = frozenset({"weekdays", "time_start", "time_end", "first_day"})
+
+    weekdays = forms.MultipleChoiceField(
+        choices=WEEKDAYS,
+        required=False,
+        initial=[day for day, _ in WEEKDAYS],
+        widget=forms.CheckboxSelectMultiple,
+        label="days",
+        help_text="None: only once, on the first day.",
+    )
+    time_start = forms.TimeField(widget=TimeInput(), label="from")
+    time_end = forms.TimeField(
+        widget=TimeInput(), label="until", help_text="Not after the start: it ends the next day."
+    )
+    first_day = forms.DateField(widget=DateInput(), help_text="It starts on this day or the first one picked after it.")
+    last_day = forms.DateField(required=False, widget=DateInput(), help_text="Empty: it goes on.")
+
+    class Meta:
+        model = LabelTime
+        fields: list[str] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        instance = kwargs.get("instance")
+        shown = _hours_now(instance) if instance is not None and instance.pk else {"first_day": timezone.localdate()}
+        kwargs["initial"] = {**shown, **(kwargs.get("initial") or {})}
+        super().__init__(*args, **kwargs)
+        self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        if self.errors:
+            return cleaned
+        last_day = cleaned["last_day"]
+        if last_day is not None and last_day < cleaned["first_day"]:
+            self.add_error("last_day", "The last day can't be before the first.")
+        if self.changes_hours:
+            lay_out(
+                self.instance, cleaned["weekdays"], cleaned["time_start"], cleaned["time_end"], cleaned["first_day"]
+            )
+        repeats = last_day is not None and self.instance.repeats
+        self.instance.until = on_wall(datetime.combine(last_day, cleaned["time_start"])) if repeats else None
+        return cleaned
+
+    @property
+    def changes_hours(self) -> bool:
+        """More than its last day."""
+        return self.instance.pk is None or bool(self.HOURS & set(self.changed_data))
+
+
+def _hours_now(given: LabelTime) -> dict[str, Any]:
+    """What the form shows of a time, after the latest "this and following" change."""
+    begins, minutes = wall(given.start), given.duration_minutes
+    latest = given.retimes.last()
+    if latest is not None:
+        begins, minutes = begins + timedelta(minutes=latest.shift_minutes), latest.duration_minutes
+    rule = dict(piece.split("=", 1) for piece in given.rrule.split(";") if "=" in piece)
+    names = [name[:2].upper() for _, name in WEEKDAYS]
+    if "BYDAY" in rule:
+        days = [str(names.index(day)) for day in rule["BYDAY"].split(",") if day in names]
+    else:
+        days = {"DAILY": [day for day, _ in WEEKDAYS], "WEEKLY": [str(begins.weekday())]}.get(rule.get("FREQ", ""), [])
+    return {
+        "weekdays": days,
+        "time_start": begins.time(),
+        "time_end": (begins + timedelta(minutes=minutes)).time(),
+        "first_day": begins.date(),
+        "last_day": wall(given.until).date() if given.until is not None else None,
+    }
 
 
 STEP_TITLE_LENGTH = 40  # what two lines of a card on the week hold

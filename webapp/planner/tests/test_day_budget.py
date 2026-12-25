@@ -18,7 +18,7 @@ MONDAY = date(2026, 12, 7)
 
 
 def draining_chain(steps: int, minutes: int) -> list[Step]:
-    chain = make_chain(0, draining=True, window_start=time(8), window_end=time(22), deadline=at(12, 9))
+    chain = make_chain(0, draining=True, opens=time(8), closes=time(22), deadline=at(12, 9))
     return [
         Step.objects.create(series=chain, position=n, title=f"Step {n}", duration_minutes=minutes)
         for n in range(1, steps + 1)

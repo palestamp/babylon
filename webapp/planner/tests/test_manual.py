@@ -62,7 +62,7 @@ class ManualPartTests(FrozenClockMixin, TestCase):
         self.assertEqual(mine.start, at(12, 8, 10))
 
     def test_moving_and_resizing_a_later_part_keeps_the_length_you_chose(self) -> None:
-        series = make_chain(0, title="Split", window_start=time(9), window_end=time(22))
+        series = make_chain(0, title="Split", opens=time(9), closes=time(22))
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=240, splittable=True)
         StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 11))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 12), end=at(12, 7, 14))
@@ -155,7 +155,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_week_blocks_you_can_move_are_draggable_and_pinned_ones_are_marked(self) -> None:
-        chain = make_chain(2)
+        chain = make_chain(2, opens=None, closes=None)
         replan(NOW)
         first = chain.steps.order_by("position").first()
         assert first is not None
@@ -309,7 +309,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         self.assertEqual(Step.objects.get(pk=second.pk).start, at(12, 7, 19, 30))  # the next step follows the new end
 
     def test_a_split_step_keeps_its_minimum_part_and_its_finished_work(self) -> None:
-        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        series = make_chain(0, title="Split", opens=None, closes=None)
         step = Step.objects.create(
             series=series, position=1, title="Long", duration_minutes=120, splittable=True, min_part_minutes=30
         )
@@ -369,7 +369,7 @@ class DialogTests(FrozenClockMixin, TestCase):
         return self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
     def test_a_movable_block_has_its_time_fields_and_a_part_has_its_step(self) -> None:
-        make_chain(2)
+        make_chain(2, opens=None, closes=None)
         replan(NOW)
 
         page = self.week()
@@ -401,7 +401,7 @@ class DialogTests(FrozenClockMixin, TestCase):
         self.assertIn(">unpin</button>", page)
 
     def test_unpin_and_skip_appear_only_where_they_apply(self) -> None:
-        chain = make_chain(1)
+        chain = make_chain(1, opens=None, closes=None)
         replan(NOW)
         editing.place_part(chain.steps.get().parts.get(), at(12, 9, 19))
         make_work()
@@ -555,7 +555,7 @@ class StepOrderTests(FrozenClockMixin, TestCase):
         self.assertEqual(self.order(), ["Step 1", "Step 4", "Step 2", "Step 3"])
 
     def test_a_step_with_a_finished_part_counts_as_started(self) -> None:
-        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        series = make_chain(0, title="Split", opens=None, closes=None)
         first = Step.objects.create(series=series, position=1, title="A", duration_minutes=120, splittable=True)
         Step.objects.create(series=series, position=2, title="B", duration_minutes=60)
         StepPart.objects.create(step=first, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))

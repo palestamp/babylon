@@ -17,7 +17,7 @@ occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  | - | Thu 
 occ | Essay | Draft | 6/7 | Fri 11 Dec 08:00 | Fri 11 Dec 09:00 |  |  |  | - | - | 0 |  |  | Thu is tiring enough already
 occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
 occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  | C | - | - | 0 |  | part | pinned: it stays where you put it until you unpin it
-occ | Urgent | Step 3 | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 | L |  |  | - | - | 0 |  |  | that day's window ended at 22:00
+occ | Urgent | Step 3 | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 | L |  |  | - | - | 0 |  |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
 occ | Essay | Draft | 7/7 | Fri 11 Dec 21:00 | Fri 11 Dec 21:30 |  |  |  | - | - | 0 |  |  |
 occ | Essay | Edit | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 09:30 |  |  |  | - | - | 0 |  |  | Fri is tiring enough already
 occ | Committed | Step 2 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 19:00 |  |  |  | - | - | 0 |  |  | Urgent until 21:00
@@ -387,7 +387,7 @@ occ | Work |  | 1/1 | Mon 06 Dec 09:00 | Mon 06 Dec 18:00 |  |  |  | - | Mon 06 
 occ | Gym |  | 1/1 | Mon 06 Dec 19:30 | Mon 06 Dec 20:15 |  |  |  | - | Mon 06 Dec 19:00 | 45 |  |  |
 occ | Work |  | 1/1 | Tue 07 Dec 09:00 | Tue 07 Dec 18:00 |  |  |  | - | Tue 07 Dec 09:00 | 540 |  |  |
 occ | Work |  | 1/1 | Wed 08 Dec 09:00 | Wed 08 Dec 18:00 |  |  |  | - | Wed 08 Dec 09:00 | 540 |  |  |
-step | After essay | Step 1 | - | - | U |  |
+step | After essay | Step 1 | - | - | U |  | no room in "18:00-22:00"
 step | After essay | Step 2 | - | - | U |  |
 step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
   part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | pinned: it stays where you put it until you unpin it
@@ -421,7 +421,7 @@ step | Urgent | Step 1 | Tue 08 Dec 19:30 | Tue 08 Dec 21:30 |  |  |
 step | Urgent | Step 2 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |
   part | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  |  | you moved it: not before Wed 9 Dec 20:00
 step | Urgent | Step 3 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  | L |
-  part | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  |  | L |  | that day's window ended at 22:00
+  part | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  |  | L |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
 unplaceable | Step 1@After essay, Step 2@After essay, Too long@Essay
 late | Step 3@Urgent
 waits | After essay | Essay
@@ -445,14 +445,14 @@ occ | Essay | Edit | 1/1 | Thu 10 Dec 18:30 | Thu 10 Dec 20:00 |  |  |  | - | - 
 occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  | - | Thu 10 Dec 20:00 | 120 |  |  |
 occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
 occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  | C | - | - | 0 |  | part | pinned: it stays where you put it until you unpin it
-occ | Urgent | Step 3 | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 | L |  |  | - | - | 0 |  |  | that day's window ended at 22:00
+occ | Urgent | Step 3 | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 | L |  |  | - | - | 0 |  |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
 occ | Theory | Step 2 | 1/1 | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |  | - | - | 0 |  | part | Tue is tiring enough already
 occ | Essay | Too long | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  | - | - | 0 |  |  | Thu is tiring enough already
-occ | After essay | Step 1 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:30 | L |  |  | - | - | 0 |  |  | this chain's window opens at 18:00
+occ | After essay | Step 1 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:30 | L |  |  | - | - | 0 |  |  | the next "18:00-22:00" starts Sat 12 Dec 18:00
 occ | After essay | Step 2 | 1/1 | Sat 12 Dec 18:30 | Sat 12 Dec 19:00 | L |  |  | - | - | 0 |  |  | right after step 1
 occ | Committed | Step 2 | 1/1 | Sat 12 Dec 19:00 | Sat 12 Dec 20:00 |  |  |  | - | - | 0 |  |  | Urgent until 21:00
 occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  | C | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | pinned: it stays where you put it until you unpin it
-occ | Theory | Step 3 | 1/1 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  | - | - | 0 |  |  | that day's window ended at 22:00
+occ | Theory | Step 3 | 1/1 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  | - | - | 0 |  |  | the next "18:00-22:00" starts Sat 12 Dec 18:00
 occ | Work |  | 1/1 | Mon 14 Dec 09:00 | Mon 14 Dec 18:00 |  |  |  | - | Mon 14 Dec 09:00 | 540 |  |  |
 occ | Theory | Step 4 | 1/1 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  | - | - | 0 |  |  | Sun is tiring enough already
 occ | Work |  | 1/1 | Tue 15 Dec 09:00 | Tue 15 Dec 18:00 |  |  |  | - | Tue 15 Dec 09:00 | 540 |  |  |
@@ -818,7 +818,7 @@ occ | Gym |  | 1/1 | Mon 06 Dec 19:30 | Mon 06 Dec 20:15 |  |  |  | - | Mon 06 D
 occ | Work |  | 1/1 | Tue 07 Dec 09:00 | Tue 07 Dec 18:00 |  |  |  | - | Tue 07 Dec 09:00 | 540 |  |  |
 occ | Work |  | 1/1 | Wed 08 Dec 09:00 | Wed 08 Dec 18:00 |  |  |  | - | Wed 08 Dec 09:00 | 540 |  |  |
 step | After essay | Step 1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:30 |  | L |
-  part | Sat 12 Dec 18:00 | Sat 12 Dec 18:30 |  |  | L |  | this chain's window opens at 18:00
+  part | Sat 12 Dec 18:00 | Sat 12 Dec 18:30 |  |  | L |  | the next "18:00-22:00" starts Sat 12 Dec 18:00
 step | After essay | Step 2 | Sat 12 Dec 18:30 | Sat 12 Dec 19:00 |  | L |
   part | Sat 12 Dec 18:30 | Sat 12 Dec 19:00 |  |  | L |  | right after step 1
 step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
@@ -844,7 +844,7 @@ step | Theory | Step 1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  |
 step | Theory | Step 2 | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |
   part | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |  | stored | Tue is tiring enough already
 step | Theory | Step 3 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |
-  part | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  |  | that day's window ended at 22:00
+  part | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  |  | the next "18:00-22:00" starts Sat 12 Dec 18:00
 step | Theory | Step 4 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |
   part | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  |  | Sun is tiring enough already
 step | Urgent | Step 1 | Tue 08 Dec 19:10 | Tue 08 Dec 21:10 |  |  |
@@ -852,7 +852,7 @@ step | Urgent | Step 1 | Tue 08 Dec 19:10 | Tue 08 Dec 21:10 |  |  |
 step | Urgent | Step 2 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |
   part | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  |  | you moved it: not before Wed 9 Dec 20:00
 step | Urgent | Step 3 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  | L |
-  part | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  |  | L |  | that day's window ended at 22:00
+  part | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  |  | L |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
 unplaceable |
 late | Step 1@After essay, Step 2@After essay, Step 3@Urgent
 waits | After essay | Essay

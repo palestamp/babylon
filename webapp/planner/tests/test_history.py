@@ -26,7 +26,7 @@ def run(now: datetime = NOW, limits: Limits = sch.NO_LIMITS) -> sch.Plan:
 
 def open_day_chain(**fields: Any) -> Series:
     """A chain that may use the whole day."""
-    return make_chain(0, window_start=None, window_end=None, **fields)
+    return make_chain(0, opens=None, closes=None, **fields)
 
 
 def add_step(chain: Series, minutes: int = 60, **fields: Any) -> Step:

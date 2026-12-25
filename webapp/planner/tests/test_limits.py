@@ -31,7 +31,7 @@ def run(limits: Limits = LIMITS, **kwargs: Any) -> sch.Plan:
 
 def learning(steps: int = 0, **fields: Any) -> Series:
     """A draining chain that may use the whole day."""
-    values: dict[str, Any] = {"draining": True, "window_start": time(8), "window_end": time(22), **fields}
+    values: dict[str, Any] = {"draining": True, "opens": time(8), "closes": time(22), **fields}
     return make_chain(steps, **values)
 
 
@@ -80,7 +80,7 @@ class BlockLimitTests(TestCase):
         self.assertEqual(result.placements[after.pk].reason, "")
 
     def test_a_part_of_any_chain_is_limited(self) -> None:
-        chain = make_chain(0, window_start=time(8), window_end=time(22))  # not draining
+        chain = make_chain(0, opens=time(8), closes=time(22))  # not draining
         whole = add_step(chain, 300, splittable=True, min_part_minutes=30)
         result = run()
 
@@ -135,7 +135,7 @@ class DailyLimitTests(TestCase):
 
     def test_work_does_not_use_up_the_budget(self) -> None:
         make_work(draining=True)  # 09:00-18:00, draining, fixed
-        chain = learning(window_start=time(18))
+        chain = learning(opens=time(18))
         step = add_step(chain, 120)
 
         self.assertEqual(
@@ -245,7 +245,7 @@ class RandomLimitTests(TestCase):
                 title=f"Chain {number}",
                 priority=rng.choice([1, 5, 10]),
                 allowed_weekdays=rng.choice(["0123456", "135", "0123456"]),
-                window_start=time(rng.choice([8, 12, 18])),
+                opens=time(rng.choice([8, 12, 18])),
             )
             for _ in range(rng.randint(1, 4)):
                 add_step(

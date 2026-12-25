@@ -10,9 +10,11 @@ from webapp.mcp_server.forms import ToolArguments, bind, schema
 from webapp.mcp_server.registry import Args, Tool
 
 from . import forms as arguments
-from .reading import planner_free_time, planner_plan, planner_series, planner_steps
+from .reading import planner_free_time, planner_labels, planner_plan, planner_series, planner_steps
 from .what_if import planner_what_if
 from .writing import (
+    planner_add_label,
+    planner_add_label_time,
     planner_add_series,
     planner_add_step,
     planner_move_occurrence,
@@ -21,6 +23,8 @@ from .writing import (
     planner_skip_occurrence,
     planner_undo,
     planner_unpin,
+    planner_update_label,
+    planner_update_label_time,
     planner_update_series,
     planner_update_step,
 )
@@ -31,7 +35,7 @@ WRITE_SCOPE = "planner:write"
 INSTRUCTIONS = (
     "Planner: the user's calendar planner. A series is a single event, a recurring event (an RFC 5545 rule) or a "
     "chain: ordered steps the planner places itself into free time, by priority (higher first), within the "
-    "chain's window and weekdays, before its deadline. Events stay at their time; chains move around them.\n"
+    "time of its label and its weekdays, before its deadline. Events stay at their time; chains move around them.\n"
     "Ids: s<n> is a series, t<n> a step of a chain, p<n> a part of a step (a step may be split into parts). "
     "An occurrence of an event is named by its series and its 'occurrence' time from planner_plan.\n"
     "Times are local wall-clock 'YYYY-MM-DD HH:MM' in the planner's time zone (given in each answer); a date alone "
@@ -45,6 +49,10 @@ INSTRUCTIONS = (
     "the user moves or unpins the pin, places the work by hand, or ticks it.\n"
     "Google: an event imported from the user's Google Calendar (they invited the planner's Google account to it). "
     "It is read-only here: only its priority and draining can change; its time changes in Google Calendar.\n"
+    "Labels (l<n>) are names for time that say where chains may go: a chain with a label is planned only in the time that "
+    "label covers. A label is no series: it covers the times it is given (h<n>, which take no time, cause no rest and "
+    "overlap nothing) or all time except that of other labels. Labels may lie over each other. "
+    "A chain without one has the label default: all time.\n"
     "Read with planner_plan (what happens when, and why), planner_series and planner_steps. Before suggesting a "
     "change, try it with planner_what_if, which saves nothing. Every change can be undone with planner_undo."
 )
@@ -84,7 +92,7 @@ TOOLS: list[Tool] = [
         "planner_plan",
         "What happens when, day by day, as tab-separated rows by start: events and the planned parts of chain "
         "steps. Columns: day (Mon...), start, end (local 'YYYY-MM-DD HH:MM'), min, series (s<n>), kind "
-        "(single, recurring, chain), title, step (t<n> and its place in the chain), part (p<n> and n/of), "
+        "(single, recurring, chain; label: where the label in title lies, its series h<n>: it takes no time), title, step (t<n> and its place in the chain), part (p<n> and n/of), "
         "occurrence (events: the time that names this occurrence for planner_move_occurrence and "
         "planner_skip_occurrence), flags (overlaps: "
         "partly or wholly under a higher priority, keeps its time, why says where; "
@@ -97,11 +105,19 @@ TOOLS: list[Tool] = [
         "planner_series",
         "Every series, highest priority first. Columns: id (s<n>), kind, title, priority (higher gets its time "
         "first), draining (energy limits apply), when (single: start and minutes; recurring: rule, first start, "
-        "minutes, until; chain: weekdays, window, spread), steps_done (chains: finished/all), next (next start "
+        "minutes, until; chain: weekdays, spread), steps_done (chains: finished/all), next (next start "
         "that takes time), deadline, status (from Google Calendar, read-only; cannot place, late, waits for "
-        "<chain>).",
+        "<chain>), label (of a chain).",
         arguments.NoArguments,
         planner_series,
+    ),
+    _tool(
+        "planner_labels",
+        "The labels: names for time that say where the chains assigned to them may go. Columns: id (l<n>), name, covers "
+        "(all time except other labels, or its times h<n>), chains (s<n> assigned to it). Assign a chain with label "
+        "on planner_add_series or planner_update_series.",
+        arguments.NoArguments,
+        planner_labels,
     ),
     _tool(
         "planner_steps",
@@ -158,6 +174,33 @@ TOOLS: list[Tool] = [
         planner_update_series,
     ),
     _write(
+        "planner_add_label",
+        "Add a label: all time except that of other labels (all_time, outside), or with a weekly time (weekdays, "
+        "time_start, time_end), or neither: it then covers nothing until planner_add_label_time.",
+        arguments.AddLabelArguments,
+        planner_add_label,
+    ),
+    _write(
+        "planner_update_label",
+        "Change a label (l<n>): its name, or which labels an all_time one leaves out; only the fields given change. Its "
+        "times change with planner_update_label_time. Labels and their times are deleted in the app.",
+        arguments.UpdateLabelArguments,
+        planner_update_label,
+    ),
+    _write(
+        "planner_add_label_time",
+        "Give a label (l<n>) another time: the same hours on some days of every week.",
+        arguments.AddLabelTimeArguments,
+        planner_add_label_time,
+    ),
+    _write(
+        "planner_update_label_time",
+        "Change the hours or days of a time of a label (h<n>), for all of it; only the fields given change. One "
+        "occurrence, or this and the later ones: planner_move_occurrence, planner_skip_occurrence.",
+        arguments.UpdateLabelTimeArguments,
+        planner_update_label_time,
+    ),
+    _write(
         "planner_set_done",
         "Tick off a chain step (t<n>) or one part of it (p<n>), or open it again with done=false. Steps finish in "
         "order: the next open one is the one to tick. Finished work counts as ended when ticked. When only some of "
@@ -183,7 +226,7 @@ TOOLS: list[Tool] = [
     ),
     _write(
         "planner_move_occurrence",
-        "Move an occurrence of a single or recurring event (series s<n> and its 'occurrence' time from "
+        "Move an occurrence of a single or recurring event, or of a time of a label (series s<n> or h<n> and its 'occurrence' time from "
         "planner_plan) to another start, optionally with a new length. scope (recurring only): one (default, "
         "pinned there), following (this and every later one), all.",
         arguments.MoveOccurrenceArguments,
@@ -191,7 +234,7 @@ TOOLS: list[Tool] = [
     ),
     _write(
         "planner_skip_occurrence",
-        "Cancel one occurrence of a recurring event (series s<n> and its 'occurrence' time from planner_plan).",
+        "Cancel one occurrence of a recurring event or of a time of a label (series s<n> or h<n> and its 'occurrence' time from planner_plan).",
         arguments.OccurrenceArguments,
         planner_skip_occurrence,
     ),

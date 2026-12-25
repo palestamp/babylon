@@ -4,7 +4,7 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import TestCase
 
-from planner.models import Revision, Series, Skip, Step, StepPart
+from planner.models import Label, LabelTime, LabelTimeSkip, Revision, Series, Skip, Step, StepPart
 from planner.services import config
 from planner.services.retention import purge
 
@@ -66,6 +66,28 @@ class RetentionTests(TestCase):
         self.assertEqual(set(Series.objects.values_list("title", flat=True)), {"Moved", "Work"})
         self.assertEqual(purged.series, 2)
         self.assertEqual(set(Skip.objects.filter(series=work)), {recent, Skip.objects.get(moved_to=at(11, 20, 9))})
+
+    def test_times_of_labels_that_ended_go_and_the_labels_stay(self) -> None:
+        label = Label.objects.create(name="Work")
+        label.times.create(start=at(10, 1, 9), duration_minutes=60)
+        label.times.create(start=at(9, 7, 9), duration_minutes=60, rrule="FREQ=DAILY", until=at(10, 30, 9))
+        kept = label.times.create(start=at(9, 7, 9), duration_minutes=60, rrule="FREQ=DAILY")
+        kept.skips.create(original_start=at(10, 5, 9))
+        recent = kept.skips.create(original_start=at(12, 1, 9))
+
+        purged = purge(NOW)
+
+        self.assertEqual((purged.series, purged.label_times, purged.occurrences), (0, 2, 1))
+        self.assertEqual((LabelTime.objects.get(), LabelTimeSkip.objects.get()), (kept, recent))
+        self.assertTrue(Label.objects.exists())
+
+    def test_an_ended_series_stays_while_an_occurrence_of_it_is_still_to_come(self) -> None:
+        course = make_work(title="Course", start=at(9, 7, 9), until=at(10, 30, 9))
+        Skip.objects.create(series=course, original_start=at(10, 30, 9), moved_to=at(12, 20, 9))
+
+        purge(NOW)
+
+        self.assertTrue(Series.objects.filter(title="Course").exists())
 
     def test_old_undo_snapshots_go(self) -> None:
         Revision.objects.create(label="old", data="[]")

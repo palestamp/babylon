@@ -4,7 +4,7 @@ import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 
 DEFAULT_HORIZON = timedelta(days=365)  # nothing is placed further ahead than this
@@ -56,9 +56,20 @@ NO_LIMITS = Limits()
 
 
 @dataclass(frozen=True)
+class Label:
+    """A name for time that says where the chains assigned to it may go. It covers the occurrences of the events that
+    carry it, or (`all_time`) everything but the times of the labels `outside`. It takes no time itself."""
+
+    id: int
+    name: str
+    all_time: bool = False
+    outside: tuple[Label, ...] = ()  # only labels with times of their own
+
+
+@dataclass(frozen=True)
 class SeriesSpec:
     """Something on the calendar. Single and recurring series use `start`, `duration_minutes`, `rrule` and
-    `until`; chains use the window, the weekdays, `not_before`, `deadline` and `spread`."""
+    `until`; chains use the label, the weekdays, `not_before`, `deadline` and `spread`."""
 
     id: int
     title: str
@@ -71,15 +82,21 @@ class SeriesSpec:
     rrule: str = ""  # RFC 5545, recurring only
     until: datetime | None = None  # the last start of a bound stream
     allowed_weekdays: str = "0123456"  # digits 0 (Monday) to 6 (Sunday) a step may start on
-    window_start: time | None = None  # local time steps start no earlier than
-    window_end: time | None = None  # ...and end no later than
     not_before: datetime | None = None
     deadline: datetime | None = None
     spread: bool = False  # light days up to the deadline, though the work isn't draining
+    label: Label | None = (
+        None  # a chain: where it may go (None: anywhere); single and recurring: it is time of this label
+    )
 
     @property
     def is_chain(self) -> bool:
         return self.kind == Kind.CHAIN
+
+    @property
+    def is_label_time(self) -> bool:
+        """Not an event: it takes no time, and only says where the chains with its label may go."""
+        return self.label is not None and not self.is_chain
 
 
 @dataclass(frozen=True)
@@ -152,7 +169,7 @@ class Problem:
     """Everything one plan is made from."""
 
     now: datetime
-    tz: tzinfo  # local time: days, windows and the daily budget follow it
+    tz: tzinfo  # local time: days and the daily budget follow it
     series: Sequence[SeriesSpec]
     steps: Sequence[StepSpec] = ()
     parts: Sequence[PartSpec] = ()

@@ -58,7 +58,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual(Step.objects.get(pk=self.second.pk).start, at(12, 7, 18))  # nothing holds the next one back
 
     def test_a_step_with_a_part_under_way_and_one_ahead_ends_when_ticked(self) -> None:
-        step = make_chain(0, title="Split", window_start=None, window_end=None)
+        step = make_chain(0, title="Split", opens=None, closes=None)
         long = Step.objects.create(series=step, position=1, title="Long", duration_minutes=300, splittable=True)
         for index, (begin, end) in enumerate(((7, 8), (9, 10), (14, 17))):
             StepPart.objects.create(step=long, index=index, start=at(12, 7, begin), end=at(12, 7, end))
@@ -91,7 +91,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertFalse(self.first.parts.get().pinned)
 
     def test_pinning_one_part_of_a_split_step_leaves_the_others_free(self) -> None:
-        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        series = make_chain(0, title="Split", opens=None, closes=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         one = StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
@@ -129,7 +129,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         with self.assertRaisesMessage(PlannerError, "Step 1 was finished"):
             editing.place_part(self.second.parts.get(), at(12, 7, 7, 30))
 
-        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        series = make_chain(0, title="Split", opens=None, closes=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
@@ -137,7 +137,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
             editing.place_part(two, at(12, 7, 9, 30))
 
     def test_a_step_that_was_never_placed_ends_when_ticked(self) -> None:
-        series = make_chain(0, title="Fresh", window_start=None, window_end=None)
+        series = make_chain(0, title="Fresh", opens=None, closes=None)
         step = Step.objects.create(series=series, position=1, title="New", duration_minutes=45)
 
         editing.set_done(step, True, at(12, 7, 8, 30))
@@ -146,7 +146,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual((part.start, part.end), (at(12, 7, 7, 45), at(12, 7, 8, 30)))
 
     def test_a_part_finished_ahead_of_plan_ends_when_ticked(self) -> None:
-        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        series = make_chain(0, title="Split", opens=None, closes=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         part = StepPart.objects.create(step=step, index=0, start=at(12, 7, 14), end=at(12, 7, 16))
 
@@ -156,7 +156,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual((part.start, part.end), (at(12, 7, 7, 30), at(12, 7, 9, 30)))
 
     def test_a_part_that_is_already_over_keeps_its_time(self) -> None:
-        series = make_chain(0, title="Split", window_start=None, window_end=None)
+        series = make_chain(0, title="Split", opens=None, closes=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         part = StepPart.objects.create(step=step, index=0, start=at(12, 7, 8), end=at(12, 7, 9))
 

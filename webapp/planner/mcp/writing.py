@@ -3,13 +3,25 @@
 from collections.abc import Callable
 
 from django.db import transaction
+from django.utils import timezone
 
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..models import Series, Step, StepPart
+from ..models import Label, LabelTime, Series, Step, StepPart
 from ..services import editing, history, scheduler
 from ..services.editing import PlannerError
-from .forms import Data, changed_series, changed_step, new_series, new_step
+from ..services.overview import times_of
+from .forms import (
+    Data,
+    changed_label,
+    changed_label_time,
+    changed_series,
+    changed_step,
+    new_label,
+    new_label_time,
+    new_series,
+    new_step,
+)
 from .text import span, step_label, when
 
 BY_ASSISTANT = " (by the assistant)"
@@ -119,6 +131,59 @@ def planner_update_series(data: Data, args: Args) -> str:
     return _change(f"edited {title}", work)
 
 
+def planner_add_label(data: Data, _args: Args) -> str:
+    form = new_label(data)
+
+    def work() -> str:
+        label = editing.save_label(form)
+        given = [f" Its time is h{first.pk}." for first in label.times.all()]
+        return f"Added l{label.pk} {label.name}.{''.join(given)}"
+
+    return _change(f"added the label {form.cleaned_data['name']}", work)
+
+
+def planner_update_label(data: Data, args: Args) -> str:
+    label: Label = data["label"]
+    changes, name = _changes(data, args, "label"), label.name
+    form = changed_label(label, changes)
+
+    def work() -> str:
+        saved = editing.save_label(form)
+        return f"Changed {', '.join(sorted(changes))} of l{saved.pk} {saved.name}."
+
+    return _change(f"edited the label {name}", work)
+
+
+def planner_add_label_time(data: Data, _args: Args) -> str:
+    label: Label = data["label"]
+    form = new_label_time(label, data)
+
+    def work() -> str:
+        given = editing.save_label_time(form)
+        return f"Added h{given.pk} to l{label.pk} {label.name}: {times_of(given, timezone.now())}."
+
+    return _change(f"added time to the label {label.name}", work)
+
+
+def planner_update_label_time(data: Data, args: Args) -> str:
+    given: LabelTime = data["label_time"]
+    form = changed_label_time(given, _changes(data, args, "label_time"))
+
+    def work() -> str:
+        saved = editing.save_label_time(form)
+        return f"Changed h{saved.pk} of l{saved.label_id} {saved.label.name}: {times_of(saved, timezone.now())}."
+
+    return _change(f"changed the time of the label {given.label.name}", work)
+
+
+def _event(data: Data) -> tuple[Series | LabelTime, str]:
+    """What an occurrence is of, and what to call it."""
+    timed: Series | LabelTime = data["series"]
+    if isinstance(timed, LabelTime):
+        return timed, f"h{timed.pk} {timed.label.name}"
+    return timed, f"s{timed.pk} {timed.title}"
+
+
 def planner_set_done(data: Data, _args: Args) -> str:
     target: Step | StepPart = data["id"]
     done = data["done"] is not False
@@ -172,29 +237,29 @@ def planner_unpin(data: Data, _args: Args) -> str:
 
 
 def planner_move_occurrence(data: Data, _args: Args) -> str:
-    series: Series = data["series"]
-    if series.kind == Series.Kind.CHAIN:
+    timed, name = _event(data)
+    if isinstance(timed, Series) and timed.kind == Series.Kind.CHAIN:
         raise ToolError("A chain's work is moved part by part: use planner_move_part.")
     key, start, scope = data["occurrence"], data["start"], data["scope"]
 
     def work() -> str:
-        overlaps = editing.place_occurrence(series, key, start, data["minutes"], scope)
-        return f"Moved {WHICH[scope]} of s{series.pk} {series.title} to {when(start)}.{_overlaps(overlaps)}"
+        overlaps = editing.place_occurrence(timed, key, start, data["minutes"], scope)
+        return f"Moved {WHICH[scope]} of {name} to {when(start)}.{_overlaps(overlaps)}"
 
-    return _change(f"moved {series.title}", work)
+    return _change(f"moved {timed}", work)
 
 
 def planner_skip_occurrence(data: Data, _args: Args) -> str:
-    series: Series = data["series"]
-    if series.kind != Series.Kind.RECURRING:
+    timed, name = _event(data)
+    if not timed.rrule:
         raise ToolError("Only one occurrence of a recurring event is skipped; a single event is deleted in the app.")
     key = data["occurrence"]
 
     def work() -> str:
-        editing.skip_occurrence(series, key)
-        return f"Skipped s{series.pk} {series.title} on {when(key)}."
+        editing.skip_occurrence(timed, key)
+        return f"Skipped {name} on {when(key)}."
 
-    return _change(f"skipped {series.title}", work)
+    return _change(f"skipped {timed}", work)
 
 
 def planner_undo(_data: Data, _args: Args) -> str:
