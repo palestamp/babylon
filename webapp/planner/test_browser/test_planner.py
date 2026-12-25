@@ -468,6 +468,9 @@ class TestPlanner(BrowserTestCase):
         expect(column.locator(".week-label")).to_have_count(0)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Telemachus")).to_have_count(1)
 
+        self.page.locator(".week-label-tint").last.click(position={"x": 30, "y": 60})  # where no block lies over it
+        expect(dialog).to_contain_text("time of Reading")
+
         self.page.goto(self.url(reverse("planner:settings")))
         self.page.click("[aria-label='edit Reading']")
         self.accept_dialogs()

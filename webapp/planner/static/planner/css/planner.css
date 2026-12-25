@@ -638,8 +638,8 @@
 
 .week-hours,
 .week-col {
-  --label-strip: 0.95rem;
-  --labels: 0px; /* the room the strips of labels take at the right edge */
+  --label-strip: 0.55rem;
+  --labels: 0px; /* the room the handles of labels take at the right edge */
   position: relative;
   height: calc(var(--hour) * 18);
 }
@@ -717,40 +717,42 @@ button.week-event.no-room {
   font-weight: 590;
 }
 
-/* where a label lies: a tint under the blocks, and a strip with its name at the right edge of the day. It takes no time,
-   so the blocks lie over the tint */
+/* where a label lies: a faint tint with its name, both under the blocks, so the name shows where there is room. Its
+   handle is the right edge of the day, a line when you point at it: it is dragged like a block, and like the tint it
+   opens the dialog */
 .week-label-tint {
   position: absolute;
   z-index: 0;
   right: 0;
   left: 0;
-  background: color-mix(in srgb, var(--series, var(--faint)) 9%, transparent);
-  pointer-events: none;
+  box-sizing: border-box;
+  padding: 0.15rem 0.65rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--series, var(--faint)) 5%, transparent);
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 button.week-event.week-label {
-  --tint: 14%;
-  align-items: center;
-  justify-content: center;
   width: var(--label-strip);
   padding: 0;
-  border-left: 1px solid var(--series, var(--faint));
-  color: var(--muted);
-  font-size: 11px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-button.week-event.week-label:hover,
-button.week-event.week-label.selected {
-  --tint: 26%;
-  color: var(--ink);
+button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .resizing) {
+  background: linear-gradient(var(--series, var(--faint)) 0 0) center / 3px 100% no-repeat;
 }
 
-.week-label-name {
-  max-height: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  writing-mode: vertical-rl;
+@media (pointer: coarse) {
+  .week-col {
+    --label-strip: 0.9rem; /* wide enough for a finger */
+  }
 }
 
 /* A card's text: its name first, then its time (with the part and the marks), then the chain it belongs to.
