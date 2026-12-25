@@ -179,6 +179,29 @@ class RightPlanTests(JudgedPlans):
         problem = student_week(*chains, steps=[course(10, 1, 2), course(20, 1, 2)], dependencies=[(2, 1)])
         self.assert_right(problem, {10: mornings(7, 8), 20: mornings(9, 10)})
 
+    def test_a_started_chain_keeps_its_history_and_waits_for_its_prerequisite(self) -> None:
+        done = replace(DONE, step_id=20)
+        problem = replace(WAITING, steps=[StepSpec(10, 1, 1), course(20, 1, 2)], parts=[done])
+        plan = solve(problem)
+        history, remaining = plan.placements[20].parts
+        self.assertTrue(history.done)
+        self.assertEqual((history.start, history.end), (done.start, done.end))
+        self.assertEqual(remaining.start, plan.placements[10].end)
+        self.assertEqual(golden.check(problem, plan).breaches, [])
+
+    def test_making_way_cannot_swap_steps_of_different_lengths(self) -> None:
+        # The urgent hour could take 07:00 only if the other chain's first step
+        # could move past its second. The last free hour cannot hold a two-hour step.
+        for minutes in (60, 120):
+            with self.subTest(minutes=minutes):
+                steps = [StepSpec(10, 1, 1), StepSpec(11, 1, 2, duration_minutes=minutes), StepSpec(20, 2, 1)]
+                other = chain(1, priority=9, window_start=time(7), window_end=time(8 + minutes // 60))
+                morning = chain(2, window_start=time(7), window_end=time(8))
+                other_first = ask(other, morning, steps=steps, horizon=25 * HOUR)
+                urgent_first = replace(other_first, series=[other, replace(morning, priority=10)])
+                report = golden.check(urgent_first, solve(other_first))
+                self.assertEqual("chains_compete" in report.broken, minutes == 60)
+
     def test_the_chain_that_goes_first_leaves_another_its_only_day(self) -> None:
         """One can only use Saturday. The other is due earlier, but can as well take Sunday: so it does."""
         urgent = chain(1, draining=True, deadline=at(12, 14), not_before=at(12, 12))
@@ -319,6 +342,12 @@ class DocumentTests(SimpleTestCase):
 
 
 class RulebookTests(SimpleTestCase):
+    def test_a_part_must_finish_within_the_horizon(self) -> None:
+        problem = ask(chain(), horizon=HOUR)
+        world = World(problem, solve(problem))
+        starts = [p.start for p in golden.places(world, world.parts[0], world.now, world.horizon, HOUR)]
+        self.assertEqual(starts, [world.now])
+
     def test_a_place_can_have_parts_make_way(self) -> None:
         book = Rulebook()
 

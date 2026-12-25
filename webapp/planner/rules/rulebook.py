@@ -123,21 +123,28 @@ class Rulebook:
         lasting: timedelta,
         without: Iterable[Part] = (),
     ) -> Iterator[Part]:
-        """The other places for a part (or for what is left of a step) that start in [after, before) and that every
-        guard allows. The parts in `without` make way for it."""
+        """Places in the chain's labelled time, starting in [after, before) and finishing within the horizon,
+        that every guard allows. The parts in `without` make way for the trial."""
         trial = world.trial(thing)
-        trial.gone = frozenset(id(part) for part in without)
-        trial.start = ceil_to_slot(after)
+        trial.gone = frozenset(without)
         guards = [rule for rule in self.rules if rule.guard]
-        while trial.start < before:
-            trial.end = trial.start + lasting
-            stopped = next((guard for guard in guards if guard.stops(world, trial)), None)
-            if stopped is None:
-                yield copy(trial)
-            else:  # it mostly stops the next time too, so ask it first
-                guards.remove(stopped)
-                guards.insert(0, stopped)
-            trial.start += SLOT
+        # Search only the chain's labelled time. Skip entire nights, events and days outside its window.
+        for interval in trial.chain.label.intervals:
+            if interval.start >= before:
+                break
+            if interval.end <= after:
+                continue
+            trial.start = ceil_to_slot(max(after, interval.start))
+            last = min(interval.end, world.horizon) - lasting
+            while trial.start < before and trial.start <= last:
+                trial.end = trial.start + lasting
+                stopped = next((guard for guard in guards if guard.stops(world, trial)), None)
+                if stopped is None:
+                    yield copy(trial)
+                else:  # it mostly stops the next time too, so ask it first
+                    guards.remove(stopped)
+                    guards.insert(0, stopped)
+                trial.start += SLOT
 
     def place(
         self,

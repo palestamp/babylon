@@ -40,8 +40,8 @@ no room
     work by hand, or tick it. What comes after it and before the same pin has no room either; what comes after the pin
     is planned as usual. Parts of one step have no order, so a pin doesn't hold back the rest of its own step.
 frozen
-    With a freeze horizon (`Limits.freeze`), an unpinned part that is within it keeps its stored time, unless something
-    now sits there. Without one, a part you haven't finished is planned from now.
+    Within the freeze horizon (`Limits.freeze`), an unpinned part keeps its stored time if it still fits the limits
+    and all preceding work, including prerequisites, has a fixed time. Otherwise the solver plans it from now.
 spread
     A chain with `spread` and a deadline gets light days too, though its work isn't draining.
 late / unplaceable

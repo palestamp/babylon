@@ -135,17 +135,13 @@ def random_problem(seed: int) -> Problem:  # one long recipe
 
 def partly_done(problem: Problem, seed: int) -> Problem:
     """The same calendar after you finished only some of the next part of each chain, as the pages do it: that much
-    ended just now, and the rest waits for an hour, two, until tomorrow, or not at all.
-
-    Chains that wait for another are left out: whether one you already started has to go on waiting is undecided, and
-    the solver (yes) and the rules (no) differ."""
+    ended just now, and the rest waits for an hour, two, until tomorrow, or not at all. Any dependencies still apply."""
     rng, now, minute = random.Random(seed), problem.now, timedelta(minutes=1)
     steps, parts = {step.id: step for step in problem.steps}, list(problem.parts)
-    waiting = {chain for chain, _ in problem.dependencies}
     for chain in problem.series:
         mine = sorted((s for s in problem.steps if s.series_id == chain.id), key=lambda s: s.position)
         step = next((s for s in mine if s.done_at is None), None)
-        if step is None or chain.id in waiting:
+        if step is None:
             continue
         own = sorted((p for p in parts if p.step_id == step.id), key=lambda p: p.index)
         length = own[0].length // minute if own else step.duration_minutes

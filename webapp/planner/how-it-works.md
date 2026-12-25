@@ -15,7 +15,7 @@ allocation of time considering CONSTRAINTS.
 ## Placement (feasibility)
 
 * It is a STRICT condition that `Step(N)` always ends before `Step(N+1)` starts.
-* Chains can depend on each other, for example `C(A).dependsOn(C(B))` means that Chain A can only be scheduled after chain B last step was ended. This is a STRICT constraint.
+* Chains can depend on each other, for example `C(A).dependsOn(C(B))` means that Chain A can only be scheduled after chain B last step was ended. This is a STRICT constraint. If A has already started, its completed work stays intact and its remaining work still waits for B.
 * Steps from different chains can interleave, that is not forbidden.
 * Parts can not overlap in the future plan (they can overlap in hindsight when work is finished later than it was planned for example). This is STRICT constraint for the future planned work.
 * Nothing new can be planned in the past. STRICT constraint

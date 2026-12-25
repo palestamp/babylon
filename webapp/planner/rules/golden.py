@@ -84,23 +84,22 @@ def earliest(p: Part) -> datetime:
 
 def latest(p: Part) -> datetime:
     """The last moment it could end: before everything that comes after it."""
-    after = [q.start for q in p.later if not q.no_place] + [chain.start for chain in p.chain.waited_by]
+    after = [q.start for q in p.later if not q.no_place] + [chain.next_start for chain in p.chain.waited_by]
     return min([p.world.horizon, *after])
 
 
-def shifts_until(p: Part) -> datetime:
-    """Work can also go past what comes after it, when that work moves up: p takes the place of the next part, that
-    part the place of the one behind it, and the last of them the new place. That works up to what you placed by hand."""
-    after = [q.start for q in p.later if q.by_hand] + [chain.start for chain in p.chain.waited_by]
-    return min([p.world.horizon, *after])
-
-
-def can_shift_to(p: Part, x: Part) -> bool:
-    """...with parts that can take each other's place, when all of them still meet their deadlines."""
-    passed = [q for q in p.later if q.start < x.end]
-    return x.end <= min(shifts_until(p), due(p.step)) and not any(
-        q.no_place or x.end > due(q.step) or (q.step is not p.step and q.length != piece(p)) for q in passed
-    )
+def shifts_until(p: Part, length: timedelta) -> datetime:
+    """The latest finish when later parts move up to take each other's places. Crossing a step boundary
+    requires equal lengths to preserve both steps' durations. No on-time work may become late."""
+    until = min([p.world.horizon, *(chain.next_start for chain in p.chain.waited_by)])
+    if p.end <= due(p.step):
+        until = min(until, due(p.step))
+    for q in p.later:
+        if not q.planned or (q.step is not p.step and q.length != length):
+            until = min(until, q.start)
+        elif q.end <= due(q.step):
+            until = min(until, due(q.step))
+    return until
 
 
 def work_on(parts: list[Part], day: date) -> timedelta:
@@ -108,20 +107,15 @@ def work_on(parts: list[Part], day: date) -> timedelta:
     return sum((q.world.time_on(q, day) for q in parts if q.draining), NOTHING)
 
 
-def load(p: Part) -> timedelta:
+def load(p: Part, without: frozenset[Part] = frozenset()) -> timedelta:
     """How tiring the day of a part is: all draining chain work on it, this part included."""
-    return (p.length if p.draining else NOTHING) + work_on(p.others, p.day)
+    return (p.length if p.draining else NOTHING) + work_on([q for q in p.others if q not in without], p.day)
 
 
 def day_load(p: Part) -> timedelta:
     """How tiring that day is as the plan has it, whoever might go there or leave."""
     near = p.world.around(p.start - timedelta(days=1), p.end + timedelta(days=1))
     return work_on([q for q in near if isinstance(q, Part)], p.day)
-
-
-def own_load(p: Part, owner: Part) -> timedelta:
-    """The same, without the work that would give way to `owner`."""
-    return (p.length if p.draining else NOTHING) + work_on([q for q in p.others if not gives_way(q, owner)], p.day)
 
 
 def is_late(step: Step) -> bool:
@@ -136,16 +130,18 @@ def hurries(p: Part) -> bool:
 def as_light(x: Part, p: Part) -> bool:
     """Being at x instead of p doesn't make a day more tiring than the day of p is now. ("Up to a certain threshold": a
     day with one smallest part is never too tiring.)"""
-    return not p.draining or x.day == p.day or hurries(p) or load(x) <= max(load(p), smallest(p.step))
-
-
-def as_light_alone(x: Part, p: Part) -> bool:
-    return not p.draining or x.day == p.day or hurries(p) or own_load(x, p) <= max(own_load(p, p), smallest(p.step))
+    if not p.draining or x.day == p.day or hurries(p):
+        return True
+    # Compare both days without the parts making way for x.
+    return load(x) <= max(load(p, without=x.gone), smallest(p.step))
 
 
 def sooner(world: World, p: Part) -> Part | None:
     """A place for the same part, earlier, with nothing else moved."""
-    return place(world, p, earliest(p), p.start, p.length, where=lambda x: as_light(x, p))
+    earlier = world.remember(
+        p, lambda: (x for x in golden.places(world, p, earliest(p), p.start, p.length) if as_light(x, p))
+    )
+    return next(earlier, None)
 
 
 def uncapped_rest(b: Block) -> timedelta:
@@ -167,12 +163,8 @@ def ways_out(world: World, q: Part, taken: list[Part], p: Part) -> Iterator[Part
     """Places q can have instead, with p and others at `taken`: in time, and without making that day heavier (unless both
     are late work). Its later parts may move up, as in `shifts_until`. A deadline that is missed already can't be missed
     again."""
-    until = min(shifts_until(q), world.horizon if q.end > due(q.step) else due(q.step))
     length = min(q.length, world.limits.max_part)
-
-    def in_time(y: Part) -> bool:
-        passed = [r for r in q.later if r.start < y.end]
-        return y.end <= until and not any(r.no_place or r.end <= due(r.step) < y.end for r in passed)
+    until = shifts_until(q, length)
 
     both_late = hurries(p) and hurries(q)
     days: dict[date, bool] = {}  # (the same at any hour of a day)
@@ -185,7 +177,7 @@ def ways_out(world: World, q: Part, taken: list[Part], p: Part) -> Iterator[Part
 
     # (the same whatever is taken, so they are only looked for once)
     places = world.remember(
-        (q, p), lambda: filter(in_time, golden.places(world, q, earliest(q), until, length, without=[p]))
+        (q, p), lambda: (y for y in golden.places(world, q, earliest(q), until, length, without=[p]) if y.end <= until)
     )
     return (y for y in places if light(y) and not any(clash(y, x) for x in taken))
 
@@ -193,27 +185,29 @@ def ways_out(world: World, q: Part, taken: list[Part], p: Part) -> Iterator[Part
 def can_make_way(world: World, others: list[Part], taken: list[Part], p: Part) -> bool:
     """Each of them has a place of its own: two parts can't move to the same hour. (When several have to move, only the
     first and the last place on each day are tried together.)"""
-    if not all(any(ways_out(world, q, taken, p)) for q in others):
-        return False
-    if len(others) < 2:
+    if not others:
         return True
     q, *rest = others
+    places = ways_out(world, q, taken, p)
+    if not rest:
+        return any(places)
+    if any(not any(ways_out(world, other, taken, p)) for other in rest):
+        return False
     first: dict[date, Part] = {}
     last: dict[date, Part] = {}
-    for y in ways_out(world, q, taken, p):
+    for y in places:
         first.setdefault(y.day, y)
         last[y.day] = y
-    return any(can_make_way(world, rest, [*taken, y], p) for y in [*first.values(), *last.values()])
+    return any(can_make_way(world, rest, [*taken, y], p) for y in dict.fromkeys([*first.values(), *last.values()]))
 
 
-def can_have(world: World, p: Part, x: Part) -> bool:
+def can_have(world: World, p: Part, x: Part, others: list[Part]) -> bool:
     """What is at x can make way for p, and what stays doesn't make that day heavier than the day p leaves."""
-    others = giving_way(world, p)
     in_the_way = [q for q in others if clash(q, x)]
     on_the_day = [q for q in others if q not in in_the_way and q.draining and p.draining and q.day == x.day != p.day]
     most = world.limits.energy(x.day) if hurries(p) else max(load(p), smallest(p.step))
     return any(
-        (not p.draining or x.day == p.day or own_load(x, p) + work_on(stay, x.day) <= most)
+        (not p.draining or x.day == p.day or load(x) + work_on(stay, x.day) <= most)
         and can_make_way(world, [*in_the_way, *(q for q in on_the_day if q not in stay)], [x], p)
         for count in range(len(on_the_day), -1, -1)
         for stay in map(list, combinations(on_the_day, count))
@@ -317,7 +311,9 @@ def steps_in_order(world: World, p: Part) -> Checks:
 
 
 @golden.guard(
-    "Chain A can only be scheduled after chain B last step was ended. This is a STRICT constraint.", strict=True
+    "Chain A can only be scheduled after chain B last step was ended. This is a STRICT constraint.",
+    "If A has already started, its completed work stays intact and its remaining work still waits for B.",
+    strict=True,
 )
 def dependencies(world: World, p: Part) -> Checks:
     if p.no_place or p.end <= world.now:
@@ -328,7 +324,7 @@ def dependencies(world: World, p: Part) -> Checks:
             yield must(not any(s.no_place for s in b.steps), "depends on a chain with a step that has no place", b)
             # ...until something you placed by hand, in either chain (as in `steps_in_order`)
             never_ends = [q for s in b.steps for q in s.parts if q.no_place and not any(r.by_hand for r in q.later)]
-            placed = any((q.by_hand or q.done) and q.start < p.start for s in p.chain.steps for q in s.parts)
+            placed = any(q.fixed and q.start < p.start for q in p.chain.parts)
             waiting = never_ends and not placed
             yield must(not waiting, "depends on a chain with work that has no place", b)
 
@@ -395,9 +391,10 @@ def deadlines_are_met(world: World, p: Part) -> Checks:
 @golden.rule("(3) minimize day tiredness up to a certain threshold (min size of Part)")
 def days_are_light(world: World, p: Part) -> Checks:
     if p.planned and p.draining and not hurries(p) and load(p) > smallest(p.step):
+        until = shifts_until(p, piece(p))
         x = place(
-            world, p, earliest(p), min(shifts_until(p), due(p.step)), piece(p),
-            where=lambda x: x.day != p.day and can_shift_to(p, x) and load(x) < load(p),
+            world, p, earliest(p), until, piece(p),
+            where=lambda x: x.end <= until and x.day != p.day and load(x) < load(p),
         )  # fmt: skip
         yield must(x is None, "could be on a lighter day", *found(x))
 
@@ -425,10 +422,10 @@ def late_work_hurries(world: World, p: Part) -> Checks:
     "The competition rule only decides when it makes no deadline missed and no day heavier.",
 )
 def chains_compete(world: World, p: Part) -> Checks:
-    if p.planned and sooner(world, p) is None:  # otherwise no other chain is in its way
+    if p.planned and (others := giving_way(world, p)) and sooner(world, p) is None:
         x = place(
             world, p, earliest(p), p.start, p.length,
-            without=giving_way(world, p), where=lambda x: as_light_alone(x, p) and can_have(world, p, x),
+            without=others, where=lambda x: as_light(x, p) and can_have(world, p, x, others),
         )  # fmt: skip
         yield must(x is None, "should go before a chain that has its time", *found(x))
 

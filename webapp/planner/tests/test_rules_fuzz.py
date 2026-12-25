@@ -75,7 +75,7 @@ class SolverTests(SimpleTestCase):
 class RightPlanTests(SimpleTestCase):
     def test_every_calendar_has_a_plan_that_keeps_all_rules(self) -> None:
         """If no plan can, the document contradicts itself (or `right_plan` isn't clever enough: look which)."""
-        for seed in range(STUDENTS):
+        for seed in [*range(STUDENTS), 155]:  # energy alone can force another chain to make way
             problem = student_problem(seed)
             report = golden.check(problem, plan_with(problem, right_plan(problem)))
             with self.subTest(seed=seed):

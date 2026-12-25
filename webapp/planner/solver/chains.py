@@ -24,6 +24,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from .explain import minutes_up, why_held
 from .grid import NEVER, Busy, Calendar, Clock, Piece, clash, on_grid
@@ -34,6 +35,14 @@ from .result import Event, PartPlan
 logger = logging.getLogger(__name__)
 
 ROUNDS = 6  # how often chains are served again around each other
+
+
+class Worth(NamedTuple):
+    """Prefer on time, then a lighter day, then an earlier start."""
+
+    late: bool
+    load: int
+    start: int
 
 
 class Server:
@@ -58,21 +67,28 @@ class Server:
             [self._busy(event) for event in events if event.end > event.start],
         )
         self.steps = {pk: sorted(inputs.steps[pk], key=lambda s: s.position) for pk in inputs.chains}
+        self.deadlines = {s.id: self.due(s) for steps in self.steps.values() for s in steps}
         self.held = {step.id: self._held(step) for steps in self.steps.values() for step in steps}
         for pieces in self.held.values():
             for piece in pieces:
                 self.calendar.add(piece)
-        self.laid: dict[int, Laid] = {}
         self.rank = {pk: self._rank(pk) for pk in inputs.chains}
         self.order = self.competition()
+        self.laid = {pk: Laid() for pk in self.order}
+        self.followers: dict[int, list[int]] = defaultdict(list)
+        for chain, needs in inputs.waits.items():
+            for need in needs:
+                self.followers[need].append(chain)
         if limits.freeze > timedelta():
+            settled: set[int] = set()
             for pk in self.order:
-                self._freeze(pk)
+                if inputs.waits[pk] <= settled and self._freeze(pk):
+                    settled.add(pk)
 
     def place(self) -> None:
         """Give all work its time: see the module's docstring."""
-        self.settle(self.order)
-        self.polish(self.order)
+        self.settle()
+        self.polish()
 
     def _busy(self, event: Event) -> Busy:
         start, end = self.clock.minute(event.start), self.clock.minute_after(event.end)
@@ -101,30 +117,38 @@ class Server:
         rest = self.calendar.rest(end - start) if drains else 0
         return Piece(step.series_id, step.id, start, end, drains, rest, part)
 
-    def _freeze(self, pk: int) -> None:
+    def _freeze(self, pk: int) -> bool:
         """With a freeze horizon, parts that are about to begin keep their time too: in order, as long as all work
-        before them is settled, and only where they could be placed today."""
+        before them is settled, and only where they could be placed today. Return whether the whole chain is settled."""
         limits, now = self.inputs.limits, self.inputs.now
         gaps = self.calendar.gaps(self.inputs.series[pk])
+        follows = 0
         for task in self.tasks(pk, since=0):
             left = task.left
-            follows = max([task.begins, *(p.end for s in self.steps[pk][: task.number] for p in self.held[s.id])])
+            follows = max(follows, task.begins)
             for part in self.inputs.parts.get(task.step.id, []):
                 if part.done_at is not None or part.pinned:
                     continue
                 piece = self._hold(task.step, PartPlan(part.start, part.end, pk=part.id, why=why_held(part, limits)))
                 near = part.end > now and part.start < now + limits.freeze and not part.no_room
-                if not near or piece.length > left or piece.start < follows or piece.end > min(task.ends, task.due):
-                    return
+                if not near or piece.start < follows or piece.end > min(task.ends, task.due):
+                    return False
+                day = self.clock.day(piece.start)
+                capacity = self.bounds.capacity(day, piece.draining, self.calendar.load.get(day, 0))
+                if not self.bounds.shortest(left, task.smallest) <= piece.length <= min(capacity, left):
+                    return False
+                if self.bounds.cut(left, piece.length, task.smallest) != piece.length:
+                    return False
                 gap = next((gap for gap in gaps if gap.start <= piece.start and piece.end <= gap.end), None)
                 fits = gap and self.calendar.fit(gap, piece.draining, piece.start, piece.length, piece.length)
                 if not fits or fits[0] != piece.start:
-                    return
+                    return False
                 self.held[task.step.id].append(piece)
                 self.calendar.add(piece)
                 left, follows = left - piece.length, piece.end
             if left:
-                return
+                return False
+        return True
 
     # --- what there is to place
 
@@ -144,32 +168,35 @@ class Server:
         series = self.inputs.series[pk]
         now = self.now if since is None else since
         begins = max(now, self._minute(series.not_before), *(self.end_of(need) for need in self.inputs.waits[pk]), 0)
-        followers = [chain for chain, needs in self.inputs.waits.items() if pk in needs]
-        waiting = [piece.start for chain in followers for piece in self._placed(chain) if self._still_counts(piece)]
+        waiting = [p.start for chain in self.followers[pk] for p in self._placed(chain) if self._still_counts(p)]
+        # A pin bounds every step before its own. Find those bounds in one backwards pass.
+        until = min([self.bounds.horizon, *waiting])
+        ends = {}
+        for step in reversed(self.steps[pk]):
+            ends[step.id] = until
+            until = min([until, *(p.start for p in self.held[step.id] if self._still_counts(p))])
         found = []
         for number, step in enumerate(self.steps[pk]):
             held = self.held[step.id]
             left = max(0, step.duration_minutes - sum(piece.length for piece in held))
             if step.done_at is None and left:
-                later = [
-                    p.start for s in self.steps[pk][number + 1 :] for p in self.held[s.id] if self._still_counts(p)
-                ]
                 shortest = (
                     min(step.min_part_minutes, self.bounds.max_part) if step.splittable else step.duration_minutes
                 )
                 own = max(self._minute(step.not_before), self._minute(step.pinned_not_before))
-                ends = min([self.bounds.horizon, *waiting, *later])
-                found.append(Task(step, number, left, min(shortest, left), max(begins, own), ends, self.due(step)))
+                start = max(begins, own)
+                found.append(
+                    Task(step, number, left, min(shortest, left), start, ends[step.id], self.deadlines[step.id])
+                )
             begins = max([begins, *(piece.end for piece in held)])
         return found
 
     def _placed(self, pk: int) -> list[Piece]:
         held = [*self.held[step.id] for step in self.steps[pk]]
-        return held + (self.laid[pk].pieces if pk in self.laid else [])
+        return held + self.laid[pk].pieces
 
     def end_of(self, pk: int) -> int:
-        full = self.laid[pk].full if pk in self.laid else 0
-        return max([full, *(piece.end for piece in self._placed(pk))])
+        return max([self.laid[pk].full, *(piece.end for piece in self._placed(pk))])
 
     def time_before(self, pk: int, deadline: int) -> tuple[int, int]:
         """How much work a chain still has, and how much time it could use for it before its deadline."""
@@ -200,7 +227,7 @@ class Server:
     def serve(self, pk: int) -> Laid:
         """The lightest days that still meet the deadlines: see the module's docstring."""
         tasks = self.tasks(pk)
-        if any(need in self.laid and self.laid[need].unplaced for need in self.inputs.waits[pk]):
+        if any(self.laid[need].unplaced for need in self.inputs.waits[pk]):
             return Laid(unplaced={step.id for step in self.steps[pk] if step.done_at is None})
         allowed: dict[int, int] = {}  # day -> how tiring it may be
         hopeless: set[tuple[int, int]] = set()  # what heavier days don't help
@@ -211,7 +238,7 @@ class Server:
             helped = self._heavier(pk, tasks, allowed, laid, until, number, hurry)
             if helped is None:
                 hopeless.add(missed[0])
-                late = self._late_steps(pk, laid)
+                late = self._late_steps(laid)
                 if number > hurry and any(task.number == number and task.step.id in late for task in tasks):
                     hurry = number
                     laid = self._lay_out(pk, tasks, allowed, hurry)
@@ -240,14 +267,13 @@ class Server:
             laid = self._lay_out(pk, tasks, allowed, hurry)
         return allowed, laid
 
-    def _late_steps(self, pk: int, laid: Laid) -> set[int]:
-        dues = {step.id: self.due(step) for step in self.steps[pk]}
-        return {piece.step for piece in laid.pieces if piece.end > dues[piece.step]}
+    def _late_steps(self, laid: Laid) -> set[int]:
+        return {p.step for p in laid.pieces if p.end > self.deadlines[p.step]}
 
     def hurries(self, piece: Piece, tasks: dict[int, Task]) -> bool:
         """Its step is late, or a later one."""
         number = tasks[piece.step].number
-        return any(tasks[step].number >= number for step in self._late_steps(piece.chain, self.laid[piece.chain]))
+        return any(tasks[step].number >= number for step in self._late_steps(self.laid[piece.chain]))
 
     def _lay_out(self, pk: int, tasks: list[Task], allowed: dict[int, int], hurry: int) -> Laid:
         """All work of a chain in order, each piece at the first time it may have."""
@@ -259,26 +285,23 @@ class Server:
         )
         return layout.lay_out(tasks)
 
-    def put(self, pk: int, laid: Laid | None) -> None:
+    def put(self, pk: int, laid: Laid) -> None:
         """Make this how the chain is laid out."""
-        for piece in self.laid[pk].pieces if pk in self.laid else []:
+        for piece in self.laid[pk].pieces:
             self.calendar.remove(piece)
-        if laid is None:
-            self.laid.pop(pk, None)
-            return
         self.laid[pk] = laid
         for piece in laid.pieces:
             self.calendar.add(piece)
 
-    def settle(self, order: list[int]) -> None:
+    def settle(self) -> None:
         """Serve all chains, and again around each other until nothing changes."""
-        for pk in self.inputs.chains:
-            self.put(pk, None)
-        for pk in order:
+        for pk in self.order:
+            self.put(pk, Laid())
+        for pk in self.order:
             self.put(pk, self.serve(pk))
         for _ in range(ROUNDS):
             changed = False
-            for pk in order:
+            for pk in self.order:
                 before = self.laid[pk]
                 self.put(pk, Laid())
                 after = self.serve(pk)
@@ -288,17 +311,17 @@ class Server:
                 changed |= better
             if not changed:
                 break
-        for pk in order:
-            if self._late_steps(pk, self.laid[pk]):
-                self._go_before_late(pk, order)
+        for pk in self.order:
+            if self._late_steps(self.laid[pk]):
+                self._go_before_late(pk)
 
-    def _go_before_late(self, pk: int, order: list[int]) -> None:
+    def _go_before_late(self, pk: int) -> None:
         """Serve a chain before those that are late anyway, if that helps it and is no worse for them."""
         waits = self.inputs.waits
         late = [
             other
-            for other in order[: order.index(pk)]
-            if self._late_steps(other, self.laid[other]) and other not in waits[pk] and pk not in waits[other]
+            for other in self.order[: self.order.index(pk)]
+            if self._late_steps(self.laid[other]) and other not in waits[pk] and pk not in waits[other]
         ]
         for aside in filter(None, [late, *([other] for other in late if len(late) > 1)]):
             before = {each: self.laid[each] for each in [pk, *aside]}
@@ -320,15 +343,14 @@ class Server:
         series = self.inputs.series[pk]
         return series.spread and series.deadline is not None
 
-    def polish(self, order: list[int]) -> None:
+    def polish(self) -> None:
         """Give single parts a better place, until none has one: see `_improve`."""
         for _ in range(ROUNDS):
             moved = False
-            for pk in order:
-                tasks = {task.step.id: task for task in self.tasks(pk)}
-                calm = not self.inputs.series[pk].draining
-                if calm and self.is_spread(pk):
+            for pk in self.order:
+                if not self.inputs.series[pk].draining and self.is_spread(pk):
                     continue  # its days are light because you asked for it, not because it is tiring
+                tasks = {task.step.id: task for task in self.tasks(pk)}
                 for piece in sorted(self.laid[pk].pieces, key=lambda p: p.start):
                     moved |= self._improve(piece, tasks)
             if not moved:
@@ -340,17 +362,17 @@ class Server:
         hurries = self.hurries(piece, tasks)
         now = self._worth(piece, tasks, hurries)
         self.calendar.remove(piece)
-        free = [spot for spot in self._spots(piece, tasks, piece.length, hurries) if spot < now]
-        if free:
-            self._put_at(piece, min(free))
+        free = min(self._spots(piece, tasks, piece.length, hurries, now), default=None)
+        if free is not None:
+            self._put_at(piece, free)
             return True
         self.calendar.add(piece)
         smallest = tasks[piece.step].smallest
-        if piece.draining and piece.length >= 2 * smallest and now[1]:
+        if piece.draining and piece.length >= 2 * smallest and now.load:
             self._resize(piece, -smallest)
-            lighter = [spot for spot in self._spots(piece, tasks, smallest, hurries) if spot[:2] < now[:2]]
-            if lighter:
-                start = min(lighter)[2]
+            lighter = min(self._spots(piece, tasks, smallest, hurries, now._replace(start=0)), default=None)
+            if lighter is not None:
+                start = lighter.start
                 crumb = replace(piece, start=start, end=start + smallest, rest=self.calendar.rest(smallest))
                 self.laid[piece.chain].pieces.append(crumb)
                 self.calendar.add(crumb)
@@ -359,7 +381,7 @@ class Server:
             self._resize(piece, smallest)
         return self._take(piece, tasks, now, hurries)
 
-    def _take(self, piece: Piece, tasks: dict[int, Task], now: tuple[bool, int, int], hurries: bool) -> bool:
+    def _take(self, piece: Piece, tasks: dict[int, Task], now: Worth, hurries: bool) -> bool:
         """Take time from other chains, if what is there has another place just as good: from those that go after this
         one, and to be on time also from work that is late anyway."""
         behind, late = [], []
@@ -368,26 +390,23 @@ class Server:
                 continue
             if self.rank[pk] > self.rank[piece.chain]:
                 behind += laid.pieces
-            elif now[0]:
-                dues = {step.id: self.due(step) for step in self.steps[pk]}
-                late += [q for q in laid.pieces if q.end > dues[q.step]]
-        if late and self._take_from([*behind, *late], piece, tasks, (False, NEVER, 0), hurries):
+            elif now.late:
+                late += [q for q in laid.pieces if q.end > self.deadlines[q.step]]
+        if late and self._take_from([*behind, *late], piece, tasks, Worth(False, NEVER, 0), hurries):
             return True
         return bool(behind) and self._take_from(behind, piece, tasks, now, hurries)
 
-    def _take_from(
-        self, behind: list[Piece], piece: Piece, tasks: dict[int, Task], now: tuple[bool, int, int], hurries: bool
-    ) -> bool:
+    def _take_from(self, behind: list[Piece], piece: Piece, tasks: dict[int, Task], now: Worth, hurries: bool) -> bool:
         """Take a place that is better than `now` from these parts."""
         for each in [piece, *behind]:
             self.calendar.remove(each)
-        wanted = sorted(spot for spot in self._spots(piece, tasks, piece.length, hurries, every=behind) if spot < now)
+        wanted = sorted(self._spots(piece, tasks, piece.length, hurries, now, every=behind))
         for each in [piece, *behind]:
             self.calendar.add(each)
         loads = dict(self.calendar.load)
         for spot in wanted:
             moved = [(piece, piece.start)]
-            self._shift(piece, spot[2])
+            self._shift(piece, spot.start)
             day = self.clock.day(piece.start)
             fits = all(self._make_way(q, loads, moved, hurries) for q in [q for q in behind if clash(q, piece)])
             if fits and piece.draining:
@@ -403,7 +422,7 @@ class Server:
                 self._shift(each, start)
         return False
 
-    def _is_better(self, piece: Piece, tasks: dict[int, Task], now: tuple[bool, int, int], hurries: bool) -> bool:
+    def _is_better(self, piece: Piece, tasks: dict[int, Task], now: Worth, hurries: bool) -> bool:
         day = self.clock.day(piece.start)
         tired = piece.draining and self.calendar.load[day] > self.bounds.energy(day)
         return not tired and self._worth(piece, tasks, hurries) < now
@@ -422,17 +441,14 @@ class Server:
         late = piece.end > tasks[piece.step].due
         hurries = for_late and self.hurries(piece, tasks)
         self.calendar.remove(piece)
+        spots = self._spots(piece, tasks, piece.length, hurries, Worth(late, NEVER, 0), every=[])
         places = [
-            place
-            for place in self._spots(piece, tasks, piece.length, hurries, every=[])
-            if place[0] <= late
-            and place[1] <= loads.get(self.clock.day(place[2]), 0)
-            and self.clock.day(place[2]) != leave
+            s for s in spots if s.load <= loads.get(self.clock.day(s.start), 0) and self.clock.day(s.start) != leave
         ]
         self.calendar.add(piece)
         if places:
             moved.append((piece, piece.start))
-            self._shift(piece, min(places)[2])
+            self._shift(piece, min(places).start)
         return bool(places)
 
     def _heavy(self, start: int, task: Task, length: int) -> int:
@@ -440,15 +456,21 @@ class Server:
         load = self.calendar.load.get(self.clock.day(start), 0) + length
         return load if load > task.smallest else 0
 
-    def _worth(self, piece: Piece, tasks: dict[int, Task], hurries: bool) -> tuple[bool, int, int]:
+    def _worth(self, piece: Piece, tasks: dict[int, Task], hurries: bool) -> Worth:
         """(Late, how tiring its day is unless it hurries, when it starts): smaller is better."""
         task = tasks[piece.step]
         heavy = self._heavy(piece.start, task, 0) if piece.draining and not hurries else 0
-        return piece.end > task.due, heavy, piece.start
+        return Worth(piece.end > task.due, heavy, piece.start)
 
     def _spots(
-        self, piece: Piece, tasks: dict[int, Task], length: int, hurries: bool, every: list[Piece] | None = None
-    ) -> Iterator[tuple[bool, int, int]]:
+        self,
+        piece: Piece,
+        tasks: dict[int, Task],
+        length: int,
+        hurries: bool,
+        beat: Worth,
+        every: list[Piece] | None = None,
+    ) -> Iterator[Worth]:
         """Where else work of this length could go, and what each place is worth: up to the first that no later one
         beats, or every one (also those right after the parts in `every`). It may go past later work of the same length,
         which then moves up (`_in_sequence`)."""
@@ -460,7 +482,10 @@ class Server:
         before += [tasks[step].ends for step in squeezed if tasks[step].number < task.number]
         begins = max([task.begins, *before])
         later = sorted((p for p in own if tasks[p.step].number > task.number), key=lambda p: p.start)
-        until = task.ends
+        until = task.ends if beat.late else min(task.ends, task.due)
+        # A day with zero weight cannot be improved on. Only an earlier start can win.
+        if not beat.load:
+            until = min(until, beat.start + length - 1)
         for p in later:
             if p.length != length:
                 until = min(until, p.start)
@@ -470,7 +495,7 @@ class Server:
             if gap.start >= until:
                 return
             load = self.calendar.load.get(gap.day, 0)
-            if piece.draining and load + length > self.bounds.energy(gap.day):
+            if length > self.bounds.capacity(gap.day, piece.draining, load):
                 continue
             behind = [
                 p.free_after if piece.draining else p.end for p in every or [] if gap.start < p.free_after < gap.end
@@ -487,7 +512,9 @@ class Server:
                 passed = [tasks[p.step].due for p in later if p.start < start + length]
                 if passed and start + length > min(task.due, *passed):
                     return
-                yield start + length > task.due, heavy, start
+                worth = Worth(start + length > task.due, heavy, start)
+                if worth < beat:
+                    yield worth
             if not heavy and every is None:
                 return
 
@@ -496,9 +523,9 @@ class Server:
         piece.start, piece.end = start, start + piece.length
         self.calendar.add(piece)
 
-    def _put_at(self, piece: Piece, spot: tuple[bool, int, int]) -> None:
+    def _put_at(self, piece: Piece, spot: Worth) -> None:
         """Put a part that isn't on the calendar there."""
-        piece.start, piece.end = spot[2], spot[2] + piece.length
+        piece.start, piece.end = spot.start, spot.start + piece.length
         self.calendar.add(piece)
         self._in_sequence(piece.chain)
 
@@ -522,27 +549,35 @@ class Server:
     def _rank(self, pk: int) -> tuple[int, int, datetime, int]:
         series = self.inputs.series[pk]
         own = self.clock.minute(series.deadline) if series.deadline is not None else NEVER
-        dues = [self.due(step) for step in self.steps[pk] if step.done_at is None]
+        dues = [self.deadlines[step.id] for step in self.steps[pk] if step.done_at is None]
         return min([own, *dues]), -series.priority, series.created_at, pk
 
     def competition(self) -> list[int]:
         """Deadlines first (the earliest first), then priority, then the older chain; a chain after its own needs."""
         urgency = dict(self.rank)
         for _ in self.inputs.chains:  # what an urgent chain waits for is as urgent
+            changed = False
             for pk, needs in self.inputs.waits.items():
                 for need in needs:
-                    urgency[need] = min(urgency[need], urgency[pk])
+                    if urgency[need] > urgency[pk]:
+                        urgency[need] = urgency[pk]
+                        changed = True
+            if not changed:
+                break
         return self.in_order(sorted(self.inputs.chains, key=lambda pk: (urgency[pk], self.rank[pk])))
 
     def in_order(self, wanted: list[int]) -> list[int]:
         """This order, with every chain behind the ones it waits for. Chains that wait for each other can't be: the
         first of them goes first, and that is logged."""
         order: list[int] = []
-        while len(order) < len(wanted):
-            left = [pk for pk in wanted if pk not in order]
-            ready = [pk for pk in left if self.inputs.waits[pk] <= set(order)]
-            if not ready:
-                logger.warning("planner: dependency cycle involving series %s, ignoring what it waits for", left[0])
-                self.inputs.waits[left[0]] = set()
-            order.append((ready or left)[0])
+        done: set[int] = set()
+        while wanted:
+            ready = next((pk for pk in wanted if self.inputs.waits[pk] <= done), None)
+            if ready is None:
+                ready = wanted[0]
+                logger.warning("planner: dependency cycle involving series %s, ignoring what it waits for", ready)
+                self.inputs.waits[ready] = set()
+            wanted.remove(ready)
+            order.append(ready)
+            done.add(ready)
         return order

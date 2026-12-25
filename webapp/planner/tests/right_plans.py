@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date, datetime, time, timedelta
 
 from planner.rules import golden
-from planner.rules.golden import chain_due, clash, due
+from planner.rules.golden import chain_due, due, meets
 from planner.rules.world import Chain, Part, Step, World
 from planner.solver import Problem
 
@@ -83,14 +83,14 @@ def _improve(problem: Problem, hours: Hours, rng: random.Random | None) -> bool:
         for check in rule.body(world, part):
             better = check.about[-1] if check.about else None
             if not check.kept and isinstance(better, Part):
-                in_the_way = {other.chain.spec.id: other.chain for other in world.parts if clash(other, better)}
+                # The new hour may need another chain's daily energy even if their times don't clash.
+                displaced = [q for q in world.parts if q in better.gone and meets(q, better)]
                 mine = hours[part.step.spec.id]
                 mine.remove(part.start)
                 mine.append(better.start)
                 _in_order(hours, part.chain)
-                for chain in in_the_way.values():
-                    if chain is not part.chain:
-                        _serve(problem, hours, chain)
+                for chain in dict.fromkeys(q.chain for q in displaced):
+                    _serve(problem, hours, chain)
                 return True
     return False
 
