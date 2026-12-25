@@ -172,7 +172,7 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "ruff", specifier = ">=0.17.8" },
     { name = "types-markdown", specifier = ">=3.11.4.20261217" },
-    { name = "types-python-dateutil", specifier = ">=2.9.0.20261216" },
+    { name = "types-python-dateutil", specifier = ">=2.9.0.20261218" },
     { name = "types-requests" },
 ]
 
@@ -1536,11 +1536,11 @@ wheels = [
 
 [[package]]
 name = "types-python-dateutil"
-version = "2.9.0.20261216"
+version = "2.9.0.20261218"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ea/5f/1493306cd8af2b5d612929888e02d7220c4b9657c89988c42db989bea372/types_python_dateutil-2.9.0.20261216.tar.gz", hash = "sha256:6590549f295f8211ac2c0f81a71c803f4da28f3eba1a46e97b517d28305f9227", size = 18134, upload-time = "2026-12-16T12:57:46.519Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/a8/198cc98b1de96bad5e157ae8fb7a0f39961683a84a742c51cabba37495c3/types_python_dateutil-2.9.0.20261218.tar.gz", hash = "sha256:3fb5733ef1a632cbd01c478d7e73c545acc5e4734a877525c7c7f6178e28c6e9", size = 18164, upload-time = "2026-12-18T07:27:16.965Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/57/4068b210d32c332fd59e795292e4165ee40669e2d71dcab11718fa026305/types_python_dateutil-2.9.0.20261216-py3-none-any.whl", hash = "sha256:d6a32cc3f2feb596b13f6fef949936b31f366d616ea39cd4d7449c49342864f1", size = 18567, upload-time = "2026-12-16T12:57:45.79Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/8f/7b1807b78255ec433788bb13eb48fe6b8faa5174162f9d9091eb3ff02f71/types_python_dateutil-2.9.0.20261218-py3-none-any.whl", hash = "sha256:0f2e3c95d47b7dec3071c0426ab80db2a4f9ddda1e4ce84169a01782bff497ec", size = 18566, upload-time = "2026-12-18T07:27:16.221Z" },
 ]
 
 [[package]]
