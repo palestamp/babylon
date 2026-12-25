@@ -36,6 +36,7 @@ class Block:
     editable: bool = False  # you can move or resize it: a finished part always, else not over unless pinned
     waits: bool = False  # its step has a "not before" of yours that still lies ahead
     split: bool = False  # its step has other unfinished parts: a move can be about all of them
+    id: str = ""  # what the page calls it
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
 
     @property
@@ -102,11 +103,19 @@ class Block:
 class Day:
     date: date
     blocks: list[Block] = field(default_factory=list)  # by start
+    label_times: list[Block] = field(
+        default_factory=list
+    )  # where your labels lie: under the blocks, in lanes of their own
     today: bool = False
     now_top: float | None = None  # where the "now" line goes, in percent, on today's column
     budget: int | None = None  # the most draining chain work this day, in minutes (None: no limit)
     own_budget: bool = False  # the day has a budget of its own, not the usual one
     drained: int = 0  # minutes of draining chain work planned this day (by start, like the planner counts it)
+
+    @property
+    def label_lanes(self) -> int:
+        """How many labels lie next to each other at most."""
+        return max((block.lanes for block in self.label_times), default=0)
 
 
 @dataclass
@@ -139,7 +148,7 @@ def monday_of(day: date) -> date:
 
 def _rest(occurrence: Occurrence, limits: Limits) -> int:
     """Minutes of rest a draining block earns (finished parts count; one without room earns none)."""
-    if not occurrence.series.draining or occurrence.no_room:
+    if not occurrence.series.tires or occurrence.no_room:
         return 0
     return in_minutes(limits.rest_for(occurrence.end - occurrence.start))
 
@@ -229,7 +238,7 @@ def build_week(
             shown_begin, shown_finish = max(begin, DAY_START), min(finish, DAY_END)
             if shown_finish <= shown_begin:
                 continue
-            column.blocks.append(
+            (column.label_times if occurrence.series.is_label_time else column.blocks).append(
                 Block(
                     occurrence=occurrence,
                     begin=shown_begin,
@@ -243,7 +252,10 @@ def build_week(
                     rest=_rest(occurrence, limits),
                 )
             )
-        _lanes(column.blocks)
-        column.blocks.sort(key=lambda block: block.begin)
+        for kind, blocks in (("b", column.blocks), ("l", column.label_times)):
+            _lanes(blocks)
+            blocks.sort(key=lambda block: block.begin)
+            for n, block in enumerate(blocks, start=1):
+                block.id = f"d{offset + 1}{kind}{n}"
         days.append(column)
     return Week(monday=monday, days=days, hours=HOURS)

@@ -17,6 +17,7 @@ from planner.models import Series
 from planner.rules import Rulebook, golden, must
 from planner.rules.rulebook import Checks
 from planner.rules.world import Label, Part, Step, World
+from planner.solver import Label as MadeLabel
 from planner.solver import Limits, PartSpec, Placement, Problem, StepSpec, solve
 
 from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
@@ -295,6 +296,41 @@ class GoldenRuleTests(SimpleTestCase):
         self.assertIn("deadlines_are_met", golden.check(problem, wrong).broken)
         self.assertEqual(golden.check(problem, right).broken, set())
         self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+
+    def test_labels_lie_over_each_other_and_take_no_time(self) -> None:
+        """Work takes chains like any time, though it is draining; free time is all but Work; one hour has both."""
+        work, reading = MadeLabel(1, "Work"), MadeLabel(2, "Reading")
+        free = MadeLabel(3, "Free", all_time=True, outside=(work,))
+        times = replace(WORK, label=work), event(3, at(12, 7, 9), 240, label=reading, title="Reading")
+        project, essay, book = (
+            chain(1, draining=True, label=work),
+            chain(4, label=free),
+            chain(5, label=reading),
+        )
+        problem = ask(*times, project, essay, book, limits=Limits(rest_per_hour=30))
+        right = plan_with(problem, {10: [at(12, 7, 7)], 40: [at(12, 7, 10)], 50: [at(12, 7, 9)]})
+        self.assertEqual(golden.check(problem, right).broken, set())
+        self.assertEqual(golden.check(problem, solve(problem)).broken, set())
+        outside = {
+            "work after work": {10: [at(12, 7, 13)], 40: [at(12, 7, 10)], 50: [at(12, 7, 9)]},
+            "free time in work": {10: [at(12, 7, 7)], 40: [at(12, 7, 8, 30)], 50: [at(12, 7, 9, 30)]},
+            "reading before its time": {10: [at(12, 7, 7)], 40: [at(12, 7, 10)], 50: [at(12, 7, 8)]},
+        }
+        for name, hours in outside.items():
+            with self.subTest(name):
+                self.assertIn("inside_its_label", golden.check(problem, plan_with(problem, hours)).broken)
+
+    def test_a_chain_without_a_label_has_the_default_one(self) -> None:
+        given = chain(1, label=MadeLabel(1, "Work"))
+        plain = chain(2, title="Plain")
+        problem = ask(event(3, at(12, 7, 9), 60, label=MadeLabel(1, "Work")), given, plain)
+        labels = {str(chain): chain.label.name for chain in World(problem, solve(problem)).chains}
+        self.assertEqual(labels, {"Chain 1": "Work", "Plain": "default"})
+
+    def test_the_time_you_gave_a_label_stays(self) -> None:
+        problem = ask(event(2, at(12, 7, 9), label=MadeLabel(1, "Work")))
+        checked, plan = with_event(problem, 2, start=at(12, 7, 8))
+        self.assertIn("your_intervals_stay", golden.check(checked, plan).broken)
 
     def test_every_question_is_asked_and_doesnt_make_the_plan_wrong(self) -> None:
         for name, problem in QUESTIONS.items():

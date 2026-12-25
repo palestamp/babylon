@@ -17,8 +17,8 @@ from django.utils import timezone
 from webapp.mcp_server.forms import IdField, IdListField, RowsField, ToolArguments
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..forms import STEP_TITLE_HINT, ImportedSeriesForm, SeriesForm, StepForm
-from ..models import Series, Step, StepPart
+from ..forms import STEP_TITLE_HINT, ImportedSeriesForm, LabelForm, SeriesForm, StepForm
+from ..models import Label, Series, Step, StepPart
 from ..services.editing import RESUME, SCOPES
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -49,6 +49,10 @@ class MomentField(forms.Field):
 
 def _series(**kwargs: t.Any) -> IdField:
     return IdField("s", "series", lambda _user: Series.objects.all(), **kwargs)
+
+
+def _label(**kwargs: t.Any) -> IdField:
+    return IdField("l", "label", lambda _user: Label.objects.all(), **kwargs)
 
 
 def _steps(_user: t.Any) -> QuerySet[Step]:
@@ -110,6 +114,11 @@ class SeriesFields(forms.Form):
         required=False,
         help_text="Mentally draining: the energy limits apply (block length, daily budget, rest).",
     )
+    label = _label(
+        required=False,
+        help_text="A label, l<n>. chain: its steps go only in the time the label covers (none: anywhere). "
+        "single/recurring: it is time of that label, and takes no time itself.",
+    )
     description = forms.CharField(required=False)
     start = MomentField(required=False, help_text="single/recurring: the (first) start, local 'YYYY-MM-DD HH:MM'.")
     minutes = _minutes("single/recurring: how long each lasts.")
@@ -135,6 +144,14 @@ class SeriesFields(forms.Form):
 class NewSeries(SeriesFields):
     kind = forms.ChoiceField(choices=Series.Kind.choices)
     steps = RowsField(StepFields, max_rows=MAX_STEPS, required=False, help_text="chain: its steps, in order.")
+
+
+class LabelFields(forms.Form):
+    name = forms.CharField(max_length=60)
+    all_time = forms.BooleanField(
+        required=False, help_text="It covers all time, except the time of the labels in outside (default false)."
+    )
+    outside = IdListField("l", required=False, help_text="With all_time: the labels (l<n>) whose time it leaves out.")
 
 
 # --- the tools' arguments
@@ -173,6 +190,21 @@ class AddSeriesArguments(ToolArguments, NewSeries):
 class UpdateSeriesArguments(ToolArguments, SeriesFields):
     partial = ("title",)
     series = _series()
+
+
+class AddLabelArguments(ToolArguments, LabelFields):
+    weekdays = forms.MultipleChoiceField(
+        choices=[(day, day) for day in WEEKDAYS], required=False, help_text="Days of its weekly time (default all)."
+    )
+    time_start = forms.TimeField(required=False, help_text="Its weekly time begins at this local 'HH:MM'.")
+    time_end = forms.TimeField(
+        required=False, help_text="...and ends at this local 'HH:MM' (the next day if not after the start)."
+    )
+
+
+class UpdateLabelArguments(ToolArguments, LabelFields):
+    partial = ("name",)
+    label = _label()
 
 
 class AddStepArguments(ToolArguments, StepFields):
@@ -223,8 +255,8 @@ FORM_FIELD = {"minutes": "duration_minutes"}  # what a page's form calls an argu
 ARGUMENT = {field: argument for argument, field in FORM_FIELD.items()}
 
 
-def _filled[F: SeriesForm | ImportedSeriesForm | StepForm](
-    form: type[F], row: Series | Step | None, given: Data, what: str
+def _filled[F: SeriesForm | ImportedSeriesForm | StepForm | LabelForm](
+    form: type[F], row: Series | Step | Label | None, given: Data, what: str
 ) -> F:
     """The form with the row as it is (or a new one) and these arguments; refused when it isn't valid."""
     shown = form(instance=row)
@@ -252,7 +284,9 @@ def _filled[F: SeriesForm | ImportedSeriesForm | StepForm](
 
 def _new(data: Data, fields: type[forms.Form]) -> Data:
     """What a call says about a new row; the rest gets the form's defaults."""
-    return {name: data[name] for name in fields().fields if name != "steps" and data[name] not in (None, "", [])}
+    return {
+        name: data[name] for name in vars(fields)["base_fields"] if name != "steps" and data[name] not in (None, "", [])
+    }
 
 
 def new_series(data: Data) -> tuple[SeriesForm, list[StepForm]]:
@@ -277,3 +311,11 @@ def changed_series(series: Series, changes: Data) -> SeriesForm | ImportedSeries
 
 def changed_step(step: Step, changes: Data) -> StepForm:
     return _filled(StepForm, step, changes, "step")
+
+
+def new_label(data: Data) -> LabelForm:
+    return _filled(LabelForm, None, _new(data, AddLabelArguments), "label")
+
+
+def changed_label(label: Label, changes: Data) -> LabelForm:
+    return _filled(LabelForm, label, changes, "label")

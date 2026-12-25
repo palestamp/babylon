@@ -69,6 +69,8 @@ def place_occurrence(
             plan = change_once(shown, start, minutes)
         else:
             plan = _retime(shown, start, minutes, following=scope == "following")
+    if series.is_label_time:
+        return []  # it takes no time
     return overlapping(plan, start, start + timedelta(minutes=minutes), exclude=series.pk)
 
 

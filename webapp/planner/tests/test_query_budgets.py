@@ -18,7 +18,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from planner.models import GoogleSync, Series, Skip, Step
+from planner.models import GoogleSync, Label, Series, Skip, Step
 from planner.services.scheduler import replan
 from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
@@ -44,7 +44,20 @@ class PlannerData(QueryBudgetCase):
                 rrule="FREQ=DAILY",
                 color="#336699",
             )
-            chain = Series.objects.create(title=f"Chain {self.n}", kind=Series.Kind.CHAIN, window_start=time(18))
+            label = Label.objects.create(name=f"Evenings {self.n}")
+            Series.objects.create(
+                title=label.name,
+                kind=Series.Kind.RECURRING,
+                start=timezone.now(),
+                duration_minutes=600,
+                rrule="FREQ=DAILY",
+                label=label,
+            )
+            free = Label.objects.create(name=f"Free {self.n}", all_time=True)
+            free.outside.set(Label.objects.filter(all_time=False))
+            chain = Series.objects.create(
+                title=f"Chain {self.n}", kind=Series.Kind.CHAIN, window_start=time(18), label=free
+            )
             previous = Series.objects.filter(kind=Series.Kind.CHAIN).exclude(pk=chain.pk).order_by("-pk").first()
             if previous is not None:
                 chain.depends_on.add(previous)
@@ -77,8 +90,8 @@ class PlannerQueryBudgets(PlannerData):
     def test_agenda(self) -> None:
         self.grow(1)
         # the session and the user, the settings and the days' own budgets, then the series, steps, skips, step parts,
-        # chain dependencies and retimes
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_list")), 10)
+        # chain dependencies and retimes, and which labels a label leaves out
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_list")), 11)
 
     def test_a_stale_plan_is_brought_up_to_date_in_a_constant_number_of_queries(self) -> None:
         self.settled = False  # steps added without a re-plan: the page has to sync the stored plan
@@ -93,28 +106,29 @@ class PlannerQueryBudgets(PlannerData):
     def test_week(self) -> None:
         self.grow(1)
         # the same loads as the agenda: the grid is laid out in memory
-        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 10)
+        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 11)
 
     def test_year(self) -> None:
         self.grow(1)
         # the same loads as the week: the timeline is laid out in memory
-        self.assert_budget(lambda: self.client.get(reverse("planner:year")), 10)
+        self.assert_budget(lambda: self.client.get(reverse("planner:year")), 11)
 
     def test_series_detail(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         # the same loads: the page picks its series from them
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 10)
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 11)
 
     @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID="planner@example.com")
     def test_settings(self) -> None:
         self.imported = True
         self.grow(1)
         GoogleSync.objects.create(calendar_id="planner@example.com", synced_at=timezone.now())
-        # the session and the user, the stored settings, the series as priority rows, then the Google
+        # the session and the user, the stored settings, the labels with what they leave out, their series and
+        # those's retimes, the series as priority rows, then the Google
         # Calendar block: its sync state and the number of imported series (the key file is read once per process)
         with patch("planner.services.google_sync.client", return_value=MagicMock(email="sa@example.com")):
-            self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 6)
+            self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 10)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:
@@ -125,9 +139,9 @@ class PlannerQueryBudgets(PlannerData):
 
         small, big = run(1), run(6)
         self.assertEqual(small, big)
-        # the savepoint, the six loads, the new parts, the steps' summary and the release; moved or removed
+        # the savepoint, the seven loads, the new parts, the steps' summary and the release; moved or removed
         # parts add one update and one delete, never one per row
-        self.assertLessEqual(big, 12)
+        self.assertLessEqual(big, 13)
 
 
 class PlannerMcpQueryBudgets(PlannerData):
@@ -151,27 +165,27 @@ class PlannerMcpQueryBudgets(PlannerData):
     def test_plan(self) -> None:
         self.grow(1)
         self.assert_budget(
-            self.tool("planner_plan"), 9
-        )  # the token and its user, the settings, the days' own budgets, the six loads
+            self.tool("planner_plan"), 10
+        )  # the token and its user, the settings, the days' own budgets, the seven loads
 
     def test_series(self) -> None:
         self.grow(1)
-        self.assert_budget(self.tool("planner_series"), 9)  # the same
+        self.assert_budget(self.tool("planner_series"), 10)  # the same
 
     def test_steps(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         self.assert_budget(
-            self.tool("planner_steps", series=f"s{chain.pk}"), 10
+            self.tool("planner_steps", series=f"s{chain.pk}"), 11
         )  # the same, and the chain looked up by its id
 
     def test_free_time(self) -> None:
         self.grow(1)
-        self.assert_budget(self.tool("planner_free_time"), 9)  # the same: the gaps are found in memory
+        self.assert_budget(self.tool("planner_free_time"), 10)  # the same: the gaps are found in memory
 
     def test_what_if(self) -> None:
         self.grow(1)
         concert = {"title": "Concert", "kind": "single", "priority": 90, "start": "2030-01-07 18:00", "minutes": 60}
         self.assert_budget(
-            self.tool("planner_what_if", add=[concert]), 9
+            self.tool("planner_what_if", add=[concert]), 10
         )  # the same: both plans are solved in memory, nothing is written

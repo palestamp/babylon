@@ -420,6 +420,61 @@ class TestPlanner(BrowserTestCase):
         self.assertTrue(self.page.evaluate("window.__loaded === true"))  # saved in the background: no reload
         self.assert_no_js_errors()
 
+    def test_a_label_holds_its_chain_and_takes_it_along(self) -> None:
+        self.page.goto(self.url(reverse("planner:settings")))
+        self.page.click("#labels >> text=new label")
+        self.page.fill("#id_name", "Reading")
+        self.page.fill("#id_time_start", "20:00")
+        self.page.fill("#id_time_end", "22:00")
+        self.page.click("button:has-text('create')")
+        expect(self.page.locator("#labels")).to_contain_text("every day 20:00-22:00")
+
+        self.page.goto(self.url(reverse("planner:series_new")))
+        self.page.fill("#id_title", "Ulysses")
+        self.page.select_option("#id_label", label="Reading")
+        expect(self.page.locator("#id_draining")).to_be_hidden()  # an event with a label is time of it
+        self.page.select_option("#id_kind", "chain")
+        expect(self.page.locator("#id_draining")).to_be_visible()
+        self.page.click("button:has-text('create')")
+        chain = Series.objects.get(title="Ulysses")
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        Series.objects.filter(pk=chain.pk).update(not_before=datetime.combine(monday, time(0), tzinfo=tz))
+        Step.objects.create(series=chain, position=1, title="Telemachus", duration_minutes=60)
+        replan()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        column = self.page.locator(".week-col").first
+        block, strip = column.locator(".week-event", has_text="Telemachus"), column.locator(".week-label")
+        expect(block).to_contain_text("20:00")
+        expect(self.page.locator(".week-label-tint")).to_have_count(7)
+        strip.scroll_into_view_if_needed()
+        there, edge, day = block.bounding_box(), strip.bounding_box(), column.bounding_box()
+        assert there is not None and edge is not None and day is not None
+        self.assertLessEqual(there["x"] + there["width"], edge["x"] + 0.5)  # they lie side by side
+
+        grab_x, grab_y = edge["x"] + edge["width"] / 2, edge["y"] + 10
+        self.page.mouse.move(grab_x, grab_y)
+        self.page.mouse.down()
+        self.page.mouse.move(grab_x, grab_y - 4 * day["height"] / 18, steps=8)
+        self.page.mouse.up()
+        self.page.get_by_role("button", name="This event", exact=True).click()
+
+        expect(block).to_contain_text("16:00")  # the chain follows
+        strip.click()
+        dialog = self.page.locator(".week-modal:visible")
+        expect(dialog).to_contain_text("time of Reading")
+        dialog.get_by_role("button", name="skip this one").click()
+        expect(column.locator(".week-label")).to_have_count(0)
+        expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Telemachus")).to_have_count(1)
+
+        self.page.goto(self.url(reverse("planner:settings")))
+        self.page.click("[aria-label='edit Reading']")
+        self.accept_dialogs()
+        self.page.get_by_role("button", name="delete").click()
+        expect(self.page.locator("#labels")).not_to_contain_text("Reading")
+        self.assert_no_js_errors()
+
     def _hold_beside_the_days(self) -> tuple[Series, date, float]:
         """Drag the dentist (Wednesday 10:00) past Sunday and hold until the next week shows."""
         tz = timezone.get_current_timezone()

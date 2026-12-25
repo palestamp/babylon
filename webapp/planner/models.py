@@ -25,6 +25,33 @@ class CheckedInClean(models.Model):
         ]
 
 
+class Label(models.Model):
+    """A name for time that says where the chains assigned to it may go. It takes no time itself, and labels may lie over
+    each other. It covers the occurrences of the events that carry it (`Series.label`), or (`all_time`) everything but the
+    times of the labels `outside`. All time has the label "default": the one of a chain without a label, not stored."""
+
+    DEFAULT = "default"
+
+    name = models.CharField(max_length=60, unique=True)
+    all_time = models.BooleanField(
+        "all time", default=False, help_text="It covers all time, except that of the labels you leave out."
+    )
+    outside = models.ManyToManyField(
+        "self",
+        symmetrical=False,
+        related_name="left_out_by",
+        blank=True,
+        verbose_name="except",
+        limit_choices_to={"all_time": False},
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Series(CheckedInClean):
     """Something on the calendar: a single event, a recurring stream, or a chain of ordered steps.
 
@@ -51,6 +78,17 @@ class Series(CheckedInClean):
     )
     color = models.CharField(
         max_length=7, default="#6c757d", validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")]
+    )
+
+    # a chain: where it may go (empty: anywhere); single and recurring: it is time of this label, and takes none itself
+    label = models.ForeignKey(
+        Label,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="series",
+        help_text="A chain is planned only in the time its label covers. An event with a label becomes time of that "
+        "label: it takes no time itself.",
     )
 
     # single and recurring: the first occurrence and how long each lasts
@@ -129,6 +167,16 @@ class Series(CheckedInClean):
         """From Google Calendar: change it there, not here."""
         return self.google_event_id is not None
 
+    @property
+    def is_label_time(self) -> bool:
+        """Not an event: it takes no time, and only says where the chains with its label may go."""
+        return self.label_id is not None and self.kind != self.Kind.CHAIN
+
+    @property
+    def tires(self) -> bool:
+        """It is draining (time of a label never is: it takes none, whatever the event it was made from said)."""
+        return self.draining and not self.is_label_time
+
     def clean(self) -> None:
         if self.kind != self.Kind.CHAIN and (self.start is None or self.duration_minutes is None):
             raise ValidationError("A single or recurring event needs a start and a duration.")
@@ -139,6 +187,10 @@ class Series(CheckedInClean):
                 rrulestr(self.rrule, dtstart=datetime(2000, 1, 1))
             except (ValueError, TypeError) as error:
                 raise ValidationError(f"The recurrence rule is not valid: {error}") from error
+        if self.is_label_time and self.imported:
+            raise ValidationError("An event from Google Calendar can't be time of a label.")
+        if self.is_label_time and self.label is not None and self.label.all_time:
+            raise ValidationError({"label": f'"{self.label}" covers all time, so it has no times of its own.'})
         if self.window_start and self.window_end and self.window_end <= self.window_start:
             raise ValidationError("The window must end after it starts, within one day.")
         if self.deadline and self.not_before and self.deadline <= self.not_before:

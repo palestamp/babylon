@@ -33,22 +33,25 @@
           {% endfor %}
         </div>
         {% for day in week.days %}
-          <div class="week-col{% if day.today %} today{% endif %}" data-date="{{ day.date|date:'Y-m-d' }}">
+          <div class="week-col{% if day.today %} today{% endif %}" data-date="{{ day.date|date:'Y-m-d' }}"{% if day.label_lanes %} style="--labels: calc({{ day.label_lanes }} * var(--label-strip))"{% endif %}>
+            {% for block in day.label_times %}
+              {% include './partials/label_time.html' with occurrence=block.occurrence %}
+            {% endfor %}
             {% for block in day.blocks %}
               {% with occurrence=block.occurrence %}
                 <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.overlapping %} overlaps{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.no_room %} no-room{% endif %}{% if occurrence.done or block.over %} done{% endif %}{% if occurrence.pinned %} pinned{% endif %}{% if occurrence.series.imported %} google{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
-                   @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
-                   :class="{ selected: selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' }"
+                   @click="selected = selected === '{{ block.id }}' ? null : '{{ block.id }}'"
+                   :class="{ selected: selected === '{{ block.id }}' }"
                    {% if occurrence.part_pk %}data-part="{{ occurrence.part_pk }}"{% endif %}
-                   {% if occurrence.series.draining %}data-draining="1"{% endif %}
+                   {% if occurrence.series.tires %}data-draining="1"{% endif %}
                    {% if block.editable %}{% if occurrence.step %}data-move="1" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part"{% if block.split %} data-step-move="{% url 'planner:step_move' occurrence.step.pk %}"{% endif %} data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="1" data-original="{{ occurrence.key|date:'c' }}"{% if occurrence.series.kind == 'recurring' %} data-recurring="1"{% endif %} data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
-                   style="--series: {{ occurrence.series.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"
+                   style="--series: {{ occurrence.series.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc((100% - var(--labels)) * {{ block.left|stringformat:'.3f' }} / 100 + 2px); width: calc((100% - var(--labels)) * {{ block.width|stringformat:'.3f' }} / 100 - 4px)"
                    title="{{ block.label }} – {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.series.imported %} – from Google Calendar{% endif %}{% if occurrence.no_room %} – late{% elif occurrence.late %} – after its deadline{% endif %}{% if occurrence.why %} – {{ occurrence.why }}{% endif %}">
                   <span class="week-text"><span class="week-title{% if occurrence.step %} week-step{% endif %}">{{ block.name }}</span> <span class="week-when"><span class="week-time">{% if occurrence.no_room %}no room{% else %}{{ occurrence.start|date:"H:i" }}<span class="week-end">–{{ occurrence.end|date:"H:i" }}</span>{% endif %}{% if occurrence.step and occurrence.parts > 1 %} · {{ occurrence.part }}/{{ occurrence.parts }}{% endif %}</span>{% if occurrence.pinned or block.overlapping or occurrence.series.imported %}<span class="week-marks">{% if occurrence.series.imported %}<span class="week-mark google-mark" title="from Google Calendar: change it there" aria-label="from Google Calendar">g</span>{% endif %}{% if occurrence.pinned %}<span class="week-mark" title="{% if occurrence.series.imported %}moved in Google Calendar{% else %}pinned{% endif %}" aria-label="pinned">*</span>{% endif %}{% if block.overlapping %}<span class="week-mark" title="{{ occurrence.why }}" aria-label="{{ occurrence.why }}">!</span>{% endif %}</span>{% endif %}</span>{% if block.context %} <span class="week-context">{{ block.context }}</span>{% endif %}</span>
                 </button>
                 {% if block.rest_height %}
                   <div class="week-rest" aria-hidden="true" title="rest {{ block.rest }} min: no other draining block can start here"
-                       style="--series: {{ occurrence.series.color }}; top: {{ block.rest_top|stringformat:'.3f' }}%; height: {{ block.rest_height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"></div>
+                       style="--series: {{ occurrence.series.color }}; top: {{ block.rest_top|stringformat:'.3f' }}%; height: {{ block.rest_height|stringformat:'.3f' }}%; left: calc((100% - var(--labels)) * {{ block.left|stringformat:'.3f' }} / 100 + 2px); width: calc((100% - var(--labels)) * {{ block.width|stringformat:'.3f' }} / 100 - 4px)"></div>
                 {% endif %}
               {% endwith %}
             {% endfor %}
@@ -67,8 +70,11 @@
     <div class="week-drag-time" hidden></div>
 
     {% for day in week.days %}
+      {% for block in day.label_times %}
+        {% include './partials/item_dialog.html' %}
+      {% endfor %}
       {% for block in day.blocks %}
-        {% include './partials/item_dialog.html' with day=forloop.parentloop.counter n=forloop.counter %}
+        {% include './partials/item_dialog.html' %}
       {% endfor %}
     {% endfor %}
   </div>

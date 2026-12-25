@@ -5,7 +5,7 @@
 {% endblock %}
 
 {% block planner_main %}
-  <div class="list-page planner-form" x-data="{ kind: '{{ form.kind.value|default:'single' }}' }">
+  <div class="list-page planner-form" x-data="{ kind: '{{ form.kind.value|default:'single' }}'{% if not series.imported %}, label: '{{ form.label.value|default_if_none:'' }}'{% endif %} }">
     <a class="list-page-back" href="{% if series %}{% url 'planner:series_detail' series.pk %}{% else %}{% url 'planner:series_list' %}{% endif %}">&larr; back</a>
     <div class="series-title">
       <h3 class="list-section-title">{% if series %}Edit {{ series.title }}{% else %}New series{% endif %}</h3>
@@ -36,9 +36,17 @@
       <div class="planner-form-row">
         {% include './partials/field.html' with field=form.title %}
         {% include './partials/field.html' with field=form.kind %}
-        {% include './partials/field.html' with field=form.priority %}
-        {% include './partials/field.html' with field=form.draining %}
+        <div x-show="kind === 'chain' || !label">{% include './partials/field.html' with field=form.priority %}</div>
+        <div x-show="kind === 'chain' || !label">{% include './partials/field.html' with field=form.draining %}</div>
         {% include './partials/field.html' with field=form.color %}
+      </div>
+      <div class="form-group">
+        {{ form.label.errors }}
+        {{ form.label.label_tag }}
+        {{ form.label }}
+        <small class="text-muted" x-show="kind === 'chain'" x-cloak>It is planned only in the time this label covers.</small>
+        <small class="text-muted" x-show="kind !== 'chain' && !label" x-cloak>With a label it becomes time of that label.</small>
+        <small class="text-muted" x-show="kind !== 'chain' && label" x-cloak>It is time of this label: it takes no time itself, and its chains may go there.</small>
       </div>
       {% include './partials/field.html' with field=form.description %}
 
@@ -47,7 +55,7 @@
           {% include './partials/field.html' with field=form.start %}
           {% include './partials/field.html' with field=form.duration_minutes %}
         </div>
-        {% include './partials/field.html' with field=form.show_on_year %}
+        <div x-show="!label">{% include './partials/field.html' with field=form.show_on_year %}</div>
       </div>
 
       <div x-show="kind === 'recurring'" x-cloak>

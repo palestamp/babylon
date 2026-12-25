@@ -25,17 +25,18 @@ from .actions import (
 from .forms import (
     STEP_TITLE_LENGTH,
     ImportedSeriesForm,
+    LabelForm,
     MoveStepForm,
     SeriesForm,
     SettingsForm,
     StepDeadlineForm,
     StepForm,
 )
-from .models import Series, SeriesRetime, Skip, Step, StepPart
+from .models import Label, Series, SeriesRetime, Skip, Step, StepPart
 from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
 from .services.local_time import local_clock
-from .services.overview import Standing, movable_from, standings
+from .services.overview import Standing, deleting, label_rows, movable_from, standings
 from .services.weekview import build_week, monday_of
 from .services.yearview import build_year
 from .solver import Placement, in_minutes
@@ -297,7 +298,10 @@ def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> di
 
 @action("added a series", form=True)
 def series_new(request: HttpRequest) -> HttpResponse:
-    form = SeriesForm(request.POST or None)
+    label = request.GET.get("label", "")
+    of = Label.objects.filter(pk=int(label), all_time=False).first() if label.isdecimal() else None
+    initial = {"label": of, "title": of.name, "kind": Series.Kind.RECURRING} if of is not None else None  # "add time"
+    form = SeriesForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
     return render(request, "planner/series_form.html", {"form": form, "series": None})
@@ -319,6 +323,44 @@ def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
         editing.delete_series(get_object_or_404(Series, pk=pk))
         where = reverse("planner:series_list")
     return HttpResponseClientRedirect(where)
+
+
+# --- labels
+
+
+def _labels_url() -> str:
+    return reverse("planner:settings") + "#labels"
+
+
+@action("added a label", form=True)
+def label_new(request: HttpRequest) -> HttpResponse:
+    form = LabelForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        editing.save_label(form)
+        return HttpResponseRedirect(_labels_url())
+    return render(request, "planner/label_form.html", {"form": form, "label": None})
+
+
+@action("edited a label", form=True)
+def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    label = get_object_or_404(Label, pk=pk)
+    name = label.name  # (the form changes the label, also when it isn't valid)
+    form = LabelForm(request.POST or None, instance=label)
+    if request.method == "POST" and form.is_valid():
+        editing.save_label(form)
+        return HttpResponseRedirect(_labels_url())
+    context = {"form": form, "label": label, "name": name, "deleting": deleting(label)}
+    return render(request, "planner/label_form.html", context)
+
+
+@action("deleted a label")
+def label_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    editing.delete_label(get_object_or_404(Label, pk=pk))
+    # (the page is the same but for its #labels, which alone wouldn't load it again)
+    return HttpResponseClientRedirect(reverse("planner:settings"))
+
+
+# --- priorities
 
 
 @action("changed the priorities", form=True)
@@ -574,7 +616,14 @@ def settings_page(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "planner/settings.html",
-        {"rows": rows, "form": form, "levels": shown, "levels_end": len(levels), "google": google},
+        {
+            "rows": rows,
+            "form": form,
+            "labels": label_rows(timezone.now()),
+            "levels": shown,
+            "levels_end": len(levels),
+            "google": google,
+        },
     )
 
 

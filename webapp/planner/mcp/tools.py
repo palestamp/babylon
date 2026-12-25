@@ -10,9 +10,10 @@ from webapp.mcp_server.forms import ToolArguments, bind, schema
 from webapp.mcp_server.registry import Args, Tool
 
 from . import forms as arguments
-from .reading import planner_free_time, planner_plan, planner_series, planner_steps
+from .reading import planner_free_time, planner_labels, planner_plan, planner_series, planner_steps
 from .what_if import planner_what_if
 from .writing import (
+    planner_add_label,
     planner_add_series,
     planner_add_step,
     planner_move_occurrence,
@@ -21,6 +22,7 @@ from .writing import (
     planner_skip_occurrence,
     planner_undo,
     planner_unpin,
+    planner_update_label,
     planner_update_series,
     planner_update_step,
 )
@@ -45,6 +47,10 @@ INSTRUCTIONS = (
     "the user moves or unpins the pin, places the work by hand, or ticks it.\n"
     "Google: an event imported from the user's Google Calendar (they invited the planner's Google account to it). "
     "It is read-only here: only its priority and draining can change; its time changes in Google Calendar.\n"
+    "Labels (l<n>) are names for time that say where chains may go: a chain with a label is planned only in the time that "
+    "label covers. A label covers the events that carry it (they are then time of the label, not events: they take no "
+    "time, cause no rest and overlap nothing) or all time except that of other labels. Labels may lie over each other. "
+    "A chain without one has the label default: all time.\n"
     "Read with planner_plan (what happens when, and why), planner_series and planner_steps. Before suggesting a "
     "change, try it with planner_what_if, which saves nothing. Every change can be undone with planner_undo."
 )
@@ -86,7 +92,7 @@ TOOLS: list[Tool] = [
         "steps. Columns: day (Mon...), start, end (local 'YYYY-MM-DD HH:MM'), min, series (s<n>), kind "
         "(single, recurring, chain), title, step (t<n> and its place in the chain), part (p<n> and n/of), "
         "occurrence (events: the time that names this occurrence for planner_move_occurrence and "
-        "planner_skip_occurrence), flags (overlaps: "
+        "planner_skip_occurrence), flags (time of <label>: takes no time, only says where its chains may go; overlaps: "
         "partly or wholly under a higher priority, keeps its time, why says where; "
         "google: imported from Google Calendar, read-only; pinned; late; no room: takes no time, why says which pin it doesn't fit before; done), why (why it is there). The footer lists steps that can't be placed or are late, "
         "with notes on what was tried.",
@@ -99,9 +105,18 @@ TOOLS: list[Tool] = [
         "first), draining (energy limits apply), when (single: start and minutes; recurring: rule, first start, "
         "minutes, until; chain: weekdays, window, spread), steps_done (chains: finished/all), next (next start "
         "that takes time), deadline, status (from Google Calendar, read-only; cannot place, late, waits for "
-        "<chain>).",
+        "<chain>), label (the chain's, or the one an event is time of).",
         arguments.NoArguments,
         planner_series,
+    ),
+    _tool(
+        "planner_labels",
+        "The labels: names for time that say where the chains assigned to them may go. Columns: id (l<n>), name, covers "
+        "(all time except other labels, or its times, each a series s<n>: skip, move or change it like an event), "
+        "chains (s<n> assigned to it). Assign a chain, or add another time, with label on planner_add_series or "
+        "planner_update_series.",
+        arguments.NoArguments,
+        planner_labels,
     ),
     _tool(
         "planner_steps",
@@ -156,6 +171,20 @@ TOOLS: list[Tool] = [
         "the moves made to it by hand. A series from Google Calendar takes only priority and draining.",
         arguments.UpdateSeriesArguments,
         planner_update_series,
+    ),
+    _write(
+        "planner_add_label",
+        "Add a label: all time except that of other labels (all_time, outside), or with a weekly time (weekdays, "
+        "time_start, time_end), or neither: it then covers nothing until a series gets it as its label.",
+        arguments.AddLabelArguments,
+        planner_add_label,
+    ),
+    _write(
+        "planner_update_label",
+        "Change a label (l<n>): its name, or which labels an all_time one leaves out; only the fields given change. Its "
+        "times are series: change those. Labels are deleted in the app.",
+        arguments.UpdateLabelArguments,
+        planner_update_label,
     ),
     _write(
         "planner_set_done",

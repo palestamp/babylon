@@ -10,7 +10,7 @@ from webapp.mcp_server.text import tsv
 
 from ..models import Series
 from ..services import scheduler
-from ..services.overview import Standing, standings
+from ..services.overview import Standing, label_rows, standings
 from ..solver import in_minutes
 from .forms import WEEKDAYS, Data
 from .text import day_name, flags, footer, step_label, when
@@ -18,7 +18,20 @@ from .text import day_name, flags, footer, step_label, when
 DAY_START = time(6)  # free time is looked for 06:00-24:00, like the week page
 
 PLAN_HEADER = ["day", "start", "end", "min", "series", "kind", "title", "step", "part", "occurrence", "flags", "why"]
-SERIES_HEADER = ["id", "kind", "title", "priority", "draining", "when", "steps_done", "next", "deadline", "status"]
+SERIES_HEADER = [
+    "id",
+    "kind",
+    "title",
+    "priority",
+    "draining",
+    "when",
+    "steps_done",
+    "next",
+    "deadline",
+    "status",
+    "label",
+]
+LABELS_HEADER = ["id", "name", "covers", "chains"]
 STEPS_HEADER = ["id", "place", "title", "min", "state", "start", "end", "deadline", "flags", "why", "description"]
 
 
@@ -67,6 +80,7 @@ def planner_plan(data: Data, _args: Args) -> str:
             f"p{o.part_pk} {o.part}/{o.parts}" if o.step is not None and o.part_pk else "",
             when(o.key) if o.step is None else "",
             flags(
+                (f"time of {o.series.label}", o.series.is_label_time),
                 ("overlaps", o.overlaps),
                 ("google", o.series.imported),
                 ("pinned", o.pinned),
@@ -107,6 +121,25 @@ def _status(standing: Standing) -> str:
     return "; ".join(filter(None, said))
 
 
+def _label(series: Series) -> str:
+    if series.label is None:
+        return ""
+    return f"{'time of ' if series.is_label_time else ''}l{series.label.pk} {series.label.name}"
+
+
+def planner_labels(_data: Data, _args: Args) -> str:
+    rows = [
+        [
+            f"l{row.label.pk}",
+            row.label.name,
+            row.covers or "; ".join(f"s{series.pk} {times}" for series, times in row.times) or "nothing yet",
+            ", ".join(f"s{chain.pk} {chain.title}" for chain in row.chains),
+        ]
+        for row in label_rows(timezone.now())
+    ]
+    return tsv(LABELS_HEADER, rows) + footer([f"{len(rows)} labels, and default (all time) for the other chains"])
+
+
 def planner_series(_data: Data, _args: Args) -> str:
     now = timezone.now()
     rows = [
@@ -115,12 +148,13 @@ def planner_series(_data: Data, _args: Args) -> str:
             s.series.kind,
             s.series.title,
             s.series.priority,
-            "yes" if s.series.draining else "",
+            "yes" if s.series.tires else "",
             _rule(s.series),
             f"{s.done}/{s.steps}" if s.series.kind == Series.Kind.CHAIN else "",
             when(s.next),
             when(s.series.deadline),
             _status(s),
+            _label(s.series),
         ]
         for s in sorted(
             standings(*scheduler.current_synced(now), now), key=lambda s: (-s.series.priority, s.series.title)
@@ -192,7 +226,7 @@ def planner_free_time(data: Data, _args: Args) -> str:
     busy = sorted(
         (o.start, o.end)
         for o in result.occurrences
-        if not o.no_room and o.end > start and o.start < end and (chains_count or o.step is None)
+        if o.takes_time and o.end > start and o.start < end and (chains_count or o.step is None)
     )
     free: list[tuple[datetime, datetime]] = []
     midnight = start

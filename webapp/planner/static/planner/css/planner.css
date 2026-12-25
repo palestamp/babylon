@@ -638,6 +638,8 @@
 
 .week-hours,
 .week-col {
+  --label-strip: 0.95rem;
+  --labels: 0px; /* the room the strips of labels take at the right edge */
   position: relative;
   height: calc(var(--hour) * 18);
 }
@@ -713,6 +715,42 @@ button.week-event.no-room {
 .week-event.no-room .week-time {
   color: inherit;
   font-weight: 590;
+}
+
+/* where a label lies: a tint under the blocks, and a strip with its name at the right edge of the day. It takes no time,
+   so the blocks lie over the tint */
+.week-label-tint {
+  position: absolute;
+  z-index: 0;
+  right: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--series, var(--faint)) 9%, transparent);
+  pointer-events: none;
+}
+
+button.week-event.week-label {
+  --tint: 14%;
+  align-items: center;
+  justify-content: center;
+  width: var(--label-strip);
+  padding: 0;
+  border-left: 1px solid var(--series, var(--faint));
+  color: var(--muted);
+  font-size: 11px;
+}
+
+button.week-event.week-label:hover,
+button.week-event.week-label.selected {
+  --tint: 26%;
+  color: var(--ink);
+}
+
+.week-label-name {
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
 }
 
 /* A card's text: its name first, then its time (with the part and the marks), then the chain it belongs to.
@@ -1417,6 +1455,12 @@ button.week-event.google.done {
 /* the settings page: settings, then the priorities, as two blocks */
 .settings-block {
   margin-top: 2.5rem;
+}
+
+/* the table shares its width by what the columns hold */
+.planner-labels .planner-label-edit {
+  white-space: nowrap;
+  word-break: normal;
 }
 
 /* the series page: a line per step, its handle in the left column. The line opens the step: what it is and what you can

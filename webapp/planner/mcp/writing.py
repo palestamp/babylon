@@ -6,10 +6,10 @@ from django.db import transaction
 
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..models import Series, Step, StepPart
+from ..models import Label, Series, Step, StepPart
 from ..services import editing, history, scheduler
 from ..services.editing import PlannerError
-from .forms import Data, changed_series, changed_step, new_series, new_step
+from .forms import Data, changed_label, changed_series, changed_step, new_label, new_series, new_step
 from .text import span, step_label, when
 
 BY_ASSISTANT = " (by the assistant)"
@@ -117,6 +117,29 @@ def planner_update_series(data: Data, args: Args) -> str:
         return f"Changed {', '.join(sorted(changes))} of s{saved.pk} {saved.title}."
 
     return _change(f"edited {title}", work)
+
+
+def planner_add_label(data: Data, _args: Args) -> str:
+    form = new_label(data)
+
+    def work() -> str:
+        label = editing.save_label(form)
+        given = [f" Its time is s{series.pk}." for series in label.series.all()]
+        return f"Added l{label.pk} {label.name}.{''.join(given)}"
+
+    return _change(f"added the label {form.cleaned_data['name']}", work)
+
+
+def planner_update_label(data: Data, args: Args) -> str:
+    label: Label = data["label"]
+    changes, name = _changes(data, args, "label"), label.name
+    form = changed_label(label, changes)
+
+    def work() -> str:
+        saved = editing.save_label(form)
+        return f"Changed {', '.join(sorted(changes))} of l{saved.pk} {saved.name}."
+
+    return _change(f"edited the label {name}", work)
 
 
 def planner_set_done(data: Data, _args: Args) -> str:

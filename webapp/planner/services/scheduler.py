@@ -22,7 +22,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from .. import solver
-from ..models import DayBudget, Series, SeriesRetime, Skip, Step, StepPart
+from ..models import DayBudget, Label, Series, SeriesRetime, Skip, Step, StepPart
 from ..solver import DEFAULT_HORIZON, NO_LIMITS, Limits, PartPlan, Placement, hm, in_minutes
 from . import config
 from .local_time import local_clock
@@ -98,6 +98,11 @@ class Occurrence:
         """Length in minutes."""
         return in_minutes(self.end - self.start)
 
+    @property
+    def takes_time(self) -> bool:
+        """Nothing else can have this time: not so for time of a label, and for work without room before a pin."""
+        return not self.no_room and not self.series.is_label_time
+
 
 @dataclass
 class Plan:
@@ -113,6 +118,11 @@ class Plan:
 
 
 # --- rows -> problem
+
+
+def _label_spec(label: Label) -> solver.Label:
+    outside = [solver.Label(other.pk, other.name) for other in label.outside.all()] if label.all_time else []
+    return solver.Label(label.pk, label.name, label.all_time, tuple(outside))
 
 
 def _series_spec(series: Series) -> solver.SeriesSpec:
@@ -133,6 +143,7 @@ def _series_spec(series: Series) -> solver.SeriesSpec:
         not_before=series.not_before,
         deadline=series.deadline,
         spread=series.spread,
+        label=_label_spec(series.label) if series.label is not None else None,
     )
 
 
@@ -259,7 +270,7 @@ def movable_part_pks(snapshot: Snapshot) -> set[int]:
 
 def load() -> Snapshot:
     return Snapshot(
-        list(Series.objects.all()),
+        list(Series.objects.select_related("label").prefetch_related("label__outside")),
         list(Step.objects.all()),
         list(Skip.objects.all()),
         list(StepPart.objects.all()),

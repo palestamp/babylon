@@ -253,8 +253,7 @@ def build_year(
 
     by_series: dict[int, list[Occurrence]] = {}
     for occurrence in occurrences:
-        shown_here = occurrence.series.show_on_year if occurrence.step is None else not occurrence.no_room
-        if shown_here:
+        if occurrence.takes_time and (occurrence.step is not None or occurrence.series.show_on_year):
             by_series.setdefault(occurrence.series.pk, []).append(occurrence)
 
     for pk, times in by_series.items():

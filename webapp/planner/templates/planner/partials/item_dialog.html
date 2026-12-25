@@ -1,7 +1,7 @@
-{# the dialog for one week block: `block`, `day` and `n` (its id in the page's `selected`), `actionable`, `now`, `tomorrow`. Forms are saved in the background by the week page's script. The time fields open with "change time" (dragging is the usual way), those for the whole step with "start step later". `edited`: the time fields hold a change that isn't saved, which finishing the part would lose. #}
+{# the dialog for one week block: `block`, its `id` in the page's `selected`, `actionable`, `now`, `tomorrow`. Forms are saved in the background by the week page's script. The time fields open with "change time" (dragging is the usual way), those for the whole step with "start step later". `edited`: the time fields hold a change that isn't saved, which finishing the part would lose. #}
 {% with occurrence=block.occurrence %}
-  <div class="week-modal" x-show="selected === 'd{{ day }}b{{ n }}'" x-cloak role="dialog" aria-modal="true" aria-label="{{ occurrence.series.title }}, {{ occurrence.start|date:'D j M, H:i' }}–{{ occurrence.end|date:'H:i' }}"
-       x-effect="if (selected === 'd{{ day }}b{{ n }}') $nextTick(() => $el.querySelector('.modal-close').focus())">
+  <div class="week-modal" x-show="selected === '{{ block.id }}'" x-cloak role="dialog" aria-modal="true" aria-label="{{ occurrence.series.title }}, {{ occurrence.start|date:'D j M, H:i' }}–{{ occurrence.end|date:'H:i' }}"
+       x-effect="if (selected === '{{ block.id }}') $nextTick(() => $el.querySelector('.modal-close').focus())">
     <div class="week-modal-backdrop" @click="selected = null"></div>
     <div class="week-detail" x-data="{ edited: false, timing: false, later: false }">
       <button type="button" class="modal-close" @click="selected = null" aria-label="close">&times;</button>
@@ -10,8 +10,9 @@
         {% if occurrence.step %}<p class="modal-series"><a href="{% url 'planner:series_detail' occurrence.series.pk %}" title="open series">{{ occurrence.series.title }}</a></p>{% endif %}
         <h3>{% if occurrence.step %}{{ occurrence.step.position }}. {{ occurrence.step.title }}{% if occurrence.parts > 1 %} <span class="modal-part" title="part {{ occurrence.part }} of {{ occurrence.parts }}">{{ occurrence.part }}/{{ occurrence.parts }}</span>{% endif %}{% else %}<a href="{% url 'planner:series_detail' occurrence.series.pk %}" title="open series">{{ occurrence.series.title }}</a>{% endif %}{% if occurrence.why and not block.overlapping and not occurrence.no_room %} <span class="modal-tip" tabindex="0" role="note" data-tip="{{ occurrence.why }}" aria-label="why here: {{ occurrence.why }}">?</span>{% endif %}</h3>
         {% if occurrence.step.description %}<p class="modal-description">{{ occurrence.step.description }}</p>{% endif %}
-        {% if occurrence.pinned or occurrence.late or block.overlapping or occurrence.series.imported or block.waits %}
+        {% if occurrence.pinned or occurrence.late or block.overlapping or occurrence.series.imported or block.waits or occurrence.series.is_label_time %}
           <div class="chips modal-status">
+            {% if occurrence.series.is_label_time %}<span class="chip" title="chains with this label may go here; it takes no time itself">time of {{ occurrence.series.label.name }}</span>{% endif %}
             {% if occurrence.series.imported %}<span class="chip chip-google">{% include './google.html' %}</span>{% endif %}
             {% if occurrence.pinned %}
               <span class="chip">{% if occurrence.series.imported %}moved in Google Calendar{% else %}pinned{% endif %}{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>

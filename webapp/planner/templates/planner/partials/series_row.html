@@ -1,8 +1,8 @@
 {# One series in the list: its own row, or one folded under "from Google Calendar". #}
 <tr{% if item.series.imported %} class="google"{% endif %}>
-  <td><a href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>{% if item.series.imported %} {% include './google.html' %}{% endif %}{% if item.series.draining %} {% include './draining.html' %}{% endif %}</td>
-  <td>{{ item.series.get_kind_display }}</td>
-  <td>{{ item.series.priority }}</td>
+  <td><a href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}</a>{% if item.series.imported %} {% include './google.html' %}{% endif %}{% if item.series.tires %} {% include './draining.html' %}{% endif %}</td>
+  <td>{% if item.series.is_label_time %}Time of {{ item.series.label.name }}{% else %}{{ item.series.get_kind_display }}{% if item.series.label %} <small class="text-muted">in {{ item.series.label.name }}</small>{% endif %}{% endif %}</td>
+  <td>{% if not item.series.is_label_time %}{{ item.series.priority }}{% endif %}</td>
   <td>{% if item.series.kind == 'chain' and item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>
   <td>{% if item.next %}{{ item.next|date:"D j M H:i" }}{% else %}–{% endif %}</td>
   <td>{{ item.waiting_for|join:", " }}</td>

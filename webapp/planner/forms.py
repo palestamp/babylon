@@ -9,8 +9,9 @@ from django.utils import timezone
 
 from webapp.forms import BootstrapFormMixin, DateInput
 
-from .models import DEFAULT_MIN_PART_MINUTES, Series, Step
+from .models import DEFAULT_MIN_PART_MINUTES, Label, Series, Step
 from .services import config
+from .services.local_time import on_wall
 
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
@@ -83,6 +84,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "priority",
             "draining",
             "color",
+            "label",
             "description",
             "start",
             "duration_minutes",
@@ -105,6 +107,7 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         widgets = {
             "kind": forms.Select(attrs={"x-model": "kind"}),
             "color": ColorInput(),
+            "label": forms.Select(attrs={"x-model": "label"}),
             "description": forms.Textarea(attrs={"rows": 2}),
             "depends_on": forms.CheckboxSelectMultiple(),
             "window_start": TimeInput(),
@@ -118,6 +121,9 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         assert isinstance(kind, forms.ChoiceField)
         kind.choices = Series.Kind.choices  # no blank choice
         self.fields["kind"].initial = Series.Kind.SINGLE
+        label = self.fields["label"]
+        assert isinstance(label, forms.ModelChoiceField)
+        label.empty_label = f"none ({Label.DEFAULT})"
         self.fields["weekdays"].initial = list(self.instance.allowed_weekdays)
         self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
         self.fields["depends_on"].widget.attrs["class"] = "form-check-input"
@@ -169,6 +175,90 @@ class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[t
         model = Series
         fields = ["priority", "draining", "color", "show_on_year"]
         widgets = {"color": ColorInput()}
+
+
+class LabelForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    """A label: all time except other labels, or the times it gets. A new one can be given its first weekly time here;
+    more are added, and all are changed, as events that carry the label."""
+
+    weekdays = forms.MultipleChoiceField(
+        choices=WEEKDAYS,
+        required=False,
+        initial=[day for day, _ in WEEKDAYS],
+        widget=forms.CheckboxSelectMultiple,
+        label="days",
+    )
+    time_start = forms.TimeField(required=False, widget=TimeInput(), label="from")
+    time_end = forms.TimeField(
+        required=False,
+        widget=TimeInput(),
+        label="until",
+        help_text="Earlier than the start: it ends the next day.",
+    )
+
+    class Meta:
+        model = Label
+        fields = ["name", "all_time", "outside"]
+        widgets = {
+            "all_time": forms.CheckboxInput(attrs={"x-model": "all"}),
+            "outside": forms.CheckboxSelectMultiple(),
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["outside"].widget.attrs["class"] = "form-check-input"
+        self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
+        if self.instance.pk:
+            for name in ("weekdays", "time_start", "time_end"):
+                del self.fields[name]
+            outside = self.fields["outside"]
+            assert isinstance(outside, forms.ModelMultipleChoiceField)
+            assert outside.queryset is not None
+            outside.queryset = outside.queryset.exclude(pk=self.instance.pk)
+
+    def clean_name(self) -> str:
+        name = str(self.cleaned_data["name"])
+        if name.casefold() == Label.DEFAULT:
+            raise ValidationError(f'All time has the label "{Label.DEFAULT}" already: pick another name.')
+        if Label.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise ValidationError(f'There is a label "{name}" already.')
+        return name
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        times = [cleaned.get("time_start"), cleaned.get("time_end")]
+        if not cleaned.get("all_time"):
+            cleaned["outside"] = Label.objects.none()
+            if None in times and any(times):
+                self.add_error("time_start", "Give both the start and the end, or neither.")
+            if all(moment is not None for moment in times) and not cleaned.get("weekdays"):
+                self.add_error("weekdays", "Pick at least one day.")
+        elif any(moment is not None for moment in times):
+            self.add_error("all_time", "A label covers all time or the times you give it, not both.")
+        elif self.instance.pk and self.instance.series.exclude(kind=Series.Kind.CHAIN).exists():
+            self.add_error("all_time", "It has times of its own: delete those first.")
+        elif self.instance.pk and self.instance.left_out_by.exists():
+            names = ", ".join(f'"{label}"' for label in self.instance.left_out_by.all())
+            self.add_error("all_time", f"{names} leaves it out, so it needs times of its own.")
+        return cleaned
+
+    def first_time(self) -> Series | None:
+        """The weekly time asked for with a new label, from today on (not saved)."""
+        start, end = self.cleaned_data.get("time_start"), self.cleaned_data.get("time_end")
+        if start is None or end is None:
+            return None
+        weekdays = sorted(int(day) for day in self.cleaned_data["weekdays"])
+        today = timezone.localdate()
+        first = min(today + timedelta(days=(day - today.weekday()) % 7) for day in weekdays)
+        begins, ends = datetime.combine(first, start), datetime.combine(first, end)
+        length = (ends if ends > begins else ends + timedelta(days=1)) - begins
+        return Series(
+            title=self.cleaned_data["name"],
+            kind=Series.Kind.RECURRING,
+            start=on_wall(begins),
+            duration_minutes=length // timedelta(minutes=1),
+            rrule=f"FREQ=WEEKLY;BYDAY={','.join(WEEKDAYS[day][1][:2].upper() for day in weekdays)}",
+        )
 
 
 STEP_TITLE_LENGTH = 40  # what two lines of a card on the week hold
