@@ -477,7 +477,7 @@ class World:
         for spec in self.problem.series:
             if spec.is_chain:
                 continue
-            for slot in slots(spec, inputs.lo, inputs.hi, self.tz, self.problem.retimes):
+            for slot in slots(spec, inputs.lo, inputs.hi, self.tz, self.problem.retimes, self.problem.changes):
                 where = (spec.id, _utc(slot.key))
                 change = changes.get(where)
                 events = shown.pop(where, [])

@@ -67,6 +67,14 @@ class RetentionTests(TestCase):
         self.assertEqual(purged.series, 2)
         self.assertEqual(set(Skip.objects.filter(series=work)), {recent, Skip.objects.get(moved_to=at(11, 20, 9))})
 
+    def test_an_ended_series_stays_while_an_occurrence_of_it_is_still_to_come(self) -> None:
+        course = make_work(title="Course", start=at(9, 7, 9), until=at(10, 30, 9))
+        Skip.objects.create(series=course, original_start=at(10, 30, 9), moved_to=at(12, 20, 9))
+
+        purge(NOW)
+
+        self.assertTrue(Series.objects.filter(title="Course").exists())
+
     def test_old_undo_snapshots_go(self) -> None:
         Revision.objects.create(label="old", data="[]")
         Revision.objects.filter(label="old").update(created=CUTOFF - timedelta(minutes=1))

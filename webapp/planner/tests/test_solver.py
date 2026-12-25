@@ -223,6 +223,22 @@ class SolveTests(TestCase):
 
 
 class PinnedTests(TestCase):
+    def test_an_occurrence_moved_from_outside_the_plan_is_in_it(self) -> None:
+        now, tomorrow = at(12, 7, 9), at(12, 8, 9)
+        gym = SeriesSpec(1, "Gym", Kind.RECURRING, start=at(9, 1, 7), duration_minutes=60, rrule="FREQ=WEEKLY")
+        late = replace(gym, id=2, until=at(9, 30))
+        once = replace(gym, id=3, kind=Kind.SINGLE, rrule="")
+        ahead = replace(once, id=4, start=at(3, 1, 7, year=2028))
+        starts = {1: at(9, 8, 7), 2: at(9, 15, 7), 3: at(9, 1, 7), 4: at(3, 1, 7, year=2028)}
+        moved = [OccurrenceChange(pk, pk, start, moved_to=tomorrow) for pk, start in starts.items()]
+        stale = OccurrenceChange(5, 1, at(9, 9, 7), moved_to=tomorrow)  # not a start of its rule
+
+        plan = solve(Problem(now, AMS, [gym, late, once, ahead], changes=[*moved, stale]))
+
+        there = [event for event in plan.events if event.start == tomorrow]
+        self.assertEqual({event.series_id: event.key for event in there}, starts)
+        self.assertEqual(len(there), 4)
+
     """What you pinned stays where you put it; it may overlap anything and never pushes anything out."""
 
     CHAIN = SeriesSpec(2, "Theory", Kind.CHAIN, priority=10)

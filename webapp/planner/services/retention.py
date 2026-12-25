@@ -81,9 +81,17 @@ def _old_events(before: datetime) -> list[int]:
         start = max(series.start, (skip.moved_to if skip is not None else None) or series.start)
         if start + _length(series, skip) < before:
             old.append(series.pk)
+    ends: dict[int, datetime] = {}  # recurring series -> when the last occurrence you moved ends
+    for skip in Skip.objects.filter(series__kind=Series.Kind.RECURRING, moved_to__isnull=False).select_related(
+        "series"
+    ):
+        assert skip.moved_to is not None
+        end = skip.moved_to + _length(skip.series, skip)
+        ends[skip.series_id] = max(end, ends.get(skip.series_id, end))
     for series in Series.objects.filter(kind=Series.Kind.RECURRING, until__isnull=False):
         assert series.until is not None
-        if series.until + _length(series) < before:
+        ended = series.until + _length(series)
+        if max(ended, ends.get(series.pk, ended)) < before:
             old.append(series.pk)
     return old
 

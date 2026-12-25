@@ -27,7 +27,7 @@ def place_events(inputs: Inputs) -> list[Event]:
     for series in sorted(inputs.series.values(), key=lambda s: (-s.priority, s.created_at, s.id)):
         if series.is_chain:
             continue
-        for slot in slots(series, inputs.lo, inputs.hi, inputs.tz, inputs.retimes):
+        for slot in slots(series, inputs.lo, inputs.hi, inputs.tz, inputs.retimes, inputs.occurrence_changes.values()):
             change = inputs.occurrence_changes.get((series.id, slot.key))
             event = place_occurrence(series, slot, change, claimed)
             if event is not None:
