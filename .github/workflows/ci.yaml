@@ -149,7 +149,7 @@ jobs:
       - if: ${{ !cancelled() && needs.changes.outputs.client != '' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: clients/*/package-lock.json
       - name: Types and unit tests of the npm clients
@@ -216,7 +216,7 @@ jobs:
       - if: contains(env.BROWSER_LABELS, 'herodotus.')
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: clients/*/package-lock.json
       - if: contains(env.BROWSER_LABELS, 'herodotus.')

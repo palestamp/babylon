@@ -9,6 +9,7 @@
     ],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "types": ["vite/client"], // declares side-effect imports such as CSS
     /* Emit */
     "noEmit": true, // Vite handles compilation
     "isolatedModules": true, // Required for Vite/esbuild
@@ -31,19 +32,18 @@
     "noImplicitOverride": true, // Add for safer inheritance
     "noPropertyAccessFromIndexSignature": true, // Add for stricter index access
     /* Module Resolution */
-    "baseUrl": ".",
     "paths": {
       "@/*": [
-        "src/*"
+        "./src/*"
       ],
       "@app/*": [
-        "src/app/*"
+        "./src/app/*"
       ],
       "@styles/*": [
-        "src/styles/*"
+        "./src/styles/*"
       ],
       "@assets/*": [
-        "src/assets/*"
+        "./src/assets/*"
       ]
     }
   },
