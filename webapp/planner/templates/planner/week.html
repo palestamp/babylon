@@ -5,7 +5,9 @@
 {% endblock %}
 
 {% block planner_main %}
-  <div class="list-page week-page" x-data="{ selected: null }" @keydown.escape.window="selected = null">
+  <div class="list-page week-page" x-data="{ selected: null }"
+       x-init="$nextTick(() => { const part = location.hash.match(/^#part-(\d+)$/); if (!part) return; history.replaceState(history.state, '', location.pathname + location.search); $root.querySelector(`.week-event[data-part='${part[1]}']`)?.click() })"
+       @keydown.escape.window="selected = null">
 
     <div class="page-head" id="week-head">
       <h2>{{ week.monday|date:"j M" }} – {{ week.sunday|date:"j M Y" }}</h2>
@@ -37,6 +39,7 @@
                 <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.overlapping %} overlaps{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.no_room %} no-room{% endif %}{% if occurrence.done or block.over %} done{% endif %}{% if occurrence.pinned %} pinned{% endif %}{% if occurrence.series.imported %} google{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
                    @click="selected = selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' ? null : 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}'"
                    :class="{ selected: selected === 'd{{ forloop.parentloop.counter }}b{{ forloop.counter }}' }"
+                   {% if occurrence.part_pk %}data-part="{{ occurrence.part_pk }}"{% endif %}
                    {% if occurrence.series.draining %}data-draining="1"{% endif %}
                    {% if block.editable %}{% if occurrence.step %}data-move="1" data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="part"{% if block.split %} data-step-move="{% url 'planner:step_move' occurrence.step.pk %}"{% endif %} data-id="{{ occurrence.part_pk }}" data-minutes="{{ occurrence.minutes }}"{% else %}data-move="1" data-original="{{ occurrence.key|date:'c' }}"{% if occurrence.series.kind == 'recurring' %} data-recurring="1"{% endif %} data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="occurrence" data-id="{{ occurrence.series.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}{% endif %}
                    style="--series: {{ occurrence.series.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; left: calc({{ block.left|stringformat:'.3f' }}% + 2px); width: calc({{ block.width|stringformat:'.3f' }}% - 4px)"

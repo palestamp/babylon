@@ -1,0 +1,5 @@
+{# finish or reopen: `name` (the view), `pk`, `value` (1 finishes, 0 reopens). Saved in the background, the page is swapped in place, so the steps you opened stay open #}
+<form method="post" action="{% url name pk %}" class="part-action"
+      hx-post="{% url name pk %}" hx-target=".series-page" hx-select=".series-page" hx-select-oob="#messages" hx-swap="outerHTML">
+  {% csrf_token %}<button type="submit" name="done" value="{{ value }}" class="btn btn-link btn-sm p-0">{% if value %}done{% else %}reopen{% endif %}</button>
+</form>

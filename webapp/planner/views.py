@@ -22,7 +22,15 @@ from .actions import (
     reports_moves,
     warn_overlaps,
 )
-from .forms import STEP_TITLE_LENGTH, ImportedSeriesForm, MoveStepForm, SeriesForm, SettingsForm, StepForm
+from .forms import (
+    STEP_TITLE_LENGTH,
+    ImportedSeriesForm,
+    MoveStepForm,
+    SeriesForm,
+    SettingsForm,
+    StepDeadlineForm,
+    StepForm,
+)
 from .models import Series, SeriesRetime, Skip, Step, StepPart
 from .services import config, editing, google_sync, history, priorities, scheduler
 from .services.editing import PlannerError
@@ -30,7 +38,7 @@ from .services.local_time import local_clock
 from .services.overview import Standing, movable_from, standings
 from .services.weekview import build_week, monday_of
 from .services.yearview import build_year
-from .solver import in_minutes
+from .solver import Placement, in_minutes
 
 UPCOMING_OCCURRENCES = 10
 PARTS = StepPart.objects.select_related("step__series")
@@ -152,7 +160,6 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "step_form": StepForm(),
         "step_title_length": STEP_TITLE_LENGTH,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
-        "notes": result.notes.get(pk, []),
     }
     if series.kind == Series.Kind.CHAIN:
         context |= _chain_context(series, snapshot, result)
@@ -167,21 +174,81 @@ def _chain_context(series: Series, snapshot: scheduler.Snapshot, result: schedul
     first_open = next((s for s in ordered if s.done_at is None), None)
     next_part = scheduler.next_part_pks(snapshot).get(series.pk)  # the part that can be acted on
     # steps before this index have work done: they keep their place and nothing goes in front of them
-    floor = movable_from(ordered, {part.step_id for part in snapshot.parts if part.done_at is not None})
+    worked_on = {part.step_id for part in snapshot.parts if part.done_at is not None}
+    floor = movable_from(ordered, worked_on)
+    latest = next((s for s in reversed(ordered) if s.done_at is not None or s.pk in worked_on), None)
+    due = _effective_deadlines(series, ordered)
     rows = [
         {
             "step": step,
             "placement": result.placements[step.pk],
+            "is_current": step == first_open,
             "next_part": next_part if step == first_open else None,
+            # only the latest finished work can be taken back: a whole step, or a part of the one under way
+            "can_reopen": step == latest and step.done_at is not None,
+            "reopen_part": _latest_done_part(step, snapshot) if step == latest and step.done_at is None else None,
             "length": scheduler.hm(step.length),
+            "deadline": due[step.pk][0] if step.pk in due else None,
+            "due": _last_day(due[step.pk][0]) if step.pk in due else None,
+            "due_for": due[step.pk][1] if step.pk in due else "",
+            "missed": step.pk in due and _misses(result.placements[step.pk], due[step.pk][0]),
+            "own_due": _last_day(step.deadline),
             "movable": i >= floor,
-            "can_up": i > floor,
-            "can_down": floor <= i < len(ordered) - 1,
         }
         for i, step in enumerate(ordered)
     ]
     places = ordered[max(floor - 1, 0) :]  # "after step N" choices
-    return {"rows": rows, "places": places, "progress": _progress(ordered, result)}
+    return {
+        "rows": rows,
+        "unfinished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is None],
+        "finished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is not None],
+        "places": places,
+        "progress": _progress(series, ordered, result),
+    }
+
+
+def _latest_done_part(step: Step, snapshot: scheduler.Snapshot) -> int | None:
+    done = [part for part in snapshot.parts if part.step_id == step.pk and part.done_at is not None]
+    return max(done, key=lambda part: part.index).pk if done else None
+
+
+def _effective_deadlines(series: Series, ordered: list[Step]) -> dict[int, tuple[datetime, str]]:
+    """When each open step really has to be finished, and what asks for it: "" for its own deadline, else the chain or a
+    later step that is due before that (steps are done in order, so what comes after can't wait for a later date)."""
+    found = {}
+    due, source = series.deadline, "the chain"
+    for step in reversed(ordered):
+        if step.done_at is not None:
+            continue
+        if step.deadline is not None and (due is None or step.deadline <= due):
+            due, source = step.deadline, f"step {step.position}"
+        if due is not None:
+            found[step.pk] = due, "" if due == step.deadline else source
+    return found
+
+
+def _misses(placement: Placement, deadline: datetime) -> bool:
+    """The step ends after its effective deadline, or is late for want of room."""
+    return placement.late or (placement.end is not None and placement.end > deadline)
+
+
+def _last_day(moment: datetime | None) -> date | None:
+    """The last day there is time on before a moment: one at midnight means the end of the day before."""
+    return timezone.localdate(moment - timedelta(microseconds=1)) if moment else None
+
+
+def _gap(deadline: datetime, finish: datetime, complete: bool) -> str:
+    """How far the planned finish is from the deadline, in whole days as the page shows both ("2 days late"); on the day
+    of the deadline itself, hours. Time to spare only when the finish covers all of the work (`complete`)."""
+    due, end = _last_day(deadline), _last_day(finish)
+    assert due is not None and end is not None
+    days = (end - due).days
+    count = f"{abs(days)} day{'' if abs(days) == 1 else 's'}"
+    if finish > deadline:
+        return f"{count if days else scheduler.hm(finish - deadline)} late"
+    if not complete:
+        return ""
+    return f"{count} to spare" if days else "just in time"
 
 
 def _event_context(
@@ -198,8 +265,8 @@ def _event_context(
     }
 
 
-def _progress(ordered: list[Step], result: scheduler.Plan) -> dict[str, object]:
-    """How far a chain has got: steps done, work left, and where the plan says it finishes."""
+def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> dict[str, object]:
+    """The work left of a chain, and where the plan says it finishes against its deadline."""
     left = timedelta()
     ends = []
     for step in ordered:
@@ -209,14 +276,19 @@ def _progress(ordered: list[Step], result: scheduler.Plan) -> dict[str, object]:
         if step.done_at is None:
             done = sum((p.end - p.start for p in placement.parts if p.done), timedelta())
             left += step.length - done
-    finished = sum(1 for step in ordered if step.done_at is not None)
+    finish = max(ends) if ends and any(step.done_at is None for step in ordered) else None
+    # work without a place isn't in the finish: there may be less time to spare than it seems
+    complete = not any(
+        result.placements[step.pk].unplaceable or any(part.no_room for part in result.placements[step.pk].parts)
+        for step in ordered
+    )
     return {
-        "done": finished,
-        "total": len(ordered),
-        "percent": round(100 * finished / len(ordered)) if ordered else 0,
         "left": scheduler.hm(left) if left else "",
-        "finish": max(ends) if ends and finished < len(ordered) else None,
-        "late": any(result.placements[step.pk].late for step in ordered),
+        "finish": finish,
+        "end": _last_day(finish),
+        "due": _last_day(series.deadline),
+        "missed": finish is not None and series.deadline is not None and finish > series.deadline,
+        "gap": _gap(series.deadline, finish, complete) if series.deadline and finish else "",
     }
 
 
@@ -287,6 +359,20 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
         editing.save_step(form)
         return back(request, step.series_id)
     return render(request, "planner/step_form.html", {"form": form, "step": step})
+
+
+@action("changed a deadline")
+def step_deadline(request: HttpRequest, pk: int) -> HttpResponse:
+    step = get_object_or_404(Step, pk=pk)
+    form = StepDeadlineForm(request.POST)
+    with refusals(request):
+        if "clear" in request.POST:
+            editing.set_deadline(step, None)
+        elif form.is_valid():
+            editing.set_deadline(step, form.deadline())
+        else:
+            raise PlannerError("Pick a day for the deadline.")
+    return back(request, step.series_id)
 
 
 @action("deleted a step")

@@ -17,7 +17,7 @@ from .parts import place_part, unpin_part
 from .progress import RESUME, set_done, set_part_done, set_part_partly_done
 from .retiming import SCOPES, place_occurrence, remove_retime
 from .series import delete_series, save_series
-from .steps import add_step, delete_step, move_step, move_step_to, save_step
+from .steps import add_step, delete_step, move_step, move_step_to, save_step, set_deadline
 
 __all__ = [
     "IMPORTED",
@@ -36,6 +36,7 @@ __all__ = [
     "restore_occurrence",
     "save_series",
     "save_step",
+    "set_deadline",
     "set_day_budget",
     "set_done",
     "set_part_done",

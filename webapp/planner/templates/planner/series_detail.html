@@ -10,162 +10,41 @@
 
     <header class="series-head">
       <div class="series-title">
-        <h2>{{ series.title }}</h2>
+        <h2>{{ series.title }}{% if series.draining %}<sup>{% include './partials/draining.html' %}</sup>{% endif %}</h2>
         <div class="series-tools">
           <a class="btn btn-default btn-sm" href="{% url 'planner:series_edit' series.pk %}">edit</a>
-          {% if not series.imported %}
-            <button class="btn btn-outline-danger btn-sm"
-                    hx-post="{% url 'planner:series_delete' series.pk %}"
-                    hx-confirm="Delete '{{ series.title }}'{% if series.kind == 'chain' %} and all its steps{% endif %}?">
-              delete
-            </button>
-          {% endif %}
         </div>
       </div>
       <div class="chips">
-        <span class="chip">{{ series.get_kind_display }}</span>
+        {% if series.kind != 'chain' %}<span class="chip">{{ series.get_kind_display }}</span>{% endif %}
         {% if series.imported %}<span class="chip" title="Change it in Google Calendar; remove the planner's address from its guests to drop it">{% include './partials/google.html' %}</span>{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
-        <span class="chip">priority {{ series.priority }}</span>
-        {% if series.draining %}<span class="chip chip-draining">{% include './partials/draining.html' %}</span>{% endif %}
+        {% if series.kind != 'chain' %}<span class="chip">priority {{ series.priority }}</span>{% endif %}
         {% if series.kind == 'chain' %}
           {% for other in waiting_for %}<a class="chip" href="{% url 'planner:series_detail' other.pk %}">after {{ other.title }}</a>{% endfor %}
           {% if series.not_before %}<span class="chip">from {{ series.not_before|date:"D j M Y, H:i" }}</span>{% endif %}
-          {% if series.deadline %}<span class="chip {% if progress.late %}chip-late{% endif %}">deadline {{ series.deadline|date:"D j M Y, H:i" }}</span>{% endif %}
           {% if series.spread %}<span class="chip">spread evenly</span>{% endif %}
         {% endif %}
       </div>
+      {% if series.kind == 'chain' %}
+        {% if series.deadline or progress.finish or progress.left %}
+          {% now "Y" as this_year %}
+          <p class="series-schedule">
+            {% if series.deadline %}<span{% if progress.missed %} class="is-missed"{% endif %} title="{{ series.deadline|date:'D j M Y, H:i' }}">deadline {{ progress.due|date:"D j M" }}{% if progress.due|date:"Y" != this_year %} {{ progress.due|date:"Y" }}{% endif %}</span>{% endif %}
+            {% if series.deadline and progress.finish %}<span aria-hidden="true">→</span>{% endif %}
+            {% if progress.finish %}<span title="{{ progress.finish|date:'D j M Y, H:i' }}">finishes {{ progress.end|date:"D j M" }}{% if progress.end|date:"Y" != this_year %} {{ progress.end|date:"Y" }}{% endif %}{% if progress.gap %}, <span{% if progress.missed %} class="is-missed"{% endif %}>{{ progress.gap }}</span>{% endif %}</span>{% endif %}
+            {% if progress.left %}<span class="series-left">{{ progress.left }} left</span>{% endif %}
+          </p>
+        {% endif %}
+      {% endif %}
       {% if series.description %}<p class="series-description">{{ series.description }}</p>{% endif %}
     </header>
 
     {% if series.kind == 'chain' %}
-      {% if progress.total %}
-        <section class="progress-card">
-          <div class="progress-meta">
-            <strong>{{ progress.done }} of {{ progress.total }} steps done</strong>
-            {% if progress.left %}<span>{{ progress.left }} of work left</span>{% endif %}
-            {% if progress.finish %}<span>finishes {{ progress.finish|date:"D j M, H:i" }}</span>{% endif %}
-            {% if progress.late %}<span class="chip chip-late">late</span>{% endif %}
-          </div>
-        </section>
-      {% endif %}
-
-      {% if notes %}
-        <section class="note-card">
-          <strong>Why it is late</strong>
-          <ul class="planner-notes">{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul>
-        </section>
-      {% endif %}
-
-      <ol class="steps" id="steps">
-        {% for row in rows %}
-          {% with step=row.step placement=row.placement %}
-            <li class="step{% if step.done_at %} is-done{% endif %}{% if placement.late %} is-late{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}" data-reorder="{% if row.movable %}{% url 'planner:step_reorder' step.pk %}{% endif %}">
-              <div class="step-marker{% if row.movable %} step-handle{% endif %}"{% if row.movable %} draggable="true" title="drag to move this step"{% else %} title="step {{ step.position }}"{% endif %}>{% if row.movable %}<span class="step-grip" aria-hidden="true"></span>{% endif %}{{ step.position }}.</div>
-              {% with first=placement.parts|first %}
-              <div class="step-card">
-                <div class="step-row">
-                  <strong class="step-title">{{ step.title }}</strong>
-                  <span class="step-length">{{ row.length }}</span>
-                  <span class="step-when">
-                    {% if step.done_at %}done {{ step.done_at|date:"D j M" }}
-                    {% elif first %}{% if placement.start %}{{ placement.start|date:"D j M" }} <strong>{{ placement.start|date:"H:i" }}</strong>{% else %}no time{% endif %}{% if placement.parts|length > 1 %} · {{ placement.parts|length }} parts{% endif %}
-                    {% elif not placement.unplaceable %}not placed yet{% endif %}
-                  </span>
-                  {% if placement.late and not step.done_at %}<span class="chip chip-late planner-late">late</span>{% endif %}
-                  {% if placement.unplaceable %}<span class="chip chip-late">no free slot</span>{% endif %}
-                  {% if first.pinned and not step.done_at %}<span class="chip chip-keep">pinned</span>{% endif %}
-                  <span class="step-action">
-                    {% if placement.parts|length < 2 or step.done_at %}
-                      <form method="post" action="{% url 'planner:step_done' step.pk %}">
-                        {% csrf_token %}
-                        {% if step.done_at %}
-                          <button type="submit" name="done" value="0" class="btn btn-link btn-sm p-0">reopen</button>
-                        {% else %}
-                          <button type="submit" name="done" value="1" class="btn btn-primary btn-sm">done</button>
-                        {% endif %}
-                      </form>
-                    {% endif %}
-                  </span>
-                </div>
-                {% if step.pinned_not_before > now and not step.done_at %}<div class="step-wait">{% include './partials/wait.html' %}</div>{% endif %}
-                {% if placement.reason %}<div class="step-reason planner-late">{{ placement.reason }}</div>{% endif %}
-
-                <details class="step-more step-menu">
-                  <summary title="parts, constraints and more actions">details</summary>
-                  <div class="step-detail">
-                    {% if step.description %}<div class="step-description">{{ step.description }}</div>{% endif %}
-                    <div class="step-facts">
-                      {% if step.splittable %}<span class="chip">can be split</span>{% endif %}
-                      {% if step.not_before %}<span class="chip">from {{ step.not_before|date:"D j M, H:i" }}</span>{% endif %}
-                      {% if step.deadline %}<span class="chip">by {{ step.deadline|date:"D j M, H:i" }}</span>{% endif %}
-                    </div>
-
-                    <div class="parts">
-                      {% for part in placement.parts %}
-                        <div class="planner-part part{% if part.done %} is-done{% endif %}{% if placement.parts|length < 2 %} single{% endif %}">
-                          {% if placement.parts|length > 1 %}<span class="part-index">{{ forloop.counter }}/{{ placement.parts|length }}</span>{% endif %}
-                          <div class="part-main">
-                            <span class="part-when">{% if part.no_room %}no time, {% widthratio part.length.total_seconds 60 1 %} min{% else %}{{ part.start|date:"D j M" }} <strong>{{ part.start|date:"H:i" }}–{{ part.end|date:"H:i" }}</strong>{% endif %}</span>
-                            {% if part.no_room %}<span class="chip chip-late planner-late">no room</span>{% elif part.late and placement.parts|length > 1 %}<span class="chip chip-late planner-late">late</span>{% endif %}
-                            {% if part.pinned and not part.done %}<span class="chip chip-keep">pinned</span>{% endif %}
-                            {% if part.done %}<span class="chip chip-keep">done</span>{% endif %}
-                            {% if part.why and not part.done and not part.no_room %}<span class="part-why">why here: {{ part.why }}</span>{% endif %}
-                          </div>
-                          <div class="part-actions">
-                            {% include './partials/part_controls.html' %}
-                            {% if part.pk == row.next_part and part.pk and part.length.total_seconds >= 600 %}
-                              {% widthratio part.length.total_seconds 60 1 as part_minutes %}
-                              {% include './partials/partly_done.html' with pk=part.pk start=part.start minutes=part_minutes %}
-                            {% endif %}
-                            {% if placement.parts|length > 1 and part.pk %}
-                              <form method="post" action="{% url 'planner:part_done' part.pk %}" class="planner-inline">
-                                {% csrf_token %}
-                                {% if part.done %}
-                                  <button type="submit" name="done" value="0" class="btn btn-link btn-sm p-0">reopen</button>
-                                {% else %}
-                                  <button type="submit" name="done" value="1" class="btn btn-link btn-sm p-0">done</button>
-                                {% endif %}
-                              </form>
-                            {% endif %}
-                          </div>
-                        </div>
-                      {% empty %}
-                        {% if not placement.unplaceable %}<div class="part single"><span class="text-muted">not placed yet</span></div>{% endif %}
-                      {% endfor %}
-                    </div>
-
-                    <div class="step-tools">
-                      {% if row.movable %}
-                        <form method="post" action="{% url 'planner:step_reorder' step.pk %}" class="step-order">
-                          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                          <button type="submit" name="direction" value="up" class="btn btn-link btn-sm p-0" aria-label="move step {{ step.position }} up" title="move up"{% if not row.can_up %} disabled{% endif %}>▲</button>
-                          <button type="submit" name="direction" value="down" class="btn btn-link btn-sm p-0" aria-label="move step {{ step.position }} down" title="move down"{% if not row.can_down %} disabled{% endif %}>▼</button>
-                        </form>
-                      {% endif %}
-                      {% if not step.done_at %}
-                        <form method="post" action="{% url 'planner:step_move' step.pk %}" class="planner-move">
-                          {% csrf_token %}
-                          <span class="small text-muted">not before</span>
-                          <input type="date" name="when_0" class="form-control form-control-sm" aria-label="move step {{ step.position }} to date" required />
-                          <input type="time" name="when_1" class="form-control form-control-sm" aria-label="and time (optional, default 00:00)" title="time (optional, default 00:00)" />
-                          <button type="submit" class="btn btn-default btn-sm">move</button>
-                        </form>
-                      {% endif %}
-                      <a class="btn btn-default btn-sm" href="{% url 'planner:step_edit' step.pk %}">edit</a>
-                      <button class="btn btn-outline-danger btn-sm"
-                              hx-post="{% url 'planner:step_delete' step.pk %}"
-                              hx-confirm="Delete step {{ step.position }}, '{{ step.title }}'?">
-                        delete
-                      </button>
-                    </div>
-                  </div>
-                </details>
-              </div>
-              {% endwith %}
-            </li>
-          {% endwith %}
+      <ol class="steps" id="steps" data-finished="{{ finished|length }}">
+        {% for row in unfinished %}
+          {% include './partials/step.html' %}
         {% empty %}
-          <li class="text-muted">No steps yet.</li>
+          <li class="text-muted">{% if finished %}Every step is finished.{% else %}No steps yet.{% endif %}</li>
         {% endfor %}
       </ol>
 
@@ -191,51 +70,116 @@
         </div>
       </form>
       </details>
+      {% if finished %}
+        <section class="steps-finished">
+          <h3>Finished</h3>
+          <ol class="steps">
+            {% for row in finished %}
+              {% include './partials/step.html' %}
+            {% endfor %}
+          </ol>
+        </section>
+      {% endif %}
       <form id="reorder-form" method="post" hidden>
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" /><input name="to" />
       </form>
       <script>
-        /* Drag a step by its grip to another place: a line shows where it will land, and dropping saves it. */
+        /* Move a step by its handle: drag it (a line shows where it will land) or press the up and down arrows. */
         (() => {
           const list = document.getElementById("steps");
           const form = document.getElementById("reorder-form");
-          if (!list || !form) return;
-          let dragged = null;
+          const EDGE = 48; // px from the window's edge where a held step scrolls the page
+          let drag = null; // { step, y, target, after, frame }
           const items = () => [...list.querySelectorAll(":scope > .step")];
-          const clear = () => items().forEach((li) => li.classList.remove("drop-before", "drop-after", "dragging"));
-          const spot = (event, li) => (event.clientY < li.getBoundingClientRect().top + li.offsetHeight / 2 ? "before" : "after");
-
-          list.addEventListener("dragstart", (event) => {
-            const handle = event.target.closest(".step-handle");
-            if (!handle) return;
-            dragged = handle.closest(".step");
-            dragged.classList.add("dragging");
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", "step");
-            event.dataTransfer.setDragImage(dragged, 20, 20);
-          });
-          list.addEventListener("dragover", (event) => {
-            const li = event.target.closest(".step");
-            if (!dragged || !li || !li.dataset.reorder) return;
-            event.preventDefault();
-            items().forEach((other) => other.classList.remove("drop-before", "drop-after"));
-            li.classList.add(`drop-${spot(event, li)}`);
-          });
-          list.addEventListener("drop", (event) => {
-            const li = event.target.closest(".step");
-            if (!dragged || !li || !li.dataset.reorder) return clear();
-            event.preventDefault();
-            const order = items().filter((other) => other !== dragged);
-            order.splice(order.indexOf(li) + (spot(event, li) === "after" ? 1 : 0), 0, dragged);
-            const place = order.indexOf(dragged) + 1;
-            const url = dragged.dataset.reorder;
-            clear();
-            dragged = null;
-            form.action = url;
-            form.to.value = place;
+          const save = (step, index) => {
+            form.action = step.dataset.reorder;
+            form.to.value = Number(list.dataset.finished) + index + 1; // the finished steps come first in the chain
             form.requestSubmit();
+          };
+          const clear = () => items().forEach((li) => li.classList.remove("drop-before", "drop-after", "dragging"));
+
+          const aim = () => {
+            const others = items().filter((li) => li.dataset.reorder && li !== drag.step);
+            const below = others.find((li) => {
+              const box = li.getBoundingClientRect();
+              return drag.y < box.top + box.height / 2;
+            });
+            drag.target = below || others.at(-1) || null;
+            drag.after = !below;
+            clear();
+            drag.step.classList.add("dragging");
+            if (drag.target) drag.target.classList.add(drag.after ? "drop-after" : "drop-before");
+          };
+          const scroll = () => {
+            if (!drag) return;
+            const by = drag.y < EDGE ? -8 : drag.y > window.innerHeight - EDGE ? 8 : 0;
+            if (by && drag.target) {
+              window.scrollBy(0, by);
+              aim();
+            }
+            drag.frame = requestAnimationFrame(scroll);
+          };
+          const escape = (event) => { if (event.key === "Escape") stop(); };
+          const stop = () => {
+            const ended = drag;
+            document.removeEventListener("keydown", escape);
+            cancelAnimationFrame(drag.frame);
+            drag = null;
+            clear();
+            return ended;
+          };
+
+          list.addEventListener("pointerdown", (event) => {
+            const handle = event.target.closest(".step-handle");
+            if (!handle || event.button !== 0 || drag) return;
+            handle.setPointerCapture(event.pointerId);
+            drag = { step: handle.closest(".step"), pointer: event.pointerId, from: event.clientY, y: event.clientY, target: null };
+            drag.frame = requestAnimationFrame(scroll);
+            document.addEventListener("keydown", escape);
           });
-          list.addEventListener("dragend", () => { dragged = null; clear(); });
+          list.addEventListener("pointermove", (event) => {
+            if (!drag || event.pointerId !== drag.pointer) return;
+            drag.y = event.clientY;
+            if (drag.target || Math.abs(drag.y - drag.from) > 4) aim(); // a click is not a drag
+          });
+          list.addEventListener("pointerup", (event) => {
+            if (!drag || event.pointerId !== drag.pointer) return;
+            const { step, target, after } = stop();
+            if (!target) return;
+            const before = items();
+            const order = before.filter((li) => li !== step);
+            order.splice(order.indexOf(target) + (after ? 1 : 0), 0, step);
+            if (order.indexOf(step) !== before.indexOf(step)) save(step, order.indexOf(step));
+          });
+          list.addEventListener("pointercancel", () => { if (drag) stop(); });
+
+          // deadlines and ticks are saved without a reload: the new list opens the same steps, and a date keeps the focus
+          const kept = window.plannerSteps;
+          delete window.plannerSteps;
+          if (kept) {
+            items().forEach((li) => { li.querySelector(".step-more").open = kept.open.includes(li.dataset.step); });
+            items().find((li) => kept.focus && li.dataset.step === kept.focus)?.querySelector(".step-due-show").focus();
+          }
+          list.closest(".series-page").addEventListener("htmx:configRequest", (event) => {
+            const open = items().filter((li) => li.querySelector(".step-more").open).map((li) => li.dataset.step);
+            window.plannerSteps = { open, focus: event.target.closest(".step-due")?.closest(".step").dataset.step };
+          });
+
+          const FOCUS = "planner-moved-step"; // the page reloads: the handle keeps the focus, to press again
+          list.addEventListener("keydown", (event) => {
+            const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+            const step = event.target.closest(".step-handle")?.closest(".step");
+            if (!by || !step || drag) return;
+            event.preventDefault();
+            const order = items();
+            const place = order.indexOf(step) + by;
+            if (event.repeat || !order[place]?.dataset.reorder) return;
+            sessionStorage.setItem(FOCUS, step.dataset.reorder);
+            save(step, place);
+          });
+          const moved = sessionStorage.getItem(FOCUS);
+          sessionStorage.removeItem(FOCUS);
+          if (moved) items().find((li) => li.dataset.reorder === moved)?.querySelector(".step-handle").focus();
         })();
       </script>
     {% else %}

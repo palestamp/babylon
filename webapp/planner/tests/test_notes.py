@@ -87,7 +87,7 @@ class CompetitionNoteTests(TestCase):
 
 
 class NotePageTests(FrozenClockMixin, TestCase):
-    def test_the_series_list_and_series_page_show_the_notes(self) -> None:
+    def test_the_series_list_shows_the_notes_and_the_series_page_only_the_gap(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         chain = evenings("Exams", deadline=at(12, 9))
@@ -99,4 +99,5 @@ class NotePageTests(FrozenClockMixin, TestCase):
         detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
         self.assertContains(overview, "only 2 h is free (1 h short)")
-        self.assertContains(detail, "only 2 h is free (1 h short)")
+        self.assertNotContains(detail, "is free")
+        self.assertContains(detail, "1 day late")

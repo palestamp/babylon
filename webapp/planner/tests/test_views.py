@@ -109,26 +109,35 @@ class PlannerViewTests(TestCase):
         response = self.get("planner:series_detail", chain.pk)
 
         self.assertEqual([row["step"].position for row in response.context["rows"]], [1, 2, 3])
-        self.assertContains(response, "done")
-        self.assertContains(response, "not before")
+        self.assertContains(response, "finished ")
 
-    def test_chain_page_is_one_row_per_step_with_the_rest_behind_details(self) -> None:
-        chain = make_chain(3)
-        Step.objects.filter(series=chain, position=1).update(done_at=timezone.now())
+    def test_chain_page_is_one_closed_line_per_step(self) -> None:
+        chain = make_chain(4)
+        Step.objects.filter(series=chain, position__lte=2).update(done_at=timezone.now(), deadline=timezone.now())
         replan()
 
         page = self.get("planner:series_detail", chain.pk).content.decode()
 
-        self.assertEqual(page.count('class="step-row"'), 3)
-        self.assertEqual(page.count('<details class="step-more step-menu">'), 3)
-        row = page.split('class="step-row"')[2].split("</details>")[0]  # step 2: its row, then its details
-        self.assertLess(row.index('name="done" value="1"'), row.index("<details"))  # "done" stays on the row
-        for rare in ("move to", "not before", "why here", "delete", "can be split"):
-            before_details = row.split("<details")[0]
-            self.assertNotIn(rare, before_details)
-        self.assertIn("why here", row)
+        working, finished = page.split('<details class="add-step">')  # the finished steps are below the add form
+        self.assertEqual([part.count('<details class="step-more"') for part in (working, finished)], [2, 2])
+        steps = [step for part in (finished, working) for step in part.split('<details class="step-more"')[1:]]
+        self.assertEqual([step[0] for step in steps], [">"] * 4)  # none is open
+        lines = [step.split("</summary>")[0] for step in steps]
+        for line in lines:
+            self.assertNotIn("<button", line)
+        for line in lines[:2]:  # a finished step only says when
+            self.assertEqual(line.count('class="step-fact"'), 1)
+            self.assertIn("finished ", line)
+            self.assertNotIn("chip-late", line)
+        # one thing to finish (the current step), one to take back (the latest finished one)
+        self.assertEqual([step.count('name="done" value="1"') for step in steps], [0, 0, 1, 0])
+        self.assertEqual([step.count('name="done" value="0"') for step in steps], [0, 1, 0, 0])
+        header = page.split('class="series-head"')[1].split("</header>")[0]
+        self.assertNotIn("Chain", header)
+        self.assertNotIn("priority", header)
+        for gone in ("move to", "not before", "unpin", "partly done"):  # those are in the week
+            self.assertNotIn(gone, page)
         self.assertIn('<details class="add-step">', page)  # the form is tucked away while there are steps
-        self.assertIn("reopen", page.split('class="step-row"')[1].split("</details>")[0].split("<details")[0])
 
     def test_chain_page_opens_the_add_form_when_there_are_no_steps(self) -> None:
         chain = make_chain(0)
@@ -284,13 +293,14 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.post("planner:step_move", step.pk, when_0=target.strftime("%Y-%m-%d"), when_1=target.strftime("%H:%M"))
         step.refresh_from_db()
         moved = step.start
-        detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        assert step.start is not None
+        week = self.client.get(reverse("planner:week"), {"start": timezone.localdate(step.start).isoformat()})
         self.post("planner:step_move", step.pk, clear="1")
         step.refresh_from_db()
 
         assert moved is not None and step.start is not None
         self.assertGreaterEqual(moved, target.replace(second=0, microsecond=0))
-        self.assertContains(detail, "not before")
+        self.assertContains(week, "not before")
         self.assertIsNone(step.pinned_not_before)
         self.assertLess(step.start, moved)
 
@@ -382,7 +392,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         local = timezone.localtime(part.start)
 
         self.post("planner:place", kind="part", id=part.pk, when_0=f"{local:%Y-%m-%d}", when_1=f"{local:%H:%M}")
-        page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        page = self.client.get(reverse("planner:week"), {"start": f"{local:%Y-%m-%d}"})
         self.assertTrue(first.parts.get().pinned)
         self.assertContains(page, ">unpin<", count=1)  # only the pinned part offers it
 
@@ -415,11 +425,12 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         replan()
         part = step.parts.get()
 
-        page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        day = timezone.localdate(part.start).isoformat()
+        page = self.client.get(reverse("planner:week"), {"start": day})
         bad = self.post("planner:place", kind="part", id=part.pk, when_0="", follow=True)
         self.post("planner:place", kind="part", id=part.pk, when_0="2030-01-07", when_1="17:30")
 
-        self.assertContains(page, "move to")
+        self.assertContains(page, "change time")
         self.assertContains(bad, "Pick a date and a time")
         part.refresh_from_db()
         self.assertTrue(part.pinned)
@@ -472,14 +483,19 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertContains(response, "Practice (2/2)")
         self.assertContains(response, 'title="part 1 of 2">1/2</span>')  # in the dialog, after the step's name
 
-    def test_the_series_page_lists_parts_with_their_own_buttons(self) -> None:
-        response = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
+    def test_the_series_page_finishes_and_reopens_parts_in_order(self) -> None:
+        first, second = (reverse("planner:part_done", args=[p.pk]) for p in self.step.parts.order_by("index"))
+        series = reverse("planner:series_detail", args=[self.chain.pk])
 
-        first, second = self.step.parts.order_by("index")
-        self.assertContains(response, "can be split")
-        self.assertContains(response, reverse("planner:part_done", args=[first.pk]))
-        self.assertContains(response, reverse("planner:part_done", args=[second.pk]))
-        self.assertNotContains(response, reverse("planner:step_done", args=[self.step.pk]))  # per-part instead
+        before = self.client.get(series)
+        self.client.post(first, {"done": "1"})
+        after = self.client.get(series).content.decode()
+
+        self.assertContains(before, first)
+        self.assertNotContains(before, second)
+        self.assertNotContains(before, reverse("planner:step_done", args=[self.step.pk]))  # per part instead
+        self.assertEqual([after.count(f'action="{url}"') for url in (first, second)], [1, 1])
+        self.assertEqual((after.count('name="done" value="0"'), after.count('name="done" value="1"')), (1, 1))
 
     def test_finishing_parts_through_the_page(self) -> None:
         first, second = self.step.parts.order_by("index")
@@ -496,7 +512,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         first, second = self.step.parts.order_by("index")
         url = reverse("planner:part_partly_done", args=[first.pk])
 
-        page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
+        page = self.client.get(reverse("planner:week"), {"start": timezone.localdate(first.start).isoformat()})
         self.assertContains(page, url)
         self.assertNotContains(page, reverse("planner:part_partly_done", args=[second.pk]))
 
@@ -509,7 +525,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertEqual((first.done_at is not None, first.length), (True, timedelta(minutes=20)))
         self.assertEqual(self.client.get(url).status_code, 405)
 
-    def test_a_wait_shows_in_the_week_and_on_the_step_until_cleared(self) -> None:
+    def test_a_wait_shows_in_the_week_until_cleared(self) -> None:
         wait = timezone.now() + timedelta(hours=1)
         clear = reverse("planner:step_move", args=[self.step.pk])
         series = reverse("planner:series_detail", args=[self.chain.pk])
@@ -517,10 +533,8 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
             Step.objects.filter(pk=self.step.pk).update(pinned_not_before=when)
             start = timezone.localdate(scheduler.current()[1].placements[self.step.pk].start)
             week = reverse("planner:week") + f"?start={(start - timedelta(days=start.weekday())).isoformat()}"
-            for page in (week, series):
-                with self.subTest(page=page, shown=shown):
-                    shown_part = self.client.get(page).content.split(b"step-more")[0]
-                    self.assertEqual(b'name="clear"' in shown_part, shown)
+            with self.subTest(shown=shown):
+                self.assertEqual(b'name="clear"' in self.client.get(week).content, shown)
 
         Step.objects.filter(pk=self.step.pk).update(pinned_not_before=wait)
         back = self.client.post(clear, {"clear": "1", "next": series})
@@ -620,7 +634,7 @@ class StalePlanTests(TestCase):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
-    def test_every_part_a_page_shows_gets_its_own_done_button(self) -> None:
+    def test_every_part_a_page_shows_is_a_stored_one(self) -> None:
         # a long step stored as one block, as an older version of the rules would have left it
         chain = make_chain(0, draining=True, window_start=time(8), window_end=time(22))
         step = Step.objects.create(
@@ -635,7 +649,7 @@ class StalePlanTests(TestCase):
         parts = list(step.parts.order_by("index"))
         self.assertGreaterEqual(len(parts), 3)  # re-planned into blocks of at most the block limit
         for part in parts:
-            self.assertContains(page, reverse("planner:part_done", args=[part.pk]))
+            self.assertContains(page, f"#part-{part.pk}")
 
     def test_the_series_list_syncs_too(self) -> None:
         chain = make_chain(1)

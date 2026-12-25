@@ -60,13 +60,16 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".step")).to_have_count(2)
         self.assertEqual(Step.objects.filter(series__title="Driving theory", start__isnull=False).count(), 2)
 
+        self.page.locator(".step summary").first.click()  # the steps are closed at first
         self.page.locator(".step").first.get_by_role("button", name="done", exact=True).click()
         expect(self.page.locator(".step.is-done")).to_have_count(1)
-        expect(self.page.locator(".step").first.get_by_role("button", name="reopen")).to_be_visible()
+        finished = self.page.locator(".steps-finished .step")  # below the steps still to do
+        finished.locator("summary").click()
+        expect(finished.get_by_role("button", name="reopen")).to_be_visible()
 
         self.accept_dialogs()
-        self.page.locator(".step").last.locator(".step-menu summary").click()  # delete is in the step menu
-        self.page.locator(".step").last.get_by_role("button", name="delete").click()
+        self.page.locator("#steps .step summary").click()
+        self.page.locator("#steps .step").get_by_role("button", name="delete").click()
         expect(self.page.locator(".step")).to_have_count(1)
         self.assert_no_js_errors()
 
@@ -75,9 +78,11 @@ class TestPlanner(BrowserTestCase):
             title="Gym", kind=Series.Kind.SINGLE, start="2099-01-01T10:00Z", duration_minutes=60
         )
         self.page.goto(self.url(reverse("planner:series_detail", args=[series.pk])))
+        expect(self.page.get_by_role("button", name="delete")).to_have_count(0)  # it is on the edit page
+        self.page.get_by_role("link", name="edit").click()
 
         self.accept_dialogs()
-        self.page.click("button:has-text('delete')")
+        self.page.get_by_role("button", name="delete").click()
 
         self.page.wait_for_url(self.url(reverse("planner:series_list")))
         self.assertFalse(Series.objects.exists())
@@ -100,32 +105,36 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("input[name=min_part_minutes]")).to_be_visible()
         self.page.click("button:has-text('add step')")
 
-        expect(self.page.locator(".planner-part")).to_have_count(2)
-        expect(self.page.locator(".planner-part").first).to_be_hidden()  # the parts are behind "details"
-        self.page.locator(".step-more summary").click()
-        self.page.locator(".planner-part").first.get_by_role("button", name="done", exact=True).click()
-        self.page.locator(".step-more summary").click()  # the page reloaded: details are closed again
-        expect(self.page.locator(".planner-part").first.get_by_role("button", name="reopen")).to_be_visible()
+        parts = self.page.locator(".part")
+        expect(parts).to_have_count(2)
+        expect(parts.first).to_be_hidden()  # the steps are closed at first
+        self.page.locator(".step summary").click()
+        parts.first.get_by_role("button", name="done", exact=True).click()
+        expect(parts.first.get_by_role("button", name="reopen")).to_be_visible()  # what was open stays open
+        self.page.locator(".step summary").click()
+        expect(parts.first).to_be_hidden()
         self.assert_no_js_errors()
 
-    def test_set_time_opens_on_the_part_and_moves_it(self) -> None:
+    def test_a_part_opens_in_its_week_and_is_moved_there(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
-        Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60)
+        later = timezone.now() + timedelta(days=15)  # not the week the planner opens on
+        step = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60, not_before=later)
+        replan()
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
 
-        expect(self.page.locator("input[aria-label='date of this part']")).to_be_hidden()
-        self.page.locator(".step-more summary").click()
-        self.page.get_by_role("button", name="move to").click()
-        expect(self.page.locator("input[aria-label='date of this part']")).to_be_visible()
-        target = (timezone.localtime() + timedelta(days=2)).replace(hour=17, minute=30)
-        self.page.fill("input[aria-label='date of this part']", target.strftime("%Y-%m-%d"))
-        self.page.fill("input[aria-label='start time of this part']", "17:30")
-        self.page.get_by_role("button", name="save").click()
+        self.page.locator(".step summary").click()
+        self.page.locator(".part-when").click()
+        dialog = self.page.locator(".week-modal:visible")
+        expect(dialog).to_contain_text("Ch1")
+        self.assertNotIn("#", self.page.url)  # a reload shows the week alone
+        dialog.get_by_role("button", name="change time").click()
+        dialog.get_by_label("start time").fill("17:30")
+        dialog.get_by_label("end time").fill("18:30")
+        dialog.get_by_role("button", name="Save").first.click()
 
-        expect(self.page.locator(".step-when")).to_contain_text("17:30")  # the row shows the new time
-        self.page.locator(".step-more summary").click()
-        expect(self.page.locator(".part-when").first).to_contain_text("17:30")
-        expect(self.page.get_by_role("button", name="unpin")).to_be_visible()
+        expect(self.page.locator(".week-event.pinned")).to_contain_text("17:30")
+        expect(self.page.locator(".week-modal:visible")).to_have_count(0)
+        self.assertTrue(step.parts.get().pinned)
         self.assert_no_js_errors()
 
     def test_move_one_occurrence_of_a_recurring_event(self) -> None:
@@ -354,7 +363,7 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("#id_duration_minutes", "60")
         self.page.click("button:has-text('create')")
 
-        expect(self.page.locator(".chips")).to_contain_text("draining")
+        expect(self.page.locator(".series-title h2 sup")).to_contain_text("draining")
         self.page.goto(self.url(reverse("planner:series_list")))
         expect(self.page.locator(".planner-tag")).to_have_count(0)  # no dots, the series page says so
         self.assert_no_js_errors()
@@ -670,26 +679,95 @@ class TestPlanner(BrowserTestCase):
             self.assertTrue(self.page.evaluate("window.__loaded === true"))  # no reload either way
         self.assert_no_js_errors()
 
-    def test_steps_can_be_re_arranged_by_the_buttons_and_by_dragging(self) -> None:
+    def test_steps_can_be_re_arranged_by_keyboard_mouse_and_touch(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
-        for position, title in enumerate(("One", "Two", "Three"), start=1):
+        # a finished step before them, shown elsewhere: places still count from it
+        Step.objects.create(series=chain, position=1, title="Zero", duration_minutes=30, done_at=timezone.now())
+        for position, title in enumerate(("One", "Two", "Three"), start=2):
             Step.objects.create(series=chain, position=position, title=title, duration_minutes=30)
         replan()
-        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        page = self.page
+        page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        steps = page.locator("#steps .step-title")
 
-        def titles() -> list[str]:
-            return list(Step.objects.filter(series=chain).order_by("position").values_list("title", flat=True))
+        page.locator(".step-handle").nth(2).press("ArrowUp")
+        expect(steps).to_have_text(["One", "Three", "Two"])
+        expect(page.locator(".step-handle").nth(1)).to_be_focused()  # to go on pressing
+        page.keyboard.press("ArrowUp")
+        expect(steps).to_have_text(["Three", "One", "Two"])
 
-        self.page.locator(".step").nth(2).locator(".step-more summary").click()  # the arrows are in the details
-        self.page.get_by_role("button", name="move step 3 up").click()
-        expect(self.page.locator(".step").nth(1)).to_contain_text("Three")
-        self.assertEqual(titles(), ["One", "Three", "Two"])
+        grip, first = page.locator(".step-handle").nth(2).bounding_box(), steps.nth(0).bounding_box()
+        assert grip is not None and first is not None
+        page.mouse.move(grip["x"] + 5, grip["y"] + 5)
+        page.mouse.down()
+        page.mouse.move(grip["x"] + 5, first["y"] + 20, steps=4)
+        page.mouse.move(grip["x"] + 5, first["y"] - 2)
+        expect(page.locator(".step").nth(0)).to_have_class("step drop-before")
+        page.keyboard.press("Escape")  # not after all
+        page.mouse.up()
+        expect(page.locator(".drop-before")).to_have_count(0)
+        expect(steps).to_have_text(["Three", "One", "Two"])
 
-        self.page.locator(".step").nth(2).locator(".step-handle").drag_to(
-            self.page.locator(".step").nth(0).locator(".step-title"), target_position={"x": 5, "y": 2}
+        touch = page.context.new_cdp_session(page)
+        x, y = grip["x"] + 5, grip["y"] + 5
+        touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        for to in (y - 20, first["y"] + 10, first["y"] - 2):
+            touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": to}]})
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        expect(steps).to_have_text(["Two", "Three", "One"])
+
+        grip, last = (
+            page.locator(".step-handle").nth(0).bounding_box(),
+            page.locator("#steps .step").nth(2).bounding_box(),
         )
-        expect(self.page.locator(".step").nth(0)).to_contain_text("Two")
-        self.assertEqual(titles(), ["Two", "One", "Three"])
+        assert grip is not None and last is not None
+        page.mouse.move(grip["x"] + 5, grip["y"] + 5)
+        page.mouse.down()
+        page.mouse.move(grip["x"] + 5, last["y"] + last["height"] - 2, steps=4)
+        page.mouse.up()
+        expect(steps).to_have_text(["Three", "One", "Two"])
+        self.assert_no_js_errors()
+
+    def test_a_deadline_is_set_and_removed_from_the_chains_page_without_a_reload(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        for position, title in enumerate(("One, with a longer name", "Two"), start=1):
+            Step.objects.create(series=chain, position=position, title=title, duration_minutes=30 * position * position)
+        replan()
+        page = self.page
+        page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        page.evaluate("window.sameDocument = true")
+        second = page.locator("#steps .step").nth(1)
+        second.locator("summary").click()
+
+        day = timezone.localdate() + timedelta(days=9)
+        second.get_by_role("button", name="set a deadline").click()
+        expect(second.get_by_role("dialog")).to_be_visible()
+        expect(second.locator("input[name=day]")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(second.get_by_role("dialog")).to_be_hidden()
+        second.get_by_role("button", name="set a deadline").click()
+        second.locator("input[name=day]").fill(day.isoformat())
+        second.get_by_role("button", name="save").click()
+
+        shown = second.locator(".step-due-show")
+        expect(shown).to_have_text(f"by {day:%a} {day.day} {day:%b}")
+        expect(shown).to_be_focused()
+        expect(second.locator(".step-detail")).to_be_visible()  # what was open stays open
+        expect(page.locator("#messages")).to_contain_text("Undo")
+        # the columns line up, whatever the lengths
+        for column, edge in ((".step-length", "right"), (".step-due", "left")):
+            edges = page.locator(f"#steps {column}").evaluate_all(
+                f"cells => cells.map((cell) => Math.round(cell.getBoundingClientRect().{edge}))"
+            )
+            self.assertEqual(len(set(edges)), 1, (column, edges))
+
+        shown.click()
+        second.get_by_role("button", name="remove").click()
+        expect(second.get_by_role("button", name="set a deadline")).to_be_visible()
+        self.assertIsNone(Step.objects.get(title="Two").deadline)
+        self.assertTrue(page.evaluate("window.sameDocument"))
+        page.locator(".step-handle").nth(1).press("ArrowUp")  # the swapped list still re-orders
+        expect(page.locator("#steps .step-title")).to_have_text(["Two", "One, with a longer name"])
         self.assert_no_js_errors()
 
     def test_rest_buffers_show_after_draining_blocks_and_follow_a_drag(self) -> None:
@@ -985,9 +1063,9 @@ class TestPlanner(BrowserTestCase):
         replan()
         self.set_viewport("mobile")
 
-        for name in ("series_list", "settings"):
+        for name, args in (("series_list", []), ("settings", []), ("series_detail", [chain.pk])):
             with self.subTest(page=name):
-                self.page.goto(self.url(reverse(f"planner:{name}")))
+                self.page.goto(self.url(reverse(f"planner:{name}", args=args)))
                 overflow = self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                 self.assertLessEqual(overflow, 0)
         self.page.goto(self.url(reverse("planner:series_list")))

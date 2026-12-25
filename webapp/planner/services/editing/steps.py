@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import F
 
 from ...forms import StepForm
-from ...models import Series, Step, StepPart
+from ...models import DEADLINE_TOO_EARLY, Series, Step, StepPart
 from ..local_time import local_clock
 from ..overview import movable_from
 from ..scheduler import replan
@@ -89,6 +89,18 @@ def save_step(form: StepForm) -> Step:
         step: Step = form.save()
         replan()
     return step
+
+
+def set_deadline(step: Step, deadline: datetime | None) -> None:
+    """The step should be finished by `deadline`; None: it has none of its own."""
+    if step.done_at is not None:
+        raise PlannerError("A finished step needs no deadline.")
+    if deadline is not None and step.not_before is not None and deadline <= step.not_before:
+        raise PlannerError(DEADLINE_TOO_EARLY)
+    with transaction.atomic():
+        step.deadline = deadline
+        step.save(update_fields=["deadline"])
+        replan()
 
 
 def delete_step(step: Step) -> None:
