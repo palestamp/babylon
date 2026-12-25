@@ -260,7 +260,7 @@ class DrainingMarkerTests(TestCase):
                 "kind": "recurring",
                 "priority": "50",
                 "draining": "on",
-                "color": "#336699",
+                "color": "#0666c0",
                 "start_0": "2026-12-07",
                 "start_1": "09:00",
                 "duration_minutes": "540",

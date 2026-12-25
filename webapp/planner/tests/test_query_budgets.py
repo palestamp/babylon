@@ -41,7 +41,7 @@ class PlannerData(QueryBudgetCase):
                 start=timezone.now(),
                 duration_minutes=30,
                 rrule="FREQ=DAILY",
-                color="#336699",
+                color="#0666c0",
             )
             label = Label.objects.create(name=f"Evenings {self.n}")
             evenings = label.times.create(start=timezone.now(), duration_minutes=600, rrule="FREQ=DAILY")
@@ -179,5 +179,5 @@ class PlannerMcpQueryBudgets(PlannerData):
         self.grow(1)
         concert = {"title": "Concert", "kind": "single", "priority": 90, "start": "2030-01-07 18:00", "minutes": 60}
         self.assert_budget(
-            self.tool("planner_what_if", add=[concert]), 13
-        )  # the same: both plans are solved in memory, nothing is written
+            self.tool("planner_what_if", add=[concert]), 14
+        )  # the same: both plans are solved in memory, nothing is written; and the colours in use, for the new one's

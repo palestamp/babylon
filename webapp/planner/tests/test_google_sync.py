@@ -334,13 +334,13 @@ class ReadOnlyTests(GoogleCase):
         self.assertTrue(Series.objects.filter(pk=self.series.pk).exists())
 
     def test_only_priority_draining_and_colour_are_yours(self) -> None:
-        form = ImportedSeriesForm({"priority": 42, "draining": "on", "color": "#123456"}, instance=self.series)
+        form = ImportedSeriesForm({"priority": 42, "draining": "on", "color": "#0666c0"}, instance=self.series)
         self.assertTrue(form.is_valid(), form.errors)
 
         editing.save_series(form)
 
         self.series.refresh_from_db()
-        self.assertEqual((self.series.priority, self.series.draining, self.series.color), (42, True, "#123456"))
+        self.assertEqual((self.series.priority, self.series.draining, self.series.color), (42, True, "#0666c0"))
 
     def test_the_full_form_cannot_change_what_google_owns(self) -> None:
         data = {

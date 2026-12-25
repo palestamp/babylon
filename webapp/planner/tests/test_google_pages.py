@@ -61,7 +61,7 @@ class SeriesPageTests(PageCase):
         self.assertNotIn('name="rrule"', page)
 
         response = self.client.post(
-            url, {"priority": 5, "draining": "on", "color": "#abcdef", "show_on_year": "on", "title": "Ignored"}
+            url, {"priority": 5, "draining": "on", "color": "#0666c0", "show_on_year": "on", "title": "Ignored"}
         )
 
         self.assertEqual(response.status_code, 302)

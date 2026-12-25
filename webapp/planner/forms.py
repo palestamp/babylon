@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from webapp.forms import BootstrapFormMixin, DateInput
 
+from . import palette
 from .models import DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
 from .services import config
 from .services.local_time import on_wall, wall
@@ -69,11 +70,31 @@ class TimeInput(forms.TimeInput):
         super().__init__(**kwargs)
 
 
-class ColorInput(forms.TextInput):
-    input_type = "color"
+class Swatches(forms.RadioSelect):
+    template_name = "planner/partials/swatches.html"
 
 
-class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
+class ColorForm(BootstrapFormMixin):
+    """A form with a colour picked from the presets (`palette.py`)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        row: Series | Label = self.instance  # type: ignore[attr-defined]  # a ModelForm's
+        choices = list(palette.PRESETS)
+        if row.pk is None:
+            self.initial["color"] = _offered_color
+        elif row.color not in dict(choices):
+            choices.append((row.color, "As it is"))  # from before the presets: kept until you pick another
+        self.fields["color"] = forms.ChoiceField(choices=choices, widget=Swatches(), label="Colour")
+
+
+def _offered_color() -> str:
+    labels = Label.objects.order_by().values_list("color")
+    used = Series.objects.order_by().values_list("color").union(labels, all=True).order_by("color")
+    return palette.least_used(color for (color,) in used)
+
+
+class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
     weekdays = forms.MultipleChoiceField(choices=WEEKDAYS, required=False, widget=forms.CheckboxSelectMultiple)
 
     class Meta:
@@ -104,7 +125,6 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         }
         widgets = {
             "kind": forms.Select(attrs={"x-model": "kind"}),
-            "color": ColorInput(),
             "description": forms.Textarea(attrs={"rows": 2}),
             "depends_on": forms.CheckboxSelectMultiple(),
             "rrule": forms.TextInput(attrs={"list": "rrule-presets", "placeholder": "FREQ=WEEKLY;BYDAY=MO,WE"}),
@@ -163,16 +183,15 @@ class SeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         return False
 
 
-class ImportedSeriesForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+class ImportedSeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     """A series imported from Google Calendar: Google owns the rest (`services/google_sync.py`)."""
 
     class Meta:
         model = Series
         fields = ["priority", "draining", "color", "show_on_year"]
-        widgets = {"color": ColorInput()}
 
 
-class LabelForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     """A label: all time except other labels, or the times it gets (`LabelTimeForm`). A new one can be given its first
     weekly time here."""
 
@@ -195,7 +214,6 @@ class LabelForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         model = Label
         fields = ["name", "color", "all_time", "outside"]
         widgets = {
-            "color": ColorInput(),
             "all_time": forms.CheckboxInput(attrs={"x-model": "all"}),
             "outside": forms.CheckboxSelectMultiple(),
         }

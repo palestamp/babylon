@@ -7,6 +7,8 @@ from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Q
 
+from . import palette
+
 DEFAULT_MIN_PART_MINUTES = 30
 DEADLINE_TOO_EARLY = "The deadline must be after the earliest start."
 COLOR = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a #rrggbb colour.")
@@ -41,7 +43,7 @@ class Label(models.Model):
     DEFAULT = "default"
 
     name = models.CharField(max_length=60, unique=True)
-    color = models.CharField(max_length=7, default="#6c757d", validators=[COLOR])
+    color = models.CharField(max_length=7, default=palette.DEFAULT, validators=[COLOR])
     all_time = models.BooleanField(
         "all time", default=False, help_text="It covers all time, except that of the labels you leave out."
     )
@@ -85,7 +87,7 @@ class Series(CheckedInClean):
         default=False,
         help_text="Show it on the year view, like a chain (single and recurring events; chains are always there).",
     )
-    color = models.CharField(max_length=7, default="#6c757d", validators=[COLOR])
+    color = models.CharField(max_length=7, default=palette.DEFAULT, validators=[COLOR])
 
     # chain: where it may go (empty: anywhere)
     label = models.ForeignKey(
