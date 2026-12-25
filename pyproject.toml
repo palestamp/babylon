@@ -10,7 +10,7 @@ dependencies = [
     "markdown",
     "Pillow",
     "django-htmx",
-    "openai>=3.74.1",
+    "openai>=3.75.0",
     "django-lexorank",
     "openai-agents>=0.28.0",
     "strawberry-graphql-django>=0.99.4",
