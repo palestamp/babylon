@@ -1350,9 +1350,18 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
   width: auto;
 }
 
-.partly-done-shares {
-  display: flex;
-  gap: 0.3rem;
+.planner .finish-choice > .btn-primary {
+  border-color: var(--hair);
+}
+
+.week-budget-form form {
+  display: grid;
+  gap: .35rem;
+}
+
+.week-budget-form form + form {
+  border-top: 1px solid var(--hair);
+  padding-top: .35rem;
 }
 
 .modal-unsaved {
@@ -1898,16 +1907,6 @@ button.week-event.assumed {
 @media (min-width: 768px) {
   .planner .series-table td:nth-child(1),
   .planner .series-table th:nth-child(1) { width: 27%; }
-  .planner .series-table td:nth-child(2),
-  .planner .series-table th:nth-child(2) { width: 11%; }
-  .planner .series-table td:nth-child(3),
-  .planner .series-table th:nth-child(3) { width: 9%; }
-  .planner .series-table td:nth-child(4),
-  .planner .series-table th:nth-child(4) { width: 7%; }
-  .planner .series-table td:nth-child(5),
-  .planner .series-table th:nth-child(5) { width: 17%; }
-  .planner .series-table td:nth-child(6),
-  .planner .series-table th:nth-child(6) { width: 16%; }
 }
 
 .google-fold {
@@ -2173,19 +2172,15 @@ button.week-event.assumed {
   }
 
   /* the column heads are gone: the cells that don't speak for themselves are named */
-  .planner .series-table td:nth-child(3)::before {
-    content: "priority ";
-  }
-
-  .planner .series-table td:nth-child(4):not(:empty)::after {
+  .planner .series-table .plan-done:not(:empty)::after {
     content: " done";
   }
 
-  .planner .series-table td:nth-child(5)::before {
+  .planner .series-table .plan-next::before {
     content: "next ";
   }
 
-  .planner .series-table td:nth-child(6):not(:empty)::before {
+  .planner .series-table .plan-waits:not(:empty)::before {
     content: "waits for ";
   }
 
@@ -2223,4 +2218,23 @@ button.week-event.assumed {
   .planner-level-series {
     flex-direction: column;
   }
+}
+
+.plan-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.plan-nav a {
+  padding: .5rem 0;
+  border-bottom: 2px solid transparent;
+}
+
+.plan-nav [aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+  border-color: currentColor;
 }

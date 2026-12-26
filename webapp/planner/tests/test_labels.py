@@ -344,9 +344,9 @@ class PageTests(LabelCase):
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
 
     def test_the_whole_way_through_the_pages(self) -> None:
-        settings = reverse("planner:settings")
+        settings = reverse("planner:series_list") + "?view=availability"
         form = {"name": "Work", "color": "#0666c0", "weekdays": ["0"], "time_start": "09:00", "time_end": "17:00"}
-        self.assertRedirects(self.client.post(reverse("planner:label_new"), form), settings + "#labels")
+        self.assertRedirects(self.client.post(reverse("planner:label_new"), form), settings)
         work = Label.objects.get()
         self.assertContains(self.client.get(settings), "Mon 09:00-17:00")
         more = {"weekdays": ["5"], "time_start": "10:00", "time_end": "12:00", "first_day": "2026-12-07"}
@@ -359,7 +359,7 @@ class PageTests(LabelCase):
 
         chain = anywhere(1, label=work)
         for url in (reverse("planner:series_list"), reverse("planner:series_detail", args=[chain.pk])):
-            self.assertContains(self.client.get(url), "in Work")
+            self.assertContains(self.client.get(url), "Work")
         monday, saturday = work.times.all()
         skipped = {"start": at(12, 7, 9).isoformat()}
         self.client.post(reverse("planner:label_time_skip", args=[monday.pk]), {"start": at(12, 14, 9).isoformat()})

@@ -39,6 +39,7 @@ urlpatterns = [
     path("parts/<int:pk>/done/", views.part_done, name="part_done"),
     path("parts/<int:pk>/partly-done/", views.part_partly_done, name="part_partly_done"),
     path("place/", views.place, name="place"),
+    path("days/off/", views.day_off, name="day_off"),
     path("days/budget/", views.day_budget, name="day_budget"),
     path("undo/", views.undo, name="undo"),
     path("parts/<int:pk>/unpin/", views.part_unpin, name="part_unpin"),

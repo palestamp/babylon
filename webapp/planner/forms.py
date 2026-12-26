@@ -63,6 +63,33 @@ class DateTimeField(forms.SplitDateTimeField):
         return from_current_timezone(datetime.combine(data_list[0], data_list[1] or time.min))
 
 
+class DeadlineInput(SplitDateTimeInput):
+    def decompress(self, value: datetime | None) -> list[Any]:
+        day, clock = super().decompress(value)
+        if clock == time.min:
+            return [day - timedelta(days=1), None]
+        return [day, clock]
+
+
+def deadline_at(day: date, clock: time | None) -> datetime:
+    if clock is None:
+        day, clock = day + timedelta(days=1), time.min
+    return from_current_timezone(datetime.combine(day, clock))
+
+
+class DeadlineField(DateTimeField):
+    widget = DeadlineInput
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.help_text = self.help_text.replace(DATE_HINT, "Leave the time blank to include the whole day.")
+
+    def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
+        if data_list and data_list[0]:
+            return deadline_at(data_list[0], data_list[1])
+        return super().compress(data_list)
+
+
 class TimeInput(forms.TimeInput):
     input_type = "time"
 
@@ -122,13 +149,13 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
             "start": DateTimeField,
             "until": DateTimeField,
             "not_before": DateTimeField,
-            "deadline": DateTimeField,
+            "deadline": DeadlineField,
         }
         widgets = {
             "kind": forms.Select(attrs={"x-model": "kind"}),
             "description": forms.Textarea(attrs={"rows": 2}),
             "depends_on": forms.CheckboxSelectMultiple(),
-            "rrule": forms.TextInput(attrs={"list": "rrule-presets", "placeholder": "FREQ=WEEKLY;BYDAY=MO,WE"}),
+            "rrule": forms.TextInput(attrs={"x-ref": "rule", "placeholder": "FREQ=WEEKLY;BYDAY=MO,WE"}),
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -139,7 +166,13 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         self.fields["kind"].initial = Series.Kind.SINGLE
         label = self.fields["label"]
         assert isinstance(label, forms.ModelChoiceField)
-        label.empty_label = f"none ({Label.DEFAULT})"
+        label.label = "Availability"
+        label.help_text = "The planner can use any free time within these hours."
+        self.fields["not_before"].help_text = f"Earliest project start. {DATE_HINT}"
+        self.fields["deadline"].help_text = "Leave the time blank to include the whole day."
+        self.fields["depends_on"].help_text = "Wait for these projects to finish."
+        self.fields["show_on_year"].help_text = "Include this event in the year view."
+        label.empty_label = "Any time"
         self.fields["weekdays"].initial = list(self.instance.allowed_weekdays)
         self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
         self.fields["depends_on"].widget.attrs["class"] = "form-check-input"
@@ -368,7 +401,7 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "not_before",
             "deadline",
         ]
-        field_classes = {"not_before": DateTimeField, "deadline": DateTimeField}
+        field_classes = {"not_before": DateTimeField, "deadline": DeadlineField}
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
         help_texts = {"title": STEP_TITLE_HINT}
 
@@ -402,11 +435,7 @@ class StepDeadlineForm(forms.Form):
     time = forms.TimeField(required=False)
 
     def deadline(self) -> datetime:
-        """Without a time (or at 00:00) the whole day counts, so the deadline is the midnight that ends it."""
-        day, clock = self.cleaned_data["day"], self.cleaned_data["time"]
-        if not clock:
-            day, clock = day + timedelta(days=1), time.min
-        return timezone.make_aware(datetime.combine(day, clock))
+        return deadline_at(self.cleaned_data["day"], self.cleaned_data["time"])
 
 
 class WorkHoursForm(BootstrapFormMixin, forms.Form):

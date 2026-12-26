@@ -6,21 +6,66 @@
 
 {% block planner_main %}
   <div class="list-page">
-    <div class="page-head">
-      <h2>Series</h2>
-      <a class="btn btn-primary btn-sm ml-auto" href="{% url 'planner:series_new' %}">new series</a>
-    </div>
+    <nav class="plan-nav" aria-label="Plan">
+      <a href="{% url 'planner:series_list' %}" {% if not view %}aria-current="page"{% endif %}>Overview</a>
+      <a href="?view=availability" {% if view == 'availability' %}aria-current="page"{% endif %}>Availability</a>
+      <a href="?view=priorities" {% if view == 'priorities' %}aria-current="page"{% endif %}>Priorities</a>
+    </nav>
+    {% if view == 'availability' %}
+    <section id="labels" class="settings-block">
+      <div class="list-toolbar">
+        <h3 class="list-section-title mb-0">Availability</h3>
+        <a class="btn btn-default btn-sm ml-auto" href="{% url 'planner:label_new' %}">new label</a>
+      </div>
+      <p class="text-muted">
+        A label says where the projects assigned to it may go. Labels take no time and may lie over each other; a project
+        without one has the label <em>default</em>, which is all time. Assign a project on its edit page.
+      </p>
+      {% if labels %}
+        <table class="table planner-facts planner-labels">
+          <thead><tr><th>Label</th><th>Covers</th><th>Projects</th><th></th></tr></thead>
+          <tbody>
+            {% for row in labels %}
+              <tr>
+                <td><strong>{{ row.label.name }}</strong></td>
+                <td>
+                  {% if row.label.all_time %}{{ row.covers }}{% else %}
+                    {% for given, when in row.times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted">nothing yet</div>{% endfor %}
+                    <a class="planner-label-add" href="{% url 'planner:label_time_new' row.label.pk %}">add time</a>
+                  {% endif %}
+                </td>
+                <td>{% for series in row.chains %}<a href="{% url 'planner:series_detail' series.pk %}">{{ series.title }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-muted">none</span>{% endfor %}</td>
+                <td class="planner-label-edit"><a href="{% url 'planner:label_edit' row.label.pk %}" aria-label="edit {{ row.label.name }}">edit</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </section>
 
+    {% elif view == 'priorities' %}
+      <section id="priorities">{% include './partials/priorities_block.html' %}</section>
+    {% else %}
+    <div class="page-head">
+      <h2>Projects</h2>
+      <a class="btn btn-primary btn-sm ml-auto" href="{% url 'planner:series_new' %}?kind=chain">new project</a>
+    </div>
     <table class="table series-table">
-      <thead>
-        <tr><th>Series</th><th>Kind</th><th>Priority</th><th>Done</th><th>Next</th><th>Waits for</th><th>Status</th></tr>
-      </thead>
+      <thead><tr><th>Project</th><th>Availability</th><th>Done</th><th>Next</th><th>Waits for</th><th>Status</th></tr></thead>
       <tbody>
-        {% for item in overview %}
-          {% include './partials/series_row.html' %}
-        {% empty %}
-          <tr><td colspan="7" class="text-muted">{% if past or google %}Nothing of yours coming up.{% else %}No series yet.{% endif %} Create one with the button above.</td></tr>
-        {% endfor %}
+        {% for item in projects %}{% include './partials/series_row.html' %}
+        {% empty %}<tr><td colspan="6" class="text-muted">No projects yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <div class="page-head">
+      <h2>Events</h2>
+      <a class="btn btn-default btn-sm ml-auto" href="{% url 'planner:series_new' %}">new event</a>
+    </div>
+    <table class="table series-table">
+      <thead><tr><th>Event</th><th>Repeat</th><th>Next</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for item in events %}{% include './partials/series_row.html' %}
+        {% empty %}<tr><td colspan="4" class="text-muted">No upcoming events.</td></tr>{% endfor %}
       </tbody>
     </table>
     {% if google %}
@@ -38,6 +83,7 @@
     {% endif %}
     {% if past %}
       <p class="text-muted"><small>{{ past }} past event{{ past|pluralize }} not listed: see the <a href="{% url 'planner:week' %}">week</a>, until the nightly clean-up deletes {{ past|pluralize:"it,them" }}.</small></p>
+    {% endif %}
     {% endif %}
   </div>
 {% endblock %}

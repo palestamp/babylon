@@ -19,7 +19,6 @@
         {% if series.kind != 'chain' %}<span class="chip">{{ series.get_kind_display }}</span>{% endif %}
         {% if series.imported %}<span class="chip" title="{% if series.kind == 'busy' %}When your work calendar is busy: free/busy says no more than that{% else %}Change it in Google Calendar; remove the planner's address from its guests to drop it{% endif %}">{% include './partials/google.html' %}</span>{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
         {% if series.label %}<a class="chip" href="{% url 'planner:label_edit' series.label.pk %}" title="planned only in the time this label covers">in {{ series.label.name }}</a>{% endif %}
-        {% if series.kind != 'chain' %}<span class="chip">priority {{ series.priority }}</span>{% endif %}
         {% if series.kind == 'chain' %}
           {% for other in waiting_for %}<a class="chip" href="{% url 'planner:series_detail' other.pk %}">after {{ other.title }}</a>{% endfor %}
           {% if series.not_before %}<span class="chip">from {{ series.not_before|date:"D j M Y, H:i" }}</span>{% endif %}
@@ -59,14 +58,6 @@
           <label class="planner-minutes-field"><input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" /> min</label>
           <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>
           <label class="planner-minutes-field" x-show="split" x-cloak><input type="number" name="min_part_minutes" class="form-control form-control-sm planner-minutes" value="30" min="5" aria-label="shortest part, minutes" title="shortest part, minutes" /> min shortest part</label>
-          {% if places %}
-            <label class="planner-minutes-field">place
-              <select name="after" class="form-control form-control-sm" aria-label="where to add the step">
-                <option value="">at the end</option>
-                {% for other in places %}<option value="{{ other.pk }}">after {{ other.position }}. {{ other.title }}</option>{% endfor %}
-              </select>
-            </label>
-          {% endif %}
           <button type="submit" class="btn btn-primary btn-sm">add step</button>
         </div>
       </form>
@@ -213,7 +204,7 @@
               {% if occurrence.moved_from %}
                 <form method="post" action="{% url 'planner:occurrence_restore' occurrence.skip_pk %}" class="planner-inline">
                   {% csrf_token %}
-                  <button type="submit" class="btn btn-link btn-sm p-0">unpin</button>
+                  <button type="submit" class="btn btn-link btn-sm p-0">Restore original time</button>
                 </form>
               {% endif %}
               {% if series.kind == 'recurring' %}

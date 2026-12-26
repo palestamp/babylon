@@ -1,7 +1,7 @@
 {# the priority levels: one row per level, series dragged between them; `levels`, `levels_end` #}
   <p class="text-muted">
-    One row is one priority level: the top row wins, and series on the same row are equals (the older one wins a tie).
-    Drag a series onto a row to put it there, or onto a thin line between rows to give it a row of its own. Rows are
+    Earlier project deadlines come first. For equal deadlines, higher rows win. The older project wins a tie within a row. Event priority resolves overlaps.
+    Drag a project or event onto a row to put it there, or onto a thin line between rows to give it a row of its own. Rows are
     kept without gaps.
   </p>
 
@@ -20,7 +20,6 @@
       <div class="planner-level" :class="{ over: over === 'r{{ row.index }}' }"
            @dragover.prevent="over = 'r{{ row.index }}'" @dragleave="over = null" @drop.prevent="send({{ row.index }}, '')">
         <div class="planner-level-name">
-          level {{ row.level }}
           {% if forloop.first %}<small class="text-muted">highest</small>{% endif %}
           {% if forloop.last %}<small class="text-muted">lowest</small>{% endif %}
         </div>
@@ -53,7 +52,7 @@
         </div>
       </div>
     {% empty %}
-      <p class="text-muted">No series yet.</p>
+      <p class="text-muted">No projects or events yet.</p>
     {% endfor %}
     {% if levels %}
       <div class="planner-gap" :class="{ over: over === 'g{{ levels_end }}', open: dragging !== null }"

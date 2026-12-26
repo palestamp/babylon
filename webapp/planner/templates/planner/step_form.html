@@ -15,8 +15,10 @@
       {% include './partials/field.html' with field=form.title %}
       {% include './partials/field.html' with field=form.description %}
       {% include './partials/field.html' with field=form.duration_minutes %}
+      <div x-data="{ split: $el.querySelector('input[type=checkbox]').checked }" @change="if ($event.target.type === 'checkbox') split = $event.target.checked">
       {% include './partials/field.html' with field=form.splittable %}
-      {% include './partials/field.html' with field=form.min_part_minutes %}
+      <div x-show="split" x-cloak>{% include './partials/field.html' with field=form.min_part_minutes %}</div>
+      </div>
       <div class="planner-form-row">
         {% include './partials/field.html' with field=form.not_before %}
         {% include './partials/field.html' with field=form.deadline %}

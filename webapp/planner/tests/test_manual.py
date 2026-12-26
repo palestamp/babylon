@@ -166,7 +166,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         self.assertEqual(page.count("data-move="), 2)  # both parts: they are later than NOW
         self.assertIn("week-event pinned", page)
         self.assertEqual(page.count('class="week-mark"'), 1)  # only the block you placed by hand
-        self.assertIn(">pinned", page)
+        self.assertIn(">manually scheduled", page)
 
     def test_the_week_can_be_swapped_in_place(self) -> None:
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
@@ -374,7 +374,7 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.week()
 
-        self.assertEqual(page.count("change time</button>"), 2)
+        self.assertEqual(page.count("Move to…</button>"), 2)
         self.assertEqual(page.count('name="end"'), 2)  # start and end time, not a length
         self.assertNotIn("<h4>Length</h4>", page)
         self.assertNotIn("drag the bottom edge", page)
@@ -398,7 +398,7 @@ class DialogTests(FrozenClockMixin, TestCase):
         page = self.week()
 
         self.assertIn(f'action="/planner/parts/{part.pk}/done/"', page)
-        self.assertIn(">unpin</button>", page)
+        self.assertIn(">Schedule automatically</button>", page)
 
     def test_unpin_and_skip_appear_only_where_they_apply(self) -> None:
         chain = make_chain(1, opens=None, closes=None)
@@ -408,7 +408,7 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.week()
 
-        self.assertIn(">unpin</button>", page)
+        self.assertIn(">Schedule automatically</button>", page)
         self.assertEqual(page.count("skip this one"), 5)  # Work's five occurrences, not the chain part
 
     def test_something_over_has_no_fields(self) -> None:
@@ -416,7 +416,7 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
-        self.assertNotIn("change time", page)
+        self.assertNotIn("Move to…", page)
 
 
 class RescheduleTests(FrozenClockMixin, TestCase):
@@ -605,7 +605,4 @@ class StepOrderTests(FrozenClockMixin, TestCase):
 
         self.assertEqual(page.count('class="step-grip"'), 3)  # not on the finished step
         self.assertEqual(page.count("data-reorder="), 3)
-        self.assertIn('<option value="">at the end</option>', page)
-        self.assertEqual(
-            page.split('name="after"')[1].split("</select>")[0].count("<option value="), 5
-        )  # at the end + after steps 1 to 4 (step 1 is finished: after it is fine)
+        self.assertNotIn('name="after"', page)

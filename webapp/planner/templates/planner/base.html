@@ -13,7 +13,7 @@
     <a class="nav-link {% if request.resolver_match.url_name == 'year' %}active{% endif %}" href="{% url 'planner:year' %}">year</a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% if request.resolver_match.url_name == 'series_list' %}active{% endif %}" href="{% url 'planner:series_list' %}">series</a>
+    <a class="nav-link {% if request.resolver_match.url_name == 'series_list' %}active{% endif %}" href="{% url 'planner:series_list' %}">plan</a>
   </li>
   <li class="nav-item">
     <a class="nav-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'planner:settings' %}">settings</a>

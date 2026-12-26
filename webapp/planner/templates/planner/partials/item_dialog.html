@@ -14,17 +14,17 @@
           <div class="chips modal-status">
             {% if occurrence.series.imported %}<span class="chip chip-google">{% include './google.html' %}</span>{% endif %}
             {% if occurrence.pinned %}
-              <span class="chip">{% if occurrence.series.imported %}moved in Google Calendar{% else %}pinned{% endif %}{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
+              <span class="chip">{% if occurrence.series.imported %}moved in Google Calendar{% else %}manually scheduled{% endif %}{% if occurrence.moved_from and occurrence.moved_from != occurrence.start %} from {{ occurrence.moved_from|date:"D j M, H:i" }}{% endif %}</span>
               {% if block.editable %}
                 {% if occurrence.step %}
                   <form method="post" action="{% url 'planner:part_unpin' occurrence.part_pk %}" class="planner-inline">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" class="btn btn-link btn-sm p-0" title="let the planner place it again">unpin</button>
+                    <button type="submit" class="btn btn-link btn-sm p-0" title="let the planner place it again">Schedule automatically</button>
                   </form>
                 {% elif occurrence.skip_pk %}
                   <form method="post" action="{% url 'planner:occurrence_restore' occurrence.skip_pk %}" class="planner-inline">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">unpin</button>
+                    <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">Restore original time</button>
                   </form>
                 {% endif %}
               {% endif %}
@@ -54,11 +54,7 @@
                 <option value="all">all events</option>
               </select>
             {% endif %}
-            <input type="date" name="when_0" value="{{ occurrence.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date" required />
-            <input type="time" name="when_1" value="{{ occurrence.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time" required />
-            <span class="modal-dash" aria-hidden="true">–</span>
-            <input type="time" name="end" value="{{ occurrence.end|date:'H:i' }}" class="form-control form-control-sm" aria-label="end time" required />
-            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            {% include './move_fields.html' %}
           </form>
         </section>
         {% if occurrence.step and not occurrence.done %}
@@ -89,15 +85,15 @@
             {% else %}
               <form method="post" action="{% url 'planner:part_done' occurrence.part_pk %}">
                 {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                <button type="submit" name="done" value="1" class="btn btn-primary btn-sm" :disabled="edited">Mark as finished</button>
+                <button type="submit" name="done" value="1" class="btn btn-primary btn-sm" :disabled="edited">Done</button>
               </form>
             {% endif %}
             <span class="modal-unsaved" role="status"><span x-show="edited" x-cloak>save the new time first</span></span>
           {% endif %}
         </div>
         <div class="modal-quiet">
-          {% if block.editable %}<button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true">change time</button>{% endif %}
-          {% if block.editable and occurrence.step and not occurrence.done %}<button type="button" class="btn btn-link btn-sm p-0" x-show="!later" @click="later = true" title="all of it that is left, also its other parts">start step later</button>{% endif %}
+          {% if block.editable %}<button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true">Move to…</button>{% endif %}
+          {% if block.editable and occurrence.step and not occurrence.done %}<button type="button" class="btn btn-link btn-sm p-0" x-show="!later" @click="later = true" title="all of it that is left, also its other parts">Postpone…</button>{% endif %}
           {% if occurrence.series.google_url %}<a href="{{ occurrence.series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}
           {% if block.editable and not occurrence.step and occurrence.series.kind == 'recurring' %}
             <form method="post" action="{% url 'planner:occurrence_skip' occurrence.series.pk %}">
