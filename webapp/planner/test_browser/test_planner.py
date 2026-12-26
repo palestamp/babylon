@@ -1225,3 +1225,48 @@ class TestPlanner(BrowserTestCase):
         assert name_box is not None and kind_box is not None
         self.assertLessEqual(name_box["y"] + name_box["height"], kind_box["y"] + 0.5)
         self.assert_no_js_errors()
+
+    def test_mobile_calendar_titles_and_navigation_use_separate_rows(self) -> None:
+        self.set_viewport("mobile")
+        for view in ("week", "year"):
+            self.page.goto(self.url(reverse(f"planner:{view}") + "?start=2026-12-28&month=2026-12"))
+            heading = self.page.locator(".page-head h2").bounding_box()
+            nav = self.page.locator(".period-nav").bounding_box()
+            assert heading and nav
+            self.assertLess(heading["height"], 36)
+            self.assertGreaterEqual(nav["y"], heading["y"] + heading["height"])
+        expect(self.page.locator(".year-hint")).to_be_visible()
+        self.set_viewport("desktop")
+        expect(self.page.locator(".year-hint")).to_be_hidden()
+
+    def test_mobile_deadline_stays_by_the_duration_when_expanded(self) -> None:
+        project = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        Step.objects.create(
+            series=project,
+            position=1,
+            title="Complete practice exercises",
+            duration_minutes=120,
+            description="Review the answers and annotate the chapter.",
+            deadline=timezone.now() + timedelta(days=2),
+        )
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("planner:series_detail", args=[project.pk])))
+        step = self.page.locator("#steps .step")
+        for expanded in (False, True):
+            if expanded:
+                step.locator("summary").click()
+            length = step.locator(".step-length").bounding_box()
+            due = step.locator(".step-due-show").bounding_box()
+            assert length and due
+            self.assertAlmostEqual(length["y"], due["y"], delta=1)
+        step.locator(".step-due-show").click()
+        expect(step.locator(".step-due-form")).to_be_visible()
+        expect(step.locator(".step-detail")).to_be_visible()
+
+    def test_palette_fits_a_narrow_phone(self) -> None:
+        self.page.set_viewport_size({"width": 320, "height": 720})
+        self.page.goto(self.url(reverse("planner:series_new")))
+        palette = self.page.locator(".swatches")
+        expect(palette).to_be_visible()
+        self.assertTrue(palette.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 320)

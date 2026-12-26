@@ -14,7 +14,8 @@
     {# hovering a chain or an event lights up all of its bars, in every month #}
     <style>{% for entry in year.entries %}.year:has(.year-bar[data-series="{{ entry.series.pk }}"]:hover) .year-bar[data-series="{{ entry.series.pk }}"]{% if not forloop.last %},{% endif %}{% endfor %}{% if year.entries %} { --fill: 62%; outline: 1px solid var(--ink); }{% endif %}</style>
 
-    <div class="year-wrap">
+    <p class="year-hint">Scroll sideways for more weeks ↔</p>
+    <div class="year-wrap" tabindex="0" role="region" aria-label="Weeks of the year">
       <div class="year">
         {% for row in year.rows %}
           <div class="year-row">

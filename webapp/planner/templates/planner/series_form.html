@@ -43,7 +43,7 @@
       </div>
       <div x-show="kind === 'chain'" x-cloak>
         {% include './partials/field.html' with field=form.label %}
-        <a class="small" href="{% url 'planner:series_list' %}?view=availability" target="_blank" rel="noopener">View availability schedules ↗</a>
+        <a class="small availability-link" href="{% url 'planner:series_list' %}?view=availability" target="_blank" rel="noopener">View availability schedules ↗</a>
       </div>
       {% include './partials/field.html' with field=form.description %}
 
