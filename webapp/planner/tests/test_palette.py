@@ -68,14 +68,15 @@ class PresetTests(SimpleTestCase):
     def test_text_reads_on_every_tint(self) -> None:
         for name, color in COLORS.items():
             with self.subTest(name):
-                self.assertGreaterEqual(contrast(channels(INK), mixed(color, 0.38)), 7)  # a bar of the year
-                self.assertGreaterEqual(contrast(channels(MUTED), mixed(color, 0.18)), 4.5)  # a block pointed at
+                self.assertGreaterEqual(contrast(channels(INK), mixed(color, 0.45)), 7)  # a bar of the year
+                self.assertGreaterEqual(contrast(channels(MUTED), mixed(color, 0.26)), 4.5)  # a block pointed at
                 self.assertGreaterEqual(contrast(channels(ACCENT), mixed(color, 0.18)), 4.5)  # a late one
 
     def test_a_block_stands_out_from_every_label_it_may_lie_on(self) -> None:
         for (name, color), (label, under) in product(COLORS.items(), COLORS.items()):
             with self.subTest(name, label=label):
-                block, ground = oklab(hexed(mixed(color, 0.14))), oklab(hexed(mixed(under, 0.05)))
+                # a late block, the faintest of those still to come
+                block, ground = oklab(hexed(mixed(color, 0.18))), oklab(hexed(mixed(under, 0.05)))
                 self.assertGreaterEqual(math.dist(block, ground), 0.02)  # about where a difference is plain to see
 
     def test_the_handles_of_labels_look_equally_strong(self) -> None:

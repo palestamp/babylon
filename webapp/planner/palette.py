@@ -2,9 +2,9 @@
 
 Clear but not glaring on the paper, made in OKLCH (where equal numbers look equal): two rows, each of about
 one lightness, with the hues of one between those of the other. Even lightness is what makes the faint uses of a colour
-work (`planner.css` mixes it with the paper: a block 14%, a label 5%, its handle 28%, a bar of the year 38%), and it keeps
-the solid bar readable on the paper and on any label. `tests/test_palette.py` holds these and that they can be told apart,
-also from the accent, which means "late".
+work (`planner.css` mixes it with the paper: a block 22%, a late one 18%, a label 5%, its handle 28%, a bar of the year
+45%), and it keeps the solid bar readable on the paper and on any label. `tests/test_palette.py` holds these and that they
+can be told apart, also from the accent, which means "late".
 """
 
 from collections import Counter

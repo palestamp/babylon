@@ -713,7 +713,8 @@
    The tint is mixed into the paper, not see-through, so what lies under a block doesn't show */
 .week-event,
 button.week-event {
-  --tint: 14%;
+  --tint: 22%;
+  --tint-active: 26%; /* pointed at, or moved */
   --line: 1rem;
   position: absolute;
   z-index: 2;
@@ -747,7 +748,13 @@ button.week-event {
 
 .week-event:hover,
 .week-event.selected {
+  --tint: var(--tint-active);
+}
+
+/* red text reads on no stronger tint than this; what is over only shows it when pointed at */
+.week-event:is(.late, .done) {
   --tint: 18%;
+  --tint-active: 18%;
 }
 
 .week-event.late {
@@ -1176,7 +1183,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
 }
 
 .week-event.dragging {
-  --tint: 18%;
+  --tint: var(--tint-active);
   z-index: 6;
   cursor: grabbing;
   outline: 1px dashed var(--ink);
@@ -1223,7 +1230,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
 }
 
 .week-event.resizing {
-  --tint: 18%;
+  --tint: var(--tint-active);
   z-index: 6;
   cursor: ns-resize;
   outline: 1px dashed var(--ink);
@@ -2147,7 +2154,7 @@ button.week-event.assumed {
 }
 
 .year-bar {
-  --fill: 38%;
+  --fill: 45%;
   position: absolute;
   top: calc(var(--head) + var(--lane) * var(--lane-index, 0));
   height: calc(var(--lane) - 4px);
