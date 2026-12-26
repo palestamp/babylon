@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import patch
 
 from django.test import override_settings
@@ -14,6 +14,15 @@ from planner.tests.helpers import hours_label
 from webapp.harness import BrowserTestCase, browser_test
 
 
+def zone_at(hour: int) -> str:
+    """A time zone where it is this hour of the day now."""
+    offset = (hour - datetime.now(UTC).hour + 12) % 24 - 12
+    return f"Etc/GMT{-offset:+d}"  # (the sign is the other way round in these names)
+
+
+# Unpinned work is planned from now on, and the week shows 06:00 to 24:00: at night it would lie out of sight, and there
+# would be no evening left to move it to.
+@override_settings(TIME_ZONE=zone_at(13))
 @browser_test
 class TestPlanner(BrowserTestCase):
     def test_form_shows_the_fields_of_the_chosen_kind(self) -> None:
@@ -115,6 +124,29 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".step summary").click()
         expect(parts.first).to_be_hidden()
         self.assert_no_js_errors()
+
+    def test_at_night_work_waits_until_after_sleep(self) -> None:
+        with override_settings(TIME_ZONE=zone_at(1)):
+            now = timezone.localtime()
+            Series.objects.create(
+                title="Sleep",
+                kind=Series.Kind.RECURRING,
+                start=(now - timedelta(days=1)).replace(hour=23, minute=0, second=0, microsecond=0),
+                duration_minutes=8 * 60,
+                rrule="FREQ=DAILY",
+                priority=5,
+            )
+            chain = Series.objects.create(title="Course", kind=Series.Kind.CHAIN)
+            Step.objects.create(series=chain, position=1, title="Essay", duration_minutes=60)
+            replan()
+            self.page.goto(self.url(reverse("planner:week")))
+
+            today = self.page.locator(f'.week-col[data-date="{now.date().isoformat()}"]')
+            work = today.locator(".week-event", has_text="Essay")
+            expect(work).to_contain_text("07:00")
+            work.click()
+            expect(self.page.locator(".week-modal:visible")).to_contain_text("Essay")
+            self.assert_no_js_errors()
 
     def test_a_part_opens_in_its_week_and_is_moved_there(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
