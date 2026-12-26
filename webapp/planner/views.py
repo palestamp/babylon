@@ -132,6 +132,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.tiring),
             "warning": result.warning,
+            "work_label": snapshot.work.hours if snapshot.work is not None else None,
         },
     )
 

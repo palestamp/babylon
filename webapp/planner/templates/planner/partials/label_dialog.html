@@ -38,7 +38,9 @@
         </form>
       </section>
       <footer class="modal-foot">
-        <div class="modal-primary"></div>
+        <div class="modal-primary">
+          {% if occurrence.time.repeats and occurrence.label.pk == work_label %}<small class="text-muted">Skip it for a day off: no work events that day.</small>{% endif %}
+        </div>
         <div class="modal-quiet">
           <button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true">change time</button>
           {% if occurrence.time.repeats %}
