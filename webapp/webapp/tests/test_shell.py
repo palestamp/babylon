@@ -78,6 +78,19 @@ class HeaderTests(TestCase):
         self.assertContains(self.client.get(reverse("planner:series_list")), sheet)
         self.assertNotContains(self.client.get(reverse("library:book_list")), sheet)
 
+    def test_only_planner_pages_link_the_planner_manifest(self) -> None:
+        manifest = f'<link rel="manifest" href="{reverse("planner:manifest")}" />'
+
+        for name in ("planner:week", "planner:series_list", "planner:settings"):
+            with self.subTest(page=name):
+                self.assertContains(self.client.get(reverse(name)), manifest)
+        others = [reverse(name) for name in ("home", "library:book_list", "training:home", "herodotus:timeline")]
+        for path in (*others, reverse("lexicon:saved", args=("dutch",))):
+            with self.subTest(page=path):
+                page = self.client.get(path)
+                self.assertNotContains(page, 'rel="manifest"')
+                self.assertNotContains(page, "apple-touch-icon")
+
     def test_only_herodotus_loads_its_page_bundle(self) -> None:
         timeline = self.client.get(reverse("herodotus:timeline"))
 

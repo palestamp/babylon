@@ -3,8 +3,10 @@ from urllib.parse import urlsplit
 
 from django.conf import settings as django_settings
 from django.contrib import messages
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
+from django.contrib.auth.decorators import login_not_required
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -55,9 +57,33 @@ from .solver import Placement, in_minutes
 
 UPCOMING_OCCURRENCES = 10
 PARTS = StepPart.objects.select_related("step__series")
+PAPER = "#fdfdfb"  # --paper in planner.css, theme-color in base.html
 
 
 # --- pages
+
+
+@login_not_required
+def manifest(request: HttpRequest) -> HttpResponse:
+    """What a phone needs to put the planner on its Home Screen. Open: browsers fetch it without cookies."""
+    start = reverse("planner:week")
+    return JsonResponse(
+        {
+            "name": "Babylon Planner",
+            "short_name": "Planner",
+            "id": start,
+            "start_url": start,
+            "scope": "/",  # the login page belongs to the app too
+            "display": "standalone",
+            "background_color": PAPER,
+            "theme_color": PAPER,
+            "icons": [
+                {"src": static(f"planner/images/icon-{size}.png"), "sizes": f"{size}x{size}", "type": "image/png"}
+                for size in (192, 512)
+            ],
+        },
+        content_type="application/manifest+json",
+    )
 
 
 def series_list(request: HttpRequest) -> HttpResponse:
