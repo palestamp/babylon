@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import patch
 
 from django.test import override_settings
@@ -14,6 +14,14 @@ from planner.tests.helpers import hours_label
 from webapp.harness import BrowserTestCase, browser_test
 
 
+def afternoon() -> str:
+    """The time zone where it is between one and two in the afternoon. Unpinned work is planned from now on, and the week
+    shows 06:00 to 24:00: at night it would lie out of sight, and there would be no evening left to move it to."""
+    offset = 13 - datetime.now(UTC).hour
+    return f"Etc/GMT{-offset:+d}"  # (the sign is the other way round in these names)
+
+
+@override_settings(TIME_ZONE=afternoon())
 @browser_test
 class TestPlanner(BrowserTestCase):
     def test_form_shows_the_fields_of_the_chosen_kind(self) -> None:
