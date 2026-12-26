@@ -378,6 +378,17 @@ class PageTests(LabelCase):
         self.assertEqual(response.headers["HX-Redirect"], settings)
         self.assertFalse(Label.objects.exists())
 
+    def test_the_form_for_a_new_time_opens_and_comes_back_with_its_mistakes(self) -> None:
+        work = make_label("Work")
+        url = reverse("planner:label_time_new", args=[work.pk])
+
+        self.assertContains(self.client.get(url), "New time of Work")
+        no_hours = {"weekdays": ["5"], "first_day": "2026-12-07"}
+        self.assertContains(self.client.post(url, no_hours), "This field is required.", count=2)
+        ends_first = {**no_hours, "time_start": "10:00", "time_end": "12:00", "last_day": "2026-12-01"}
+        self.assertContains(self.client.post(url, ends_first), "The last day can&#x27;t be before the first.")
+        self.assertFalse(work.times.exists())
+
     def test_the_week_draws_labels_under_the_blocks(self) -> None:
         for name in ("Work", "Reading"):
             give(make_label(name), at(12, 7, 9), 120, "")

@@ -379,12 +379,10 @@ def _time_form(request: HttpRequest, given: LabelTime) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         editing.save_label_time(form)
         return HttpResponseRedirect(_label_url(given.label_id))
-    now = timezone.now()
-    changes = {
-        "skips": given.skips.filter(moved_to=None, original_start__gte=now).order_by("original_start"),
-        "retimes": given.retimes.all(),
-    }
-    context = {"form": form, "label": given.label, "given": given, **(changes if given.pk else {})}
+    context: dict[str, object] = {"form": form, "label": given.label, "given": given}
+    if given.pk is not None:  # (a new time can't be asked for its changes)
+        ahead = given.skips.filter(moved_to=None, original_start__gte=timezone.now())
+        context |= {"skips": ahead.order_by("original_start"), "retimes": given.retimes.all()}
     return render(request, "planner/label_time_form.html", context)
 
 
