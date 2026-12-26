@@ -25,7 +25,7 @@ class TestShell(BrowserTestCase):
         for name, tab in (
             ("planner:week", "week"),
             ("planner:year", "year"),
-            ("planner:series_list", "series"),
+            ("planner:series_list", "plan"),
             ("planner:settings", "settings"),
         ):
             with self.subTest(page=name):
