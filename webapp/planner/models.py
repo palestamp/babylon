@@ -63,6 +63,10 @@ class Label(models.Model):
         return self.name
 
 
+# the rows of `Series.imported`
+IMPORTED = Q(google_event_id__isnull=False) | Q(kind="busy")
+
+
 class Series(CheckedInClean):
     """Something on the calendar: a single event, a recurring stream, or a chain of ordered steps.
 
@@ -74,6 +78,7 @@ class Series(CheckedInClean):
         SINGLE = "single"
         RECURRING = "recurring"
         CHAIN = "chain"
+        BUSY = "busy"  # your work calendar (`services/work_calendar.py`): one row, its events are `BusyTime`s
 
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -146,7 +151,7 @@ class Series(CheckedInClean):
         permissions = [("open_planner", "Can open the planner")]
         constraints = [
             models.CheckConstraint(
-                condition=Q(kind="chain") | Q(start__isnull=False, duration_minutes__isnull=False),
+                condition=Q(kind__in=["chain", "busy"]) | Q(start__isnull=False, duration_minutes__isnull=False),
                 name="planner_series_event_has_start",
             ),
             models.CheckConstraint(
@@ -167,11 +172,12 @@ class Series(CheckedInClean):
 
     @property
     def imported(self) -> bool:
-        """From Google Calendar: change it there, not here."""
-        return self.google_event_id is not None
+        """From Google Calendar (an invitation, or the work calendar): change it there, not here."""
+        return self.google_event_id is not None or self.kind == self.Kind.BUSY
 
     def clean(self) -> None:
-        if self.kind != self.Kind.CHAIN and (self.start is None or self.duration_minutes is None):
+        by_rule = self.kind in (self.Kind.SINGLE, self.Kind.RECURRING)
+        if by_rule and (self.start is None or self.duration_minutes is None):
             raise ValidationError("A single or recurring event needs a start and a duration.")
         if self.kind == self.Kind.RECURRING:
             if not self.rrule:
@@ -275,6 +281,27 @@ class StepPart(models.Model):
     @property
     def length(self) -> timedelta:
         return self.end - self.start
+
+
+class BusyTime(models.Model):
+    """Time your work calendar says you are busy, and nothing more: free/busy access gives no title and no id. Rewritten
+    by every read (`services/work_sync.py`); the times of a series neither overlap nor touch."""
+
+    series = models.ForeignKey(
+        Series, on_delete=models.CASCADE, related_name="busy_times", limit_choices_to={"kind": "busy"}
+    )
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+
+    class Meta:
+        ordering = ["start"]
+        constraints = [
+            models.UniqueConstraint(fields=["series", "start"], name="planner_busy_time_unique"),
+            models.CheckConstraint(condition=Q(end__gt=F("start")), name="planner_busy_time_has_length"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.series.title} {self.start:%Y-%m-%d %H:%M}-{self.end:%Y-%m-%d %H:%M}"
 
 
 class Skip(models.Model):
@@ -400,9 +427,11 @@ class DayBudget(models.Model):
 
 
 class GoogleSync(models.Model):
-    """Where the import from Google Calendar stands (one row; `services/google_sync.py`)."""
+    """Where reading a Google calendar stands. Two rows at most: the one with your invitations
+    (`services/google_sync.py`), and your work calendar (`busy`, `services/work_sync.py`)."""
 
     calendar_id = models.CharField(max_length=255)
+    busy = models.BooleanField(default=False, help_text="The work calendar: only when it is busy is read.")
     sync_token = models.CharField(max_length=1024, blank=True, help_text="Empty: the next sync reads everything.")
     synced_at = models.DateTimeField(null=True, blank=True, help_text="The last sync that worked.")
     tried_at = models.DateTimeField(null=True, blank=True, help_text="The last sync, whether it worked or not.")

@@ -1,9 +1,11 @@
 """The Google Calendar API, read through a service account: the calendar is shared with its address, so there is
-no consent screen and nothing to renew by hand. Only `events.list` is used."""
+no consent screen and nothing to renew by hand. `events.list` reads the invitations; `freeBusy.query` reads when a
+calendar is busy, which is all that one shared as "See only free/busy" gives."""
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -14,9 +16,16 @@ from google.oauth2 import service_account
 
 from webapp import http_client
 
-SCOPES = ["https://www.googleapis.com/auth/calendar.events.readonly"]
+SCOPES = [
+    "https://www.googleapis.com/auth/calendar.events.readonly",
+    "https://www.googleapis.com/auth/calendar.freebusy",
+]
 API = "https://www.googleapis.com/calendar/v3"
 PAGE_SIZE = 250
+BUSY_RANGE = timedelta(days=31)  # asked for at once: Google refuses a free/busy query over too long a time
+# what a calendar is shared with, in the words of Google Calendar
+DETAILS = "See all event details"
+FREE_BUSY = "See only free/busy (hide details)"
 
 
 class GoogleError(Exception):
@@ -38,6 +47,10 @@ def _google_message(response: requests.Response) -> str:
         return str(response.json()["error"]["message"])
     except ValueError, KeyError, TypeError:
         return response.reason or str(response.status_code)
+
+
+def _moment(value: str) -> datetime:
+    return datetime.fromisoformat(value).astimezone(UTC)
 
 
 class Client:
@@ -88,24 +101,68 @@ class Client:
                 return listing
             params["pageToken"] = page["nextPageToken"]
 
-    def _get(self, url: str, params: dict[str, Any], calendar_id: str) -> dict[str, Any]:
+    def busy(self, calendar_id: str, begin: datetime, end: datetime, zone: str) -> list[tuple[datetime, datetime]]:
+        """When a calendar is busy between two times (UTC, cut off at both), whole or not at all: a part of it that can't
+        be read raises. The days of its all-day events are asked for in the time zone `zone`."""
+        found: list[tuple[datetime, datetime]] = []
+        cursor, end = begin.astimezone(UTC), end.astimezone(UTC)
+        while cursor < end:
+            until = min(cursor + BUSY_RANGE, end)
+            found += self._busy(calendar_id, cursor, until, zone)
+            cursor = until
+        return found
+
+    def _busy(self, calendar_id: str, begin: datetime, end: datetime, zone: str) -> list[tuple[datetime, datetime]]:
+        body = {
+            "timeMin": begin.isoformat(),
+            "timeMax": end.isoformat(),
+            "timeZone": zone,
+            "items": [{"id": calendar_id}],
+        }
+        response = self._answer(
+            lambda headers: http_client.post_json(f"{API}/freeBusy", json=body, headers=headers), calendar_id, FREE_BUSY
+        )
         try:
-            response = http_client.get(url, params=params, headers={"Authorization": f"Bearer {self._token()}"})
+            calendars = {name.lower(): found for name, found in response.json()["calendars"].items()}
+            calendar = calendars[calendar_id.lower()]
+            errors = [str(error["reason"]) for error in calendar.get("errors", [])]
+            times = [] if errors else [(_moment(each["start"]), _moment(each["end"])) for each in calendar["busy"]]
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise GoogleError(f"Google didn't say when the calendar {calendar_id} is busy.") from error
+        if "notFound" in errors:  # said of the calendar, in an answer that is otherwise fine
+            raise self._not_shared(calendar_id, FREE_BUSY)
+        if errors:
+            raise GoogleError(f"Google can't say when the calendar {calendar_id} is busy: {', '.join(errors)}.")
+        return times
+
+    def _not_shared(self, calendar_id: str, access: str) -> GoogleError:
+        return GoogleError(
+            f'The calendar {calendar_id} isn\'t shared with {self.email}: share it there with "{access}".'
+        )
+
+    def _get(self, url: str, params: dict[str, Any], calendar_id: str) -> dict[str, Any]:
+        response = self._answer(
+            lambda headers: http_client.get(url, params=params, headers=headers), calendar_id, DETAILS
+        )
+        result: dict[str, Any] = response.json()
+        return result
+
+    def _answer(
+        self, send: Callable[[dict[str, str]], requests.Response], calendar_id: str, access: str
+    ) -> requests.Response:
+        """Google's answer to a request about a calendar, which has to be shared with `access` for it."""
+        try:
+            return send({"Authorization": f"Bearer {self._token()}"})
         except requests.HTTPError as error:
             status = error.response.status_code if error.response is not None else 0
             message = _google_message(error.response) if error.response is not None else str(error)
             if status == 410:
                 raise SyncTokenExpired(message) from error
             if status == 404:
-                raise GoogleError(
-                    f"The calendar {calendar_id} isn't shared with {self.email}: share it there with "
-                    '"See all event details".'
-                ) from error
+                raise self._not_shared(calendar_id, access) from error
             raise GoogleError(f"Google Calendar answered {status}: {message}") from error
         except requests.RequestException as error:
             raise GoogleError(f"Google Calendar can't be reached: {error}") from error
-        result: dict[str, Any] = response.json()
-        return result
 
 
 _clients: dict[str, Client] = {}

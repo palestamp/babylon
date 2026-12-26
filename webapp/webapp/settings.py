@@ -326,6 +326,9 @@ PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOU
 # task sync_google_calendar in the admin (/admin/tasks/).
 GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")
 GOOGLE_CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "")
+# Planner: a calendar shared with the same service account as "See only free/busy (hide details)", such as that of your
+# work: chains are planned around the time it is busy (planner/services/work_calendar.py). Off without it.
+GOOGLE_WORK_CALENDAR_ID = os.environ.get("GOOGLE_WORK_CALENDAR_ID", "")
 
 # OpenAI (library.services.ai). Without a key AI features are off and the rest of the app works.
 # The dictionaries: where `import_lexicon` keeps the files it downloads (and looks for GiGaNT-Molex), and the

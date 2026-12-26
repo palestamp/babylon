@@ -17,7 +17,7 @@ from django.utils import timezone
 from webapp.mcp_server.forms import IdField, IdListField, RowsField, ToolArguments
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..forms import STEP_TITLE_HINT, ImportedSeriesForm, LabelForm, LabelTimeForm, SeriesForm, StepForm
+from ..forms import KINDS, STEP_TITLE_HINT, ImportedSeriesForm, LabelForm, LabelTimeForm, SeriesForm, StepForm
 from ..models import Label, LabelTime, Series, Step, StepPart
 from ..services.editing import RESUME, SCOPES
 
@@ -159,7 +159,7 @@ class SeriesFields(forms.Form):
 
 
 class NewSeries(SeriesFields):
-    kind = forms.ChoiceField(choices=Series.Kind.choices)
+    kind = forms.ChoiceField(choices=KINDS)
     steps = RowsField(StepFields, max_rows=MAX_STEPS, required=False, help_text="chain: its steps, in order.")
 
 

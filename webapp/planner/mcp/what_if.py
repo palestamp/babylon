@@ -55,6 +55,7 @@ def _tried(stored: Snapshot, drafts: list[Draft], removed: set[int]) -> Snapshot
         label_times=stored.label_times,
         label_skips=stored.label_skips,
         label_retimes=stored.label_retimes,
+        work=stored.work,
     )
 
 
@@ -127,5 +128,7 @@ def planner_what_if(data: Data, _args: Args) -> str:
         f"late before: {len(before.late)}, after: {len(after.late)}; cannot place before: "
         f"{len(before.unplaceable)}, after: {len(after.unplaceable)}"
     )
+    if after.warning:
+        lines.append(f"warning: {after.warning}")
     lines.append(f"times: {zone()}")
     return "\n".join(lines)

@@ -7,6 +7,7 @@ raise the ceiling and say why.
 
 import json
 from collections.abc import Callable
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
@@ -18,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import GoogleSync, Label, Series, Skip, Step
+from planner.services import work_calendar
 from planner.services.scheduler import replan
 from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
@@ -25,6 +27,7 @@ from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 class PlannerData(QueryBudgetCase):
     settled = True  # re-plan after growing, like the writes in the app do; a page then only reads
     imported = False  # also a series imported from Google Calendar per round
+    busy = False  # also a busy time of the work calendar per round
 
     def setUp(self) -> None:
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
@@ -73,6 +76,9 @@ class PlannerData(QueryBudgetCase):
                     duration_minutes=60,
                     google_event_id=f"meeting{self.n}",
                 )
+            if self.busy:
+                start = timezone.now() + timedelta(days=self.n)
+                work_calendar.series().busy_times.create(start=start, end=start + timedelta(hours=1))
         if self.settled:
             replan()
 
@@ -100,6 +106,20 @@ class PlannerQueryBudgets(PlannerData):
         # the same loads as the agenda: the grid is laid out in memory
         self.assert_budget(lambda: self.client.get(reverse("planner:week")), 14)
 
+    @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_WORK_CALENDAR_ID="me@example.com")
+    def test_week_with_a_work_calendar(self) -> None:
+        self.imported = self.busy = True
+        self.grow(1)
+        # the same, and of the work calendar: how its last read went, your working hours and the busy times
+        for name, age in (("read", 0), ("overdue", 5)):
+            GoogleSync.objects.update_or_create(
+                busy=True,
+                defaults={"calendar_id": "me@example.com", "synced_at": timezone.now() - timedelta(hours=age)},
+            )
+            replan()
+            with self.subTest(name):
+                self.assert_budget(lambda: self.client.get(reverse("planner:week")), 17)
+
     def test_year(self) -> None:
         self.grow(1)
         # the same loads as the week: the timeline is laid out in memory
@@ -121,6 +141,12 @@ class PlannerQueryBudgets(PlannerData):
         # Calendar block: its sync state and the number of imported series (the key file is read once per process)
         with patch("planner.services.google_sync.client", return_value=MagicMock(email="sa@example.com")):
             self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 11)
+            self.busy = True
+            with override_settings(GOOGLE_WORK_CALENDAR_ID="me@example.com"):
+                # and of the work calendar: its series (in a savepoint, 3), how its last read went, your working hours,
+                # the busy times, and the labels to pick from
+                self.client.get(reverse("planner:settings"))
+                self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 18)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:

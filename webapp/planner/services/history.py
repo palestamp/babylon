@@ -11,6 +11,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 
 from ..models import (
+    IMPORTED,
     DayBudget,
     Label,
     LabelTime,
@@ -105,10 +106,10 @@ def restore(revision: Revision) -> None:
     with transaction.atomic():
         Setting.objects.all().delete()
         DayBudget.objects.all().delete()
-        # steps, parts and changed occurrences go with them; imported series are Google's (`google_sync`)
-        Series.objects.filter(google_event_id__isnull=True).delete()
+        # steps, parts and changed occurrences go with them; imported series are Google's (`google_sync`, `work_sync`)
+        Series.objects.exclude(IMPORTED).delete()
         Label.objects.all().delete()
-        imported_now = {series.pk: series for series in Series.objects.filter(google_event_id__isnull=False)}
+        imported_now = {series.pk: series for series in Series.objects.filter(IMPORTED)}
         imported = set(imported_now)
         waits: list[tuple[Series, list[int]]] = []
         saved = _records(revision.data)

@@ -7,7 +7,7 @@ Nothing past changes, so keeping it only makes every undo snapshot (`history.cap
 * single events, and recurring ones whose last start (`until`) has passed, with everything of theirs;
 * times of labels that ended the same way (the labels stay);
 * the changed occurrences (`Skip`, `LabelTimeSkip`) of what goes on repeating;
-* the past days' own budgets (`DayBudget`);
+* the past days' own budgets (`DayBudget`), and when the work calendar was busy (`BusyTime`);
 * undo snapshots older than that (undoing them would bring the old rows back).
 
 Retimes stay: a "this and following" change still applies to the occurrences after the cutoff.
@@ -20,7 +20,7 @@ from itertools import groupby
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import DayBudget, LabelTime, LabelTimeSkip, Revision, Series, Skip, Step, StepPart
+from ..models import BusyTime, DayBudget, LabelTime, LabelTimeSkip, Revision, Series, Skip, Step, StepPart
 from . import config
 from .scheduler import replan
 
@@ -116,6 +116,7 @@ def purge(now: datetime | None = None) -> Purged:
         Skip.objects.filter(pk__in=changes).delete()
         LabelTimeSkip.objects.filter(pk__in=label_changes).delete()
         days, _ = DayBudget.objects.filter(date__lt=timezone.localdate(before)).delete()
+        BusyTime.objects.filter(end__lt=before).delete()
         revisions, _ = Revision.objects.filter(created__lt=before).delete()
         purged = Purged(len(series), len(changes) + len(label_changes), len(old_times), revisions, days)
         if series or changes or old_times or label_changes:

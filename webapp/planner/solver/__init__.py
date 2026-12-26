@@ -9,6 +9,7 @@ How a plan is made (`solve`)
 2. **Events** (`pipeline.place_events`): every occurrence (`recurrence.slots`) stays at its time and is never moved. It
    *overlaps* when a more important event holds some or all of its time (`place_occurrence`): that is yours to resolve.
    Chains never take the time of an event. An event that carries a label takes no time: it is where that label lies.
+   The events of a *busy* series are given one by one (`SeriesSpec.times`), not by a rule.
 3. **Chains** (`chains.Server`): finished work and what you pinned stay exactly as they are; the rest goes around them
    as `planner/how-it-works.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`
    (and `layout.py`, which lays out the work of one chain);
@@ -53,7 +54,7 @@ late / unplaceable
 """
 
 from .explain import clock, hm, in_minutes
-from .pipeline import solve
+from .pipeline import events_of, solve
 from .problem import (
     DEFAULT_HORIZON,
     LOOKBACK,
@@ -67,6 +68,7 @@ from .problem import (
     Retime,
     SeriesSpec,
     StepSpec,
+    Stretch,
 )
 from .result import Event, PartPlan, Placement, Plan
 
@@ -87,7 +89,9 @@ __all__ = [
     "Retime",
     "SeriesSpec",
     "StepSpec",
+    "Stretch",
     "clock",
+    "events_of",
     "hm",
     "in_minutes",
     "solve",

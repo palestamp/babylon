@@ -8,7 +8,9 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.db import transaction
 
-from ..models import Setting
+from ..models import Label, Setting
+
+WORK_HOURS = "work_hours_label"  # the label that covers your working hours, by its pk: picked, not typed as a number
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,18 @@ def values() -> dict[str, int]:
     """Every setting: the stored value, or the default (one query)."""
     stored = dict(Setting.objects.values_list("key", "value"))
     return {d.key: stored.get(d.key, d.default) for d in definitions()}
+
+
+def work_hours() -> int | None:
+    """The label that says when you work, if you picked one (it may be gone since)."""
+    return Setting.objects.filter(key=WORK_HOURS).values_list("value", flat=True).first()
+
+
+def set_work_hours(label: Label | None) -> None:
+    if label is None:
+        Setting.objects.filter(key=WORK_HOURS).delete()
+    else:
+        Setting.objects.update_or_create(key=WORK_HOURS, defaults={"value": label.pk})
 
 
 def save(new: dict[str, int | None]) -> None:

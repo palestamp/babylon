@@ -10,6 +10,8 @@ there is none or Google forgot it), read every recurring event it touches again 
 changed occurrences), then write everything in one transaction and re-plan. A sync that reads everything deletes the
 imported series it didn't see. Failures are kept in `GoogleSync.error` for the settings page; the next sync tries
 again. Writes from Google are not undoable (no `Revision`).
+
+`sync_all` also reads when your work calendar is busy (`work_sync.py`).
 """
 
 import logging
@@ -27,8 +29,10 @@ from django.utils import timezone
 from ..google import convert
 from ..google.client import Client, GoogleError, SyncTokenExpired, client
 from ..models import GoogleSync, Series, Skip
+from . import work_sync
 from .retention import cutoff
 from .scheduler import replan
+from .work_sync import WorkResult
 
 logger = logging.getLogger(__name__)
 
@@ -60,13 +64,13 @@ def configured() -> bool:
 
 
 def state() -> GoogleSync | None:
-    return GoogleSync.objects.first()
+    return GoogleSync.objects.filter(busy=False).first()
 
 
 def service_account_email() -> str:
     """The address to share the calendar with ("" when the key can't be read)."""
     try:
-        return client(settings.GOOGLE_SERVICE_ACCOUNT_FILE).email if configured() else ""
+        return client(settings.GOOGLE_SERVICE_ACCOUNT_FILE).email if settings.GOOGLE_SERVICE_ACCOUNT_FILE else ""
     except GoogleError:
         return ""
 
@@ -237,3 +241,10 @@ def sync(now: datetime | None = None) -> SyncResult:
     if result.changed:
         replan()
     return result
+
+
+def sync_all() -> list[SyncResult | WorkResult]:
+    """Read what is set up of the two: your invitations and your work calendar. One that fails doesn't hold up the other,
+    and none is read when nothing is set up."""
+    invitations = sync() if configured() else None
+    return [result for result in (invitations, work_sync.sync()) if result is not None]

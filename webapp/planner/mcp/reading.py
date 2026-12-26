@@ -45,10 +45,15 @@ def _range(data: Data) -> tuple[datetime, datetime]:
     return start, _midnight(start, data["days"])
 
 
+def _unread(result: scheduler.Plan) -> list[str]:
+    """What the plan doesn't know."""
+    return [f"warning: {result.warning}"] if result.warning else []
+
+
 def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Series | None = None) -> list[str]:
     """Steps that can't be placed or are late, and why (for one series, or all)."""
     titles = {s.pk: s.title for s in snapshot.series if series is None or s.pk == series.pk}
-    lines = []
+    lines = _unread(result)
     for step in result.unplaceable:
         if step.series_id in titles:
             reason = result.placements[step.pk].reason or "no free time within the horizon"
@@ -116,6 +121,8 @@ def _rule(series: Series) -> str:
     if series.kind == Series.Kind.RECURRING:
         until = f" until {when(series.until)}" if series.until else ""
         return f"{series.rrule} from {when(series.start)} for {series.duration_minutes} min{until}"
+    if series.kind == Series.Kind.BUSY:
+        return "when the work calendar is busy"
     days = ",".join(WEEKDAYS[int(d)] for d in series.allowed_weekdays)
     return f"{days}{' spread' if series.spread else ''}"
 
@@ -151,6 +158,7 @@ def planner_labels(_data: Data, _args: Args) -> str:
 
 def planner_series(_data: Data, _args: Args) -> str:
     now = timezone.now()
+    snapshot, result = scheduler.current_synced(now)
     rows = [
         [
             f"s{s.series.pk}",
@@ -165,11 +173,9 @@ def planner_series(_data: Data, _args: Args) -> str:
             _status(s),
             _label(s.series),
         ]
-        for s in sorted(
-            standings(*scheduler.current_synced(now), now), key=lambda s: (-s.series.priority, s.series.title)
-        )
+        for s in sorted(standings(snapshot, result, now), key=lambda s: (-s.series.priority, s.series.title))
     ]
-    return tsv(SERIES_HEADER, rows) + footer([f"{len(rows)} series"])
+    return tsv(SERIES_HEADER, rows) + footer([f"{len(rows)} series", *_unread(result)])
 
 
 def planner_steps(data: Data, _args: Args) -> str:
@@ -252,6 +258,7 @@ def planner_free_time(data: Data, _args: Args) -> str:
     total = sum(row[3] for row in rows)
     return tsv(["day", "start", "end", "min"], rows) + footer(
         [
-            f"{len(rows)} free stretches of at least {shortest} min (06:00-24:00, not taken by {what}), {total} min in all"
+            f"{len(rows)} free stretches of at least {shortest} min (06:00-24:00, not taken by {what}), {total} min in all",
+            *_unread(result),
         ]
     )
