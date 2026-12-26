@@ -106,6 +106,7 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `AI_SEARCH_LIMIT`, `AI_SEARCH_MARGIN` | `40`, `0.15` | `#about:` search: most books returned, and how far (cosine) below the best match a book may score |
 | `PLANNER_MAX_BLOCK_MINUTES`, `PLANNER_MAX_DAILY_MINUTES`, `PLANNER_REST_MINUTES_PER_HOUR` | `120`, `300`, `15` | Planner defaults (editable on the planner's settings page, where a stored value wins), for series marked "draining": the longest single block and the most chain work per day (0 turns either limit off), and the rest earned per hour of a block before the next draining one (a long fixed event such as Work counts as at most one full block) |
 | `GOOGLE_SERVICE_ACCOUNT_FILE`, `GOOGLE_CALENDAR_ID` | empty | Planner: import the Google Calendar events you invite `GOOGLE_CALENDAR_ID` (a Google account, e.g. a spare Gmail address) to, as read-only events. The file is a service account's JSON key; share that calendar with the service account's address ("See all event details"). Off unless both are set; see "Google Calendar" below |
+| `GOOGLE_WORK_CALENDAR_ID` | empty | Planner: plan around the time this calendar (its address, usually a work email) is busy. Share it with the same service account as "See only free/busy (hide details)": titles and guests are never read. Needs `GOOGLE_SERVICE_ACCOUNT_FILE`, not `GOOGLE_CALENDAR_ID`; see "Work calendar" below |
 | `READING_BUDGET_START`, `READING_BUDGET_CENTS_PER_PAGE`, `READING_BUDGET_INITIAL`, `READING_BUDGET_SEED` | off, `3`, `0`, `DJANGO_SECRET_KEY` | Reading budget on the stats page: set a start date (`YYYY-MM-DD`) to turn it on; cents earned per page read (on average), starting balance in cents, and the secret seed of the random draws |
 
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
@@ -135,6 +136,21 @@ imports them as read-only events (all-day events, and events that account organi
 4. Put the key in the data directory and set `GOOGLE_SERVICE_ACCOUNT_FILE` (its path) and `GOOGLE_CALENDAR_ID`
    (the account's address). The planner settings page shows the sync's state and has "Sync now";
    `manage.py sync_google_calendar` runs one sync.
+
+### Work calendar
+
+A calendar you can't invite the planner from, such as the one of your employer, can be planned around by when it is busy:
+
+1. Share it with the service account's address (step 2 and 3 above; the settings page shows it) as "See only free/busy
+   (hide details)". Nothing needs a sign-in with that account, and the same key keeps working.
+2. Set `GOOGLE_WORK_CALENDAR_ID` to its address and press "sync now" on the planner's settings page.
+3. Pick the label that covers your working hours there, and remove an event of your own that blocks the whole working day,
+   or it keeps covering the gaps.
+
+It is read every 5 minutes, a year ahead. Its busy times are read-only, and chains use the gaps between them; whole-day
+entries take the whole day, evening included. A meeting you also invited the planner to is counted once. When the calendar
+can't be read, the week, the settings and the assistant's answers say so; the plan goes by the last good read for an hour,
+and then all your working hours are taken (Monday to Friday, 08:00-18:00 when you picked no label) until a read works.
 
 ## Database, backups and restore
 

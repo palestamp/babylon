@@ -6,9 +6,9 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
-from planner.models import Label, Series, Skip, Step, StepPart
+from planner.models import GoogleSync, Label, Series, Skip, Step, StepPart
 from planner.palette import PRESETS
-from planner.services import editing
+from planner.services import config, editing, work_calendar
 from planner.services.scheduler import replan
 from planner.tests.helpers import hours_label
 from webapp.harness import BrowserTestCase, browser_test
@@ -204,7 +204,46 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".planner-level")).to_have_count(1)
         self.assert_no_js_errors()
 
-    @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID="me@example.com")
+    @override_settings(GOOGLE_WORK_CALENDAR_ID="me@work.example.com")
+    def test_a_work_calendar_that_can_not_be_read_takes_your_working_hours(self) -> None:
+        every_day = hours_label(time(7), time(22))
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        noon = datetime.combine(tomorrow, time(12), tzinfo=timezone.get_current_timezone())
+        work_calendar.series().busy_times.create(start=noon, end=noon + timedelta(hours=1))
+        GoogleSync.objects.create(calendar_id="me@work.example.com", busy=True, synced_at=timezone.now())
+        config.set_work_hours(every_day)
+        week = self.url(reverse("planner:week") + f"?start={tomorrow.isoformat()}")
+        column = self.page.locator(f".week-col[data-date='{tomorrow.isoformat()}']")
+
+        self.page.goto(week)
+        expect(self.page.locator(".planner-unread")).to_have_count(0)
+        expect(column.locator(".week-event.google")).to_have_count(1)
+        expect(column.locator(".week-event.assumed")).to_have_count(0)
+
+        GoogleSync.objects.update(synced_at=timezone.now() - timedelta(hours=2))
+        self.page.goto(week)
+        expect(column.locator(".week-event.google")).to_have_count(3)
+        expect(column.locator(".week-event.assumed")).to_have_count(2)  # before the meeting, and after it
+        column.locator(".week-event.assumed").first.click()
+        dialog = self.page.locator(".week-detail:visible")
+        expect(dialog).to_contain_text("Work calendar")
+        expect(dialog.get_by_text("change time")).to_have_count(0)
+        self.page.keyboard.press("Escape")
+
+        self.page.locator(".planner-unread a").click()
+        hours = self.page.get_by_label("Working hours")
+        expect(hours).to_have_value(str(every_day.pk))
+        hours.select_option("")
+        self.page.locator(".planner-hours button").click()
+        expect(self.page.get_by_label("Working hours")).to_have_value("")
+        expect(self.page.locator("#google .planner-unread")).to_contain_text("No label says when you work")
+        self.assert_no_js_errors()
+
+    @override_settings(
+        GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json",
+        GOOGLE_CALENDAR_ID="me@example.com",
+        GOOGLE_WORK_CALENDAR_ID="me@work.example.com",
+    )
     def test_the_google_table_stays_inside_the_page(self) -> None:
         address = "planner-service-account@a-long-project-123456.iam.gserviceaccount.com"
         with patch("planner.services.google_sync.service_account_email", return_value=address):
@@ -213,11 +252,12 @@ class TestPlanner(BrowserTestCase):
 
         for viewport in ("desktop", "mobile"):
             self.set_viewport(viewport)
-            overflow = self.page.evaluate(
-                "document.querySelector('#google table').getBoundingClientRect().right"
-                " - document.querySelector('#google').getBoundingClientRect().right"
+            overflows = self.page.evaluate(
+                "[...document.querySelectorAll('#google table')].map(table => table.getBoundingClientRect().right"
+                " - document.querySelector('#google').getBoundingClientRect().right)"
             )
-            self.assertLessEqual(overflow, 0.5, viewport)
+            self.assertEqual(len(overflows), 2)
+            self.assertLessEqual(max(overflows), 0.5, viewport)
 
     def test_finish_a_step_from_the_week_panel(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, label=hours_label(time(9), time(11)))

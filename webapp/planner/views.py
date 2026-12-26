@@ -32,6 +32,7 @@ from .forms import (
     SettingsForm,
     StepDeadlineForm,
     StepForm,
+    WorkHoursForm,
 )
 from .models import (
     Label,
@@ -44,10 +45,10 @@ from .models import (
     Step,
     StepPart,
 )
-from .services import config, editing, google_sync, history, priorities, scheduler
+from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.editing import PlannerError
 from .services.local_time import local_clock
-from .services.overview import Standing, deleting, label_rows, movable_from, standings, times_of
+from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
 from .services.weekview import build_week, monday_of
 from .services.yearview import build_year
 from .solver import Placement, in_minutes
@@ -130,6 +131,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "movable": movable,
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.tiring),
+            "warning": result.warning,
         },
     )
 
@@ -680,6 +682,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
     ]
     levels = priorities.levels()
     shown = [{"index": i, "level": len(levels) - i, "series": row} for i, row in enumerate(levels)]
+    labels = label_rows(timezone.now())
     google = {
         "configured": google_sync.configured(),
         "calendar": django_settings.GOOGLE_CALENDAR_ID,
@@ -693,20 +696,53 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         {
             "rows": rows,
             "form": form,
-            "labels": label_rows(timezone.now()),
+            "labels": labels,
             "levels": shown,
             "levels_end": len(levels),
             "google": google,
+            "work": _work_context(labels),
         },
     )
+
+
+def _work_context(labels: list[LabelRow]) -> dict[str, object]:
+    """The work calendar's part of the Google block."""
+    if not work_calendar.configured():
+        return {"configured": False}
+    now, series = timezone.now(), work_calendar.series()
+    work = work_calendar.load(series, {row.label.pk for row in labels if row.times})
+    return {
+        "configured": True,
+        "calendar": django_settings.GOOGLE_WORK_CALENDAR_ID,
+        "series": series,
+        "read_at": work.read_at,
+        "ahead": sum(end > now for _, end in work.busy),
+        "warning": work.warning(now),
+        "hours": WorkHoursForm(initial={"label": work.hours}),
+    }
+
+
+@action("picked your working hours")
+def work_hours(request: HttpRequest) -> HttpResponse:
+    """Which label's time is taken when the work calendar can't be read."""
+    form = WorkHoursForm(request.POST)
+    if form.is_valid():
+        config.set_work_hours(form.cleaned_data["label"])
+        scheduler.replan()
+    else:
+        messages.warning(request, "That is not one of your labels.")
+    return HttpResponseRedirect(reverse("planner:settings") + "#google")
 
 
 @require_POST
 @reports_moves
 def google_sync_now(request: HttpRequest) -> HttpResponse:
-    """Import from Google Calendar now instead of at the next background sync (not undoable: Google owns it)."""
-    result = google_sync.sync()
-    (messages.warning if result.error else messages.success)(request, str(result))
+    """Read Google Calendar now instead of at the next background sync (not undoable: Google owns it)."""
+    results = google_sync.sync_all()
+    if not results:
+        messages.warning(request, "Google Calendar is not configured.")
+    for result in results:
+        (messages.warning if result.error else messages.success)(request, str(result))
     return HttpResponseRedirect(reverse("planner:settings") + "#google")
 
 

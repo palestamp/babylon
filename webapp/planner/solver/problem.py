@@ -19,6 +19,7 @@ class Kind(StrEnum):
     SINGLE = "single"  # one event
     RECURRING = "recurring"  # events from a recurrence rule
     CHAIN = "chain"  # ordered steps the solver places
+    BUSY = "busy"  # events at times given one by one
 
 
 @dataclass(frozen=True)
@@ -67,9 +68,18 @@ class Label:
 
 
 @dataclass(frozen=True)
+class Stretch:
+    """Time that is taken, given as it is instead of by a rule."""
+
+    start: datetime
+    end: datetime
+    why: str = ""  # said of its event
+
+
+@dataclass(frozen=True)
 class SeriesSpec:
     """Something on the calendar. Single and recurring series use `start`, `duration_minutes`, `rrule` and
-    `until`; chains use the label, the weekdays, `not_before`, `deadline` and `spread`."""
+    `until`, busy ones `times`; chains use the label, the weekdays, `not_before`, `deadline` and `spread`."""
 
     id: int
     title: str
@@ -81,6 +91,7 @@ class SeriesSpec:
     duration_minutes: int | None = None
     rrule: str = ""  # RFC 5545, recurring only
     until: datetime | None = None  # the last start of a bound stream
+    times: tuple[Stretch, ...] = ()  # busy only: they don't overlap
     allowed_weekdays: str = "0123456"  # digits 0 (Monday) to 6 (Sunday) a step may start on
     not_before: datetime | None = None
     deadline: datetime | None = None

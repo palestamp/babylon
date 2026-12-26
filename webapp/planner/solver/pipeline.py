@@ -20,6 +20,11 @@ def solve(problem: Problem) -> Plan:
     return write_down(chains, events)
 
 
+def events_of(problem: Problem) -> list[Event]:
+    """Only the events and the times of labels, for what has to be known of them before there is a plan."""
+    return place_events(prepare(problem))
+
+
 def place_events(inputs: Inputs) -> list[Event]:
     """Every occurrence of every single and recurring series, the more important series first."""
     claimed = Claimed(inputs.tz)
@@ -51,10 +56,11 @@ def place_occurrence(series: SeriesSpec, slot: Slot, change: OccurrenceChange | 
     elif moved_to is None:  # what you moved claims nothing and overlaps what it likes
         taken = claimed.within(start, end)
         overlaps = tuple((begin, stop, label or "something of higher priority") for begin, stop, label in taken)
-        why = "; ".join(
+        overlapping = "; ".join(
             f"overlaps {label} {begin.astimezone(claimed.tz):%H:%M}-{stop.astimezone(claimed.tz):%H:%M}"
             for begin, stop, label in overlaps
         )
+        why = overlapping or slot.why
         cursor = start
         for begin, stop, _ in taken:  # the overlap is already held
             if cursor < begin:

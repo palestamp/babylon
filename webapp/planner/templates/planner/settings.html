@@ -78,6 +78,7 @@
       <div class="list-toolbar">
         <h3 class="list-section-title mb-0">Google Calendar</h3>
       </div>
+      {% if work.warning %}<p class="alert alert-warning planner-unread" role="alert">{{ work.warning }}</p>{% endif %}
       {% if not google.configured %}
         <p class="text-muted">
           Off. Set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and <code>GOOGLE_CALENDAR_ID</code> to import the events
@@ -98,6 +99,37 @@
             {% endif %}
           </tbody>
         </table>
+      {% endif %}
+
+      <h4 class="planner-subtitle">Work calendar</h4>
+      {% if not work.configured %}
+        <p class="text-muted">
+          Off. Set <code>GOOGLE_WORK_CALENDAR_ID</code> (it needs the same key file) to plan around the time a calendar shared as
+          “See only free/busy (hide details)” is busy (see the README).
+        </p>
+      {% else %}
+        <p class="text-muted">
+          Chains stay out of the time <strong>{{ work.calendar }}</strong> is busy and may use the gaps. A meeting you
+          also invited the planner to counts once, by its invitation. Whole-day entries take the whole day.
+        </p>
+        <table class="table planner-facts">
+          <tbody>
+            <tr><td>Shared with</td><td>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See only free/busy (hide details)” on that calendar, no more){% else %}the service account key can't be read{% endif %}</td></tr>
+            <tr><td>Shown as</td><td><a href="{% url 'planner:series_detail' work.series.pk %}">{{ work.series.title }}</a>, {{ work.series.draining|yesno:"draining,not draining" }} (<a href="{% url 'planner:series_edit' work.series.pk %}">change</a>)</td></tr>
+            <tr><td>Busy</td><td>{{ work.ahead }} time{{ work.ahead|pluralize }} ahead</td></tr>
+            <tr><td>Last read</td><td>{% if work.read_at %}{{ work.read_at|date:"D j M, H:i" }}{% else %}never{% endif %}</td></tr>
+            <tr><td><label for="{{ work.hours.label.id_for_label }}">Working hours</label></td><td>
+              <form method="post" action="{% url 'planner:work_hours' %}" class="planner-hours">
+                {% csrf_token %}{{ work.hours.label }}
+                <button type="submit" class="btn btn-default btn-sm">save</button>
+              </form>
+              <small class="text-muted">The label whose time is taken when the calendar can't be read for more than an hour.</small>
+            </td></tr>
+          </tbody>
+        </table>
+      {% endif %}
+
+      {% if google.configured or work.configured %}
         <form method="post" action="{% url 'planner:google_sync' %}">
           {% csrf_token %}
           <button type="submit" class="btn btn-default btn-sm">sync now</button>

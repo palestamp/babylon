@@ -17,15 +17,18 @@ def purge_planner() -> str:
 
 @task
 def sync_google_calendar() -> str:
-    if not google_sync.configured():
-        return "Google Calendar is not configured."
-    result = google_sync.sync()
-    if result.error:
-        raise GoogleError(result.error)
-    return str(result)
+    results = google_sync.sync_all()
+    said = " ".join(map(str, results)) or "Google Calendar is not configured."
+    if any(result.error for result in results):
+        raise GoogleError(said)
+    return said
 
 
 SCHEDULES = (
     Schedule(purge_planner, "Delete planner history older than the 'History kept' setting", daily_at=time(3)),
-    Schedule(sync_google_calendar, "Import the events you invited the planner to", every_minutes=5),
+    Schedule(
+        sync_google_calendar,
+        "Import the events you invited the planner to, and read when your work calendar is busy",
+        every_minutes=5,
+    ),
 )

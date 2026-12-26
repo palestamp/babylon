@@ -11,7 +11,7 @@ from webapp.forms import BootstrapFormMixin, DateInput
 
 from . import palette
 from .models import DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
-from .services import config
+from .services import config, work_calendar
 from .services.local_time import on_wall, wall
 
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
@@ -25,6 +25,7 @@ KIND_FIELDS = {
     Series.Kind.RECURRING: EVENT_FIELDS | RECURRING_FIELDS,
     Series.Kind.CHAIN: CHAIN_FIELDS,
 }
+KINDS = [(kind.value, kind.label) for kind in KIND_FIELDS]  # what you can make: a busy series is Google's
 
 
 class SplitDateTimeInput(forms.MultiWidget):
@@ -134,7 +135,7 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         super().__init__(*args, **kwargs)
         kind = self.fields["kind"]
         assert isinstance(kind, forms.ChoiceField)
-        kind.choices = Series.Kind.choices  # no blank choice
+        kind.choices = KINDS  # no blank choice
         self.fields["kind"].initial = Series.Kind.SINGLE
         label = self.fields["label"]
         assert isinstance(label, forms.ModelChoiceField)
@@ -406,6 +407,17 @@ class StepDeadlineForm(forms.Form):
         if not clock:
             day, clock = day + timedelta(days=1), time.min
         return timezone.make_aware(datetime.combine(day, clock))
+
+
+class WorkHoursForm(BootstrapFormMixin, forms.Form):
+    """Which label covers your working hours (`services/work_calendar.py`)."""
+
+    label = forms.ModelChoiceField(
+        Label.objects.filter(all_time=False),
+        required=False,
+        empty_label=f"no label: {work_calendar.USUAL_HOURS}",
+        label="Working hours",
+    )
 
 
 class SettingsForm(BootstrapFormMixin, forms.Form):

@@ -35,8 +35,9 @@ from ..models import (
     StepPart,
 )
 from ..solver import DEFAULT_HORIZON, NO_LIMITS, Limits, PartPlan, Placement, hm, in_minutes
-from . import config
+from . import config, work_calendar
 from .local_time import local_clock
+from .work_calendar import WorkCalendar
 
 __all__ = [
     "DEFAULT_HORIZON",
@@ -81,6 +82,7 @@ class Snapshot:
     label_times: list[LabelTime] = field(default_factory=list)
     label_skips: list[LabelTimeSkip] = field(default_factory=list)
     label_retimes: list[LabelTimeRetime] = field(default_factory=list)
+    work: WorkCalendar | None = None  # when your work calendar is busy, if it is read
 
 
 @dataclass(frozen=True)
@@ -120,6 +122,11 @@ class Occurrence:
         """Nothing else can have this time: not so for work without room before a pin."""
         return not self.no_room
 
+    @property
+    def assumed(self) -> bool:
+        """No known meeting: working hours kept free of chains while the work calendar can't be read."""
+        return self.series.kind == Series.Kind.BUSY and self.why == work_calendar.UNREAD
+
 
 @dataclass(frozen=True)
 class LabelOccurrence:
@@ -158,6 +165,7 @@ class Plan:
     waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
     limits: Limits = NO_LIMITS  # what the plan was made with (the pages show the daily budget)
     notes: dict[int, list[str]] = field(default_factory=dict)  # chain -> why it is late, and what was tried
+    warning: str = ""  # what the plan doesn't know: the work calendar can't be read
 
 
 # --- rows -> problem
@@ -240,11 +248,11 @@ def problem_from(
     snapshot: Snapshot, now: datetime, limits: Limits, horizon: timedelta = DEFAULT_HORIZON
 ) -> solver.Problem:
     """The solver's view of the stored rows, in the current time zone."""
-    return solver.Problem(
+    problem = solver.Problem(
         now=now,
         tz=timezone.get_current_timezone(),
         series=[
-            *(_series_spec(series) for series in snapshot.series),
+            *(_series_spec(series) for series in snapshot.series if series.kind != Series.Kind.BUSY),
             *(_label_time_spec(given) for given in snapshot.label_times),
         ],
         steps=[_step_spec(step) for step in snapshot.steps],
@@ -255,6 +263,14 @@ def problem_from(
         limits=limits,
         horizon=horizon,
     )
+    work = snapshot.work
+    row = next((series for series in snapshot.series if work is not None and series.pk == work.series_id), None)
+    if work is None or row is None:
+        return problem
+    # last: what of it is taken depends on the rest
+    invited = {series.pk for series in snapshot.series if series.google_event_id is not None}
+    busy = replace(_series_spec(row), times=work.taken(problem, invited))
+    return replace(problem, series=[*problem.series, busy])
 
 
 # --- plan -> models
@@ -311,7 +327,9 @@ def _for_pages(solved: solver.Plan, snapshot: Snapshot) -> Plan:
 
 def plan_for(snapshot: Snapshot, now: datetime, limits: Limits, horizon: timedelta = DEFAULT_HORIZON) -> Plan:
     """Plan these rows (nothing is read or written)."""
-    return _for_pages(solver.solve(problem_from(snapshot, now, limits, horizon)), snapshot)
+    plan = _for_pages(solver.solve(problem_from(snapshot, now, limits, horizon)), snapshot)
+    plan.warning = snapshot.work.warning(now) if snapshot.work is not None else ""
+    return plan
 
 
 # --- reading
@@ -339,7 +357,7 @@ def movable_part_pks(snapshot: Snapshot) -> set[int]:
 
 
 def load() -> Snapshot:
-    return Snapshot(
+    snapshot = Snapshot(
         list(Series.objects.select_related("label").prefetch_related("label__outside")),
         list(Step.objects.all()),
         list(Skip.objects.all()),
@@ -350,6 +368,13 @@ def load() -> Snapshot:
         list(LabelTimeSkip.objects.all()),
         list(LabelTimeRetime.objects.all()),
     )
+    if work_calendar.configured():
+        row = next((series for series in snapshot.series if series.kind == Series.Kind.BUSY), None)
+        if row is None:  # only once: also what was never read has to take time
+            row = work_calendar.series()
+            snapshot.series.insert(0, row)
+        snapshot.work = work_calendar.load(row, {given.label_id for given in snapshot.label_times})
+    return snapshot
 
 
 def stored_limits() -> Limits:

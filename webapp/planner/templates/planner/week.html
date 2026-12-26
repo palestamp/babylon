@@ -15,6 +15,7 @@
     </div>
 
     <div id="week-body">
+    {% if warning %}<p class="alert alert-warning planner-unread" role="alert">{{ warning }} <a href="{% url 'planner:settings' %}#google">settings</a></p>{% endif %}
     <div class="week-wrap">
       <div class="week" data-rest-per-hour="{{ rest_per_hour }}" data-rest-cap="{{ rest_cap }}">
         <div class="week-corner"></div>
@@ -39,7 +40,7 @@
             {% endfor %}
             {% for block in day.blocks %}
               {% with occurrence=block.occurrence %}
-                <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.overlapping %} overlaps{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.no_room %} no-room{% endif %}{% if occurrence.done or block.over %} done{% endif %}{% if occurrence.pinned %} pinned{% endif %}{% if occurrence.series.imported %} google{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
+                <button type="button" class="week-event{% if not occurrence.step %} fixed{% endif %}{% if block.overlapping %} overlaps{% endif %}{% if occurrence.late %} late{% endif %}{% if occurrence.no_room %} no-room{% endif %}{% if occurrence.done or block.over %} done{% endif %}{% if occurrence.pinned %} pinned{% endif %}{% if occurrence.series.imported %} google{% endif %}{% if occurrence.assumed %} assumed{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
                    @click="selected = selected === '{{ block.id }}' ? null : '{{ block.id }}'"
                    :class="{ selected: selected === '{{ block.id }}' }"
                    {% if occurrence.part_pk %}data-part="{{ occurrence.part_pk }}"{% endif %}

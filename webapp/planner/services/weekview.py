@@ -89,6 +89,8 @@ class Block(Span):
     def name(self) -> str:
         """What its card leads with: the step for a chain (its cards would all start the same), else the event."""
         occurrence = self.occurrence
+        if occurrence.assumed:
+            return "Calendar not read"  # no meeting, so not to be taken for one
         return occurrence.series.title if occurrence.step is None else occurrence.step.title
 
     @property

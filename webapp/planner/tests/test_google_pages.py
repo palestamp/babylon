@@ -148,6 +148,7 @@ class SettingsBlockTests(PageCase):
         self.assertIn("1 event", page)
         self.assertIn(reverse("planner:google_sync"), page)
 
+    @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID=CALENDAR)
     def test_sync_now_reports_what_it_did(self) -> None:
         with patch("planner.services.google_sync.sync", return_value=SyncResult(created=2)) as sync:
             response = self.client.post(reverse("planner:google_sync"), follow=True)
@@ -156,11 +157,17 @@ class SettingsBlockTests(PageCase):
         self.assertRedirects(response, reverse("planner:settings") + "#google")
         self.assertContains(response, "Google Calendar: 2 new, 0 changed, 0 removed.")
 
+    @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID=CALENDAR)
     def test_sync_now_reports_a_failure(self) -> None:
         with patch("planner.services.google_sync.sync", return_value=SyncResult(error="Google is down.")):
             response = self.client.post(reverse("planner:google_sync"), follow=True)
 
         self.assertContains(response, "Google Calendar sync failed: Google is down.")
+
+    def test_sync_now_without_settings(self) -> None:
+        response = self.client.post(reverse("planner:google_sync"), follow=True)
+
+        self.assertContains(response, "Google Calendar is not configured.")
 
     def test_sync_now_is_a_post(self) -> None:
         self.assertEqual(self.client.get(reverse("planner:google_sync")).status_code, 405)

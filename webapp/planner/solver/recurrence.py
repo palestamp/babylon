@@ -43,6 +43,7 @@ class Slot:
     key: datetime
     start: datetime
     length: timedelta
+    why: str = ""  # what its series says of it
 
 
 def retimed(series: SeriesSpec, key: datetime, retimes: Iterable[Retime], tz: tzinfo) -> Slot:
@@ -64,7 +65,12 @@ def slots(
     changes: Iterable[OccurrenceChange] = (),
 ) -> Iterator[Slot]:
     """The occurrences of a single or recurring series that overlap [lo, hi], where they are planned: also those that
-    only do because you moved them there."""
+    only do because you moved them there. The times of a busy series are as they are."""
+    if series.kind == Kind.BUSY:
+        for given in series.times:
+            if given.end > lo and given.start <= hi:
+                yield Slot(given.start, given.start, given.end - given.start, given.why)
+        return
     seen = set()
     for slot in _by_the_rule(series, lo, hi, tz, retimes):
         seen.add(slot.key)
