@@ -24,6 +24,13 @@
   <link rel="stylesheet" href="{% static 'planner/css/planner.css' %}" />
 {% endblock %}
 
+{% block head %}
+  <link rel="manifest" href="{% url 'planner:manifest' %}" />
+  <link rel="apple-touch-icon" href="{% static 'planner/images/apple-touch-icon.png' %}" />
+  <meta name="apple-mobile-web-app-title" content="Planner" />
+  <meta name="theme-color" content="#fdfdfb" />
+{% endblock %}
+
 {% block main %}<div class="planner">{% block planner_main %}{% endblock %}
   <form id="undo-form" method="post" action="{% url 'planner:undo' %}" hidden>
     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
