@@ -4,6 +4,6 @@
         @click="selected = selected === '{{ block.id }}' ? null : '{{ block.id }}'"
         :class="{ selected: selected === '{{ block.id }}' }"
         {% if block.editable %}data-move="1" data-original="{{ occurrence.key|date:'c' }}"{% if occurrence.time.repeats %} data-recurring="1"{% endif %} data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="label" data-id="{{ occurrence.time.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}
-        style="--series: {{ occurrence.label.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; right: calc({{ block.lane }} * var(--label-strip))"
+        style="--series: {{ occurrence.label.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; right: calc({{ block.lane }} * var(--label-strip) + var(--label-gap))"
         title="{{ occurrence.label.name }} – {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }} – takes no time"
         aria-label="time of {{ occurrence.label.name }}, {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}"></button>

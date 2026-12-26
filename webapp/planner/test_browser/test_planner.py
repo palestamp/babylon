@@ -6,7 +6,8 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
-from planner.models import Series, Skip, Step, StepPart
+from planner.models import Label, Series, Skip, Step, StepPart
+from planner.palette import PRESETS
 from planner.services import editing
 from planner.services.scheduler import replan
 from planner.tests.helpers import hours_label
@@ -309,6 +310,18 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # back on the week, panel closed
         self.assertFalse(chain.steps.get().parts.get().pinned)
+        self.assert_no_js_errors()
+
+    def test_pick_a_colour_with_the_mouse_and_the_keyboard(self) -> None:
+        self.page.goto(self.url(reverse("planner:label_new")))
+        self.page.fill("#id_name", "Reading")
+        self.page.get_by_title("Coral", exact=True).click()
+        self.page.keyboard.press("ArrowRight")  # one group, like any radio buttons
+        expect(self.page.get_by_role("radio", name="Orange", exact=True)).to_be_checked()
+        self.page.click("button:has-text('create')")
+
+        expect(self.page.get_by_text("Reading")).to_be_visible()
+        self.assertEqual(Label.objects.get().color, next(color for color, name in PRESETS if name == "Orange"))
         self.assert_no_js_errors()
 
     def test_a_missed_deadline_is_flagged(self) -> None:

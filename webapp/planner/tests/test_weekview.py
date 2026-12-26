@@ -16,7 +16,7 @@ MONDAY = date(2026, 12, 7)
 
 
 def occurrence(start: datetime, end: datetime, **fields: Any) -> Occurrence:
-    series = Series(title="Event", kind=Series.Kind.SINGLE, pk=1, color="#336699")
+    series = Series(title="Event", kind=Series.Kind.SINGLE, pk=1, color="#0666c0")
     return Occurrence(series, start, end, **fields)
 
 

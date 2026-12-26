@@ -206,7 +206,7 @@ class DependencyFormTests(TestCase):
             "title": "Chain",
             "kind": "chain",
             "priority": "1",
-            "color": "#336699",
+            "color": "#0666c0",
             "weekdays": ["0"],
             **extra,
         }
@@ -251,7 +251,7 @@ class DependencyFormTests(TestCase):
                 "title": "Dentist",
                 "kind": "single",
                 "priority": "1",
-                "color": "#336699",
+                "color": "#0666c0",
                 "start_0": "2026-12-08",
                 "start_1": "10:00",
                 "duration_minutes": "30",

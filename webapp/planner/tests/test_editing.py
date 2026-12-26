@@ -298,7 +298,7 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
                 "title": "Dentist",
                 "kind": "single",
                 "priority": "5",
-                "color": "#336699",
+                "color": "#0666c0",
                 "start_0": "2026-12-08",
                 "start_1": "10:00",
                 "duration_minutes": "30",
@@ -313,7 +313,7 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual((series.rrule, series.until), ("", None))
 
     def test_a_chain_needs_a_day(self) -> None:
-        form = SeriesForm({"title": "x", "kind": "chain", "priority": "1", "color": "#336699"})
+        form = SeriesForm({"title": "x", "kind": "chain", "priority": "1", "color": "#0666c0"})
 
         self.assertFalse(form.is_valid())
         self.assertIn("weekdays", form.errors)
@@ -325,7 +325,7 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
                 "title": "Renamed",
                 "kind": "single",
                 "priority": "1",
-                "color": "#336699",
+                "color": "#0666c0",
                 "weekdays": ["0"],
             },
             instance=chain,
