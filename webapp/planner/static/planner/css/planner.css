@@ -282,7 +282,8 @@
 .planner .swatches {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(10, 1.5rem);
+  grid-template-columns: repeat(auto-fit, 1.5rem);
+  max-width: 19rem;
   gap: 0.4rem;
   margin: 0.25rem 0 0;
   padding-bottom: 1.3rem;
@@ -557,7 +558,7 @@
   --hour: 3.25rem;
   --ui-ink: var(--ink);
   --ui-second: #5b5b55;
-  --ui-third: #9a9a92;
+  --ui-third: #686862;
   display: grid;
   grid-template-columns: 3.5rem repeat(7, minmax(7.5rem, 1fr));
   min-width: 62rem;
@@ -580,6 +581,7 @@
 }
 
 .week-head {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -627,6 +629,13 @@
   color: var(--ui-third);
   font-size: 11px;
   font-weight: 510;
+}
+
+@container (width < 10rem) {
+  .week-budget {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 
 .week-budget > summary {
@@ -1108,7 +1117,17 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
 }
 
 .planner-form-row .form-group:has(.swatches) {
-  flex-basis: 19rem;
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.planner-form .form-group:has(#id_label) {
+  margin-bottom: 0.25rem;
+}
+
+.planner-form .availability-link {
+  display: inline-block;
+  margin-bottom: 1.25rem;
 }
 
 @media (max-width: 767.98px) {
@@ -1382,6 +1401,44 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
 @media (max-width: 767.98px) {
   .week-detail {
     padding: 1.1rem 1rem 0.9rem;
+  }
+
+  .planner .week-modal .btn,
+  .modal-close {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  .modal-close {
+    top: 0.25rem;
+    right: 0.25rem;
+  }
+
+  .modal-series {
+    margin-right: 2rem;
+  }
+
+  .modal-quiet {
+    flex-wrap: wrap;
+  }
+
+  .planner .page-head:has(.period-nav) {
+    display: block;
+    margin-bottom: 0.45rem;
+  }
+
+  .planner .page-head:has(.period-nav) h2 {
+    font-size: 21px;
+  }
+
+  .period-nav {
+    justify-content: space-between;
+    margin-top: 0.25rem;
+  }
+
+  .planner .period-nav .btn {
+    padding: 0.55rem 0;
+    font-size: var(--fs);
   }
 }
 
@@ -1708,6 +1765,12 @@ button.week-event.assumed {
   padding-right: calc(var(--due) + 1.6rem);
 }
 
+@media (min-width: 768px) {
+  .step:not(.is-done) .step-row {
+    padding-right: calc(var(--due) + 4rem);
+  }
+}
+
 .step-length {
   min-width: 5rem;
   text-align: right;
@@ -1872,12 +1935,55 @@ button.week-event.assumed {
 }
 
 @media (max-width: 767.98px) {
+  .step {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    column-gap: 0.35rem;
+  }
+
   .step-title {
-    flex-basis: 100%; /* its length goes below it, the deadline stays at the right */
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
   }
 
   .step-length {
     min-width: 0;
+  }
+
+  /* Share the summary row so the deadline stays beside the duration when details expand. */
+  @supports (grid-template-rows: subgrid) and selector(details::details-content) {
+    .step:not(.is-done) .step-more {
+      display: grid;
+      grid-area: 1 / 2 / 3 / 3;
+      grid-template-rows: subgrid;
+    }
+
+    .step:not(.is-done) .step-row {
+      padding: 0.45rem 0.25rem 0.45rem 0.65rem;
+    }
+
+    .step-marker {
+      padding-top: 0.45rem;
+    }
+
+    .step-length {
+      order: 3;
+      flex-basis: 100%;
+      padding-right: var(--due);
+      text-align: left;
+    }
+
+    .step-due {
+      position: relative;
+      grid-area: 1 / 2;
+      place-self: end;
+      inset: auto;
+      margin-bottom: 0.45rem;
+    }
+
+    .step-due-show {
+      text-align: right;
+      line-height: 1.5;
+    }
   }
 
   .step-row .chip {
@@ -1898,15 +2004,22 @@ button.week-event.assumed {
   padding-bottom: 0.4em;
 }
 
-/* the series list: Google's events folded under their own line, in columns that match the table above */
-.planner .series-table {
-  table-layout: fixed;
-}
-
-/* on a phone the rows are stacked instead (below) */
 @media (min-width: 768px) {
-  .planner .series-table td:nth-child(1),
-  .planner .series-table th:nth-child(1) { width: 27%; }
+  .planner .series-table {
+    table-layout: auto;
+  }
+
+  .planner .series-table td {
+    padding-block: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .planner .series-table .plan-next {
+    white-space: nowrap;
+  }
+
+  .planner .series-table tr > :first-child { width: 33%; }
+  .planner .series-table tr > :last-child { width: 12%; }
 }
 
 .google-fold {
@@ -1945,6 +2058,23 @@ button.week-event.assumed {
 
 /* ---- year: like a month view with weeks for days. A row per month, a cell per week, and each chain a bar in its
    colour over the weeks it has work in, stacked in lanes; its parts are marks a shade darker inside it ---- */
+.year-page {
+  container-type: inline-size;
+}
+
+.year-hint {
+  display: none;
+}
+
+@container (width < 44rem) {
+  .year-hint {
+    display: block;
+    margin: 0 0 0.4rem;
+    color: var(--muted);
+    font-size: var(--fs-small);
+  }
+}
+
 .year-wrap {
   overflow-x: auto;
 }
@@ -2118,6 +2248,54 @@ button.week-event.assumed {
 
 /* ---- a phone: the series and settings tables become stacked blocks, a priority level its name above its series ---- */
 @media (max-width: 767.98px) {
+  .planner .planner-labels,
+  .planner .planner-labels tbody {
+    display: block;
+  }
+
+  .planner .planner-labels thead {
+    display: none;
+  }
+
+  .planner .planner-labels tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.45rem 0.7rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--hair);
+  }
+
+  .planner .planner-labels td {
+    padding: 0;
+    grid-column: 1 / -1;
+    border: 0;
+  }
+
+  .planner .planner-labels td:first-child {
+    grid-column: 1;
+    font-size: 1rem;
+    white-space: normal;
+  }
+
+  .planner .planner-labels .planner-label-edit {
+    grid-area: 1 / 2;
+  }
+
+  .planner-labels .label-times {
+    display: flex;
+    gap: 0.25rem 0.8rem;
+    flex-wrap: wrap;
+  }
+
+  .planner-labels .label-projects a {
+    display: block;
+    padding: 0.25rem 0;
+  }
+
+  .planner-labels .label-projects .separator {
+    display: none;
+  }
+
   .planner .series-table,
   .planner .series-table tbody,
   .planner .series-table td,
@@ -2228,12 +2406,13 @@ button.week-event.assumed {
   border-bottom: 1px solid var(--hair);
 }
 
-.plan-nav a {
+.planner .plan-nav a {
+  text-decoration: none;
   padding: .5rem 0;
   border-bottom: 2px solid transparent;
 }
 
-.plan-nav [aria-current] {
+.planner .plan-nav [aria-current] {
   color: var(--ink);
   font-weight: 600;
   border-color: currentColor;
