@@ -1,23 +1,15 @@
-{# finish only some of a part: `pk`, `start`, `minutes` (its length, at least 10). The field starts at the time gone since the part began, else half. The one finishing control of the week dialog: its button first asks "all of it" or "only part" (`edited` and `selected` are the dialog's). #}
-<span class="partly-done" x-effect="if (selected === null) { choosing = false; open = false }" x-data="{ open: false, choosing: false, done: '', length: Number('{{ minutes }}'), part(share) { return Math.min(this.length - 5, Math.max(5, Math.round(this.length * share / 5) * 5)) }, show() { const gone = Math.floor((Date.now() - Date.parse('{{ start|date:'c' }}')) / 60000); this.done = gone >= 5 && gone <= this.length - 5 ? gone : this.part(0.5); this.open = true } }">
-  <button type="button" class="btn btn-primary btn-sm" x-show="edited || (!choosing && !open)" :disabled="edited" @click="choosing = true; $nextTick(() => $refs.all.focus())">Mark as finished</button>
-  <span class="finish-choice" x-show="choosing && !edited" x-cloak role="group" aria-label="how much is finished">
+<span class="partly-done" x-effect="if (selected === null) { open = false }" x-data="{ open: false, done: '', length: Number('{{ minutes }}'), part(share) { return Math.min(this.length - 5, Math.max(5, Math.round(this.length * share / 5) * 5)) }, show() { const gone = Math.floor((Date.now() - Date.parse('{{ start|date:'c' }}')) / 60000); this.done = gone >= 5 && gone <= this.length - 5 ? gone : this.part(0.5); this.open = true } }">
+  <span class="finish-choice" x-show="!open || edited">
     <form method="post" action="{% url 'planner:part_done' pk %}">
       {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-      <button type="submit" name="done" value="1" class="btn btn-primary btn-sm" x-ref="all">all of it</button>
+      <button type="submit" name="done" value="1" class="btn btn-primary btn-sm" :disabled="edited">Done</button>
     </form>
-    <button type="button" class="btn btn-primary btn-sm" @click="choosing = false; show()">only part</button>
-    <button type="button" class="btn btn-link btn-sm p-0" @click="choosing = false">cancel</button>
+    <button type="button" class="btn btn-primary btn-sm" :disabled="edited" @click="show()">Partly done…</button>
   </span>
   <form method="post" action="{% url 'planner:part_partly_done' pk %}" class="partly-done-form" x-show="open && !edited" x-cloak autocomplete="off">
     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
     <label><input type="number" name="minutes" x-model="done" class="form-control form-control-sm planner-minutes" min="5" max="{{ minutes|add:'-5' }}" required aria-label="minutes finished" /> of {{ minutes }} min done</label>
-    <span class="partly-done-shares">
-      <button type="button" class="btn btn-default btn-sm" @click="done = part(0.25)">25%</button>
-      <button type="button" class="btn btn-default btn-sm" @click="done = part(0.5)">50%</button>
-      <button type="button" class="btn btn-default btn-sm" @click="done = part(0.75)">75%</button>
-    </span>
-    <label>rest
+    <label>Resume
       <select name="resume" class="form-control form-control-sm" aria-label="when the rest may continue">
         <option value="now">right away</option>
         <option value="hour" selected>in an hour or later</option>

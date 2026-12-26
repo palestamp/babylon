@@ -21,7 +21,7 @@ class PlannerViewTests(TestCase):
         return self.client.get(reverse(name, args=args), HTTP_HOST="127.0.0.1")
 
     def test_empty_series_list(self) -> None:
-        self.assertContains(self.get("planner:series_list"), "No series yet")
+        self.assertContains(self.get("planner:series_list"), "No projects yet")
 
     def test_series_list_links_each_series_and_shows_when_it_is_next(self) -> None:
         tomorrow = timezone.now() + timedelta(days=1)
@@ -45,7 +45,7 @@ class PlannerViewTests(TestCase):
         response = self.get("planner:series_list")
 
         self.assertIsNone(response.context["overview"][0]["next"])
-        self.assertContains(response, "<td>–</td>", html=True)
+        self.assertContains(response, '<td class="plan-next">–</td>', html=True)
         self.assertContains(response, old.title)
 
     def test_single_events_that_are_over_are_not_listed(self) -> None:
@@ -193,8 +193,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
 
     def test_new_series_form_and_create(self) -> None:
         page = self.client.get(reverse("planner:series_new"))
-        self.assertContains(page, 'x-model="kind"')
-        self.assertContains(page, "rrule-presets")
+        self.assertContains(page, ':value="kind"')
+        self.assertContains(page, 'id="repeat"')
 
         response = self.post(
             "planner:series_new",
@@ -236,7 +236,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
 
         self.assertRedirects(response, reverse("planner:series_detail", args=[series.pk]))
         series.refresh_from_db()
-        self.assertEqual((series.title, series.priority, series.rrule), ("Job", 60, "FREQ=DAILY"))
+        self.assertEqual((series.title, series.priority, series.rrule), ("Job", 50, "FREQ=DAILY"))
 
     def test_delete_series_redirects_htmx_to_the_agenda(self) -> None:
         series = make_work()
@@ -357,7 +357,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.assertContains(bad, "Pick a date and a time")
         self.assertEqual(Skip.objects.get().moved_to, at(12, 11, 10))
         self.assertContains(page, "moved from")
-        self.assertContains(page, ">unpin<")
+        self.assertContains(page, ">Restore original time<")
         self.post("planner:occurrence_restore", Skip.objects.get().pk)
         self.assertFalse(Skip.objects.exists())
 
@@ -392,7 +392,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.post("planner:place", kind="part", id=part.pk, when_0=f"{local:%Y-%m-%d}", when_1=f"{local:%H:%M}")
         page = self.client.get(reverse("planner:week"), {"start": f"{local:%Y-%m-%d}"})
         self.assertTrue(first.parts.get().pinned)
-        self.assertContains(page, ">unpin<", count=1)  # only the pinned part offers it
+        self.assertContains(page, ">Schedule automatically<", count=1)  # only the pinned part offers it
 
         self.post("planner:part_unpin", part.pk)
         self.assertFalse(first.parts.get().pinned)
@@ -428,7 +428,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         bad = self.post("planner:place", kind="part", id=part.pk, when_0="", follow=True)
         self.post("planner:place", kind="part", id=part.pk, when_0="2030-01-07", when_1="17:30")
 
-        self.assertContains(page, "change time")
+        self.assertContains(page, "Move to…")
         self.assertContains(bad, "Pick a date and a time")
         part.refresh_from_db()
         self.assertTrue(part.pinned)
@@ -458,7 +458,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         response = self.client.get(reverse("planner:series_list"))
 
         self.assertContains(response, reverse("planner:series_new"))
-        self.assertContains(response, "<td>1 of 2</td>")
+        self.assertContains(response, '<td class="plan-done">1 of 2</td>')
 
 
 class SplitStepPageTests(FrozenClockMixin, TestCase):
@@ -545,7 +545,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         move = reverse("planner:step_move", args=[self.step.pk])
         page = self.client.get(reverse("planner:week"))
         self.assertContains(page, f'data-step-move="{move}"', count=2)
-        self.assertContains(page, "start step later", count=2)
+        self.assertContains(page, "Postpone…", count=2)
         self.assertContains(page, ">tomorrow</button>", count=1)  # its second part is tomorrow already
 
         first = self.step.parts.order_by("index").first()

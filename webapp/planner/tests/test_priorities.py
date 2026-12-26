@@ -72,15 +72,15 @@ class PriorityPageTests(TestCase):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         self.url = reverse("planner:priorities")  # where the moves are posted
-        self.page_url = reverse("planner:settings")  # the page that shows them
+        self.page_url = reverse("planner:series_list") + "?view=priorities"  # the page that shows them
         self.a, self.b = series("A", 5), series("B", 5)
 
     def test_the_settings_page_shows_rows_and_levels_as_its_own_block(self) -> None:
         page = self.client.get(self.page_url)
 
         self.assertContains(page, 'id="priorities"')
-        self.assertContains(page, 'id="settings"')
-        self.assertContains(page, "level 1")
+        self.assertNotContains(page, 'id="settings"')
+        self.assertNotContains(page, "level 1")
         self.assertContains(page, "highest")
         self.assertContains(page, 'draggable="true"', count=2)
 
@@ -116,4 +116,4 @@ class PriorityPageTests(TestCase):
     def test_the_old_page_leads_to_the_settings_block(self) -> None:
         response = self.client.get(self.url)
 
-        self.assertRedirects(response, self.page_url + "#priorities", fetch_redirect_response=False)
+        self.assertRedirects(response, self.page_url, fetch_redirect_response=False)

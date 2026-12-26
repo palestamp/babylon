@@ -450,10 +450,19 @@ class DayOffTests(WorkCase):
         self.assertEqual([o.start for o in current(NOW)[1].occurrences if o.series == invitation], [at(12, 7, 10)])
         self.assertEqual(self.times(), [])
 
+    def test_day_header_skips_both_shifts_with_one_undo(self) -> None:
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+        self.label.times.create(start=at(12, 1, 18), duration_minutes=60, rrule="FREQ=DAILY")
+        self.client.post(reverse("planner:day_off"), {"date": "2026-12-07"})
+        self.assertEqual(self.times(), [])
+        self.assertEqual(self.times(8), intervals("8 10:00-11:00"))
+        self.client.post(reverse("planner:undo"))
+        self.assertEqual(len(self.times()), 2)
+
     def test_the_week_says_so_on_that_label_only_and_it_can_be_undone(self) -> None:
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
         week = reverse("planner:week")
-        self.assertContains(self.client.get(week), "Skip it for a day off")
+        self.assertContains(self.client.get(week), "Take day off")
 
         url = reverse("planner:label_time_skip", args=[self.hours.pk])
         self.client.post(url, {"start": at(12, 7, 9).isoformat()})
@@ -462,7 +471,7 @@ class DayOffTests(WorkCase):
         self.assertEqual(len(self.times()), 2)
 
         config.set_work_hours(None)
-        self.assertNotContains(self.client.get(week), "Skip it for a day off")
+        self.assertNotContains(self.client.get(week), "Take day off")
 
 
 class YoursAndGooglesTests(WorkCase):

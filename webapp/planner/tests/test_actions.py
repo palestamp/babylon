@@ -74,8 +74,8 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:week"))
 
-        self.assertContains(page, ">unpin<")
-        self.assertContains(page, ">pinned")
+        self.assertContains(page, ">Schedule automatically<")
+        self.assertContains(page, ">manually scheduled")
 
     def test_the_week_opens_a_panel_with_the_same_actions(self) -> None:
         make_work()
@@ -83,7 +83,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:week"))
 
         self.assertContains(page, "week-detail")
-        self.assertContains(page, "change time")
+        self.assertContains(page, "Move to…")
         self.assertContains(page, 'name="end"')  # start and end time
         self.assertContains(page, "open series")
         self.assertNotContains(page, "start now")  # parts are pinned only by moving them

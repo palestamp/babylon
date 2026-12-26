@@ -1,14 +1,14 @@
 {% extends './base.html' %}
 
 {% block title %}
-  {% if series %}{{ series.title }}{% else %}New series{% endif %} - Planner
+  {% if series %}{{ series.title }}{% else %}{% if form.kind.value == 'chain' %}New project{% else %}New event{% endif %}{% endif %} - Planner
 {% endblock %}
 
 {% block planner_main %}
   <div class="list-page planner-form" x-data="{ kind: '{{ form.kind.value|default:'single' }}' }">
     <a class="list-page-back" href="{% if series %}{% url 'planner:series_detail' series.pk %}{% else %}{% url 'planner:series_list' %}{% endif %}">&larr; back</a>
     <div class="series-title">
-      <h3 class="list-section-title">{% if series %}Edit {{ series.title }}{% else %}New series{% endif %}</h3>
+      <h3 class="list-section-title">{% if series %}Edit {{ series.title }}{% else %}{% if form.kind.value == 'chain' %}New project{% else %}New event{% endif %}{% endif %}</h3>
       <div class="series-tools">
         {% if series and not series.imported %}
           <button class="btn btn-outline-danger btn-sm"
@@ -25,9 +25,8 @@
       {{ form.non_field_errors }}
 
       {% if series.imported %}
-        <p class="text-muted small">From Google Calendar: its time and title change there{% if series.google_url %} (<a href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>){% endif %}. Here you choose its priority, whether it is draining, its colour and whether the year view shows it.</p>
+        <p class="text-muted small">From Google Calendar: its time and title change there{% if series.google_url %} (<a href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>){% endif %}. Here you choose whether it is draining, its colour and whether the year view shows it.</p>
         <div class="planner-form-row">
-          {% include './partials/field.html' with field=form.priority %}
           {% include './partials/field.html' with field=form.draining %}
           {% include './partials/field.html' with field=form.color %}
         </div>
@@ -35,12 +34,17 @@
       {% else %}
       <div class="planner-form-row">
         {% include './partials/field.html' with field=form.title %}
-        {% include './partials/field.html' with field=form.kind %}
-        {% include './partials/field.html' with field=form.priority %}
+        {% if not series %}
+          <input type="hidden" name="kind" :value="kind" value="{{ form.kind.value }}" />
+          {{ form.kind.errors }}
+        {% endif %}
         {% include './partials/field.html' with field=form.draining %}
         {% include './partials/field.html' with field=form.color %}
       </div>
-      <div x-show="kind === 'chain'" x-cloak>{% include './partials/field.html' with field=form.label %}</div>
+      <div x-show="kind === 'chain'" x-cloak>
+        {% include './partials/field.html' with field=form.label %}
+        <a class="small" href="{% url 'planner:series_list' %}?view=availability" target="_blank" rel="noopener">View availability schedules ↗</a>
+      </div>
       {% include './partials/field.html' with field=form.description %}
 
       <div x-show="kind !== 'chain'" x-cloak>
@@ -51,18 +55,27 @@
         {% include './partials/field.html' with field=form.show_on_year %}
       </div>
 
-      <div x-show="kind === 'recurring'" x-cloak>
+      <div x-show="kind !== 'chain'" x-cloak
+           x-data="{ repeat: '', choose() { if (this.repeat !== 'custom') this.$refs.rule.value = this.repeat; this.kind = this.repeat ? 'recurring' : 'single' } }"
+           x-init="$nextTick(() => { repeat = kind !== 'recurring' ? '' : [...$refs.repeat.options].some(o => o.value && o.value === $refs.rule.value) ? $refs.rule.value : 'custom' })">
+        {% if not series or series.kind == 'recurring' %}
+          <label for="repeat">Repeat</label>
+          <select id="repeat" class="form-control mb-2" x-ref="repeat" x-model="repeat" @change="repeat = $event.target.value; choose()">
+            {% if not series %}<option value="">Never</option>{% endif %}
+            <option value="FREQ=DAILY">Daily</option>
+            <option value="FREQ=WEEKLY">Weekly</option>
+            <option value="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR">Weekdays</option>
+            <option value="FREQ=WEEKLY;INTERVAL=2">Every two weeks</option>
+            <option value="FREQ=MONTHLY">Monthly</option>
+            <option value="custom">Custom rule</option>
+          </select>
+        {% endif %}
+        <div x-show="repeat">
         <div class="planner-form-row">
-          {% include './partials/field.html' with field=form.rrule %}
+          <div x-show="repeat === 'custom'">{% include './partials/field.html' with field=form.rrule %}</div>
           {% include './partials/field.html' with field=form.until %}
         </div>
-        <datalist id="rrule-presets">
-          <option value="FREQ=DAILY"></option>
-          <option value="FREQ=WEEKLY"></option>
-          <option value="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"></option>
-          <option value="FREQ=WEEKLY;INTERVAL=2"></option>
-          <option value="FREQ=MONTHLY"></option>
-        </datalist>
+        </div>
       </div>
 
       <div x-show="kind === 'chain'" x-cloak>
@@ -70,6 +83,8 @@
           {% include './partials/field.html' with field=form.not_before %}
           {% include './partials/field.html' with field=form.deadline %}
         </div>
+        <details class="mb-3" {% if form.weekdays.errors or form.depends_on.errors or form.spread.errors or form.weekdays.value|length != 7 or form.depends_on.value or form.spread.value %}open{% endif %}>
+          <summary>Additional restrictions and pacing</summary>
         {% include './partials/field.html' with field=form.spread %}
         <div class="form-group" id="depends-on">
           {{ form.depends_on.errors }}
@@ -78,7 +93,7 @@
             {% for checkbox in form.depends_on %}
               <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
             {% empty %}
-              <span class="text-muted small">No other chains yet.</span>
+              <span class="text-muted small">No other projects yet.</span>
             {% endfor %}
           </div>
           <small class="text-muted">{{ form.depends_on.help_text }}</small>
@@ -92,6 +107,7 @@
             {% endfor %}
           </div>
         </div>
+        </details>
       </div>
       {% endif %}
 

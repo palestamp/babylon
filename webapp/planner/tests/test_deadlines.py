@@ -282,7 +282,7 @@ class DeadlinePageTests(TestCase):
         response = self.client.get(reverse("planner:series_list"))
 
         self.assertContains(response, ">late</span>")
-        self.assertContains(response, "<td>Theory</td>")  # waits for
+        self.assertContains(response, '<td class="plan-waits">Theory</td>')  # waits for
 
     def test_the_series_page_shows_the_constraints(self) -> None:
         first = make_chain(0, title="Theory")
@@ -333,7 +333,8 @@ class DeadlinePageTests(TestCase):
             ],
         )
         self.assertContains(page, "It has to be finished by Thu 24 Dec already, because of step 5.", count=2)
-        self.assertContains(page, ">by Thu 24 Dec*</button>", count=2)
+        self.assertNotContains(page, ">by Thu 24 Dec*</button>")
+        self.assertContains(page, ">by Sat 26 Dec</button>")
         self.assertContains(page, ">by Thu 24 Dec</button>", count=1)  # its own: no asterisk
         self.assertContains(page, 'name="day" value="2026-12-26"')  # your own date is kept, and the form has it
 
@@ -407,9 +408,17 @@ class DefaultTimeTests(TestCase):
         series = SeriesForm()
         step = StepForm()
 
-        for field in (series["start"], series["until"], series["not_before"], series["deadline"], step["deadline"]):
+        for field in (series["start"], series["until"], series["not_before"], step["not_before"]):
             self.assertIn("A date alone means 00:00, the start of that day.", field.help_text)
-        self.assertTrue(series["deadline"].help_text.startswith("The chain should be finished by this."))
+        for field in (series["deadline"], step["deadline"]):
+            self.assertIn("include the whole day", field.help_text)
+
+    def test_deadlines_include_the_day_and_midnight_round_trips(self) -> None:
+        for form in (SeriesForm(), StepForm()):
+            field = form.fields["deadline"]
+            self.assertEqual(field.clean(["2026-12-12", ""]), at(12, 13))
+            self.assertEqual(field.clean(["2026-12-12", "00:00"]), at(12, 12))
+            self.assertEqual(field.clean(field.widget.decompress(at(12, 13))), at(12, 13))
 
     def test_a_time_without_a_date_is_refused(self) -> None:
         form = StepForm(self.step_data(deadline_1="18:30"))

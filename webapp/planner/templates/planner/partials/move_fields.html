@@ -1,0 +1,5 @@
+<input type="date" name="when_0" value="{{ occurrence.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date" required />
+<input type="time" name="when_1" value="{{ occurrence.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time" required />
+<span class="modal-dash" aria-hidden="true">–</span>
+<input type="time" name="end" value="{{ occurrence.end|date:'H:i' }}" class="form-control form-control-sm" aria-label="end time" required />
+<button type="submit" class="btn btn-primary btn-sm">Save</button>

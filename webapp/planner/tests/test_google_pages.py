@@ -56,7 +56,7 @@ class SeriesPageTests(PageCase):
         page = self.client.get(url).content.decode()
         self.assertNotIn(reverse("planner:series_delete", args=(self.series.pk,)), page)
 
-        self.assertIn('name="priority"', page)
+        self.assertNotIn('name="priority"', page)
         self.assertNotIn('name="title"', page)
         self.assertNotIn('name="rrule"', page)
 
@@ -66,7 +66,7 @@ class SeriesPageTests(PageCase):
 
         self.assertEqual(response.status_code, 302)
         self.series.refresh_from_db()
-        self.assertEqual((self.series.priority, self.series.draining, self.series.title), (5, True, "Standup"))
+        self.assertEqual((self.series.priority, self.series.draining, self.series.title), (20, True, "Standup"))
         self.assertTrue(self.series.show_on_year)
 
     def test_moving_or_skipping_an_occurrence_is_refused(self) -> None:
@@ -102,7 +102,7 @@ class SeriesPageTests(PageCase):
 
         self.assertIn("open in Google Calendar", page)
         self.assertNotIn("data-move=", page)
-        self.assertNotIn("change time", page)
+        self.assertNotIn("Move to…", page)
 
     def test_imported_events_look_different_from_your_own_on_the_week_and_the_list(self) -> None:
         Series.objects.create(

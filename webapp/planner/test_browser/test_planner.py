@@ -30,11 +30,27 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.locator("#id_start_0")).to_be_visible()
         expect(self.page.locator("#id_rrule")).to_be_hidden()
-        self.page.select_option("#id_kind", "recurring")
+        self.page.select_option("#repeat", "custom")
         expect(self.page.locator("#id_rrule")).to_be_visible()
-        self.page.select_option("#id_kind", "chain")
+        self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         expect(self.page.locator("#id_start_0")).to_be_hidden()
         expect(self.page.locator("#id_not_before_0")).to_be_visible()
+        self.assert_no_js_errors()
+
+    def test_create_weekly_event_and_reopen_its_repeat_picker(self) -> None:
+        self.page.goto(self.url(reverse("planner:series_new")))
+        self.page.fill("#id_title", "Swim")
+        self.page.fill("#id_start_0", (timezone.localdate() + timedelta(days=1)).isoformat())
+        self.page.fill("#id_start_1", "12:00")
+        self.page.fill("#id_duration_minutes", "45")
+        self.page.select_option("#repeat", "FREQ=WEEKLY")
+        self.page.get_by_role("button", name="create").click()
+        expect(self.page.locator(".series-title h2")).to_have_text("Swim")
+        event = Series.objects.get(title="Swim")
+        self.assertEqual(event.rrule, "FREQ=WEEKLY")
+        self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
+        expect(self.page.locator("#repeat")).to_have_value("FREQ=WEEKLY")
+        expect(self.page.locator("#id_rrule")).to_be_hidden()
         self.assert_no_js_errors()
 
     def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
@@ -57,9 +73,8 @@ class TestPlanner(BrowserTestCase):
 
     def test_build_a_chain_and_work_through_it(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list")))
-        self.page.click("text=new series")
+        self.page.click("text=new project")
         self.page.fill("#id_title", "Driving theory")
-        self.page.select_option("#id_kind", "chain")
         self.page.click("button:has-text('create')")
 
         expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
@@ -160,7 +175,7 @@ class TestPlanner(BrowserTestCase):
         dialog = self.page.locator(".week-modal:visible")
         expect(dialog).to_contain_text("Ch1")
         self.assertNotIn("#", self.page.url)  # a reload shows the week alone
-        dialog.get_by_role("button", name="change time").click()
+        dialog.get_by_role("button", name="Move to…").click()
         dialog.get_by_label("start time").fill("17:30")
         dialog.get_by_label("end time").fill("18:30")
         dialog.get_by_role("button", name="Save").first.click()
@@ -193,7 +208,7 @@ class TestPlanner(BrowserTestCase):
     def test_drag_a_series_to_its_own_priority_row(self) -> None:
         for title in ("Reading", "French"):
             Series.objects.create(title=title, kind=Series.Kind.CHAIN, priority=5)
-        self.page.goto(self.url(reverse("planner:settings")))
+        self.page.goto(self.url(reverse("planner:series_list") + "?view=priorities"))
 
         expect(self.page.locator(".planner-level")).to_have_count(1)
         self.page.locator(".planner-chip", has_text="French").drag_to(self.page.locator(".planner-gap").first)
@@ -220,6 +235,13 @@ class TestPlanner(BrowserTestCase):
         expect(column.locator(".week-event.google")).to_have_count(1)
         expect(column.locator(".week-event.assumed")).to_have_count(0)
 
+        header = self.page.locator(".week-head").nth(tomorrow.weekday())
+        header.locator(".week-budget summary").click()
+        header.get_by_role("button", name="Take day off").click()
+        expect(column.locator(".week-event.google")).to_have_count(0)
+        self.page.locator("#messages").get_by_role("button", name="Undo").click()
+        expect(column.locator(".week-event.google")).to_have_count(1)
+
         GoogleSync.objects.update(synced_at=timezone.now() - timedelta(hours=2))
         self.page.goto(week)
         expect(column.locator(".week-event.google")).to_have_count(3)
@@ -227,7 +249,7 @@ class TestPlanner(BrowserTestCase):
         column.locator(".week-event.assumed").first.click()
         dialog = self.page.locator(".week-detail:visible")
         expect(dialog).to_contain_text("Work calendar")
-        expect(dialog.get_by_text("change time")).to_have_count(0)
+        expect(dialog.get_by_text("Move to…")).to_have_count(0)
         self.page.keyboard.press("Escape")
 
         self.page.locator(".planner-unread a").click()
@@ -271,8 +293,7 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Mark as finished").click()
-        dialog.get_by_role("button", name="all of it").click()
+        dialog.get_by_role("button", name="Done", exact=True).click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.goto(self.url(reverse("planner:series_list")))
@@ -290,21 +311,16 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Mark as finished").click()
-        dialog.get_by_role("button", name="only part").click()
+        dialog.get_by_role("button", name="Partly done…").click()
         self.page.keyboard.press("Escape")
         self.page.locator(".week-event", has_text="Ch1").click()
-        dialog.get_by_role("button", name="Mark as finished").click()
-        whole = dialog.get_by_role("button", name="all of it").bounding_box()
-        some = dialog.get_by_role("button", name="only part").bounding_box()
+        whole = dialog.get_by_role("button", name="Done", exact=True).bounding_box()
+        some = dialog.get_by_role("button", name="Partly done…").bounding_box()
         assert whole is not None and some is not None
         self.assertAlmostEqual(whole["y"], some["y"], delta=0.1)  # on one line
         self.assertAlmostEqual(whole["height"], some["height"], delta=0.1)
-        dialog.get_by_role("button", name="cancel").click()
         expect(dialog.locator(".partly-done-form")).to_be_hidden()  # opened again, it asks again
-        dialog.get_by_role("button", name="Mark as finished").click()
-        dialog.get_by_role("button", name="only part").click()
-        dialog.get_by_role("button", name="50%").click()
+        dialog.get_by_role("button", name="Partly done…").click()
         expect(dialog.locator("input[name=minutes]")).to_have_value("60")
         dialog.locator(".partly-done-form").get_by_role("button", name="Save").click()
 
@@ -319,7 +335,7 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
         self.page.locator(".week-event.done", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="change time").click()
+        dialog.get_by_role("button", name="Move to…").click()
         dialog.locator("input[name=when_0]").fill(earlier.isoformat())
         dialog.get_by_role("button", name="Save").click()
 
@@ -342,10 +358,10 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        finish = dialog.get_by_role("button", name="Mark as finished")
+        finish = dialog.get_by_role("button", name="Done", exact=True)
         expect(finish).to_be_enabled()
         target = monday + timedelta(days=8)
-        dialog.get_by_role("button", name="change time").click()
+        dialog.get_by_role("button", name="Move to…").click()
         dialog.get_by_label("date", exact=True).fill(target.isoformat())
         expect(finish).to_be_disabled()
         expect(dialog.get_by_text("save the new time first")).to_be_visible()
@@ -378,7 +394,7 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
-        self.page.locator(".week-detail:visible").get_by_role("button", name="unpin").click()
+        self.page.locator(".week-detail:visible").get_by_role("button", name="Schedule automatically").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # back on the week, panel closed
         self.assertFalse(chain.steps.get().parts.get().pinned)
@@ -417,10 +433,9 @@ class TestPlanner(BrowserTestCase):
     def test_a_chain_can_wait_for_several_chains(self) -> None:
         for title in ("Theory", "Reading", "Exam prep"):
             Series.objects.create(title=title, kind=Series.Kind.CHAIN)
-        self.page.goto(self.url(reverse("planner:series_new")))
-
+        self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         self.page.fill("#id_title", "Practice")
-        self.page.select_option("#id_kind", "chain")
+        self.page.get_by_text("Additional restrictions and pacing").click()
         self.page.locator("#depends-on").get_by_label("Theory").check()
         self.page.locator("#depends-on").get_by_label("Reading").check()
         expect(self.page.locator("#depends-on input:checked")).to_have_count(2)
@@ -500,7 +515,7 @@ class TestPlanner(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_a_label_holds_its_chain_and_takes_it_along(self) -> None:
-        self.page.goto(self.url(reverse("planner:settings")))
+        self.page.goto(self.url(reverse("planner:series_list") + "?view=availability"))
         self.page.click("#labels >> text=new label")
         self.page.fill("#id_name", "Reading")
         self.page.fill("#id_time_start", "20:00")
@@ -509,9 +524,9 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("#labels")).to_contain_text("every day 20:00-22:00")
 
         self.page.goto(self.url(reverse("planner:series_new")))
-        self.page.fill("#id_title", "Ulysses")
         expect(self.page.locator("#id_label")).to_be_hidden()  # only a chain has one
-        self.page.select_option("#id_kind", "chain")
+        self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
+        self.page.fill("#id_title", "Ulysses")
         self.page.select_option("#id_label", label="Reading")
         self.page.click("button:has-text('create')")
         chain = Series.objects.get(title="Ulysses")
@@ -549,7 +564,7 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".week-label-tint").last.click(position={"x": 30, "y": 60})  # where no block lies over it
         expect(dialog).to_contain_text("Reading")
 
-        self.page.goto(self.url(reverse("planner:settings")))
+        self.page.goto(self.url(reverse("planner:series_list") + "?view=availability"))
         self.page.click("[aria-label='edit Reading']")
         self.accept_dialogs()
         self.page.get_by_role("button", name="delete").click()
@@ -679,7 +694,7 @@ class TestPlanner(BrowserTestCase):
         date_field = dialog.get_by_label("start the step no earlier than this date")
         expect(date_field).to_be_hidden()
 
-        dialog.get_by_role("button", name="start step later").click()
+        dialog.get_by_role("button", name="Postpone…").click()
         later = timezone.localdate(start) + timedelta(days=9)
         date_field.fill(later.isoformat())
         dialog.get_by_role("button", name="Save").click()
@@ -772,7 +787,7 @@ class TestPlanner(BrowserTestCase):
         dialog = self.page.locator(".week-detail:visible")
         expect(dialog).to_have_count(1)
         expect(dialog.locator("input[name=end]")).to_be_hidden()  # dragging is the usual way
-        dialog.get_by_role("button", name="change time").click()
+        dialog.get_by_role("button", name="Move to…").click()
         expect(dialog.locator("input[name=end]")).to_be_visible()
         self.page.keyboard.press("Escape")
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)

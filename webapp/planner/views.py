@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 from django.conf import settings as django_settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
+from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.templatetags.static import static
@@ -87,6 +88,15 @@ def manifest(request: HttpRequest) -> HttpResponse:
 
 
 def series_list(request: HttpRequest) -> HttpResponse:
+    view = request.GET.get("view")
+    if view == "availability":
+        return render(request, "planner/series_list.html", {"view": view, "labels": label_rows(timezone.now())})
+    if view == "priorities":
+        levels = priorities.levels()
+        priority_rows = [{"index": i, "series": row} for i, row in enumerate(levels)]
+        return render(
+            request, "planner/series_list.html", {"view": view, "levels": priority_rows, "levels_end": len(levels)}
+        )
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
 
@@ -113,12 +123,22 @@ def series_list(request: HttpRequest) -> HttpResponse:
 
     stand = standings(snapshot, result, now)
     shown = [s for s in stand if not s.over]
+    projects, events, google = [], [], []
+    for standing in shown:
+        if standing.series.imported:
+            google.append(row(standing))
+        elif standing.series.kind == Series.Kind.CHAIN:
+            projects.append(row(standing))
+        else:
+            events.append(row(standing))
     return render(
         request,
         "planner/series_list.html",
         {
-            "overview": [row(s) for s in shown if not s.series.imported],
-            "google": [row(s) for s in shown if s.series.imported],  # folded away: many, and they change there
+            "overview": projects + events,
+            "projects": projects,
+            "events": events,
+            "google": google,  # folded away: many, and they change there
             "past": len(stand) - len(shown),
         },
     )
@@ -159,6 +179,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "rest_cap": in_minutes(result.limits.tiring),
             "warning": result.warning,
             "work_label": snapshot.work.hours if snapshot.work is not None else None,
+            "work_days": _working_intervals(snapshot, result).keys(),
         },
     )
 
@@ -239,12 +260,10 @@ def _chain_context(series: Series, snapshot: scheduler.Snapshot, result: schedul
         }
         for i, step in enumerate(ordered)
     ]
-    places = ordered[max(floor - 1, 0) :]  # "after step N" choices
     return {
         "rows": rows,
         "unfinished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is None],
         "finished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is not None],
-        "places": places,
         "progress": _progress(series, ordered, result),
     }
 
@@ -339,7 +358,9 @@ def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> di
 
 @action("added a series", form=True)
 def series_new(request: HttpRequest) -> HttpResponse:
-    form = SeriesForm(request.POST or None)
+    kind = Series.Kind.CHAIN if request.GET.get("kind") == "chain" else Series.Kind.SINGLE
+    form = SeriesForm(request.POST or None, initial={"kind": kind})
+    form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
     return render(request, "planner/series_form.html", {"form": form, "series": None})
@@ -349,6 +370,7 @@ def series_new(request: HttpRequest) -> HttpResponse:
 def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = (ImportedSeriesForm if series.imported else SeriesForm)(request.POST or None, instance=series)
+    form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
     return render(request, "planner/series_form.html", {"form": form, "series": series})
@@ -367,7 +389,7 @@ def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def _labels_url() -> str:
-    return reverse("planner:settings") + "#labels"
+    return reverse("planner:series_list") + "?view=availability"
 
 
 @action("added a label", form=True)
@@ -395,8 +417,7 @@ def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
 @action("deleted a label")
 def label_delete(request: HttpRequest, pk: int) -> HttpResponse:
     editing.delete_label(get_object_or_404(Label, pk=pk))
-    # (the page is the same but for its #labels, which alone wouldn't load it again)
-    return HttpResponseClientRedirect(reverse("planner:settings"))
+    return HttpResponseClientRedirect(_labels_url())
 
 
 def _label_url(label_id: int) -> str:
@@ -459,7 +480,7 @@ def label_retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
 
 @action("changed the priorities", form=True)
 def priorities_page(request: HttpRequest) -> HttpResponse:
-    """Where the priority rows are posted. They live on the settings page, so a GET goes there."""
+    """Where the priority rows are posted. They live on the plan page, so a GET goes there."""
     if request.method == "POST":
         series = posted_object(request, Series, "series")
         kind = "join" if request.POST.get("join") else "gap"
@@ -467,7 +488,7 @@ def priorities_page(request: HttpRequest) -> HttpResponse:
             priorities.place(series, **{kind: int(request.POST.get(kind, ""))})
         except ValueError:
             messages.warning(request, "That is not a place on the list.")
-    return HttpResponseRedirect(reverse("planner:settings") + "#priorities")
+    return HttpResponseRedirect(reverse("planner:series_list") + "?view=priorities")
 
 
 # --- steps and parts
@@ -688,6 +709,37 @@ def day_budget(request: HttpRequest) -> HttpResponse:
     return back(request)
 
 
+def _working_intervals(
+    snapshot: scheduler.Snapshot, result: scheduler.Plan
+) -> dict[date, list[scheduler.LabelOccurrence]]:
+    days: dict[date, list[scheduler.LabelOccurrence]] = {}
+    if snapshot.work and snapshot.work.hours:
+        for item in result.label_times:
+            if item.time.label_id == snapshot.work.hours:
+                days.setdefault(timezone.localdate(item.start), []).append(item)
+    return days
+
+
+@action("took a day off")
+def day_off(request: HttpRequest) -> HttpResponse:
+    """Skip every working interval together, including split shifts, in one undoable change."""
+    try:
+        day = date.fromisoformat(request.POST.get("date", ""))
+    except ValueError:
+        raise Http404 from None
+    with transaction.atomic():
+        hours = _working_intervals(*scheduler.current()).get(day, [])
+        if not hours or any(timezone.localdate(item.moved_from or item.start) != day for item in hours):
+            messages.warning(request, "Check the working hours for this day before taking it off.")
+        else:
+            for item in hours:
+                LabelTimeSkip.objects.update_or_create(
+                    time=item.time, original_start=item.key, defaults={"moved_to": None}
+                )
+            scheduler.replan()
+    return back(request)
+
+
 # --- the planner as a whole
 
 
@@ -707,8 +759,6 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         {"definition": d, "field": form[d.key], "value": stored[d.key], "changed": stored[d.key] != d.default}
         for d in config.definitions()
     ]
-    levels = priorities.levels()
-    shown = [{"index": i, "level": len(levels) - i, "series": row} for i, row in enumerate(levels)]
     labels = label_rows(timezone.now())
     google = {
         "configured": google_sync.configured(),
@@ -723,9 +773,6 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         {
             "rows": rows,
             "form": form,
-            "labels": labels,
-            "levels": shown,
-            "levels_end": len(levels),
             "google": google,
             "work": _work_context(labels),
         },

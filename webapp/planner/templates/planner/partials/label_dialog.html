@@ -7,12 +7,12 @@
     <header class="modal-head">
       <h3><a href="{% url 'planner:label_edit' occurrence.label.pk %}" title="open label">{{ occurrence.label.name }}</a></h3>
       <div class="chips modal-status">
-        <span class="chip" title="chains with this label may go here; it takes no time itself">label</span>
+        <span class="chip" title="projects with this label may go here; it takes no time itself">label</span>
         {% if occurrence.pinned %}<span class="chip">moved from {{ occurrence.moved_from|date:"D j M, H:i" }}</span>{% endif %}
         {% if occurrence.skip_pk and block.editable %}
           <form method="post" action="{% url 'planner:label_skip_restore' occurrence.skip_pk %}" class="planner-inline">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-            <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">put back</button>
+            <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">Restore original time</button>
           </form>
         {% endif %}
       </div>
@@ -30,19 +30,15 @@
               <option value="all">all times</option>
             </select>
           {% endif %}
-          <input type="date" name="when_0" value="{{ occurrence.start|date:'Y-m-d' }}" class="form-control form-control-sm" aria-label="date" required />
-          <input type="time" name="when_1" value="{{ occurrence.start|date:'H:i' }}" class="form-control form-control-sm" aria-label="start time" required />
-          <span class="modal-dash" aria-hidden="true">–</span>
-          <input type="time" name="end" value="{{ occurrence.end|date:'H:i' }}" class="form-control form-control-sm" aria-label="end time" required />
-          <button type="submit" class="btn btn-primary btn-sm">Save</button>
-        </form>
+          {% include './move_fields.html' %}
+          </form>
       </section>
       <footer class="modal-foot">
         <div class="modal-primary">
-          {% if occurrence.time.repeats and occurrence.label.pk == work_label %}<small class="text-muted">Skip it for a day off: no work events that day.</small>{% endif %}
+          {% if occurrence.time.repeats and occurrence.label.pk == work_label %}<small class="text-muted">Skipping the last working interval clears work busy times for this day. Invitations stay.</small>{% endif %}
         </div>
         <div class="modal-quiet">
-          <button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true">change time</button>
+          <button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true">Move to…</button>
           {% if occurrence.time.repeats %}
             <form method="post" action="{% url 'planner:label_time_skip' occurrence.time.pk %}">
               {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />

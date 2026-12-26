@@ -6,7 +6,7 @@
 
 {% block planner_main %}
   <div class="list-page planner-form" x-data="{ all: {{ form.all_time.value|yesno:'true,false' }} }">
-    <a class="list-page-back" href="{% url 'planner:settings' %}#labels">&larr; back</a>
+    <a class="list-page-back" href="{% url 'planner:series_list' %}?view=availability">&larr; back</a>
     <div class="series-title">
       <h3 class="list-section-title">{% if label %}Edit {{ name }}{% else %}New label{% endif %}</h3>
       <div class="series-tools">

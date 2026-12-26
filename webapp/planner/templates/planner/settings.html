@@ -43,37 +43,6 @@
     </form>
     </section>
 
-    <section id="labels" class="settings-block">
-      <div class="list-toolbar">
-        <h3 class="list-section-title mb-0">Labels</h3>
-        <a class="btn btn-default btn-sm ml-auto" href="{% url 'planner:label_new' %}">new label</a>
-      </div>
-      <p class="text-muted">
-        A label says where the chains assigned to it may go. Labels take no time and may lie over each other; a chain
-        without one has the label <em>default</em>, which is all time. Assign a chain on its edit page.
-      </p>
-      {% if labels %}
-        <table class="table planner-facts planner-labels">
-          <thead><tr><th>Label</th><th>Covers</th><th>Chains</th><th></th></tr></thead>
-          <tbody>
-            {% for row in labels %}
-              <tr>
-                <td><strong>{{ row.label.name }}</strong></td>
-                <td>
-                  {% if row.label.all_time %}{{ row.covers }}{% else %}
-                    {% for given, when in row.times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted">nothing yet</div>{% endfor %}
-                    <a class="planner-label-add" href="{% url 'planner:label_time_new' row.label.pk %}">add time</a>
-                  {% endif %}
-                </td>
-                <td>{% for series in row.chains %}<a href="{% url 'planner:series_detail' series.pk %}">{{ series.title }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-muted">none</span>{% endfor %}</td>
-                <td class="planner-label-edit"><a href="{% url 'planner:label_edit' row.label.pk %}" aria-label="edit {{ row.label.name }}">edit</a></td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </section>
-
     <section id="google" class="settings-block">
       <div class="list-toolbar">
         <h3 class="list-section-title mb-0">Google Calendar</h3>
@@ -91,7 +60,7 @@
         </p>
         <table class="table planner-facts">
           <tbody>
-            <tr><td>Shared with</td><td>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See all event details” on that calendar){% else %}the service account key can't be read{% endif %}</td></tr>
+            <tr><td>Access</td><td><details><summary>Connection details</summary>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See all event details” on that calendar){% else %}the service account key can't be read{% endif %}</details></td></tr>
             <tr><td>Imported</td><td>{{ google.imported }} event{{ google.imported|pluralize }}</td></tr>
             <tr><td>Last sync</td><td>{% if google.state.synced_at %}{{ google.state.synced_at|date:"D j M, H:i" }}{% else %}never{% endif %}</td></tr>
             {% if google.state.error %}
@@ -109,12 +78,12 @@
         </p>
       {% else %}
         <p class="text-muted">
-          Chains stay out of the time <strong>{{ work.calendar }}</strong> is busy and may use the gaps. A meeting you
+          Projects stay out of the time <strong>{{ work.calendar }}</strong> is busy and may use the gaps. A meeting you
           also invited the planner to counts once, by its invitation. Whole-day entries take the whole day.
         </p>
         <table class="table planner-facts">
           <tbody>
-            <tr><td>Shared with</td><td>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See only free/busy (hide details)” on that calendar, no more){% else %}the service account key can't be read{% endif %}</td></tr>
+            <tr><td>Access</td><td><details><summary>Connection details</summary>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See only free/busy (hide details)” on that calendar, no more){% else %}the service account key can't be read{% endif %}</details></td></tr>
             <tr><td>Shown as</td><td><a href="{% url 'planner:series_detail' work.series.pk %}">{{ work.series.title }}</a>, {{ work.series.draining|yesno:"draining,not draining" }} (<a href="{% url 'planner:series_edit' work.series.pk %}">change</a>)</td></tr>
             <tr><td>Busy</td><td>{{ work.ahead }} time{{ work.ahead|pluralize }} ahead</td></tr>
             <tr><td>Last read</td><td>{% if work.read_at %}{{ work.read_at|date:"D j M, H:i" }}{% else %}never{% endif %}</td></tr>
@@ -123,7 +92,7 @@
                 {% csrf_token %}{{ work.hours.label }}
                 <button type="submit" class="btn btn-default btn-sm">save</button>
               </form>
-              <small class="text-muted">The label whose time is taken when the calendar can't be read for more than an hour. Skip it on a day in the week for a day off: no work events that day.</small>
+              <small class="text-muted">The label whose time is taken when the calendar can't be read for more than an hour. Take a day off from the day header in Week. Imported invitations stay.</small>
             </td></tr>
           </tbody>
         </table>
@@ -137,11 +106,5 @@
       {% endif %}
     </section>
 
-    <section id="priorities" class="settings-block">
-      <div class="list-toolbar">
-        <h3 class="list-section-title mb-0">Priorities</h3>
-      </div>
-      {% include './partials/priorities_block.html' %}
-    </section>
   </div>
 {% endblock %}
