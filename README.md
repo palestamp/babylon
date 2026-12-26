@@ -148,7 +148,9 @@ A calendar you can't invite the planner from, such as the one of your employer, 
    or it keeps covering the gaps.
 
 It is read every 5 minutes, a year ahead. Its busy times are read-only, and chains use the gaps between them; whole-day
-entries take the whole day, evening included. A meeting you also invited the planner to is counted once. When the calendar
+entries take the whole day, evening included. A meeting you also invited the planner to is counted once. For a day off,
+skip that day's time of the working-hours label in the week: nothing of the work calendar counts that day, also what is
+added later, until you restore it (meetings you invited the planner to stay). When the calendar
 can't be read, the week, the settings and the assistant's answers say so; the plan goes by the last good read for an hour,
 and then all your working hours are taken (Monday to Friday, 08:00-18:00 when you picked no label) until a read works.
 

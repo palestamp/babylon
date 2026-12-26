@@ -1,19 +1,21 @@
 """Your work calendar (`GOOGLE_WORK_CALENDAR_ID`) as the planner plans with it: when it is busy, and nothing more.
 
 It is one series (`Series.Kind.BUSY`) whose events are the `BusyTime`s that `work_sync` reads. They become the solver's
-when a plan is made (`WorkCalendar.taken`), because two things about them depend on the rest of the calendar and on now:
+when a plan is made (`WorkCalendar.taken`), because three things about them depend on the rest of the calendar and on now:
 
 * **Counted once.** A meeting you also invited the planner to is an imported series, with a title. Its time is cut out of
   the busy times, whatever they say besides stays taken, and it comes back when the invitation goes.
+* **Days off.** Skip the time of the label that covers your working hours (`config.work_hours`), and that whole day is
+  free of work, also of meetings that come in later. The `BusyTime`s stay stored, so they are back when you restore it.
 * **Never free by mistake.** What was read is trusted for `TRUSTED`. After that nobody knows which meetings are new, so
   all of your working hours that nothing else holds are taken too, until a read works again: those of the label you
   picked (`config.work_hours`), or `USUAL_HOURS`. The age of the last good read decides, not whether a read failed, so it
   also holds when the background worker stopped, or nothing was ever read.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -89,6 +91,24 @@ def _laid_out(problem: Problem, series: Iterable[SeriesSpec]) -> list[Span]:
     return [(event.start, event.end) for event in events_of(only)]
 
 
+def _days_off(problem: Problem, hours: Sequence[SeriesSpec]) -> list[Span]:
+    """The whole days on which you skipped the time of your working hours, and none of it is left."""
+    ids = {spec.id for spec in hours}
+    skipped = {(c.series_id, c.original_start) for c in problem.changes if c.moved_to is None and c.series_id in ids}
+    if not skipped:
+        return []
+    changes = [change for change in problem.changes if change.moved_to is not None]
+    off: set[date] = set()
+    kept: set[date] = set()
+    for event in events_of(replace(problem, series=hours, steps=(), parts=(), dependencies=(), changes=changes)):
+        days = off if (event.series_id, event.key) in skipped else kept
+        days.add(event.start.astimezone(problem.tz).date())
+    return [
+        (datetime.combine(day, time.min, problem.tz), datetime.combine(day + timedelta(days=1), time.min, problem.tz))
+        for day in sorted(off - kept)
+    ]
+
+
 def _start_of_day(moment: datetime, problem: Problem) -> datetime:
     return datetime.combine(moment.astimezone(problem.tz).date(), time.min, problem.tz)
 
@@ -128,19 +148,23 @@ class WorkCalendar:
     def taken(self, problem: Problem, invited: Collection[int]) -> tuple[Stretch, ...]:
         """The time it takes in this problem (which doesn't have it yet). `invited`: the series of your invitations."""
         invitations = _laid_out(problem, [spec for spec in problem.series if spec.id in invited])
-        found = [Stretch(start, end) for start, end in _without(self.busy, invitations)]
+        off = _days_off(problem, self._label_times(problem))
+        found = [Stretch(start, end) for start, end in _without(self.busy, [*invitations, *off])]
         if self.is_overdue(problem.now):
             # not a meeting, so it only fills what is open: nothing of yours is said to overlap it
             events = _laid_out(problem, [s for s in problem.series if not s.is_chain and not s.is_label_time])
-            open_hours = _without(self._working_hours(problem), [*self.busy, *events])
+            open_hours = _without(self._working_hours(problem), [*self.busy, *events, *off])
             found += [Stretch(start, end, UNREAD) for start, end in open_hours]
         return tuple(sorted(found, key=lambda stretch: stretch.start))
+
+    def _label_times(self, problem: Problem) -> list[SeriesSpec]:
+        """The times of the label that covers your working hours."""
+        return [s for s in problem.series if s.is_label_time and s.label is not None and s.label.id == self.hours]
 
     def _working_hours(self, problem: Problem) -> list[Span]:
         """Your working hours since the last good read: before that everything was known."""
         begin = self.read_at or _start_of_day(problem.now, problem)
-        label = [s for s in problem.series if s.is_label_time and s.label is not None and s.label.id == self.hours]
-        for given in (label, [_usual_hours(problem)]):
+        for given in (self._label_times(problem), [_usual_hours(problem)]):
             spans = [(max(start, begin), end) for start, end in _laid_out(problem, given) if end > begin]
             if any(end > problem.now for _, end in spans):
                 break  # (a label whose times are all over doesn't say when you work)

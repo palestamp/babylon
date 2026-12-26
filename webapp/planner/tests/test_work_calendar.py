@@ -368,6 +368,103 @@ class UnreadTests(WorkCase):
         self.assertEqual(Series.objects.filter(kind=Series.Kind.BUSY).count(), 1)
 
 
+class DayOffTests(WorkCase):
+    """You skip the time of your working hours on a day: nothing of the work calendar counts then."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.label = hours_label(time(9), time(17))
+        self.hours = self.label.times.get()
+        config.set_work_hours(self.label)
+        self.read("7 10:00-11:00, 7 19:00-20:00, 8 10:00-11:00")
+
+    def skip(self, day: int = 7) -> None:
+        editing.skip_occurrence(self.hours, at(12, day, 9))
+
+    def test_the_whole_day_is_free_and_only_that_day(self) -> None:
+        chain = make_chain(1, opens=time(10), closes=time(17))
+        replan()
+        self.assertEqual(step_starts(chain), [at(12, 7, 11)])
+
+        self.skip()
+
+        self.assertEqual((self.times(7), self.times(8)), ([], intervals("8 10:00-11:00")))
+        self.assertEqual(step_starts(chain), [at(12, 7, 10)])
+
+    def test_what_comes_in_later_does_not_count_either(self) -> None:
+        self.skip()
+
+        self.read("7 12:00-13:00, 7 15:00-16:00")
+
+        self.assertEqual(self.times(), [])
+
+    def test_restoring_the_label_brings_the_meetings_back(self) -> None:
+        self.skip()
+
+        editing.restore_occurrence(self.hours.skips.get())
+
+        self.assertEqual(self.times(), intervals("7 10:00-11:00, 7 19:00-20:00"))
+
+    def test_leave_over_several_days_loses_only_the_day_off(self) -> None:
+        self.google.times = [(at(12, 7), at(12, 10))]
+        self.sync()
+
+        self.skip(8)
+
+        busy = [(o.start, o.end) for o in current(NOW)[1].occurrences if o.series.kind == Series.Kind.BUSY]
+        self.assertEqual(busy, [(at(12, 7), at(12, 8)), (at(12, 9), at(12, 10))])
+
+    def test_it_stays_free_when_the_calendar_can_not_be_read(self) -> None:
+        self.skip()
+        now = NOW + timedelta(hours=2)
+
+        self.assertEqual(self.times(7, now), [])
+        self.assertEqual([o.assumed for o in self.shown(8, now)], [True, False, True])
+
+    def test_a_day_with_some_of_the_label_left_is_no_day_off(self) -> None:
+        self.label.times.create(start=at(12, 1, 18), duration_minutes=60, rrule="FREQ=DAILY")
+
+        self.skip()
+
+        self.assertEqual(self.times(), intervals("7 10:00-11:00, 7 19:00-20:00"))
+
+    def test_moving_the_label_or_skipping_another_is_no_day_off(self) -> None:
+        other = hours_label(time(18), time(20)).times.get()
+        editing.skip_occurrence(other, at(12, 7, 18))
+        editing.place_occurrence(self.hours, at(12, 7, 9), at(12, 7, 11))
+
+        self.assertEqual(self.times(), intervals("7 10:00-11:00, 7 19:00-20:00"))
+
+    def test_the_time_of_a_changed_label_is_known_by_where_it_lay(self) -> None:
+        editing.place_occurrence(self.hours, at(12, 8, 9), at(12, 8, 12), scope="following")
+
+        self.skip(8)
+
+        self.assertEqual((len(self.times(7)), self.times(8)), (2, []))
+
+    def test_invitations_stay(self) -> None:
+        invitation = self.invite(at(12, 7, 10))
+
+        self.skip()
+
+        self.assertEqual([o.start for o in current(NOW)[1].occurrences if o.series == invitation], [at(12, 7, 10)])
+        self.assertEqual(self.times(), [])
+
+    def test_the_week_says_so_on_that_label_only_and_it_can_be_undone(self) -> None:
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+        week = reverse("planner:week")
+        self.assertContains(self.client.get(week), "Skip it for a day off")
+
+        url = reverse("planner:label_time_skip", args=[self.hours.pk])
+        self.client.post(url, {"start": at(12, 7, 9).isoformat()})
+        self.assertEqual(self.times(), [])
+        self.client.post(reverse("planner:undo"))
+        self.assertEqual(len(self.times()), 2)
+
+        config.set_work_hours(None)
+        self.assertNotContains(self.client.get(week), "Skip it for a day off")
+
+
 class YoursAndGooglesTests(WorkCase):
     def setUp(self) -> None:
         super().setUp()
