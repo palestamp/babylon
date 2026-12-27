@@ -32,7 +32,7 @@
 
     <div id="lexicon-results" class="lexicon-panel" aria-live="polite">{% include 'lexicon/partials/results.html' %}</div>
 
-    {% include 'lexicon/partials/to_review.html' %}
+    {% if not query %}{% include 'lexicon/partials/to_review.html' %}{% endif %}
 
     {% if recent and not query %}
       <section>

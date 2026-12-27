@@ -1,0 +1,2 @@
+{# the header's count of words to review (`due`); `oob` when it comes along with something else #}
+<span id="lexicon-due" {% if oob %}hx-swap-oob="true"{% endif %}>{% if due %}{{ due }}{% endif %}</span>

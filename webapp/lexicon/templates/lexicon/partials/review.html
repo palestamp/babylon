@@ -36,3 +36,4 @@
     {% if turn.next_on %}<p class="lexicon-muted">Next word on {{ turn.next_on|date:'l j F' }}.</p>{% endif %}
   {% endif %}
 </div>
+{% if oob %}{% include 'lexicon/partials/due.html' %}{% endif %}

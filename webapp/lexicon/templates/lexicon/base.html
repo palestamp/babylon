@@ -13,7 +13,10 @@
       </li>
     {% endfor %}
     <li class="nav-item">
-      <a class="nav-link {% if name == 'saved' or name == 'review' %}active{% endif %}" href="{% url 'lexicon:saved' dictionary.slug %}">saved</a>
+      <a class="nav-link {% if name == 'saved' %}active{% endif %}" href="{% url 'lexicon:saved' dictionary.slug %}">saved</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'review' %}active{% endif %}" href="{% url 'lexicon:review' dictionary.slug %}">review {% include 'lexicon/partials/due.html' %}</a>
     </li>
   {% endwith %}
 {% endblock %}

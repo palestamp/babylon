@@ -1,5 +1,6 @@
 """Query-count budgets of the Lexicon pages: constant however much data there is, counted on both databases (the
-dictionary's and the main one). When a budget fails after a legitimate change, raise the ceiling and say why."""
+dictionary's and the main one). Every page counts the words to review in its header: two queries, the saved words and
+their entries. When a budget fails after a legitimate change, raise the ceiling and say why."""
 
 from collections.abc import Callable
 from datetime import date
@@ -86,19 +87,19 @@ class DutchBudgets(DutchCase, BothDatabases):
 
     def test_a_dutch_search(self) -> None:
         # session, user; exact, forms, English terms, entries, glosses; recent; empty
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}), 11)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}), 13)
 
     def test_a_russian_search(self) -> None:
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "дом"}), 9)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "дом"}), 11)
 
     def test_a_word(self) -> None:
         # session, user; the entry and its glosses, examples, forms; Google's translations; other parts; saved?
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["dutch", "lopen", "verb"])), 11)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["dutch", "lopen", "verb"])), 13)
 
     def test_a_word_opened_from_a_search(self) -> None:
         # as a word, and the lookup saved and trimmed
         url = reverse("lexicon:word", args=["dutch", "lopen", "verb"])
-        self.assert_budget(lambda: self.client.get(url, {"from": "search"}), 18)
+        self.assert_budget(lambda: self.client.get(url, {"from": "search"}), 20)
 
     def test_saved_words(self) -> None:
         # session, user, messages, saved words, the volumes' counts; their entry ids, entries and glosses; the words to
@@ -173,12 +174,12 @@ class EnglishBudgets(EnglishCase, BothDatabases):
 
     def test_a_search(self) -> None:
         # as a Dutch search, without the terms: English is not searched by English
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["english"]), {"q": "sanctioned"}), 10)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["english"]), {"q": "sanctioned"}), 12)
 
     def test_a_search_that_guesses(self) -> None:
         # as a search, and the compound's words and forms, and the words starting with it
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["english"]), {"q": "bonewhite"}), 13)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["english"]), {"q": "bonewhite"}), 15)
 
     def test_a_word(self) -> None:
         # as a Dutch word, and Webster's notes and the quotations that hold the word
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["english", "sanction", "noun"])), 13)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["english", "sanction", "noun"])), 15)

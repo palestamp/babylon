@@ -7,7 +7,6 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
-from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
@@ -35,11 +34,11 @@ def dictionary_of(slug: str) -> Dictionary:
     return dictionary
 
 
-def _context(request: HttpRequest, current: Dictionary) -> dict[str, object]:
-    """What the header of every page needs; remembers the dictionary for the next visit."""
+def _context(request: HttpRequest, current: Dictionary, due: int) -> dict[str, object]:
+    """What the header of every page needs (`due`: the words to review); remembers the dictionary for the next visit."""
     if request.session.get(LAST_USED) != current.slug:
         request.session[LAST_USED] = current.slug
-    return {"dictionary": current, "dictionaries": list(DICTIONARIES.values())}
+    return {"dictionary": current, "dictionaries": list(DICTIONARIES.values()), "due": due}
 
 
 def _empty(current: Dictionary) -> bool:
@@ -61,10 +60,8 @@ def home(request: HttpRequest, dictionary: str) -> HttpResponse:
     context: dict[str, object] = {"dictionary": current, "query": query, "results": results}
     if request.headers.get("HX-Target") == "lexicon-results":
         return render(request, "lexicon/partials/results.html", context)
-    context |= _context(request, current)
+    context |= _context(request, current, review.standing(current, user).due)
     context |= {"recent": words.recent(current, user), "empty": _empty(current)}
-    if not query:
-        context["to_review"] = len(review.due(current, user, timezone.localdate()))
     return render(request, "lexicon/home.html", context)
 
 
@@ -80,7 +77,7 @@ def word(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
         for lang, glosses in ((Language.ENGLISH, detail.english), (Language.RUSSIAN, detail.russian))
         if lang in current.translations and lang != current.language and not glosses and lang not in detail.machine
     ]
-    context = _context(request, current) | {
+    context = _context(request, current, review.standing(current, user).due) | {
         "d": detail,
         "entry": detail.entry,
         "lemma": lemma,
@@ -94,8 +91,15 @@ def word(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
 
 
 def _keep(request: HttpRequest, current: Dictionary, kept: SavedWord | None, lemma: str, pos: str) -> HttpResponse:
-    """The save button and the note, as they are now (HTMX swaps them in)."""
-    context = {"dictionary": current, "lemma": lemma, "pos": pos, "kept": kept, "noted": "note" in request.POST}
+    """The save button, the note and the header's count, as they are now (HTMX swaps them in)."""
+    context = {
+        "dictionary": current,
+        "lemma": lemma,
+        "pos": pos,
+        "kept": kept,
+        "noted": "note" in request.POST,
+        "due": review.standing(current, reader(request)).due,
+    }
     return render(request, "lexicon/partials/keep.html", context)
 
 
@@ -139,10 +143,11 @@ def translate(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> Ht
 def saved(request: HttpRequest, dictionary: str) -> HttpResponse:
     current = dictionary_of(dictionary)
     user = reader(request)
-    context = _context(request, current) | {
+    standing = review.standing(current, user)
+    context = _context(request, current, standing.due) | {
         "saved": words.saved(current, user),
         "volumes": words.volumes(user),
-        "to_review": len(review.due(current, user, timezone.localdate())),
+        "next_on": standing.next_on,
     }
     return render(request, "lexicon/saved.html", context)
 
@@ -150,7 +155,8 @@ def saved(request: HttpRequest, dictionary: str) -> HttpResponse:
 @require_GET
 def review_page(request: HttpRequest, dictionary: str) -> HttpResponse:
     current = dictionary_of(dictionary)
-    context = _context(request, current) | {"turn": review.turn(current, reader(request))}
+    turn = review.turn(current, reader(request))
+    context = _context(request, current, turn.left) | {"turn": turn}
     return render(request, "lexicon/review.html", context)
 
 
@@ -163,6 +169,7 @@ def review_answer(request: HttpRequest, dictionary: str, pk: int) -> HttpRespons
         return HttpResponseBadRequest("say whether you knew it")
     review.answer(current, user, pk, knew=knew == "1", seen=request.POST.get("seen", ""))
     if request.headers.get("HX-Request") == "true":
-        context = {"dictionary": current, "turn": review.turn(current, user)}
+        turn = review.turn(current, user)
+        context = {"dictionary": current, "turn": turn, "due": turn.left, "oob": True}
         return render(request, "lexicon/partials/review.html", context)
     return redirect("lexicon:review", current.slug)
