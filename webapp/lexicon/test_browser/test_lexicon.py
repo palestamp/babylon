@@ -49,6 +49,7 @@ class TestLexicon(BrowserTestCase):
         expect(self.page.locator("h1")).to_contain_text("het huis")
         self.page.get_by_role("button", name="save", exact=True).click()
         expect(self.page.get_by_role("button", name="saved ✓ (forget)")).to_be_visible()
+        expect(self.page.locator("#lexicon-save")).to_contain_text("first review tomorrow")
         note = self.page.get_by_label("Your note")
         self.assertGreaterEqual(float(note.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")), 16)
         note.fill("the first word I learnt")
@@ -70,6 +71,8 @@ class TestLexicon(BrowserTestCase):
                 user=self.user, dictionary="dutch", lemma=lemma, pos=pos, due_on=timezone.localdate()
             )
         self.page.goto(self.url(reverse("lexicon:home", args=["dutch"])))
+        due = self.page.locator("#lexicon-due")
+        expect(due).to_have_text("2")
         self.page.get_by_role("link", name="2 words to review").click()
 
         card = self.page.locator("#lexicon-review")
@@ -97,11 +100,14 @@ class TestLexicon(BrowserTestCase):
         self.page.get_by_role("button", name="knew it").click()
 
         expect(card).to_contain_text("1 word left")
+        expect(due).to_have_text("1")
         expect(word).to_contain_text("huis")  # forgotten: back after the others
         self.page.get_by_text("show answer").click()
         self.page.get_by_role("button", name="knew it").click()
 
         expect(card).to_contain_text("Nothing left to review today")
+        expect(due).to_have_text("")
+        self.assert_fits_the_screen()
         self.assert_no_js_errors()
 
     def test_forgetting_a_word_with_a_note_asks_first(self) -> None:

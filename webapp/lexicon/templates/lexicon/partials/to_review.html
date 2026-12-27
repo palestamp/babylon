@@ -1,4 +1,6 @@
-{# the way into a review: `to_review`, the words due today in `dictionary` #}
-{% if to_review %}
-  <p class="lexicon-to-review"><a class="btn btn-primary" href="{% url 'lexicon:review' dictionary.slug %}">{{ to_review }} word{{ to_review|pluralize }} to review</a></p>
+{# the way into a review: `due`, the words to review today in `dictionary`; with none, the day of the next (`next_on`) #}
+{% if due %}
+  <p class="lexicon-to-review"><a class="btn btn-primary" href="{% url 'lexicon:review' dictionary.slug %}">{{ due }} word{{ due|pluralize }} to review</a></p>
+{% elif next_on %}
+  <p class="lexicon-muted">Nothing to review today, next word on {{ next_on|date:'l j F' }}.</p>
 {% endif %}

@@ -27,6 +27,14 @@ class Queued:
 
 
 @dataclass
+class Standing:
+    """Where a person's review of a dictionary stands: every page's header counts it."""
+
+    due: int  # words to review today
+    next_on: date | None  # with none: the next day a word is due, if any
+
+
+@dataclass
 class Card:
     word: SavedWord
     found: Found  # the entry and its first meanings
@@ -57,8 +65,11 @@ def _queue(dictionary: Dictionary, user: User) -> list[Queued]:
     return [Queued(word, ids[word.lemma, word.pos]) for word in words if (word.lemma, word.pos) in ids]
 
 
-def due(dictionary: Dictionary, user: User, today: date) -> list[Queued]:
-    return [queued for queued in _queue(dictionary, user) if queued.word.due_on <= today]
+def standing(dictionary: Dictionary, user: User) -> Standing:
+    today = timezone.localdate()
+    days = [queued.word.due_on for queued in _queue(dictionary, user)]
+    due = sum(day <= today for day in days)
+    return Standing(due, min(days) if days and not due else None)
 
 
 def stamp(word: SavedWord) -> str:

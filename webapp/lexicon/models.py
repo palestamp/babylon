@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from django.utils.formats import date_format
 
 
 def tomorrow() -> date:
@@ -177,6 +178,16 @@ class SavedWord(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "dictionary", "lemma", "pos"], name="lexicon_saved_once")
         ]
+
+    @property
+    def first_review(self) -> str:
+        """When a word not reviewed yet comes up: "today" (also when overdue), "tomorrow", "on 3 January"."""
+        if self.reviewed_at:
+            return ""
+        days = (self.due_on - timezone.localdate()).days
+        if days <= 0:
+            return "today"
+        return "tomorrow" if days == 1 else f"on {date_format(self.due_on, 'j F')}"
 
 
 class Review(models.Model):
