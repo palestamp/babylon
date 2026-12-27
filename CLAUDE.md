@@ -11,7 +11,7 @@ Each area keeps its own CLAUDE.md, loaded when you work in that folder. Read it 
 | `webapp/library/` | models, domain rules (owned/sold, lifecycle, budget), per-person reading data and roles, search/FTS, covers, embeddings, OpenAI, GraphQL, library MCP tools, test kinds |
 | `webapp/planner/` | solver, `scheduler`, `rules/` and golden tests, pinning and writing rules, editing/actions/history/undo, week view, Google Calendar import, planner MCP tools |
 | `webapp/training/` | plan vs log, per-person ownership, sessions, muscles and recovery, mobile-first UI, training MCP tools |
-| `webapp/lexicon/` | a database per dictionary and the router, the import (sources, order, licences), search, conjugation, saved words, Google Translate |
+| `webapp/lexicon/` | a database per dictionary and the router, the import (sources, order, licences), search, conjugation, saved words and their review, Google Translate |
 | `webapp/herodotus/` | events and their dates, canvases and saved searches, the search language, the REST API's access, the TypeScript client in `clients/herodotus` |
 | `webapp/tasks/` | background worker, scheduled and person-started tasks |
 | `webapp/webapp/mcp_server/` | the MCP server every app's tools share: auth, scopes, forms, adding a tool |

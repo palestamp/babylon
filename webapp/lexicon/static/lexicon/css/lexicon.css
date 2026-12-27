@@ -188,6 +188,77 @@
   display: none;
 }
 
+/* ---- a review: the word alone, its answer behind a button, then the two answers ---- */
+.lexicon-to-review {
+  margin: 0;
+}
+
+.lexicon-card-word {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.lexicon-reveal summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  border: 1px solid var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.lexicon-reveal summary::-webkit-details-marker {
+  display: none;
+}
+
+.lexicon-reveal[open] summary {
+  display: none;
+}
+
+.lexicon-reveal-body {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.lexicon-reveal-body p {
+  margin: 0;
+  font-size: var(--fs-lead);
+}
+
+.lexicon-reveal-body .lexicon-card-word {
+  font-size: 2rem;
+}
+
+/* two halves, a thumb each, saying when the word comes back */
+.lexicon-answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .75rem;
+}
+
+.lexicon-answers .btn {
+  flex-direction: column;
+  justify-content: center;
+  padding: .4rem .5rem;
+  border: 1px solid var(--hair);
+  text-decoration: none;
+}
+
+.lexicon-answers .btn-primary {
+  border-color: var(--ink);
+}
+
+.lexicon-answers small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
 /* ---- the volumes of saved words, one per dictionary ---- */
 .lexicon-volumes {
   display: flex;
@@ -203,10 +274,12 @@
   font-family: var(--serif);
   font-size: var(--fs-lead);
   text-decoration: none;
+  white-space: nowrap; /* in Firefox the page's `overflow-wrap: anywhere` splits the name */
+  border-bottom: 2px solid transparent; /* the current one's line, so the names stay level */
 }
 
 .lexicon .lexicon-volumes a[aria-current="page"] {
-  border-bottom: 2px solid var(--ink);
+  border-bottom-color: var(--ink);
 }
 
 .lexicon-row-note {

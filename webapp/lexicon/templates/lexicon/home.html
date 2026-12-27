@@ -32,6 +32,8 @@
 
     <div id="lexicon-results" class="lexicon-panel" aria-live="polite">{% include 'lexicon/partials/results.html' %}</div>
 
+    {% include 'lexicon/partials/to_review.html' %}
+
     {% if recent and not query %}
       <section>
         <h2 class="lexicon-label">Looked up lately</h2>

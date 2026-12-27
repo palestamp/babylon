@@ -1,0 +1,269 @@
+"""Reviewing saved words: a session for each dictionary, when a word comes back, and the page."""
+
+from datetime import UTC, datetime, timedelta
+from importlib import import_module
+from unittest import mock
+
+from django.apps import apps
+from django.contrib.auth.models import User
+from django.db import connection
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from lexicon.dictionaries import DUTCH, ENGLISH, Dictionary
+from lexicon.models import Entry, Gloss, Language, MachineTranslation, Review, SavedWord
+from lexicon.services import review
+
+from .english_sources import DATABASE as ENGLISH_DATABASE
+from .sources import DATABASE, DutchCase
+from .test_views import reader
+
+spread = import_module("lexicon.migrations.0006_review").spread
+
+DUTCH_REVIEW = "/lexicon/dutch/review/"
+ENGLISH_REVIEW = "/lexicon/english/review/"
+NOTHING = "Nothing left to review today"
+
+
+class ReviewCase(DutchCase):
+    """A reader on Monday 14 December 2026, 10:00 in Amsterdam; `now` moves the clock."""
+
+    databases = {"default", DATABASE, ENGLISH_DATABASE}
+
+    def setUp(self) -> None:
+        self.now = datetime(2026, 12, 14, 9, tzinfo=UTC)
+        clock = mock.patch("django.utils.timezone.now", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.user = reader()
+        self.client.force_login(self.user)
+
+    def keep(self, lemma: str = "huis", pos: str = "noun", dictionary: str = "dutch", note: str = "") -> SavedWord:
+        """A saved word that is due today."""
+        return SavedWord.objects.create(
+            user=self.user,
+            dictionary=dictionary,
+            lemma=lemma,
+            pos=pos,
+            note=note,
+            due_on=timezone.localdate(),
+        )
+
+    def english_word(self) -> SavedWord:
+        entry = Entry.objects.using(ENGLISH_DATABASE).create(lemma="gloaming", key="gloaming", pos="noun")
+        Gloss.objects.using(ENGLISH_DATABASE).create(
+            entry=entry, lang=Language.ENGLISH, text="The twilight of evening.", position=0, source="t"
+        )
+        return self.keep("gloaming", "noun", "english")
+
+    def answer(self, word: SavedWord, knew: bool, dictionary: Dictionary = DUTCH) -> SavedWord:
+        word.refresh_from_db()
+        review.answer(dictionary, self.user, word.pk, knew=knew, seen=review.stamp(word))
+        word.refresh_from_db()
+        return word
+
+    def top(self) -> str:
+        card = review.turn(DUTCH, self.user).card
+        return card.word.lemma if card else ""
+
+
+class ScheduleTests(ReviewCase):
+    def test_a_word_saved_today_comes_up_tomorrow(self) -> None:
+        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]))
+        turn = review.turn(DUTCH, self.user)
+        self.assertIsNone(turn.card)
+        self.assertEqual(turn.next_on, timezone.localdate() + timedelta(days=1))
+        self.now += timedelta(days=1)
+        self.assertEqual(self.top(), "huis")
+
+    def test_a_known_word_comes_back_after_longer_each_time(self) -> None:
+        word = self.keep()
+        given = []
+        for _ in range(3):
+            word = self.answer(word, knew=True)
+            days = (word.due_on - timezone.localdate()).days
+            given.append(days)
+            self.now += timedelta(days=days)
+        self.assertEqual(given, [2, 11, 46])
+        self.assertEqual(list(Review.objects.values_list("knew", flat=True)), [True, True, True])
+
+    def test_a_forgotten_word_returns_after_the_others_until_known(self) -> None:
+        huis, lopen = self.keep(), self.keep("lopen", "verb")
+        self.assertEqual(self.top(), "huis")
+        self.answer(huis, knew=False)
+        self.assertEqual((self.top(), review.turn(DUTCH, self.user).left), ("lopen", 2))
+        self.answer(lopen, knew=True)
+        self.assertEqual((self.top(), review.turn(DUTCH, self.user).left), ("huis", 1))
+        self.now += timedelta(minutes=1)
+        self.answer(huis, knew=False)
+        self.assertEqual(self.top(), "huis")
+        huis = self.answer(huis, knew=True)
+        self.assertEqual(self.top(), "")
+        self.assertEqual(huis.due_on, timezone.localdate() + timedelta(days=1))
+
+    def test_the_longest_overdue_comes_first(self) -> None:
+        self.keep()
+        late = self.keep("lopen", "verb")
+        SavedWord.objects.filter(pk=late.pk).update(due_on=timezone.localdate() - timedelta(days=3))
+        self.assertEqual(self.top(), "lopen")
+
+    def test_only_the_first_answer_of_a_day_changes_what_is_remembered(self) -> None:
+        word = self.answer(self.keep(), knew=False)
+        first = (word.stability, word.difficulty)
+        self.now += timedelta(hours=1)
+        word = self.answer(word, knew=True)
+        self.assertEqual((word.stability, word.difficulty), first)
+        self.assertEqual(Review.objects.count(), 2)
+
+    def test_the_day_turns_at_midnight_in_amsterdam(self) -> None:
+        self.now = datetime(2026, 12, 14, 22, 30, tzinfo=UTC)  # 23:30 there
+        word = self.answer(self.keep(), knew=False)
+        first = word.stability
+        self.now += timedelta(hours=1)  # the next day there, the same one in UTC
+        word = self.answer(word, knew=False)
+        second = word.stability
+        self.assertNotEqual(second, first)
+        self.now += timedelta(hours=1)  # the next day in UTC, the same one there
+        self.assertEqual(self.answer(word, knew=True).stability, second)
+
+    def test_an_answer_to_a_card_already_answered_is_ignored(self) -> None:
+        for knew in (False, True):
+            with self.subTest(knew=knew):
+                word = self.keep(*(("lopen", "verb") if knew else ("huis", "noun")))
+                for _ in range(2):  # a double tap sends what the card had seen both times
+                    review.answer(DUTCH, self.user, word.pk, knew=knew, seen="")
+                self.assertEqual(word.reviews.count(), 1)
+
+    def test_a_word_that_is_not_due_is_left_alone(self) -> None:
+        word = self.keep()
+        SavedWord.objects.filter(pk=word.pk).update(due_on=timezone.localdate() + timedelta(days=5))
+        self.assertIsNone(self.answer(word, knew=True).reviewed_at)
+
+    def test_a_word_an_import_dropped_is_not_reviewed(self) -> None:
+        self.keep("verdwenen")
+        self.keep()
+        self.assertEqual((self.top(), review.turn(DUTCH, self.user).left), ("huis", 1))
+        self.assertContains(self.client.get("/lexicon/dutch/"), "1 word to review")
+
+
+class SessionTests(ReviewCase):
+    """Dutch and English never share a session."""
+
+    def test_each_dictionary_shows_and_counts_only_its_own_words(self) -> None:
+        self.keep()
+        self.keep("lopen", "verb")
+        self.english_word()
+        for url, count, shown, other in (
+            (DUTCH_REVIEW, "2 words left", '<span lang="nl">huis</span>', "gloaming"),
+            (ENGLISH_REVIEW, "1 word left", '<span lang="en">gloaming</span>', "huis"),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, count)
+                self.assertContains(response, shown)
+                self.assertNotContains(response, other)
+        for page in ("", "saved/"):
+            with self.subTest(page=page):
+                self.assertContains(self.client.get(f"/lexicon/dutch/{page}"), "2 words to review")
+                self.assertContains(self.client.get(f"/lexicon/english/{page}"), "1 word to review")
+
+    def test_finishing_one_leaves_the_other_untouched(self) -> None:
+        dutch, english = self.keep(), self.english_word()
+        response = self.client.post(
+            reverse("lexicon:answer", args=["dutch", dutch.pk]),
+            {"knew": "1", "seen": ""},
+            headers={"HX-Request": "true"},
+        )
+        self.assertContains(response, NOTHING)
+        self.assertNotContains(response, "gloaming")
+        english.refresh_from_db()
+        self.assertEqual((english.due_on, english.reviewed_at), (timezone.localdate(), None))
+        self.assertEqual(review.turn(ENGLISH, self.user).left, 1)
+
+    def test_a_session_takes_no_answer_about_the_other_dictionarys_word(self) -> None:
+        english = self.english_word()
+        url = reverse("lexicon:answer", args=["dutch", english.pk])
+        self.assertEqual(self.client.post(url, {"knew": "1", "seen": ""}).status_code, 404)
+        self.assertFalse(Review.objects.exists())
+
+    def test_nobody_answers_anothers_word(self) -> None:
+        word = self.keep()
+        self.client.force_login(reader("other"))
+        url = reverse("lexicon:answer", args=["dutch", word.pk])
+        self.assertEqual(self.client.post(url, {"knew": "1", "seen": ""}).status_code, 404)
+        self.assertContains(self.client.get(DUTCH_REVIEW), NOTHING)
+        self.assertFalse(Review.objects.exists())
+
+
+class PageTests(ReviewCase):
+    def test_the_article_is_part_of_the_answer(self) -> None:
+        self.keep(note="on a sign")
+        front, answer = self.client.get(DUTCH_REVIEW).content.decode().split("<details", 1)
+        self.assertIn('<span lang="nl">huis</span>', front)
+        for hidden in ("lexicon-article", "a house", "дом", "on a sign"):
+            self.assertNotIn(hidden, front)
+            self.assertIn(hidden, answer)
+        self.assertIn('lexicon-article-het">het</span>', answer)
+        self.assertIn(reverse("lexicon:word", args=["dutch", "huis", "noun"]), answer)
+        self.assertIn("knew it <small>in 2 days</small>", answer)
+
+    def test_googles_translation_stands_in_for_a_missing_one(self) -> None:
+        MachineTranslation.objects.create(dictionary="dutch", lemma="tuinhuis", pos="noun", lang="ru", text="беседка")
+        self.keep("tuinhuis")
+        response = self.client.get(DUTCH_REVIEW)
+        self.assertContains(response, "беседка")
+        self.assertContains(response, 'href="http://translate.google.com"', html=False)
+
+    def test_an_answer_brings_the_next_card(self) -> None:
+        huis = self.keep()
+        self.keep("lopen", "verb")
+        url = reverse("lexicon:answer", args=["dutch", huis.pk])
+        response = self.client.post(url, {"knew": "1", "seen": ""}, headers={"HX-Request": "true"})
+        self.assertContains(response, '<span lang="nl">lopen</span>')
+        self.assertNotContains(response, "<html")
+
+    def test_without_javascript_an_answer_returns_to_the_page(self) -> None:
+        word = self.keep()
+        url = reverse("lexicon:answer", args=["dutch", word.pk])
+        self.assertRedirects(self.client.post(url, {"knew": "0", "seen": ""}), DUTCH_REVIEW)
+        self.assertEqual(Review.objects.get().knew, False)
+
+    def test_bad_requests(self) -> None:
+        url = reverse("lexicon:answer", args=["dutch", self.keep().pk])
+        self.assertEqual(self.client.post(url, {"knew": "maybe"}).status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.get("/lexicon/klingon/review/").status_code, 404)
+        self.assertFalse(Review.objects.exists())
+
+    def test_a_finished_session_says_when_the_next_word_is_due(self) -> None:
+        response = self.client.get(DUTCH_REVIEW)
+        self.assertContains(response, NOTHING)
+        self.assertNotContains(response, "Next word on")
+        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]))
+        self.assertContains(self.client.get(DUTCH_REVIEW), "Next word on Tuesday 15 December")
+        self.assertNotContains(self.client.get("/lexicon/dutch/"), "to review")
+
+    def test_forgetting_a_reviewed_word_asks_first_and_drops_its_history(self) -> None:
+        self.answer(self.keep(), knew=True)
+        word_url = reverse("lexicon:word", args=["dutch", "huis", "noun"])
+        for url in (word_url, "/lexicon/dutch/saved/"):
+            self.assertContains(self.client.get(url), "Forget this word and its review history?")
+        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]))
+        self.assertFalse(Review.objects.exists())
+
+
+class SpreadTests(TestCase):
+    """The migration that brought reviews in (`0006_review`)."""
+
+    def test_words_saved_before_come_up_ten_a_day(self) -> None:
+        user = User.objects.create_user("reader")
+        for n in range(23):
+            SavedWord.objects.create(user=user, dictionary="dutch", lemma=f"woord{n}", pos="noun")
+        SavedWord.objects.create(user=user, dictionary="english", lemma="word", pos="noun")
+        spread(apps, mock.Mock(connection=connection))
+        today = timezone.localdate()
+        dutch = SavedWord.objects.filter(dictionary="dutch").order_by("created_at", "id")
+        self.assertEqual([(w.due_on - today).days for w in dutch], [1] * 10 + [2] * 10 + [3] * 3)
+        self.assertEqual((SavedWord.objects.get(dictionary="english").due_on - today).days, 1)

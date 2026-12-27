@@ -9,11 +9,11 @@
   {% with name=request.resolver_match.url_name %}
     {% for item in dictionaries %}
       <li class="nav-item">
-        <a class="nav-link {% if item == dictionary and name != 'saved' %}active{% endif %}" href="{% url 'lexicon:home' item.slug %}">{{ item.name|lower }}</a>
+        <a class="nav-link {% if item == dictionary and name != 'saved' and name != 'review' %}active{% endif %}" href="{% url 'lexicon:home' item.slug %}">{{ item.name|lower }}</a>
       </li>
     {% endfor %}
     <li class="nav-item">
-      <a class="nav-link {% if name == 'saved' %}active{% endif %}" href="{% url 'lexicon:saved' dictionary.slug %}">saved</a>
+      <a class="nav-link {% if name == 'saved' or name == 'review' %}active{% endif %}" href="{% url 'lexicon:saved' dictionary.slug %}">saved</a>
     </li>
   {% endwith %}
 {% endblock %}

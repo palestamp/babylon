@@ -2,6 +2,7 @@
 dictionary's and the main one). When a budget fails after a legitimate change, raise the ceiling and say why."""
 
 from collections.abc import Callable
+from datetime import date
 
 from django.contrib.auth.models import Permission, User
 from django.db import connections
@@ -22,6 +23,7 @@ class BothDatabases(QueryBudgetCase):
 
     words: str
     user: User
+    DUE = date(2026, 1, 1)  # a saved word to review
 
     def signed_in(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
@@ -72,15 +74,15 @@ class DutchBudgets(DutchCase, BothDatabases):
                     Term(entry=entry, lang=Language.RUSSIAN, key="дом", weight=1),
                 ]
             )
-            SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun")
+            SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun", due_on=self.DUE)
             Lookup.objects.create(
                 user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun", looked_up_at="2026-12-21T10:00Z"
             )
         return None
 
     def test_home(self) -> None:
-        # session, user, lookups, messages' session; is the dictionary empty
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"])), 6)
+        # session, user, lookups, messages' session; is the dictionary empty; the words to review and their entries
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"])), 8)
 
     def test_a_dutch_search(self) -> None:
         # session, user; exact, forms, English terms, entries, glosses; recent; empty
@@ -99,8 +101,29 @@ class DutchBudgets(DutchCase, BothDatabases):
         self.assert_budget(lambda: self.client.get(url, {"from": "search"}), 18)
 
     def test_saved_words(self) -> None:
-        # session, user, messages, saved words, the volumes' counts; their entry ids, entries and glosses
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:saved", args=["dutch"])), 9)
+        # session, user, messages, saved words, the volumes' counts; their entry ids, entries and glosses; the words to
+        # review and their entries
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:saved", args=["dutch"])), 11)
+
+    def test_the_review(self) -> None:
+        # session, user, the queue and its entries; the card's entry and glosses, Google's translations
+        SavedWord.objects.filter(lemma="huis").update(due_on=self.DUE)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:review", args=["dutch"])), 9)
+
+    def test_an_answer(self) -> None:
+        # session, user; the word, its new schedule and the logged answer (in a transaction); then as the review
+        fresh = iter(
+            [
+                SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=lemma, pos=pos, due_on=self.DUE)
+                for lemma, pos in (("lopen", "verb"), ("groot", "adj"))
+            ]
+        )
+
+        def answer() -> HttpResponseBase:
+            url = reverse("lexicon:answer", args=["dutch", next(fresh).pk])
+            return self.client.post(url, {"knew": "1", "seen": ""}, headers={"HX-Request": "true"})
+
+        self.assert_budget(answer, 14)
 
 
 class EnglishBudgets(EnglishCase, BothDatabases):
