@@ -1,0 +1,38 @@
+{# the card on top of the queue (`turn`, review.Turn) of `dictionary`; an answer swaps in the next one #}
+<div id="lexicon-review" class="lexicon-panel">
+  {% if turn.card %}
+    {% with card=turn.card %}
+      {% with entry=card.found.entry %}
+        <p class="lexicon-muted">{{ turn.left }} word{{ turn.left|pluralize }} left</p>
+        <p class="lexicon-card-word"><span lang="{{ dictionary.language }}">{{ entry.lemma }}</span> <span class="lexicon-pos">{{ entry.pos }}</span></p>
+        <details class="lexicon-reveal">
+          <summary>show answer</summary>
+          <div class="lexicon-reveal-body">
+            <p class="lexicon-card-word">{% include 'lexicon/partials/headword.html' %}</p>
+            {% if card.found.english %}
+              <p lang="en">{{ card.found.english|join:'; ' }}</p>
+            {% elif card.machine.en %}
+              <p lang="en">{{ card.machine.en }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+            {% endif %}
+            {% if card.found.russian %}
+              <p lang="ru">{{ card.found.russian|join:'; ' }}</p>
+            {% elif card.machine.ru %}
+              <p lang="ru">{{ card.machine.ru }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+            {% endif %}
+            {% if card.word.note %}<p class="lexicon-row-note">{{ card.word.note|linebreaksbr }}</p>{% endif %}
+            <p><a href="{% url 'lexicon:word' dictionary.slug entry.lemma entry.pos %}">full entry</a></p>
+            <form class="lexicon-answers" method="post" action="{% url 'lexicon:answer' dictionary.slug card.word.pk %}" hx-post="{% url 'lexicon:answer' dictionary.slug card.word.pk %}" hx-target="#lexicon-review" hx-swap="outerHTML">
+              {% csrf_token %}
+              <input type="hidden" name="seen" value="{{ card.seen }}" />
+              <button type="submit" class="btn" name="knew" value="0">forgot <small>again today</small></button>
+              <button type="submit" class="btn btn-primary" name="knew" value="1">knew it <small>in {{ card.knew_days }} day{{ card.knew_days|pluralize }}</small></button>
+            </form>
+          </div>
+        </details>
+      {% endwith %}
+    {% endwith %}
+  {% else %}
+    <p class="lexicon-empty">Nothing left to review today.</p>
+    {% if turn.next_on %}<p class="lexicon-muted">Next word on {{ turn.next_on|date:'l j F' }}.</p>{% endif %}
+  {% endif %}
+</div>

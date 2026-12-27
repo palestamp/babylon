@@ -9,12 +9,20 @@ conjugation, plural, ...) and other spellings, terms the words of another langua
 second dictionary says of an English word, shown apart from its meanings (Webster's of 1913).
 
 People's own rows live in the main database and name an entry by `dictionary` (a slug of `dictionaries.py`) +
-`lemma` + `pos`: `SavedWord` (their volume of that dictionary, later the Anki cards) and `Lookup` (the words they
-opened from a search). `MachineTranslation` keeps what Google Translate said for an entry the open sources leave
-without a translation, shared by everyone, so it survives an import."""
+`lemma` + `pos`: `SavedWord` (their volume of that dictionary, and the words they review) with its `Review`s, and
+`Lookup` (the words they opened from a search). `MachineTranslation` keeps what Google Translate said for an entry the
+open sources leave without a translation, shared by everyone, so it survives an import."""
+
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
+
+
+def tomorrow() -> date:
+    """When a word saved today comes up for its first review."""
+    return timezone.localdate() + timedelta(days=1)
 
 
 class Article(models.TextChoices):
@@ -149,7 +157,8 @@ class Term(models.Model):
 
 
 class SavedWord(models.Model):
-    """A word a person keeps, in the volume of its dictionary; the Anki cards will be made from these."""
+    """A word a person keeps, in the volume of its dictionary, and reviews: it comes up from `due_on`. `stability` and
+    `difficulty` are what is remembered of it (`services/memory.py`), empty until the first review."""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_words")
     dictionary = models.CharField(max_length=10)
@@ -157,6 +166,10 @@ class SavedWord(models.Model):
     pos = models.CharField(max_length=20)
     note = models.TextField(blank=True)  # theirs: where they met it
     created_at = models.DateTimeField(auto_now_add=True)
+    due_on = models.DateField(default=tomorrow)
+    stability = models.FloatField(null=True, blank=True)
+    difficulty = models.FloatField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)  # the last answer
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -164,6 +177,19 @@ class SavedWord(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "dictionary", "lemma", "pos"], name="lexicon_saved_once")
         ]
+
+
+class Review(models.Model):
+    """One answer about a saved word. Nothing reads them yet: they are what another algorithm, or weights fitted to the
+    person, would be computed from."""
+
+    word = models.ForeignKey(SavedWord, on_delete=models.CASCADE, related_name="reviews")
+    answered_at = models.DateTimeField()
+    knew = models.BooleanField()
+
+    class Meta:
+        default_permissions = ()
+        ordering = ["id"]
 
 
 class Lookup(models.Model):

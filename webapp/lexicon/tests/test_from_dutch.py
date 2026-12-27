@@ -24,6 +24,8 @@ TRANSLATION = (
     f'CREATE TABLE "dutch_machinetranslation" ({_ID}, "lemma" text, "pos" text, "lang" text, "text" text,'
     ' "created_at" datetime)'
 )
+# what later migrations added to the saved words' table: not there yet when the move runs
+LATER = ("due_on", "stability", "difficulty", "reviewed_at")
 
 
 def run(*statements: str) -> None:
@@ -54,6 +56,7 @@ class RowTests(TestCase):
 
     def test_what_people_kept_moves_to_the_dutch_dictionary(self) -> None:
         run(
+            *(f"ALTER TABLE lexicon_savedword DROP COLUMN {column}" for column in LATER),  # undone with the test
             SAVED,
             LOOKUP,
             TRANSLATION,
@@ -64,7 +67,7 @@ class RowTests(TestCase):
 
         move()
 
-        saved = SavedWord.objects.get()
+        saved = SavedWord.objects.defer(*LATER).get()
         self.assertEqual((saved.dictionary, saved.lemma, saved.pos, saved.note), ("dutch", "huis", "noun", "a song"))
         self.assertEqual((saved.user, saved.created_at.isoformat()), (self.user, "2026-12-20T10:00:00+00:00"))
         lookup = Lookup.objects.get()

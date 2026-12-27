@@ -1,19 +1,20 @@
 """The dictionaries' pages: one search box per dictionary (its results swapped in by HTMX while typing), a word's page,
-and a person's volume of saved words for each dictionary."""
+and for each dictionary a person's volume of saved words and their review."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from .access import ADD_MACHINE_TRANSLATION
 from .dictionaries import DICTIONARIES, DUTCH, Dictionary
 from .models import Entry, Language, SavedWord
-from .services import google, words
+from .services import google, review, words
 from .services.search import search
 
 LAST_USED = "lexicon_dictionary"  # the session's, so `/lexicon/` opens the dictionary used last
@@ -62,6 +63,8 @@ def home(request: HttpRequest, dictionary: str) -> HttpResponse:
         return render(request, "lexicon/partials/results.html", context)
     context |= _context(request, current)
     context |= {"recent": words.recent(current, user), "empty": _empty(current)}
+    if not query:
+        context["to_review"] = len(review.due(current, user, timezone.localdate()))
     return render(request, "lexicon/home.html", context)
 
 
@@ -136,5 +139,30 @@ def translate(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> Ht
 def saved(request: HttpRequest, dictionary: str) -> HttpResponse:
     current = dictionary_of(dictionary)
     user = reader(request)
-    context = _context(request, current) | {"saved": words.saved(current, user), "volumes": words.volumes(user)}
+    context = _context(request, current) | {
+        "saved": words.saved(current, user),
+        "volumes": words.volumes(user),
+        "to_review": len(review.due(current, user, timezone.localdate())),
+    }
     return render(request, "lexicon/saved.html", context)
+
+
+@require_GET
+def review_page(request: HttpRequest, dictionary: str) -> HttpResponse:
+    current = dictionary_of(dictionary)
+    context = _context(request, current) | {"turn": review.turn(current, reader(request))}
+    return render(request, "lexicon/review.html", context)
+
+
+@require_POST
+def review_answer(request: HttpRequest, dictionary: str, pk: int) -> HttpResponse:
+    current = dictionary_of(dictionary)
+    user = reader(request)
+    knew = request.POST.get("knew")
+    if knew not in ("0", "1"):
+        return HttpResponseBadRequest("say whether you knew it")
+    review.answer(current, user, pk, knew=knew == "1", seen=request.POST.get("seen", ""))
+    if request.headers.get("HX-Request") == "true":
+        context = {"dictionary": current, "turn": review.turn(current, user)}
+        return render(request, "lexicon/partials/review.html", context)
+    return redirect("lexicon:review", current.slug)

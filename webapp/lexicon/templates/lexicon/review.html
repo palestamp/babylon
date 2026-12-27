@@ -1,0 +1,12 @@
+{% extends 'lexicon/base.html' %}
+
+{% block title %}
+  {{ dictionary.name }} review · Lexicon
+{% endblock %}
+
+{% block lexicon_main %}
+  <section class="lexicon-panel">
+    <h1 class="lexicon-title">{{ dictionary.name }} review</h1>
+    {% include 'lexicon/partials/review.html' %}
+  </section>
+{% endblock %}

@@ -1,0 +1,4 @@
+{# the way into a review: `to_review`, the words due today in `dictionary` #}
+{% if to_review %}
+  <p class="lexicon-to-review"><a class="btn btn-primary" href="{% url 'lexicon:review' dictionary.slug %}">{{ to_review }} word{{ to_review|pluralize }} to review</a></p>
+{% endif %}

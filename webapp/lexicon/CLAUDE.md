@@ -1,6 +1,6 @@
 # Lexicon
 
-Dictionaries, one per language, and the words a person saves from them. Dutch: Dutch ⇄ English and Russian in one search box, the article (de/het) of every noun, every verb conjugated. English: for reading hard books (Faulkner, McCarthy, philosophy), so rare and dialect words and how they are used: definitions with register labels and dated quotations, Russian, synonyms, etymology, Webster's 1913 and quotations from elsewhere that hold the word. Personal, non-commercial use (it shapes the sources' licences). The app was `dutch` until `migrations/0003_from_dutch`.
+Dictionaries, one per language, the words a person saves from them, and their review by spaced repetition. Dutch: Dutch ⇄ English and Russian in one search box, the article (de/het) of every noun, every verb conjugated. English: for reading hard books (Faulkner, McCarthy, philosophy), so rare and dialect words and how they are used: definitions with register labels and dated quotations, Russian, synonyms, etymology, Webster's 1913 and quotations from elsewhere that hold the word. Personal, non-commercial use (it shapes the sources' licences). The app was `dutch` until `migrations/0003_from_dutch`.
 
 ## Dictionaries (`dictionaries.py`)
 
@@ -12,13 +12,21 @@ Dictionaries, one per language, and the words a person saves from them. Dutch: D
 - `/lexicon/` opens the dictionary used last (session). Header tabs: one per dictionary, then "saved".
 - Search (`/lexicon/<dictionary>/?q=`): Cyrillic is Russian; anything else is looked up as the dictionary's language (the lemma or any inflected form: `liep` → lopen) and, in Dutch, as English at once; nothing found → words starting with it. Where the dictionary `guesses` (English), a result found by another spelling says which (`o'er`), and a miss is also read as a dropped g (fightin → fighting), a possessive (ragman's) or a compound (`bonewhite` → `bone-white` if a word, else bone + white; a hyphen says where to split), shown as "maybe". Typing swaps `#lexicon-results` by HTMX (`HX-Target`), pushing the URL. "Looked up lately" (`Lookup`, the latest 100 per person and dictionary) holds only words opened from the results: their links carry `?from=search`, which the word page records. Searching alone records nothing (typing searches half-words).
 - A word (`…/w/<lemma>/<pos>/`; the lemma may hold a slash, so the `save`, `note` and `translate` routes come first in `urls.py`). Dutch: article, plural, diminutive, verb class, perfect auxiliary, English and Russian meanings, examples, the conjugation (`services/conjugation.py`, Dutch only), adjective forms. English: IPA, how common (from `rank`), principal parts, meanings with labels and their quotations (the first shown, the rest folded), Russian, synonyms (with Webster's synonym lines), Webster's usage notes, its meanings (folded), other spellings, etymology (folded), "Seen in" (`services/quotations.py`: five quotations from other words' entries holding the word or its inflections).
-- Saving: the save button swaps itself and brings the note field (`partials/keep.html`); forgetting a word with a note asks first. A volume is one dictionary's saved words (`…/saved/`, switched at the top; Anki will be built on them).
+- Saving: the save button swaps itself and brings the note field (`partials/keep.html`); forgetting a word with a note asks first. A volume is one dictionary's saved words (`…/saved/`, switched at the top).
 - The planner's look, mobile-first, its own `static/lexicon/css/lexicon.css`; the article is the one colour (de ink-blue, het the accent). The conjugation table scrolls inside its box on a phone.
+
+## Review (`services/review.py`, the database side; `services/memory.py`, the maths, no Django, a test enforces it)
+
+- `…/<dictionary>/review/`: one card at a time, word (without its article) → meanings, "forgot" or "knew it". **A session is one dictionary's**: Dutch and English are never mixed, in a queue or a count.
+- Every saved word is reviewed: saving makes it due tomorrow (`SavedWord.due_on`), forgetting it drops its history. A word the import dropped isn't queued or counted.
+- FSRS-6 with its default weights and two grades (Again, Good): `stability` and `difficulty` per word, aimed at 90% recall, so the interval is the stability in days (1 to 365). Days are calendar days in `TIME_ZONE`, which is why the `fsrs` package (24-hour days) isn't used; `tests/test_memory.py` holds its values.
+- A forgotten word stays due today and goes to the back of the queue. Only a day's first answer changes `stability`/`difficulty`. An answer carries `seen` (the card's `reviewed_at`), so a double tap or a stale page is ignored.
+- Every answer is a `Review` row. Nothing reads them yet; keep them: another algorithm or fitted weights would be computed from them.
 
 ## Where rows live
 
 - Words (`Entry`, `Gloss`, `Form`, `Note`, `Example`, `Term`, and the FTS5 index `lexicon_example_fts` over the examples, which the import rebuilds): the dictionary's database (`dutch.sqlite3` / `english.sqlite3`; `DUTCH_DATABASE_PATH`, `ENGLISH_DATABASE_PATH`), replaced whole by the import, never backed up.
-- People's rows (`SavedWord`, `Lookup`) and `MachineTranslation` live in the main database, carry `dictionary`, and name a word by `lemma` + `pos` (unique, stable across imports); no foreign key crosses. A saved word the import dropped stays listed and can be forgotten.
+- People's rows (`SavedWord`, `Review`, `Lookup`) and `MachineTranslation` live in the main database, carry `dictionary`, and name a word by `lemma` + `pos` (unique, stable across imports); no foreign key crosses. A saved word the import dropped stays listed and can be forgotten.
 - Tests touching words use `databases = {"default", DATABASE}` (`tests/sources.DutchCase` and `tests/english_sources.EnglishCase` build tiny dictionaries from real-format fixtures through the real importers); query budgets count both connections.
 
 ## Import (`importer/`, `manage.py import_lexicon <dictionary> [--refresh|--offline] [--molex zip] [--sources dir]`)

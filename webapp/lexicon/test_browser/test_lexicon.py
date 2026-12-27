@@ -3,10 +3,12 @@ from pathlib import Path
 
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from playwright.sync_api import Dialog, expect
 
 from lexicon.importer import english
 from lexicon.importer.dutch import build
+from lexicon.models import SavedWord
 from lexicon.tests.english_sources import DATABASE as ENGLISH_DATABASE
 from lexicon.tests.english_sources import write_sources as write_english_sources
 from lexicon.tests.sources import DATABASE, write_sources
@@ -59,6 +61,47 @@ class TestLexicon(BrowserTestCase):
         expect(self.page.locator(".lexicon-row-note")).to_have_text("the first word I learnt")
         expect(self.page.locator(".lexicon-volumes [aria-current=page]")).to_contain_text("Dutch 1")
         self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
+    def test_reviewing_the_words_due(self) -> None:
+        self.set_viewport("mobile")
+        for lemma, pos in (("huis", "noun"), ("lopen", "verb")):
+            SavedWord.objects.create(
+                user=self.user, dictionary="dutch", lemma=lemma, pos=pos, due_on=timezone.localdate()
+            )
+        self.page.goto(self.url(reverse("lexicon:home", args=["dutch"])))
+        self.page.get_by_role("link", name="2 words to review").click()
+
+        card = self.page.locator("#lexicon-review")
+        word = card.locator("> p.lexicon-card-word")
+        expect(card).to_contain_text("2 words left")
+        expect(word).to_contain_text("huis")
+        forgot = self.page.get_by_role("button", name="forgot again today")
+        expect(forgot).to_be_hidden()  # no answering before looking
+        expect(card.locator(".lexicon-article")).to_be_hidden()
+        self.assert_fits_the_screen()
+
+        self.page.get_by_text("show answer").click()
+        expect(card.locator(".lexicon-article")).to_have_text("het")
+        expect(card).to_contain_text("a house")
+        for button in card.get_by_role("button").all():
+            box = button.bounding_box()
+            assert box is not None
+            self.assertGreaterEqual(box["height"], 44)
+        self.assert_fits_the_screen()
+        forgot.click()
+
+        expect(word).to_contain_text("lopen")
+        expect(card).to_contain_text("2 words left")
+        self.page.get_by_text("show answer").click()
+        self.page.get_by_role("button", name="knew it").click()
+
+        expect(card).to_contain_text("1 word left")
+        expect(word).to_contain_text("huis")  # forgotten: back after the others
+        self.page.get_by_text("show answer").click()
+        self.page.get_by_role("button", name="knew it").click()
+
+        expect(card).to_contain_text("Nothing left to review today")
         self.assert_no_js_errors()
 
     def test_forgetting_a_word_with_a_note_asks_first(self) -> None:
