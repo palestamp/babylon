@@ -15,7 +15,7 @@ from PIL import Image
 
 from training.models import Meal, MealEstimate, MealKey
 from training.services.meals import STUCK_AFTER, request_estimate
-from training.tasks import Estimate, Portion, Spent, estimate, evaluate
+from training.tasks import PHOTOS_KEPT, Estimate, Portion, Spent, estimate, evaluate, purge_meal_photos
 from webapp.harness import run_tasks
 
 from .factories import lifter
@@ -342,6 +342,25 @@ class EstimateTests(TestCase):
         for wrong in ({"kcal": ""}, {"eaten": ""}, {"eaten": "2999-01-01T10:00"}, {"note": ""}, {"kcal": "-1"}):
             with self.subTest(wrong=wrong):
                 self.assertEqual(self.correct(meal, **wrong), 400)
+
+    def test_old_photos_are_deleted_and_their_meals_stay(self) -> None:
+        old = self.meal(note="", jpeg=b"old", kcal=75, protein=6, status="manual")
+        recent = self.meal(jpeg=b"recent")
+        Meal.objects.filter(pk=old.pk).update(logged=timezone.now() - PHOTOS_KEPT - timedelta(minutes=1))
+        Meal.objects.filter(pk=recent.pk).update(logged=timezone.now() - PHOTOS_KEPT + timedelta(minutes=1))
+        self.assertEqual(purge_meal_photos.call(), "Deleted 1 meal photo(s).")
+        old.refresh_from_db()
+        recent.refresh_from_db()
+        self.assertEqual((bytes(old.jpeg), old.kcal, bytes(recent.jpeg)), (b"", 75, b"recent"))
+
+        row = next(row for row in self.client.get(self.page).context["rows"] if row.meal == old)
+        self.assertEqual((row.title, row.can_estimate), ("Meal", False))
+        self.assertEqual(self.correct(old, kcal="80"), 302)  # still editable, with neither photo nor note
+        old.refresh_from_db()
+        self.assertEqual(self.correct(old, action="estimate"), 400)  # nothing to send
+        self.assertEqual(self.correct(old, note="An egg", action="estimate"), 302)
+        old.refresh_from_db()
+        self.assertEqual((old.kcal, old.status), (80, "pending"))
 
     def test_an_estimate_that_arrives_while_editing_is_kept(self) -> None:
         shown = self.meal()

@@ -1,9 +1,9 @@
-"""Optional estimates of meals. Only a `MealEstimate`'s id travels through the queue."""
+"""Optional estimates of meals (only a `MealEstimate`'s id travels through the queue), and forgetting old photos."""
 
 import base64
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -14,10 +14,13 @@ from openai.types.responses import ResponseInputContentParam, ResponseUsage
 from pydantic import BaseModel
 
 from webapp.access import can_open
+from webapp.background import Schedule
 
 from .models import Meal, MealEstimate
 
 logger = logging.getLogger(__name__)
+
+PHOTOS_KEPT = timedelta(days=90)  # they live in the database, which stays small this way
 
 
 class Portion(BaseModel):
@@ -182,3 +185,19 @@ def estimate_meal(pk: int) -> None:
     else:
         pending.update(status="review", assumptions=explanation[:600])
     close(attempt, "estimated" if result is not None else "failed", spent)
+
+
+@task
+def purge_meal_photos() -> str:
+    """The meal stays, with its note and numbers; SQLite uses the space again for new photos."""
+    old = Meal.objects.filter(logged__lt=timezone.now() - PHOTOS_KEPT).exclude(jpeg=b"")
+    return f"Deleted {old.update(jpeg=b'')} meal photo(s)."
+
+
+SCHEDULES = (
+    Schedule(
+        purge_meal_photos,
+        f"Delete the photos of meals logged over {PHOTOS_KEPT.days} days ago (the meals stay)",
+        daily_at=time(3),
+    ),
+)
