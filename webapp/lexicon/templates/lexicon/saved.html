@@ -6,7 +6,10 @@
 
 {% block lexicon_main %}
   <section class="lexicon-panel">
-    <h1 class="lexicon-title">Saved words</h1>
+    <header class="lexicon-head">
+      <h1 class="lexicon-title">Saved words</h1>
+      <a href="{% url 'lexicon:stats' dictionary.slug %}">stats</a>
+    </header>
     <nav class="lexicon-volumes" aria-label="volumes">
       {% for volume in volumes %}
         <a href="{% url 'lexicon:saved' volume.dictionary.slug %}" {% if volume.dictionary == dictionary %}aria-current="page"{% endif %}>{{ volume.dictionary.name }} <span class="lexicon-muted">{{ volume.count }}</span></a>

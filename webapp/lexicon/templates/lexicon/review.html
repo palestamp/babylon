@@ -6,7 +6,10 @@
 
 {% block lexicon_main %}
   <section class="lexicon-panel">
-    <h1 class="lexicon-title">{{ dictionary.name }} review</h1>
+    <header class="lexicon-head">
+      <h1 class="lexicon-title">{{ dictionary.name }} review</h1>
+      <a href="{% url 'lexicon:stats' dictionary.slug %}">stats</a>
+    </header>
     {% include 'lexicon/partials/review.html' %}
   </section>
 {% endblock %}

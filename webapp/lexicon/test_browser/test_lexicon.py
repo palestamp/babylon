@@ -1,4 +1,5 @@
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 from django.test import override_settings
@@ -8,7 +9,8 @@ from playwright.sync_api import Dialog, expect
 
 from lexicon.importer import english
 from lexicon.importer.dutch import build
-from lexicon.models import SavedWord
+from lexicon.models import Entry, Review, SavedWord
+from lexicon.services import memory
 from lexicon.tests.english_sources import DATABASE as ENGLISH_DATABASE
 from lexicon.tests.english_sources import write_sources as write_english_sources
 from lexicon.tests.sources import DATABASE, write_sources
@@ -108,6 +110,36 @@ class TestLexicon(BrowserTestCase):
         expect(card).to_contain_text("Nothing left to review today")
         expect(due).to_have_text("")
         self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
+    def test_the_stats_of_many_reviews_fit_a_phone(self) -> None:
+        now, today = timezone.now(), timezone.localdate()
+        for n in range(150):
+            entry = Entry.objects.using(DATABASE).create(
+                lemma=f"woordenboek{n}", key=f"woordenboek{n}", pos="noun", article="het"
+            )
+            stability, ago = 1.5 ** (n % 14), n * 7 % 13
+            word = SavedWord.objects.create(
+                user=self.user,
+                dictionary="dutch",
+                lemma=entry.lemma,
+                pos="noun",
+                stability=stability,
+                difficulty=5,
+                reviewed_at=now - timedelta(days=ago),
+                due_on=today + timedelta(days=memory.interval(memory.Memory(stability, 5)) - ago),
+            )
+            for days, knew in ((ago + 50, n % 3 > 0), (ago + 9, n % 8 > 0), (ago, n % 9 > 0)):
+                Review.objects.create(word=word, answered_at=now - timedelta(days=days), knew=knew)
+        for viewport in ("mobile", "desktop"):
+            with self.subTest(viewport=viewport):
+                self.set_viewport(viewport)
+                self.page.goto(self.url(reverse("lexicon:review", args=["dutch"])))
+                self.page.get_by_role("link", name="stats", exact=True).click()
+                expect(self.page.locator("h1")).to_have_text("Dutch stats")
+                expect(self.page.locator(".lexicon-bars li")).to_have_count(28)
+                expect(self.page.locator(".lexicon-rows .lexicon-row")).to_have_count(10)
+                self.assert_fits_the_screen()
         self.assert_no_js_errors()
 
     def test_forgetting_a_word_with_a_note_asks_first(self) -> None:

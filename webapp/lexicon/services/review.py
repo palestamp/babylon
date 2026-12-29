@@ -52,7 +52,7 @@ class Turn:
     next_on: date | None  # with nothing left: the next day a word is due, if any
 
 
-def _queue(dictionary: Dictionary, user: User) -> list[Queued]:
+def queue(dictionary: Dictionary, user: User) -> list[Queued]:
     """Every saved word of the dictionary that it still holds, in review order (two queries)."""
     words = list(
         SavedWord.objects.filter(user=user, dictionary=dictionary.slug).order_by(
@@ -67,7 +67,7 @@ def _queue(dictionary: Dictionary, user: User) -> list[Queued]:
 
 def standing(dictionary: Dictionary, user: User) -> Standing:
     today = timezone.localdate()
-    days = [queued.word.due_on for queued in _queue(dictionary, user)]
+    days = [queued.word.due_on for queued in queue(dictionary, user)]
     due = sum(day <= today for day in days)
     return Standing(due, min(days) if days and not due else None)
 
@@ -88,10 +88,10 @@ def _memory_after(word: SavedWord, today: date, *, knew: bool) -> memory.Memory:
 
 def turn(dictionary: Dictionary, user: User) -> Turn:
     today = timezone.localdate()
-    queue = _queue(dictionary, user)
-    waiting = [queued for queued in queue if queued.word.due_on <= today]
+    words = queue(dictionary, user)
+    waiting = [queued for queued in words if queued.word.due_on <= today]
     if not waiting:
-        return Turn(None, 0, queue[0].word.due_on if queue else None)
+        return Turn(None, 0, words[0].word.due_on if words else None)
     word = waiting[0].word
     translations = MachineTranslation.objects.filter(dictionary=dictionary.slug, lemma=word.lemma, pos=word.pos)
     card = Card(

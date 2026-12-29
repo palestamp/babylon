@@ -1,0 +1,15 @@
+{# fourteen days (`bars`, stats.Bar), each with its number of words written above it; `id` names the heading #}
+<ol class="lexicon-bars" aria-labelledby="{{ id }}">
+  {% for bar in bars %}
+    <li>
+      <span class="lexicon-plot" aria-hidden="true">
+        <span class="lexicon-bar" style="height: {{ bar.height }}%">
+          {% if bar.count %}<span class="lexicon-bar-count">{{ bar.count }}</span>{% endif %}
+          {% if bar.forgotten %}<span class="lexicon-bar-forgotten" style="height: {% widthratio bar.forgotten bar.count 100 %}%"></span>{% endif %}
+        </span>
+      </span>
+      <span class="lexicon-bar-day" aria-hidden="true">{{ bar.day|date:'D'|slice:':1' }}<br />{{ bar.day.day }}</span>
+      <span class="lexicon-said">{{ bar.day|date:'l j F' }}: {{ bar.count }} word{{ bar.count|pluralize }}{% if bar.forgotten %}, {{ bar.forgotten }} forgotten{% endif %}</span>
+    </li>
+  {% endfor %}
+</ol>

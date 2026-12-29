@@ -3,7 +3,7 @@ dictionary's and the main one). Every page counts the words to review in its hea
 their entries. When a budget fails after a legitimate change, raise the ceiling and say why."""
 
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 
 from django.contrib.auth.models import Permission, User
 from django.db import connections
@@ -11,7 +11,7 @@ from django.http.response import HttpResponseBase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from lexicon.models import Entry, Example, Form, Gloss, Language, Lookup, Note, NoteKind, SavedWord, Term
+from lexicon.models import Entry, Example, Form, Gloss, Language, Lookup, Note, NoteKind, Review, SavedWord, Term
 from webapp.harness import QueryBudgetCase
 
 from .english_sources import DATABASE as ENGLISH_DATABASE
@@ -56,8 +56,13 @@ class DutchBudgets(DutchCase, BothDatabases):
             user=self.user, dictionary="dutch", lemma="lopen", pos="verb", looked_up_at="2026-12-21T09:00Z"
         )
 
+    def forget_twice(self, word: SavedWord) -> None:
+        for day in (20, 21):
+            Review.objects.create(word=word, answered_at=datetime(2026, 12, day, 9, tzinfo=UTC), knew=False)
+
     def grow(self, count: int) -> object:
-        """Each round: a noun found by `huis` as a form, by `house` and by `дом`, with meanings; a saved word; a lookup."""
+        """Each round: a noun found by `huis` as a form, by `house` and by `дом`, with meanings; a saved word
+        forgotten twice; a lookup."""
         for _ in range(count):
             self.rounds += 1
             n = self.rounds
@@ -75,7 +80,10 @@ class DutchBudgets(DutchCase, BothDatabases):
                     Term(entry=entry, lang=Language.RUSSIAN, key="дом", weight=1),
                 ]
             )
-            SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun", due_on=self.DUE)
+            word = SavedWord.objects.create(
+                user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun", due_on=self.DUE
+            )
+            self.forget_twice(word)
             Lookup.objects.create(
                 user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun", looked_up_at="2026-12-21T10:00Z"
             )
@@ -110,6 +118,12 @@ class DutchBudgets(DutchCase, BothDatabases):
         # session, user, the queue and its entries; the card's entry and glosses, Google's translations
         SavedWord.objects.filter(lemma="huis").update(due_on=self.DUE)
         self.assert_budget(lambda: self.client.get(reverse("lexicon:review", args=["dutch"])), 9)
+
+    def test_the_stats(self) -> None:
+        # session, user, messages; the saved words and their entries, which the header counts too; the answers; the
+        # entries and glosses of the words forgotten most
+        self.forget_twice(SavedWord.objects.get(lemma="huis"))
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:stats", args=["dutch"])), 9)
 
     def test_an_answer(self) -> None:
         # session, user; the word, its new schedule and the logged answer (in a transaction); then as the review

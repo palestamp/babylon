@@ -13,6 +13,7 @@ urlpatterns = [
     path("<slug:dictionary>/", views.home, name="home"),
     path("<slug:dictionary>/saved/", views.saved, name="saved"),
     path("<slug:dictionary>/review/", views.review_page, name="review"),
+    path("<slug:dictionary>/stats/", views.stats_page, name="stats"),
     path("<slug:dictionary>/review/<int:pk>/", views.review_answer, name="answer"),
     path(f"{WORD}save/", views.save, name="save"),
     path(f"{WORD}note/", views.note, name="note"),

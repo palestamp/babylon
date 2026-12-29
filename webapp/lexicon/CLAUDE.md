@@ -21,7 +21,8 @@ Dictionaries, one per language, the words a person saves from them, and their re
 - Every saved word is reviewed: saving makes it due tomorrow (`SavedWord.due_on`; the page says "first review tomorrow", and the saved page names the next day when nothing is due), forgetting it drops its history. A word the import dropped isn't queued or counted.
 - FSRS-6 with its default weights and two grades (Again, Good): `stability` and `difficulty` per word, aimed at 90% recall, so the interval is the stability in days (1 to 365). Days are calendar days in `TIME_ZONE`, which is why the `fsrs` package (24-hour days) isn't used; `tests/test_memory.py` holds its values.
 - A forgotten word stays due today and goes to the back of the queue. Only a day's first answer changes `stability`/`difficulty`. An answer carries `seen` (the card's `reviewed_at`), so a double tap or a stale page is ignored.
-- Every answer is a `Review` row. Nothing reads them yet; keep them: another algorithm or fitted weights would be computed from them.
+- Every answer is a `Review` row; keep them: the statistics read them, and another algorithm or fitted weights would be computed from them.
+- `…/<dictionary>/stats/` (`services/stats.py`, one dictionary's like a session; reached from the review and saved pages, as a sixth tab doesn't fit a phone): recall, words likely known now, words reviewed and coming up by day (14 days each way), recall by the days since the last review, words by interval, words forgotten most. A word counts once a day, by that day's first answer; its first ever review is kept out of the recall compared with the 90% aim. No JavaScript: every number is on the page.
 
 ## Where rows live
 
