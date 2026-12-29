@@ -92,4 +92,30 @@ document.addEventListener("alpine:init", () => {
       this.$refs.files.files = files.files;
     },
   }));
+
+  // A chart of the stats page: says the value nearest to the pointer, or stepped to with the arrow keys; the latest
+  // otherwise.
+  window.Alpine.data("chart", (marksId) => ({
+    marks: readJson(marksId),
+    at: null,
+    get text() {
+      return this.marks[this.at ?? this.marks.length - 1].text;
+    },
+    get x() {
+      return this.at === null ? 0 : this.marks[this.at].x;
+    },
+    point(event) {
+      const box = this.$refs.plot.getBoundingClientRect();
+      const x = ((event.clientX - box.left) / box.width) * 100;
+      const far = this.marks.map((mark) => Math.abs(mark.x - x));
+      this.at = far.indexOf(Math.min(...far));
+    },
+    leave(event) {
+      if (event.pointerType === "mouse") this.at = null; // a finger leaves when it lifts: keep what it pointed at
+    },
+    step(by) {
+      const last = this.marks.length - 1;
+      this.at = Math.min(last, Math.max(0, (this.at ?? last + (by < 0 ? 1 : 0)) + by));
+    },
+  }));
 });

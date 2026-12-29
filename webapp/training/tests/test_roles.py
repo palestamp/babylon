@@ -24,7 +24,7 @@ class TenantTests(TestCase):
         )
 
     def test_she_opens_her_pages(self) -> None:
-        for name in ("home", "plan", "exercises", "muscles", "meals", "measurements", "measurements_new"):
+        for name in ("home", "plan", "exercises", "muscles", "meals", "measurements", "measurements_new", "stats"):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(f"training:{name}")).status_code, 200)
 

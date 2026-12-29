@@ -110,6 +110,9 @@ class SomeoneElsesRowsTests(Two):
                 self.assertNotContains(response, reverse("training:session", args=[self.her_session.pk]))
         self.assertContains(self.client.get(reverse("training:plan")), "My program")
 
+    def test_my_stats_have_nothing_of_hers(self) -> None:
+        self.assertContains(self.client.get(reverse("training:stats")), "Nothing to add up yet")
+
     def test_the_catalogue_is_shared_but_counts_my_workouts(self) -> None:
         response = self.client.get(reverse("training:exercises"))
 

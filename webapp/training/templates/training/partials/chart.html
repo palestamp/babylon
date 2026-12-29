@@ -1,0 +1,21 @@
+{# One series over time (`chart`: services/charts.Chart). The line beside the title says the latest, then what is pointed at (`chart` in training.js). #}
+<figure class="stats-chart" x-data="chart('chart-{{ chart.key }}')">
+  <figcaption>
+    <span class="training-row-name">{{ chart.title }}</span>
+    <span class="training-row-detail" aria-live="polite" x-text="text">{{ chart.latest }}</span>
+  </figcaption>
+  {% with id='chart-'|add:chart.key %}{{ chart.pointed|json_script:id }}{% endwith %}
+  <div class="stats-plot" x-ref="plot" tabindex="0" role="img" aria-label="{{ chart.title }}: a chart; the arrow keys read its values"
+       @pointermove="point($event)" @pointerdown="point($event)" @pointerleave="leave($event)"
+       @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)" @blur="at = null">
+    {% for y, label in chart.ticks %}<span class="stats-tick" style="bottom: {{ y }}%"><span>{{ label }}</span></span>{% endfor %}
+    <span class="stats-cursor" x-show="at !== null" x-cloak :style="`left: ${x}%`"></span>
+    {% if chart.kind == 'bars' %}
+      {% for mark in chart.marks %}<span class="stats-bar" style="left: {{ mark.x }}%; width: {{ chart.bar }}%; height: {{ mark.y }}%"></span>{% endfor %}
+    {% else %}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ chart.path }}" /></svg>
+      {% for mark in chart.dots %}<span class="stats-dot" style="left: {{ mark.x }}%; bottom: {{ mark.y }}%"></span>{% endfor %}
+    {% endif %}
+  </div>
+  <div class="stats-months" aria-hidden="true">{% for x, label in chart.months %}<span style="left: {{ x }}%">{{ label }}</span>{% endfor %}</div>
+</figure>

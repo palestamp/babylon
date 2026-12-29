@@ -5,7 +5,7 @@
   Training
 {% endblock %}
 
-{# Three areas; the training one has pages of its own, in a second row (`training/partials/training_nav.html`). #}
+{# Four areas; the training one has pages of its own, in a second row (`training/partials/training_nav.html`). #}
 {% block tabs %}
   <li class="nav-item">
     <a class="nav-link {% block training_tab %}active{% endblock %}" href="{% url 'training:home' %}">training</a>
@@ -15,6 +15,9 @@
   </li>
   <li class="nav-item">
     <a class="nav-link {% block body_tab %}{% endblock %}" href="{% url 'training:measurements' %}">body</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% block stats_tab %}{% endblock %}" href="{% url 'training:stats' %}">stats</a>
   </li>
 {% endblock %}
 

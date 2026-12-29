@@ -1,0 +1,277 @@
+"""The stats page: what the log, the food diary and the check-ins add up to over the last months.
+
+Everything is read once, whatever the length (six queries), and added up here by week, Monday to Sunday in local time.
+Nothing says whether a change is good: the page doesn't know what the person is after."""
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from django.contrib.auth.models import User
+from django.db.models import Min, Prefetch
+from django.utils import timezone
+
+from ..models import CheckIn, CheckInMeasure, CheckInPhoto, Exercise, Meal, SessionSet, SetType
+from . import charts
+
+PERIODS = {13: "3 months", 26: "6 months", 52: "year"}  # in weeks
+SHORTEST = 6  # weeks shown at least, however new the data
+EXERCISES = 8  # shown before "more"
+
+
+@dataclass(frozen=True)
+class Tile:
+    label: str
+    value: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class Progress:
+    """One thing measured again and again: where it is now and how far it came in the period."""
+
+    name: str
+    now: str
+    change: str
+    spark: str
+
+
+@dataclass(frozen=True)
+class Comparison:
+    view: str
+    first: CheckInPhoto
+    last: CheckInPhoto
+
+
+@dataclass(frozen=True)
+class Stats:
+    tiles: list[Tile]
+    body: list[charts.Chart]
+    measures: list[Progress]
+    photos: list[Comparison]
+    food: list[charts.Chart]
+    food_left_out: int  # days with a meal that has no numbers
+    training: list[charts.Chart]
+    exercises: list[Progress]
+    weeks_table: list[dict[str, Any]]  # the charts' numbers by week, latest first
+
+
+@dataclass(frozen=True)
+class DoneSet:
+    session: int
+    started: datetime
+    finished: datetime | None
+    exercise: str
+    kind: str
+    type: str
+    reps: int
+    weight: Decimal | None
+
+    @property
+    def day(self) -> date:
+        return timezone.localtime(self.started).date()
+
+
+def monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def signed(change: float | Decimal, unit: str) -> str:
+    """ "+2.5 kg", "−1 cm", "no change"."""
+    if not change:
+        return "no change"
+    return f"{'+' if change > 0 else '−'}{charts.label(abs(float(change)))} {unit}"
+
+
+def _average(values: Iterable[float]) -> float | None:
+    known = list(values)
+    return sum(known) / len(known) if known else None
+
+
+def _by_exercise(sets: Sequence[DoneSet]) -> list[Progress]:
+    """The heaviest working set of each visit, per exercise, those done most often first. A bodyweight exercise goes by
+    its added load, or by its reps while it has none."""
+    visits: dict[str, dict[int, list[DoneSet]]] = defaultdict(lambda: defaultdict(list))
+    for done in sets:
+        if done.type == SetType.WORKING:
+            visits[done.exercise][done.session].append(done)
+    rows = []
+    for name, sessions in sorted(visits.items(), key=lambda item: (-len(item[1]), item[0])):
+        everything = [done for session in sessions.values() for done in session]
+        loaded = any(done.weight for done in everything)
+        if not loaded and everything[0].kind == Exercise.Kind.WEIGHTED:
+            continue  # done, but never with a weight written down
+        best = [max(session, key=lambda done: (done.weight or 0, done.reps)) for session in sessions.values()]
+        first, last = best[0], best[-1]
+        change = (last.weight or Decimal(0)) - (first.weight or Decimal(0))
+        if loaded:
+            plus = "+" if last.kind == Exercise.Kind.BODYWEIGHT else ""
+            now = f"{plus}{charts.label(float(last.weight or 0))} kg × {last.reps}"
+        else:
+            now = f"{last.reps} reps"
+        if len(best) == 1:
+            said = "once"
+        elif change:
+            said = signed(change, "kg")
+        else:
+            said = signed(last.reps - first.reps, "reps" if abs(last.reps - first.reps) != 1 else "rep")
+        points = [(done.day, float(done.weight or 0) if loaded else float(done.reps)) for done in best]
+        rows.append(Progress(name, now, said, charts.spark(points)))
+    return rows
+
+
+def _by_part(check_ins: Sequence[CheckIn]) -> list[Progress]:
+    """Each measurement taken, in the order of the form."""
+    taken: dict[str, list[tuple[date, float]]] = defaultdict(list)
+    for entry in check_ins:
+        for measure in entry.measures.all():
+            taken[measure.part].append((entry.day, float(measure.cm)))
+    return [
+        Progress(
+            name=part.label,
+            now=f"{charts.label(points[-1][1])} cm",
+            change=signed(round(points[-1][1] - points[0][1], 2), "cm") if len(points) > 1 else "once",
+            spark=charts.spark(points),
+        )
+        for part in CheckInMeasure.Part
+        if (points := taken.get(part.value))
+    ]
+
+
+def _comparisons(check_ins: Sequence[CheckIn]) -> list[Comparison]:
+    """The first and the last photo of each view, when they are two."""
+    taken: dict[str, list[CheckInPhoto]] = defaultdict(list)
+    for entry in check_ins:
+        for photo in entry.photos.all():
+            photo.check_in = entry
+            taken[photo.view].append(photo)
+    return [
+        Comparison(view.label, taken[view.value][0], taken[view.value][-1])
+        for view in CheckInPhoto.View
+        if len(taken[view.value]) > 1
+    ]
+
+
+def stats(user: User, length: int, now: datetime | None = None) -> Stats:
+    """`user`'s last `length` weeks, this one included."""
+    now = now or timezone.now()
+    today = timezone.localtime(now).date()
+    this_week = monday(today)
+    start = this_week - timedelta(weeks=length - 1)
+    since = timezone.make_aware(datetime.combine(start, datetime.min.time()))
+
+    done = SessionSet.objects.of(user).filter(done_at__isnull=False)
+    first_visit = done.aggregate(first=Min("session_exercise__session__started_at"))["first"]
+    names = ("id", "started_at", "finished_at")
+    sets = [
+        DoneSet(*row)
+        for row in done.filter(session_exercise__session__started_at__gte=since)
+        .order_by("session_exercise__session__started_at", "pk")
+        .values_list(
+            *(f"session_exercise__session__{name}" for name in names),
+            "session_exercise__exercise__name",
+            "session_exercise__exercise__kind",
+            "type",
+            "reps",
+            "weight",
+        )
+    ]
+    meals = Meal.objects.of(user).filter(eaten__gte=since, eaten__lt=now).values_list("eaten", "kcal", "protein")
+    days: dict[date, list[tuple[int | None, int | None]]] = defaultdict(list)
+    for eaten, kcal, protein in meals:
+        days[timezone.localtime(eaten).date()].append((kcal, protein))
+    pictures = Prefetch("photos", queryset=CheckInPhoto.objects.defer("jpeg"))
+    check_ins = list(
+        CheckIn.objects.of(user).filter(day__gte=start).order_by("day").prefetch_related("measures", pictures)
+    )
+
+    # no empty months before the first thing logged
+    known = [*(one.day for one in sets[:1]), *days, *(entry.day for entry in check_ins[:1])]
+    begin = max(start, min([monday(day) for day in known] + [this_week - timedelta(weeks=SHORTEST - 1)]))
+    weeks = [begin + timedelta(weeks=n) for n in range((this_week - begin).days // 7 + 1)]
+
+    # ---- food: whole days only: today isn't over, and a meal without numbers makes a day look small ----
+    whole = {
+        day: (sum(kcal or 0 for kcal, _ in eaten), sum(protein or 0 for _, protein in eaten))
+        for day, eaten in days.items()
+        if day != today and all(kcal is not None for kcal, _ in eaten)
+    }
+    eaten_in: dict[date, list[tuple[int, int]]] = defaultdict(list)
+    for day, totals in whole.items():
+        eaten_in[monday(day)].append(totals)
+    kcal_weeks = [_average(kcal for kcal, _ in eaten_in[week]) for week in weeks]
+    protein_weeks = [_average(protein for _, protein in eaten_in[week]) for week in weeks]
+
+    # ---- training ----
+    visits = {one.session: one for one in sets}
+    visits_in = Counter(monday(one.day) for one in visits.values())
+    sets_in: Counter[date] = Counter()
+    lifted_in: Counter[date] = Counter()
+    for one in sets:
+        if one.type == SetType.WORKING:
+            sets_in[monday(one.day)] += 1
+            lifted_in[monday(one.day)] += int((one.weight or 0) * one.reps)
+    lengths = [one.finished - one.started for one in visits.values() if one.finished]
+
+    weights = [(entry.day, float(entry.weight)) for entry in check_ins if entry.weight is not None]
+
+    tiles = []
+    if visits and first_visit:
+        span = (today - max(start, timezone.localtime(first_visit).date())).days + 1
+        detail = f"{len(visits) / max(span / 7, 1):.1f} a week"
+        if lengths:
+            detail += f", {round(sum(lengths, timedelta()).total_seconds() / len(lengths) / 60)} min each"
+        tiles.append(Tile("gym visits", str(len(visits)), detail))
+    if weights:
+        first_day = weights[0][0]
+        change = signed(round(weights[-1][1] - weights[0][1], 2), "kg")
+        detail = f"{change} since {first_day.day} {first_day:%b}" if len(weights) > 1 else "weighed once"
+        tiles.append(Tile("weight", f"{charts.label(weights[-1][1])} kg", detail))
+    if whole:
+        over = f"a day, over {len(whole)} day{'s' if len(whole) != 1 else ''}"
+        tiles.append(Tile("calories", f"{sum(k for k, _ in whole.values()) / len(whole):,.0f} kcal", over))
+        tiles.append(Tile("protein", f"{sum(p for _, p in whole.values()) / len(whole):,.0f} g", over))
+
+    return Stats(
+        tiles=tiles,
+        body=[charts.line("weight", "Weight, kg", weeks, weights, lambda v: f"{charts.label(v)} kg")]
+        if len(weights) > 1
+        else [],
+        measures=_by_part(check_ins),
+        photos=_comparisons(check_ins),
+        food=[
+            charts.bars("kcal", "Calories a day", weeks, kcal_weeks, lambda v: f"{v:,.0f} kcal a day"),
+            charts.bars("protein", "Protein a day, g", weeks, protein_weeks, lambda v: f"{v:,.0f} g a day"),
+        ]
+        if whole
+        else [],
+        food_left_out=sum(day != today and day not in whole for day in days),
+        training=[
+            charts.bars(
+                "visits", "Visits", weeks, [visits_in[w] for w in weeks], lambda v: f"{v} visit{'s' if v != 1 else ''}"
+            ),
+            charts.bars(
+                "sets", "Working sets", weeks, [sets_in[w] for w in weeks], lambda v: f"{v} set{'s' if v != 1 else ''}"
+            ),
+            charts.bars("lifted", "Lifted, kg", weeks, [lifted_in[w] for w in weeks], lambda v: f"{v:,.0f} kg"),
+        ]
+        if sets
+        else [],
+        exercises=_by_exercise(sets),
+        weeks_table=[
+            {
+                "week": week,
+                "visits": visits_in[week],
+                "sets": sets_in[week],
+                "lifted": f"{lifted_in[week]:,}",
+                "kcal": "" if kcal is None else f"{kcal:,.0f}",
+                "protein": "" if protein is None else f"{protein:,.0f}",
+            }
+            for week, kcal, protein in zip(reversed(weeks), reversed(kcal_weeks), reversed(protein_weeks), strict=True)
+        ]
+        if sets or whole
+        else [],
+    )
