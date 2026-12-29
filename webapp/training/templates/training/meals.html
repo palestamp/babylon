@@ -1,82 +1,96 @@
 {% extends 'training/base.html' %}
 {% block title %}Food · Training{% endblock %}
+
 {% block training_main %}
-<section class="training-panel meal-log">
-  <h1 class="training-title">Food</h1>
-  {% if secret %}
-    <p>Copy this key into your private shortcut now. It is shown only once.</p>
-    <code>{{ secret }}</code>
-    <a href="{% url 'training:meals' %}">Done</a>
-  {% endif %}
-  <nav aria-label="Food diary">
-    <a href="?day={{ previous|date:'Y-m-d' }}">← earlier</a>
-    <strong>{{ day|date:"j M Y" }}</strong>
-    {% if day < today %}<a href="?day={{ following|date:'Y-m-d' }}">later →</a>{% else %}<a href="">refresh</a>{% endif %}
-  </nav>
-  {% if day == today %}
-  <form method="post" enctype="multipart/form-data">
-    {% csrf_token %}
-    <input type="hidden" name="event" value="{{ event }}">
-    {{ form.errors }}
-    <label>Photo <input type="file" name="photo" accept="image/jpeg,image/png"></label>
-    <label>Note <textarea name="note" rows="2" maxlength="1500" placeholder="Type or dictate what you ate">{{ form.note.value|default_if_none:"" }}</textarea></label>
-    <input type="hidden" name="action" value="add">
-    {% if ai %}
-      <p class="training-row-detail">AI sends this photo and note to the configured provider to estimate calories and protein.</p>
-      <button class="btn btn-primary" name="estimate" value="1">Log with AI</button>
-      <button class="btn btn-default" type="submit">Save only</button>
-    {% else %}
-      <button class="btn btn-primary" type="submit">Log meal</button>
+  <section class="training-panel">
+    <header class="training-box-head">
+      <h1 class="training-title">Food</h1>
+      <nav class="meal-days" aria-label="Day">
+        {% if day < today %}<a class="btn btn-default training-icon-btn" href="{% url 'training:meals' %}">today</a>{% endif %}
+        <a class="btn btn-default training-icon-btn" href="?day={{ previous|date:'Y-m-d' }}" aria-label="The day before">&larr;</a>
+        <span>{{ day|date:'D j M' }}{% if day.year != today.year %} {{ day.year }}{% endif %}</span>
+        {% if day < today %}
+          <a class="btn btn-default training-icon-btn" href="?day={{ following|date:'Y-m-d' }}" aria-label="The day after">&rarr;</a>
+        {% else %}
+          <span class="btn btn-default training-icon-btn disabled" aria-hidden="true">&rarr;</span>
+        {% endif %}
+      </nav>
+    </header>
+
+    {% if secret %}
+      {# this page answers the POST that made the key: a reload must not send it again and replace the key #}
+      <script>history.replaceState(null, "", location.href)</script>
+      <div class="training-notice meal-secret">
+        <span>Copy this key into your shortcut now. It is shown only once.</span>
+        <code>{{ secret }}</code>
+        <a href="{% url 'training:meals' %}">done</a>
+      </div>
     {% endif %}
-  </form>
-  {% else %}<a href="{% url 'training:meals' %}">Back to today</a>{% endif %}
-  <div id="meal-results" aria-live="polite"
-       {% if pending %}hx-get="?day={{ day|date:'Y-m-d' }}" hx-trigger="every 3s [!document.querySelector('#meal-results details[open]')]"
-       hx-select="#meal-results" hx-swap="outerHTML"{% endif %}>
-  {% if rows %}<h2 class="training-box-title">{{ kcal }} kcal · {{ protein }} g protein</h2>
-  {% if missing %}<p>{{ missing }} not yet counted. Totals are partial.</p>{% endif %}{% endif %}
-  {% for meal in rows %}
-    <article>
-      {% if meal.pk in photos %}<a href="{% url 'training:meal_photo' meal.event %}"><img width="88" src="{% url 'training:meal_photo' meal.event %}" alt="View meal photo" loading="lazy"></a>{% endif %}
-      <div class="training-row-detail">{{ meal.logged|time:"H:i" }} · {{ meal.status }}</div>
-      <strong>{{ meal.note }}</strong>
-      {% if meal.kcal != None %}<p>{{ meal.kcal }} kcal · {{ meal.protein }} g protein</p>{% endif %}
-      {% if meal.assumptions %}<p>{{ meal.assumptions }}</p>{% endif %}
-      {% if meal.status == "pending" %}<p>Estimating calories and protein…</p>{% endif %}
-      {% if meal.status == "review" and not meal.assumptions %}<p>Could not estimate this meal. Try again or enter values below.</p>{% endif %}
-      {% if ai and meal.kcal == None and meal.status != "pending" %}
-        <form action="{% url 'training:meal_correct' meal.event %}" method="post">
-          {% csrf_token %}
-          {% if meal.status == "review" %}
-            <label>Clarify the food or portion <textarea name="note" rows="2" maxlength="1500">{{ meal.note }}</textarea></label>
+
+    {% if day == today %}
+      <form class="training-box" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="event" value="{{ event }}" />
+        <input type="hidden" name="action" value="add" />
+        {% for errors in form.errors.values %}{% for error in errors %}<p class="training-set-error" role="alert">{{ error }}</p>{% endfor %}{% endfor %}
+        <textarea class="form-control meal-note" name="note" rows="1" maxlength="1500" aria-label="What you ate"
+                  placeholder="What did you eat, and when?">{{ form.note.value|default_if_none:'' }}</textarea>
+        <div class="training-actions">
+          {% include 'training/partials/meal_photo_field.html' with label='add a photo' %}
+          {% if ai %}
+            <button type="submit" class="btn btn-primary" name="estimate" value="1">log</button>
+          {% else %}
+            <button type="submit" class="btn btn-primary">log</button>
           {% endif %}
-          <button class="btn btn-primary" name="action" value="estimate">Estimate with AI</button>
-          <span class="training-row-detail">Send photo and note</span>
-        </form>
+          {% if ai %}<button type="submit" class="btn btn-default">log without AI</button>{% endif %}
+        </div>
+        {% if ai %}<p class="training-row-detail">The AI provider gets the photo and note, to estimate calories, protein and the time.</p>{% endif %}
+      </form>
+    {% endif %}
+
+    {# polling replaces this block, so it waits while a meal's menu or form is open (`data-busy`) #}
+    <div id="meal-results" class="training-box" aria-live="polite"
+         {% if waiting %}hx-get="?day={{ day|date:'Y-m-d' }}" hx-trigger="every 3s [!document.querySelector('#meal-results [data-busy]')]"
+         hx-select="#meal-results" hx-swap="outerHTML"{% endif %}>
+      {% if rows %}
+        <div>
+          <h2 class="training-box-title">{{ kcal }} kcal · {{ protein }} g protein</h2>
+          {% if missing %}<p class="training-row-detail">{{ missing }} meal{{ missing|pluralize }} not counted yet</p>{% endif %}
+        </div>
+        <ul class="training-rows">
+          {% for row in rows %}{% include 'training/partials/meal_row.html' with meal=row.meal %}{% endfor %}
+        </ul>
+      {% else %}
+        <p class="training-empty">Nothing logged for this day.</p>
       {% endif %}
-      <details>
-        <summary>Edit or delete</summary>
-        <form action="{% url 'training:meal_correct' meal.event %}" method="post">
-          {% csrf_token %}
-          <label>kcal <input type="number" inputmode="numeric" name="kcal" min="0" max="20000" required value="{{ meal.kcal|default_if_none:'' }}"></label>
-          <label>Protein (g) <input type="number" inputmode="numeric" name="protein" min="0" max="1000" required value="{{ meal.protein|default_if_none:'' }}"></label>
-          <button class="btn btn-primary">Save</button>
-          <details><summary>Delete meal</summary><button name="action" value="delete" formnovalidate class="btn btn-default">Delete permanently</button></details>
-        </form>
-      </details>
-    </article>
-  {% empty %}<p class="training-empty">No meals logged for this day.</p>{% endfor %}
-  </div>
-  <details>
-    <summary>iPhone shortcut</summary>
-    <p>POST a form to <code>{% url 'training:meal_capture' %}</code> with a photo (JPEG), a note, or both. Add the header <code>Authorization: Bearer YOUR_KEY</code>.</p>
-    <form method="post" action="{% url 'training:meals' %}">
-      {% csrf_token %}
-      {% if key %}<p>Key active · AI {% if key.estimate %}requested{% else %}off{% endif %}</p>
-      <button name="action" value="revoke" class="btn btn-default">Revoke key</button>{% endif %}
-      {% if ai %}<label><input type="checkbox" name="estimate"> Automatically send each new shortcut photo and note to the configured AI provider for an estimate</label>{% endif %}
-      <button name="action" value="issue" class="btn btn-primary">{% if key %}Replace{% else %}Create{% endif %} key</button>
-    </form>
-  </details>
-</section>
+      {% for meal in elsewhere %}
+        <p class="training-row-detail">Logged this day, eaten <a href="?day={{ meal.eaten|date:'Y-m-d' }}">{{ meal.eaten|date:'D j M, H:i' }}</a>: {{ meal.note|default:'photo'|truncatechars:60 }}</p>
+      {% endfor %}
+    </div>
+
+    <details class="training-add training-about">
+      <summary>log by voice from an iPhone</summary>
+      <p>Say “Hey Siri, log food”, take the photo, then say what it was and when: “two eggs and toast, yesterday morning”. Without a time it counts as eaten now. The AI reads the time, so the key needs estimates switched on.</p>
+      <p>In the Shortcuts app, make a shortcut called “Log food” with these actions:</p>
+      <ol class="meal-steps">
+        <li>Take Photo (leave it out in a second shortcut for notes alone)</li>
+        <li>Dictate Text: stop listening after a pause</li>
+        <li>Get Contents of URL: <code>{{ capture_url }}</code>, method POST, header <code>Authorization</code> = <code>Bearer YOUR_KEY</code>, request body Form, with a File field <code>photo</code> (the photo) and a Text field <code>note</code> (the dictated text)</li>
+        <li>Get Dictionary Value: <code>message</code>, then Speak Text</li>
+      </ol>
+      <form class="training-box" method="post" action="{% url 'training:meals' %}">
+        {% csrf_token %}
+        {% if key %}<p>You have a key; its meals are {% if key.estimate %}sent to the AI for an estimate{% else %}saved without an estimate{% endif %}.</p>{% endif %}
+        {% if ai %}
+          <div class="training-choice">
+            <label><input type="checkbox" name="estimate" {% if key.estimate %}checked{% endif %} /> send every photo and note from the shortcut to the AI provider for an estimate</label>
+          </div>
+        {% endif %}
+        <div class="training-actions">
+          <button type="submit" name="action" value="issue" class="btn btn-primary">{% if key %}replace{% else %}create{% endif %} key</button>
+          {% if key %}<button type="submit" name="action" value="revoke" class="btn btn-default training-danger">revoke key</button>{% endif %}
+        </div>
+      </form>
+    </details>
+  </section>
 {% endblock %}

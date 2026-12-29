@@ -103,6 +103,8 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `OPENAI_API_KEY` | empty | Enables the AI features (embeddings and recommendations, description improvement, works lookup); without it they are off and everything else works |
 | `OPENAI_BASE_URL`, `OPENAI_TIMEOUT`, `OPENAI_MAX_RETRIES` | empty, `30`, `2` | OpenAI-compatible endpoint, request timeout in seconds, client retries |
 | `AI_MEAL_MODEL` | `gpt-6.1-terra` | Vision model for Training food estimates (Responses API with structured outputs). Set on the worker independently of `AI_CHAT_MODEL`. |
+| `AI_MEAL_DAILY_LIMIT` | `20` | Food estimates each person may ask for in a day, repeated ones included |
+| `AI_MEAL_INPUT_PRICE`, `AI_MEAL_OUTPUT_PRICE` | `1`, `5` | US dollars per million input and output tokens of `AI_MEAL_MODEL`, for the spending shown in the admin. Change them with the model. |
 | `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BATCH_SIZE`, `AI_CHAT_MODEL`, `WORKS_RESEARCH_MODEL` | `text-embedding-3-large`, `100`, `gpt-4o-mini`, `gpt-6-luna` | Models and books per embeddings request |
 | `AI_SEARCH_LIMIT`, `AI_SEARCH_MARGIN` | `40`, `0.15` | `#about:` search: most books returned, and how far (cosine) below the best match a book may score |
 | `PLANNER_MAX_BLOCK_MINUTES`, `PLANNER_MAX_DAILY_MINUTES`, `PLANNER_REST_MINUTES_PER_HOUR` | `120`, `300`, `15` | Planner defaults (editable on the planner's settings page, where a stored value wins), for series marked "draining": the longest single block and the most chain work per day (0 turns either limit off), and the rest earned per hour of a block before the next draining one (a long fixed event such as Work counts as at most one full block) |

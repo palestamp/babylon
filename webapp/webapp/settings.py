@@ -344,6 +344,10 @@ AI_EMBEDDING_MODEL = os.environ.get("AI_EMBEDDING_MODEL", "text-embedding-3-larg
 AI_EMBEDDING_BATCH_SIZE = int(os.environ.get("AI_EMBEDDING_BATCH_SIZE", "100"))
 AI_CHAT_MODEL = os.environ.get("AI_CHAT_MODEL", "gpt-4o-mini")
 AI_MEAL_MODEL = os.environ.get("AI_MEAL_MODEL", "gpt-6.1-terra")
+AI_MEAL_DAILY_LIMIT = int(os.environ.get("AI_MEAL_DAILY_LIMIT", "20"))  # estimates a person may ask for in a day
+# US dollars per million tokens of AI_MEAL_MODEL, for the spending shown in the admin
+AI_MEAL_INPUT_PRICE = os.environ.get("AI_MEAL_INPUT_PRICE", "1")
+AI_MEAL_OUTPUT_PRICE = os.environ.get("AI_MEAL_OUTPUT_PRICE", "5")
 # `#about:"..."` search: at most AI_SEARCH_LIMIT books, and only those within AI_SEARCH_MARGIN (cosine)
 # of the best match; scores between a query and books sit in a narrow band, so an absolute cutoff is brittle.
 AI_SEARCH_LIMIT = int(os.environ.get("AI_SEARCH_LIMIT", "40"))

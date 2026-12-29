@@ -1,17 +1,21 @@
-"""Optional estimates. Only a row id travels through the queue."""
+"""Optional estimates of meals. Only a `MealEstimate`'s id travels through the queue."""
 
 import base64
 import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.tasks import task
+from django.utils import timezone
 from openai import OpenAI, OpenAIError
-from openai.types.responses import ResponseInputContentParam
+from openai.types.responses import ResponseInputContentParam, ResponseUsage
 from pydantic import BaseModel
 
 from webapp.access import can_open
 
-from .models import Meal
+from .models import Meal, MealEstimate
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +33,7 @@ class Portion(BaseModel):
 class Estimate(BaseModel):
     portions: list[Portion]
     assumptions: str
+    eaten_at: str | None = None
 
     @property
     def kcal(self) -> int:
@@ -39,7 +44,28 @@ class Estimate(BaseModel):
         return round(sum(p.grams * p.protein_g_per_100g for p in self.portions) / 100)
 
 
-def estimate(meal: Meal, *, note_only: bool = False) -> Estimate | None:
+@dataclass
+class Spent:
+    """The tokens of every answered request of one estimate (it may take two)."""
+
+    answers: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+    def add(self, usage: ResponseUsage | None) -> None:
+        if usage is not None:
+            self.answers += 1
+            self.input_tokens += usage.input_tokens
+            self.output_tokens += usage.output_tokens
+
+    @property
+    def cost(self) -> Decimal:
+        dollars = self.input_tokens * Decimal(settings.AI_MEAL_INPUT_PRICE)
+        dollars += self.output_tokens * Decimal(settings.AI_MEAL_OUTPUT_PRICE)
+        return dollars / 1_000_000
+
+
+def estimate(meal: Meal, spent: Spent, *, note_only: bool = False) -> Estimate | None:
     parts: list[ResponseInputContentParam] = [{"type": "input_text", "text": meal.note or "See photo."}]
     if not note_only and meal.jpeg:
         data = base64.b64encode(meal.jpeg).decode("ascii")
@@ -50,7 +76,7 @@ def estimate(meal: Meal, *, note_only: bool = False) -> Estimate | None:
         timeout=settings.OPENAI_TIMEOUT,
         max_retries=settings.OPENAI_MAX_RETRIES,
     ) as client:
-        return client.responses.parse(
+        response = client.responses.parse(
             model=settings.AI_MEAL_MODEL,
             store=False,
             text_format=Estimate,
@@ -65,51 +91,94 @@ def estimate(meal: Meal, *, note_only: bool = False) -> Estimate | None:
                 "Account for leftovers and oils mentioned. Do not count both a dish and its ingredients. "
                 "Use the language of the note for names and a short comment on uncertainty. Omit totals and "
                 "nutrient numbers from the comment. The application calculates the totals. "
-                "Do not give health advice."
+                "Do not give health advice. "
+                f"The entry was recorded on {timezone.localtime(meal.logged):%A %Y-%m-%d at %H:%M}, local time. "
+                "If the note says when it was eaten, return that moment as eaten_at, local time, YYYY-MM-DDTHH:MM. "
+                "Resolve words such as yesterday or on Monday against the recording time, always to the past. "
+                "For a part of the day use 08:00 morning, 13:00 midday, 16:00 afternoon, 19:00 evening, 22:00 night. "
+                "For a day without a time use 12:00. If the note doesn't say when, or says now, eaten_at is null."
             ),
             input=[{"role": "user", "content": parts}],
-        ).output_parsed
+        )
+    spent.add(response.usage)
+    return response.output_parsed
 
 
 def identified(result: Estimate | None) -> bool:
     return result is not None and bool(result.portions)
 
 
-def evaluate(meal: Meal) -> tuple[Estimate | None, str]:
-    """Retry ambiguous photos once using the note. Never retry transport errors here."""
+def eaten_at(result: Estimate | None, meal: Meal) -> datetime | None:
+    """When the note says it was eaten; None if it doesn't, or if the answer makes no sense."""
+    try:
+        when = datetime.fromisoformat((result.eaten_at if result else None) or "")
+    except ValueError:
+        return None
+    if timezone.is_naive(when):
+        when = timezone.make_aware(when)
+    return when if meal.logged - timedelta(days=366) <= when <= meal.logged else None
+
+
+def evaluate(meal: Meal, spent: Spent) -> tuple[Estimate | None, str, datetime | None]:
+    """The estimate if it is usable, what to tell the person, and when it was eaten if the note says. An ambiguous
+    photo is retried once with the note alone; transport errors never are."""
     fallback = False
     try:
-        result = estimate(meal)
+        result = estimate(meal, spent)
         if not identified(result) and meal.jpeg and meal.note.strip():
             fallback = True
-            result = estimate(meal, note_only=True)
+            result = estimate(meal, spent, note_only=True)
     except (OpenAIError, ValueError) as error:
         # Never log provider payloads, notes or photos.
         logger.warning("Food estimate failed: %s (%s)", type(error).__name__, getattr(error, "status_code", None))
-        return None, "Could not estimate because the AI request failed. Retry later."
+        return None, "Could not estimate because the AI request failed. Retry later.", None
+    when = eaten_at(result, meal)
     if result is None:
-        return None, "Could not estimate because AI returned no usable result. Try again."
+        return None, "Could not estimate because AI returned no usable result. Try again.", when
     if not result.portions:
-        return None, "No food or drink identified. Add a food name or clarify the portion and try again."
+        return None, "No food or drink identified. Add a food name or clarify the portion and try again.", when
     if not all(p.valid() for p in result.portions) or result.kcal > 20000 or result.protein_g > 1000:
-        return None, "The estimate was out of range. Check the portion or enter values manually."
+        return None, "The estimate was out of range. Check the portion or enter values manually.", when
     items = ", ".join(f"{p.name} ≈ {p.grams:g} g" for p in result.portions)
     prefix = "Based on the note only. " if fallback else ""
-    return result, f"{prefix}{items}. {result.assumptions}".strip()
+    return result, f"{prefix}{items}. {result.assumptions}".strip(), when
+
+
+def close(attempt: MealEstimate, outcome: str, spent: Spent) -> None:
+    attempt.outcome = outcome
+    if spent.answers:
+        attempt.input_tokens, attempt.output_tokens = spent.input_tokens, spent.output_tokens
+        attempt.cost = spent.cost
+    attempt.save(update_fields=["outcome", "model", "input_tokens", "output_tokens", "cost"])
 
 
 @task
 def estimate_meal(pk: int) -> None:
-    pending = Meal.objects.filter(pk=pk, status="pending")
+    attempt = MealEstimate.objects.filter(pk=pk, outcome="waiting").first()
+    if attempt is None:
+        return
+    spent = Spent()
+    # A correction by hand while waiting, or a newer request, always wins.
+    pending = Meal.objects.filter(estimates=attempt, status="pending", asked=attempt.requested_at)
     meal = pending.select_related("user").first()
-    if not meal:
+    if meal is None:
+        close(attempt, "skipped", spent)
         return
     if not settings.OPENAI_API_KEY or not meal.user.is_active or not can_open(meal.user, "training"):
         pending.update(status="review", assumptions="AI estimates are unavailable for this account.")
+        close(attempt, "skipped", spent)
         return
-    result, explanation = evaluate(meal)
-    # A manual correction while waiting for the network always wins.
+    attempt.model = settings.AI_MEAL_MODEL
+    try:
+        result, explanation, when = evaluate(meal, spent)
+    except Exception:
+        pending.update(status="review", assumptions="Could not estimate because something went wrong. Try again.")
+        close(attempt, "failed", spent)
+        raise
+    if when is not None:
+        pending.filter(eaten_by_hand=False).update(eaten=when)
     if result is not None:
         pending.update(status="estimated", kcal=result.kcal, protein=result.protein_g, assumptions=explanation[:600])
     else:
         pending.update(status="review", assumptions=explanation[:600])
+    close(attempt, "estimated" if result is not None else "failed", spent)
