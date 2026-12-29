@@ -21,6 +21,24 @@ class TestShell(BrowserTestCase):
         self.page.click(".home-card >> text=Library")
         self.assertEqual(self.page.url, self.url(reverse("library:book_list")))
 
+    def test_a_phone_has_a_house_among_the_tabs_instead_of_the_title(self) -> None:
+        house = self.page.get_by_role("link", name="home", exact=True)
+        self.set_viewport("mobile")
+        for name in ("library:book_list", "planner:week", "training:home"):
+            with self.subTest(page=name):
+                self.page.goto(self.url(reverse(name)))
+                expect(self.page.locator(".site-title")).to_be_hidden()
+                box = house.bounding_box()
+                assert box is not None
+                self.assertGreaterEqual(min(box["width"], box["height"]), 40)
+                house.click()
+                self.assertEqual(self.page.url, self.url(reverse("home")))
+
+        self.set_viewport("desktop")
+        self.page.goto(self.url(reverse("planner:week")))
+        expect(self.page.locator(".site-title")).to_be_visible()
+        expect(self.page.locator(".home-tab")).to_be_hidden()
+
     def test_the_planner_has_its_own_tabs(self) -> None:
         for name, tab in (
             ("planner:week", "week"),

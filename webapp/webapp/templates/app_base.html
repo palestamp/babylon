@@ -39,6 +39,10 @@
         <h2 class="site-title" aria-label="Babylon"><a href="{% url 'home' %}" title="home"><span style="--i:0">B</span><span style="--i:1">a</span><span style="--i:2">b</span><span style="--i:3">y</span><span style="--i:4">l</span><span style="--i:5">o</span><span style="--i:6">n</span></a></h2>
 
         <ul class="nav nav-tabs">
+          {# a phone has no room for the title: this leads home instead #}
+          <li class="nav-item home-tab">
+            <a class="nav-link" href="{% url 'home' %}" aria-label="home"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><polygon points="3,9.5 10,3 17,9.5 17,17 12.5,17 12.5,12 7.5,12 7.5,17 3,17" /></svg></a>
+          </li>
           {% block tabs %}
 
           {% endblock %}

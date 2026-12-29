@@ -39,6 +39,17 @@ class TestTrainingLayout(BrowserTestCase):
             expect(self.page.locator(".nav-tabs a.active")).to_have_text(tab)
             expect(self.page.locator(".training-nav")).to_have_count(0)
 
+    def test_a_phone_s_page_has_one_gutter_and_no_frame(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("training:home")))
+        box = self.page.locator(".training-title").bounding_box()
+        assert box is not None
+        self.assertEqual(box["x"], 15)
+        colours = self.page.evaluate(
+            "['body', '.training'].map(s => getComputedStyle(document.querySelector(s)).backgroundColor)"
+        )
+        self.assertEqual(colours[0], colours[1])
+
     def test_home_is_centred_on_a_desktop(self) -> None:
         self.set_viewport("desktop")
         self.page.goto(self.url(reverse("training:home")))
