@@ -266,6 +266,36 @@ class WriteTests(PlannerToolCase):
         self.assertIn("the rest starts 2026-12-08", text)
         self.assertEqual(StepPart.objects.filter(step=self.first).count(), 2)
 
+    def test_a_step_counted_in_pages(self) -> None:
+        step = f"t{self.first.pk}"
+        part = f"p{self.part(self.first).pk}"
+        _, is_error = self.call("planner_update_step", step=step, amount=100)
+        self.assertTrue(is_error)  # of what?
+        self.text("planner_update_step", step=step, amount=100, unit="pages")
+        refused: list[tuple[dict[str, Any], str]] = [
+            ({"id": step, "amount": 20}, "give a part"),
+            ({"id": part, "amount": 20, "minutes": 20}, "not both"),
+            ({"id": f"p{self.part(self.second).pk}", "amount": 20}, "earlier steps"),
+        ]
+        for arguments, message in refused:
+            with self.subTest(arguments=arguments):
+                text, is_error = self.call("planner_set_done", **arguments)
+                self.assertTrue(is_error)
+                self.assertIn(message, text)
+
+        text = self.text("planner_set_done", id=part, amount=50, resume="tomorrow")
+
+        self.assertIn("50 pages (30 min)", text)
+        self.assertIn("the rest starts 2026-12-08", text)
+        amounts = [row[-2] for row in rows(self.text("planner_steps", series=f"s{self.chain.pk}"))[1:4]]
+        self.assertEqual(amounts, ["100 pages, 50 left", "50 pages", "-"])
+        rest = StepPart.objects.get(step=self.first, done_at__isnull=True)
+        self.assertIn("the step is finished", self.text("planner_set_done", id=f"p{rest.pk}", amount=50))
+        self.text("planner_update_step", step=f"t{self.second.pk}", amount=9, unit="chapters")
+        self.text("planner_update_step", step=f"t{self.second.pk}", amount=None, unit=None)
+        self.second.refresh_from_db()
+        self.assertEqual((self.second.amount, self.second.unit), (None, ""))
+
     def test_move_a_part_pins_it_and_unpin_lets_it_go(self) -> None:
         part = self.part(self.second)
 

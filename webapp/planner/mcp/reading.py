@@ -8,8 +8,9 @@ from django.utils import timezone
 from webapp.mcp_server.registry import Args, ToolError
 from webapp.mcp_server.text import tsv
 
-from ..models import Series
+from ..models import Series, Step, StepPart
 from ..services import scheduler
+from ..services.amounts import work_left
 from ..services.overview import Standing, label_rows, standings
 from ..solver import in_minutes
 from .forms import WEEKDAYS, Data
@@ -32,7 +33,20 @@ SERIES_HEADER = [
     "label",
 ]
 LABELS_HEADER = ["id", "name", "covers", "chains"]
-STEPS_HEADER = ["id", "place", "title", "min", "state", "start", "end", "deadline", "flags", "why", "description"]
+STEPS_HEADER = [
+    "id",
+    "place",
+    "title",
+    "min",
+    "state",
+    "start",
+    "end",
+    "deadline",
+    "flags",
+    "why",
+    "amount",
+    "description",
+]
 
 
 def _midnight(moment: datetime, days: int = 0) -> datetime:
@@ -178,14 +192,26 @@ def planner_series(_data: Data, _args: Args) -> str:
     return tsv(SERIES_HEADER, rows) + footer([f"{len(rows)} series", *_unread(result)])
 
 
+def _amount(step: Step, parts: list[StepPart]) -> str:
+    left = work_left(step, parts)
+    if left is None:
+        return ""
+    return f"{step.amount} {step.unit}" + (f", {left.amount} left" if step.done_at is None else "")
+
+
 def planner_steps(data: Data, _args: Args) -> str:
     series: Series = data["series"]
     if series.kind != Series.Kind.CHAIN:
         raise ToolError(f"s{series.pk} is a {series.kind} event, not a chain: it has no steps.")
     snapshot, result = scheduler.current_synced()
     rows: list[list[object]] = []
+    parts: dict[int, list[StepPart]] = {}
+    for stored in snapshot.parts:
+        parts.setdefault(stored.step_id, []).append(stored)
     for step in sorted((s for s in snapshot.steps if s.series_id == series.pk), key=lambda s: s.position):
         placement = result.placements[step.pk]
+        own = parts.get(step.pk, [])
+        amounts = {stored.pk: stored.amount for stored in own}
         rows.append(
             [
                 f"t{step.pk}",
@@ -198,6 +224,7 @@ def planner_steps(data: Data, _args: Args) -> str:
                 when(step.deadline),
                 flags(("late", placement.late), ("cannot place", placement.unplaceable)),
                 placement.reason,
+                _amount(step, own),
                 step.description,
             ]
         )
@@ -213,6 +240,7 @@ def planner_steps(data: Data, _args: Args) -> str:
                 "",
                 flags(("pinned", part.pinned), ("late", part.late), ("no room", part.no_room)),
                 part.why,
+                f"{amount} {step.unit}" if (amount := amounts.get(part.pk or 0)) is not None else "",
                 "",
             ]
             for n, part in enumerate(placement.parts, start=1)

@@ -1377,6 +1377,10 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
   margin: 0;
 }
 
+.partly-done-worth {
+  color: var(--muted);
+}
+
 .partly-done-form select.form-control {
   width: auto;
 }
@@ -1885,6 +1889,11 @@ button.week-event.assumed {
   display: flex;
   align-items: baseline;
   gap: 0.2rem 1.5rem;
+}
+
+.step-amount {
+  flex: 0 0 auto;
+  color: var(--muted);
 }
 
 .step-description {

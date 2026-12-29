@@ -49,6 +49,7 @@ from .models import (
     StepPart,
 )
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
+from .services.amounts import Left, work_left
 from .services.editing import PlannerError
 from .services.local_time import local_clock
 from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
@@ -156,6 +157,7 @@ def week(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
     movable = scheduler.movable_part_pks(snapshot)
+    actionable = set(scheduler.next_part_pks(snapshot).values())
     grid = build_week(
         result.occurrences,
         _shown_monday(request.GET, now),
@@ -164,6 +166,7 @@ def week(request: HttpRequest) -> HttpResponse:
         movable,
         result.limits,
         result.label_times,
+        _amounts_left(snapshot, actionable),
     )
     return render(
         request,
@@ -173,7 +176,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "this_week": monday_of(timezone.localdate(now)),
             "now": now,
             "tomorrow": timezone.localdate(now) + timedelta(days=1),
-            "actionable": set(scheduler.next_part_pks(snapshot).values()),
+            "actionable": actionable,
             "movable": movable,
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.tiring),
@@ -182,6 +185,18 @@ def week(request: HttpRequest) -> HttpResponse:
             "work_days": _working_intervals(snapshot, result).keys(),
         },
     )
+
+
+def _amounts_left(snapshot: scheduler.Snapshot, actionable: set[int]) -> dict[int, Left]:
+    """What is left of the steps with a unit of their own, by the part of each that can be finished now."""
+    steps = {step.pk: step for step in snapshot.steps if step.amount is not None}
+    found = {}
+    for part in snapshot.parts:
+        if part.pk in actionable and part.step_id in steps:
+            left = work_left(steps[part.step_id], (p for p in snapshot.parts if p.step_id == part.step_id))
+            if left is not None:
+                found[part.pk] = left
+    return found
 
 
 def _shown_month(query: QueryDict, now: datetime) -> date:
@@ -251,6 +266,9 @@ def _chain_context(series: Series, snapshot: scheduler.Snapshot, result: schedul
             "can_reopen": step == latest and step.done_at is not None,
             "reopen_part": _latest_done_part(step, snapshot) if step == latest and step.done_at is None else None,
             "length": scheduler.hm(step.length),
+            "left": work_left(step, (p for p in snapshot.parts if p.step_id == step.pk))
+            if step.done_at is None and step.pk in worked_on
+            else None,
             "deadline": due[step.pk][0] if step.pk in due else None,
             "due": _last_day(due[step.pk][0]) if step.pk in due else None,
             "due_for": due[step.pk][1] if step.pk in due else "",
@@ -502,6 +520,9 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
         if not form.is_valid():
             if form.has_error("title", "too_long"):
                 raise PlannerError(" ".join(map(str, form.errors["title"])))
+            for name in ("amount", "unit"):
+                if name in form.errors:
+                    raise PlannerError(" ".join(map(str, form.errors[name])))
             raise PlannerError("A step needs a title and a duration.")
         after = request.POST.get("after", "")
         editing.add_step(series, form, after=int(after) if after.isdecimal() else None)
@@ -589,11 +610,21 @@ def part_done(request: HttpRequest, pk: int) -> HttpResponse:
 @action("finished some of a part")
 def part_partly_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
+    resume = request.POST.get("resume", "")
     with refusals(request):
-        minutes = posted_int(request, "minutes", "Give the finished minutes as a number.")
-        start = editing.set_part_partly_done(part, minutes, request.POST.get("resume", ""))
+        if "amount" in request.POST:
+            amount = posted_int(request, "amount", "Give how much you finished as a whole number.")
+            done = editing.set_part_amount_done(part, amount, resume)
+            said, start = f"{amount} {part.step.unit} ({done.minutes} min) done", done.start
+            if done.finished:
+                messages.info(request, f"{said}: the step is finished.")
+                return back(request, part.step.series_id)
+        else:
+            minutes = posted_int(request, "minutes", "Give the finished minutes as a number.")
+            start = editing.set_part_partly_done(part, minutes, resume)
+            said = f"{minutes} min done"
         when = "has no time now" if start is None else f"continues {local_clock(start)}"
-        messages.info(request, f"{minutes} min done; the rest {when}.")
+        messages.info(request, f"{said}; the rest {when}.")
     return back(request, part.step.series_id)
 
 

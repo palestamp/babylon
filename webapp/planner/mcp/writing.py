@@ -188,13 +188,23 @@ def planner_set_done(data: Data, _args: Args) -> str:
     target: Step | StepPart = data["id"]
     done = data["done"] is not False
     part, step = (target, target.step) if isinstance(target, StepPart) else (None, target)
-    minutes = data["minutes"]
+    minutes, amount = data["minutes"], data["amount"]
+    if minutes is not None and amount is not None:
+        raise ToolError('Give "minutes" or "amount", not both.')
+    if amount is not None and (part is None or not done):
+        raise ToolError('"amount" finishes some of a part: give a part (p<n>) and leave "done" out.')
     if minutes is not None and (part is None or not done):
         raise ToolError('"minutes" finishes some of a part: give a part (p<n>) and leave "done" out.')
-    if data["resume"] and minutes is None:
-        raise ToolError('"resume" goes with "minutes".')
+    if data["resume"] and minutes is None and amount is None:
+        raise ToolError('"resume" goes with "minutes" or "amount".')
 
     def work() -> str:
+        if part is not None and amount is not None:
+            some = editing.set_part_amount_done(part, amount, data["resume"] or "hour")
+            said = f"{amount} {step.unit} ({some.minutes} min) of {_named(step)} are done"
+            if some.finished:
+                return f"{said}: the step is finished."
+            return f"{said}; the rest {'has no time now' if some.start is None else f'starts {when(some.start)}'}."
         if part is not None and minutes is not None:
             start = editing.set_part_partly_done(part, minutes, data["resume"] or "hour")
             rest = "has no time now" if start is None else f"starts {when(start)}"
@@ -207,7 +217,7 @@ def planner_set_done(data: Data, _args: Args) -> str:
             what = f"Step t{step.pk} {_named(step)}"
         return f"{what} is {'done' if done else 'open again'}."
 
-    label = "finished some of" if minutes is not None else "ticked off" if done else "reopened"
+    label = "finished some of" if minutes is not None or amount is not None else "ticked off" if done else "reopened"
     return _change(f"{label} {step.title}", work)
 
 

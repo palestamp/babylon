@@ -1,5 +1,6 @@
 """Finishing steps and parts, and taking that back. Steps finish in order: none is skipped."""
 
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
 from django.db import transaction
@@ -8,6 +9,7 @@ from django.utils import timezone
 
 from ...models import Step, StepPart
 from ...solver import in_minutes
+from ..amounts import work_left
 from ..local_time import floor_minute, on_wall, wall
 from ..scheduler import replan, settle
 from .common import MIN_LENGTH, PlannerError
@@ -58,8 +60,8 @@ def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
             _latest_finished_check(step)
             latest = step.parts.filter(done_at__isnull=False).order_by("-index").first()
             if latest is not None:
-                latest.done_at = None
-                latest.save(update_fields=["done_at"])
+                latest.done_at = latest.amount = None
+                latest.save(update_fields=["done_at", "amount"])
             _mark_done(step, None)
         replan(now)
 
@@ -99,17 +101,22 @@ def _next_part_check(part: StepPart) -> None:
         raise PlannerError("Finish the earlier parts first.")
 
 
-def _tick(part: StepPart, length: timedelta, now: datetime) -> None:
-    """Finish `length` of a part. One that isn't over ended when ticked, so nothing finished lies in the future; one
-    that is over keeps its start."""
-    if part.end > now:
+def _tick(part: StepPart, length: timedelta, now: datetime, amount: int | None = None) -> None:
+    """Finish `length` of a part (more than it has: work of the parts after it). One that isn't over ended when ticked, so
+    nothing finished lies in the future; one that is over keeps its start. `amount` is how much of its step that was, in
+    the step's unit (None: what the time stands for)."""
+    if amount is None:
+        left = work_left(part.step, part.step.parts.all())
+        amount = left.amount_for(in_minutes(length)) if left is not None else None
+    if max(part.end, part.start + length) > now:
         part.end = floor_minute(now)
         part.start = part.end - length
     else:
         part.end = part.start + length
     part.done_at = now
     part.pinned = False
-    part.save(update_fields=["done_at", "start", "end", "pinned"])
+    part.amount = amount
+    part.save(update_fields=["done_at", "start", "end", "pinned", "amount"])
 
 
 def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> None:
@@ -127,11 +134,38 @@ def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> No
             if step.parts.filter(done_at__isnull=False).order_by("-index").first() != part:
                 raise PlannerError("Only the latest finished part can be reopened.")
             _latest_finished_check(step)
-            part.done_at = None
-            part.save(update_fields=["done_at"])
+            part.done_at = part.amount = None
+            part.save(update_fields=["done_at", "amount"])
             if step.done_at is not None:
                 _mark_done(step, None)
         replan(now)
+
+
+def _open_part(part: StepPart) -> StepPart:
+    """The part as stored, if some of it can be finished now."""
+    part = fresh(part)
+    if part.done_at is not None:
+        raise PlannerError("That part is already finished.")
+    _next_part_check(part)
+    return part
+
+
+def _finish_some(
+    part: StepPart, minutes: int, earliest: datetime | None, now: datetime, amount: int | None = None
+) -> datetime | None:
+    """`minutes` of the part are history, and what is left of its step is planned again, not before `earliest`. Returns
+    where that starts now (None: it has no time)."""
+    step = part.step
+    rest = in_minutes(part.length) - minutes
+    _tick(part, timedelta(minutes=minutes), now, amount)
+    if rest > 0:
+        # a pinned part can be longer than its step: the step grows, so the rest doesn't vanish
+        held = step.parts.filter(Q(done_at__isnull=False) | Q(pinned=True))
+        step.duration_minutes = max(step.duration_minutes, sum(in_minutes(p.length) for p in held) + rest)
+    step.pinned_not_before = earliest and max(earliest, step.pinned_not_before or earliest)
+    step.save(update_fields=["duration_minutes", "pinned_not_before"])
+    placement = settle(now).plan.placements[step.pk]
+    return min((p.start for p in placement.parts if not (p.done or p.pinned or p.no_room)), default=None)
 
 
 def set_part_partly_done(part: StepPart, minutes: int, resume: str, now: datetime | None = None) -> datetime | None:
@@ -141,21 +175,42 @@ def set_part_partly_done(part: StepPart, minutes: int, resume: str, now: datetim
     now = now or timezone.now()
     earliest = resume_time(resume, now)
     with transaction.atomic():
-        part = fresh(part)
-        step = part.step
-        if part.done_at is not None:
-            raise PlannerError("That part is already finished.")
-        _next_part_check(part)
-        rest = in_minutes(part.length) - minutes
-        if minutes < MIN_LENGTH or rest < MIN_LENGTH:
+        part = _open_part(part)
+        if minutes < MIN_LENGTH or in_minutes(part.length) - minutes < MIN_LENGTH:
             raise PlannerError(
                 f"Finish at least {MIN_LENGTH} minutes and leave at least {MIN_LENGTH}, or mark it as finished."
             )
-        _tick(part, timedelta(minutes=minutes), now)
-        # a pinned part can be longer than its step: the step grows, so the rest doesn't vanish
-        held = step.parts.filter(Q(done_at__isnull=False) | Q(pinned=True))
-        step.duration_minutes = max(step.duration_minutes, sum(in_minutes(p.length) for p in held) + rest)
-        step.pinned_not_before = earliest and max(earliest, step.pinned_not_before or earliest)
-        step.save(update_fields=["duration_minutes", "pinned_not_before"])
-        placement = settle(now).plan.placements[step.pk]
-    return min((p.start for p in placement.parts if not (p.done or p.pinned or p.no_room)), default=None)
+        return _finish_some(part, minutes, earliest, now)
+
+
+@dataclass(frozen=True)
+class AmountDone:
+    minutes: int  # what it counted for
+    finished: bool  # that was all of the step
+    start: datetime | None  # where the rest now starts (None: it has no time)
+
+
+def set_part_amount_done(part: StepPart, amount: int, resume: str, now: datetime | None = None) -> AmountDone:
+    """Like `set_part_partly_done`, but said in the step's own unit (30 pages): it counts for its share of the minutes the
+    step has left. It may be more than the part was planned for; everything that is left finishes the step."""
+    now = now or timezone.now()
+    earliest = resume_time(resume, now)
+    with transaction.atomic():
+        part = _open_part(part)
+        step = part.step
+        left = work_left(step, step.parts.all())
+        if left is None:
+            raise PlannerError("This step is counted in minutes only.")
+        if not 1 <= amount <= left.amount:
+            raise PlannerError(f"Give a number from 1 to {left.amount}: that many {left.unit} are left.")
+        if amount == left.amount:
+            _finish(step, now)
+            settle(now)
+            return AmountDone(left.minutes, True, None)
+        if left.minutes < 2 * MIN_LENGTH:
+            raise PlannerError("There is too little time left to divide: mark it as finished, or make the step longer.")
+        minutes, length = left.minutes_for(amount), in_minutes(part.length)
+        if 0 < length - minutes < MIN_LENGTH:
+            minutes = length  # no crumbs
+        minutes = min(max(minutes, MIN_LENGTH), left.minutes - MIN_LENGTH)
+        return AmountDone(minutes, False, _finish_some(part, minutes, earliest, now, amount))

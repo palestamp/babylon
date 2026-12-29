@@ -523,6 +523,41 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertEqual((first.done_at is not None, first.length), (True, timedelta(minutes=20)))
         self.assertEqual(self.client.get(url).status_code, 405)
 
+    def test_finishing_some_pages_through_the_page(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(amount=100, unit="pages")
+        first = self.step.parts.order_by("index")[0]
+        minutes = self.step.duration_minutes
+        url = reverse("planner:part_partly_done", args=[first.pk])
+
+        page = self.client.get(reverse("planner:week"), {"start": timezone.localdate(first.start).isoformat()})
+        self.assertContains(page, "of 100 pages done", count=1)
+
+        wrong = self.client.post(url, {"amount": "some", "resume": "hour"}, follow=True)
+        self.assertContains(wrong, "as a whole number")
+        done = self.client.post(url, {"amount": "25", "resume": "tomorrow"}, follow=True)
+        self.assertContains(done, f"25 pages ({minutes // 4} min) done; the rest continues")
+        chain = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
+        self.assertContains(chain, "100 pages, 75 left")
+
+        rest = self.step.parts.filter(done_at__isnull=True).order_by("index")[0]
+        page = self.client.get(reverse("planner:week"), {"start": timezone.localdate(rest.start).isoformat()})
+        self.assertContains(page, "of 75 remaining pages done", count=1)
+        url = reverse("planner:part_partly_done", args=[rest.pk])
+        done = self.client.post(url, {"amount": "75", "resume": "tomorrow"}, follow=True)
+        self.assertContains(done, "the step is finished")
+        self.step.refresh_from_db()
+        self.assertIsNotNone(self.step.done_at)
+
+    def test_adding_a_step_counted_in_pages(self) -> None:
+        url = reverse("planner:step_add", args=[self.chain.pk])
+        data = {"title": "Kant", "duration_minutes": "60", "amount": "100"}
+
+        self.assertContains(self.client.post(url, data, follow=True), "Say what the amount counts")
+        self.client.post(url, {**data, "unit": "pages"})
+
+        step = Step.objects.get(title="Kant")
+        self.assertEqual((step.amount, step.unit), (100, "pages"))
+
     def test_a_wait_shows_in_the_week_until_cleared(self) -> None:
         wait = timezone.now() + timedelta(hours=1)
         clear = reverse("planner:step_move", args=[self.step.pk])

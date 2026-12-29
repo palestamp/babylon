@@ -87,6 +87,8 @@ def move_step_to(step: Step, place: int) -> None:
 def save_step(form: StepForm) -> Step:
     with transaction.atomic():
         step: Step = form.save()
+        if "unit" in form.changed_data:
+            step.parts.update(amount=None)  # they counted something else: their time says how much it was
         replan()
     return step
 

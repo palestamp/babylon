@@ -118,6 +118,14 @@ class StepFields(forms.Form):
         required=False, help_text="May be cut into parts that fill several gaps (default false)."
     )
     min_part_minutes = _minutes("Shortest part when split (default 30).")
+    amount = forms.IntegerField(
+        min_value=1, required=False, help_text="With unit: how much the whole step is, e.g. 100 (pages)."
+    )
+    unit = forms.CharField(
+        max_length=20,
+        required=False,
+        help_text="With amount: what progress is counted in besides minutes, e.g. 'pages'. Null both to clear.",
+    )
     not_before = MomentField(required=False)
     deadline = MomentField(required=False)
 
@@ -257,10 +265,15 @@ class SetDoneArguments(ToolArguments, forms.Form):
     id = StepOrPartField()
     done = forms.BooleanField(required=False, help_text="Default true.")
     minutes = _minutes("p<n> only: finish just this many minutes of the part; the rest is planned again.")
+    amount = forms.IntegerField(
+        min_value=1,
+        required=False,
+        help_text="p<n> of a step with a unit only, instead of minutes: how many more of it (e.g. pages) got done.",
+    )
     resume = forms.ChoiceField(
         choices=list(RESUME.items()),
         required=False,
-        help_text="With minutes: the rest starts no earlier than this (default hour).",
+        help_text="With minutes or amount: the rest starts no earlier than this (default hour).",
     )
 
 

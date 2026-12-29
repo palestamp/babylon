@@ -20,6 +20,10 @@
       <div x-show="split" x-cloak>{% include './partials/field.html' with field=form.min_part_minutes %}</div>
       </div>
       <div class="planner-form-row">
+        {% include './partials/field.html' with field=form.amount %}
+        {% include './partials/field.html' with field=form.unit %}
+      </div>
+      <div class="planner-form-row">
         {% include './partials/field.html' with field=form.not_before %}
         {% include './partials/field.html' with field=form.deadline %}
       </div>

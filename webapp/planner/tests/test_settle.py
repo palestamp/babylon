@@ -39,6 +39,9 @@ class OnePlanTests(FrozenClockMixin, TestCase):
     def part(self) -> StepPart:
         return StepPart.objects.get(step__series=self.chain, step__position=1)
 
+    def rest(self) -> StepPart:
+        return StepPart.objects.get(step__series=self.chain, step__position=1, done_at__isnull=True)
+
     def test_every_change_of_time_plans_once(self) -> None:
         changes = {
             "move an occurrence": lambda: editing.place_occurrence(self.work, at(12, 8, 9), at(12, 8, 10)),
@@ -51,7 +54,9 @@ class OnePlanTests(FrozenClockMixin, TestCase):
             "resize a part": lambda: editing.place_part(self.part(), minutes=45),
             "place a part": lambda: editing.place_part(self.part(), at(12, 7, 19), 30),
             "finish some of a part": lambda: editing.set_part_partly_done(self.part(), 10, "hour"),
+            "finish some pages of a part": lambda: editing.set_part_amount_done(self.rest(), 20, "hour"),
         }
+        Step.objects.filter(series=self.chain, position=1).update(amount=100, unit="pages")
         for name, change in changes.items():
             with self.subTest(name), counted_plans() as solved:
                 change()
