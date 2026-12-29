@@ -126,7 +126,9 @@ TOOLS: list[Tool] = [
         "planner_steps",
         "The steps of one chain in order, each followed by its parts. Columns: id (t<n> a step, p<n> a part), "
         "place (step number, or step.part), title, min, state (open, done <time>), start, end (local), deadline, "
-        "flags (late, no room, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed), description (a step's).",
+        "flags (late, no room, cannot place, pinned), why (where a part is and why; for a step, why it can't be placed), "
+        "amount (a step counted in a unit of its own, e.g. '100 pages, 40 left'; a finished part: how much was done in "
+        "it), description (a step's).",
         arguments.ChainArguments,
         planner_steps,
     ),
@@ -207,7 +209,9 @@ TOOLS: list[Tool] = [
         "planner_set_done",
         "Tick off a chain step (t<n>) or one part of it (p<n>), or open it again with done=false. Steps finish in "
         "order: the next open one is the one to tick. Finished work counts as ended when ticked. When only some of "
-        "a part got done, give the part and minutes: the rest becomes work to plan again, after resume.",
+        "a part got done, give the part and minutes: the rest becomes work to plan again, after resume. "
+        "For a step with a unit (e.g. pages) give amount instead of minutes: it counts for its share of the minutes left, may exceed the part, and all that is left "
+        "finishes the step.",
         arguments.SetDoneArguments,
         planner_set_done,
     ),

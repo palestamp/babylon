@@ -58,6 +58,7 @@
           <label class="planner-minutes-field"><input type="number" name="duration_minutes" class="form-control form-control-sm planner-minutes" value="60" min="1" aria-label="minutes" /> min</label>
           <label class="planner-split"><input type="checkbox" name="splittable" x-model="split" /> can be split</label>
           <label class="planner-minutes-field" x-show="split" x-cloak><input type="number" name="min_part_minutes" class="form-control form-control-sm planner-minutes" value="30" min="5" aria-label="shortest part, minutes" title="shortest part, minutes" /> min shortest part</label>
+          <span class="planner-minutes-field"><input type="number" name="amount" class="form-control form-control-sm planner-minutes" min="1" placeholder="100" aria-label="amount (optional)" title="{{ step_form.amount.help_text }}" /> <input type="text" name="unit" class="form-control form-control-sm planner-minutes" maxlength="20" placeholder="pages" aria-label="counted in (optional)" title="{{ step_form.unit.help_text }}" /></span>
           <button type="submit" class="btn btn-primary btn-sm">add step</button>
         </div>
       </form>

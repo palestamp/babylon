@@ -80,8 +80,8 @@
       <footer class="modal-foot">
         <div class="modal-primary">
           {% if block.editable and occurrence.step and occurrence.part_pk in actionable %}
-            {% if occurrence.minutes >= 10 %}
-              {% include './partly_done.html' with pk=occurrence.part_pk start=occurrence.start minutes=occurrence.minutes %}
+            {% if occurrence.minutes >= 10 or block.work_left.minutes >= 10 %}
+              {% include './partly_done.html' with pk=occurrence.part_pk start=occurrence.start minutes=occurrence.minutes left=block.work_left %}
             {% else %}
               <form method="post" action="{% url 'planner:part_done' occurrence.part_pk %}">
                 {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />

@@ -16,7 +16,7 @@ from .days import set_day_budget
 from .labels import delete_label, delete_label_time, save_label, save_label_time
 from .occurrences import restore_occurrence, skip_occurrence
 from .parts import place_part, unpin_part
-from .progress import RESUME, set_done, set_part_done, set_part_partly_done
+from .progress import RESUME, set_done, set_part_amount_done, set_part_done, set_part_partly_done
 from .retiming import SCOPES, place_occurrence, remove_retime
 from .series import delete_series, save_series
 from .steps import add_step, delete_step, move_step, move_step_to, save_step, set_deadline
@@ -45,6 +45,7 @@ __all__ = [
     "set_deadline",
     "set_day_budget",
     "set_done",
+    "set_part_amount_done",
     "set_part_done",
     "set_part_partly_done",
     "skip_occurrence",

@@ -211,6 +211,17 @@ class Step(CheckedInClean):
     min_part_minutes = models.PositiveIntegerField(
         default=DEFAULT_MIN_PART_MINUTES, validators=[MinValueValidator(5)], help_text="Shortest part of a split step."
     )
+    amount = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+        help_text="How much the whole step is in its own unit, like 100 (pages).",
+    )
+    unit = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text='What it is counted in, like "pages": you say how many you did, not minutes.',
+    )
 
     # computed by the scheduler: the span of its parts (see StepPart) and whether it fits anywhere
     start = models.DateTimeField(null=True, blank=True, editable=False)
@@ -242,6 +253,10 @@ class Step(CheckedInClean):
             raise ValidationError(DEADLINE_TOO_EARLY)
         if self.splittable and self.min_part_minutes > self.duration_minutes:
             raise ValidationError("The shortest part can't be longer than the step.")
+        if self.amount is None and self.unit:
+            raise ValidationError({"amount": f"Say how many {self.unit} the step has."})
+        if self.amount is not None and not self.unit:
+            raise ValidationError({"unit": "Say what the amount counts, like pages."})
         if self.pk:
             done = sum((p.end - p.start for p in self.parts.filter(done_at__isnull=False)), timedelta())
             if self.length < done:
@@ -256,6 +271,9 @@ class StepPart(models.Model):
     start = models.DateTimeField()
     end = models.DateTimeField()
     done_at = models.DateTimeField(null=True, blank=True)
+    amount = models.PositiveIntegerField(
+        null=True, blank=True, editable=False, help_text="How much of its step's amount was done in it, once finished."
+    )
     pinned = models.BooleanField(
         default=False,
         editable=False,

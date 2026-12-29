@@ -398,11 +398,14 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "duration_minutes",
             "splittable",
             "min_part_minutes",
+            "amount",
+            "unit",
             "not_before",
             "deadline",
         ]
         field_classes = {"not_before": DateTimeField, "deadline": DeadlineField}
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+        labels = {"unit": "Counted in"}
         help_texts = {"title": STEP_TITLE_HINT}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -422,6 +425,16 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
 
     def clean_min_part_minutes(self) -> int:
         return int(self.cleaned_data["min_part_minutes"] or DEFAULT_MIN_PART_MINUTES)
+
+    def clean_amount(self) -> int | None:
+        """An open step has something left to do. (Counted in another unit, what was done says nothing: see `save_step`.)"""
+        amount: int | None = self.cleaned_data["amount"]
+        step = self.instance
+        if amount is not None and step.pk and step.done_at is None and "unit" not in self.changed_data:
+            done = sum(part.amount or 0 for part in step.parts.filter(done_at__isnull=False))
+            if amount <= done:
+                raise ValidationError(f"{done} {step.unit} are already done: the step has to have more.")
+        return amount
 
 
 class MoveStepForm(forms.Form):

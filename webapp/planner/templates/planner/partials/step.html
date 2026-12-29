@@ -21,6 +21,7 @@
 
       <div class="step-detail">
         <div class="step-about">
+          {% if step.amount %}<span class="step-amount">{{ step.amount }} {{ step.unit }}{% if row.left %}, {{ row.left.amount }} left{% endif %}</span>{% endif %}
           {% if step.description %}<div class="step-description">{{ step.description }}</div>{% endif %}
           <div class="step-tools">
             <a href="{% url 'planner:step_edit' step.pk %}">edit</a>

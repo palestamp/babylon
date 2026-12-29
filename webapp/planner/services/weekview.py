@@ -2,12 +2,13 @@
 sized in proportion to its duration. Pure: no queries, nothing stored."""
 
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
 
 from ..models import Series
 from ..solver import in_minutes
+from .amounts import Left
 from .scheduler import NO_LIMITS, LabelOccurrence, Limits, Occurrence
 
 DAY_START = 6 * 60  # the grid starts at 06:00 ...
@@ -66,6 +67,7 @@ class Block(Span):
     occurrence: Occurrence
     waits: bool = False  # its step has a "not before" of yours that still lies ahead
     split: bool = False  # its step has other unfinished parts: a move can be about all of them
+    work_left: Left | None = None  # what its step has left in its own unit, on the part you can finish some of
     rest: int = 0  # minutes of rest it earns before the next draining block (0: it is not draining)
 
     @property
@@ -227,9 +229,10 @@ def build_week(
     movable: Collection[int] = (),
     limits: Limits = NO_LIMITS,
     label_times: Iterable[LabelOccurrence] = (),
+    lefts: Mapping[int, Left] | None = None,
 ) -> Week:
     """The week starting on `monday` (local dates), with `now` marking today's column. `movable` holds the pks
-    of the stored parts you can move."""
+    of the stored parts you can move, `lefts` what is left of steps with a unit of their own, by the part to do next."""
     local_now = now.astimezone(tz)
     today = local_now.date()
     now_minutes = local_now.hour * 60 + local_now.minute
@@ -270,6 +273,7 @@ def build_week(
                     editable=_editable(occurrence, now, movable),
                     waits=_waits(occurrence, now),
                     split=not occurrence.done and occurrence.step is not None and open_parts[occurrence.step.pk] > 1,
+                    work_left=(lefts or {}).get(occurrence.part_pk or 0),
                     rest=_rest(occurrence, limits),
                 )
             )

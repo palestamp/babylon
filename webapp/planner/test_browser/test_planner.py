@@ -300,6 +300,30 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.get_by_text("1 of 2")).to_be_visible()
         self.assert_no_js_errors()
 
+    def test_finish_some_pages_of_a_part_from_the_week_panel(self) -> None:
+        today = timezone.localdate()
+        monday = today + timedelta(days=7 - today.weekday())
+        opens = timezone.make_aware(datetime.combine(monday, time(9)))
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, not_before=opens)
+        step = Step.objects.create(series=chain, position=1, title="Ch1", duration_minutes=60, amount=100, unit="pages")
+        replan()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+
+        self.page.locator(".week-event", has_text="Ch1").click()
+        dialog = self.page.locator(".week-detail:visible")
+        dialog.get_by_role("button", name="Partly done…").click()
+        amount = dialog.get_by_label("pages finished")
+        expect(amount).to_be_focused()
+        for typed, worth in [("50", "≈ 30 min"), ("100", "finishes the step"), ("101", ""), ("1", "≈ 5 min")]:
+            amount.fill(typed)
+            expect(dialog.locator(".partly-done-worth")).to_have_text(worth)
+        amount.fill("50")
+        dialog.locator(".partly-done-form").get_by_role("button", name="Save").click()
+
+        expect(self.page.get_by_text("50 pages (30 min) done; the rest")).to_be_visible()
+        self.assertEqual(step.parts.get(done_at__isnull=False).amount, 50)
+        self.assert_no_js_errors()
+
     def test_finish_half_of_a_part_from_the_week_panel(self) -> None:
         today = timezone.localdate()
         monday = today + timedelta(days=7 - today.weekday())
