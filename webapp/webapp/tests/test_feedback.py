@@ -178,7 +178,7 @@ class FeedbackBoxTests(TestCase):
     @override_settings(FEEDBACK_GITHUB_TOKEN=TOKEN)
     def test_the_box_is_on_library_planner_and_training_pages(self) -> None:
         names = ("library:book_list", "library:list_index", "planner:series_list", "planner:week")
-        for name in (*names, "training:home", "training:plan"):
+        for name in (*names, "training:home", "training:plan", "training:meals"):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
 

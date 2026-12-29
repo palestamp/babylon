@@ -26,6 +26,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q
+from django.utils import timezone
 
 
 class SetType(models.TextChoices):
@@ -320,3 +321,58 @@ class SessionSet(Owned):
                 name="training_session_set_reps_in_reserve_range",
             ),
         ]
+
+
+class MealKey(Owned):
+    """One revocable, write-only Shortcuts credential per person."""
+
+    OWNER = "user"
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    digest = models.CharField(max_length=64, unique=True)
+    estimate = models.BooleanField(default=False)
+    objects = OwnedQuerySet.as_manager()
+
+
+class Meal(Owned):
+    """Something eaten. `logged` is when it was recorded, `eaten` when it was eaten: the same, unless the note says
+    otherwise (read by the AI) or the person sets it, which `eaten_by_hand` remembers so that no estimate moves it."""
+
+    OWNER = "user"
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    event = models.UUIDField()
+    logged = models.DateTimeField(auto_now_add=True)
+    eaten = models.DateTimeField(default=timezone.now)
+    eaten_by_hand = models.BooleanField(default=False)
+    note = models.CharField(max_length=1500, blank=True)
+    jpeg = models.BinaryField(default=bytes)
+    kcal = models.PositiveIntegerField(null=True)
+    protein = models.PositiveIntegerField(null=True)
+    status = models.CharField(max_length=16, default="saved")
+    asked = models.DateTimeField(null=True)  # the latest estimate's `requested_at`: only its result counts
+    assumptions = models.CharField(max_length=600, blank=True)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "event"], name="training_unique_meal_event")]
+        indexes = [models.Index(fields=["user", "eaten"]), models.Index(fields=["user", "logged"])]
+
+
+class MealEstimate(Owned):
+    """One request for an AI estimate and what it cost, kept when its meal or person is deleted. It counts towards the
+    person's daily limit from the moment it is made. Tokens stay empty when the provider reported none."""
+
+    OWNER = "user"
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    meal = models.ForeignKey(Meal, null=True, on_delete=models.SET_NULL, related_name="estimates")
+    requested_at = models.DateTimeField()
+    outcome = models.CharField(max_length=16, default="waiting")
+    model = models.CharField(max_length=100, blank=True)
+    input_tokens = models.PositiveIntegerField(null=True)
+    output_tokens = models.PositiveIntegerField(null=True)
+    cost = models.DecimalField("cost, $", max_digits=10, decimal_places=6, null=True)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "requested_at"])]

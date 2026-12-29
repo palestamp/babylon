@@ -511,6 +511,7 @@ a.training-row-name:hover {
 }
 
 .training-choice input {
+  flex: none;
   min-height: 0;
 }
 
@@ -1126,6 +1127,163 @@ a.training-row-name:hover {
   margin: .25rem 0 .5rem;
   color: var(--muted);
   font-size: var(--fs-small);
+}
+
+/* ---- food: a day's meals ---- */
+.meal-days {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.training .meal-days .disabled {
+  text-decoration: none;
+}
+
+.training-box-head:has(> .meal-days) {
+  align-items: center;
+}
+
+.training textarea.form-control {
+  display: block;
+  width: 100%;
+  resize: none;
+  field-sizing: content;             /* grows with the note; where it can't, it scrolls */
+}
+
+.training .meal-note {
+  font-size: var(--fs-lead);
+  line-height: 1.45;
+}
+
+/* a file field as a word: the input is there for the keyboard and screen readers, its label is what is seen */
+.training .meal-file {
+  position: relative;
+  max-width: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.meal-file span {
+  padding: .3rem 0;                  /* room for the underline, which the ellipsis would cut */
+  overflow: hidden;
+  text-decoration: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.training .meal-file input {
+  position: absolute;
+  width: 1px;
+  clip-path: inset(50%);
+}
+
+.meal-file:focus-within {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.meal {
+  padding: .6rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.meal:first-child {
+  border-top: 0;
+}
+
+/* a phone: the numbers under the name; wider: a column of their own */
+.meal-row {
+  display: grid;
+  grid-template-areas: "main photo menu" "numbers photo menu";
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto 1fr;
+  gap: .2rem .75rem;
+}
+
+.meal-row > .training-row-main { grid-area: main; }
+.meal-row > .training-menu { grid-area: menu; align-self: start; } /* its slip opens right under the ⋯ */
+
+.meal-numbers {
+  grid-area: numbers;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.training .meal-numbers .btn {
+  padding: 0;
+}
+
+.meal-photo {
+  grid-area: photo;
+}
+
+.meal-photo img {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: cover;
+}
+
+.meal-edit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem 1rem;
+  margin: .75rem 0 .5rem;
+  padding-left: .9rem;
+  border-left: 1px solid var(--ink);
+}
+
+.meal-edit .form-group {
+  margin: 0;
+}
+
+.meal-edit .form-control {
+  width: 100%;
+}
+
+.meal-edit-wide,
+.meal-edit-when {
+  grid-column: 1 / -1;
+}
+
+.meal-steps {
+  margin: .25rem 0 1rem;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.meal-steps code,
+.meal-secret code {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+@media (min-width: 576px) {
+  .meal-row {
+    grid-template-areas: "main numbers photo menu";
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto;
+  }
+
+  .meal-numbers {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .meal-edit {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+
+  .meal-edit-when {
+    grid-column: auto;
+  }
 }
 
 /* ---- the shared feedback box (webapp feedback.css), made thumb-sized; this sheet loads only on training pages ---- */

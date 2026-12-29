@@ -19,6 +19,7 @@ SECTIONS = (
     "oauth2_provider.Application",
     "tasks.ScheduledTask",
     "django_tasks_database.DBTaskResult",
+    "training.MealEstimate",
 )
 
 

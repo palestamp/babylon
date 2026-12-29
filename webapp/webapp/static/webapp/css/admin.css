@@ -493,6 +493,20 @@ form .aligned .checkbox-row + .help {
     color: var(--text-subtle);
 }
 
+#changelist .spending {
+    margin-bottom: 1.25rem;
+}
+
+#changelist .spending caption {
+    padding: .6rem;
+    background: none;
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: left;
+    text-transform: none;
+}
+
 /* the filter: one row above the list instead of a column beside it */
 #changelist #changelist-filter {
     display: flex;

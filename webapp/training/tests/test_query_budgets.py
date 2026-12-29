@@ -7,13 +7,18 @@ ceiling and say why.
 
 import json
 from collections.abc import Callable
+from uuid import uuid4
 
+from django.contrib.auth.models import User
 from django.http.response import HttpResponseBase
 from django.urls import reverse
+from django.utils import timezone
 
 from training.models import (
     Exercise,
     ExerciseMuscle,
+    Meal,
+    MealEstimate,
     Muscle,
     PlannedExercise,
     PlannedSet,
@@ -116,6 +121,31 @@ class TrainingPageBudgets(TrainingData):
         self.grow(1)
         # session + user + its permissions (2: own, groups'), every exercise's muscles, the sets done in the window, the figure the map draws
         self.assert_budget(lambda: self.client.get(reverse("training:muscles")), 7)
+
+
+class MealBudgets(QueryBudgetCase):
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(lifter())
+
+    def grow(self, count: int) -> None:
+        """Per round: a meal of today, one logged today but eaten long ago, and an estimate of each."""
+        for eaten in [timezone.now(), day(-100)] * count:
+            meal = Meal.objects.create(user=lifter(), event=uuid4(), note="Egg", jpeg=b"photo", eaten=eaten)
+            MealEstimate.objects.create(user=lifter(), meal=meal, requested_at=timezone.now())
+
+    def test_meals(self) -> None:
+        self.grow(1)
+        # session + user + its permissions (2: own, groups'), the key, the day's meals, which have photos, the ones
+        # logged that day but eaten on another
+        self.assert_budget(lambda: self.client.get(reverse("training:meals")), 8)
+
+    def test_spending_in_the_admin(self) -> None:
+        self.grow(1)
+        self.client.force_login(User.objects.create_superuser("owner"))
+        # session + user, the days, the list and its counts (2), the filter's people, the date drill-down (its range, its
+        # dates)
+        self.assert_budget(lambda: self.client.get(reverse("admin:training_mealestimate_changelist")), 10)
 
 
 class TrainingMcpQueryBudgets(TrainingData):
