@@ -1,0 +1,85 @@
+{% extends 'lexicon/base.html' %}
+
+{% block title %}
+  {{ dictionary.name }} stats · Lexicon
+{% endblock %}
+
+{% block lexicon_main %}
+  <section class="lexicon-panel">
+    <header class="lexicon-head">
+      <h1 class="lexicon-title">{{ dictionary.name }} stats</h1>
+      <nav class="lexicon-volumes" aria-label="dictionaries">
+        {% for item in dictionaries %}
+          <a href="{% url 'lexicon:stats' item.slug %}" {% if item == dictionary %}aria-current="page"{% endif %}>{{ item.name }}</a>
+        {% endfor %}
+      </nav>
+    </header>
+    {% if not stats.saved %}
+      <p class="lexicon-empty">Nothing to add up yet: save a word from its page, and it comes up for review the next day.</p>
+    {% else %}
+      <dl class="lexicon-tiles">
+        <div>
+          <dt>recalled</dt>
+          {% if stats.recall.total %}
+            <dd><strong>{{ stats.recall.percent }}%</strong> <span class="lexicon-muted">{{ stats.recall.count }} of {{ stats.recall.total }} in {{ recent }} days; the aim is {{ aim }}%</span></dd>
+          {% else %}
+            <dd><strong>–</strong> <span class="lexicon-muted">no word came back a second time in {{ recent }} days</span></dd>
+          {% endif %}
+        </div>
+        <div>
+          <dt>known now</dt>
+          <dd><strong>{{ stats.remembered }}</strong> <span class="lexicon-muted">of {{ stats.saved }} saved, an estimate</span></dd>
+        </div>
+      </dl>
+
+      <section>
+        <h2 class="lexicon-label" id="lexicon-past">Reviewed</h2>
+        {% if stats.reviewed %}
+          {% include 'lexicon/partials/bars.html' with bars=stats.past id='lexicon-past' %}
+          <p class="lexicon-footnote">Words a day, each counted once. <span class="lexicon-key"></span> forgotten at the first try.</p>
+        {% else %}
+          <p class="lexicon-empty">No word reviewed yet.</p>
+        {% endif %}
+      </section>
+
+      <section>
+        <h2 class="lexicon-label" id="lexicon-coming">Coming up</h2>
+        {% include 'lexicon/partials/bars.html' with bars=stats.coming id='lexicon-coming' %}
+        <p class="lexicon-footnote">Words due a day as scheduled now, the overdue ones today. Words you review or save on the way add to it.</p>
+      </section>
+
+      {% if stats.gaps %}
+        <section>
+          <h2 class="lexicon-label">Recalled after a break</h2>
+          {% include 'lexicon/partials/shares.html' with shares=stats.gaps of=True %}
+          <p class="lexicon-footnote">By the days since the word was last reviewed. The schedule aims at {{ aim }}% from the second review on.</p>
+        </section>
+      {% endif %}
+
+      <section>
+        <h2 class="lexicon-label">Time between reviews</h2>
+        {% include 'lexicon/partials/shares.html' with shares=stats.strengths %}
+        <p class="lexicon-footnote">The better a word is remembered, the longer it waits.</p>
+      </section>
+
+      {% if stats.hard %}
+        <section>
+          <h2 class="lexicon-label">Forgotten most</h2>
+          <ul class="lexicon-rows">
+            {% for item in stats.hard %}
+              {% with entry=item.found.entry %}
+                <li class="lexicon-row">
+                  <span class="lexicon-row-main">
+                    <span class="lexicon-row-word"><a href="{% url 'lexicon:word' dictionary.slug entry.lemma entry.pos %}">{% include 'lexicon/partials/headword.html' %}</a> <span class="lexicon-pos">{{ entry.pos }}</span></span>
+                    {% if item.found.english %}<span class="lexicon-meaning" lang="en">{{ item.found.english|join:'; '|truncatechars:120 }}</span>{% endif %}
+                  </span>
+                  <span class="lexicon-times">{{ item.times }} times</span>
+                </li>
+              {% endwith %}
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+    {% endif %}
+  </section>
+{% endblock %}

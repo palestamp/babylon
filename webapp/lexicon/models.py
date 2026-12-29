@@ -191,8 +191,8 @@ class SavedWord(models.Model):
 
 
 class Review(models.Model):
-    """One answer about a saved word. Nothing reads them yet: they are what another algorithm, or weights fitted to the
-    person, would be computed from."""
+    """One answer about a saved word. The statistics add them up (`services/stats.py`), and another algorithm, or
+    weights fitted to the person, would be computed from them."""
 
     word = models.ForeignKey(SavedWord, on_delete=models.CASCADE, related_name="reviews")
     answered_at = models.DateTimeField()

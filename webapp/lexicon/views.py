@@ -1,5 +1,5 @@
 """The dictionaries' pages: one search box per dictionary (its results swapped in by HTMX while typing), a word's page,
-and for each dictionary a person's volume of saved words and their review."""
+and for each dictionary a person's volume of saved words, their review and its statistics."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .access import ADD_MACHINE_TRANSLATION
 from .dictionaries import DICTIONARIES, DUTCH, Dictionary
 from .models import Entry, Language, SavedWord
-from .services import google, review, words
+from .services import google, memory, review, stats, words
 from .services.search import search
 
 LAST_USED = "lexicon_dictionary"  # the session's, so `/lexicon/` opens the dictionary used last
@@ -173,3 +173,15 @@ def review_answer(request: HttpRequest, dictionary: str, pk: int) -> HttpRespons
         context = {"dictionary": current, "turn": turn, "due": turn.left, "oob": True}
         return render(request, "lexicon/partials/review.html", context)
     return redirect("lexicon:review", current.slug)
+
+
+@require_GET
+def stats_page(request: HttpRequest, dictionary: str) -> HttpResponse:
+    current = dictionary_of(dictionary)
+    figures = stats.stats(current, reader(request))
+    context = _context(request, current, figures.due) | {
+        "stats": figures,
+        "aim": round(100 * memory.RETENTION),
+        "recent": stats.RECENT,
+    }
+    return render(request, "lexicon/stats.html", context)

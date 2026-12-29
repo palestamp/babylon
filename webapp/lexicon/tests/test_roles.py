@@ -27,6 +27,7 @@ class RoleTests(DutchCase):
             reverse("lexicon:home", args=["dutch"]),
             reverse("lexicon:saved", args=["dutch"]),
             reverse("lexicon:review", args=["dutch"]),
+            reverse("lexicon:stats", args=["dutch"]),
             reverse("lexicon:word", args=["dutch", "huis", "noun"]),
         ):
             with self.subTest(url=url):
@@ -40,5 +41,6 @@ class RoleTests(DutchCase):
             url = reverse(f"lexicon:{action}", args=["dutch", "huis", "noun"])
             self.assertEqual(self.client.post(url).status_code, 403)
         self.assertEqual(self.client.get(reverse("lexicon:review", args=["dutch"])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("lexicon:stats", args=["dutch"])).status_code, 403)
         self.assertEqual(self.client.post(reverse("lexicon:answer", args=["dutch", 1])).status_code, 403)
         self.assertNotContains(self.client.get(reverse("home")), reverse("lexicon:index"))

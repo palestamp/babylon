@@ -1,0 +1,10 @@
+{# rows of `shares` (stats.Share): a label, a bar of its percent, and the numbers (`of`: say the total too) #}
+<ul class="lexicon-shares">
+  {% for share in shares %}
+    <li>
+      <span>{{ share.label }}</span>
+      <span class="lexicon-share" aria-hidden="true"><span style="width: {{ share.percent }}%"></span></span>
+      <span class="lexicon-share-number">{% if of %}{{ share.percent }}% <span class="lexicon-muted">{{ share.count }} of {{ share.total }}</span>{% else %}{{ share.count }}{% endif %}</span>
+    </li>
+  {% endfor %}
+</ul>
