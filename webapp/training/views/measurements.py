@@ -9,13 +9,14 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from ..models import CheckIn, CheckInMeasure, CheckInPhoto
-from ..photos import PhotoField
+from ..photos import PhotosField
 from .common import lifter
 
 PAGE = 50  # check-ins listed at a time
@@ -37,6 +38,7 @@ class CheckInForm(forms.Form):
     day = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     weight = number("kg", most=500)
     note = forms.CharField(max_length=500, required=False)
+    photos = PhotosField(label="photos", most=len(VIEWS))
 
     def __init__(
         self, data: QueryDict | None = None, files: Any = None, *, user: User, check_in: CheckIn | None = None
@@ -47,17 +49,15 @@ class CheckInForm(forms.Form):
             initial = {"day": check_in.day, "weight": check_in.weight, "note": check_in.note}
             initial |= {measure.part: measure.cm for measure in check_in.measures.all()}
             initial = {name: f"{v.normalize():f}" if hasattr(v, "normalize") else v for name, v in initial.items()}
-        self.kept = {photo.view: photo for photo in check_in.photos.all()} if check_in else {}
+        self.kept = list(check_in.photos.all()) if check_in else []
         if data is not None:
             data = data.copy()
             for name in ("weight", *PARTS.values):
                 data[name] = data.get(name, "").replace(",", ".")
+        self.views = data.getlist("views") if data is not None else []
         super().__init__(data, files, initial=initial, label_suffix="")
         for part in PARTS:
             self.fields[part.value] = number(part.label, most=300)
-        for view in VIEWS:
-            self.fields[view.value] = PhotoField(label=view.label)
-            self.fields[f"remove_{view.value}"] = forms.BooleanField(required=False)
         for name in ("day", "weight", "note", *PARTS.values):
             self.fields[name].widget.attrs["class"] = "form-control"
 
@@ -70,9 +70,18 @@ class CheckInForm(forms.Form):
         """Whether to show the measurements unasked: there are some, or something is wrong with one."""
         return any(field.value() or field.errors for field in self.measures)
 
+    def kept_view(self, photo: CheckInPhoto) -> str:
+        """What a photo the day has already is to show from now on; nothing removes it."""
+        view: str = self.data.get(f"kept_{photo.pk}", photo.view)
+        return view
+
     @property
-    def photos(self) -> list[tuple[forms.BoundField, CheckInPhoto | None]]:
-        return [(self[view], self.kept.get(view)) for view in VIEWS.values]
+    def photo_seed(self) -> list[dict[str, Any]]:
+        """The day's photos, for the page's `photoPicker`."""
+        return [
+            {"pk": photo.pk, "src": reverse("training:body_photo", args=[photo.pk]), "view": self.kept_view(photo)}
+            for photo in self.kept
+        ]
 
     def hint(self, latest: dict[str, Any]) -> None:
         """Show the last value of each number in its empty field."""
@@ -92,8 +101,15 @@ class CheckInForm(forms.Form):
         if self.errors:
             return
         fields = self.cleaned_data
-        kept = any(not fields[f"remove_{view}"] for view in self.kept)
-        if not kept and not any(fields[name] for name in ("weight", "note", *PARTS.values, *VIEWS.values)):
+        kept = [view for photo in self.kept if (view := self.kept_view(photo))]
+        # the page sends a view for each new photo; without its script they take the free ones in order
+        free = [view for view in VIEWS.values if view not in kept]
+        chosen = self.views or free[: len(fields["photos"])]
+        views = kept + chosen
+        if len(chosen) != len(fields["photos"]) or len(set(views)) != len(views) or not set(views) <= set(VIEWS.values):
+            raise forms.ValidationError("Choose front, side or back for each photo, each of them once.")
+        self.new_photos = dict(zip(chosen, fields["photos"], strict=True))
+        if not views and not any(fields[name] for name in ("weight", "note", *PARTS.values)):
             raise forms.ValidationError("Enter a weight, a measurement, a photo or a note.")
 
     def save(self) -> None:
@@ -111,11 +127,11 @@ class CheckInForm(forms.Form):
                     entry.measures.update_or_create(part=part, defaults={"cm": fields[part]})
                 elif self.check_in:
                     entry.measures.filter(part=part).delete()
-            for view in VIEWS.values:
-                if fields[view]:
-                    entry.photos.update_or_create(view=view, defaults={"jpeg": fields[view]})
-                elif fields[f"remove_{view}"]:
-                    entry.photos.filter(view=view).delete()
+            changed = [photo for photo in self.kept if self.kept_view(photo) != photo.view]
+            jpegs = {view: photo.jpeg for photo in changed if (view := self.kept_view(photo))} | self.new_photos
+            entry.photos.filter(pk__in=[photo.pk for photo in changed]).delete()  # first: two may trade views
+            for view, jpeg in jpegs.items():
+                entry.photos.update_or_create(view=view, defaults={"jpeg": jpeg})
 
 
 def whole(user: User) -> Any:
@@ -124,14 +140,21 @@ def whole(user: User) -> Any:
     return CheckIn.objects.of(user).prefetch_related("measures", photos)
 
 
+def latest_values(user: User) -> dict[str, Any]:
+    """The last weight and the last of each measurement, looked for in the latest check-ins."""
+    latest: dict[str, Any] = {}
+    for entry in CheckIn.objects.of(user).prefetch_related("measures")[:PAGE]:
+        if entry.weight is not None:
+            latest.setdefault("weight", entry.weight)
+        for measure in entry.measures.all():
+            latest.setdefault(measure.part, measure.cm)
+    return latest
+
+
 @never_cache
-@require_http_methods(["GET", "POST"])
+@require_GET
 def measurements(request: HttpRequest) -> HttpResponse:
     user = lifter(request)
-    form = CheckInForm(request.POST, request.FILES, user=user) if request.method == "POST" else CheckInForm(user=user)
-    if form.is_bound and form.is_valid():
-        form.save()
-        return redirect("training:measurements")
     try:
         until = parse_date(request.GET.get("until", ""))
     except ValueError:
@@ -141,15 +164,20 @@ def measurements(request: HttpRequest) -> HttpResponse:
         entries = entries.filter(day__lte=until)
     listed = list(entries[: PAGE + 1])
     rows, older = listed[:PAGE], listed[PAGE:]
-    latest: dict[str, Any] = {}
-    for entry in rows:
-        if entry.weight is not None:
-            latest.setdefault("weight", entry.weight)
-        for measure in entry.measures.all():
-            latest.setdefault(measure.part, measure.cm)
-    form.hint(latest)
-    context = {"form": form, "rows": rows, "older": older[0].day if older else None, "until": until}
+    context = {"rows": rows, "older": older[0].day if older else None, "until": until}
     return render(request, "training/measurements.html", context)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def measurements_new(request: HttpRequest) -> HttpResponse:
+    user = lifter(request)
+    form = CheckInForm(request.POST, request.FILES, user=user) if request.method == "POST" else CheckInForm(user=user)
+    if form.is_bound and form.is_valid():
+        form.save()
+        return redirect("training:measurements")
+    form.hint(latest_values(user))
+    return render(request, "training/measurements_edit.html", {"form": form})
 
 
 @never_cache

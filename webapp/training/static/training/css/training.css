@@ -1331,12 +1331,63 @@ a.training-row-name:hover {
   gap: .75rem 1rem;
 }
 
-.body-fields input[type="date"].form-control {
-  font-size: 16px;                   /* the whole date, beside the browser's calendar button */
+/* text of the page's own size, starting where its label does (`training-set-field` is the gym's, read at arm's length) */
+.body-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.body-fields-photos {
+.body-field > span {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.training .body-field .form-control {
+  width: 100%;
+  min-height: var(--training-tap);
+  font-variant-numeric: tabular-nums;
+}
+
+.training .body-field input.form-control:not([type=checkbox]):not([type=radio]):not([type=hidden]) {
+  padding-left: 0;                   /* as many :not() as the rule for all inputs, to outrank it */
+}
+
+.body-picker .meal-file {
+  padding-left: 0;
+}
+
+.body-tiles {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem 1rem;
+  margin-top: .5rem;
+}
+
+.body-tile img,
+.body-tile-name {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+
+.body-tile-name {
+  padding: .5rem;
+  background: var(--paper-alt);
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.body-tile .form-control {
+  width: 100%;
+  min-height: var(--training-tap);
+}
+
+.body-tile .btn {
+  padding-left: 0;
 }
 
 /* a phone: a day's photos on a line of their own */
@@ -1365,13 +1416,6 @@ a.training-row-name:hover {
     width: 3rem;
     height: 4rem;
   }
-}
-
-.body-photo-kept {
-  display: block;
-  width: 100%;
-  max-width: 12rem;
-  height: auto;
 }
 
 /* ---- the shared feedback box (webapp feedback.css), made thumb-sized; this sheet loads only on training pages ---- */

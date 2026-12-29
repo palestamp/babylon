@@ -170,6 +170,11 @@ class BodyBudgets(QueryBudgetCase):
         # session + user + its permissions (2: own, groups'), the check-ins, their measurements, their photos
         self.assert_budget(lambda: self.client.get(reverse("training:measurements")), 7)
 
+    def test_a_new_check_in(self) -> None:
+        self.grow(1)
+        # as above without the photos: the hints come from the latest check-ins
+        self.assert_budget(lambda: self.client.get(reverse("training:measurements_new")), 6)
+
 
 class TrainingMcpQueryBudgets(TrainingData):
     """The read tools: the token check and the caller's permissions, then the plan or the catalogue."""

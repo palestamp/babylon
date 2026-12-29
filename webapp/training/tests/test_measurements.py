@@ -29,31 +29,37 @@ class MeasurementsTests(TestCase):
         self.me = lifter()
         self.client.force_login(self.me)
         self.page = reverse("training:measurements")
+        self.new = reverse("training:measurements_new")
         self.today = timezone.localdate()
 
     def log(self, **data: Any) -> Any:
-        return self.client.post(self.page, {"day": self.today.isoformat(), **data})
+        return self.client.post(self.new, {"day": self.today.isoformat(), **data})
 
     def edit(self, entry: CheckIn, **data: Any) -> Any:
         url = reverse("training:measurements_edit", args=[entry.pk])
         return self.client.post(url, {"day": entry.day.isoformat(), **data})
 
     def test_a_day_is_logged_and_listed(self) -> None:
-        self.assertRedirects(self.log(weight="81,5", waist="84", front=picture(), note="after a run"), self.page)
+        self.assertRedirects(
+            self.log(weight="81,5", waist="84", photos=[picture()], views=["front"], note="after a run"), self.page
+        )
         entry = CheckIn.objects.get()
         self.assertEqual((entry.user, entry.day, entry.weight), (self.me, self.today, Decimal("81.5")))
         photo = entry.photos.get()
         self.assertEqual(Image.open(BytesIO(photo.jpeg)).size, (768, 1024))
         page = self.client.get(self.page)
-        for text in ("81.5 kg", "waist 84 cm", "after a run", 'placeholder="81.5"', 'placeholder="84"'):
+        for text in ("81.5 kg", "waist 84 cm", "after a run", self.new):
             self.assertContains(page, text)
+        form = self.client.get(self.new)
+        for text in ('placeholder="81.5"', 'placeholder="84"'):
+            self.assertContains(form, text)
         shown = self.client.get(reverse("training:body_photo", args=[photo.pk]))
         self.assertEqual((shown.content, shown["Content-Type"]), (bytes(photo.jpeg), "image/jpeg"))
         self.assertIn("no-store", shown["Cache-Control"])
 
     def test_logging_again_adds_to_the_day(self) -> None:
         self.log(weight="81", waist="84")
-        self.log(waist="83.5", back=picture())
+        self.log(waist="83.5", photos=[picture()], views=["back"])
         entry = CheckIn.objects.get()
         self.assertEqual((entry.weight, entry.measures.get().cm), (Decimal(81), Decimal("83.5")))
         self.assertEqual(entry.photos.get().view, "back")
@@ -65,24 +71,59 @@ class MeasurementsTests(TestCase):
             ({"weight": "heavy"}, "Enter a number"),
             ({"weight": "0"}, "greater than or equal to 1"),
             ({"weight": "80", "day": tomorrow}, "today or a day before"),
-            ({"front": SimpleUploadedFile("x.jpg", b"no")}, "JPEG, PNG or HEIC"),
+            ({"photos": [SimpleUploadedFile("x.jpg", b"no")], "views": ["front"]}, "JPEG, PNG or HEIC"),
+            ({"photos": [picture(), picture()], "views": ["side", "side"]}, "each of them once"),
+            ({"photos": [picture(), picture()], "views": ["side"]}, "each of them once"),
+            ({"photos": [picture()], "views": ["top"]}, "each of them once"),
+            ({"photos": [picture() for _ in range(4)]}, "at most 3"),
         ):
             with self.subTest(data=data):
                 self.assertContains(self.log(**data), why)
         self.assertFalse(CheckIn.objects.exists())
 
-    def test_editing_is_the_whole_day(self) -> None:
-        self.log(weight="81", waist="84", hips="100", front=picture(), side=picture())
+    def test_photos_chosen_together_each_get_their_view(self) -> None:
+        self.log(photos=[picture("red"), picture("lime"), picture("blue")], views=["back", "front", "side"])
         entry = CheckIn.objects.get()
+        self.assertEqual(self.colours(entry), {"back": "red", "front": "lime", "side": "blue"})
+
+    def test_without_the_script_photos_take_the_views_in_order(self) -> None:
+        self.log(photos=[picture("red"), picture("lime")])
+        self.assertEqual(self.colours(CheckIn.objects.get()), {"front": "red", "side": "lime"})
+
+    @staticmethod
+    def colours(entry: CheckIn) -> dict[str, str]:
+        """Which picture each view shows."""
+        names = {0: "red", 1: "lime", 2: "blue"}
+        found = {}
+        for photo in entry.photos.all():
+            pixel = Image.open(BytesIO(photo.jpeg)).resize((1, 1)).tobytes()
+            found[photo.view] = names[pixel.index(max(pixel))]
+        return found
+
+    def test_editing_is_the_whole_day(self) -> None:
+        self.log(weight="81", waist="84", hips="100", photos=[picture("red"), picture("lime")], views=["front", "side"])
+        entry = CheckIn.objects.get()
+        front, side = entry.photos.get(view="front"), entry.photos.get(view="side")
         shown = self.client.get(reverse("training:measurements_edit", args=[entry.pk]))
         self.assertContains(shown, 'value="84"')
         yesterday = (self.today - timedelta(days=1)).isoformat()
-        self.assertRedirects(self.edit(entry, day=yesterday, waist="83", remove_side="on"), self.page)
+        self.assertRedirects(self.edit(entry, day=yesterday, waist="83", **{f"kept_{side.pk}": ""}), self.page)
         entry.refresh_from_db()
         self.assertEqual((entry.day.isoformat(), entry.weight), (yesterday, None))
         self.assertEqual(list(entry.measures.values_list("part", "cm")), [("waist", Decimal(83))])
-        self.assertEqual(entry.photos.get().view, "front")
-        self.assertContains(self.edit(entry, remove_front="on"), "Enter a weight")
+        self.assertEqual(self.colours(entry), {"front": "red"})
+        self.assertContains(self.edit(entry, **{f"kept_{front.pk}": ""}), "Enter a weight")
+
+    def test_photos_trade_views_and_make_room_for_a_new_one(self) -> None:
+        self.log(photos=[picture("red"), picture("lime")], views=["front", "side"])
+        entry = CheckIn.objects.get()
+        front, side = entry.photos.get(view="front"), entry.photos.get(view="side")
+        self.edit(entry, **{f"kept_{front.pk}": "side", f"kept_{side.pk}": "front"})
+        self.assertEqual(self.colours(entry), {"front": "lime", "side": "red"})
+        front = entry.photos.get(view="front")
+        self.assertContains(self.edit(entry, photos=[picture("blue")], views=["front"]), "each of them once")
+        self.edit(entry, photos=[picture("blue")], views=["front"], **{f"kept_{front.pk}": "back"})
+        self.assertEqual(self.colours(entry), {"front": "blue", "side": "red", "back": "lime"})
 
     def test_a_day_cannot_move_onto_another(self) -> None:
         self.log(weight="81")
@@ -92,7 +133,7 @@ class MeasurementsTests(TestCase):
         self.assertRedirects(self.edit(other, day=(self.today - timedelta(days=2)).isoformat(), weight="80"), self.page)
 
     def test_deleting_a_day_takes_everything_of_it(self) -> None:
-        self.log(weight="81", waist="84", front=picture())
+        self.log(weight="81", waist="84", photos=[picture()])
         self.client.post(reverse("training:measurements_delete", args=[CheckIn.objects.get().pk]))
         for model in (CheckIn, CheckInMeasure, CheckInPhoto):
             self.assertFalse(model._default_manager.exists())
