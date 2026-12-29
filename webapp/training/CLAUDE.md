@@ -4,7 +4,7 @@ A weightlifting tracker, used from a phone.
 
 ## Pages
 
-- Three tabs (`base.html`): training, food and body. Training's own pages (today, plan, muscles, exercises) are the second row, `partials/training_nav.html`; a page of another tab empties the `training_tab` and `training_nav` blocks and fills its own tab's.
+- Four tabs (`base.html`): training, food, body and stats. Training's own pages (today, plan, muscles, exercises) are the second row, `partials/training_nav.html`; a page of another tab empties the `training_tab` and `training_nav` blocks and fills its own tab's.
 - Today (`/training/`: continue the open session, or start the active program's next workout, another one or an empty session; recent sessions).
 - A session (`/training/sessions/<pk>/`, phone-first: each ✓ saves its set at once, inputs empty with last time as a hint; skip / swap / add; finish shows a summary and the session stays editable; set actions answer HTMX with the row, exercise actions with the card).
 - Plan (`/training/plan/`: programs and their rotation), the workout editor (`/training/workouts/<pk>/`) and the exercise catalogue; planning pages are `training-wide` (desk-first, still phone-safe).
@@ -44,6 +44,10 @@ Read the caller's plan and the catalogue, build programs, workouts and planned e
 ## Body
 - `/training/measurements/` (the "body" tab; `/training/body/` is the muscle map's figure): one `CheckIn` a day with an optional weight, `CheckInMeasure`s (cm, by `Part`) and `CheckInPhoto`s (front, side, back). The tab is the history; `measurements/new/` adds to its day, the edit page is the whole day (an emptied field is removed). Photos are chosen together (`photos`) and each posts the view it shows (`views`, in the same order; `kept_<pk>` for one the day has, empty to remove it): `photoPicker` in `training.js`. Photos stay until deleted, are only served to their owner and never go to the AI.
 - Uploaded photos, these and the meals', go through `photos.PhotoField` / `PhotosField` (small JPEG, no metadata, HEIC accepted).
+
+## Stats
+- `/training/stats/?weeks=13|26|52` adds up the log, the diary and the check-ins (`services/stats.py`: read once, summed by week in Python). `services/charts.py` is the geometry, pure, in percent; `partials/chart.html` draws it as HTML and SVG, and `chart` in `training.js` only says the value pointed at. Every chart is one series in ink.
+- A visit is a session with a done set. A day of food counts once it is over and only if each of its meals has numbers. A week without food is unknown, not zero. No change is called good or bad.
 
 ## Food
 - `/training/meals/` is a private day view, by `Meal.eaten` (`logged` is when it was recorded; the AI reads `eaten` from the note, relative to `logged`, unless `eaten_by_hand`). Only a signed-in owner sees photos, edits, deletes or rotates the one write-only key (shown once, in the answer to its POST). A repeat event UUID for the same owner keeps the first capture.

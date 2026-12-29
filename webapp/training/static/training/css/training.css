@@ -1418,6 +1418,295 @@ a.training-row-name:hover {
   }
 }
 
+/* ---- stats: one ink for every chart, each of a single series ---- */
+.stats-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+}
+
+.stats-periods {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.training .stats-periods a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--training-tap);
+  color: var(--muted);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+
+.training .stats-periods a[aria-current] {
+  color: var(--ink);
+  font-weight: 590;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.stats-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+  margin: 0;
+}
+
+.stats-tiles dt {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.stats-tiles dd {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.stats-tiles strong {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+.stats-charts {
+  display: grid;
+  gap: 1.75rem 2.5rem;
+}
+
+.stats-chart {
+  min-width: 0;
+  margin: 0;
+  padding-left: 2.75rem;               /* the scale's numbers */
+}
+
+.stats-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin: 0 0 .75rem -2.75rem;
+}
+
+.stats-plot {
+  position: relative;
+  height: 8rem;
+  outline-offset: 4px;
+  touch-action: pan-y;                 /* a finger moves along the chart, or scrolls the page */
+}
+
+.stats-tick {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--hair);
+}
+
+.stats-tick span {
+  position: absolute;
+  top: 0;
+  right: calc(100% + .5rem);
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.stats-bar {
+  position: absolute;
+  bottom: 0;
+  max-width: 1rem;
+  border: solid transparent;
+  border-width: 0 1px;                 /* 2px between bars */
+  border-radius: 4px 4px 0 0;
+  background: var(--muted);
+  background-clip: padding-box;
+  transform: translateX(-50%);
+}
+
+.stats-plot svg,
+.stats-spark svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.stats-plot path,
+.stats-spark path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.stats-spark path {
+  stroke-width: 1.5px;
+}
+
+.stats-dot {
+  position: absolute;
+  box-sizing: content-box;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--ink);
+  transform: translate(-50%, 50%);
+}
+
+.stats-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--accent);
+  z-index: 1;
+}
+
+.stats-months {
+  position: relative;
+  height: 1.25rem;
+  margin-top: .35rem;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+.stats-months span {
+  position: absolute;
+}
+
+.stats-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem 8.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: .6rem 0;
+}
+
+.stats-row + .stats-row {
+  border-top: 1px solid var(--hair);
+}
+
+.training .stats-sub {
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--ui);
+  font-size: var(--fs);
+  font-weight: 590;
+}
+
+.stats-sub + .training-row-detail {
+  margin-bottom: .75rem;
+}
+
+.stats-spark {
+  position: relative;
+  height: 1.5rem;
+}
+
+.stats-now {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* a phone: a view at a time, the next one showing at the edge */
+.stats-photos {
+  display: grid;
+  grid-auto-columns: 82%;
+  grid-auto-flow: column;
+  gap: 1.25rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+
+.stats-photos figure {
+  scroll-snap-align: start;
+}
+
+.stats-photos figure {
+  margin: 0;
+}
+
+.stats-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  margin-top: .35rem;
+}
+
+.training .stats-pair a {
+  text-decoration: none;
+}
+
+.stats-pair img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+
+.stats-table {
+  width: 100%;
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-table th,
+.stats-table td {
+  padding: .35rem .5rem .35rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.stats-table th:first-child {
+  text-align: left;
+}
+
+.stats-table thead th {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+@media (min-width: 768px) {
+  .stats-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stats-charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-charts-three,
+  .stats-photos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stats-photos {
+    grid-auto-flow: row;
+    gap: 2rem;
+  }
+
+  .stats-row {
+    grid-template-columns: minmax(0, 1fr) 12rem 9rem;
+  }
+}
+
 /* ---- the shared feedback box (webapp feedback.css), made thumb-sized; this sheet loads only on training pages ---- */
 .feedback {
   bottom: calc(1rem + env(safe-area-inset-bottom));

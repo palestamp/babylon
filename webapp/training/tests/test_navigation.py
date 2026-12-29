@@ -27,6 +27,7 @@ class NavigationTests(TestCase):
             ("muscles", [], "training", "muscles"),
             ("exercises", [], "training", "exercises"),
             ("meals", [], "food", None),
+            ("stats", [], "stats", None),
             ("measurements", [], "body", None),
             ("measurements_new", [], "body", None),
             ("measurements_edit", [check_in.pk], "body", None),

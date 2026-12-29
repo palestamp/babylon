@@ -35,7 +35,7 @@ from training.models import (
 from training.services.sessions import finish_session, start_session
 from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
-from .factories import day, lifter
+from .factories import day, lifter, make_exercise, train
 
 
 class TrainingData(QueryBudgetCase):
@@ -174,6 +174,29 @@ class BodyBudgets(QueryBudgetCase):
         self.grow(1)
         # as above without the photos: the hints come from the latest check-ins
         self.assert_budget(lambda: self.client.get(reverse("training:measurements_new")), 6)
+
+
+class StatsBudgets(QueryBudgetCase):
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(lifter())
+        self.n = 0
+
+    def grow(self, count: int) -> None:
+        for _ in range(count):
+            self.n += 1
+            when = timezone.now() - timedelta(days=self.n)
+            train(None, when, {make_exercise(f"Lift {self.n}"): [(8, "80")]}, user=lifter())
+            Meal.objects.create(user=lifter(), event=uuid4(), eaten=when, kcal=500, protein=30)
+            entry = CheckIn.objects.create(user=lifter(), day=timezone.localdate(when), weight=80)
+            CheckInMeasure.objects.create(check_in=entry, part="waist", cm=80)
+            CheckInPhoto.objects.create(check_in=entry, view="front", jpeg=b"photo")
+
+    def test_stats(self) -> None:
+        self.grow(2)
+        # session + user + its permissions (2), the first visit, the sets, the meals, the check-ins with their
+        # measurements and photos
+        self.assert_budget(lambda: self.client.get(reverse("training:stats")), 10)
 
 
 class TrainingMcpQueryBudgets(TrainingData):

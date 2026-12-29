@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import views
-from .views import meals, measurements
+from .views import meals, measurements, stats
 
 app_name = "training"
 
@@ -16,6 +16,7 @@ urlpatterns = [
     path("measurements/<int:pk>/edit/", measurements.measurements_edit, name="measurements_edit"),
     path("measurements/<int:pk>/delete/", measurements.measurements_delete, name="measurements_delete"),
     path("body-photos/<int:pk>/", measurements.body_photo, name="body_photo"),
+    path("stats/", stats.stats, name="stats"),
     path("", views.home, name="home"),
     # a session: start, log, deviate, finish
     path("sessions/start/", views.session_start, name="session_start"),
