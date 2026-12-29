@@ -4,6 +4,7 @@ A weightlifting tracker, used from a phone.
 
 ## Pages
 
+- Three tabs (`base.html`): training, food and body. Training's own pages (today, plan, muscles, exercises) are the second row, `partials/training_nav.html`; a page of another tab empties the `training_tab` and `training_nav` blocks and fills its own tab's.
 - Today (`/training/`: continue the open session, or start the active program's next workout, another one or an empty session; recent sessions).
 - A session (`/training/sessions/<pk>/`, phone-first: each ✓ saves its set at once, inputs empty with last time as a hint; skip / swap / add; finish shows a summary and the session stays editable; set actions answer HTMX with the row, exercise actions with the card).
 - Plan (`/training/plan/`: programs and their rotation), the workout editor (`/training/workouts/<pk>/`) and the exercise catalogue; planning pages are `training-wide` (desk-first, still phone-safe).
@@ -41,7 +42,7 @@ Needs `training.open_training` (on `Program.Meta`); each person sees only their 
 Read the caller's plan and the catalogue, build programs, workouts and planned exercises (ids `prog<n>`/`wo<n>`/`pe<n>`/`ex<n>`), every lookup `.objects.of(user)`. Each tool's arguments are a form (`mcp/forms.py`, mostly a page's form plus the row and position a call names) and every write a `services/planning.py` function (`edit_program`, `edit_workout`, `plan_exercise`, `edit_planned_exercise`, `add_exercise`, ...), so a rule lives once. The catalogue is only added to (`training_add_exercise` needs `add_exercise`; nothing renames, archives or deletes one); `planning.exercise_for(user, ...)` decides who may add or bring back (`change_exercise`) a named exercise; no sessions, no undo. Shared server rules: `webapp/webapp/mcp_server/CLAUDE.md`.
 
 ## Body
-- `/training/measurements/` (tab "body"; `/training/body/` is the muscle map's figure): one `CheckIn` a day with an optional weight, `CheckInMeasure`s (cm, by `Part`) and `CheckInPhoto`s (front, side, back). Logging adds to the day, the edit page is the whole day (an emptied field is removed). Photos stay until deleted, are only served to their owner and never go to the AI.
+- `/training/measurements/` (the "body" tab; `/training/body/` is the muscle map's figure): one `CheckIn` a day with an optional weight, `CheckInMeasure`s (cm, by `Part`) and `CheckInPhoto`s (front, side, back). Logging adds to the day, the edit page is the whole day (an emptied field is removed). Photos stay until deleted, are only served to their owner and never go to the AI.
 - Uploaded photos, these and the meals', go through `photos.PhotoField` (small JPEG, no metadata, HEIC accepted).
 
 ## Food

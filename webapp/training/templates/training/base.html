@@ -5,27 +5,17 @@
   Training
 {% endblock %}
 
+{# Three areas; the training one has pages of its own, in a second row (`training/partials/training_nav.html`). #}
 {% block tabs %}
-  {% with name=request.resolver_match.url_name %}
-    <li class="nav-item">
-      <a class="nav-link {% if name == 'home' or name == 'session' %}active{% endif %}" href="{% url 'training:home' %}">today</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if name == 'plan' or name == 'workout' %}active{% endif %}" href="{% url 'training:plan' %}">plan</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if name == 'muscles' %}active{% endif %}" href="{% url 'training:muscles' %}">muscles</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if name == 'exercises' %}active{% endif %}" href="{% url 'training:exercises' %}">exercises</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if name == 'meals' %}active{% endif %}" href="{% url 'training:meals' %}">food</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if name == 'measurements' or name == 'measurements_edit' %}active{% endif %}" href="{% url 'training:measurements' %}">body</a>
-    </li>
-  {% endwith %}
+  <li class="nav-item">
+    <a class="nav-link {% block training_tab %}active{% endblock %}" href="{% url 'training:home' %}">training</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% block food_tab %}{% endblock %}" href="{% url 'training:meals' %}">food</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% block body_tab %}{% endblock %}" href="{% url 'training:measurements' %}">body</a>
+  </li>
 {% endblock %}
 
 {% block stylesheets %}
@@ -37,4 +27,4 @@
   <script src="{% static 'training/js/training.js' %}"></script>
 {% endblock %}
 
-{% block main %}<div class="training {% block training_class %}{% endblock %}">{% block training_main %}{% endblock %}</div>{% endblock %}
+{% block main %}{% block training_nav %}{% include 'training/partials/training_nav.html' %}{% endblock %}<div class="training {% block training_class %}{% endblock %}">{% block training_main %}{% endblock %}</div>{% endblock %}

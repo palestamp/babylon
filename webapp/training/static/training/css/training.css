@@ -92,6 +92,44 @@
   color: var(--muted);
 }
 
+/* the training area's pages: words between the tabs and the sheet, centred as the sheet is, so that they stay in
+   place whatever its width */
+.training-nav {
+  display: flex;
+  justify-content: center;
+  gap: 0 1.5rem;
+  margin: -.75rem 0 .75rem;
+  font-family: "Babylon UI", "Inter", system-ui, sans-serif;
+  font-size: 15px;
+}
+
+.training-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #565650;
+  text-decoration: none;
+}
+
+.training-nav a:hover,
+.training-nav a[aria-current] {
+  color: #1a1a18;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.training-nav a[aria-current] {
+  font-weight: 590;
+  text-decoration-thickness: 2px;
+}
+
+@media (min-width: 768px) {
+  .training-nav {
+    margin-bottom: -.5rem;             /* the sheet has a margin of its own here */
+    font-size: 13px;
+  }
+}
+
 /* ---- links ---- */
 .training a {
   color: var(--ink);
