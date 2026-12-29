@@ -17,13 +17,27 @@ class TestTrainingLayout(BrowserTestCase):
 
         expect(self.page.locator(".training-title")).to_have_text("Today")
         self.assert_fits_the_screen()
-        tab = self.page.locator(".header-tabbed .nav-link", has_text="today")
-        box = tab.bounding_box()
-        assert box is not None
-        self.assertGreaterEqual(box["height"], 44)
+        tab = self.page.locator(".header-tabbed .nav-link", has_text="training")
+        for link in (tab, self.page.locator(".training-nav a", has_text="today")):
+            box = link.bounding_box()
+            assert box is not None
+            self.assertGreaterEqual(box["height"], 44)
         tab.click()
         expect(self.page.locator(".training-title")).to_be_visible()
         self.assert_no_js_errors()
+
+    def test_the_tabs_and_the_pages_under_training(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("training:home")))
+        for page in ("plan", "muscles", "exercises", "today"):
+            self.page.locator(".training-nav").get_by_text(page, exact=True).click()
+            expect(self.page.locator(".training-nav a[aria-current]")).to_have_text(page)
+            expect(self.page.locator(".nav-tabs a.active")).to_have_text("training")
+            self.assert_fits_the_screen()
+        for tab in ("food", "body"):
+            self.page.locator(".nav-tabs").get_by_text(tab, exact=True).click()
+            expect(self.page.locator(".nav-tabs a.active")).to_have_text(tab)
+            expect(self.page.locator(".training-nav")).to_have_count(0)
 
     def test_home_is_centred_on_a_desktop(self) -> None:
         self.set_viewport("desktop")
