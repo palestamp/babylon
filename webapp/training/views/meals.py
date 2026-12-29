@@ -129,6 +129,8 @@ class Edit(PhotoForm):
             raise forms.ValidationError("Enter both kcal and protein, or neither.")
         if "eaten" in changed and (fields["eaten"] is None or fields["eaten"] > timezone.now() + timedelta(minutes=5)):
             raise forms.ValidationError("Enter when it was eaten, not in the future.")
+        if not fields["remove_photo"] and "note" not in changed:
+            return  # what it has stays: an old meal may have neither, once its photo is deleted
         note = fields["note"] if "note" in changed else self.meal.note
         photo = fields["photo"] or (self.meal.jpeg and not fields["remove_photo"])
         if not note and not photo:
@@ -230,8 +232,13 @@ class Row:
         return self.meal.assumptions.split(". ", 1)
 
     @property
+    def can_estimate(self) -> bool:
+        """Whether there is anything to send (an old photo is deleted) and no estimate is on its way."""
+        return not self.waiting and bool(self.meal.note or self.has_photo)
+
+    @property
     def title(self) -> str:
-        return self.meal.note or (self._named_by_ai or ["Photo"])[0].rstrip(".")
+        return self.meal.note or (self._named_by_ai or ["Photo" if self.has_photo else "Meal"])[0].rstrip(".")
 
     @property
     def detail(self) -> str:
@@ -289,6 +296,8 @@ def correct(request: HttpRequest, event: UUID) -> HttpResponse:
     form = Edit(request.POST, request.FILES, meal=row)
     if not form.is_valid():
         return HttpResponse(list(form.errors.values())[0][0], status=400, content_type="text/plain")
+    if action == "estimate" and not (form.cleaned_data["note"] or row.note or form.cleaned_data["photo"] or row.jpeg):
+        return HttpResponse("Add a note or a photo to estimate from.", status=400, content_type="text/plain")
     form.save()
     if action == "estimate":
         try:

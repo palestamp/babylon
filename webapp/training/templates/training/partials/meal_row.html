@@ -15,7 +15,7 @@
     </div>
     {% if meal.kcal is not None %}
       <div class="meal-numbers"><strong>{{ meal.kcal }} kcal</strong> <span class="training-row-detail">{{ meal.protein }} g protein</span></div>
-    {% elif ai and not row.waiting %}
+    {% elif ai and row.can_estimate %}
       <form class="meal-numbers" action="{% url 'training:meal_correct' meal.event %}" method="post">
         {% csrf_token %}
         <button type="submit" class="btn btn-default training-icon-btn" name="action" value="estimate">estimate with AI</button>
@@ -30,7 +30,7 @@
         <button type="button" @click="editing = true; open = false">edit</button>
         <form action="{% url 'training:meal_correct' meal.event %}" method="post">
           {% csrf_token %}
-          {% if ai and not row.waiting and meal.kcal is not None %}<button type="submit" name="action" value="estimate">estimate again with AI</button>{% endif %}
+          {% if ai and row.can_estimate and meal.kcal is not None %}<button type="submit" name="action" value="estimate">estimate again with AI</button>{% endif %}
           <button type="submit" class="training-menu-danger" name="action" value="delete"
                   @click="if (!confirm('Delete this meal and its photo? This can\'t be undone.')) $event.preventDefault()">delete</button>
         </form>

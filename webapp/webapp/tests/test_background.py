@@ -16,6 +16,7 @@ class SchedulesTests(TestCase):
             {
                 "clear_sessions": (None, time(3)),
                 "prune_results": (None, time(3)),
+                "purge_meal_photos": (None, time(3)),
                 "purge_planner": (None, time(3)),
                 "purge_task_progress": (None, time(3)),
                 "sync_google_calendar": (5, None),
