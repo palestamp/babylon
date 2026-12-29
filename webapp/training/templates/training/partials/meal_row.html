@@ -46,10 +46,10 @@
     <div class="form-group">{{ row.edit.protein.label_tag }}{{ row.edit.protein }}</div>
     <div class="training-choice meal-edit-wide">
       {% if row.has_photo %}
-        {% include 'training/partials/meal_photo_field.html' with label='replace the photo' %}
+        {% include 'training/partials/photo_field.html' with label='replace the photo' %}
         <label><input type="checkbox" name="remove_photo" /> remove the photo</label>
       {% else %}
-        {% include 'training/partials/meal_photo_field.html' with label='add a photo' %}
+        {% include 'training/partials/photo_field.html' with label='add a photo' %}
       {% endif %}
     </div>
     <div class="training-actions meal-edit-wide">

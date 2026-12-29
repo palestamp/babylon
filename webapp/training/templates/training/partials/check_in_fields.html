@@ -1,0 +1,27 @@
+{# The fields of a day's check-in (`form`: views/measurements.CheckInForm), new or being changed. #}
+{% for error in form.non_field_errors %}<p class="training-set-error" role="alert">{{ error }}</p>{% endfor %}
+{% for field in form %}{% for error in field.errors %}<p class="training-set-error" role="alert">{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}
+<div class="body-fields">
+  <label class="training-set-field"><span>weight, kg</span>{{ form.weight }}</label>
+  <label class="training-set-field"><span>day</span>{{ form.day }}</label>
+</div>
+<details class="training-add" {% if form.measures_open %}open{% endif %}>
+  <summary>measurements</summary>
+  <div class="body-fields">
+    {% for field in form.measures %}<label class="training-set-field"><span>{{ field.label }}, cm</span>{{ field }}</label>{% endfor %}
+  </div>
+</details>
+<div class="body-fields body-fields-photos">
+  {% for field, kept in form.photos %}
+    <div>
+      {% if kept %}
+        <img class="body-photo-kept" src="{% url 'training:body_photo' kept.pk %}" alt="{{ field.label|capfirst }}" />
+        {% include 'training/partials/photo_field.html' with name=field.name label='replace' %}
+        <div class="training-choice"><label><input type="checkbox" name="remove_{{ field.name }}" /> remove</label></div>
+      {% else %}
+        {% include 'training/partials/photo_field.html' with name=field.name label=field.label|add:' photo' %}
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+<label class="training-set-field"><span>note</span>{{ form.note }}</label>

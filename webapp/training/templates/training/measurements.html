@@ -1,0 +1,59 @@
+{% extends 'training/base.html' %}
+{% load training_extras %}
+{% block title %}Body · Training{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">Body</h1>
+
+    {% if until %}
+      <p class="training-row-detail">Up to {{ until|date:'j M Y' }}. <a href="{% url 'training:measurements' %}">back to the latest</a></p>
+    {% else %}
+      <form class="training-box" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% include 'training/partials/check_in_fields.html' %}
+        <div class="training-actions"><button type="submit" class="btn btn-primary">log</button></div>
+        <p class="training-row-detail">Logging again on the same day adds to that day. Photos are shown only to you and never go to the AI.</p>
+      </form>
+    {% endif %}
+
+    {% if rows %}
+      <div>
+        <h2 class="training-label">History</h2>
+        <ul class="training-rows">
+          {% for entry in rows %}
+            <li class="meal">
+              <div class="meal-row body-row">
+                <div class="training-row-main">
+                  <span class="training-row-name">{{ entry.day|date:'D j M Y' }}</span>
+                  {% if entry.measures.all %}<span class="training-row-detail">{% for measure in entry.measures.all %}{{ measure.get_part_display }} {{ measure.cm|kg }}{% if not forloop.last %} · {% endif %}{% endfor %} cm</span>{% endif %}
+                  {% if entry.note %}<span class="training-row-detail">{{ entry.note }}</span>{% endif %}
+                </div>
+                {% if entry.weight is not None %}<div class="meal-numbers"><strong>{{ entry.weight|kg }} kg</strong></div>{% endif %}
+                {% if entry.photos.all %}
+                  <div class="meal-photo body-photos">
+                    {% for photo in entry.photos.all %}<a href="{% url 'training:body_photo' photo.pk %}"><img src="{% url 'training:body_photo' photo.pk %}" alt="{{ photo.get_view_display|capfirst }}, {{ entry.day|date:'j M Y' }}" loading="lazy" /></a>{% endfor %}
+                  </div>
+                {% endif %}
+                <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+                  <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ entry.day|date:'j M Y' }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
+                  <div class="training-menu-items" x-show="open" x-cloak>
+                    <form action="{% url 'training:measurements_edit' entry.pk %}"><button type="submit">edit</button></form>
+                    <form method="post" action="{% url 'training:measurements_delete' entry.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="training-menu-danger"
+                              @click="if (!confirm('Delete this day with its photos? This can\'t be undone.')) $event.preventDefault()">delete</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if older %}<p><a href="?until={{ older|date:'Y-m-d' }}">earlier</a></p>{% endif %}
+      </div>
+    {% else %}
+      <p class="training-empty">Nothing logged yet.</p>
+    {% endif %}
+  </section>
+{% endblock %}

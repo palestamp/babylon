@@ -40,6 +40,10 @@ Needs `training.open_training` (on `Program.Meta`); each person sees only their 
 
 Read the caller's plan and the catalogue, build programs, workouts and planned exercises (ids `prog<n>`/`wo<n>`/`pe<n>`/`ex<n>`), every lookup `.objects.of(user)`. Each tool's arguments are a form (`mcp/forms.py`, mostly a page's form plus the row and position a call names) and every write a `services/planning.py` function (`edit_program`, `edit_workout`, `plan_exercise`, `edit_planned_exercise`, `add_exercise`, ...), so a rule lives once. The catalogue is only added to (`training_add_exercise` needs `add_exercise`; nothing renames, archives or deletes one); `planning.exercise_for(user, ...)` decides who may add or bring back (`change_exercise`) a named exercise; no sessions, no undo. Shared server rules: `webapp/webapp/mcp_server/CLAUDE.md`.
 
+## Body
+- `/training/measurements/` (tab "body"; `/training/body/` is the muscle map's figure): one `CheckIn` a day with an optional weight, `CheckInMeasure`s (cm, by `Part`) and `CheckInPhoto`s (front, side, back). Logging adds to the day, the edit page is the whole day (an emptied field is removed). Photos stay until deleted, are only served to their owner and never go to the AI.
+- Uploaded photos, these and the meals', go through `photos.PhotoField` (small JPEG, no metadata, HEIC accepted).
+
 ## Food
 - `/training/meals/` is a private day view, by `Meal.eaten` (`logged` is when it was recorded; the AI reads `eaten` from the note, relative to `logged`, unless `eaten_by_hand`). Only a signed-in owner sees photos, edits, deletes or rotates the one write-only key (shown once, in the answer to its POST). A repeat event UUID for the same owner keeps the first capture.
 - Editing (`Edit`) saves only the fields the person changed, each compared with its hidden initial value: an estimate may arrive while the form is open. The polling that replaces `#meal-results` waits while a row's menu or form is open (`data-busy`). A meal without a note is named by what the AI saw (`views/meals.Row`).

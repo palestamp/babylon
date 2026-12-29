@@ -376,3 +376,65 @@ class MealEstimate(Owned):
 
     class Meta:
         indexes = [models.Index(fields=["user", "requested_at"])]
+
+
+class CheckIn(Owned):
+    """What a person's body measured on one day: a weight, tape measurements, photos, a note; any of them."""
+
+    OWNER = "user"
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    day = models.DateField()
+    weight = models.DecimalField(max_digits=5, decimal_places=2, null=True, help_text="kg")
+    note = models.CharField(max_length=500, blank=True)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-day"]
+        constraints = [models.UniqueConstraint(fields=["user", "day"], name="training_one_check_in_a_day")]
+
+
+class CheckInMeasure(Owned):
+    class Part(models.TextChoices):
+        NECK = "neck", "neck"
+        SHOULDERS = "shoulders", "shoulders"
+        CHEST = "chest", "chest"
+        WAIST = "waist", "waist"
+        HIPS = "hips", "hips"
+        LEFT_ARM = "left_arm", "left arm"
+        RIGHT_ARM = "right_arm", "right arm"
+        LEFT_THIGH = "left_thigh", "left thigh"
+        RIGHT_THIGH = "right_thigh", "right thigh"
+        LEFT_CALF = "left_calf", "left calf"
+        RIGHT_CALF = "right_calf", "right calf"
+
+    OWNER = "check_in__user"
+    check_in = models.ForeignKey(CheckIn, on_delete=models.CASCADE, related_name="measures")
+    part = models.CharField(max_length=12, choices=Part)
+    cm = models.DecimalField(max_digits=5, decimal_places=2)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [models.UniqueConstraint(fields=["check_in", "part"], name="training_check_in_part_unique")]
+
+
+class CheckInPhoto(Owned):
+    """A photo of oneself, kept until its person deletes it (a meal's goes after a while): progress needs old ones."""
+
+    class View(models.TextChoices):
+        FRONT = "front", "front"
+        SIDE = "side", "side"
+        BACK = "back", "back"
+
+    OWNER = "check_in__user"
+    check_in = models.ForeignKey(CheckIn, on_delete=models.CASCADE, related_name="photos")
+    view = models.CharField(max_length=5, choices=View)
+    jpeg = models.BinaryField()
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [models.UniqueConstraint(fields=["check_in", "view"], name="training_check_in_view_unique")]

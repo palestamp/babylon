@@ -22,6 +22,9 @@
     <li class="nav-item">
       <a class="nav-link {% if name == 'meals' %}active{% endif %}" href="{% url 'training:meals' %}">food</a>
     </li>
+    <li class="nav-item">
+      <a class="nav-link {% if name == 'measurements' or name == 'measurements_edit' %}active{% endif %}" href="{% url 'training:measurements' %}">body</a>
+    </li>
   {% endwith %}
 {% endblock %}
 

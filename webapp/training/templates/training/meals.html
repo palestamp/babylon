@@ -36,7 +36,7 @@
         <textarea class="form-control meal-note" name="note" rows="1" maxlength="1500" aria-label="What you ate"
                   placeholder="What did you eat, and when?">{{ form.note.value|default_if_none:'' }}</textarea>
         <div class="training-actions">
-          {% include 'training/partials/meal_photo_field.html' with label='add a photo' %}
+          {% include 'training/partials/photo_field.html' with label='add a photo' %}
           {% if ai %}
             <button type="submit" class="btn btn-primary" name="estimate" value="1">log</button>
           {% else %}
