@@ -1217,3 +1217,48 @@ font-size: 20px;
 .timeline-modal .modal-radio input {
   margin-right: 6px;
 }
+
+/* A phone: no frame around the timeline, it goes from edge to edge (over the page's 15px gutter) and to the bottom */
+@media (max-width: 767.98px) {
+  body {
+    padding-bottom: 0;
+    background: var(--background-main);
+  }
+
+  .header-tabbed {
+    margin-bottom: 12px;
+  }
+
+  #app {
+    margin: 0 -15px;
+  }
+
+  .timeline-container {
+    height: calc(100vh - 119px);
+    height: calc(100dvh - 119px);
+    border-width: 1px 0 0;
+  }
+
+  /* the search gives way, so that the buttons beside it stay on the screen */
+  .search-bar-wrapper {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .search-bar-container {
+    min-width: 0;
+  }
+
+  #navigation input.search-bar-input {
+    width: 100%;
+  }
+
+  .search-results-container {
+    right: auto;
+    width: calc(100vw - 30px);
+  }
+
+  .timeline-control-button {
+    padding: 6px 10px;
+  }
+}

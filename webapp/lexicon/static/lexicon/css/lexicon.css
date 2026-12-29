@@ -592,6 +592,19 @@ body:has(.lexicon-credits) > footer {
   }
 }
 
+/* a phone: the whole page is the paper, with the site's one gutter, so that nothing goes to a frame */
+@media (max-width: 767.98px) {
+  body {
+    background: #fdfdfb;
+  }
+
+  .lexicon {
+    padding-top: 0;
+    padding-right: env(safe-area-inset-right);
+    padding-left: env(safe-area-inset-left);
+  }
+}
+
 /* a desk with a mouse: the planner's scale, controls back to their size */
 @media (min-width: 768px) and (pointer: fine) {
   .lexicon {

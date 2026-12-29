@@ -1137,10 +1137,15 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
   margin-bottom: 1.25rem;
 }
 
+/* a phone: the whole page is the paper, with the site's one gutter, so that nothing goes to a frame */
 @media (max-width: 767.98px) {
+  body {
+    background: #fdfdfb;
+  }
+
   .planner > .list-page {
     margin: 0 auto 2rem;
-    padding: 1rem;
+    padding: 0 0 1rem;
   }
 }
 

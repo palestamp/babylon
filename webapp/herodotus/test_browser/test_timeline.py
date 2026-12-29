@@ -173,6 +173,18 @@ class TestTimeline(TimelineCase):
         self.page.click(".home-card >> text=Herodotus")
         self.assertEqual(self.page.url, self.url(reverse("herodotus:timeline")))
 
+    def test_on_a_phone_the_timeline_goes_from_edge_to_edge(self) -> None:
+        self.set_viewport("mobile")
+        self.open_page()
+        self.close_sidebar()
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollHeight - innerHeight"), 0)
+        box = self.page.locator("#timeline").bounding_box()
+        assert box is not None
+        self.assertEqual((box["x"], box["width"]), (0, 375))
+        for button in self.page.locator(".timeline-control-button").all():
+            expect(button).to_be_in_viewport(ratio=1)
+
 
 @browser_test
 class TestTimelineWithFakeApi(TimelineCase):

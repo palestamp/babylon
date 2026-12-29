@@ -1396,6 +1396,19 @@ body:has(.feedback) .training {
   padding-bottom: calc(1.5rem + var(--training-tap) + 1rem + env(safe-area-inset-bottom));
 }
 
+/* a phone: the whole page is the paper, with the site's one gutter, so that nothing goes to a frame */
+@media (max-width: 767.98px) {
+  body {
+    background: #fdfdfb;
+  }
+
+  .training {
+    padding-top: 0;
+    padding-right: env(safe-area-inset-right);
+    padding-left: env(safe-area-inset-left);
+  }
+}
+
 /* on a phone a card's buttons drop under its name: the first word starts where the name does */
 @media (max-width: 767.98px) {
   .training-card-head > .training-row-actions {
