@@ -1433,13 +1433,23 @@ a.text-danger:focus {
         flex-wrap: wrap
     }
 
-    /* thumb-sized tabs on a phone, in every app; narrower, so four fit on one line */
+    /* thumb-sized tabs on a phone, in every app; narrower, so the house and four fit on one line */
     .header-tabbed .nav .nav-link {
         display: flex;
         align-items: center;
         min-height: 44px;
-        padding-left: .7rem;
-        padding-right: .7rem
+        padding-left: .45rem;
+        padding-right: .45rem
+    }
+
+    /* the house itself starts where the page does; its touch area reaches into the gutter */
+    .header-tabbed .nav .home-tab {
+        margin-left: -12px
+    }
+
+    .header-tabbed .nav .home-tab .nav-link {
+        padding-left: 9px;
+        padding-right: 9px
     }
 
     .header-tabbed .nav li {
@@ -2440,8 +2450,19 @@ form.d-flex > .btn-sm {
     padding-top: .25em;
 }
 
+/* a phone: no title, a house among the tabs leads home */
+@media(max-width:767.98px) {
+    .header-tabbed .site-title {
+        display: none;
+    }
+}
+
 /* title letters sit on the bottom edge of the tab row */
 @media(min-width:768px) {
+    .header-tabbed .home-tab {
+        display: none;
+    }
+
     .header-tabbed .container-fluid {
         align-items: flex-end;
     }
