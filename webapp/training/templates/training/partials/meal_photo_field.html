@@ -1,6 +1,0 @@
-{# A photo to choose (`label`): a word like the other buttons, which becomes the file's name once one is chosen. #}
-<label class="btn btn-default meal-file" x-data="{ name: '' }">
-  <input type="file" name="photo" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
-         @change="name = $el.files.length ? $el.files[0].name : ''" />
-  <span x-text="name || '{{ label }}'">{{ label }}</span>
-</label>

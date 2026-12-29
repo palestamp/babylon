@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import views
-from .views import meals
+from .views import meals, measurements
 
 app_name = "training"
 
@@ -10,6 +10,11 @@ urlpatterns = [
     path("meals/capture/", meals.capture, name="meal_capture"),
     path("meals/<uuid:event>/photo/", meals.photo, name="meal_photo"),
     path("meals/<uuid:event>/correct/", meals.correct, name="meal_correct"),
+    # weight, measurements and photos of oneself
+    path("measurements/", measurements.measurements, name="measurements"),
+    path("measurements/<int:pk>/edit/", measurements.measurements_edit, name="measurements_edit"),
+    path("measurements/<int:pk>/delete/", measurements.measurements_delete, name="measurements_delete"),
+    path("body-photos/<int:pk>/", measurements.body_photo, name="body_photo"),
     path("", views.home, name="home"),
     # a session: start, log, deviate, finish
     path("sessions/start/", views.session_start, name="session_start"),

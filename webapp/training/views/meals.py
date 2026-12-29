@@ -4,7 +4,6 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import date, timedelta
-from io import BytesIO
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -13,7 +12,6 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.models import User
-from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,45 +21,20 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
-from PIL import Image, ImageOps
-from pillow_heif import register_heif_opener
 
 from webapp.access import can_open
 
 from ..models import Meal, MealKey
+from ..photos import PhotoField
 from ..services import meals as diary
 from .common import lifter
 
-register_heif_opener()  # an iPhone's own format: Pillow opens it as "HEIF"
-
-MAX_PHOTO_MB = 25
-MAX_PHOTO_PIXELS = 50_000_000  # an iPhone takes 24 MP by default and 48 MP at most
-
 
 class PhotoForm(forms.Form):
-    """A note, a photo or both; the photo is cleaned to a small JPEG without metadata."""
+    """A note, a photo or both."""
 
     note = forms.CharField(max_length=1500, required=False)
-    photo = forms.FileField(required=False)
-
-    def clean_photo(self) -> bytes:
-        upload: UploadedFile[bytes] | None = self.cleaned_data["photo"]
-        if not upload:
-            return b""
-        if upload.size is None or upload.size > MAX_PHOTO_MB * 1024 * 1024:
-            raise forms.ValidationError(f"Limit photos to {MAX_PHOTO_MB} MB.")
-        try:
-            with Image.open(upload, formats=["JPEG", "PNG", "HEIF"]) as source:
-                if source.width * source.height > MAX_PHOTO_PIXELS:
-                    raise forms.ValidationError(f"Resize the photo to {MAX_PHOTO_PIXELS // 1_000_000} MP or less.")
-                source.thumbnail((1024, 1024))
-                image = ImageOps.exif_transpose(source).convert("RGB")
-                image.info.clear()
-                out = BytesIO()
-                image.save(out, format="JPEG", quality=82)
-                return out.getvalue()
-        except (Image.DecompressionBombError, OSError, ValueError, SyntaxError, RuntimeError) as exc:
-            raise forms.ValidationError("Use a JPEG, PNG or HEIC photo.") from exc
+    photo = PhotoField()
 
 
 class Capture(PhotoForm):

@@ -7,6 +7,7 @@ ceiling and say why.
 
 import json
 from collections.abc import Callable
+from datetime import timedelta
 from uuid import uuid4
 
 from django.contrib.auth.models import User
@@ -15,6 +16,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from training.models import (
+    CheckIn,
+    CheckInMeasure,
+    CheckInPhoto,
     Exercise,
     ExerciseMuscle,
     Meal,
@@ -146,6 +150,25 @@ class MealBudgets(QueryBudgetCase):
         # session + user, the days, the list and its counts (2), the filter's people, the date drill-down (its range, its
         # dates)
         self.assert_budget(lambda: self.client.get(reverse("admin:training_mealestimate_changelist")), 10)
+
+
+class BodyBudgets(QueryBudgetCase):
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(lifter())
+        self.n = 0
+
+    def grow(self, count: int) -> None:
+        for _ in range(count):
+            self.n += 1
+            entry = CheckIn.objects.create(user=lifter(), day=day(0).date() - timedelta(days=self.n), weight=80)
+            CheckInMeasure.objects.create(check_in=entry, part="waist", cm=80)
+            CheckInPhoto.objects.create(check_in=entry, view="front", jpeg=b"photo")
+
+    def test_measurements(self) -> None:
+        self.grow(1)
+        # session + user + its permissions (2: own, groups'), the check-ins, their measurements, their photos
+        self.assert_budget(lambda: self.client.get(reverse("training:measurements")), 7)
 
 
 class TrainingMcpQueryBudgets(TrainingData):

@@ -1286,6 +1286,56 @@ a.training-row-name:hover {
   }
 }
 
+/* ---- body: weight, measurements, photos (the history's rows are the food page's) ---- */
+.body-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: .75rem 1rem;
+}
+
+.body-fields input[type="date"].form-control {
+  font-size: 16px;                   /* the whole date, beside the browser's calendar button */
+}
+
+.body-fields-photos {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* a phone: a day's photos on a line of their own */
+.body-row {
+  grid-template-areas: "main menu" "numbers menu" "photo photo";
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.body-photos {
+  display: flex;
+  gap: .25rem;
+}
+
+.body-photos img {
+  width: 4.5rem;
+  height: 6rem;
+}
+
+@media (min-width: 576px) {
+  .body-row {
+    grid-template-areas: "main numbers photo menu";
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .body-photos img {
+    width: 3rem;
+    height: 4rem;
+  }
+}
+
+.body-photo-kept {
+  display: block;
+  width: 100%;
+  max-width: 12rem;
+  height: auto;
+}
+
 /* ---- the shared feedback box (webapp feedback.css), made thumb-sized; this sheet loads only on training pages ---- */
 .feedback {
   bottom: calc(1rem + env(safe-area-inset-bottom));

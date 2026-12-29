@@ -1,0 +1,19 @@
+{% extends 'training/base.html' %}
+{% block title %}{{ entry.day|date:'j M Y' }} · Body · Training{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <header>
+      <span class="training-crumb"><a href="{% url 'training:measurements' %}">Body</a></span>
+      <h1 class="training-title">{{ entry.day|date:'D j M Y' }}</h1>
+    </header>
+    <form class="training-box" method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% include 'training/partials/check_in_fields.html' %}
+      <div class="training-actions">
+        <button type="submit" class="btn btn-primary">save</button>
+        <a class="btn btn-default" href="{% url 'training:measurements' %}">cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

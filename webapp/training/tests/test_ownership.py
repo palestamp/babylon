@@ -9,7 +9,17 @@ from django.test import TestCase
 from django.urls import URLPattern, reverse
 
 from training import urls
-from training.models import Exercise, ExerciseMuscle, Owned, Program, SessionSet, Workout, WorkoutSession
+from training.models import (
+    CheckIn,
+    CheckInPhoto,
+    Exercise,
+    ExerciseMuscle,
+    Owned,
+    Program,
+    SessionSet,
+    Workout,
+    WorkoutSession,
+)
 from training.services import muscle_load, muscles, planning
 from training.services.last_time import last_sets
 from training.services.sessions import TrainingError, finish_session, log_set, start_session
@@ -41,6 +51,7 @@ class Two(TestCase):
             list(Program.objects.of(self.her).values_list("pk", "name", "active")),
             list(Workout.objects.of(self.her).values_list("pk", "name", "note", "position")),
             list(WorkoutSession.objects.of(self.her).values_list("pk", "finished_at", "note")),
+            list(CheckIn.objects.of(self.her).values_list("pk", "day", "weight", "photos__jpeg")),
             list(SessionSet.objects.of(self.her).values_list("pk", "reps", "weight", "done_at")),
             self.her_item.exercise_id,
         ]
@@ -55,10 +66,14 @@ class SomeoneElsesRowsTests(Two):
         "programs": "her_program",
         "workouts": "her_workout",
         "planned": "her_planned",
+        "measurements": "her_check_in",
+        "body-photos": "her_photo",
     }
 
     def test_every_route_to_one_of_her_rows_is_not_found(self) -> None:
         self.her_planned = self.her_workout.exercises.get()
+        self.her_check_in = CheckIn.objects.create(user=self.her, day=day(0).date(), weight=60)
+        self.her_photo = CheckInPhoto.objects.create(check_in=self.her_check_in, view="front", jpeg=b"her")
         before = self.snapshot()
         routes = [p for p in urls.urlpatterns if isinstance(p, URLPattern) and "<int:pk>" in str(p.pattern)]
         checked = set()
