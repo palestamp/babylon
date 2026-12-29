@@ -343,6 +343,7 @@ OPENAI_MAX_RETRIES = int(os.environ.get("OPENAI_MAX_RETRIES", "2"))
 AI_EMBEDDING_MODEL = os.environ.get("AI_EMBEDDING_MODEL", "text-embedding-3-large")
 AI_EMBEDDING_BATCH_SIZE = int(os.environ.get("AI_EMBEDDING_BATCH_SIZE", "100"))
 AI_CHAT_MODEL = os.environ.get("AI_CHAT_MODEL", "gpt-4o-mini")
+AI_MEAL_MODEL = os.environ.get("AI_MEAL_MODEL", "gpt-6.1-terra")
 # `#about:"..."` search: at most AI_SEARCH_LIMIT books, and only those within AI_SEARCH_MARGIN (cosine)
 # of the best match; scores between a query and books sit in a narrow band, so an absolute cutoff is brittle.
 AI_SEARCH_LIMIT = int(os.environ.get("AI_SEARCH_LIMIT", "40"))

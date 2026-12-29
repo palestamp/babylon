@@ -320,3 +320,32 @@ class SessionSet(Owned):
                 name="training_session_set_reps_in_reserve_range",
             ),
         ]
+
+
+class MealKey(Owned):
+    """One revocable, write-only Shortcuts credential per person."""
+
+    OWNER = "user"
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    digest = models.CharField(max_length=64, unique=True)
+    estimate = models.BooleanField(default=False)
+    objects = OwnedQuerySet.as_manager()
+
+
+class Meal(Owned):
+    OWNER = "user"
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    event = models.UUIDField()
+    logged = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=1500, blank=True)
+    jpeg = models.BinaryField(default=bytes)
+    kcal = models.PositiveIntegerField(null=True)
+    protein = models.PositiveIntegerField(null=True)
+    status = models.CharField(max_length=16, default="saved")
+    assumptions = models.CharField(max_length=600, blank=True)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "event"], name="training_unique_meal_event")]
+        indexes = [models.Index(fields=["user", "logged"])]

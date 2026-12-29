@@ -1,10 +1,15 @@
 from django.urls import path
 
 from . import views
+from .views import meals
 
 app_name = "training"
 
 urlpatterns = [
+    path("meals/", meals.meals, name="meals"),
+    path("meals/capture/", meals.capture, name="meal_capture"),
+    path("meals/<uuid:event>/photo/", meals.photo, name="meal_photo"),
+    path("meals/<uuid:event>/correct/", meals.correct, name="meal_correct"),
     path("", views.home, name="home"),
     # a session: start, log, deviate, finish
     path("sessions/start/", views.session_start, name="session_start"),

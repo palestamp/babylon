@@ -39,3 +39,8 @@ Needs `training.open_training` (on `Program.Meta`); each person sees only their 
 ## MCP tools (`mcp/tools.py`)
 
 Read the caller's plan and the catalogue, build programs, workouts and planned exercises (ids `prog<n>`/`wo<n>`/`pe<n>`/`ex<n>`), every lookup `.objects.of(user)`. Each tool's arguments are a form (`mcp/forms.py`, mostly a page's form plus the row and position a call names) and every write a `services/planning.py` function (`edit_program`, `edit_workout`, `plan_exercise`, `edit_planned_exercise`, `add_exercise`, ...), so a rule lives once. The catalogue is only added to (`training_add_exercise` needs `add_exercise`; nothing renames, archives or deletes one); `planning.exercise_for(user, ...)` decides who may add or bring back (`change_exercise`) a named exercise; no sessions, no undo. Shared server rules: `webapp/webapp/mcp_server/CLAUDE.md`.
+
+## Food
+- `/training/meals/` is a private day view. Meal and MealKey are owned. Only a signed-in owner can see photos, edit totals, delete or rotate the one write-only key. A repeat event UUID for the same owner keeps the first capture.
+- Shortcuts sends multipart POST to `/training/meals/capture/` (`Authorization: Bearer meal_…`, file `photo`, text `note`, optional UUID `event`). This endpoint ignores sessions. Key creation opts into AI separately from individual web submissions. A JPEG thumbnail lives in SQLite, so treat backups as private.
+- Only the meal id is queued. A configured vision-capable `AI_MEAL_MODEL` with structured output and `run_worker` are needed for estimates. The worker conditionally updates pending rows, leaving corrections intact.
