@@ -28,6 +28,7 @@ class NavigationTests(TestCase):
             ("exercises", [], "training", "exercises"),
             ("meals", [], "food", None),
             ("measurements", [], "body", None),
+            ("measurements_new", [], "body", None),
             ("measurements_edit", [check_in.pk], "body", None),
         ):
             with self.subTest(page=name):

@@ -10,16 +10,9 @@
   <section class="training-panel">
     <h1 class="training-title">Body</h1>
 
-    {% if until %}
-      <p class="training-row-detail">Up to {{ until|date:'j M Y' }}. <a href="{% url 'training:measurements' %}">back to the latest</a></p>
-    {% else %}
-      <form class="training-box" method="post" enctype="multipart/form-data">
-        {% csrf_token %}
-        {% include 'training/partials/check_in_fields.html' %}
-        <div class="training-actions"><button type="submit" class="btn btn-primary">log</button></div>
-        <p class="training-row-detail">Logging again on the same day adds to that day. Photos are shown only to you and never go to the AI.</p>
-      </form>
-    {% endif %}
+    <div class="training-actions"><a class="btn btn-primary" href="{% url 'training:measurements_new' %}">add measurement</a></div>
+
+    {% if until %}<p class="training-row-detail">Up to {{ until|date:'j M Y' }}. <a href="{% url 'training:measurements' %}">back to the latest</a></p>{% endif %}
 
     {% if rows %}
       <div>

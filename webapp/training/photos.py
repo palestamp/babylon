@@ -5,6 +5,7 @@ from typing import Any
 
 from django import forms
 from django.core.files.uploadedfile import UploadedFile
+from django.utils.datastructures import MultiValueDict
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
@@ -41,3 +42,25 @@ class PhotoField(forms.FileField):
     def clean(self, data: Any, initial: Any = None) -> bytes:
         upload = super().clean(data, initial)
         return small_jpeg(upload) if upload else b""
+
+
+class ManyFilesInput(forms.FileInput):
+    allow_multiple_selected = True
+
+    def value_from_datadict(self, data: Any, files: MultiValueDict[str, Any], name: str) -> list[Any]:
+        return files.getlist(name) if isinstance(files, MultiValueDict) else []
+
+
+class PhotosField(forms.Field):
+    """Up to `most` photos chosen at once; its cleaned value is their small JPEGs, in the order chosen."""
+
+    widget = ManyFilesInput
+
+    def __init__(self, *, most: int, **kwargs: Any) -> None:
+        super().__init__(required=False, **kwargs)
+        self.most = most
+
+    def clean(self, value: list[UploadedFile[bytes]]) -> list[bytes]:
+        if len(value) > self.most:
+            raise forms.ValidationError(f"Choose at most {self.most} photos.")
+        return [small_jpeg(upload) for upload in value]

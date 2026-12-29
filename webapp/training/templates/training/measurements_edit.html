@@ -1,5 +1,6 @@
 {% extends 'training/base.html' %}
-{% block title %}{{ entry.day|date:'j M Y' }} · Body · Training{% endblock %}
+{# A day's check-in: a new one, or `entry` being changed. #}
+{% block title %}{% if entry %}{{ entry.day|date:'j M Y' }}{% else %}Add measurement{% endif %} · Body · Training{% endblock %}
 
 {% block training_tab %}{% endblock %}
 {% block body_tab %}active{% endblock %}
@@ -9,7 +10,7 @@
   <section class="training-panel">
     <header>
       <span class="training-crumb"><a href="{% url 'training:measurements' %}">Body</a></span>
-      <h1 class="training-title">{{ entry.day|date:'D j M Y' }}</h1>
+      <h1 class="training-title">{% if entry %}{{ entry.day|date:'D j M Y' }}{% else %}Add measurement{% endif %}</h1>
     </header>
     <form class="training-box" method="post" enctype="multipart/form-data">
       {% csrf_token %}
@@ -18,6 +19,7 @@
         <button type="submit" class="btn btn-primary">save</button>
         <a class="btn btn-default" href="{% url 'training:measurements' %}">cancel</a>
       </div>
+      {% if not entry %}<p class="training-row-detail">Saving again on the same day adds to that day. Photos are shown only to you and never go to the AI.</p>{% endif %}
     </form>
   </section>
 {% endblock %}

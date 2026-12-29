@@ -1,27 +1,40 @@
 {# The fields of a day's check-in (`form`: views/measurements.CheckInForm), new or being changed. #}
 {% for error in form.non_field_errors %}<p class="training-set-error" role="alert">{{ error }}</p>{% endfor %}
 {% for field in form %}{% for error in field.errors %}<p class="training-set-error" role="alert">{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}
+{% if form.errors and form.files %}<p class="training-set-error" role="alert">Choose the photos again: a page can't keep them.</p>{% endif %}
 <div class="body-fields">
-  <label class="training-set-field"><span>weight, kg</span>{{ form.weight }}</label>
-  <label class="training-set-field"><span>day</span>{{ form.day }}</label>
+  <label class="body-field"><span>weight, kg</span>{{ form.weight }}</label>
+  <label class="body-field"><span>day</span>{{ form.day }}</label>
+</div>
+{# All photos are chosen at once; each then says what it shows (`photoPicker` in training.js). #}
+<div class="body-picker" x-data="photoPicker('photo-seed')">
+  {{ form.photo_seed|json_script:'photo-seed' }}
+  <label class="btn btn-default meal-file">
+    <input type="file" name="photos" multiple accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" x-ref="files" @change="choose()" />
+    <span x-text="shown.length ? 'add photos' : 'choose photos'">choose photos</span>
+  </label>
+  <div class="body-tiles" x-show="shown.length" x-cloak>
+    <template x-for="photo in shown" :key="photo.key">
+      <div class="body-tile">
+        <img :src="photo.src" :alt="photo.view" x-show="!photo.unseen" @error="photo.unseen = true" />
+        <span class="body-tile-name" x-show="photo.unseen" x-text="photo.name"></span>
+        <select class="form-control" aria-label="What the photo shows" required :name="photo.pk ? 'kept_' + photo.pk : 'views'"
+                :value="photo.view" @change="assign(photo, $event.target.value)">
+          <option value="">choose…</option>
+          <option value="front">front</option>
+          <option value="side">side</option>
+          <option value="back">back</option>
+        </select>
+        <button type="button" class="btn btn-default" @click="remove(photo)">remove</button>
+      </div>
+    </template>
+  </div>
+  <template x-for="pk in removed" :key="pk"><input type="hidden" :name="'kept_' + pk" value="" /></template>
 </div>
 <details class="training-add" {% if form.measures_open %}open{% endif %}>
   <summary>measurements</summary>
   <div class="body-fields">
-    {% for field in form.measures %}<label class="training-set-field"><span>{{ field.label }}, cm</span>{{ field }}</label>{% endfor %}
+    {% for field in form.measures %}<label class="body-field"><span>{{ field.label }}, cm</span>{{ field }}</label>{% endfor %}
   </div>
 </details>
-<div class="body-fields body-fields-photos">
-  {% for field, kept in form.photos %}
-    <div>
-      {% if kept %}
-        <img class="body-photo-kept" src="{% url 'training:body_photo' kept.pk %}" alt="{{ field.label|capfirst }}" />
-        {% include 'training/partials/photo_field.html' with name=field.name label='replace' %}
-        <div class="training-choice"><label><input type="checkbox" name="remove_{{ field.name }}" /> remove</label></div>
-      {% else %}
-        {% include 'training/partials/photo_field.html' with name=field.name label=field.label|add:' photo' %}
-      {% endif %}
-    </div>
-  {% endfor %}
-</div>
-<label class="training-set-field"><span>note</span>{{ form.note }}</label>
+<label class="body-field"><span>note</span>{{ form.note }}</label>

@@ -58,4 +58,38 @@ document.addEventListener("alpine:init", () => {
       return wanted !== "" && !this.names.includes(wanted);
     },
   }));
+
+  // A check-in's photos: those the day has (the seed) and those just chosen, each showing one view. The chosen files stay
+  // in the file input, in the order of their tiles, so that the form posts them with their `views`.
+  const VIEWS = ["front", "side", "back"];
+  window.Alpine.data("photoPicker", (seedId) => ({
+    shown: readJson(seedId).filter((photo) => photo.view).map((photo) => ({ ...photo, key: `kept-${photo.pk}`, unseen: false, name: "" })),
+    removed: readJson(seedId).filter((photo) => !photo.view).map((photo) => photo.pk),
+    chosen: 0,
+    choose() {
+      for (const file of this.$refs.files.files) {
+        const view = VIEWS.find((name) => !this.shown.some((photo) => photo.view === name)) || "";
+        this.chosen += 1;
+        this.shown.push({ key: `new-${this.chosen}`, file, src: URL.createObjectURL(file), name: file.name, view, unseen: false });
+      }
+      this.keepFiles();
+    },
+    // a view another photo has: the two trade
+    assign(photo, view) {
+      const other = this.shown.find((one) => one.key !== photo.key && one.view === view);
+      if (view && other) other.view = photo.view;
+      photo.view = view;
+    },
+    remove(photo) {
+      if (photo.pk) this.removed.push(photo.pk);
+      else URL.revokeObjectURL(photo.src);
+      this.shown = this.shown.filter((one) => one.key !== photo.key);
+      this.keepFiles();
+    },
+    keepFiles() {
+      const files = new DataTransfer();
+      for (const photo of this.shown) if (!photo.pk) files.items.add(window.Alpine.raw(photo).file);
+      this.$refs.files.files = files.files;
+    },
+  }));
 });
