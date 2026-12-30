@@ -22,12 +22,14 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
         <span class="training-set-tick" role="img" aria-label="done">{% include 'training/partials/icon_check.html' %}</span>
         <button type="button" class="btn btn-default training-icon-btn" @click="editing = true">edit</button>
         <button type="button" class="btn btn-default training-icon-btn" hx-post="{% url 'training:set_unlog' set.pk %}"
-                hx-target="closest li.training-set" hx-swap="outerHTML">undo</button>
+                hx-vals='{"item": {{ set.session_exercise_id }}}' hx-target="closest li.training-set" hx-swap="outerHTML" hx-disabled-elt="this">undo</button>
       </div>
     {% endif %}
 
-    <form class="training-set-form" hx-post="{% url 'training:set_log' set.pk %}" hx-target="closest li.training-set" hx-swap="outerHTML"
+    <form class="training-set-form" hx-post="{% url 'training:set_log' set.pk %}" hx-target="closest li.training-set" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]"
           {% if set.done_at %}x-show="editing" {% if not row.error %}x-cloak{% endif %}{% endif %}>
+      <input type="hidden" name="item" value="{{ set.session_exercise_id }}" />
+      <input type="hidden" name="exercise" value="{{ row.exercise }}" />
       <label class="training-set-field">
         <span>{% if row.bodyweight %}+ kg{% else %}kg{% endif %}</span>
         <input class="form-control" name="weight" inputmode="decimal" autocomplete="off" value="{{ row.values.weight }}"
@@ -49,7 +51,7 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
       <button type="submit" class="btn btn-primary training-icon-btn training-set-save" aria-label="Log set {{ set.position }}">{% include 'training/partials/icon_check.html' %}</button>
       {% if not set.done_at and not set.target_reps_min %}
         <button type="button" class="btn btn-default training-icon-btn training-danger" aria-label="Remove set {{ set.position }}"
-                hx-post="{% url 'training:set_remove' set.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML">&times;</button>
+                hx-post="{% url 'training:set_remove' set.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML" hx-disabled-elt="this">&times;</button>
       {% endif %}
     </form>
     {% if row.error %}<p class="training-set-error" role="alert">{{ row.error }}</p>{% endif %}

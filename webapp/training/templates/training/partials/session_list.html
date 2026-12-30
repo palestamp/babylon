@@ -17,7 +17,7 @@
   <details class="training-add" {% if add_error or not cards %}open{% endif %}>
     <summary>add an exercise</summary>
     <form class="training-box training-add-exercise" hx-post="{% url 'training:session_exercise_add' session.pk %}"
-          hx-target="#session-exercises" hx-swap="outerHTML" x-data="exercisePicker('exercise-names')">
+          hx-target="#session-exercises" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" x-data="exercisePicker('exercise-names')">
       {% if add_error %}<div class="alert alert-warning" role="alert">{{ add_error }}</div>{% endif %}
       <div class="training-inline-form">
         <input class="form-control" name="name" list="exercise-catalogue" maxlength="100" autocomplete="off"

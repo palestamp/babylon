@@ -269,8 +269,8 @@ class LoggingTests(TestCase):
         self.assertEqual(plan_of(self.workout), self.plan)
 
     def test_the_summary_counts_against_the_plan(self) -> None:
-        log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
         swap_exercise(self.bench_copy, make_exercise("Dumbbell press"))
+        log_set(self.first_set(self.bench_copy), 10, Decimal("40"))
         set_skipped(self.row_copy, True)
         add_session_exercise(self.session, make_exercise("Face pull"))
         finish_session(self.session, now=day(0) + timedelta(minutes=75))

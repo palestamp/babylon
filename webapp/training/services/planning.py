@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 
 from ..access import ADD_EXERCISE, CHANGE_EXERCISE
-from ..models import Exercise, PlannedExercise, PlannedSet, Program, SetType, Workout
+from ..models import Exercise, PlannedExercise, PlannedSet, Program, SessionSet, SetType, Workout
 from . import muscles
 from .common import TrainingError, renumber
 
@@ -84,8 +84,9 @@ def activate_program(program: Program) -> None:
 
 def add_workout(program: Program, name: str, note: str = "") -> Workout:
     """A workout at the end of the rotation."""
-    last = program.workouts.order_by("-position").values_list("position", flat=True).first() or 0
-    return Workout.objects.create(program=program, position=last + 1, name=name, note=note)
+    with transaction.atomic():
+        last = program.workouts.order_by("-position").values_list("position", flat=True).first() or 0
+        return Workout.objects.create(program=program, position=last + 1, name=name, note=note)
 
 
 def move_workout(workout: Workout, direction: int) -> None:
@@ -252,10 +253,21 @@ def add_exercise(
     return exercise
 
 
+def check_kind_change(exercise: Exercise, kind: str) -> None:
+    """Refuse another kind for an exercise someone has lifted: what their numbers mean depends on it. Call it in the
+    transaction that saves the change."""
+    saved = Exercise.objects.values_list("kind", flat=True).get(pk=exercise.pk)
+    if kind != saved and SessionSet.objects.filter(session_exercise__exercise=exercise, done_at__isnull=False).exists():
+        raise TrainingError(
+            f"{exercise.name} has sets logged (perhaps someone else's), so its kind stays. "
+            "Add the other movement as a new exercise."
+        )
+
+
 def delete_exercise(exercise: Exercise) -> None:
     """Delete an exercise nobody uses; one in anyone's workout or session is archived instead (the catalogue is
     shared)."""
-    if exercise.planned.exists() or exercise.session_exercises.exists():
+    if exercise.planned.exists() or exercise.session_exercises.exists() or exercise.planned_in_sessions.exists():
         raise TrainingError(
             f"{exercise.name} is used in a workout or a session (perhaps someone else's): archive it instead."
         )

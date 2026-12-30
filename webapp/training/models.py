@@ -256,6 +256,10 @@ class SessionExercise(Owned):
     planned = models.ForeignKey(
         PlannedExercise, on_delete=models.SET_NULL, null=True, blank=True, related_name="session_exercises"
     )
+    # the exercise the plan had when the session started: it outlives the plan row. None: added in the gym, or unknown
+    original = models.ForeignKey(
+        Exercise, on_delete=models.PROTECT, null=True, blank=True, related_name="planned_in_sessions"
+    )
     skipped = models.BooleanField(default=False)
 
     objects = OwnedQuerySet.as_manager()

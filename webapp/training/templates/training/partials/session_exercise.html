@@ -10,15 +10,15 @@ a set's log / undo answer with its row only (partials/session_set.html).{% endco
       </h2>
       {% if item.skipped %}
         <button type="button" class="btn btn-default training-icon-btn" hx-post="{% url 'training:session_exercise_skip' item.pk %}"
-                hx-vals='{"skipped": "0"}' hx-target="closest li" hx-swap="outerHTML">unskip</button>
+                hx-vals='{"skipped": "0"}' hx-target="closest li" hx-swap="outerHTML" hx-disabled-elt="this">unskip</button>
       {% else %}
         <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
           <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ item.exercise.name }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
           <div class="training-menu-items" x-show="open" x-cloak>
-            <button type="button" hx-post="{% url 'training:set_add' item.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML">+ set</button>
+            <button type="button" hx-post="{% url 'training:set_add' item.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML" hx-disabled-elt="this">+ set</button>
             <button type="button" @click="swapping = true; open = false">swap for another exercise</button>
             <button type="button" hx-post="{% url 'training:session_exercise_skip' item.pk %}" hx-vals='{"skipped": "1"}'
-                    hx-target="closest li.training-card" hx-swap="outerHTML">skip</button>
+                    hx-target="closest li.training-card" hx-swap="outerHTML" hx-disabled-elt="this">skip</button>
           </div>
         </div>
       {% endif %}
@@ -28,7 +28,7 @@ a set's log / undo answer with its row only (partials/session_set.html).{% endco
     {% if card.error %}<div class="alert alert-warning" role="alert">{{ card.error }}</div>{% endif %}
 
     <form class="training-swap" x-show="swapping" x-cloak hx-post="{% url 'training:session_exercise_swap' item.pk %}"
-          hx-target="closest li.training-card" hx-swap="outerHTML" x-data="exercisePicker('exercise-names')">
+          hx-target="closest li.training-card" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" x-data="exercisePicker('exercise-names')">
       <div class="training-inline-form">
         <input class="form-control" name="name" list="exercise-catalogue" maxlength="100" autocomplete="off"
                placeholder="Do instead…" aria-label="Exercise to do instead of {{ item.exercise.name }}" x-model="name" required />

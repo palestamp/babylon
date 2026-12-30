@@ -9,6 +9,10 @@ class TrainingError(Exception):
     """A change the rules refuse; the message is for the person."""
 
 
+class Conflict(TrainingError):
+    """The row changed (another tab or device, a double tap) since the page showed it."""
+
+
 def renumber[T: (Workout, PlannedExercise, SessionExercise, SessionSet)](rows: Sequence[T]) -> None:
     """Give `rows` (all the children of one parent, in their new order) the places 1..n. Two passes, so no two
     rows ever share a place on the way (each parent's places are unique)."""

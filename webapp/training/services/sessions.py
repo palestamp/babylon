@@ -11,17 +11,20 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..models import Exercise, SessionExercise, SessionSet, SetType, Workout, WorkoutSession
-from .common import TrainingError, renumber
+from .common import Conflict, TrainingError, renumber
 
 __all__ = [
+    "Conflict",
     "Summary",
     "TrainingError",
     "add_session_exercise",
     "add_set",
+    "check_swappable",
     "delete_session",
     "finish_session",
     "log_set",
     "open_session",
+    "origin",
     "remove_set",
     "set_skipped",
     "start_session",
@@ -51,7 +54,13 @@ def start_session(user: User, workout: Workout | None, now: datetime | None = No
             return session
         planned = list(workout.exercises.prefetch_related("sets"))
         exercises = SessionExercise.objects.bulk_create(
-            SessionExercise(session=session, position=place, exercise_id=item.exercise_id, planned=item)
+            SessionExercise(
+                session=session,
+                position=place,
+                exercise_id=item.exercise_id,
+                planned=item,
+                original_id=item.exercise_id,
+            )
             for place, item in enumerate(planned, start=1)
         )
         SessionSet.objects.bulk_create(
@@ -83,6 +92,23 @@ def delete_session(session: WorkoutSession) -> None:
 
 
 # ---- sets ----
+#
+# A page can be behind: another tab or device, a second tap. So every change reads the row again inside its
+# transaction (SQLite's are IMMEDIATE, so nothing is written in between) and judges that, not what was passed in.
+
+
+def _set(session_set: SessionSet) -> SessionSet:
+    current = SessionSet.objects.select_related("session_exercise").filter(pk=session_set.pk).first()
+    if current is None:
+        raise Conflict("That set has been removed since this page was shown.")
+    return current
+
+
+def _item(session_exercise: SessionExercise) -> SessionExercise:
+    current = SessionExercise.objects.filter(pk=session_exercise.pk).first()
+    if current is None:
+        raise Conflict("That exercise has been removed since this page was shown.")
+    return current
 
 
 def log_set(
@@ -92,63 +118,86 @@ def log_set(
     now: datetime | None = None,
     *,
     reps_in_reserve: int | None = None,
+    shown_exercise: int | None = None,
 ) -> None:
     """Record what you did in this set (again, to correct it). For a bodyweight exercise `weight` is the added
     load, None for none; `reps_in_reserve` is how hard it was (0 failure, 4 four or more), None if not said.
-    Logging a set of a skipped exercise means you did it after all."""
+    Logging a set of a skipped exercise means you did it after all. `shown_exercise` is the pk of the exercise the
+    numbers were typed under: a swap since then refuses them."""
     with transaction.atomic():
+        current = _set(session_set)
+        if shown_exercise is not None and current.session_exercise.exercise_id != shown_exercise:
+            raise Conflict("This exercise was swapped since this page was shown: check the set and log it again.")
         session_set.reps = reps
         session_set.weight = weight
         session_set.reps_in_reserve = reps_in_reserve
-        session_set.done_at = session_set.done_at or now or timezone.now()
+        session_set.done_at = current.done_at or now or timezone.now()
         session_set.save(update_fields=["reps", "weight", "reps_in_reserve", "done_at"])
-        SessionExercise.objects.filter(pk=session_set.session_exercise_id, skipped=True).update(skipped=False)
+        SessionExercise.objects.filter(pk=current.session_exercise_id, skipped=True).update(skipped=False)
 
 
 def unlog_set(session_set: SessionSet) -> None:
     """Make a done set undone again; what was logged is cleared."""
-    session_set.reps = session_set.weight = session_set.reps_in_reserve = session_set.done_at = None
-    session_set.save(update_fields=["reps", "weight", "reps_in_reserve", "done_at"])
+    with transaction.atomic():
+        _set(session_set)
+        session_set.reps = session_set.weight = session_set.reps_in_reserve = session_set.done_at = None
+        session_set.save(update_fields=["reps", "weight", "reps_in_reserve", "done_at"])
 
 
 def add_set(session_exercise: SessionExercise) -> SessionSet:
     """One more set at the end, of the same type as the last one (working if there is none), with no target."""
-    last = session_exercise.sets.order_by("-position").first()
-    return SessionSet.objects.create(
-        session_exercise=session_exercise,
-        position=(last.position if last else 0) + 1,
-        type=last.type if last else SetType.WORKING,
-    )
+    with transaction.atomic():
+        item = _item(session_exercise)
+        last = item.sets.order_by("-position").first()
+        return SessionSet.objects.create(
+            session_exercise=item,
+            position=(last.position if last else 0) + 1,
+            type=last.type if last else SetType.WORKING,
+        )
 
 
 def remove_set(session_set: SessionSet) -> None:
     """Remove a set you added and didn't do. A planned set stays (left undone it says you didn't do it)."""
-    if session_set.done_at is not None:
-        raise TrainingError("Undo the set first.")
-    if session_set.target_reps_min is not None:
-        raise TrainingError("A planned set stays: leave it undone, or skip the exercise.")
-    exercise = session_set.session_exercise
     with transaction.atomic():
-        session_set.delete()
+        current = _set(session_set)
+        if current.done_at is not None:
+            raise TrainingError("Undo the set first.")
+        if current.target_reps_min is not None:
+            raise TrainingError("A planned set stays: leave it undone, or skip the exercise.")
+        exercise = current.session_exercise
+        current.delete()
         renumber(list(exercise.sets.all()))
 
 
 # ---- exercises ----
 
 
+def _has_done_sets(item: SessionExercise) -> bool:
+    return item.sets.filter(done_at__isnull=False).exists()
+
+
 def set_skipped(session_exercise: SessionExercise, skipped: bool) -> None:
     """Skip an exercise (or take the skip back). One with done sets isn't skipped: undo them first."""
-    if skipped and session_exercise.sets.filter(done_at__isnull=False).exists():
-        raise TrainingError("Some sets are done: undo them to skip the exercise.")
-    session_exercise.skipped = skipped
-    session_exercise.save(update_fields=["skipped"])
+    with transaction.atomic():
+        if skipped and _has_done_sets(_item(session_exercise)):
+            raise TrainingError("Some sets are done: undo them to skip the exercise.")
+        session_exercise.skipped = skipped
+        session_exercise.save(update_fields=["skipped"])
+
+
+def check_swappable(session_exercise: SessionExercise) -> None:
+    """Refuse a swap once a set is done: what was lifted would count for another exercise."""
+    if _has_done_sets(session_exercise):
+        raise TrainingError("Some sets are done: add an exercise for the rest, or undo them to swap.")
 
 
 def swap_exercise(session_exercise: SessionExercise, exercise: Exercise) -> None:
     """Do `exercise` instead (the rack is taken). The sets and the link to the plan stay; last time now comes
     from the new exercise."""
-    session_exercise.exercise = exercise
-    session_exercise.save(update_fields=["exercise"])
+    with transaction.atomic():
+        check_swappable(_item(session_exercise))
+        session_exercise.exercise = exercise
+        session_exercise.save(update_fields=["exercise"])
 
 
 def add_session_exercise(session: WorkoutSession, exercise: Exercise) -> SessionExercise:
@@ -175,20 +224,32 @@ class Summary:
     duration: timedelta | None
 
 
+def origin(item: SessionExercise, planned_sets: bool) -> tuple[bool, str]:
+    """Where an exercise of a session came from: whether it was added in the gym, and what it was done instead of
+    ("" if nothing). `planned_sets`: some set of it has a reps target, which only the plan gives. A session from before
+    `original` was kept, whose plan row is gone, says neither. A free session (no title) has nothing added."""
+    if item.original is None:
+        return bool(item.session.title) and item.planned_id is None and not planned_sets, ""
+    return False, item.original.name if item.original_id != item.exercise_id else ""
+
+
 def summary(session: WorkoutSession) -> Summary:
-    """The summary of `session`, from the session alone (two queries). A free session (no title: it wasn't
-    started from a workout) has nothing added; an exercise whose plan row was deleted since reads as added."""
-    exercises = list(session.exercises.select_related("exercise", "planned__exercise"))
-    counts = list(SessionSet.objects.filter(session_exercise__session=session).values_list("done_at", flat=True))
+    """The summary of `session`, from the session alone (two queries)."""
+    exercises = list(session.exercises.select_related("exercise", "original"))
+    sets = list(
+        SessionSet.objects.filter(session_exercise__session=session).values_list(
+            "done_at", "session_exercise_id", "target_reps_min"
+        )
+    )
+    planned = {item for _, item, target in sets if target is not None}
+    for item in exercises:
+        item.session = session
+    origins = [(item.exercise.name, origin(item, item.pk in planned)) for item in exercises]
     return Summary(
-        done=sum(1 for done_at in counts if done_at is not None),
-        sets=len(counts),
+        done=sum(1 for done_at, _, _ in sets if done_at is not None),
+        sets=len(sets),
         skipped=[e.exercise.name for e in exercises if e.skipped],
-        added=[e.exercise.name for e in exercises if session.title and e.planned_id is None],
-        swapped=[
-            (e.planned.exercise.name, e.exercise.name)
-            for e in exercises
-            if e.planned is not None and e.planned.exercise_id != e.exercise_id
-        ],
+        added=[name for name, (added, _) in origins if added],
+        swapped=[(before, name) for name, (_, before) in origins if before],
         duration=session.finished_at - session.started_at if session.finished_at else None,
     )
