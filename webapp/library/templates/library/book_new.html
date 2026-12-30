@@ -6,6 +6,7 @@
     <div class="col-md-4 offset-md-4">
       <form id="book-form" action="{% url 'library:book_new' %}" method="post">
         {% csrf_token %}
+        {{ form.submission }}
 
         {% if copies %}
           <div class="alert alert-warning" role="alert">

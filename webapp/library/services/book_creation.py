@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from django.db import transaction
 
-from ..models import Book, Work
+from ..models import Book, ImageData, Work
 from ..populate import BookInfoProvider
 from ..populate.models import BookInfo
 from . import lists as list_service
@@ -49,12 +49,34 @@ def create_book(
 ) -> CreationResult:
     """Create a book from form data. Enrichment (scrape, description, `reader`'s
     lists, works) is best-effort: a failing step adds a warning instead of aborting.
+    When an earlier attempt already saved the book, only what may be missing is done.
 
     Raises BookInfoNotFound when scraping fails and there is no title to save.
     """
-    data = dict(data)
     warnings: list[str] = []
+    book = progress.saved_book()
+    if book is None:
+        book, improver = _save_new(dict(data), options, progress, warnings)
+        refresh_cover(book)
+    else:
+        improver = _make_improver(warnings) if options.improve_description else None
+        if not ImageData.objects.filter(book=book).exists():
+            refresh_cover(book)
+    refresh_embedding(book)  # skips unchanged text
 
+    if improver and book.author and book.title and reader is not None:
+        _add_suggested_lists(improver, book, reader, warnings)
+
+    if options.collect_works and not book.works.exists():
+        progress.write("Looking up works...")
+        _add_works(book, warnings)
+
+    return CreationResult(book=book, warnings=warnings)
+
+
+def _save_new(
+    data: dict[str, t.Any], options: CreationOptions, progress: ProgressWriter, warnings: list[str]
+) -> tuple[Book, DescriptionImprover | None]:
     if options.collect_missing_attributes:
         info = _scrape(data, progress)
         if info is not None:
@@ -87,20 +109,11 @@ def create_book(
                 warnings.append("Could not improve the description.")
                 improver = None
 
-    with transaction.atomic():
+    with transaction.atomic():  # the book and that it was saved, or neither
         book.save()
+        progress.saved(book)
 
-    refresh_cover(book)
-    refresh_embedding(book)
-
-    if improver and book.author and book.title and reader is not None:
-        _add_suggested_lists(improver, book, reader, warnings)
-
-    if options.collect_works:
-        progress.write("Looking up works...")
-        _add_works(book, warnings)
-
-    return CreationResult(book=book, warnings=warnings)
+    return book, improver
 
 
 def _scrape(data: dict[str, t.Any], progress: ProgressWriter) -> BookInfo | None:

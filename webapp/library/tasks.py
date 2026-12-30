@@ -3,7 +3,7 @@
 from datetime import time
 from typing import Any
 
-from django.tasks import task
+from django.tasks import TaskContext, task
 from django.urls import reverse
 
 from webapp.background import Schedule
@@ -15,10 +15,12 @@ from .services.book_creation import CreationOptions, create_book
 SOMEBODY_WAITS = 10  # the priority of a task with a page open on it: before the scheduled ones
 
 
-@task(priority=SOMEBODY_WAITS)
-def add_book(progress_id: str, submitted: dict[str, str], reader: int | None) -> dict[str, Any]:
+@task(priority=SOMEBODY_WAITS, takes_context=True)
+def add_book(
+    context: TaskContext[..., Any], progress_id: str, submitted: dict[str, str], reader: int | None
+) -> dict[str, Any]:
     """Create the book of a submitted `NewBookForm` (its fields as posted), with everything looked up for it."""
-    with task_progress.reporting(progress_id) as progress:
+    with task_progress.reporting(progress_id, context.task_result.id) as progress:
         form = NewBookForm(submitted)
         if not form.is_valid():  # the view checked it: only a deploy in between can change that
             raise task_progress.UserFacingError("The form is no longer valid. Please fill it in again.")

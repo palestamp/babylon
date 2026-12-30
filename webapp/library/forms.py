@@ -2,6 +2,7 @@ import json
 import logging
 import typing as t
 from decimal import Decimal
+from uuid import uuid4
 
 from django import forms
 from django.core.validators import MinValueValidator
@@ -191,6 +192,9 @@ class NewBookForm(BookForm):
 
     another_copy = forms.BooleanField(label="Add even if this ISBN is already here", required=False)
 
+    # one per opened form: the same form posted twice is one submission
+    submission = forms.CharField(required=False, max_length=32, widget=forms.HiddenInput)
+
     def clean(self) -> dict[str, t.Any]:
         cleaned = super().clean()
         looked_up = cleaned.get("collect_missing_attributes") and (cleaned.get("isbn") or cleaned.get("goodreads_id"))
@@ -221,6 +225,7 @@ class NewBookForm(BookForm):
 
     def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
         super().__init__(*args, **kwargs)
+        self.fields["submission"].initial = uuid4().hex
         if not ai_enabled():
             field = self.fields["improve_description"]
             field.initial = False

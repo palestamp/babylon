@@ -106,6 +106,7 @@ urlpatterns = [
         views.task_detail,
         name="task_detail",
     ),
+    path("tasks/<str:progress_id>/retry", views.task_retry, name="task_retry"),
     path(
         "tasks/<str:progress_id>/status",
         views.task_status,

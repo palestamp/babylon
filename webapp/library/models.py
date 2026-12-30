@@ -460,7 +460,8 @@ class TaskProgress(models.Model):
 
     id = models.CharField(primary_key=True, max_length=32, default=new_progress_id, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_progress")
-    result_id = models.CharField(max_length=64)
+    result_id = models.CharField(max_length=64)  # of the latest attempt: an earlier one writes nothing
+    book = models.ForeignKey("Book", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     messages = models.JSONField(default=list)
     error = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

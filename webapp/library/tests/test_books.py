@@ -319,6 +319,7 @@ class TestBookCreation(TestCase):
         from library.services.book_creation import CreationOptions, create_book
 
         notifier = Mock()
+        notifier.saved_book.return_value = None
         with patch("library.models.Book.save", autospec=True, side_effect=self._save):
             return create_book(data, CreationOptions(**options), notifier)
 
