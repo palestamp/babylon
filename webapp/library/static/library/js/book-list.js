@@ -33,6 +33,14 @@
     }).observe(bar);
   }
 
+  // what was typed before htmx listened (a slow connection) is searched for too
+  const box = document.getElementById("search-input");
+  function searchTyped() {
+    if (box.value !== box.defaultValue) htmx.trigger(box, "search");
+  }
+  if (document.readyState === "complete") searchTyped();
+  else window.addEventListener("load", searchTyped);
+
   let pages = 1;
   let returning = null; // the place being returned to, while its pages load
   let timer = null;

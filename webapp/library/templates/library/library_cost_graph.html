@@ -14,147 +14,85 @@
 
 {% block main %}
   {% if library_section %}
-  <div class="row">
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">Total Spent (net)</h6>
-          <p class="card-text fs-4">€{{ summary.total_cost|floatformat:2 }}</p>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">Library Size</h6>
-          <p class="card-text fs-4">{{ summary.size }}</p>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">Books Read</h6>
-          <p class="card-text fs-4">{{ summary.read_count }}</p>
-          {% if summary.read_sold_count %}<small class="text-muted">including {{ summary.read_sold_count }} since sold</small>{% endif %}
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">% Read (books)</h6>
-          <p class="card-text fs-4">{{ summary.read_percent_books|floatformat:1 }}%</p>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">% Read (pages)</h6>
-          <p class="card-text fs-4">{{ summary.read_percent_pages|floatformat:1 }}%</p>
-          <p class="card-text text-muted small mb-0">{{ summary.read_pages }} / {{ summary.total_pages }} pages</p>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">Projected Finish</h6>
-          {% if completion_projection.projected_date %}
-            <p class="card-text fs-4">{{ completion_projection.projected_date|date:"M Y" }}</p>
-            <p class="card-text text-muted small mb-0">at {{ completion_projection.rate_per_year|floatformat:1 }} books/year</p>
-          {% else %}
-            <p class="card-text fs-4">—</p>
-            <p class="card-text text-muted small mb-0">not enough data</p>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">Unread Value</h6>
-          <p class="card-text fs-4">€{{ summary.unread_value|floatformat:2 }}</p>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">Sold</h6>
-          <p class="card-text fs-4">{{ summary.sold_count }}</p>
-          <p class="card-text text-muted small mb-0">€{{ summary.sale_proceeds|floatformat:2 }} recouped</p>
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3 mb-4">
-      <div class="card h-100 text-center">
-        <div class="card-body">
-          <h6 class="card-title text-muted">Median Wait</h6>
-          {% if median_shelf_days is not None %}
-            <p class="card-text fs-4">{{ median_shelf_days }} days</p>
-            <p class="card-text text-muted small mb-0">from purchase to first read</p>
-          {% else %}
-            <p class="card-text fs-4">—</p>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-    {% if reading_budget %}
-      <div class="col-6 col-lg-3 mb-4">
-        <div class="card h-100 text-center">
-          <div class="card-body">
-            <h6 class="card-title text-muted">Reading Budget</h6>
-            <p class="card-text fs-4">€{{ reading_budget.balance_euros|floatformat:2 }}</p>
-            <p class="card-text text-muted small mb-0">
-              {% if reading_budget.last_payday %}
-                last payday {{ reading_budget.last_payday|date:"j M" }}: +€{{ reading_budget.last_release_euros|floatformat:2 }}
-              {% else %}
-                no payday yet
-              {% endif %}
-              · {{ reading_budget.pending_reads }} read{{ reading_budget.pending_reads|pluralize }} since
-            </p>
-          </div>
-        </div>
-      </div>
-    {% endif %}
-  </div>
+  <section class="stat-group chart-card" aria-labelledby="stats-shelf">
+    <h3 class="chart-title" id="stats-shelf">The Shelf Today</h3>
+    <dl class="stats">
+      {# reads are one's own: who keeps none sees no numbers made of them #}
+      {% if reading_section %}
+        <div class="stat"><dt>Read</dt><dd class="stat-value"><a href="{% url 'library:book_list' %}?search={{ '#own & #read'|urlencode }}">{{ summary.owned_read }}</a></dd>{% if summary.read_sold_count %}<dd class="stat-note">{{ summary.read_count }} with those since sold</dd>{% endif %}</div>
+      {% endif %}
+      <div class="stat"><dt>Owned</dt><dd class="stat-value"><a href="{% url 'library:book_list' %}?search={{ '#own'|urlencode }}">{{ summary.size }}</a></dd></div>
+      {% if reading_section %}
+        <div class="stat"><dt>% read</dt><dd class="stat-value">{{ summary.read_percent_books|floatformat:1 }}%</dd></div>
+        <div class="stat"><dt>Unread</dt><dd class="stat-value"><a href="{% url 'library:book_list' %}?search={{ '#own & ~#read'|urlencode }}">{{ summary.unread }}</a></dd></div>
+      {% endif %}
+    </dl>
+  </section>
 
   <div class="row">
+    <div class="col-12 col-lg-6 mb-4 chart-card">
+      <h3 class="chart-title">Books Over Time</h3>
+      <p class="chart-subtitle">Books owned{% if reading_section %}, split into read and unread; share read below{% endif %}</p>
+      <div id="chart-library-total-books" class="chart-box"{% if not reading_section %} data-owned-only{% endif %}></div>
+    </div>
     <div class="col-12 col-lg-6 mb-4 chart-card">
       <h3 class="chart-title">Library Cost Over Time</h3>
       <p class="chart-subtitle">What the owned books cost, €{% with shelf=shelf_chart_data|last %}{% if shelf.unpriced %} ({{ shelf.unpriced }} without a known price left out){% endif %}{% endwith %}; monthly spend below</p>
       <div id="chart-library-total-cost" class="chart-box"></div>
     </div>
-    <div class="col-12 col-lg-6 mb-4 chart-card">
-      <h3 class="chart-title">Books Over Time</h3>
-      <p class="chart-subtitle">Books owned, split into read and unread; share read below</p>
-      <div id="chart-library-total-books" class="chart-box"></div>
-    </div>
   </div>
 
-  <div class="row">
-    <div class="col-12 col-lg-6 mb-4 chart-card">
-      <h3 class="chart-title">Books Bought and Sold per Year</h3>
-      <p class="chart-subtitle">Books purchased and sold by year, since 2022; click a bar to open them</p>
-      <div id="chart-books-bought-per-year" class="chart-box"></div>
-    </div>
+  <div class="stat-groups">
+    <section class="stat-group chart-card" aria-labelledby="stats-money">
+      <h3 class="chart-title" id="stats-money">Money</h3>
+      <dl class="stats">
+        <div class="stat"><dt>Spent (net)</dt><dd class="stat-value">€{{ summary.total_cost|floatformat:2 }}</dd></div>
+        {% if reading_section %}<div class="stat"><dt>Unread value</dt><dd class="stat-value">€{{ summary.unread_value|floatformat:2 }}</dd></div>{% endif %}
+        <div class="stat"><dt>Sold</dt><dd class="stat-value"><a href="{% url 'library:book_list' %}?search=%23sold">{{ summary.sold_count }}</a></dd><dd class="stat-note">€{{ summary.sale_proceeds|floatformat:2 }} recouped</dd></div>
+      </dl>
+    </section>
+    {% if reading_section %}
+    <section class="stat-group chart-card" aria-labelledby="stats-pace">
+      <h3 class="chart-title" id="stats-pace">Pace</h3>
+      <dl class="stats">
+        <div class="stat"><dt>Projected finish</dt>{% if completion_projection.projected_date %}<dd class="stat-value">{{ completion_projection.projected_date|date:"M Y" }}</dd><dd class="stat-note">at {{ completion_projection.rate_per_year|floatformat:1 }} books/year</dd>{% else %}<dd class="stat-value">—</dd><dd class="stat-note">not enough data</dd>{% endif %}</div>
+        <div class="stat"><dt>Median wait</dt>{% if median_shelf_days is not None %}<dd class="stat-value">{{ median_shelf_days }} days</dd><dd class="stat-note">from purchase to first read</dd>{% else %}<dd class="stat-value">—</dd>{% endif %}</div>
+        <div class="stat"><dt>% of pages read</dt><dd class="stat-value">{{ summary.read_percent_pages|floatformat:1 }}%</dd><dd class="stat-note">{{ summary.read_pages }} / {{ summary.total_pages }}</dd></div>
+      </dl>
+    </section>
+    {% endif %}
+    {% if reading_budget %}
+    <section class="stat-group chart-card" aria-labelledby="stats-budget">
+      <h3 class="chart-title" id="stats-budget">Reading Budget</h3>
+      <dl class="stats">
+        <div class="stat"><dt>Balance</dt><dd class="stat-value">€{{ reading_budget.balance_euros|floatformat:2 }}</dd><dd class="stat-note">{% if reading_budget.last_payday %}last payday {{ reading_budget.last_payday|date:"j M" }}: +€{{ reading_budget.last_release_euros|floatformat:2 }}{% else %}no payday yet{% endif %} · {{ reading_budget.pending_reads }} read{{ reading_budget.pending_reads|pluralize }} since</dd></div>
+      </dl>
+    </section>
+    {% endif %}
   </div>
   {% endif %}
 
-  {% if reading_section %}
   <div class="row">
-    <div class="col-12 col-lg-6 mb-4 chart-card">
+    {% if reading_section %}
+    <div class="col-12{% if library_section %} col-lg-6{% endif %} mb-4 chart-card">
       <h3 class="chart-title">Books and Pages Read per Year</h3>
       <p class="chart-subtitle">Books and pages you read by year, since 2022. Dark: from the library; light: everything you read, including books never bought. Click a books bar to open them</p>
       <div id="chart-reading-per-year" class="chart-box"></div>
     </div>
+    {% endif %}
+    {% if library_section %}
+    <div class="col-12{% if reading_section %} col-lg-6{% endif %} mb-4 chart-card">
+      <h3 class="chart-title">Books Bought and Sold per Year</h3>
+      <p class="chart-subtitle">Books purchased and sold by year, since 2022; click a bar to open them</p>
+      <div id="chart-books-bought-per-year" class="chart-box"></div>
+    </div>
+    {% endif %}
   </div>
 
+  {% if reading_section %}
   <div class="row">
     <div class="col-12 mb-4 chart-card">
-      <h3 class="chart-title">Pages Read per Month</h3>
+      <h3 class="chart-title">Pages Read per Month (estimated)</h3>
       <p class="chart-subtitle">Every book read, bought or not: its pages spread over the days before it was finished: at least 20 a day, and never further back than the previous book; since 2022. Orange: only books of unknown length. Click a month to open its books</p>
       <div id="chart-monthly-pages" class="chart-box"></div>
     </div>
@@ -162,14 +100,14 @@
 
   <div class="row">
     <div class="col-12 mb-4 chart-card">
-      <h3 class="chart-title">Pages Read per Day</h3>
+      <h3 class="chart-title">Pages Read per Day (estimated)</h3>
       <p class="chart-subtitle">The last 12 months, estimated the same way as the monthly chart: each book's pages spread over the days before it was finished. Click a day to open its books</p>
       <div id="chart-daily-pages" class="chart-box"></div>
     </div>
   </div>
   {% endif %}
 
-  {% if library_section %}
+  {% if library_section and reading_section %}
   <div class="row">
     <div class="col-12 mb-4 chart-card">
       <h3 class="chart-title">Projected Finish Date Over Time</h3>
@@ -193,13 +131,9 @@
     {{ shelf_chart_data|json_script:'c-library-shelf-vega-chart' }}
     {{ monthly_spend_chart_data|json_script:'c-library-monthly-spend-vega-chart' }}
     {{ yearly_purchase_chart_data|json_script:'c-library-yearly-purchase-vega-chart' }}
-    {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
-    {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
     <script src="{% static 'library/js/c-library-total-cost-vega-chart.js' %}"></script>
     <script src="{% static 'library/js/c-library-total-books-vega-chart.js' %}"></script>
     <script src="{% static 'library/js/c-library-yearly-purchase-vega-chart.js' %}"></script>
-    <script src="{% static 'library/js/c-library-projected-finish-vega-chart.js' %}"></script>
-    <script src="{% static 'library/js/c-library-backlog-flow-vega-chart.js' %}"></script>
   {% endif %}
   {% if reading_section %}
     {{ yearly_chart_data|json_script:'c-library-yearly-reading-vega-chart' }}
@@ -208,5 +142,11 @@
     <script src="{% static 'library/js/c-library-yearly-reading-vega-chart.js' %}"></script>
     <script src="{% static 'library/js/c-library-monthly-pages-vega-chart.js' %}"></script>
     <script src="{% static 'library/js/c-library-daily-pages-vega-chart.js' %}"></script>
+  {% endif %}
+  {% if library_section and reading_section %}
+    {{ projected_finish_chart_data|json_script:'c-library-projected-finish-vega-chart' }}
+    {{ backlog_flow_chart_data|json_script:'c-library-backlog-flow-vega-chart' }}
+    <script src="{% static 'library/js/c-library-projected-finish-vega-chart.js' %}"></script>
+    <script src="{% static 'library/js/c-library-backlog-flow-vega-chart.js' %}"></script>
   {% endif %}
 {% endblock %}

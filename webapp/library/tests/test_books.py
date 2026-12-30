@@ -188,7 +188,7 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         shelf = response.context["shelf_chart_data"][-1]
         self.assertEqual((shelf["owned"], shelf["unread"], shelf["read"]), (1, 1, 0))
         self.assertAlmostEqual(shelf["cost"], 3.0)
-        self.assertContains(response, "including 1 since sold")
+        self.assertContains(response, "1 with those since sold")
 
     def test_summary_pages_ignore_read_works_of_sold_books(self):
         from library.services.library_stats import get_library_summary
