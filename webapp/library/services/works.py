@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 from datetime import date
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from django.db import transaction
 from django.db.models import Max
@@ -25,29 +25,39 @@ def add_work(book: Book, *, title: str, number_of_pages: int | None, read: bool,
 
 
 class WorksProgress(NamedTuple):
+    size: int  # how many works
+    read_count: int
     read_pages: int  # across the works read
     total_pages: int  # across all the works
     percent: int | None  # read, of the book's pages; None if unknown or if the lengths don't fit the book
     too_long: bool  # the works add up to more pages than the book has: some length is wrong
+    last_read: date | None  # the latest dated read
+
+    @property
+    def complete(self) -> bool:
+        return 0 < self.size == self.read_count
 
 
-def works_progress(book: Book, works: Iterable[Work]) -> WorksProgress:
+def works_progress(book: Book, works: Iterable[Any]) -> WorksProgress:
     """How much of the book was read, by its works (annotated `with_reads`)."""
     works = list(works)
-    read_pages = sum(w.number_of_pages or 0 for w in works if getattr(w, "read"))  # noqa: B009 - an annotation
+    read = [work for work in works if work.read]
+    read_pages = sum(w.number_of_pages or 0 for w in read)
     total_pages = sum(w.number_of_pages or 0 for w in works)
     too_long = bool(book.number_of_pages and total_pages > book.number_of_pages)
     percent = None
     if book.number_of_pages and total_pages and not too_long:
         percent = round(read_pages / book.number_of_pages * 100)
-    return WorksProgress(read_pages, total_pages, percent, too_long)
+    last_read = max((w.date_read for w in read if w.date_read), default=None)
+    return WorksProgress(len(works), len(read), read_pages, total_pages, percent, too_long, last_read)
 
 
-def toggle_read(work: Work, reader: int) -> None:
-    """Mark `work` read today by `reader`, or unread if they had read it."""
-    deleted, _ = WorkRead.objects.filter(user_id=reader, work=work).delete()
-    if not deleted:
-        WorkRead.objects.create(user_id=reader, work=work, date_read=date.today())
+def set_read(work: Work, reader: int, read: bool) -> None:
+    """Make `work` read (today, unless it already was: then its date stays) or unread by `reader`."""
+    if read:
+        WorkRead.objects.get_or_create(user_id=reader, work=work, defaults={"date_read": date.today()})
+    else:
+        WorkRead.objects.filter(user_id=reader, work=work).delete()
 
 
 def set_number_of_pages(work: Work, number_of_pages: int | None) -> None:
@@ -56,9 +66,9 @@ def set_number_of_pages(work: Work, number_of_pages: int | None) -> None:
 
 
 def set_date_read(work: Work, reader: int, date_read: date | None) -> None:
-    """Setting a date marks the work read by `reader`; clearing it marks it unread."""
+    """Setting a date marks the work read by `reader`; clearing it leaves a read without a date."""
     if date_read is None:
-        WorkRead.objects.filter(user_id=reader, work=work).delete()
+        WorkRead.objects.filter(user_id=reader, work=work).update(date_read=None)
     else:
         WorkRead.objects.update_or_create(user_id=reader, work=work, defaults={"date_read": date_read})
 

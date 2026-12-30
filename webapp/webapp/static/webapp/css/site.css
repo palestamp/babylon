@@ -2310,17 +2310,12 @@ input.book-select {
     width: 5.5rem;
 }
 
-.date-read-input {
-    width: 9.5rem;
-}
-
 /* a long title wraps inside its own space; the controls keep their size */
 .work-row .work-title {
     flex: 1 1 0;
     min-width: 0;
 }
 
-.work-row .date-read-input,
 .work-row .pages-input,
 .work-row .btn-outline-danger {
     flex: none;
@@ -2777,13 +2772,6 @@ summary {
         flex: 1 1 calc(100% - 3rem);
         min-width: 0;
         margin: 0;
-    }
-
-    .work-row .date-read-input {
-        flex: 0 1 9rem;
-        min-width: 0;
-        width: auto;
-        margin: .25rem .5rem .25rem 0 !important;
     }
 
     .work-row .pages-input {
@@ -3298,14 +3286,39 @@ summary {
     margin: 0;
 }
 
-.book-works .list-group {
-    margin-top: .75rem;
+.works-checklist {
+    margin: .75rem 0;
+    padding: 0;
+    list-style: none;
     column-count: 2;
     column-gap: 2rem;
 }
 
-.book-works .list-group-item {
+.works-checklist > li {
+    display: flex;
+    align-items: baseline;
+    gap: .6rem;
+    padding: .25rem 0;
     break-inside: avoid;
+}
+
+.works-checklist label,
+.works-checklist li > span:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+}
+
+.works-checklist .form-control {
+    width: 9.5rem;
+}
+
+.book-works {
+    margin-bottom: 1rem;
+}
+
+.works-finish:empty {
+    display: none;
 }
 
 .recommendation-strip {
@@ -3346,8 +3359,12 @@ summary {
         margin-top: 1rem;
     }
 
-    .book-works .list-group {
+    .works-checklist {
         column-count: 1;
+    }
+
+    .works-checklist label {
+        padding: .6rem 0; /* a thumb's width with the line */
     }
 
     .book-head h1 {
@@ -3468,6 +3485,11 @@ button:focus {
     box-shadow: inset 0 0 0 1.5px var(--text-subtle);
 }
 
+.status-started::before {
+    background: linear-gradient(to right, var(--ink) 50%, transparent 50%);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
 .book-description .desc-label {
     color: var(--heading);
 }
@@ -3476,16 +3498,6 @@ button:focus {
 .list-pill button {
     padding: .6rem .6rem;
     margin: -.6rem -.5rem -.6rem -.2rem;
-}
-
-.work-mark {
-    display: inline-block;
-    width: 1.1rem;
-    color: var(--ink);
-}
-
-.work-read {
-    color: var(--text-subtle);
 }
 
 /* the last cover fades out: there is more to scroll */

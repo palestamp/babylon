@@ -1,0 +1,3 @@
+<span id="work-{{ work.id }}-when" class="work-when"{% if changed %} hx-swap-oob="true"{% endif %}>{% if work.read %}<input type="date" id="work-{{ work.id }}-date" name="date_read" value="{{ work.date_read|date:'Y-m-d' }}" min="1900-01-01"
+       class="form-control form-control-sm" aria-label="Day you read {{ work.title }}"
+       hx-patch="{% url 'library:work_update_date_read' work.id %}" hx-trigger="change delay:800ms" hx-validate="true" hx-swap="none" hx-sync="closest li:queue last" />{% endif %}</span>

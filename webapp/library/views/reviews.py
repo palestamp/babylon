@@ -11,6 +11,7 @@ from ..access import KEEP_READING, person
 from ..forms import NewReviewForm, ReviewForm
 from ..models import Book, Review
 from ..services.reviews import log_read
+from ._helpers import parse_iso_date
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,15 @@ def review_add(request: HttpRequest, book_id: int) -> HttpResponse:
     """Log that you finished a book: the date is enough, a rating and notes are optional."""
     book = get_object_or_404(Book, pk=book_id)
     me = person(request)
-    form = NewReviewForm(request.POST if request.method == "POST" else None, instance=Review(book=book, user=me))
+    try:  # "finish the book" proposes the day its last work was read
+        finished = parse_iso_date(request.GET.get("date_read"))
+    except ValueError:
+        finished = None
+    form = NewReviewForm(
+        request.POST if request.method == "POST" else None,
+        instance=Review(book=book, user=me),
+        initial={"date_read": finished},
+    )
     if form.is_bound and form.is_valid():
         log_read(form.save(commit=False), form.cleaned_data["submission"])
         return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))

@@ -1,0 +1,28 @@
+{# the book's works; whoever keeps their reading ticks what they read #}
+<details class="book-section book-works">
+  <summary>
+    <h2 class="book-section-title">Works <small class="text-muted">({{ works|length }} work{{ works|length|pluralize }})</small></h2>
+    {% if perms.library.keep_reading %}{% include './works_progress.html' %}{% endif %}
+  </summary>
+  {% if works_progress.too_long %}
+    <p class="small text-danger">The works add up to {{ works_progress.total_pages }} pages, but the book has {{ book.number_of_pages }}: check the lengths.</p>
+  {% endif %}
+  <ul class="works-checklist">
+    {% for work in works %}
+      <li id="work-{{ work.id }}">
+        {% if perms.library.keep_reading %}
+          <input type="hidden" name="read" value="false" />
+          <input type="checkbox" id="work-{{ work.id }}-read" name="read" value="true"{% if work.read %} checked{% endif %} autocomplete="off"
+                 hx-patch="{% url 'library:work_set_read' work.id %}" hx-include="previous input" hx-swap="none" hx-sync="closest li:queue last"
+                 hx-on::response-error="this.checked = !this.checked" hx-on::send-error="this.checked = !this.checked" />
+          <label for="work-{{ work.id }}-read">{{ work.title }}{% if work.number_of_pages %} <small class="text-muted">· {{ work.number_of_pages }} p.</small>{% endif %}</label>
+          {% include './work_date.html' %}
+        {% else %}
+          <span>{{ work.title }}{% if work.number_of_pages %} <small class="text-muted">· {{ work.number_of_pages }} p.</small>{% endif %}</span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  {% if perms.library.add_work or perms.library.change_work %}<a class="small" href="{% url 'library:works_manage' book.id %}">edit the works</a>{% endif %}
+</details>
+{% if perms.library.keep_reading %}{% include './works_finish.html' %}{% endif %}

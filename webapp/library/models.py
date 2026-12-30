@@ -142,6 +142,12 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
             ordered = place.desc(nulls_last=True) if order_by[0] == "-" else place.asc(nulls_last=True)
             return queryset.order_by(ordered, "pk")
 
+        if field == "progress":
+            reads = WorkRead.objects.of(reader).filter(work__book=OuterRef("pk")).order_by().values("work__book")
+            last = Subquery(reads.annotate(v=Max("date_read")).values("v"), output_field=models.DateField())
+            ordered = last.desc(nulls_last=True) if order_by[0] == "-" else last.asc(nulls_last=True)
+            return queryset.order_by(ordered, "pk")
+
         if field == "relevance":
             # Closest in meaning first, then the better text match (bm25 is lower-is-better);
             # books matched only through a filter have neither score

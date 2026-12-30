@@ -115,6 +115,7 @@ def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
     recommendations = recommender.get_recommendations(book)
 
     works = list(book.works.all())
+    progress = works_progress(book, works)
 
     return render(
         request,
@@ -122,10 +123,10 @@ def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
         {
             "book": book,
             "works": works,
-            "own_history": bool(book.reviews.all()) or any(work.read for work in works),  # type: ignore[attr-defined]
-            "works_progress": works_progress(book, works),
+            "own_history": bool(book.reviews.all()) or bool(progress.read_count),
+            "works_progress": progress,
             "book_events": book_events,
-            "status": get_book_status(book),
+            "status": get_book_status(book, progress.read_count),
             "recommendations": recommendations,
             "lists": List.objects.of(own).filter(books=book),
             "available_lists": List.objects.of(own).exclude(books=book),

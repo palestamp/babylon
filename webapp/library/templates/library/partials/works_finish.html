@@ -1,0 +1,1 @@
+<p id="works-finish" class="works-finish"{% if changed %} hx-swap-oob="true"{% endif %}>{% if works_progress.complete and not status.is_read %}You have read all of its works. <a href="{% url 'library:review_add' book.id %}{% if works_progress.last_read %}?date_read={{ works_progress.last_read|date:'Y-m-d' }}{% endif %}">Finish the book</a>{% endif %}</p>
