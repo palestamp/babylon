@@ -76,6 +76,9 @@ class TestBookEditView(TestCase):
         data = {name: getattr(self.book, name) for name in self.FORM_FIELDS}
         data["revision"] = self._reload().updated_at.isoformat()  # as a form just opened would say
         data.update(overrides)
+        for name in ("purchase_price", "sale_price"):  # held in cents, typed in euros
+            if isinstance(data[name], int):
+                data[name] = f"{data[name] / 100:.2f}"
         return {k: ("" if v is None else v.isoformat() if isinstance(v, date) else v) for k, v in data.items()}
 
     def _post(self, **overrides):
@@ -120,9 +123,9 @@ class TestBookEditView(TestCase):
             'value="42"',
             "https://example.com/old.jpg",
             'value="2023-01-01"',
-            'value="1000"',
+            'value="10.00"',
             'value="2023-06-01"',
-            'value="400"',
+            'value="4.00"',
         ]:
             self.assertIn(needle, html)
 

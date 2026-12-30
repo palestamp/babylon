@@ -1,6 +1,7 @@
 import json
 import logging
 import typing as t
+from decimal import Decimal
 
 from django import forms
 from django.core.validators import MinValueValidator
@@ -13,7 +14,28 @@ from .services.ai import ai_enabled
 logger = logging.getLogger(__name__)
 
 
+class EurosField(forms.DecimalField):
+    """An amount typed in euros and kept in whole cents, the unit of the database, GraphQL and the stats."""
+
+    def __init__(self, **kwargs: t.Any) -> None:
+        super().__init__(min_value=0, max_digits=8, decimal_places=2, **kwargs)
+
+    def prepare_value(self, value: t.Any) -> t.Any:
+        # what is saved (cents) is shown as euros; what was typed is shown as it was
+        return f"{Decimal(value) / 100:.2f}" if isinstance(value, int) else value
+
+    def clean(self, value: t.Any) -> int | None:
+        euros = super().clean(value)
+        return None if euros is None else int(euros * 100)
+
+    def has_changed(self, initial: t.Any, data: t.Any) -> bool:
+        return super().has_changed(self.to_python(self.prepare_value(initial)), data)
+
+
 class BookForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
+    purchase_price = EurosField(label="Purchase price (€)", required=False)
+    sale_price = EurosField(label="Sale price (€)", required=False)
+
     section_id_fields = {
         "isbn",
         "goodreads_id",
@@ -70,7 +92,7 @@ class BookForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  
     def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
         super().__init__(*args, **kwargs)
         # The model allows these to be NULL but doesn't mark them blank.
-        for name in ("description", "purchase_date", "purchase_price"):
+        for name in ("description", "purchase_date"):
             self.fields[name].required = False
         # Blank text is stored as "", not NULL, as before.
         for field in self.fields.values():

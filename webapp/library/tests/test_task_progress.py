@@ -88,7 +88,7 @@ class TestBookNewView(TestCase):
         self.client.force_login(person("u"))
 
     def _post(self, **extra: str) -> Any:
-        data = {"title": "Made", "author": "Me", "purchase_date": "2024-02-03", "purchase_price": "1500", **extra}
+        data = {"title": "Made", "author": "Me", "purchase_date": "2024-02-03", "purchase_price": "15.00", **extra}
         return self.client.post(reverse("library:book_new"), data)
 
     def _run(self) -> None:

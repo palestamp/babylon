@@ -167,7 +167,7 @@ class TestBookEdit(BrowserTestCase):
         book = self.make_book(title="Dune", purchase_date=date(2024, 5, 1))
         cases = [
             ({"sale_date": "2024-06-01"}, "Sale date and sale price must be set together."),
-            ({"sale_price": "100"}, "Sale date and sale price must be set together."),
+            ({"sale_price": "1.00"}, "Sale date and sale price must be set together."),
             ({"sale_date": "2024-01-01", "sale_price": "100"}, "Sale date cannot be before the purchase date."),
         ]
         for fields, message in cases:
