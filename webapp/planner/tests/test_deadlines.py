@@ -281,7 +281,7 @@ class DeadlinePageTests(TestCase):
 
         response = self.client.get(reverse("planner:series_list"))
 
-        self.assertContains(response, ">late</span>")
+        self.assertContains(response, ">step late</span>")  # the project itself has no deadline
         self.assertContains(response, '<td class="plan-waits">Theory</td>')  # waits for
 
     def test_the_series_page_shows_the_constraints(self) -> None:
@@ -519,8 +519,8 @@ class LatePartTests(TestCase):
                     self.assertEqual('class="is-missed"' in head, missed)
                     self.assertIn(">2 h left<", head)
                     self.assertNotIn("steps done", above)
-                    self.assertIn("deadline Mon 7 Dec<" if missed else "deadline Wed 30 Dec<", head)
-                    self.assertIn("finishes Tue 8 Dec", head)
+                    self.assertIn(">Mon 7 Dec<" if missed else ">Wed 30 Dec<", head)
+                    self.assertIn(">Tue 8 Dec ", head)
                     self.assertIn(">1 day late<" if missed else ">22 days to spare<", head)
 
     def test_the_gap_between_the_deadline_and_the_planned_finish(self) -> None:
@@ -533,6 +533,8 @@ class LatePartTests(TestCase):
             (at(12, 25), at(12, 23, 20), True, "1 day to spare"),
             (at(12, 25), at(12, 23, 20), False, ""),  # some work has no place yet
             (at(12, 25), at(12, 26, 20), False, "2 days late"),
+            (at(12, 24, 23), at(12, 25, 0, 30), True, "1 h 30 min late"),  # a time of its own: hours, past midnight too
+            (at(12, 24, 19), at(12, 24, 18, 30), True, "30 min to spare"),
         ):
             with self.subTest(deadline=deadline, finish=finish, complete=complete):
                 self.assertEqual(_gap(deadline, finish, complete), expected)

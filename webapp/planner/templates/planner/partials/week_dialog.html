@@ -117,9 +117,9 @@
                 <span class="finish-choice" x-show="!open || edited">
                   <form method="post" :action="item.finish.done">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" name="done" value="1" class="btn btn-primary btn-sm" :disabled="edited">Done</button>
+                    <button type="submit" name="done" value="1" class="btn btn-sm" :class="timing || later ? 'btn-default' : 'btn-primary'" :disabled="edited">Done</button>
                   </form>
-                  <template x-if="item.finish.partly"><button type="button" class="btn btn-primary btn-sm" :disabled="edited" @click="show()">Partly done…</button></template>
+                  <template x-if="item.finish.partly"><button type="button" class="btn btn-default btn-sm" :disabled="edited" @click="show()">Partly done…</button></template>
                 </span>
                 <template x-if="item.finish.partly">
                   <form method="post" :action="item.finish.partly" class="partly-done-form" x-show="open && !edited" x-cloak autocomplete="off">
@@ -152,8 +152,8 @@
             <template x-if="item.finish"><span class="modal-unsaved" role="status"><span x-show="edited" x-cloak>save the new time first</span></span></template>
           </div>
           <div class="modal-quiet">
-            <template x-if="item.move"><button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true">Move to…</button></template>
-            <template x-if="item.later"><button type="button" class="btn btn-link btn-sm p-0" x-show="!later" @click="later = true" title="all of it that is left, also its other parts">Postpone…</button></template>
+            <template x-if="item.move"><button type="button" class="btn btn-default btn-sm" x-show="!timing" @click="timing = true">Move to…</button></template>
+            <template x-if="item.later"><button type="button" class="btn btn-default btn-sm" x-show="!later" @click="later = true" title="all of it that is left, also its other parts">Postpone…</button></template>
             <template x-if="item.google_url"><a :href="item.google_url" target="_blank" rel="noopener">open in Google Calendar</a></template>
             <template x-if="item.skip">
               <form method="post" :action="item.skip.url">

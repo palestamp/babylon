@@ -9,7 +9,7 @@
     <a class="list-page-back" href="{% url 'planner:series_list' %}">&larr; planner</a>
 
     <header class="series-head">
-      <div class="series-title">
+      <div class="series-title" style="--series: {{ series.color }}">
         <h2>{{ series.title }}{% if series.draining %}<sup>{% include './partials/draining.html' %}</sup>{% endif %}</h2>
         <div class="series-tools">
           <a class="btn btn-default btn-sm" href="{% url 'planner:series_edit' series.pk %}">edit</a>
@@ -28,12 +28,17 @@
       {% if series.kind == 'chain' %}
         {% if series.deadline or progress.finish or progress.left %}
           {% now "Y" as this_year %}
-          <p class="series-schedule">
-            {% if series.deadline %}<span{% if progress.missed %} class="is-missed"{% endif %} title="{{ series.deadline|date:'D j M Y, H:i' }}">deadline {{ progress.due|date:"D j M" }}{% if progress.due|date:"Y" != this_year %} {{ progress.due|date:"Y" }}{% endif %}</span>{% endif %}
-            {% if series.deadline and progress.finish %}<span aria-hidden="true">→</span>{% endif %}
-            {% if progress.finish %}<span title="{{ progress.finish|date:'D j M Y, H:i' }}">finishes {{ progress.end|date:"D j M" }}{% if progress.end|date:"Y" != this_year %} {{ progress.end|date:"Y" }}{% endif %}{% if progress.gap %}, <span{% if progress.missed %} class="is-missed"{% endif %}>{{ progress.gap }}</span>{% endif %}</span>{% endif %}
-            {% if progress.left %}<span class="series-left">{{ progress.left }} left</span>{% endif %}
-          </p>
+          <dl class="series-schedule">
+            {% if series.deadline %}
+              <dt>Deadline</dt>
+              <dd{% if progress.missed %} class="is-missed"{% endif %}>{{ progress.due|date:"D j M" }}{% if progress.due|date:"Y" != this_year %} {{ progress.due|date:"Y" }}{% endif %}{% if progress.timed %} · {{ series.deadline|date:"H:i" }}{% endif %}</dd>
+            {% endif %}
+            {% if progress.finish %}
+              <dt>{% if progress.complete %}Planned finish{% else %}Planned part finishes{% endif %}</dt>
+              <dd>{% if progress.timed %}{{ progress.finish|date:"D j M" }}{% if progress.finish|date:"Y" != this_year %} {{ progress.finish|date:"Y" }}{% endif %} · {{ progress.finish|date:"H:i" }}{% else %}{{ progress.end|date:"D j M" }}{% if progress.end|date:"Y" != this_year %} {{ progress.end|date:"Y" }}{% endif %}{% endif %}{% if progress.gap %} <span class="series-gap{% if progress.missed %} is-missed{% endif %}">{{ progress.gap }}</span>{% endif %}</dd>
+            {% endif %}
+            {% if progress.left %}<dt>Remaining</dt><dd class="series-left">{{ progress.left }} left</dd>{% endif %}
+          </dl>
         {% endif %}
       {% endif %}
       {% if series.description %}<p class="series-description">{{ series.description }}</p>{% endif %}

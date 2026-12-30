@@ -103,7 +103,7 @@ class DayBudgetPageTests(FrozenClockMixin, TestCase):
         self.assertEqual(
             [(d.drained, d.budget, d.own_budget) for d in days[:3]], [(90, 200, True), (0, 120, True), (0, 300, False)]
         )
-        self.assertContains(response, "90/200")
+        self.assertContains(response, ">1 h 30 min / 3 h 20 min<")
         self.assertContains(response, reverse("planner:day_budget"))
 
     def test_a_day_budget_is_posted_and_can_be_undone(self) -> None:
