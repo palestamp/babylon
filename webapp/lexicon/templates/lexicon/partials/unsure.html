@@ -1,0 +1,3 @@
+{# a result's reverse or inferred translations, which `found` has only where there is no trusted one #}
+{% if found.unsure_english %}<span class="lexicon-meaning">unsure: <span lang="en">{{ found.unsure_english|join:'; '|truncatechars:200 }}</span></span>{% endif %}
+{% if found.unsure_russian %}<span class="lexicon-meaning">unsure: <span lang="ru">{{ found.unsure_russian|join:'; ' }}</span></span>{% endif %}

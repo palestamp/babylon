@@ -35,6 +35,7 @@ Dictionaries, one per language, the words a person saves from them, and their re
 
 - `base.py` is what every build shares (batched writes, meanings from several sources, search terms, the Russian sources, rank); `download.py` fetches into `LEXICON_SOURCES_DIR` (`.part` then rename), before the build's single transaction.
 - A build is checked inside its transaction (`Builder.verify`): a required source that gave nothing, or any `coverage()` count under 90% of the last build's (unless `--allow-shrink`), raises `ImportRejected` and keeps the old words. A new source needs `expect`/`accept` and a `reading(path)` block.
+- Every translation's `Gloss.evidence` is how it was found: `direct`, `reverse` (a Russian word gives this one for it) or `inferred` (WikDict's guess); the best of its sources, blank = a definition or an older import, trusted. **Only a direct source makes one trusted** (agreeing weak ones aren't independent). Reverse and inferred ones (`UNSURE`) are never a review's answer, don't count against asking Google, find a word below direct ones (`Term` weight 0; a direct one a source also gives back comes first, 3), and are shown labelled: folded on a word's page, on a row only without a trusted one. The report counts entries with only unsure ones.
 - Dutch (`dutch.py`, its docstring has the order; ~500 MB of downloads, ~1 min, ~700 MB RAM with Molex): English Wiktionary's Dutch entries (kaikki.org; the backbone), GiGaNT-Molex (article wins; adds only nouns Wiktionary lacks, ~139k compounds, for their article), Dutch Wiktionary (auxiliary, compounds, simple forms), Russian Wiktionary + WikDict (Russian meanings, best source first, weak ones only to fill a gap; `Term`s for en/ru search), the frequency list (`rank`).
 - GiGaNT-Molex: INT licence (non-commercial, login-gated): the owner downloads it by hand (`GiGaNT-Molex_2.0.zip`, found by name in the sources folder, or `--molex`); never commit it, never put it in the image. The release nests `Data/molex_<date>.tsv.zip`; columns: lemma id, lemma, lemma POS with gender, form id, form, form tag (`molex.py`, `MolexFormatError` otherwise). Molex lists word forms and abbreviations as nouns (`heb`, `ME`): `DutchBuilder.molex_only` keeps them out.
 - kaikki marks per-language files deprecated: if the English edition's Dutch or English file goes, filter the full raw dump on `lang_code` (the English reader already does).
@@ -45,7 +46,7 @@ Dictionaries, one per language, the words a person saves from them, and their re
 
 ## Google Translate (`services/google.py`)
 
-Off without `GOOGLE_TRANSLATE_API_KEY` (set in the runtipi-appstore repo). Offered only for a word with no meaning in English or Russian (never the dictionary's own language); stored in `MachineTranslation` for everyone; shown with Google's attribution link as its terms require.
+Off without `GOOGLE_TRANSLATE_API_KEY` (set in the runtipi-appstore repo). Asked only for a word with no trusted meaning and no stored translation in English or Russian (never the dictionary's own language): `google.missing`, the rule the page and the server both use. An empty or odd answer is a failure. Stored (first answer stays) in `MachineTranslation` for everyone; shown with Google's attribution link as its terms require.
 
 ## Access and roles
 

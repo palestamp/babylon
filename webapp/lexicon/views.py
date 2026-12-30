@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .access import ADD_MACHINE_TRANSLATION
 from .dictionaries import DICTIONARIES, DUTCH, Dictionary
-from .models import Entry, Language, SavedWord
+from .models import UNSURE, Entry, Gloss, SavedWord
 from .services import google, memory, review, stats, words
 from .services.search import search
 
@@ -79,11 +79,7 @@ def _word_page(
 ) -> HttpResponse:
     user = reader(request)
     detail = words.detail(current, user, lemma, pos)
-    missing = [
-        lang
-        for lang, glosses in ((Language.ENGLISH, detail.english), (Language.RUSSIAN, detail.russian))
-        if lang in current.translations and lang != current.language and not glosses and lang not in detail.machine
-    ]
+    missing = google.missing(current, {gloss.lang for gloss in [*detail.english, *detail.russian]} | {*detail.machine})
     context = _context(request, current, review.standing(current, user).due) | {
         "d": detail,
         "entry": detail.entry,
@@ -194,10 +190,13 @@ def translate(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> Ht
     entry = Entry.objects.using(current.slug).filter(lemma=lemma, pos=pos).first()
     if not google.available() or entry is None or lang not in current.translations or lang == current.language:
         raise Http404
-    try:
-        google.translate(current, entry, lang)
-    except google.TranslationFailed:
-        messages.error(request, "Google Translate didn't answer; try again later.")
+    trusted = Gloss.objects.using(current.slug).filter(entry=entry).exclude(evidence__in=UNSURE)
+    covered = {*trusted.values_list("lang", flat=True), *google.stored(current, lemma, pos)}
+    if lang in google.missing(current, covered):  # else a page from before it was translated: show what there is
+        try:
+            google.translate(current, entry, lang)
+        except google.TranslationFailed:
+            messages.error(request, "Google Translate didn't answer; try again later.")
     return redirect("lexicon:word", current.slug, lemma, pos)
 
 

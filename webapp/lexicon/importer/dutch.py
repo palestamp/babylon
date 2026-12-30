@@ -23,15 +23,18 @@ from typing import Any
 from django.db import connections, transaction
 
 from ..dictionaries import DUTCH
-from ..models import Entry, Example, Gloss, Language
+from ..models import UNSURE, Entry, Evidence, Example, Gloss, Language
 from ..normalize import key, strip_stress
 from . import molex, wikdict, wiktionary
-from .base import RU_OTHER_TABLE, SOURCE_WIKTIONARY, Builder, Report, term_keys
+from .base import RU_OTHER_TABLE, SOURCE_WIKTIONARY, TERM_UNSURE, Builder, Report, term_keys
 from .download import KAIKKI, RUSSIAN_WIKTIONARY, Sources
 
 SOURCE_DUTCH = "wiktionary-nl"
 SOURCE_MOLEX = "molex"
 ENGLISH_GLOSSES = 6
+# where an English meaning comes from for an entry the English Wiktionary gave none, best first
+EN_DUTCH, EN_WIKDICT, EN_WIKDICT_INFERRED = range(3)
+EN_EVIDENCE = {EN_DUTCH: Evidence.DIRECT, EN_WIKDICT: Evidence.DIRECT, EN_WIKDICT_INFERRED: Evidence.INFERRED}
 FREQUENCY = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/nl/nl_50k.txt"
 
 
@@ -201,7 +204,7 @@ class DutchBuilder(Builder):
 
     def dutch_rows(self, pk: int, item: wiktionary.DutchEntry) -> None:
         for text in item.english:
-            self.english_extra[pk].append((1, text))
+            self.english_extra[pk].append((EN_DUTCH, text))
             self.add_term(pk, Language.ENGLISH, key(text), 3)
         for text in item.russian:
             self.russian[pk].append((RU_OTHER_TABLE, strip_stress(text)))
@@ -215,19 +218,35 @@ class DutchBuilder(Builder):
         for pair in wikdict.read(sources.wikdict("nl-en")):
             self.accept("WikDict nl-en")
             for pk in self.resolve(pair.word, pair.pos):
-                self.english_extra[pk] += [(2 if pair.good else 3, text) for text in pair.translations]
+                self.english_extra[pk] += [
+                    (EN_WIKDICT if pair.good else EN_WIKDICT_INFERRED, text) for text in pair.translations
+                ]
         for pair in wikdict.read(sources.wikdict("en-nl")):
             self.accept("WikDict en-nl")
             for dutch in pair.translations:
                 for pk in self.resolve(dutch, pair.pos):
-                    self.add_term(pk, Language.ENGLISH, key(pair.word), 3 if pair.good else 2)
+                    self.add_reverse_term(pk, Language.ENGLISH, key(pair.word), good=pair.good)
 
     def write_glosses(self) -> None:
         """The Russian meanings, and the English ones of entries the English Wiktionary gave none."""
         self.write_russian()
         for pk, candidates in self.english_extra.items():
+            for rank, text in candidates:
+                if EN_EVIDENCE[rank] not in UNSURE:  # so it finds the word above one an English word only gave back
+                    for word in term_keys(text):
+                        self.add_term(pk, Language.ENGLISH, word, 1)
             if pk not in self.english:
-                self.add_ranked_glosses(pk, Language.ENGLISH, candidates, cap=ENGLISH_GLOSSES, source=SOURCE_DUTCH)
+                shown = self.add_ranked_glosses(
+                    pk,
+                    Language.ENGLISH,
+                    candidates,
+                    cap=ENGLISH_GLOSSES,
+                    source=SOURCE_DUTCH,
+                    evidence=EN_EVIDENCE,
+                )
+                for text, _ in shown:
+                    for word in term_keys(text):
+                        self.add_term(pk, Language.ENGLISH, word, TERM_UNSURE)
         self.write_terms()
 
     def coverage(self) -> dict[str, int]:
@@ -237,6 +256,7 @@ class DutchBuilder(Builder):
     def report(self) -> Report:
         report = super().report()
         entries = Entry.objects.using(self.database)
+        report.counts["entries with only unsure English"] = self.only_unsure(Language.ENGLISH)
         report.counts["nouns with an article"] = entries.filter(pos="noun").exclude(article="").count()
         return report
 

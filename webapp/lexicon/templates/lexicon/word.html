@@ -17,20 +17,25 @@
 
     {% block meanings %}{% endblock %}
 
-    {% if d.russian or 'ru' in d.machine %}
+    {% if d.russian or d.unsure_russian or 'ru' in d.machine %}
       <section>
         <h2 class="lexicon-label">Russian</h2>
         {% if d.russian %}
           <ol class="lexicon-meanings" lang="ru">{% for gloss in d.russian %}<li>{{ gloss.text }}</li>{% endfor %}</ol>
-        {% else %}
+        {% elif 'ru' in d.machine %}
           <p lang="ru">{{ d.machine.ru }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+        {% endif %}
+        {% if d.russian or 'ru' in d.machine %}
+          {% include 'lexicon/partials/unsure_fold.html' with glosses=d.unsure_russian lang='ru' better=True %}
+        {% else %}
+          {% include 'lexicon/partials/unsure_fold.html' with glosses=d.unsure_russian lang='ru' better=False %}
         {% endif %}
       </section>
     {% endif %}
 
     {% if missing %}
       <section>
-        <p class="lexicon-empty">No {% for lang in missing %}{% if lang == 'en' %}English{% else %}Russian{% endif %}{% if not forloop.last %} or {% endif %}{% endfor %} translation in the open sources.</p>
+        <p class="lexicon-empty">No {% if d.unsure_english or d.unsure_russian %}reliable {% endif %}{% for lang in missing %}{% if lang == 'en' %}English{% else %}Russian{% endif %}{% if not forloop.last %} or {% endif %}{% endfor %} translation in the open sources.</p>
         {% if google and perms.lexicon.add_machinetranslation %}
           {% for lang in missing %}
             <form method="post" action="{% url 'lexicon:translate' dictionary.slug entry.lemma entry.pos %}">

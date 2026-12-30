@@ -277,6 +277,19 @@ class TestLexicon(BrowserTestCase):
         expect(self.page.locator("h1")).to_contain_text("het huis")
         self.assert_no_js_errors()
 
+    def test_unsure_translations_are_folded_behind_the_sure_ones(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "pad", "noun"])))
+        toad = self.page.get_by_text("жаба")
+        expect(toad).to_be_hidden()
+        self.page.get_by_text("Unsure translations").click()
+        expect(toad).to_be_visible()
+        self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "gezellig", "adj"])))
+        expect(self.page.get_by_text("уютный")).to_be_visible()
+        self.assert_accessible()
+        self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
     def test_a_conjugation_fits_a_phone(self) -> None:
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "opbellen", "verb"])))

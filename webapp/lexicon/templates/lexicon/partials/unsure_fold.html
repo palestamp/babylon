@@ -1,0 +1,7 @@
+{# a word page's reverse or inferred translations (`glosses` in `lang`): open when nothing `better` is shown #}
+{% if glosses %}
+  <details class="lexicon-fold"{% if not better %} open{% endif %}>
+    <summary>Unsure translations</summary>
+    <ol class="lexicon-meanings" lang="{{ lang }}">{% for gloss in glosses %}<li>{{ gloss.text }}</li>{% endfor %}</ol>
+  </details>
+{% endif %}
