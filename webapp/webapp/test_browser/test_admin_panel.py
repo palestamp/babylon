@@ -1,8 +1,10 @@
 from django.contrib.auth.models import Group, User
 from django.urls import reverse
+from oauth2_provider.models import get_application_model
+from playwright.sync_api import Locator, expect
 
 from webapp.admin_panel.site import SECTIONS
-from webapp.harness import BrowserTestCase, browser_test
+from webapp.harness import BrowserTestCase, api_token, browser_test
 
 PAGES = [
     reverse("admin:index"),
@@ -11,6 +13,9 @@ PAGES = [
     reverse("admin:library_apitoken_add"),
     reverse("admin:oauth2_provider_application_add"),
 ]
+
+
+NARROW = (320, 390, 768)
 
 
 @browser_test
@@ -40,3 +45,62 @@ class TestAdminPanel(BrowserTestCase):
                 self.page.goto(self.url(path))
                 wide = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
                 self.assertLessEqual(self.page.evaluate(wide), 0)
+
+    def test_a_phone_says_which_section_is_open_and_its_menu_works_by_keyboard(self) -> None:
+        tokens = reverse("admin:library_apitoken_changelist")
+        for width in (320, 390):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.page.goto(self.url(tokens))
+                menu = self.page.locator(".panel-menu summary")
+                expect(menu).to_have_text("API tokens")
+                expect(menu).to_be_in_viewport(ratio=1)
+                expect(self.page.locator(".panel-tabs")).to_be_hidden()
+
+                people = self.page.get_by_role("link", name="people", exact=True)
+                expect(people).to_be_hidden()
+                self.tab_to(menu)
+                self.page.keyboard.press("Enter")
+                expect(people).to_be_visible()
+                self.tab_to(people)
+                self.page.keyboard.press("Enter")
+                self.page.wait_for_url("**/auth/user/")
+                expect(menu).to_have_text("people")
+
+        self.page.goto(self.url(reverse("admin:password_change")))
+        expect(self.page.locator(".panel-menu summary")).to_have_text("sections")
+
+    def test_a_tablet_sees_every_tab(self) -> None:
+        self.set_viewport("tablet")
+        self.page.goto(self.url(reverse("admin:training_mealestimate_changelist")))
+        expect(self.page.locator(".panel-menu")).to_be_hidden()
+        for tab in self.page.locator(".panel-tabs a").all():
+            expect(tab).to_be_in_viewport(ratio=1)
+
+    def test_lists_never_scroll_sideways(self) -> None:
+        api_token(self.user)
+        get_application_model().objects.create(
+            name="Claude " * 10,
+            client_type="confidential",
+            authorization_grant_type="authorization-code",
+            redirect_uris="https://claude.ai/api/mcp/auth_callback",
+        )
+        lists = [reverse(f"admin:{name}_changelist") for name in ("auth_user", "library_apitoken")]
+        lists.append(reverse("admin:oauth2_provider_application_changelist"))
+        for width in (*NARROW, 1079, 1080):
+            self.page.set_viewport_size({"width": width, "height": 800})
+            for path in lists:
+                with self.subTest(width=width, path=path):
+                    self.page.goto(self.url(path))
+                    wide = "box => box.scrollWidth - box.clientWidth"
+                    self.assertLessEqual(self.page.locator(".results").evaluate(wide), 0)
+            self.assert_accessible()
+
+    def tab_to(self, target: Locator) -> None:
+        """Press Tab until it has the focus, and see that this shows."""
+        for _ in range(30):
+            self.page.keyboard.press("Tab")
+            if target.evaluate("element => element === document.activeElement"):
+                break
+        expect(target).to_be_focused()
+        self.assertNotEqual(target.evaluate("element => getComputedStyle(element).outlineStyle"), "none")

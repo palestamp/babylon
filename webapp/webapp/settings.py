@@ -109,6 +109,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "webapp.context_processors.feedback",
             ],
+            "libraries": {"panel": "webapp.admin_panel.tags"},
         },
     },
 ]
