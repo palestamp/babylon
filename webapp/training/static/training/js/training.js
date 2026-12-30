@@ -101,13 +101,9 @@ document.addEventListener("alpine:init", () => {
   // A tap cycles a muscle off -> primary -> secondary -> off.
   const NEXT_ROLE = { off: "primary", primary: "secondary", secondary: "off" };
   window.Alpine.data("muscleEditor", (seedId) => ({
-    seed: readJson(seedId),
     roles: {},
     init() {
-      this.reset();
-    },
-    reset() {
-      this.roles = { ...this.seed };
+      this.roles = { ...readJson(seedId) };
     },
     cycle(muscle) {
       const next = NEXT_ROLE[this.roles[muscle] || "off"];

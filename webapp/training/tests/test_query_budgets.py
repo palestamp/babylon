@@ -8,6 +8,7 @@ ceiling and say why.
 import json
 from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 from uuid import uuid4
 
 from django.contrib.auth.models import User
@@ -107,6 +108,15 @@ class TrainingPageBudgets(TrainingData):
         self.grow(1)
         # session + user + its permissions (2: own, groups'), exercises with their usage, their muscles
         self.assert_budget(lambda: self.client.get(reverse("training:exercises")), 6)
+
+    def test_exercise_editors(self) -> None:
+        self.grow(1)
+        pk = Exercise.objects.values_list("pk", flat=True)[0]
+        for name, budget in (("exercise_edit", 5), ("exercise_muscles", 6)):
+            with self.subTest(name):
+                # session + user + its permissions (2), the exercise, and for the muscles their rows
+                url = reverse(f"training:{name}", args=[pk])
+                self.assert_budget(partial(self.client.get, url), budget)
 
     def test_today(self) -> None:
         self.grow(1)

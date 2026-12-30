@@ -1,7 +1,9 @@
 {% comment %}An exercise's muscles, edited in the catalogue row: each chip cycles none, primary, secondary (Alpine
 holds that until save; a set counts 1 for a primary muscle and a half for a secondary one).{% endcomment %}
-<form class="training-muscle-editor training-row-main" method="post" action="{% url 'training:exercise_muscles' exercise.pk %}"
-      x-show="muscling" x-cloak x-data="muscleEditor('{{ row.seed_id }}')">
+{% with exercise=row.exercise %}
+{{ row.roles|json_script:row.seed_id }}
+<form class="training-muscle-editor" method="post" action="{% url 'training:exercise_muscles' exercise.pk %}"
+      x-data="muscleEditor('{{ row.seed_id }}')" @keydown.escape="$dispatch('editor-closed')">
   {% csrf_token %}
   <span class="training-row-name">{{ exercise.name }}</span>
   <span class="training-row-detail">Tap a muscle: primary, then secondary (counts half), then off.</span>
@@ -16,6 +18,7 @@ holds that until save; a set counts 1 for a primary muscle and a half for a seco
   </div>
   <div class="training-actions">
     <button type="submit" class="btn btn-primary">save</button>
-    <button type="button" class="btn btn-default" @click="reset(); muscling = false">cancel</button>
+    <button type="button" class="btn btn-default" @click="$dispatch('editor-closed')">cancel</button>
   </div>
 </form>
+{% endwith %}

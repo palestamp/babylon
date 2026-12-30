@@ -61,11 +61,18 @@ class TenantTests(TestCase):
         self.assertEqual((self.squat.name, self.squat.archived), ("Squat", False))
         self.assertFalse(self.squat.muscles.exists())
 
+    def test_she_is_refused_the_editors(self) -> None:
+        for name in ("exercise_edit", "exercise_muscles"):
+            with self.subTest(view=name):
+                self.assertEqual(self.client.get(reverse(f"training:{name}", args=[self.squat.pk])).status_code, 403)
+
     def test_her_catalogue_page_offers_adding_only(self) -> None:
         html = self.client.get(reverse("training:exercises")).content.decode()
         self.assertIn(reverse("training:exercise_new"), html)
         for hidden in (
-            "exercise_edit",
+            reverse("training:exercise_edit", args=[self.squat.pk]),
+            reverse("training:exercise_muscles", args=[self.squat.pk]),
+            "training-muscle-chip",
             "rename or change kind",
             "archive",
             reverse("training:exercise_delete", args=[1]),

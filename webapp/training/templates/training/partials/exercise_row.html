@@ -1,8 +1,8 @@
-{# One exercise of the catalogue, with its ⋯ menu; editing it (name, kind or muscles) reloads the page. #}
+{# One exercise of the catalogue, with its ⋯ menu; saving an edit (name, kind or muscles) reloads the page at this row. #}
 {% with exercise=row.exercise %}
-{{ row.roles|json_script:row.seed_id }}
-<li class="training-row training-catalogue-row" id="exercise-{{ exercise.pk }}" x-data="{ editing: false, muscling: false }">
-  <div class="training-row-main" x-show="!editing && !muscling">
+<li class="training-row training-catalogue-row" id="exercise-{{ exercise.pk }}" x-data="{ editing: false }"
+    @editor-closed="editing = false; $refs.editor.replaceChildren(); $nextTick(() => $root.querySelector('[aria-haspopup]').focus())">
+  <div class="training-row-main" x-show="!editing">
     <span class="training-row-name">{{ exercise.name }}</span>
     <span class="training-row-detail">
       {% if exercise.kind == 'bodyweight' %}bodyweight reps{% else %}weight &times; reps{% endif %}
@@ -10,24 +10,18 @@
     </span>
     <span class="training-row-detail">{{ row.summary|default:'no muscles yet' }}</span>
   </div>
-  {% include 'training/partials/muscle_editor.html' %}
-  <form class="training-inline-form training-row-main" method="post" action="{% url 'training:exercise_edit' exercise.pk %}" x-show="editing" x-cloak>
-    {% csrf_token %}
-    <input class="form-control" name="name" value="{{ exercise.name }}" maxlength="100" aria-label="Name" required />
-    <select class="form-control" name="kind" aria-label="What you log">
-      <option value="weighted" {% if exercise.kind == 'weighted' %}selected{% endif %}>weight &times; reps</option>
-      <option value="bodyweight" {% if exercise.kind == 'bodyweight' %}selected{% endif %}>bodyweight reps</option>
-    </select>
-    <button type="submit" class="btn btn-primary">save</button>
-    <button type="button" class="btn btn-default" @click="editing = false">cancel</button>
-  </form>
+  {% if perms.training.change_exercise %}
+    {# a form to edit with, loaded when asked for: the row stays until it has arrived #}
+    <div class="training-row-main training-editor-slot" id="editor-{{ exercise.pk }}" x-ref="editor"
+         @htmx:after-swap="editing = true; $nextTick(() => $el.querySelector('input:not([type=hidden]), button')?.focus())"></div>
+  {% endif %}
   {% if perms.training.change_exercise or perms.training.delete_exercise and not exercise.in_plans and not exercise.in_logs %}
-  <div class="training-menu" x-show="!editing && !muscling" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+  <div class="training-menu" :style="editing && 'display: none'" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
     <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ exercise.name }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
     <div class="training-menu-items" x-show="open" x-cloak>
       {% if perms.training.change_exercise %}
-      <button type="button" @click="editing = true; open = false">rename or change kind</button>
-      <button type="button" @click="muscling = true; open = false">muscles</button>
+      <button type="button" hx-get="{% url 'training:exercise_edit' exercise.pk %}" hx-target="#editor-{{ exercise.pk }}" @click="open = false">rename or change kind</button>
+      <button type="button" hx-get="{% url 'training:exercise_muscles' exercise.pk %}" hx-target="#editor-{{ exercise.pk }}" @click="open = false">muscles</button>
       <form method="post" action="{% url 'training:exercise_archive' exercise.pk %}">
         {% csrf_token %}
         <input type="hidden" name="archived" value="{{ exercise.archived|yesno:'0,1' }}" />

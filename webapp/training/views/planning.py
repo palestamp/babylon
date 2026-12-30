@@ -329,7 +329,6 @@ def exercises(request: HttpRequest) -> HttpResponse:
             "active": [row for row in catalogue if not row["exercise"].archived],
             "archived": [row for row in catalogue if row["exercise"].archived],
             "form": ExerciseForm(),
-            "muscles": Muscle.choices,
             "bare": len(bare),
             "suggestable": sum(bool(muscles.suggest(e.name)[0]) for e in bare),
         },
@@ -361,10 +360,14 @@ def exercise_new(request: HttpRequest) -> HttpResponse:
     return redirect("training:exercises")
 
 
-@require_http_methods(["POST"])
+@require_http_methods(["GET", "POST"])
 @permission_required(CHANGE_EXERCISE, raise_exception=True)
 def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
-    form = ExerciseForm(request.POST, instance=get_object_or_404(Exercise, pk=pk))
+    """GET: the form, for the catalogue's row; POST: save it."""
+    exercise = get_object_or_404(Exercise, pk=pk)
+    if request.method == "GET":
+        return render(request, "training/partials/rename_editor.html", {"exercise": exercise})
+    form = ExerciseForm(request.POST, instance=exercise)
     if form.is_valid():
         try:
             with transaction.atomic():
@@ -374,14 +377,18 @@ def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
             messages.warning(request, str(error))
     else:
         messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
-    return redirect("training:exercises")
+    return HttpResponseRedirect(f"{reverse('training:exercises')}#exercise-{pk}")
 
 
-@require_http_methods(["POST"])
+@require_http_methods(["GET", "POST"])
 @permission_required(CHANGE_EXERCISE, raise_exception=True)
 def exercise_muscles(request: HttpRequest, pk: int) -> HttpResponse:
-    """Save an exercise's muscles: one `muscle_<name>` field per muscle, "primary", "secondary" or empty."""
+    """GET: the editor, for the catalogue's row. POST: save, one `muscle_<name>` field per muscle, "primary",
+    "secondary" or empty."""
     exercise = get_object_or_404(Exercise, pk=pk)
+    if request.method == "GET":
+        context = {"row": _catalogue_row(exercise), "muscles": Muscle.choices}
+        return render(request, "training/partials/muscle_editor.html", context)
     roles = {m: request.POST.get(f"muscle_{m}", "") for m in Muscle.values}
     try:
         muscles.set_muscles(
