@@ -70,8 +70,8 @@
               {% with entry=item.found.entry %}
                 <li class="lexicon-row">
                   <span class="lexicon-row-main">
-                    <span class="lexicon-row-word"><a href="{% url 'lexicon:word' dictionary.slug entry.lemma entry.pos %}">{% include 'lexicon/partials/headword.html' %}</a> <span class="lexicon-pos">{{ entry.pos }}</span></span>
-                    {% if item.found.english %}<span class="lexicon-meaning" lang="en">{{ item.found.english|join:'; '|truncatechars:120 }}</span>{% endif %}
+                    <span class="lexicon-row-word"><a href="{% url 'lexicon:word' dictionary.slug entry.lemma entry.pos %}" aria-describedby="lexicon-hard-{{ entry.pk }}">{% include 'lexicon/partials/headword.html' %}</a> <span class="lexicon-pos">{{ entry.pos }}</span></span>
+                    <span class="lexicon-row-about" id="lexicon-hard-{{ entry.pk }}">{% if item.found.english %}<span class="lexicon-meaning" lang="en">{{ item.found.english|join:'; '|truncatechars:120 }}</span>{% endif %}</span>
                   </span>
                   <span class="lexicon-times">{{ item.times }} times</span>
                 </li>

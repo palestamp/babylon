@@ -1,6 +1,7 @@
 """One box for every direction: Dutch (and its forms), English, Russian; words starting with it when nothing matches."""
 
 from lexicon.dictionaries import DUTCH
+from lexicon.models import Entry, Form
 from lexicon.services.search import Found, Results
 from lexicon.services.search import search as search_in
 
@@ -48,3 +49,51 @@ class SearchTests(DutchCase):
         results = search("xyzzy")
         self.assertFalse(results.found)
         self.assertEqual(results.near, [])
+
+
+class FormReasonTests(DutchCase):
+    def why(self, query: str) -> str:
+        return search(query).words[0].via
+
+    def test_a_form_says_why_it_matched_without_the_person(self) -> None:
+        # one of its rows says only "past": that doesn't contradict "singular"
+        self.assertEqual(self.why("liep"), "liep · past singular of lopen")
+        self.assertEqual(self.why("huizen"), "huizen · plural of huis")
+        self.assertEqual(self.why("gelopen"), "gelopen · past participle of lopen")
+        self.assertEqual(self.why("groter"), "groter · comparative of groot")
+        self.assertEqual(self.why("lopen"), "")  # the word itself
+
+    def test_rows_that_disagree_say_only_form_of(self) -> None:
+        huis = Entry.objects.using(DUTCH.slug).get(lemma="huis", pos="noun")
+        for tags in ("definite positive singular", "indefinite positive plural"):
+            Form.objects.using(DUTCH.slug).create(entry=huis, form="huize", key="huize", tags=tags, source="t")
+        self.assertEqual(self.why("huize"), "huize · form of huis")
+
+    def test_molex_tags_are_read(self) -> None:
+        lopen = Entry.objects.using(DUTCH.slug).get(lemma="lopen")
+        tags = "VRB(finiteness=fin,mood=ind,tense=past,NA=sg,PA=1)"
+        Form.objects.using(DUTCH.slug).create(entry=lopen, form="liepte", key="liepte", tags=tags, source="molex")
+        self.assertEqual(self.why("liepte"), "liepte · past singular of lopen")
+
+
+class ReadAnotherWayTests(DutchCase):
+    def test_an_article_to_and_punctuation_are_set_aside(self) -> None:
+        for query, reading in (("het huis", "huis"), ("'t huis", "huis"), ("“huis,”", "huis"), ("to lopen", "lopen")):
+            with self.subTest(query=query):
+                results = search(query)
+                self.assertEqual((results.reading, lemmas(results.words)), (reading, [reading]))
+
+    def test_a_real_entry_of_two_words_wins(self) -> None:
+        Entry.objects.using(DUTCH.slug).create(lemma="de facto", key="de facto", pos="adv")
+        results = search("de facto")
+        self.assertEqual((results.reading, lemmas(results.words)), ("", ["de facto"]))
+        results = search("de fa")  # still on the way to it
+        self.assertEqual((results.reading, lemmas(results.near)), ("", ["de facto"]))
+
+    def test_words_starting_with_what_is_left(self) -> None:
+        results = search("de gez")
+        self.assertEqual((results.reading, lemmas(results.near)), ("gez", ["gezellig"]))
+
+    def test_nothing_left_to_say(self) -> None:
+        self.assertEqual(search("de xyzzy").reading, "")
+        self.assertEqual(search("...").reading, "")

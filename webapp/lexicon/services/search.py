@@ -3,7 +3,8 @@ dictionary's own language (the word, or any inflected form of it: `liep` finds `
 searched by English, as English at once, and both answers are shown. When nothing matches, the words that start with it
 are offered instead, and where the dictionary guesses (`Dictionary.guesses`), another reading of it: the dropped g back
 (fightin → fighting), the possessive off (ragman's), or a compound taken apart (bonewhite or rue-tinged → its two
-words). Each list comes best first: the strongest match, then the most frequent word."""
+words). Each list comes best first: the strongest match, then the most frequent word. A query nothing is written as is
+read once more without the punctuation around it or a leading article or "to" (`_without_extras`)."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ from dataclasses import dataclass, field
 from django.db.models import BooleanField, ExpressionWrapper, F, Prefetch, Q
 from django.db.models.expressions import OrderBy
 
-from ..dictionaries import Dictionary
+from ..dictionaries import DUTCH, Dictionary
 from ..models import Entry, Form, Gloss, Language, Term
 from ..normalize import is_cyrillic, key
 
@@ -19,6 +20,54 @@ LIMIT = 12
 GLOSSES_SHOWN = 3  # meanings per language on a result
 PART = 3  # the shortest half a compound is split into
 _UNRANKED = 10**9
+
+_PUNCTUATION = '"“”„«»‘.,;:!?()[]{}'  # not an apostrophe: 'em, sanctionin'
+_PARTICLES = {"to", "the", "a", "an"}
+_DUTCH_PARTICLES = {"de", "het", "een", "'t"}
+
+# A form's tags that say it is inflected, and those that say it is another spelling.
+_INFLECTED = frozenset(
+    [
+        "past",
+        "present",
+        "plural",
+        "singular",
+        "participle",
+        "gerund",
+        "comparative",
+        "superlative",
+        "diminutive",
+        "imperative",
+        "infinitive",
+    ]
+)
+_SPELT_OTHERWISE = frozenset(
+    [
+        "alternative",
+        "misspelling",
+        "abbreviation",
+        "contraction",
+        "initialism",
+        "ellipsis",
+        "clipping",
+        "pronunciation-spelling",
+    ]
+)
+# rows left aside when a form has others: rarer uses would contradict the everyday one
+_MARKED = frozenset(["archaic", "dated", "obsolete", "formal", "Flanders", "colloquial"])
+# GiGaNT-Molex's tags: `VRB(finiteness=fin,mood=ind,tense=past,NA=sg,PA=1)`
+_MOLEX = {
+    "tense=past": "past",
+    "tense=pres": "present",
+    "NA=sg": "singular",
+    "NA=pl": "plural",
+    "number=sg": "singular",
+    "number=pl": "plural",
+    "degree=comp": "comparative",
+    "degree=sup": "superlative",
+    "finiteness=part": "participle",
+    "finiteness=inf": "infinitive",
+}
 
 
 @dataclass
@@ -28,7 +77,7 @@ class Found:
     entry: Entry
     english: list[str]
     russian: list[str]
-    via: str = ""  # the other spelling it was found by, and what that is: "an’: contraction"
+    via: str = ""  # why it matched: "liep · past singular of lopen", or a spelling: "an’: contraction"
 
 
 @dataclass
@@ -42,6 +91,7 @@ class Guess:
 @dataclass
 class Results:
     query: str
+    reading: str = ""  # what was looked up instead: "huis" for "het huis"
     russian_query: bool = False
     words: list[Found] = field(default_factory=list)  # the word itself, or a form of it
     from_english: list[Found] = field(default_factory=list)
@@ -52,6 +102,10 @@ class Results:
     @property
     def found(self) -> bool:
         return bool(self.words or self.from_english or self.from_russian)
+
+    @property
+    def looked_up(self) -> str:
+        return self.reading or self.query
 
 
 def _rank() -> OrderBy:
@@ -93,8 +147,11 @@ def _terms(database: str, lang: str, word: str) -> list[int]:
     return _ordered(terms.order_by("-weight", F("entry__rank").asc(nulls_last=True)).values_list("entry_id", flat=True))
 
 
-def _spelt(database: str, word: str) -> tuple[list[int], dict[int, str]]:
-    """The entries written `word`, then those it is a form of; and for the latter, which form it is."""
+Row = tuple[str, str, str]  # a form as found: how it is written, its tags, its source
+
+
+def _spelt(database: str, word: str) -> tuple[list[int], dict[int, list[Row]]]:
+    """The entries written `word`, then those it is a form of; and for the latter, the rows that say which form."""
     entries = Entry.objects.using(database).filter(key=word).order_by(_rank(), "lemma")
     spelt = list(entries.values_list("pk", "lemma")[: LIMIT * 4])
     exact = [pk for pk, lemma in sorted(spelt, key=lambda row: row[1] != row[1].lower())]  # `saw` before `SAW`
@@ -108,12 +165,69 @@ def _spelt(database: str, word: str) -> tuple[list[int], dict[int, str]]:
         )
         .values_list("entry_id", "form", "tags", "source")[: LIMIT * 4]
     )
-    via: dict[int, str] = {}
-    for pk, form, tags, _ in sorted(forms, key=lambda row: row[3] != Form.SPELLING):  # its own page says most
-        kinds = ", ".join(tag.replace("-", " ") for tag in tags.split())
+    via: dict[int, list[Row]] = {}
+    for pk, form, tags, source in sorted(forms, key=lambda row: row[3] != Form.SPELLING):  # its own page says most
         if pk not in exact:
-            via.setdefault(pk, f"{form}: {kinds}" if kinds else form)
+            via.setdefault(pk, []).append((form, tags, source))
     return _ordered([*exact, *(pk for pk, *_ in forms)]), via
+
+
+def _features(tags: str) -> set[str]:
+    """What a form's tags say, in one vocabulary for Wiktionary's and Molex's."""
+    if "(" not in tags:
+        return set(tags.split())
+    parts = tags.partition("(")[2].removesuffix(")").split(",")
+    return {_MOLEX[part] for part in parts if part in _MOLEX}
+
+
+def _which_form(rows: list[set[str]]) -> str:
+    """ "past singular", from every row of one form: only what no row contradicts, "" if that is nothing. Never the
+    person."""
+    rows = [row for row in rows if not row & _MARKED] or rows
+
+    def only(*values: str) -> str:
+        found = {value for row in rows for value in values if value in row}
+        return found.pop() if len(found) == 1 else ""
+
+    degree = only("comparative", "superlative")
+    said = [degree, only("diminutive"), only("past", "present")]
+    if all("participle" in row for row in rows):
+        said.append("participle")
+    elif all("gerund" in row for row in rows):
+        said.append("gerund")
+    elif not degree and not any("participle" in row for row in rows):  # `groter` is no "singular"
+        said.append(only("singular", "plural"))
+    return " ".join(filter(None, said))
+
+
+def _why(dictionary: Dictionary, lemma: str, rows: list[Row]) -> str:
+    """Why a word that isn't written as asked matched. Where the dictionary guesses (English), another spelling says
+    what kind it is."""
+    form, tags, _ = rows[0]
+    features = [_features(row_tags) for _, row_tags, _ in rows]
+    inflected = [found for found in features if found & _INFLECTED and not found & _SPELT_OTHERWISE]
+    if dictionary.guesses and not (features[0] & _INFLECTED and not features[0] & _SPELT_OTHERWISE):
+        kinds = ", ".join(tag.replace("-", " ") for tag in tags.split())
+        return f"{form}: {kinds}" if kinds else form
+    return f"{form} · {_which_form(inflected) or 'form'} of {lemma}"
+
+
+def _without_extras(dictionary: Dictionary, word: str) -> str:
+    """`het huis`, `to walk`, `“sanction,”` without what isn't part of the word: "" if nothing is left."""
+
+    def bare(text: str) -> str:
+        while True:
+            stripped = text.strip(_PUNCTUATION + " ")
+            if len(stripped) > 1 and stripped.startswith("'") and stripped.endswith("'"):
+                stripped = stripped[1:-1]
+            if stripped == text:
+                return text
+            text = stripped
+
+    text = bare(word)
+    first, _, rest = text.partition(" ")
+    particles = _PARTICLES | _DUTCH_PARTICLES if dictionary.language == DUTCH.language else _PARTICLES
+    return bare(rest) if rest and first in particles else text
 
 
 def _compound(database: str, word: str) -> tuple[str, list[int]] | None:
@@ -167,35 +281,58 @@ def _guess(database: str, word: str) -> tuple[str, list[int]] | None:
     return _compound(database, word.removesuffix("'s"))
 
 
+def _exact(dictionary: Dictionary, word: str) -> tuple[dict[str, list[int]], dict[int, list[Row]]]:
+    """The lists of entries `word` matches as it stands, and why those that are written otherwise did."""
+    database = dictionary.slug
+    if is_cyrillic(word):
+        return {"from_russian": _terms(database, Language.RUSSIAN, word)}, {}
+    words, via = _spelt(database, word)
+    lists = {"words": words}
+    if Language.ENGLISH in dictionary.searched:
+        lists["from_english"] = _terms(database, Language.ENGLISH, word)
+    return lists, via
+
+
+def _near(database: str, word: str) -> list[int]:
+    """The entries starting with `word`."""
+    if is_cyrillic(word):
+        terms = Term.objects.using(database).filter(lang=Language.RUSSIAN, **_starting(word))
+        return _ordered(terms.order_by("key", "-weight").values_list("entry_id", flat=True)[: LIMIT * 4])
+    entries = Entry.objects.using(database).filter(**_starting(word))
+    return list(entries.order_by(_rank(), "key").values_list("pk", flat=True)[:LIMIT])
+
+
 def search(dictionary: Dictionary, query: str) -> Results:
     database = dictionary.slug
     word = key(query)[:200]
-    results = Results(query=query.strip(), russian_query=is_cyrillic(word))
+    results = Results(query=query.strip())
     if not word:
         return results
-    lists: dict[str, list[int]] = {}
-    via: dict[int, str] = {}
+    lists, via = _exact(dictionary, word)
     guess = None
-    if results.russian_query:
-        lists["from_russian"] = _terms(database, Language.RUSSIAN, word)
-        if not lists["from_russian"]:
-            near = Term.objects.using(database).filter(lang=Language.RUSSIAN, **_starting(word))
-            lists["near"] = _ordered(near.order_by("key", "-weight").values_list("entry_id", flat=True)[: LIMIT * 4])
-    else:
-        lists["words"], via = _spelt(database, word)
-        if Language.ENGLISH in dictionary.searched:
-            lists["from_english"] = _terms(database, Language.ENGLISH, word)
+    if not any(lists.values()):
+        bare = _without_extras(dictionary, word)
+        if bare and bare != word:
+            lists, via = _exact(dictionary, bare)
+        else:
+            bare = word
         if not any(lists.values()):
-            if dictionary.guesses:
-                guess = _guess(database, word)
-            entries = Entry.objects.using(database).filter(**_starting(word))
-            lists["near"] = list(entries.order_by(_rank(), "key").values_list("pk", flat=True)[:LIMIT])
+            if dictionary.guesses and not is_cyrillic(bare):
+                guess = _guess(database, bare)
+            # the words starting with all that was typed come first: `a pri` is on the way to `a priori`
+            lists["near"] = _near(database, word)
+            if not lists["near"] and bare != word:
+                lists["near"] = _near(database, bare)
+                results.reading = bare if lists["near"] or guess else ""
+        else:
+            results.reading = bare
+        word = bare
+    results.russian_query = is_cyrillic(word)
     ids = [*listed for listed in lists.values()] + (guess[1] if guess else [])
     found = with_glosses(database, ids)
-    if dictionary.guesses:
-        for pk, how in via.items():
-            if pk in found:
-                found[pk].via = how
+    for pk, rows in via.items():
+        if pk in found:
+            found[pk].via = _why(dictionary, found[pk].entry.lemma, rows)
     for name, listed in lists.items():
         setattr(results, name, [found[pk] for pk in listed if pk in found])
     if guess:

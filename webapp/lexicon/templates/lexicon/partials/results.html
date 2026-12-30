@@ -1,20 +1,21 @@
 {% if results %}
+  {% if results.reading %}<p class="lexicon-muted">Showing “{{ results.reading }}” for “{{ results.query }}”.</p>{% endif %}
   {% if results.words %}
     <section>
       <h2 class="lexicon-label">{{ dictionary.name }}</h2>
-      <ul class="lexicon-rows">{% for found in results.words %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+      <ul class="lexicon-rows">{% for found in results.words %}{% include 'lexicon/partials/word_row.html' with section='w' %}{% endfor %}</ul>
     </section>
   {% endif %}
   {% if results.from_english %}
     <section>
-      <h2 class="lexicon-label">{{ dictionary.name }} for English “{{ results.query }}”</h2>
-      <ul class="lexicon-rows">{% for found in results.from_english %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+      <h2 class="lexicon-label">{{ dictionary.name }} for English “{{ results.looked_up }}”</h2>
+      <ul class="lexicon-rows">{% for found in results.from_english %}{% include 'lexicon/partials/word_row.html' with section='e' %}{% endfor %}</ul>
     </section>
   {% endif %}
   {% if results.from_russian %}
     <section>
-      <h2 class="lexicon-label">{{ dictionary.name }} for Russian “{{ results.query }}”</h2>
-      <ul class="lexicon-rows">{% for found in results.from_russian %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+      <h2 class="lexicon-label">{{ dictionary.name }} for Russian “{{ results.looked_up }}”</h2>
+      <ul class="lexicon-rows">{% for found in results.from_russian %}{% include 'lexicon/partials/word_row.html' with section='r' %}{% endfor %}</ul>
     </section>
   {% endif %}
   {% if not results.found %}
@@ -22,13 +23,13 @@
     {% if results.guess %}
       <section>
         <h2 class="lexicon-label">Maybe “{{ results.guess.reading }}”</h2>
-        <ul class="lexicon-rows">{% for found in results.guess.words %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+        <ul class="lexicon-rows">{% for found in results.guess.words %}{% include 'lexicon/partials/word_row.html' with section='g' %}{% endfor %}</ul>
       </section>
     {% endif %}
     {% if results.near %}
       <section>
-        <h2 class="lexicon-label">Starting with “{{ results.query }}”</h2>
-        <ul class="lexicon-rows">{% for found in results.near %}{% include 'lexicon/partials/word_row.html' %}{% endfor %}</ul>
+        <h2 class="lexicon-label">Starting with “{{ results.looked_up }}”</h2>
+        <ul class="lexicon-rows">{% for found in results.near %}{% include 'lexicon/partials/word_row.html' with section='n' %}{% endfor %}</ul>
       </section>
     {% endif %}
   {% endif %}

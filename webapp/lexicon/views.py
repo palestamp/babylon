@@ -1,12 +1,15 @@
 """The dictionaries' pages: one search box per dictionary (its results swapped in by HTMX while typing), a word's page,
 and for each dictionary a person's volume of saved words, their review and its statistics."""
 
+from collections import Counter
+
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
+from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
@@ -59,10 +62,16 @@ def home(request: HttpRequest, dictionary: str) -> HttpResponse:
     results = search(current, query) if query else None
     context: dict[str, object] = {"dictionary": current, "query": query, "results": results}
     if request.headers.get("HX-Target") == "lexicon-results":
-        return render(request, "lexicon/partials/results.html", context)
-    context |= _context(request, current, review.standing(current, user).due)
-    context |= {"recent": words.recent(current, user), "empty": _empty(current)}
-    return render(request, "lexicon/home.html", context)
+        response = render(request, "lexicon/partials/results.html", context)
+    else:
+        context |= _context(request, current, review.standing(current, user).due)
+        recent = words.recent(current, user)
+        twice = {lemma for lemma, count in Counter(one.lemma for one in recent).items() if count > 1}
+        context |= {"recent": recent, "twice": twice, "empty": _empty(current)}
+        response = render(request, "lexicon/home.html", context)
+    # the results alone and the whole page share an address: going back must not show the one for the other
+    patch_vary_headers(response, ["HX-Target"])
+    return response
 
 
 def _word_page(

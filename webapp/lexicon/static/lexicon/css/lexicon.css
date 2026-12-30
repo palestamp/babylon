@@ -103,15 +103,19 @@
   color: var(--ink);
   font-family: var(--serif);
   font-size: 1.35rem;
-  outline: none;
 }
 
 .lexicon-search input[type="search"]:focus {
   border-bottom-color: var(--ink);
 }
 
+/* the idle page (the review, the words looked up lately) makes way for whatever is in the box */
+.lexicon-search:has(input:not(:placeholder-shown)) ~ #lexicon-idle {
+  display: none;
+}
+
 .lexicon ::placeholder {
-  color: var(--faint);
+  color: var(--muted);
   font-family: var(--ui);
   font-size: var(--fs);
   font-style: italic;
@@ -153,6 +157,16 @@
   margin: 0;
 }
 
+/* where the keyboard is (Bootstrap takes the outline off buttons) */
+.lexicon a:focus-visible,
+.lexicon summary:focus-visible,
+.lexicon .btn:focus-visible,
+.lexicon input[type="search"]:focus-visible,
+.lexicon textarea:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 /* ---- a saved word's note, written on a blank like the search's ---- */
 .lexicon-note {
   display: flex;
@@ -175,7 +189,6 @@
 
 .lexicon-note textarea:focus {
   border-bottom-color: var(--ink);
-  outline: none;
 }
 
 .lexicon-note-actions {
@@ -469,7 +482,6 @@
   gap: .75rem;
   align-items: baseline;
   justify-content: space-between;
-  padding: .55rem 0;
   border-top: 1px solid var(--hair);
 }
 
@@ -477,11 +489,36 @@
   border-top: 0;
 }
 
+/* the headword is the link, stretched over all of its side of the row */
 .lexicon-row-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .2rem;
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.lexicon-row-about {
   display: flex;
   flex-direction: column;
-  gap: .1rem;
-  min-width: 0;
+  gap: .2rem;
+}
+
+.lexicon .lexicon-row-word a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.lexicon .lexicon-row-word a:focus-visible {
+  outline: none;
+}
+
+.lexicon .lexicon-row-word a:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
 .lexicon-row-word {
@@ -494,15 +531,20 @@
 }
 
 .lexicon-pos {
-  color: var(--faint);
+  color: var(--muted);
   font-family: var(--ui);
   font-size: var(--fs-xs);
   font-style: italic;
 }
 
+/* a list is read, not scanned past: its small print stays readable on a desk too */
+.lexicon-row .lexicon-pos {
+  font-size: 13px;
+}
+
 .lexicon-meaning {
   color: var(--muted);
-  font-size: var(--fs-small);
+  font-size: 14px;
 }
 
 .lexicon-meaning[lang="ru"] {
@@ -686,7 +728,7 @@
 }
 
 .lexicon-google {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-xs);
 }
 
@@ -727,6 +769,13 @@ body:has(.lexicon-credits) > footer {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.lexicon-recent a {
+  display: inline-flex;
+  gap: .35rem;
+  align-items: center;
+  min-height: var(--tap);
 }
 
 /* ---- the shared feedback box (webapp feedback.css) in the bottom right corner, made thumb-sized; this sheet
