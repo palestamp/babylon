@@ -112,8 +112,8 @@ class TrainingPageBudgets(TrainingData):
         self.grow(1)
         # session + user + its permissions (2: own, groups'), the open session, recent sessions with their done sets, the active program, its workouts,
         # their planned exercises with names, the latest finished session of the program (rotation), readiness
-        # (every exercise's muscles, the sets done in the recovery window)
-        self.assert_budget(lambda: self.client.get(reverse("training:home")), 12)
+        # (every exercise's muscles, the sets done in the recovery window), the open session's next set
+        self.assert_budget(lambda: self.client.get(reverse("training:home")), 13)
 
     def test_session_page(self) -> None:
         self.grow(1)

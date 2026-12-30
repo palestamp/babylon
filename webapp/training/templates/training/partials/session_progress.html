@@ -1,0 +1,11 @@
+{# Where you are in an open session. `oob`: sent with an action's answer, to replace the one on the page. #}
+<nav class="training-progress" id="session-progress" aria-label="Progress" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% if sets %}
+    <p class="training-row-detail"><span class="training-number">{{ done }}</span> of {{ sets }} sets done</p>
+    <ul>
+      {% for row in progress %}
+        <li><a href="#session-exercise-{{ row.item.pk }}">{{ row.item.exercise.name }} <span class="training-row-detail">{{ row.done }}/{{ row.sets }}</span></a></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</nav>

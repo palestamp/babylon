@@ -1,0 +1,6 @@
+{# The editor's heading; a rename answers with it. #}
+<div id="workout-title">
+  <a class="training-crumb" href="{% url 'training:plan' %}#program-{{ workout.program_id }}">{{ workout.program.name }}</a>
+  <h1 class="training-title">{{ workout.name }}</h1>
+  {% if workout.note %}<p class="training-row-detail">{{ workout.note|linebreaksbr }}</p>{% endif %}
+</div>

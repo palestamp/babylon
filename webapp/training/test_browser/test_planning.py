@@ -106,3 +106,29 @@ class TestPlanning(BrowserTestCase):
         assert box is not None
         self.assertGreaterEqual(box["height"], 44)
         self.assert_no_js_errors()
+
+    def test_an_open_card_keeps_its_rows_while_others_are_added_and_moved(self) -> None:
+        workout = add_workout(create_program(self.user, "P"), "Day")
+        for name in ("Bench press", "Barbell row"):
+            add_planned_exercise(workout, Exercise.objects.create(name=name))
+        self.accept_dialogs()
+        self.page.goto(self.url(reverse("training:workout", args=[workout.pk])))
+        self.page.wait_for_function("() => window.Alpine && !document.querySelector('[x-cloak]')")
+        cards = self.page.locator("li.training-card")
+        bench = cards.filter(has_text="Bench press")
+        bench.get_by_role("button", name="edit").click()
+        typed = bench.locator("input[name=reps_min]").first
+        typed.fill("9")
+
+        cards.filter(has_text="Barbell row").get_by_role("button", name="Move up").click()
+        expect(cards.first).to_contain_text("Barbell row")
+        expect(cards.first.get_by_role("button", name="Move up")).to_be_disabled()
+        self.page.fill("#add-exercise-name", "Curl")
+        self.page.locator(".training-add-exercise button[type=submit]").click()
+        expect(cards).to_have_count(3)
+        cards.filter(has_text="Barbell row").get_by_role("button", name="Remove", exact=True).click()
+        expect(cards).to_have_count(2)
+
+        expect(typed).to_have_value("9")
+        expect(cards.first.locator(".training-row-place").first).to_have_text("1")
+        self.assert_no_js_errors()

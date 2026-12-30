@@ -6,7 +6,7 @@
     <h1 class="training-title">Today</h1>
 
     {% if current %}
-      <a class="btn btn-primary training-continue" href="{% url 'training:session' current.pk %}">
+      <a class="btn btn-primary training-continue" href="{% url 'training:session' current.pk %}{% if resume %}#set-{{ resume.pk }}{% endif %}">
         Continue {{ current.title|default:'the free session' }}
         <span>started {% now 'Ymd' as today %}{% if current.started_at|date:'Ymd' != today %}{{ current.started_at|date:'D j M' }}, {% endif %}{{ current.started_at|time:'H:i' }}</span>
       </a>

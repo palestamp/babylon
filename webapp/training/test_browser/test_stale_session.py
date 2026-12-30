@@ -17,8 +17,8 @@ class TestStaleSession(BrowserTestCase):
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("training:session", args=[session.pk])))
 
-        self.page.get_by_role("button", name="Actions for Bench press").click()
-        self.page.get_by_role("button", name="+ set").dblclick()
+        self.wait_for_scripts()
+        self.page.get_by_role("button", name="Add a set of Bench press").dblclick()
         expect(self.page.locator(".training-set")).to_have_count(2)
 
         extra = SessionSet.objects.get(session_exercise=item, position=2)

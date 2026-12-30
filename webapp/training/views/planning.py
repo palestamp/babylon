@@ -1,5 +1,6 @@
 """The plan's pages. Programs and the catalogue change rarely: plain posts and a reload. The workout editor is
-long and edited card by card: its actions answer HTMX with the card or the exercise list (`partials/`)."""
+long and edited card by card, and a card being edited keeps its unsaved rows: actions answer HTMX with no more than
+the card they are about, and say the cards' order (`PLAN_ORDER`) for the page to arrange what it has."""
 
 from typing import Any
 
@@ -11,7 +12,7 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
-from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
+from django_htmx.http import HttpResponseClientRedirect, reswap, retarget, trigger_client_event
 
 from ..access import ADD_EXERCISE, CHANGE_EXERCISE, DELETE_EXERCISE
 from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set_rows_from
@@ -23,6 +24,7 @@ from .common import lifter
 
 DIRECTIONS = {"up": -1, "down": 1}
 PLAN_CHANGED = "training-plan-changed"  # the editor's muscles reload on it (partials/workout_muscles.html)
+PLAN_ORDER = "training-plan-order"  # the planned exercises in order, for the editor's script
 
 
 def _plan_at(anchor: str) -> HttpResponseRedirect:
@@ -128,10 +130,17 @@ def workout_add(request: HttpRequest, pk: int) -> HttpResponse:
 @require_http_methods(["POST"])
 def workout_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form = WorkoutForm(request.POST)
-    if form.is_valid():
-        planning.edit_workout(_workout(request, pk), form.cleaned_data["name"], form.cleaned_data["note"])
-    else:
+    item = _workout(request, pk)
+    if not form.is_valid():
+        if request.headers.get("HX-Request"):
+            return _alert(request, "#rename-error", "A workout needs a name.")
         messages.warning(request, "A workout needs a name.")
+    else:
+        planning.edit_workout(item, form.cleaned_data["name"], form.cleaned_data["note"])
+        if request.headers.get("HX-Request"):  # in place: a reload would close the cards being edited
+            response = render(request, "training/partials/workout_title.html", {"workout": item})
+            trigger_client_event(response, "training-renamed")
+            return response
     return redirect("training:workout", pk)
 
 
@@ -179,19 +188,24 @@ def _card(
     }
 
 
-def _list_context(workout: Workout, editing: int | None = None, **extra: Any) -> dict[str, Any]:
+def _list_context(workout: Workout) -> dict[str, Any]:
     """What `partials/exercise_list.html` shows: the cards in order and the add form."""
     planned = list(workout.exercises.select_related("exercise").prefetch_related("sets"))
-    cards = [
-        _card(p, is_first=i == 0, is_last=i == len(planned) - 1, editing=p.pk == editing) for i, p in enumerate(planned)
-    ]
+    cards = [_card(p, is_first=i == 0, is_last=i == len(planned) - 1) for i, p in enumerate(planned)]
     names = list(Exercise.objects.filter(archived=False).values_list("name", flat=True))
-    return {"workout": workout, "cards": cards, "names": names, "add_form": AddExerciseForm(), **extra}
+    return {"workout": workout, "cards": cards, "names": names, "add_form": AddExerciseForm()}
 
 
-def _exercise_list(request: HttpRequest, workout: Workout, **extra: Any) -> HttpResponse:
-    """The editor's body: what its list actions (add, move, remove) answer with."""
-    return render(request, "training/partials/exercise_list.html", _list_context(workout, **extra))
+def _in_order(response: HttpResponse, workout: Workout) -> HttpResponse:
+    order = list(workout.exercises.order_by("position").values_list("pk", flat=True))
+    trigger_client_event(response, PLAN_ORDER, {"order": order})
+    return response
+
+
+def _alert(request: HttpRequest, slot: str, message: str) -> HttpResponse:
+    """Say why in the editor's `slot`, leaving its cards as they are."""
+    response = render(request, "training/partials/alert.html", {"message": message})
+    return reswap(retarget(response, slot), "innerHTML")
 
 
 def _plan_changed(response: HttpResponse) -> HttpResponse:
@@ -226,17 +240,21 @@ def workout_muscles(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
+    """Answers with the new card alone, open, to put after the others."""
     item = _workout(request, pk)
     form = AddExerciseForm(request.POST)
     if not form.is_valid():
-        return _exercise_list(request, item, add_error="Name the exercise to add.")
+        return _alert(request, "#add-error", "Name the exercise to add.")
     try:
         added = planning.plan_exercise(
             lifter(request), item, form.cleaned_data["name"], form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED
         )
     except TrainingError as error:
-        return _exercise_list(request, item, add_error=str(error))
-    return _plan_changed(_exercise_list(request, item, editing=added.pk))
+        return _alert(request, "#add-error", str(error))
+    card = _card(added, is_first=added.position == 1, is_last=True, editing=True)
+    response = render(request, "training/partials/exercise_card.html", {"card": card})
+    trigger_client_event(response, "training-exercise-added", {"name": added.exercise.name})
+    return _plan_changed(_in_order(response, item))
 
 
 @require_http_methods(["POST"])
@@ -271,20 +289,20 @@ def planned_save(request: HttpRequest, pk: int) -> HttpResponse:
 def planned_reorder(request: HttpRequest, pk: int) -> HttpResponse:
     planned = _planned(request, pk)
     direction = _direction(request)
-    error = None
     if direction is not None:
         try:
             planning.move_planned_exercise(planned, direction)
         except TrainingError as problem:
-            error = str(problem)
-    return _exercise_list(request, planned.workout, list_error=error)
+            return _in_order(_alert(request, "#list-error", str(problem)), planned.workout)
+    return _in_order(reswap(HttpResponse(), "none"), planned.workout)
 
 
 @require_http_methods(["POST"])
 def planned_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Answers with nothing in the card's place."""
     planned = _planned(request, pk)
     planning.remove_planned_exercise(planned)
-    return _plan_changed(_exercise_list(request, planned.workout))
+    return _plan_changed(_in_order(HttpResponse(), planned.workout))
 
 
 # ---- the catalogue ----

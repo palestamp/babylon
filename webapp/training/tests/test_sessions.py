@@ -277,7 +277,7 @@ class LoggingTests(TestCase):
 
         result = summary(self.session)
 
-        self.assertEqual((result.done, result.sets), (1, 4))
+        self.assertEqual((result.done, result.sets), (1, 3))  # the skipped row is out
         self.assertEqual(result.skipped, ["Barbell row"])
         self.assertEqual(result.added, ["Face pull"])
         self.assertEqual(result.swapped, [("Bench press", "Dumbbell press")])
