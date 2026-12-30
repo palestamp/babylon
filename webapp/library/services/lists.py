@@ -30,13 +30,13 @@ def lists_with_covers(user: Any) -> Sequence[List]:
                 "assignments",
                 queryset=ListAssignment.objects.select_related("book", "book__book_image")
                 .defer(*defer_cover_blobs("book__book_image"))
-                .order_by("rank"),
+                .order_by("rank")[:COVERS_PER_LIST],  # of each list
                 to_attr="cover_assignments",
             )
         )
     )
     for list_ in lists:
-        list_.covers = [a.book for a in list_.cover_assignments[:COVERS_PER_LIST]]
+        list_.covers = [a.book for a in list_.cover_assignments]
     return lists
 
 

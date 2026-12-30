@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from itertools import batched
 
 from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
 
 from ..models import Book, BookEmbedding
 from .ai import AIUnavailable, ai_enabled, embed
@@ -130,8 +132,14 @@ class BookEmbedder:
             embedding.set_vector(vector)
             embedding.model_version = self.model_version
             embedding.input_hash = input_hash
-        BookEmbedding.objects.bulk_create(new)
-        BookEmbedding.objects.bulk_update(changed, ["vector", "model_version", "input_hash", "updated_at"])
+        with transaction.atomic():
+            # bulk_update sets no `auto_now`, and the index in every process knows a change by the latest time. Taken
+            # with the write lock held, so that a later commit never has an earlier time.
+            now = timezone.now()
+            for embedding in changed:
+                embedding.updated_at = now
+            BookEmbedding.objects.bulk_create(new)
+            BookEmbedding.objects.bulk_update(changed, ["vector", "model_version", "input_hash", "updated_at"])
         # The embeddings changed, so these books' recommendations are stale
         recommender = SemanticRecommender()
         for book, _, _ in chunk:

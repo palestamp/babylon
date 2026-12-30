@@ -496,6 +496,7 @@ class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
 
     objects = OwnedQuerySet.as_manager()
 
+    ranked_assignments: builtins.list[ListAssignment]  # set by graphql.types for a query's lists
     # Set by services.lists.lists_with_covers (`book_count` and `cover_assignments` come from the plugin)
     covers: list[Book]
 

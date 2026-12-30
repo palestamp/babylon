@@ -2,6 +2,7 @@
 
 import json
 from datetime import date
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -10,6 +11,7 @@ from django.urls import reverse
 from openai import OpenAIError
 
 from library.models import Book, BookEmbedding
+from library.services.book_embedder import BookEmbedder
 from library.services.book_search import BookSearch
 from library.services.semantic_search import clear_index_cache, embedding_index, semantic_hits, semantic_matches
 from library.tests.factories import make_book, owner
@@ -97,6 +99,12 @@ class SemanticHitsTests(SemanticTestCase):
         embedding.set_vector([0.0, 1.0, 0.0])
         embedding.save()  # rewritten: reloaded
         self.assertEqual(list(semantic_hits(QUERY)), [extra.pk])
+
+    def test_embedding_a_book_again_reaches_a_loaded_index(self):
+        embedding_index()
+        with patch("library.services.book_embedder.embed", return_value=[[1.0, 0.0, 0.0]]):
+            BookEmbedder().generate_embedding(self.cooking)  # as many rows as before
+        self.assertIn(self.cooking.pk, semantic_hits(QUERY))
 
     def test_the_index_is_loaded_once_while_nothing_changes(self):
         self.assertIs(embedding_index(), embedding_index())

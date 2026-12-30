@@ -1,12 +1,14 @@
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import Client, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from library.models import ApiToken
-from library.tests.factories import owner
+from library.tests.factories import make_review, owner
 
 
 class TestGraphQL(TestCase):
@@ -153,6 +155,31 @@ class TestGraphQLQueries(TestCase):
         data = self.run_query('{ list(slug: "fav") { name books { title } } }')
         self.assertEqual(data["list"], {"name": "Fav", "books": [{"title": "Alpha"}]})
         self.assertIsNone(self.run_query('{ list(slug: "nope") { name } }')["list"])
+
+    def test_the_books_of_a_list_are_in_its_order_with_ones_own_reading(self):
+        from library.models import List
+        from library.services import lists
+
+        gamma = self.books[2]
+        make_review(gamma, date_read=date(2023, 1, 1), user=get_user_model().objects.create_user("other"))
+        lists.add_books(self.list, [self.books[1].pk, gamma.pk])
+        lists.move_book(self.list, gamma.pk, after_id=None, before_id=self.alpha.pk)
+        List.objects.create(name="Empty", user=owner())
+        fields = "slug books { title isRead imageUrl works { title } }"
+
+        with CaptureQueriesContext(connection) as queries:
+            fav, empty = self.run_query(f"{{ lists {{ {fields} }} }}")["lists"]
+        self.assertEqual(
+            [(b["title"], b["isRead"]) for b in fav["books"]], [("Gamma", False), ("Alpha", True), ("Beta", False)]
+        )
+        self.assertEqual(fav["books"][1]["works"], [{"title": "W1"}])
+        self.assertEqual(empty["books"], [])
+        self.assertFalse([q for q in queries if "blob" in q["sql"]])
+        self.assertEqual(self.run_query(f'{{ list(slug: "fav") {{ {fields} }} }}')["list"], fav)
+
+    def test_a_list_asked_for_twice_under_two_names(self):
+        data = self.run_query("{ lists { a: books { title } b: books { isRead } } }")
+        self.assertEqual(data["lists"], [{"a": [{"title": "Alpha"}], "b": [{"isRead": True}]}])
 
     def test_search_and_pagination(self):
         data = self.run_query('{ books(search: "Beta") { title } }')

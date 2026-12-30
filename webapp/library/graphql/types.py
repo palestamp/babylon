@@ -3,7 +3,8 @@ import typing as t
 
 import strawberry
 import strawberry_django
-from django.db.models import Prefetch
+from django.db.models import Prefetch, prefetch_related_objects
+from strawberry_django.optimizer import optimize
 
 from .. import models
 from ..access import reader
@@ -47,14 +48,21 @@ class Work:
         return next((r.date_read for r in root.reads.all() if r.user_id == own), None)
 
 
+def _ranked_books(info: strawberry.Info) -> Prefetch[t.Any]:
+    """The lists' books in list order, with whatever the query asks of a book: a constant number of queries for all
+    the lists together. `info` is the `books` field's."""
+    books = optimize(models.Book.objects.all(), info)
+    assignments = models.ListAssignment.objects.order_by("rank").prefetch_related(Prefetch("book", books))
+    return Prefetch("assignments", assignments, to_attr="ranked_assignments")
+
+
 @strawberry_django.type(models.List, fields=["id", "name", "slug", "created_at"])
 class List:
-    @strawberry_django.field(
-        prefetch_related=[Prefetch("assignments", models.ListAssignment.objects.select_related("book"))]
-    )
-    def books(root: models.List) -> list["Book"]:
-        # `assignments` is rank-ordered, so list order is preserved.
-        return t.cast("list[Book]", [a.book for a in root.ordered_assignments()])
+    @strawberry_django.field(prefetch_related=[_ranked_books])
+    def books(root: models.List, info: strawberry.Info) -> list["Book"]:
+        if not hasattr(root, "ranked_assignments"):  # a single list, or a book's: not loaded by the optimizer
+            prefetch_related_objects([root], _ranked_books(info))
+        return t.cast("list[Book]", [a.book for a in root.ranked_assignments])
 
 
 @strawberry_django.type(

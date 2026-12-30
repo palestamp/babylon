@@ -1,7 +1,9 @@
 import typing as t
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
+from django.db.models import F, Min, Q
 
 from library.models import Book, BookEmbedding
 from library.services.semantic_recommender import SemanticRecommender
@@ -87,16 +89,17 @@ class Command(BaseCommand):
     ) -> None:
         """Process all books with embeddings in batches."""
         # Get books that have embeddings and need recommendations
-        books_with_embeddings = Book.objects.filter(embedding__isnull=False)
+        books_with_embeddings = Book.objects.filter(embedding__model_version=settings.AI_EMBEDDING_MODEL)
 
         if force:
             books_query = books_with_embeddings
             self.stdout.write("Processing all books with embeddings (force mode)")
         else:
-            # Get books without recommendations
-            books_without_recommendations = books_with_embeddings.filter(generated_recommendations__isnull=True)
-            books_query = books_without_recommendations.distinct()
-            self.stdout.write("Processing books without recommendations")
+            # without recommendations, or with ones older than the embedding
+            books_query = books_with_embeddings.annotate(oldest=Min("generated_recommendations__created_at")).filter(
+                Q(oldest__isnull=True) | Q(oldest__lt=F("embedding__updated_at"))
+            )
+            self.stdout.write("Processing books without current recommendations")
 
         total_books = books_query.count()
 
@@ -121,10 +124,14 @@ class Command(BaseCommand):
         processed = 0
         success_count = 0
 
-        for i in range(0, total_books, batch_size):
-            batch = list(books_query[i : i + batch_size])
+        # Key-based cursor: books leave the query as they get their recommendations
+        last_pk = 0
+        batch_number = 0
+        while batch := list(books_query.filter(pk__gt=last_pk).order_by("pk")[:batch_size]):
+            last_pk = batch[-1].pk
+            batch_number += 1
 
-            self.stdout.write(f"Processing batch {i // batch_size + 1} ({len(batch)} books)")
+            self.stdout.write(f"Processing batch {batch_number} ({len(batch)} books)")
 
             with transaction.atomic():
                 batch_success = recommender.generate_recommendations_batch(batch)
