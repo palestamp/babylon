@@ -7,7 +7,7 @@
 {% block lexicon_main %}
   <section class="lexicon-panel">
     <h1 class="lexicon-title">{{ dictionary.name }}</h1>
-    <form class="lexicon-search" method="get" action="{% url 'lexicon:home' dictionary.slug %}" role="search">
+    <form class="lexicon-search" method="get" action="{% url 'lexicon:home' dictionary.slug %}" role="search" onsubmit="event.preventDefault(); location.replace(this.action + '?' + new URLSearchParams(new FormData(this)))">
       <input
         type="search"
         name="q"
@@ -21,7 +21,7 @@
         hx-get="{% url 'lexicon:home' dictionary.slug %}"
         hx-trigger="input changed delay:300ms, search"
         hx-target="#lexicon-results"
-        hx-push-url="true"
+        hx-replace-url="true"
       />
       <button type="submit" class="btn">look up</button>
     </form>
@@ -32,15 +32,19 @@
 
     <div id="lexicon-results" class="lexicon-panel" aria-live="polite">{% include 'lexicon/partials/results.html' %}</div>
 
-    {% if not query %}{% include 'lexicon/partials/to_review.html' %}{% endif %}
-
-    {% if recent and not query %}
-      <section>
-        <h2 class="lexicon-label">Looked up lately</h2>
-        <ul class="lexicon-recent">
-          {% for lookup in recent %}<li><a href="{% url 'lexicon:word' dictionary.slug lookup.lemma lookup.pos %}">{{ lookup.lemma }}</a></li>{% endfor %}
-        </ul>
-      </section>
+    {# hidden by the stylesheet while the box holds anything #}
+    {% if due or recent %}
+      <div id="lexicon-idle" class="lexicon-panel">
+        {% include 'lexicon/partials/to_review.html' %}
+        {% if recent %}
+          <section>
+            <h2 class="lexicon-label">Looked up lately</h2>
+            <ul class="lexicon-recent">
+              {% for lookup in recent %}<li><a href="{% url 'lexicon:word' dictionary.slug lookup.lemma lookup.pos %}">{{ lookup.lemma }}{% if lookup.lemma in twice %} <span class="lexicon-pos">{{ lookup.pos }}</span>{% endif %}</a></li>{% endfor %}
+            </ul>
+          </section>
+        {% endif %}
+      </div>
     {% endif %}
   </section>
 {% endblock %}

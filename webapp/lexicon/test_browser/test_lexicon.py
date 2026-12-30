@@ -9,7 +9,7 @@ from playwright.sync_api import Dialog, expect
 
 from lexicon.importer import english
 from lexicon.importer.dutch import build
-from lexicon.models import Entry, Review, SavedWord
+from lexicon.models import Entry, Lookup, Review, SavedWord
 from lexicon.services import memory
 from lexicon.tests.english_sources import DATABASE as ENGLISH_DATABASE
 from lexicon.tests.english_sources import write_sources as write_english_sources
@@ -89,6 +89,7 @@ class TestLexicon(BrowserTestCase):
         self.page.get_by_text("show answer").click()
         expect(card.locator(".lexicon-article")).to_have_text("het")
         expect(card).to_contain_text("a house")
+        self.assert_accessible()
         for button in card.get_by_role("button").all():
             box = button.bounding_box()
             assert box is not None
@@ -174,6 +175,105 @@ class TestLexicon(BrowserTestCase):
         self.page.goto(self.url(reverse("lexicon:home", args=["dutch"])))
         expect(self.page.locator(".lexicon-recent li")).to_have_text(["huis"])
         self.page.locator(".lexicon-recent a").click()
+        expect(self.page.locator("h1")).to_contain_text("het huis")
+        self.assert_no_js_errors()
+
+    def test_a_lookup_is_one_step_of_history(self) -> None:
+        self.set_viewport("mobile")
+        Lookup.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun", looked_up_at=timezone.now())
+        self.page.goto(self.url(reverse("lexicon:saved", args=["dutch"])))
+        home = self.url(reverse("lexicon:home", args=["dutch"]))
+        self.page.goto(home)
+        box = self.page.locator("input[name=q]")
+        results = self.page.locator("#lexicon-results")
+        idle = self.page.locator("#lexicon-idle")
+        expect(idle).to_be_visible()
+
+        box.press_sequentially("li")
+        expect(results).to_contain_text("Nothing found for “li”")
+        expect(idle).to_be_hidden()
+        box.press_sequentially("ep")
+        expect(results).to_contain_text("liep · past singular of lopen")
+        expect(self.page).to_have_url(f"{home}?q=liep")
+        box.fill("")
+        expect(results).to_have_text("")
+        expect(idle).to_be_visible()
+        expect(box).to_be_focused()
+
+        box.fill("liep")
+        expect(results).to_contain_text("lopen")
+        self.page.reload()
+        expect(box).to_have_value("liep")
+        expect(idle).to_be_hidden()
+        results.get_by_role("link", name="lopen").click()
+        expect(self.page.locator("h1")).to_contain_text("lopen")
+        self.page.go_back()
+        expect(box).to_have_value("liep")
+        expect(results).to_contain_text("past singular of lopen")
+        expect(self.page.locator(".lexicon")).to_have_count(1)  # the page, not the results alone
+
+        box.press("End")
+        box.press_sequentially("en")
+        box.press("Enter")
+        expect(self.page).to_have_url(f"{home}?q=liepen")
+        expect(results).to_contain_text("past plural of lopen")
+        self.page.go_back()
+        expect(self.page.locator("h1")).to_have_text("Saved words")  # no half-word on the way
+        self.assert_no_js_errors()
+
+    def test_a_row_is_one_link_beside_its_button(self) -> None:
+        self.set_viewport("mobile")
+        long = "arbeidsongeschiktheidsverzekeringsmaatschappij"
+        Entry.objects.using(DATABASE).create(lemma=long, key=long, pos="noun", article="de")
+        for lemma in ("huis", long):
+            SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=lemma, pos="noun")
+        self.page.goto(self.url(reverse("lexicon:saved", args=["dutch"])))
+        self.assert_accessible()
+        self.assert_fits_the_screen()
+
+        row = self.page.locator(".lexicon-row", has_text="a house")
+        link = row.get_by_role("link")
+        self.assertEqual(link.get_attribute("aria-describedby"), f"lexicon-saved-{self.saved_pk('huis')}")
+        link.focus()
+        self.page.keyboard.press("Shift+Tab")
+        self.page.keyboard.press("Tab")
+        outline = link.evaluate("a => getComputedStyle(a, '::after').outlineStyle")
+        self.assertEqual(outline, "solid")
+
+        # just left of "forget" is still the word
+        forget = row.get_by_role("button", name="forget").bounding_box()
+        assert forget is not None
+        self.page.mouse.click(forget["x"] - 20, forget["y"] + forget["height"] / 2)
+        expect(self.page.locator("h1")).to_contain_text("het huis")
+
+        self.page.go_back()
+        self.page.locator(".lexicon-row .lexicon-meaning", has_text="a house").click(force=True)
+        expect(self.page.locator("h1")).to_contain_text("het huis")
+        self.assert_no_js_errors()
+
+    def saved_pk(self, lemma: str) -> int:
+        return SavedWord.objects.get(lemma=lemma).pk
+
+    def test_results_and_recent_links_are_easy_to_touch(self) -> None:
+        self.set_viewport("mobile")
+        for pos in ("noun", "verb"):
+            Entry.objects.using(DATABASE).get_or_create(lemma="huizen", pos=pos, defaults={"key": "huizen"})
+            Lookup.objects.create(
+                user=self.user, dictionary="dutch", lemma="huizen", pos=pos, looked_up_at=timezone.now()
+            )
+        self.page.goto(self.url(reverse("lexicon:home", args=["dutch"])))
+        recent = self.page.locator(".lexicon-recent a")
+        expect(recent).to_have_text(["huizen verb", "huizen noun"])
+        box = recent.first.bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["height"], 44)
+        self.assert_accessible()
+
+        self.page.locator("input[name=q]").fill("дом")
+        meaning = self.page.locator("#lexicon-results .lexicon-meaning[lang=ru]").first
+        expect(meaning).to_be_visible()
+        self.assert_accessible()
+        meaning.click(force=True)
         expect(self.page.locator("h1")).to_contain_text("het huis")
         self.assert_no_js_errors()
 

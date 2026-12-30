@@ -24,11 +24,13 @@
               {% if item.found %}
                 {% with found=item.found %}
                   <span class="lexicon-row-word">
-                    <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
+                    <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}" aria-describedby="lexicon-saved-{{ item.word.pk }}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
                     <span class="lexicon-pos">{{ found.entry.pos }}</span>
                   </span>
-                  {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; '|truncatechars:200 }}</span>{% endif %}
-                  {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+                  <span class="lexicon-row-about" id="lexicon-saved-{{ item.word.pk }}">
+                    {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; '|truncatechars:200 }}</span>{% endif %}
+                    {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+                  </span>
                 {% endwith %}
               {% else %}
                 <span class="lexicon-row-word">{{ item.word.lemma }}</span>

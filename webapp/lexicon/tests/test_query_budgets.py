@@ -98,6 +98,10 @@ class DutchBudgets(DutchCase, BothDatabases):
         # session, user; exact, forms, English terms, entries, glosses; recent; empty
         self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}), 14)
 
+    def test_a_search_read_another_way(self) -> None:
+        # as a search, and the three queries of the first reading that found nothing
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "het huis"}), 17)
+
     def test_a_russian_search(self) -> None:
         self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "дом"}), 12)
 
