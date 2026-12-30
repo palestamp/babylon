@@ -40,7 +40,7 @@ class CleanTests(SimpleTestCase):
     def test_a_png_too_large_for_github_becomes_a_jpeg(self) -> None:
         noise = BytesIO()
         Image.effect_noise((200, 200), 80).save(noise, format="PNG")
-        with patch.object(screenshots, "MAX_BYTES", 32_000):
+        with patch.object(screenshots, "MAX_BYTES", 60_000):  # the noise: a PNG of 103 kB, a JPEG of 32 kB
             cleaned = screenshots.clean(SimpleUploadedFile("noise.png", noise.getvalue()))
 
         self.assertEqual(cleaned.content_type, "image/jpeg")
