@@ -1,6 +1,14 @@
-{# save or forget: `dictionary`, `lemma`, `pos`, and `kept` (the SavedWord, if saved) #}
-<form id="lexicon-save" method="post" action="{% url 'lexicon:save' dictionary.slug lemma pos %}" hx-post="{% url 'lexicon:save' dictionary.slug lemma pos %}" hx-target="this" hx-swap="outerHTML" {% if kept.note %}hx-confirm="Forget this word and its note?"{% elif kept.reviewed_at %}hx-confirm="Forget this word and its review history?"{% endif %} class="lexicon-save">
+{# save or forget: `dictionary`, `lemma`, `pos`, `kept` (the SavedWord, if saved) and `said` (why nothing was done) #}
+{% url 'lexicon:save' dictionary.slug lemma pos as save_url %}{% url 'lexicon:forget' dictionary.slug lemma pos as forget_url %}
+<form id="lexicon-save" method="post" action="{% if kept %}{{ forget_url }}{% else %}{{ save_url }}{% endif %}" hx-post="{% if kept %}{{ forget_url }}{% else %}{{ save_url }}{% endif %}" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button" {% if kept.forget_warning %}hx-confirm="{{ kept.forget_warning }}"{% endif %} class="lexicon-save">
   {% csrf_token %}
+  {% if kept %}
+    <input type="hidden" name="saved" value="{{ kept.pk }}" />
+    <input type="hidden" name="version" value="{{ kept.version }}" />
+  {% else %}
+    <input type="hidden" name="intent" value="save" />
+  {% endif %}
   <button type="submit" class="btn{% if not kept %} btn-primary{% endif %}" aria-pressed="{% if kept %}true{% else %}false{% endif %}">{% if kept %}saved ✓ (forget){% else %}save{% endif %}</button>
   {% if kept.first_review %}<span class="lexicon-muted">first review {{ kept.first_review }}</span>{% endif %}
+  {% if said %}<span class="lexicon-conflict" role="alert">{{ said }}</span>{% endif %}
 </form>

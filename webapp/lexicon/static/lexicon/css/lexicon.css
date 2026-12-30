@@ -778,3 +778,10 @@ body:has(.lexicon-credits) > footer {
     margin-top: 1rem;
   }
 }
+
+/* a save, forget or note that wasn't done, because the word changed elsewhere */
+.lexicon-conflict {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--accent);
+}

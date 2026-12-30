@@ -36,8 +36,10 @@
               {% endif %}
               {% if item.word.note %}<span class="lexicon-row-note">{{ item.word.note|linebreaksbr }}</span>{% endif %}
             </span>
-            <form method="post" action="{% url 'lexicon:save' dictionary.slug item.word.lemma item.word.pos %}" {% if item.word.note %}onsubmit="return confirm('Forget this word and its note?')"{% elif item.word.reviewed_at %}onsubmit="return confirm('Forget this word and its review history?')"{% endif %}>
+            <form method="post" action="{% url 'lexicon:forget' dictionary.slug item.word.lemma item.word.pos %}" {% if item.word.forget_warning %}onsubmit="return confirm('{{ item.word.forget_warning }}')"{% endif %}>
               {% csrf_token %}
+              <input type="hidden" name="saved" value="{{ item.word.pk }}" />
+              <input type="hidden" name="version" value="{{ item.word.version }}" />
               <input type="hidden" name="next" value="{% url 'lexicon:saved' dictionary.slug %}" />
               <button type="submit" class="btn">forget</button>
             </form>

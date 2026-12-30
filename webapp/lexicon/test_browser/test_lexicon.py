@@ -194,6 +194,30 @@ class TestLexicon(BrowserTestCase):
         self.assert_fits_the_screen()
         self.assert_no_js_errors()
 
+    def test_a_second_tab_neither_forgets_nor_overwrites(self) -> None:
+        url = self.url(reverse("lexicon:word", args=["dutch", "huis", "noun"]))
+        self.page.goto(url)
+        context = self.browser.new_context(storage_state=self.page.context.storage_state())  # the second tab
+        self.addCleanup(context.close)
+        other = context.new_page()
+        other.goto(url)
+        self.page.get_by_role("button", name="save", exact=True).click()
+        self.page.get_by_label("Your note").fill("from the first tab")
+        self.page.get_by_role("button", name="keep note").click()
+        expect(self.page.get_by_role("status")).to_have_text("note kept")
+
+        other.get_by_role("button", name="save", exact=True).click()  # it still shows the word as not saved
+        expect(other.get_by_label("Your note")).to_have_value("from the first tab")
+
+        other.get_by_label("Your note").fill("from the second tab")
+        expect(other.get_by_role("status")).to_have_count(0)
+        other.get_by_role("button", name="keep note").click()
+        expect(other.get_by_role("status")).to_have_text("note kept")
+        self.page.get_by_label("Your note").fill("the first tab's draft")
+        self.page.get_by_role("button", name="keep note").click()
+        expect(self.page.get_by_role("alert").first).to_contain_text("from the second tab")
+        expect(self.page.get_by_label("Your note")).to_have_value("the first tab's draft")
+
 
 @browser_test
 @override_settings(FEEDBACK_GITHUB_TOKEN="ghp_test_token")

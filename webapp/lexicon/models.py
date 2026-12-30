@@ -13,6 +13,7 @@ People's own rows live in the main database and name an entry by `dictionary` (a
 `Lookup` (the words they opened from a search). `MachineTranslation` keeps what Google Translate said for an entry the
 open sources leave without a translation, shared by everyone, so it survives an import."""
 
+import hashlib
 from datetime import date, timedelta
 
 from django.conf import settings
@@ -157,6 +158,10 @@ class Term(models.Model):
         constraints = [models.UniqueConstraint(fields=["entry", "lang", "key"], name="lexicon_term_unique")]
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
 class SavedWord(models.Model):
     """A word a person keeps, in the volume of its dictionary, and reviews: it comes up from `due_on`. `stability` and
     `difficulty` are what is remembered of it (`services/memory.py`), empty until the first review."""
@@ -178,6 +183,22 @@ class SavedWord(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "dictionary", "lemma", "pos"], name="lexicon_saved_once")
         ]
+
+    @property
+    def note_version(self) -> str:
+        """What a page's note field was filled with, so that writing over a newer note is noticed."""
+        return _digest(self.note)
+
+    @property
+    def version(self) -> str:
+        """What forgetting the word would delete, as a page showed it."""
+        return _digest(f"{self.reviewed_at}\n{self.note}")
+
+    @property
+    def forget_warning(self) -> str:
+        """What to ask before forgetting; "" if nothing is lost that saving again wouldn't bring back."""
+        lost = [name for name, has in (("note", self.note), ("review history", self.reviewed_at)) if has]
+        return f"Forget this word and its {' and '.join(lost)}?" if lost else ""
 
     @property
     def first_review(self) -> str:

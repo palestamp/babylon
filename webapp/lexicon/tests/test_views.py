@@ -1,5 +1,6 @@
 """The pages: search (whole and as HTMX results), a word, saving with a note, the volumes, Google Translate."""
 
+from typing import Any
 from unittest import mock
 
 import requests
@@ -18,6 +19,9 @@ def reader(name: str = "reader") -> User:
     user = User.objects.create_user(name, password="pw")
     user.user_permissions.add(Permission.objects.get(codename="open_lexicon"))
     return user
+
+
+SAVE = {"intent": "save"}
 
 
 def word_url(lemma: str, pos: str, action: str = "word") -> str:
@@ -75,6 +79,10 @@ class PageTests(DutchCase):
                 words.record_lookup(DUTCH, self.user, lemma, "noun")
         self.assertEqual(set(Lookup.objects.values_list("lemma", flat=True)), {"b", "c"})
 
+    def forget(self, word: SavedWord, data: dict[str, str] | None = None) -> Any:
+        url = word_url(word.lemma, word.pos, "forget")
+        return self.client.post(url, {"saved": word.pk, "version": word.version} | (data or {}))
+
     def test_an_empty_dictionary_says_how_to_build_it(self) -> None:
         Entry.objects.using(DATABASE).all().delete()
         self.assertContains(self.client.get(HOME), "import_lexicon dutch")
@@ -104,19 +112,19 @@ class PageTests(DutchCase):
 
     def test_an_unknown_word_is_a_404(self) -> None:
         self.assertEqual(self.client.get(word_url("nergens", "noun")).status_code, 404)
-        self.assertEqual(self.client.post(word_url("nergens", "noun", "save")).status_code, 404)
+        self.assertEqual(self.client.post(word_url("nergens", "noun", "save"), SAVE).status_code, 404)
 
     def test_saving_and_forgetting(self) -> None:
-        response = self.client.post(word_url("huis", "noun", "save"), headers={"HX-Request": "true"})
+        response = self.client.post(word_url("huis", "noun", "save"), SAVE, headers={"HX-Request": "true"})
         self.assertContains(response, "saved ✓")
         self.assertTrue(SavedWord.objects.filter(user=self.user, dictionary="dutch", lemma="huis", pos="noun").exists())
         self.assertContains(self.client.get(SAVED), "a house, home; residence")
-        response = self.client.post(word_url("huis", "noun", "save"), {"next": SAVED})
+        response = self.forget(SavedWord.objects.get(), {"next": SAVED})
         self.assertRedirects(response, SAVED)
         self.assertFalse(SavedWord.objects.exists())
 
     def test_saving_never_redirects_elsewhere(self) -> None:
-        response = self.client.post(word_url("huis", "noun", "save"), {"next": "https://evil.example/"})
+        response = self.client.post(word_url("huis", "noun", "save"), SAVE | {"next": "https://evil.example/"})
         self.assertRedirects(response, word_url("huis", "noun"))
 
     def test_a_saved_word_an_import_dropped_stays_listed(self) -> None:
@@ -126,9 +134,11 @@ class PageTests(DutchCase):
     def test_a_saved_word_keeps_a_note(self) -> None:
         htmx = {"HX-Request": "true"}
         self.assertNotContains(self.client.get(word_url("huis", "noun")), "Your note")
-        self.assertContains(self.client.post(word_url("huis", "noun", "save"), headers=htmx), "Your note")
+        self.assertContains(self.client.post(word_url("huis", "noun", "save"), SAVE, headers=htmx), "Your note")
         response = self.client.post(
-            word_url("huis", "noun", "note"), {"note": " in the title\r\nof a song "}, headers=htmx
+            word_url("huis", "noun", "note"),
+            {"note": " in the title\r\nof a song ", "seen": SavedWord.objects.get().note_version},
+            headers=htmx,
         )
         self.assertContains(response, "note kept")
         self.assertContains(response, "Forget this word and its note?")  # the save button asks from now on
@@ -136,7 +146,9 @@ class PageTests(DutchCase):
         self.assertContains(self.client.get(word_url("huis", "noun")), "in the title")
         self.assertContains(self.client.get(SAVED), "in the title<br>of a song")
 
-        response = self.client.post(word_url("huis", "noun", "note"), {"note": "x" * 3000})
+        response = self.client.post(
+            word_url("huis", "noun", "note"), {"note": "x" * 3000, "seen": SavedWord.objects.get().note_version}
+        )
         self.assertRedirects(response, word_url("huis", "noun"))
         self.assertEqual(len(SavedWord.objects.get().note), words.NOTE_LENGTH)
 
@@ -144,8 +156,8 @@ class PageTests(DutchCase):
         self.assertEqual(self.client.post(word_url("huis", "noun", "note"), {"note": "x"}).status_code, 404)
 
     def test_a_word_an_import_dropped_can_be_forgotten(self) -> None:
-        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="verdwenen", pos="noun")
-        self.client.post(word_url("verdwenen", "noun", "save"), {"next": SAVED})
+        word = SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="verdwenen", pos="noun")
+        self.forget(word, {"next": SAVED})
         self.assertFalse(SavedWord.objects.exists())
 
     def test_a_volume_holds_one_dictionarys_words(self) -> None:
@@ -173,8 +185,9 @@ class PageTests(DutchCase):
         url = word_url("9/11-aanslag", "noun")
         self.assertContains(self.client.get(HOME, {"q": "9/11-aanslag"}), f'href="{url}?from=search"')
         self.assertContains(self.client.get(url), entry.lemma)
-        self.client.post(word_url(entry.lemma, "noun", "save"))
-        self.client.post(word_url(entry.lemma, "noun", "note"), {"note": "n"})
+        self.client.post(word_url(entry.lemma, "noun", "save"), SAVE)
+        seen = SavedWord.objects.get().note_version
+        self.client.post(word_url(entry.lemma, "noun", "note"), {"note": "n", "seen": seen})
         self.assertEqual(SavedWord.objects.get().note, "n")
         self.assertContains(self.client.get(SAVED), url)
 

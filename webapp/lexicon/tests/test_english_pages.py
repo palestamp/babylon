@@ -151,7 +151,7 @@ class EnglishPageTests(EnglishCase):
 
     def test_saved_words_are_a_volume_of_their_own(self) -> None:
         SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun")
-        self.client.post(url("trull", "noun", "save"))
+        self.client.post(url("trull", "noun", "save"), {"intent": "save"})
         response = self.client.get(SAVED)
         self.assertContains(response, "A female prostitute")
         self.assertNotContains(response, "huis")
