@@ -1,5 +1,5 @@
-"""Enqueueing what is due. The worker calls `register` once and `enqueue_due` every now and then; "Queue now" in the admin
-is a plain `enqueue`."""
+"""Enqueueing what is due. The worker calls `register` once and `enqueue_due` every now and then; "Queue now" in the
+admin is a plain `enqueue`."""
 
 from collections.abc import Iterable
 from datetime import datetime
@@ -66,9 +66,9 @@ def _uuid(text: str) -> UUID | None:
 
 
 def enqueue(row: ScheduledTask, due_at: datetime | None = None) -> bool:
-    """Enqueue its task; False when it is no longer in the code, the last run hasn't finished (or even begun) yet, or, given `due_at`, when it
-    isn't due then. Both are judged on the row as it is inside the transaction (SQLite's are IMMEDIATE), so two
-    callers can't both enqueue."""
+    """Enqueue its task; False when it is no longer in the code, when the last run hasn't finished (or even begun) yet,
+    or, given `due_at`, when it isn't due then. All are judged on the row as it is inside the transaction (SQLite's are
+    IMMEDIATE), so two callers can't both enqueue."""
     with transaction.atomic():
         fresh = ScheduledTask.objects.filter(pk=row.pk).first()
         schedule = schedules().get(fresh.name) if fresh else None

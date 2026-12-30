@@ -1,6 +1,9 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import Group, User
 from django.urls import reverse
 
+from planner.services.google_sync import SyncResult
 from tasks import scheduling
 from tasks.models import ScheduledTask
 from webapp.admin_panel.site import SECTIONS
@@ -48,7 +51,12 @@ class TestAdminPanel(BrowserTestCase):
         scheduling.register()
         row = ScheduledTask.objects.get(name="sync_google_calendar")
         scheduling.enqueue(row)
-        run_tasks()
+        failed = SyncResult(error="calendar not shared")  # its page has a traceback
+        with (
+            patch("planner.services.google_sync.sync_all", return_value=[failed]),
+            self.assertLogs("django.tasks", "ERROR"),
+        ):
+            run_tasks()
         detail = [
             reverse("admin:tasks_scheduledtask_change", args=[row.pk]),
             reverse("admin:django_tasks_database_dbtaskresult_change", args=[row.last_result_id]),
@@ -59,3 +67,6 @@ class TestAdminPanel(BrowserTestCase):
                 self.page.goto(self.url(path))
                 wide = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
                 self.assertLessEqual(self.page.evaluate(wide), 0)
+        self.page.goto(self.url(detail[1]))
+        spills = "pre => pre.getBoundingClientRect().right > pre.closest('fieldset').getBoundingClientRect().right"
+        self.assertFalse(self.page.locator(".readonly pre").evaluate(spills))  # it scrolls inside its box

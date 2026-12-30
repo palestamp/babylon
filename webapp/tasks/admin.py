@@ -4,7 +4,7 @@ from typing import Any
 from django.contrib import admin, messages
 from django.contrib.admin.options import ActionLocation
 from django.contrib.admin.utils import unquote
-from django.db.models import QuerySet
+from django.db.models import Count, Min, QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.tasks import TaskResult, TaskResultStatus
 from django.urls import reverse
@@ -127,7 +127,7 @@ class ScheduledTaskAdmin(PanelAdmin):
             elif not scheduling.enqueue(row):
                 messages.warning(request, f"Already waiting or running: {row}.")
             elif down:
-                messages.warning(request, f"Queued: {row}. The worker is stopped: it runs when the worker does.")
+                messages.warning(request, f"Queued: {row}. It waits: the worker is stopped or busy.")
             else:
                 messages.success(request, f"Queued: {row}.")
 
@@ -232,17 +232,16 @@ class TaskRunAdmin(PanelAdmin):
     list_filter = [StatusFilter]
     list_per_page = 50
     ordering = ["-enqueued_at"]
-    fields = ["state", "queued_at", "started", "finished", "took", "result", "details"]
-    readonly_fields = ["state", "queued_at", "started", "finished", "took", "result", "details"]
+    fields = ["state", "schedule", "queued_at", "started", "finished", "took", "result", "details"]
+    readonly_fields = ["state", "schedule", "queued_at", "started", "finished", "took", "result", "details"]
 
     def summary(self) -> Summary:
         runs = DBTaskResult.objects
         failed = runs.failed().count()
-        waiting = runs.ready().count()
+        queue = runs.ready().aggregate(waiting=Count("pk"), oldest=Min("enqueued_at"))
         text = f"{runs.count()} kept"
-        if waiting:
-            oldest = runs.ready().order_by("enqueued_at").values_list("enqueued_at", flat=True)[0]
-            text += f", {waiting} waiting (oldest for {age(oldest, timezone.now())})"
+        if queue["oldest"] is not None:
+            text += f", {queue['waiting']} waiting (oldest for {age(queue['oldest'], timezone.now())})"
         return Summary(
             text,
             f"{failed} failed" if failed else "",
@@ -274,6 +273,14 @@ class TaskRunAdmin(PanelAdmin):
     @admin.display(description="status", ordering="status")
     def state(self, run: DBTaskResult[..., Any]) -> str:
         return status_word(run.status)
+
+    @admin.display(description="schedule")
+    def schedule(self, run: DBTaskResult[..., Any]) -> str | SafeString:
+        """Where its task can be queued again: a run itself can't be, it may have stopped halfway."""
+        row = ScheduledTask.objects.filter(name=run.task_name).first()
+        if row is None:
+            return "–"
+        return format_html('<a href="{}">{}</a>', reverse("admin:tasks_scheduledtask_change", args=[row.pk]), row)
 
     @admin.display(description="queued", ordering="enqueued_at")
     def queued(self, run: DBTaskResult[..., Any]) -> str:

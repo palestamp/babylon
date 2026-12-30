@@ -270,7 +270,7 @@ class AdminTests(TasksCase):
 
         page = self.client.post(self.list_url, data, follow=True)
 
-        self.assertContains(page, "Queued: A good one. The worker is stopped")
+        self.assertContains(page, "Queued: A good one. It waits: the worker is stopped or busy.")
 
     def test_a_task_gone_from_the_code_is_refused(self) -> None:
         row = ScheduledTask.objects.create(name="gone", every_minutes=1)
@@ -344,6 +344,8 @@ class AdminTests(TasksCase):
         failed = DBTaskResult.objects.failed().get()
         detail = self.client.get(reverse("admin:django_tasks_database_dbtaskresult_change", args=[failed.pk]))
         self.assertContains(detail, "Traceback")
+        schedule = reverse("admin:tasks_scheduledtask_change", args=[self.row("bad").pk])
+        self.assertContains(detail, f'<a href="{schedule}">The bad one</a>')
         self.assertContains(detail, f"<title>The bad one, {when(failed.enqueued_at, year=True)} |")
         self.assertContains(self.client.get(reverse("admin:index")), "1 failed")
 

@@ -396,6 +396,12 @@ form .aligned .checkbox-row + .help {
     overflow-wrap: anywhere;
 }
 
+/* a flex item is as wide as its longest line otherwise: a traceback scrolls inside its box */
+.form-row:has(> div .readonly pre) div {
+    min-width: 0;
+    max-width: 100%;
+}
+
 .readonly pre {
     overflow-x: auto;
     font-size: .8rem;
