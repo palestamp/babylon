@@ -108,6 +108,12 @@ class BrowserTestCase(StaticLiveServerTestCase):
     def tearDown(self) -> None:
         self.page.close()
 
+    def wait_for_scripts(self) -> None:
+        """Wait until the page's scripts have started. A click that leads to another page returns before then: see
+        something of the new page first, then call this, then use what Alpine or htmx runs."""
+        self.page.wait_for_load_state("load")
+        self.page.wait_for_function("() => window.Alpine && !document.querySelector('[x-cloak]')")
+
     def _record_console_error(self, message: ConsoleMessage) -> None:
         if message.type == "error" and "Failed to load resource" not in message.text:
             self.js_errors.append(message.text)
