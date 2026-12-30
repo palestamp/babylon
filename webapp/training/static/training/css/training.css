@@ -1959,6 +1959,40 @@ body:has(.feedback) .training {
   scroll-margin-top: 1rem;
 }
 
+/* a finished exercise: its name and, on one line, what was lifted */
+.training-card:has(.training-set:not(.training-set-done)) .training-fold,
+.training-card:not(:has(.training-set)) .training-fold {
+  display: none;
+}
+
+.training-card-folded {
+  > .training-add,
+  > .training-add-set,
+  .training-menu,
+  .training-set-head,
+  .training-set-form,
+  .training-set-tick,
+  .training-set-result .btn {
+    display: none;
+  }
+
+  .training-session-sets {
+    flex-flow: row wrap;
+    gap: 0 1rem;
+  }
+
+  .training-set {
+    padding: 0;
+    border-top: 0;
+  }
+
+  .training-set-value {
+    color: var(--muted);
+    font-size: var(--fs-small);
+    font-weight: 400;
+  }
+}
+
 .training .training-add-set {
   align-self: flex-start;
 }

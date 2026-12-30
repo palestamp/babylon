@@ -79,6 +79,10 @@ def _list_context(session: WorkoutSession, **extra: Any) -> dict[str, Any]:
     last = last_sets(session)
     names = list(Exercise.objects.filter(archived=False).values_list("name", flat=True))
     cards = [_card(item, last) for item in _exercises(session)]
+    for card in cards:  # an exercise you are done with, while others are still to do
+        sets = [row["set"] for row in card["rows"]]
+        unfinished = session.finished_at is None and not card["item"].skipped
+        card["folded"] = unfinished and bool(sets) and all(s.done_at for s in sets)
     return {"session": session, "cards": cards, "names": names, "add_form": AddExerciseForm(), **extra}
 
 

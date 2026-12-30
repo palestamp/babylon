@@ -1,7 +1,8 @@
 {% comment %}One exercise of a session. Skip and swap answer with this card; + set and a set's log, undo and remove answer
-with its row only (partials/session_set.html). Requests of one card wait for each other (`hx-sync`).{% endcomment %}
+with its row only (partials/session_set.html). Requests of one card wait for each other (`hx-sync`). `folded`: a finished
+exercise shows one line, the sets done, by CSS alone; training.js folds it once another exercise is worked on.{% endcomment %}
 {% with item=card.item %}
-  <li class="training-card {% if item.skipped %}training-card-skipped{% endif %}" id="session-exercise-{{ item.pk }}" x-data="{ swapping: false }" hx-sync="this:queue all">
+  <li class="training-card {% if item.skipped %}training-card-skipped{% endif %} {% if card.folded %}training-card-folded{% endif %}" id="session-exercise-{{ item.pk }}" x-data="{ swapping: false, folded: {{ card.folded|yesno:'true,false' }} }" :class="{ 'training-card-folded': folded }" hx-sync="this:queue all">
     <div class="training-card-head">
       <h2 class="training-card-title" id="exercise-name-{{ item.pk }}">
         {{ item.exercise.name }}
@@ -12,6 +13,11 @@ with its row only (partials/session_set.html). Requests of one card wait for eac
         <button type="button" class="btn btn-default training-icon-btn" hx-post="{% url 'training:session_exercise_skip' item.pk %}"
                 hx-vals='{"skipped": "0"}' hx-target="closest li" hx-swap="outerHTML" hx-disabled-elt="this">unskip</button>
       {% else %}
+        {% if not session.finished_at %}
+          <button type="button" class="btn btn-default training-icon-btn training-fold" @click="folded = !folded"
+                  x-text="folded ? 'show' : 'hide'" :aria-label="`${folded ? 'show' : 'hide'} the sets of ${$el.dataset.exercise}`"
+                  data-exercise="{{ item.exercise.name }}">{{ card.folded|yesno:'show,hide' }}</button>
+        {% endif %}
         <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
           <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ item.exercise.name }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
           <div class="training-menu-items" x-show="open" x-cloak>
