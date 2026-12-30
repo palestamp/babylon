@@ -68,4 +68,4 @@ A calendar planner, a separate app from the library: its own header tabs (week, 
 
 ## Access
 
-Needs `planner.open_planner` (on `Series.Meta`); one person's data. Tests log in a superuser.
+Needs `planner.open_planner` (on `Series.Meta`), or the role "Planner user" (`access.py`, `migrations/0025_roles`); one person's data. Tests log in a superuser.
