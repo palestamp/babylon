@@ -218,6 +218,24 @@ class SessionViewTests(TestCase):
 
         self.assertContains(self.get("home"), f"{reverse('training:session', args=[session.pk])}#set-{second.pk}")
 
+    def test_what_is_done_starts_folded_only_while_training(self) -> None:
+        session = self.started()
+        bench = SessionExercise.objects.get(session=session, exercise=self.bench)
+        sets = list(bench.sets.order_by("position"))
+
+        def folded() -> list[int]:
+            cards = self.get("session", session.pk).context["cards"]
+            return [card["item"].pk for card in cards if card["folded"]]
+
+        for number, one in enumerate(sets, start=1):
+            self.assertEqual(folded(), [])
+            answer = self.post("set_log", one.pk, reps=str(number + 5), weight="40")
+            self.assertNotContains(answer, "training-card-folded")
+        self.assertEqual(folded(), [bench.pk])
+
+        self.post("session_finish", session.pk)
+        self.assertEqual(folded(), [])
+
     def test_swapping_by_name(self) -> None:
         session = self.started()
         bench = SessionExercise.objects.get(session=session, exercise=self.bench)

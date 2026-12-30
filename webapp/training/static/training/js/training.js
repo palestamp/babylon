@@ -21,6 +21,23 @@ document.addEventListener("htmx:afterSettle", () => {
   }
 });
 
+// A set saved: the other exercises whose sets are all done fold to a line (its own stays, with its undo in reach), and
+// what you were tapping stays where it was on the screen.
+document.addEventListener("htmx:afterSettle", (event) => {
+  const card = event.target.closest?.(".training-set-done")?.closest(".training-card");
+  if (!card) return;
+  const top = card.getBoundingClientRect().top;
+  for (const other of document.querySelectorAll("#session-cards > .training-card:not(.training-card-skipped)")) {
+    const rows = [...other.querySelectorAll(".training-set")];
+    const finished = rows.length && rows.every((row) => row.matches(".training-set-done"));
+    const correcting = rows.some((row) => row.querySelector("form").offsetParent);
+    if (other === card || !finished || correcting || !other.querySelector(".training-fold")) continue;
+    window.Alpine.$data(other).folded = true;
+    other.classList.add("training-card-folded"); // now, not at Alpine's next tick, to measure
+  }
+  window.scrollBy({ top: card.getBoundingClientRect().top - top, behavior: "instant" });
+});
+
 // Finishing waits for saves on their way, and doesn't happen if one fails (the failure is said on the page).
 let saving = 0;
 let finishing = null;

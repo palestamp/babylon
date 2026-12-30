@@ -1,5 +1,7 @@
+import re
+
 from django.urls import reverse
-from playwright.sync_api import Route, expect
+from playwright.sync_api import Locator, Route, expect
 
 from training.models import Exercise, SessionSet, SetType, WorkoutSession
 from training.services.planning import SetRow, add_planned_exercise, add_workout, create_program, save_planned_sets
@@ -201,3 +203,58 @@ class TestSession(BrowserTestCase):
         held[1].continue_()
 
         expect(self.page.locator(".training-summary")).to_contain_text("1 of 4 sets done")
+
+    def log(self, card: Locator, number: int, reps: str, weight: str = "") -> None:
+        row = card.locator("li.training-set").nth(number - 1)
+        if weight:
+            row.locator("input[name=weight]").fill(weight)
+        row.locator("input[name=reps]").fill(reps)
+        row.locator(f"button[aria-label='Log set {number}']").click()
+        expect(card.locator("li.training-set").nth(number - 1)).to_have_class(re.compile("training-set-done"))
+
+    def test_a_finished_exercise_folds_once_another_is_worked_on(self) -> None:
+        self.start()
+        cards = self.page.locator("li.training-card")
+        bench, pull_up, row = cards.nth(0), cards.nth(1), cards.nth(2)
+        folded = re.compile("training-card-folded")
+        undo = bench.get_by_role("button", name="undo")
+        self.log(bench, 1, "8", "60")
+        expect(bench.locator(".training-fold")).to_be_hidden()  # a set is still to do
+        self.log(pull_up, 1, "5")
+        expect(bench).not_to_have_class(folded)
+        self.log(bench, 2, "7", "62.5")
+        expect(bench).not_to_have_class(folded)  # the last tick leaves its undo where it is
+        expect(undo).to_have_count(2)
+        expect(pull_up).to_have_class(folded)
+
+        row.scroll_into_view_if_needed()
+        row.locator("input[name=weight]").fill("50")
+        row.locator("input[name=reps]").fill("10")
+        self.page.evaluate("window.scrollTo(0, document.body.scrollHeight - innerHeight - 60)")
+        before = row.bounding_box()
+        self.log(row, 1, "10", "50")
+        expect(bench).to_have_class(folded)
+        after = row.bounding_box()
+        assert before is not None and after is not None
+        self.assertGreater(self.page.evaluate("window.scrollY"), 0)
+        self.assertAlmostEqual(before["y"], after["y"], delta=3)
+        expect(bench).to_contain_text("60 kg × 8")
+        expect(bench).to_contain_text("62.5 kg × 7")
+        expect(undo.first).to_be_hidden()
+        self.assert_fits_the_screen()
+        self.assert_accessible()
+
+        # open it again to correct a set; it stays open while its numbers are being changed
+        bench.get_by_role("button", name="show the sets of Bench press").click()
+        bench.get_by_role("button", name="edit").first.click()
+        bench.locator("input[name=reps]").first.fill("9")
+        row.get_by_role("button", name="undo").click()
+        self.log(row, 1, "11", "50")
+        expect(bench.locator("input[name=reps]").first).to_have_value("9")
+        expect(bench.locator("input[name=reps]").first).to_be_visible()
+
+        self.page.reload()  # what is done starts folded
+        self.page.wait_for_function("() => window.Alpine && !document.querySelector('[x-cloak]')")
+        for card in (bench, pull_up, row):
+            expect(card).to_have_class(folded)
+        self.assert_no_js_errors()
