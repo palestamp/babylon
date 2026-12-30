@@ -1740,6 +1740,13 @@ body:has(.feedback) .training {
     padding-right: env(safe-area-inset-right);
     padding-left: env(safe-area-inset-left);
   }
+
+  /* "measurements" is long: tighter tabs than the other apps', so the house and four still fit on one line */
+  .header-tabbed .nav .nav-link {
+    padding-right: .25rem;
+    padding-left: .25rem;
+    font-size: 15px;
+  }
 }
 
 /* on a phone a card's buttons drop under its name: the first word starts where the name does */

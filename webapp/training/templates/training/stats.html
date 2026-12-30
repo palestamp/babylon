@@ -27,7 +27,7 @@
 
     {% if stats.body or stats.measures or stats.photos %}
       <article class="training-box">
-        <h2 class="training-label">Body</h2>
+        <h2 class="training-label">Measurements</h2>
         {% for chart in stats.body %}{% include 'training/partials/chart.html' %}{% endfor %}
         {% if stats.measures %}{% include 'training/partials/progress_rows.html' with rows=stats.measures %}{% endif %}
         {% if stats.photos %}
@@ -48,7 +48,7 @@
 
     {% if stats.food or stats.food_left_out %}
       <article class="training-box">
-        <h2 class="training-label">Food</h2>
+        <h2 class="training-label">Macros</h2>
         {% if stats.food %}<div class="stats-charts">{% for chart in stats.food %}{% include 'training/partials/chart.html' %}{% endfor %}</div>{% endif %}
         <p class="training-row-detail">Each bar is a week's average over the days you logged, without today.{% if stats.food_left_out %} {{ stats.food_left_out }} day{{ stats.food_left_out|pluralize }} left out: a meal has no numbers.{% endif %}</p>
       </article>

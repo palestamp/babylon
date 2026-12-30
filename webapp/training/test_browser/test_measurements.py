@@ -27,7 +27,7 @@ class TestBody(BrowserTestCase):
         self.page.goto(self.url(reverse("training:measurements")))
         self.page.get_by_role("link", name="add measurement").click()
         self.page.get_by_label("weight, kg").fill("81,5")
-        self.page.get_by_text("measurements", exact=True).click()
+        self.page.locator("summary", has_text="measurements").click()
         self.page.get_by_label("waist, cm").fill("84")
         picker, views = self.page.locator("input[name=photos]"), self.page.locator(".body-tile select")
         picker.set_input_files(files[:2])

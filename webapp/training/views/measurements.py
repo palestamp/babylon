@@ -1,4 +1,4 @@
-"""The body tab: weight, measurements and photos of oneself, one check-in a day."""
+"""The measurements tab: weight, measurements and photos of oneself, one check-in a day."""
 
 from datetime import date
 from typing import Any
