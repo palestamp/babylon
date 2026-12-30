@@ -188,6 +188,25 @@ class NewBookForm(BookForm):
         required=False,
     )
 
+    def clean(self) -> dict[str, t.Any]:
+        cleaned = super().clean()
+        looked_up = cleaned.get("collect_missing_attributes") and (cleaned.get("isbn") or cleaned.get("goodreads_id"))
+        if not looked_up and not cleaned.get("title") and "title" not in self.errors:
+            raise forms.ValidationError("Enter a title, or an ISBN or Goodreads id to look it up by.")
+        return cleaned
+
+    def folded_has_errors(self) -> bool:
+        """Whether a field the page keeps folded away has an error."""
+        return any(name in self.errors for name in self.section_optional_fields - {"title"})
+
+    def focus_first_error(self) -> None:
+        for field in self.visible_fields():
+            if field.errors:
+                field.field.widget.attrs["autofocus"] = True
+                return
+        if self.errors:
+            self.fields["title"].widget.attrs["autofocus"] = True
+
     def can_collect_missing_attributes(self) -> bool:
         return bool(
             self.cleaned_data["collect_missing_attributes"]

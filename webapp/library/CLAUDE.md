@@ -8,6 +8,7 @@ Books, reviews, lists, reading stats, search, recommendations, the GraphQL API a
 - `services/`: business logic (`book_events`, `book_lifecycle`, `library_stats`, `book_search`, `semantic_recommender`, `lists`, ...). Keep views thin; put new logic here.
 - `views/` (one module per area: books, works, lists, reviews, images, stats, jobs; names re-exported in `__init__`) + `urls.py`; forms are ModelForms with Bootstrap classes from `BootstrapFormMixin`; templates in `templates/library/` (`partials/` for HTMX fragments); styles in the shared `webapp/static/webapp/css/site.css`.
 - `graphql/`: read-only Strawberry API at `library/api/graphql/` (token or session auth; GraphiQL in dev; the only API; needs `library.use_library_api`, so the owner's only, and its reading fields are the caller's own via `types.reader_of`). Resolvers prefetch so queries stay constant per request.
+- Adding a book (`NewBookForm`) needs a title or an ID with lookup on, checked again before saving; a failed task links back to the form refilled from its arguments (`?draft=`, the starter only). The scanner (`static/library/js/isbn-scanner.js`) owns the one camera stream it hands to ZXing.
 - `tasks.py`: `add_book`, the only task started by a person (`services/task_progress.py`; see `webapp/tasks/CLAUDE.md`).
 
 ## Domain model
