@@ -29,7 +29,7 @@
             {% if perms.library.change_book %}<a href="{% url 'library:book_edit' book.id %}">edit</a>{% endif %}
             {% if perms.library.add_work or perms.library.change_work %}<a href="{% url 'library:works_manage' book.id %}">works</a>{% endif %}
             {% if perms.library.delete_book %}
-              <button type="button" class="book-menu-danger" hx-delete="{% url 'library:book_delete' book.id %}" hx-confirm="Are you sure you want to delete this book?">delete</button>
+              <button type="button" class="book-menu-danger" hx-delete="{% url 'library:book_delete' book.id %}" hx-confirm="Are you sure you want to delete this book?{% if own_history or lists %} This also deletes your reviews, work reads and list entries for it.{% endif %}">delete</button>
             {% endif %}
           </div>
         </div>

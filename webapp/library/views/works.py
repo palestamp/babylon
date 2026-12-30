@@ -14,6 +14,7 @@ from ..forms import WorkForm
 from ..images.fetch import ImageRejected, prepare_scan_photo
 from ..models import Book, Work
 from ..services import works as works_service
+from ..services.deletion import REFUSAL, OthersDepend, delete_work
 from ..services.works_researcher import WorkCandidate, find_works, scan_works
 from ._helpers import error_response, parse_iso_date, positive_int
 
@@ -61,7 +62,10 @@ def work_add(request: HttpRequest, book_id: int) -> HttpResponse:
 @permission_required(DELETE_WORK, raise_exception=True)
 def work_delete(request: HttpRequest, book_id: int, work_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
-    get_object_or_404(Work, pk=work_id, book=book).delete()
+    try:
+        delete_work(get_object_or_404(Work, pk=work_id, book=book), person(request).pk)
+    except OthersDepend:
+        return HttpResponse(REFUSAL, status=409, content_type="text/plain")
     return _works_list(request, book)
 
 

@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from library.tests.factories import owner
+from library.tests.factories import make_book, owner
 
 
 class TestBookEditView(TestCase):
@@ -74,6 +74,7 @@ class TestBookEditView(TestCase):
     def _data(self, **overrides):
         """Full form payload mirroring the book's current values."""
         data = {name: getattr(self.book, name) for name in self.FORM_FIELDS}
+        data["revision"] = self._reload().updated_at.isoformat()  # as a form just opened would say
         data.update(overrides)
         return {k: ("" if v is None else v.isoformat() if isinstance(v, date) else v) for k, v in data.items()}
 
@@ -373,3 +374,62 @@ class TestBookEditView(TestCase):
         # the generator must exercise both branches or the check proves little
         self.assertGreater(valid_seen, 80)
         self.assertGreater(invalid_seen, 40)
+
+
+class StaleBookFormTests(TestCase):
+    def setUp(self):
+        cover = patch("library.services.book_updates.refresh_cover")
+        embedding = patch("library.services.book_updates.refresh_embedding")
+        self.refresh_cover, self.refresh_embedding = cover.start(), embedding.start()
+        self.addCleanup(cover.stop)
+        self.addCleanup(embedding.stop)
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+        self.book = make_book("Dune", "Herbert", number_of_pages=320, publisher="Chilton", description="")
+        self.url = reverse("library:book_edit", args=(self.book.pk,))
+
+    def opened(self):
+        """What a form opened now would post, untouched."""
+        form = self.client.get(self.url).context["form"]
+        return {name: form[name].value() or "" for name in form.fields}
+
+    def post(self, data):
+        return self.client.post(self.url, data)
+
+    def saved(self):
+        self.book.refresh_from_db()
+        return self.book.number_of_pages, self.book.publisher
+
+    def test_a_stale_form_changes_nothing_and_keeps_the_draft(self):
+        mine = self.opened()
+        self.assertEqual(self.post(self.opened() | {"number_of_pages": "375"}).status_code, 302)
+        self.refresh_cover.reset_mock()
+        self.refresh_embedding.reset_mock()
+
+        response = self.post(mine | {"publisher": "Ace"})
+
+        self.assertEqual((response.status_code, self.saved()), (409, (375, "Chilton")))
+        form = response.context["form"]
+        self.assertEqual((form["publisher"].value(), form["number_of_pages"].value()), ("Ace", "375"))
+        self.assertContains(response, "Saved now: Chilton", status_code=409)
+        self.refresh_embedding.assert_not_called()
+        self.assertEqual(self.post({n: form[n].value() for n in form.fields}).status_code, 302)
+        self.assertEqual(self.saved(), (375, "Ace"))
+
+    def test_the_check_survives_a_validation_error(self):
+        mine = self.opened()
+        self.post(self.opened() | {"number_of_pages": "375"})
+
+        invalid = self.post(mine | {"number_of_pages": "0"})
+        self.assertEqual(invalid.status_code, 200)
+        kept = {n: invalid.context["form"][n].value() or "" for n in invalid.context["form"].fields}
+        response = self.post(kept | {"number_of_pages": "320"})
+
+        self.assertEqual((response.status_code, self.saved()), (409, (375, "Chilton")))
+
+    def test_a_form_without_a_revision_is_a_conflict_that_keeps_what_was_typed(self):
+        old = self.opened() | {"revision": "", "original": "", "publisher": "Ace"}
+
+        response = self.post(old)
+
+        self.assertEqual((response.status_code, self.saved()), (409, (320, "Chilton")))
+        self.assertEqual(response.context["form"]["publisher"].value(), "Ace")
