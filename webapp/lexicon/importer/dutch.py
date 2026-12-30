@@ -89,6 +89,7 @@ class DutchBuilder(Builder):
     def read_english(self, path: Path) -> None:
         forms_of: list[wiktionary.FormOf] = []
         for item in wiktionary.read_english(path):
+            self.accept("the English Wiktionary")
             if isinstance(item, wiktionary.FormOf):
                 forms_of.append(item)
                 continue
@@ -172,6 +173,7 @@ class DutchBuilder(Builder):
         auxiliaries: list[tuple[str, int]] = []
         articles: list[tuple[str, int]] = []
         for item in wiktionary.read_dutch(path):
+            self.accept("the Dutch Wiktionary")
             pk = self.ids.get((item.lemma, item.pos))
             if pk is None:
                 if (item.pos == "noun" and item.article) or item.english or item.russian:
@@ -211,9 +213,11 @@ class DutchBuilder(Builder):
     def read_wikdict(self, sources: DutchSources) -> None:
         self.read_russian_wikdict(sources, DUTCH.language)
         for pair in wikdict.read(sources.wikdict("nl-en")):
+            self.accept("WikDict nl-en")
             for pk in self.resolve(pair.word, pair.pos):
                 self.english_extra[pk] += [(2 if pair.good else 3, text) for text in pair.translations]
         for pair in wikdict.read(sources.wikdict("en-nl")):
+            self.accept("WikDict en-nl")
             for dutch in pair.translations:
                 for pk in self.resolve(dutch, pair.pos):
                     self.add_term(pk, Language.ENGLISH, key(pair.word), 3 if pair.good else 2)
@@ -226,6 +230,10 @@ class DutchBuilder(Builder):
                 self.add_ranked_glosses(pk, Language.ENGLISH, candidates, cap=ENGLISH_GLOSSES, source=SOURCE_DUTCH)
         self.write_terms()
 
+    def coverage(self) -> dict[str, int]:
+        verbs = Entry.objects.using(self.database).filter(pos="verb").exclude(auxiliary="")
+        return super().coverage() | {"verbs with an auxiliary (the Dutch Wiktionary)": verbs.count()}
+
     def report(self) -> Report:
         report = super().report()
         entries = Entry.objects.using(self.database)
@@ -233,24 +241,39 @@ class DutchBuilder(Builder):
         return report
 
 
-def build(sources: DutchSources, *, molex_path: Path | None, say: Callable[[str], Any]) -> Report:
+def build(
+    sources: DutchSources, *, molex_path: Path | None, say: Callable[[str], Any], allow_shrink: bool = False
+) -> Report:
     builder = DutchBuilder(say)
     with transaction.atomic(using=builder.database):
+        before = builder.coverage()
+        entries = Entry.objects.using(builder.database)
+        if not molex_path and entries.filter(sources__contains=SOURCE_MOLEX).exists():
+            say("warning: the dictionary there now has GiGaNT-Molex's nouns; this build will not")
+        pairs = [sources.wikdict(pair) for pair in sources.wikdict_pairs]
+        builder.expect("the English Wiktionary", "the Dutch Wiktionary", "the Russian Wiktionary", "the frequency list")
+        builder.expect(*(f"WikDict {pair}" for pair in sources.wikdict_pairs))
         builder.clear()
         say("English Wiktionary")
-        builder.read_english(sources.english)
+        with builder.reading(sources.english):
+            builder.read_english(sources.english)
         if molex_path:
             say(f"GiGaNT-Molex ({molex_path.name})")
             builder.read_molex(molex_path)
         say("Dutch Wiktionary")
-        builder.read_dutch(sources.dutch)
+        with builder.reading(sources.dutch):
+            builder.read_dutch(sources.dutch)
         say("Russian Wiktionary")
-        builder.read_russian(sources.russian, DUTCH.language)
+        with builder.reading(sources.russian):
+            builder.read_russian(sources.russian, DUTCH.language)
         say("WikDict")
-        builder.read_wikdict(sources)
+        with builder.reading(*pairs):
+            builder.read_wikdict(sources)
         say("meanings and search terms")
         builder.write_glosses()
         say("frequency")
-        builder.rank(sources.frequency)
+        with builder.reading(sources.frequency):
+            builder.rank(sources.frequency)
         builder.index_examples()
+        builder.verify(before, allow_shrink=allow_shrink)
         return builder.report()

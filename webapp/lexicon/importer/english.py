@@ -100,6 +100,7 @@ class EnglishBuilder(Builder):
                 " (form TEXT, key TEXT, pos TEXT, lemma TEXT, lemma_key TEXT, tags TEXT, gloss TEXT)"
             )
         for words, spellings in english_wiktionary.read(path):
+            self.accept("the English Wiktionary", len(words) + len(spellings))
             for word in words:
                 entry = Entry(
                     lemma=word.lemma,
@@ -193,6 +194,7 @@ class EnglishBuilder(Builder):
         missing: defaultdict[tuple[str, str], list[gcide.Entry]] = defaultdict(list)  # words only Webster has
         usages: list[tuple[str, str, gcide.Usage]] = []  # (headword, part of speech, note), for when all words are in
         for item in gcide.read(path):
+            self.accept("Webster's 1913")
             if item.pos is None:
                 continue
             usages += [(item.words[0], item.pos, usage) for usage in item.usages]
@@ -257,6 +259,10 @@ class EnglishBuilder(Builder):
                     added.add((found[0], usage.text))
                     self.webster_note(found[0], NoteKind.USAGE, usage.text)
 
+    def coverage(self) -> dict[str, int]:
+        notes = Note.objects.using(self.database).filter(source=SOURCE_WEBSTER)
+        return super().coverage() | {"Webster's notes": notes.count()}
+
     def report(self) -> Report:
         report = super().report()
         report.counts["Webster notes"] = Note.objects.using(self.database).count()
@@ -264,23 +270,33 @@ class EnglishBuilder(Builder):
         return report
 
 
-def build(sources: EnglishSources, *, say: Callable[[str], Any]) -> Report:
+def build(sources: EnglishSources, *, say: Callable[[str], Any], allow_shrink: bool = False) -> Report:
     builder = EnglishBuilder(say)
     with transaction.atomic(using=builder.database):
+        before = builder.coverage()
+        pairs = [sources.wikdict(pair) for pair in sources.wikdict_pairs]
+        builder.expect("the English Wiktionary", "Webster's 1913", "the Russian Wiktionary", "the frequency list")
+        builder.expect(*(f"WikDict {pair}" for pair in sources.wikdict_pairs))
         builder.clear()
         say("English Wiktionary")
-        builder.read_english(sources.english)
+        with builder.reading(sources.english):
+            builder.read_english(sources.english)
         say("Webster's 1913")
-        builder.read_webster(sources.webster)
+        with builder.reading(sources.webster):
+            builder.read_webster(sources.webster)
         say("Russian Wiktionary")
-        builder.read_russian(sources.russian, ENGLISH.language)
+        with builder.reading(sources.russian):
+            builder.read_russian(sources.russian, ENGLISH.language)
         say("WikDict")
-        builder.read_russian_wikdict(sources, ENGLISH.language)
+        with builder.reading(*pairs):
+            builder.read_russian_wikdict(sources, ENGLISH.language)
         say("Russian meanings and search terms")
         builder.write_russian()
         builder.write_terms()
         say("frequency")
-        builder.rank(sources.frequency, COUNTED_FORMS)
+        with builder.reading(sources.frequency):
+            builder.rank(sources.frequency, COUNTED_FORMS)
         say("quotation index")
         builder.index_examples()
+        builder.verify(before, allow_shrink=allow_shrink)
         return builder.report()

@@ -259,4 +259,10 @@ def record_lookup(dictionary: Dictionary, user: User, lemma: str, pos: str) -> N
 
 
 def recent(dictionary: Dictionary, user: User) -> list[Lookup]:
-    return list(Lookup.objects.filter(user=user, dictionary=dictionary.slug)[:RECENT_SHOWN])
+    """The words looked up lately that the dictionary still has (an import may have dropped one)."""
+    looked = list(Lookup.objects.filter(user=user, dictionary=dictionary.slug)[:LOOKUPS_KEPT])
+    if not looked:
+        return []
+    entries = Entry.objects.using(dictionary.slug).filter(lemma__in={one.lemma for one in looked})
+    there = set(entries.values_list("lemma", "pos"))
+    return [one for one in looked if (one.lemma, one.pos) in there][:RECENT_SHOWN]
