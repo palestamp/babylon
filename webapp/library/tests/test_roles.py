@@ -3,7 +3,7 @@
 from datetime import date
 from unittest.mock import patch
 
-from django.contrib.auth.models import Group, User
+from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase
 from django.urls import reverse
 
@@ -141,6 +141,15 @@ class PagesTests(TestCase):
         self.assertIn("write review", html.replace("review again", "write review"))
         self.assertNotIn("book_delete", html)
         self.assertNotIn(reverse("library:book_delete", args=[self.book.pk]), html)
+
+    def test_library_stats_without_reads_of_ones_own_say_nothing_about_reading(self) -> None:
+        user = User.objects.create_user("bookkeeper", password="pw")
+        for codename in ("open_library", "view_library_stats"):
+            user.user_permissions.add(Permission.objects.get(codename=codename))
+        html = self.page(user, reverse("library:library_cost_graph"))
+        self.assertIn("<dt>Owned</dt>", html)
+        for text in ("<dt>Read</dt>", "% read", "Unread", "Pace", "Projected"):
+            self.assertNotIn(text, html)
 
     def test_a_tenants_stats_are_her_reading_only(self) -> None:
         tenant = member("t", TENANT_GROUP)

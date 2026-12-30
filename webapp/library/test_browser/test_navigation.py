@@ -3,7 +3,7 @@ from datetime import date
 from urllib.parse import quote, quote_plus
 
 from django.urls import reverse
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, Route, expect
 
 from library.browser import BrowserTestCase, browser_test
 
@@ -176,6 +176,20 @@ class TestBookList(BrowserTestCase):
         self.page.reload()
         expect(self.page.locator("#no-results")).to_contain_text("nothinglikeit")
         self.assert_no_js_errors()
+
+    def test_a_search_typed_before_the_scripts_came_is_done(self) -> None:
+        self.make_book(title="The Glass Harbour")
+        self.make_book(title="Emma")
+
+        def slow(route: Route) -> None:
+            self.page.wait_for_selector("#search-input")
+            self.page.fill("#search-input", "harbour")
+            route.continue_()
+
+        self.page.route("**/htmx.min.js", slow)
+        self.open_list()
+        self.page.wait_for_url("**/library/?search=harbour")
+        self.assert_shows("harbour", ["The Glass Harbour"])
 
     def test_back_returns_to_the_book_opened_from_a_later_page(self) -> None:
         for i in range(115):

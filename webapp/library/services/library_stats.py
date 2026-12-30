@@ -127,6 +127,8 @@ class LibrarySummary:
     sold_count: int = 0
     sale_proceeds: float = 0.0
     read_sold_count: int = 0
+    owned_read: int = 0
+    unread: int = 0  # owned; with `owned_read` they make `size`
 
 
 @dataclass
@@ -539,6 +541,8 @@ def get_library_summary(
         read_percent_pages=(read_pages / total_pages * 100) if total_pages else 0.0,
         sold_count=len(sold),
         read_sold_count=sum(lc.is_read for lc in sold),
+        owned_read=len(owned_read),
+        unread=size - len(owned_read),
         sale_proceeds=sale_cents / 100.0,
     )
 

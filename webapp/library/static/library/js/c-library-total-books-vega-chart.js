@@ -2,15 +2,18 @@
     // one row per day the shelf changed: what was owned at its end, read and unread adding up to it
     let rows = JSON.parse(document.getElementById('c-library-shelf-vega-chart').textContent);
     let c = libraryChart.colors;
+    // for someone without reads of their own there is nothing to split the shelf by
+    let ownedOnly = document.getElementById('chart-library-total-books').hasAttribute('data-owned-only');
 
     let series = [];
     for (let row of rows) {
         series.push({ date: row.date, value: row.owned, series: 'Owned' });
+        if (ownedOnly) continue;
         series.push({ date: row.date, value: row.unread, series: 'Unread' });
         series.push({ date: row.date, value: row.read, series: 'Read' });
     }
     let percentValues = rows
-        .filter(function (row) { return row.percent_read !== null; })
+        .filter(function (row) { return row.percent_read !== null && !ownedOnly; })
         .map(function (row) { return { date: row.date, value: row.percent_read }; });
 
     let tooltip = [
@@ -29,12 +32,12 @@
                 height: 230,
                 data: { values: series },
                 encoding: {
-                    x: { field: 'date', type: 'temporal', title: null, axis: { labels: false, domain: false } },
+                    x: { field: 'date', type: 'temporal', title: null, axis: ownedOnly ? xAxis : { labels: false, domain: false } },
                     y: { field: 'value', type: 'quantitative', title: null, axis: { format: ',d' } },
                     color: {
                         field: 'series',
                         type: 'nominal',
-                        scale: { domain: ['Owned', 'Unread', 'Read'], range: [c.blue, c.orange, c.aqua] }
+                        scale: ownedOnly ? { domain: ['Owned'], range: [c.blue] } : { domain: ['Owned', 'Unread', 'Read'], range: [c.blue, c.orange, c.aqua] }
                     }
                 },
                 layer: [
@@ -72,7 +75,7 @@
                     }
                 ]
             }
-        ],
+        ].slice(0, ownedOnly ? 1 : 2),
         spacing: 12,
         resolve: { scale: { x: 'shared' } } // the dates under the lower chart are the upper one's too
     }; }, rows.length === 0);

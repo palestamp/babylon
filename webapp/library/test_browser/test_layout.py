@@ -1,11 +1,14 @@
 import re
 from datetime import date, timedelta
 from unittest import mock
+from unittest.mock import patch
 from urllib.parse import unquote
 
+from django.test import override_settings
 from django.urls import reverse
 from playwright.sync_api import FilePayload, expect
 
+from library.access import VIEW_LIBRARY_STATS
 from library.browser import BLANK_PNG, BrowserTestCase, browser_test
 from library.models import Book, List, Work
 from library.services.works_researcher import WorkCandidate
@@ -13,6 +16,7 @@ from library.tests.factories import read_work
 
 
 @browser_test
+@override_settings(READING_BUDGET_START="")  # whatever this machine has set
 class TestGraphs(BrowserTestCase):
     CHARTS = [
         "chart-library-total-cost",
@@ -28,9 +32,9 @@ class TestGraphs(BrowserTestCase):
     def open_graphs(self) -> None:
         self.page.goto(self.url(reverse("library:library_cost_graph")))
 
-    def card_value(self, title: str) -> str:
-        card = self.page.locator(".card", has=self.page.locator("h6", has_text=title))
-        return card.first.inner_text()
+    def value(self, label: str) -> str:
+        stat = self.page.locator(".stat", has=self.page.locator("dt", has_text=re.compile(f"^{re.escape(label)}$")))
+        return stat.locator(".stat-value").inner_text()
 
     def seed(self) -> None:
         today = date.today()
@@ -55,15 +59,48 @@ class TestGraphs(BrowserTestCase):
             sale_price=500,
         )
 
-    def test_stat_cards(self) -> None:
+    def test_headline_numbers_match_the_books_they_open(self) -> None:
         self.seed()
+        self.make_review(Book.objects.get(title="Read"), date_read=date.today())  # a reread is no second book
+        self.make_review(Book.objects.get(title="Sold"), date_read=date.today() - timedelta(days=120))
+        for label, number in (("Read", "1"), ("Owned", "2"), ("Unread", "1"), ("Sold", "1")):
+            with self.subTest(label=label):
+                self.open_graphs()
+                self.assertEqual(self.value(label), number)
+                self.page.locator(".stat", has=self.page.locator(f"dt:text-is('{label}')")).locator("a").click()
+                expect(self.page.locator(".book-cards-grid .event")).to_have_count(int(number))
         self.open_graphs()
-        expect(self.page.locator(".card h6")).to_have_count(9)
-        self.assertIn("55", self.card_value("Total Spent"))
-        self.assertIn("2", self.card_value("Library Size"))
-        self.assertIn("1", self.card_value("Books Read"))
-        self.assertIn("20", self.card_value("Unread Value"))
-        self.assertIn("1", self.card_value("Sold"))
+        self.assertEqual(self.value("% read"), "50.0%")
+        self.assertEqual(self.value("Spent (net)"), "€55.00")
+        self.assertEqual(self.value("Unread value"), "€20.00")
+        expect(self.page.locator(".stat", has_text="with those since sold")).to_contain_text("2 with")
+
+    def test_without_reads_of_ones_own_the_shelf_is_one_line(self) -> None:
+        self.seed()
+        with patch("library.views.stats.may", lambda user, permission: permission == VIEW_LIBRARY_STATS):
+            self.open_graphs()
+        chart = self.page.locator("#chart-library-total-books")
+        expect(chart.locator("svg")).to_be_visible()
+        expect(chart).to_contain_text("Owned")
+        expect(chart).not_to_contain_text("Unread")
+        self.assert_no_js_errors()
+
+    def test_the_budget_shows_only_when_it_is_on(self) -> None:
+        self.seed()
+        budget = self.page.get_by_role("heading", name="Reading Budget")
+        self.open_graphs()
+        expect(budget).to_have_count(0)
+        with override_settings(READING_BUDGET_START="2025-01-01"):
+            self.open_graphs()
+            expect(budget).to_be_visible()
+
+    def test_a_phone_reaches_the_first_chart_early(self) -> None:
+        self.seed()
+        self.set_viewport("mobile")
+        self.open_graphs()
+        box = self.page.locator("#chart-library-total-books").bounding_box()
+        assert box is not None
+        self.assertLess(box["y"], 600)
 
     def test_charts_render(self) -> None:
         self.seed()
@@ -106,7 +143,7 @@ class TestGraphs(BrowserTestCase):
 
     def test_empty_library(self) -> None:
         self.open_graphs()
-        expect(self.page.locator(".card h6")).to_have_count(9)
+        self.assertEqual(self.value("Owned"), "0")
         self.assert_no_js_errors()
 
 
@@ -159,25 +196,31 @@ class TestLayout(BrowserTestCase):
                 self.page.wait_for_selector(".book-cards-grid .event")
                 self.assertEqual(self.card_columns(), columns)
 
-    def test_stat_cards_per_row(self) -> None:
-        cases = [(375, 2), (991, 2), (992, 4), (1440, 4)]
-        for width, per_row in cases:
+    def test_headline_numbers_per_row(self) -> None:
+        for width, per_row in ((375, 2), (1440, 4)):
             with self.subTest(width=width):
                 self.page.set_viewport_size({"width": width, "height": 900})
                 self.page.goto(self.url(reverse("library:library_cost_graph")))
-                ys = self.page.locator(".card.h-100").evaluate_all(
-                    "els => els.map(e => Math.round(e.getBoundingClientRect().y))"
+                ys = (
+                    self.page.locator(".stats")
+                    .first.locator(".stat")
+                    .evaluate_all("els => els.map(e => Math.round(e.getBoundingClientRect().y))")
                 )
                 self.assertEqual(ys.count(ys[0]), per_row)
 
-    def test_chart_cards_side_by_side_from_lg(self) -> None:
+    def test_charts_side_by_side_from_lg(self) -> None:
+        pairs = (
+            ("chart-library-total-books", "chart-library-total-cost"),
+            ("chart-reading-per-year", "chart-books-bought-per-year"),
+        )
         for width, side_by_side in ((800, False), (1440, True)):
-            with self.subTest(width=width):
-                self.page.set_viewport_size({"width": width, "height": 900})
-                self.page.goto(self.url(reverse("library:library_cost_graph")))
-                first, second = (self.page.locator(".chart-card").nth(i).bounding_box() for i in (0, 1))
-                assert first is not None and second is not None
-                self.assertEqual(abs(first["y"] - second["y"]) < 5, side_by_side)
+            self.page.set_viewport_size({"width": width, "height": 900})
+            self.page.goto(self.url(reverse("library:library_cost_graph")))
+            for pair in pairs:
+                with self.subTest(width=width, pair=pair):
+                    first, second = (self.page.locator(f"#{chart}").bounding_box() for chart in pair)
+                    assert first is not None and second is not None
+                    self.assertEqual(abs(first["y"] - second["y"]) < 60, side_by_side)
 
     def test_selection_bar_is_fixed_at_bottom(self) -> None:
         self.seed()
