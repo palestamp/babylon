@@ -152,7 +152,7 @@ class TestBookEdit(BrowserTestCase):
         self.open_edit(book)
         expect(self.page.locator("#id_title")).to_have_value("Dune")
         expect(self.page.locator("#id_author")).to_have_value("Herbert")
-        self.page.get_by_role("button", name="cancel").click()
+        self.page.get_by_role("link", name="cancel").click()
         self.assertTrue(self.page.url.endswith(f"/books/{book.id}"))
 
     def test_update_persists(self) -> None:
@@ -267,7 +267,7 @@ class TestReviews(BrowserTestCase):
     def test_cancel_returns_to_book(self) -> None:
         book = self.make_book()
         self.page.goto(self.url(reverse("library:review_add", args=[book.id])))
-        self.page.get_by_role("button", name="cancel").click()
+        self.page.get_by_role("link", name="cancel").click()
         self.assertTrue(self.page.url.endswith(f"/books/{book.id}"))
 
 

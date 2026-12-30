@@ -23,6 +23,7 @@ class TestAccessibility(BrowserTestCase):
             "book": reverse("library:book_detail", args=[book.pk]),
             "lists": reverse("library:list_index"),
             "list": reverse("library:list_detail", args=[shelf.pk]),
+            "log a read": reverse("library:review_add", args=[book.pk]),
             "add": reverse("library:book_new"),
             "graphs": reverse("library:library_cost_graph"),
         }

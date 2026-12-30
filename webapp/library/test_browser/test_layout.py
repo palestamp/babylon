@@ -115,6 +115,23 @@ class TestGraphs(BrowserTestCase):
                 self.assertGreater(box["height"], 50)
         self.assert_no_js_errors()
 
+    def test_charts_stay_on_the_narrowest_phone(self) -> None:
+        self.seed()
+        self.page.set_viewport_size({"width": 320, "height": 800})
+        self.open_graphs()
+        for chart in self.CHARTS:
+            with self.subTest(chart=chart):
+                box = self.page.locator(f"#{chart} svg").bounding_box()
+                assert box is not None
+                self.assertLessEqual(box["x"] + box["width"], 305)  # the page's gutter
+
+    def test_lines_and_months_are_named_on_the_charts(self) -> None:
+        self.seed()
+        self.open_graphs()
+        for name in ("Owned 2", "Unread 1", "Read 1"):
+            expect(self.page.locator("#chart-library-total-books")).to_contain_text(name)
+        expect(self.page.locator("#chart-daily-pages")).to_contain_text("Jun")
+
     def test_a_month_of_unknown_length_opens_its_book(self) -> None:
         book = self.make_book(title="Lengthless")
         self.make_review(book, date_read=date.today())
@@ -169,10 +186,10 @@ class TestLayout(BrowserTestCase):
 
     def test_no_horizontal_overflow(self) -> None:
         paths = self.paths()
-        for viewport in ("mobile", "tablet", "laptop", "desktop"):
-            self.set_viewport(viewport)
+        for width in (320, 375, 390, 768, 1050, 1360, 1440):
+            self.page.set_viewport_size({"width": width, "height": 900})
             for name, path in paths.items():
-                with self.subTest(viewport=viewport, page=name):
+                with self.subTest(width=width, page=name):
                     self.page.goto(self.url(path))
                     self.page.wait_for_load_state("networkidle")
                     overflow = self.page.evaluate(

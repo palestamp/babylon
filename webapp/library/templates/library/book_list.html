@@ -22,7 +22,9 @@
   </li>
 {% endblock %}
 
-{% block main %}
+{% block library_class %}library-wide{% endblock %}
+
+{% block library_main %}
   {# `seen` counts the results that came in, so that what they left out is worked out again #}
   <div x-data="{ selected: [], listId: '', newListName: '', seen: 0,
                  get hidden() { this.seen; return this.selected.filter((id) => !document.getElementById('book-' + id)).length } }"

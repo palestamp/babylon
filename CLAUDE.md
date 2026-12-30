@@ -69,6 +69,17 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - Which apps an account opens (`webapp/access.py`, `can_open`): the library and the planner hold one person's data and need `library.open_library` / `planner.open_planner`, training `training.open_training` (each person seeing only their own), the dictionaries `lexicon.open_lexicon` (shared words, each person's saved words their own), and Herodotus `herodotus.open_herodotus` (one timeline, shared and edited by whoever opens it); superusers have every permission, grant others in `/admin/`. The permissions live on `Book`, `Series`, `Program`, `SavedWord` and Herodotus's `Event`'s `Meta`. Enforced by `AppAccessMiddleware` (403 by URL namespace), the GraphQL view, Herodotus's DRF permission class (DRF views skip both middlewares) and the MCP scopes a caller keeps.
 - **Roles** are groups made by data migrations, described in each app's `access.py` (permission names as constants; never spell the strings); each app's CLAUDE.md lists its roles. Views use `@permission_required(..., raise_exception=True)`, templates hide controls with `perms.<app>.*`, tests are `<app>/tests/test_roles.py`.
 
+## Graphs
+
+Every app's graphs share one graphic code. The model is the lexicon's stats page (`lexicon/templates/lexicon/stats.html`, `lexicon.css` "stats"); a new graph, or one being changed, follows it whatever draws it (HTML, SVG or Vega: the library's settings are in `c-library-chart-theme.js`).
+
+- **Colour says a role, never a category**: ink `#1a1a18` is what is counted; the accent `#a6381f` is the part that asks for attention (forgotten, unread, sold, a growing backlog); grey `#8a8a82` is what they are compared with. No fourth colour. A heat map goes from `#dedcd2` to ink. A graph with one series is ink only.
+- **Numbers are written on the graph**: each bar has its number above it, and then there is no value axis and no grid. Only where there are too many marks to number (a bar a month, a line over years) are there a few hairlines (`#dedcd2`) with small muted labels. A line has its name and last value at its end.
+- **Shapes are flat**: square corners, no gradient, shadow, frame or fill under a line; bars stand on a thin rule (`#6f6f68`), stacked parts are 1px of paper apart, and bars never touch.
+- **Around it**: the title in Babylon CM over a thin rule; under the graph a note in small muted italics saying what is counted, which is also the only legend, with a small square of the colour before its words (no legend box). Labels are Inter, 11-12px.
+- **Headline numbers** above graphs: a small muted label, the number large in bold Babylon CM, a small muted remark. No tiles or boxes.
+- Nothing may depend on pointing or on colour alone: a tooltip only adds detail, and a screen reader gets the numbers. A graph fits a page 320px wide, with fewer labels rather than overlapping ones.
+
 ## Gotchas
 
 - Settings come from env vars (table in README "Configuration"). Without `DJANGO_DEVELOPMENT=1` `DJANGO_SECRET_KEY` is required and `DEBUG` is off; CI runs `check --deploy` with a dummy production env, keep it warning-free.

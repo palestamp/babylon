@@ -9,7 +9,9 @@
     ];
     let costY = { field: 'cost', type: 'quantitative', title: null, axis: { format: ',.0f' } };
 
-    libraryChart.embed('#chart-library-total-cost', function (width) { return {
+    let last = values[values.length - 1];
+
+    libraryChart.embed('#chart-library-total-cost', function (space) { let width = space - libraryChart.END_LABELS; return {
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         description: 'Total library cost over time, monthly spend',
         vconcat: [
@@ -21,20 +23,14 @@
                     x: { field: 'date', type: 'temporal', title: null, axis: { labels: false, domain: false } }
                 },
                 layer: [
+                    { mark: { type: 'line', color: c.ink, interpolate: 'step-after' }, encoding: { y: costY } },
                     {
-                        mark: { type: 'area', color: c.blue, interpolate: 'step-after' },
-                        encoding: { y: Object.assign({ stack: null }, costY) }
-                    },
-                    { mark: { type: 'line', color: c.blue, interpolate: 'step-after' }, encoding: { y: costY } },
-                    {
-                        mark: Object.assign({ type: 'point', color: c.blue }, libraryChart.hoverPoints),
+                        mark: Object.assign({ type: 'point', color: c.ink }, libraryChart.hoverPoints),
                         encoding: { y: costY, tooltip: tooltip }
                     },
-                    {
-                        data: { values: values.slice(-1) },
-                        mark: { type: 'point', color: c.blue },
-                        encoding: { y: costY, tooltip: tooltip }
-                    }
+                    ...libraryChart.endLabels(last.date, 230, 1, [
+                        { value: last.cost, text: '€' + Math.round(last.cost).toLocaleString('en'), color: c.ink }
+                    ])
                 ]
             },
             {
@@ -43,10 +39,10 @@
                 data: { values: spend },
                 encoding: {
                     x: { field: 'month', type: 'temporal', title: null, axis: { format: '%b %Y', tickCount: 6 } },
-                    y: { field: 'spend', type: 'quantitative', title: '€ / month', axis: { format: ',.0f', tickCount: 3 } }
+                    y: { field: 'spend', type: 'quantitative', title: null, axis: { format: ',.0f', tickCount: 3 } }
                 },
                 layer: [{
-                    mark: { type: 'bar', color: c.orange, size: 10 },
+                    mark: { type: 'bar', color: c.ink, size: libraryChart.monthBar(width, values[0].date, last.date) },
                     encoding: {
                         tooltip: [
                             { field: 'month', type: 'temporal', title: 'Month', format: '%b %Y' },

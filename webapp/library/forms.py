@@ -284,7 +284,7 @@ class WorkForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
 class ListForm(BootstrapFormMixin, forms.Form):
     name = forms.CharField(
         max_length=500,
-        widget=forms.TextInput(attrs={"placeholder": "list name"}),
+        widget=forms.TextInput(attrs={"placeholder": "list name", "aria-label": "Name of the list"}),
     )
 
     def clean_name(self) -> str:

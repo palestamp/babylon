@@ -62,19 +62,27 @@ class TestLists(BrowserTestCase):
     def test_rename(self) -> None:
         lst = self.make_list("Old")
         self.page.goto(self.url(reverse("library:list_detail", args=[lst.id])))
-        self.page.fill(".list-toolbar input[name=name]", "New")
+        name = self.page.locator(".list-toolbar input[name=name]")
+        expect(name).to_be_hidden()
+        self.page.get_by_role("button", name="edit list").click()
+        expect(name).to_be_focused()
+        name.fill("New")
         self.page.get_by_role("button", name="rename").click()
-        expect(self.page.locator(".list-toolbar input[name=name]")).to_have_value("New")
+        expect(self.page.get_by_role("heading", name="New")).to_be_visible()
+        expect(name).to_be_hidden()
         lst.refresh_from_db()
         self.assertEqual(lst.name, "New")
 
     def test_rename_blank_keeps_name(self) -> None:
         lst = self.make_list("Keep")
         self.page.goto(self.url(reverse("library:list_detail", args=[lst.id])))
+        self.page.get_by_role("button", name="edit list").click()
         self.page.evaluate("document.querySelector('.list-toolbar input[name=name]').required = false")
         self.page.fill(".list-toolbar input[name=name]", "")
         self.page.get_by_role("button", name="rename").click()
-        expect(self.page.locator(".text-danger")).to_be_visible()
+        expect(self.page.locator(".text-danger")).to_be_visible()  # the editor is open again
+        expect(self.page.get_by_role("heading", name="Keep")).to_be_visible()
+        self.assert_accessible()
         lst.refresh_from_db()
         self.assertEqual(lst.name, "Keep")
 
@@ -82,6 +90,7 @@ class TestLists(BrowserTestCase):
         lst = self.make_list("Doomed")
         self.accept_dialogs()
         self.page.goto(self.url(reverse("library:list_detail", args=[lst.id])))
+        self.page.get_by_role("button", name="edit list").click()
         self.page.get_by_role("button", name="delete list").click()
         self.page.wait_for_url(self.url(reverse("library:list_index")))
         self.assertFalse(List.objects.filter(pk=lst.pk).exists())
@@ -164,8 +173,10 @@ class TestLists(BrowserTestCase):
         self.page.goto(self.url(reverse("library:list_detail", args=[lst.id])))
         row = self.page.locator("#list-books [data-book-id]")
         expect(row.locator(".sold-badge")).to_have_text("sold")
-        expect(row).to_contain_text("also in lists")
-        expect(row.locator("a", has_text="Elsewhere")).to_have_count(1)
+        expect(row.locator(".not-owned")).to_have_count(0)
+        expect(row.locator("a", has_text="Elsewhere")).to_be_hidden()
+        row.get_by_text("1 other list").click()
+        expect(row.locator("a", has_text="Elsewhere")).to_be_visible()
 
     def test_drag_reorder_persists(self) -> None:
         books = [self.make_book(title=t) for t in ("One", "Two", "Three")]

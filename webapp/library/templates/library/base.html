@@ -1,8 +1,15 @@
 {% extends 'app_base.html' %}
+{% load static %}
 
 {% block title %}
   library
 {% endblock %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{% static 'library/css/library.css' %}" />
+{% endblock %}
+
+{% block main %}<div class="library {% block library_class %}{% endblock %}">{% block library_main %}{% endblock %}</div>{% endblock %}
 
 {% block tabs %}
           {% with view_name='library:book_list' url_name='book_list' %}

@@ -110,7 +110,7 @@ class TestBookList(BrowserTestCase):
         self.page.goto(self.url(f"{path}?search={quote(search)}" if search else path))
 
     def card(self, title: str) -> Locator:
-        return self.page.locator(".book-cards-grid .event", has_text=title)
+        return self.page.locator(".book-cards-grid .event", has=self.page.locator("h4", has_text=title))
 
     def test_card_shows_book_data(self) -> None:
         self.make_book(title="Dune", author="Frank Herbert", first_publish_year=1965)

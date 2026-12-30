@@ -1,26 +1,29 @@
 {% extends './base.html' %}
 
-{% block main %}
-  <div class="col-md-4 offset-md-4">
-    <form action="{% url 'library:book_edit' book.id %}" method="post">
-      {% csrf_token %}
+{% block library_class %}library-form{% endblock %}
 
-      {{ form.non_field_errors }}
-      {% if conflict %}
-        <div class="alert alert-warning" role="alert">Someone saved this book while you were editing it, so nothing was saved. Your changes are still in the form. Check the fields that differ, then press update again.</div>
-      {% endif %}
-      {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% block library_main %}
+  <h1 class="library-title library-title-ruled">Edit {{ book.title|default:'Untitled' }}</h1>
+  <form action="{% url 'library:book_edit' book.id %}" method="post">
+    {% csrf_token %}
 
-      <div class="form-group">
-        {% for field, differs, saved in fields %}
-          <div class="form-group">{{ field.errors }}
-            {{ field.label_tag }} {{ field }}
-            {% if differs %}<small class="form-text text-danger">Saved now: {{ saved|default:"(empty)"|truncatechars:200 }}</small>{% endif %}</div>
-        {% endfor %}
-      </div>
+    {{ form.non_field_errors }}
+    {% if conflict %}
+      <div class="alert alert-warning" role="alert">Someone saved this book while you were editing it, so nothing was saved. Your changes are still in the form. Check the fields that differ, then press update again.</div>
+    {% endif %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
 
-      <input type="submit" class="btn btn-primary pull-right ml-2" value="update" />
-      <a class="btn btn-default pull-right" role="button" href="{% url 'library:book_detail' book.id %}">cancel</a>
-    </form>
-  </div>
+    <div class="form-group">
+      {% for field, differs, saved in fields %}
+        <div class="form-group">{{ field.errors }}
+          {{ field.label_tag }} {{ field }}
+          {% if differs %}<small class="form-text text-danger">Saved now: {{ saved|default:"(empty)"|truncatechars:200 }}</small>{% endif %}</div>
+      {% endfor %}
+    </div>
+
+    <div class="form-actions">
+      <input type="submit" class="btn btn-primary" value="update" />
+      <a class="form-cancel" href="{% url 'library:book_detail' book.id %}">cancel</a>
+    </div>
+  </form>
 {% endblock %}

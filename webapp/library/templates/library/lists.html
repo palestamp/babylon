@@ -4,9 +4,9 @@
   Lists
 {% endblock %}
 
-{% block main %}
+{% block library_main %}
   <div class="list-page">
-    <h3 class="list-section-title">Lists</h3>
+    <h1 class="library-title">Lists</h1>
 
     <div class="list-toolbar">
       <form method="post" action="{% url 'library:list_create' %}">
@@ -16,7 +16,7 @@
       </form>
     </div>
     {% if form.name.errors %}
-      <div class="text-danger small mb-3">{{ form.name.errors.0 }}</div>
+      <div class="text-danger small mb-3" id="id_name_error">{{ form.name.errors.0 }}</div>
     {% endif %}
 
     <div class="list-section">

@@ -1,93 +1,94 @@
 {% extends './base.html' %}
 {% load static %}
 
-{% block main %}
-  <div class="row">
-    <div class="col-md-4 offset-md-4">
-      <form id="book-form" action="{% url 'library:book_new' %}" method="post">
-        {% csrf_token %}
-        {{ form.submission }}
+{% block library_class %}library-form{% endblock %}
 
-        {% if copies %}
-          <div class="alert alert-warning" role="alert">
-            <div>Already in the library, so nothing was added:</div>
-            <ul class="mb-2">
-              {% for book in copies %}<li><a href="{% url 'library:book_detail' book.pk %}">{{ book.title|default:'Untitled' }}</a>{% if book.sale_date %} (sold){% endif %}</li>{% endfor %}
-            </ul>
-          </div>
-        {% endif %}
+{% block library_main %}
+  <h1 class="library-title library-title-ruled">Add a book</h1>
+  <form id="book-form" action="{% url 'library:book_new' %}" method="post">
+    {% csrf_token %}
+    {{ form.submission }}
 
-        {% if suggestions %}
-          <div class="alert alert-warning" role="alert">
-            <div>You may have this already, so nothing was added yet:</div>
-            {% include 'library/partials/suggestions.html' %}
-          </div>
-        {% endif %}
+    {% if copies %}
+      <div class="alert alert-warning" role="alert">
+        <div>Already in the library, so nothing was added:</div>
+        <ul class="mb-2">
+          {% for book in copies %}<li><a href="{% url 'library:book_detail' book.pk %}">{{ book.title|default:'Untitled' }}</a>{% if book.sale_date %} (sold){% endif %}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
 
-        {% if form.errors %}
-          <div class="alert alert-danger" role="alert">
-            {% for error in form.non_field_errors %}<div>{{ error }}</div>{% empty %}<div>Nothing was added: check the marked fields.</div>{% endfor %}
-          </div>
-        {% endif %}
+    {% if suggestions %}
+      <div class="alert alert-warning" role="alert">
+        <div>You may have this already, so nothing was added yet:</div>
+        {% include 'library/partials/suggestions.html' %}
+      </div>
+    {% endif %}
 
-        <div class="form-group">{{ form.title.errors }}
-          {{ form.title.label_tag }} {{ form.title }}</div>
-        {% for field in form %}
-          {% if field.name in form.section_id_fields %}
-            <div class="form-group">{{ field.errors }}
-              {{ field.label_tag }}
-              {% if field.name == 'isbn' %}
-                <div class="input-group">
-                  {{ field }}
-                  <div class="input-group-append">
-                    <button type="button" id="scan-isbn-btn" class="btn btn-outline-secondary ml-1">scan isbn</button>
-                  </div>
-                </div>
-              {% else %}
-                {{ field }}
-              {% endif %}
+    {% if form.errors %}
+      <div class="alert alert-danger" role="alert">
+        {% for error in form.non_field_errors %}<div>{{ error }}</div>{% empty %}<div>Nothing was added: check the marked fields.</div>{% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="form-group">{{ form.title.errors }}
+      {{ form.title.label_tag }} {{ form.title }}</div>
+    {% for field in form %}
+      {% if field.name in form.section_id_fields %}
+        <div class="form-group">{{ field.errors }}
+          {{ field.label_tag }}
+          {% if field.name == 'isbn' %}
+            <div class="input-group">
+              {{ field }}
+              <div class="input-group-append">
+                <button type="button" id="scan-isbn-btn" class="btn btn-outline-secondary ml-1">scan isbn</button>
+              </div>
             </div>
+          {% else %}
+            {{ field }}
           {% endif %}
-        {% endfor %}
+        </div>
+      {% endif %}
+    {% endfor %}
+    {% for field in form %}
+      {% if field.name in form.section_purchase_fields %}
+        <div class="form-group">{{ field.errors }}
+          {{ field.label_tag }} {{ field }}</div>
+      {% endif %}
+    {% endfor %}
+
+    <div class="form-group">
+      <details {% if form.folded_has_errors %}open{% endif %}>
+        <summary>other fields</summary>
         {% for field in form %}
-          {% if field.name in form.section_purchase_fields %}
+          {% if field.name in form.section_optional_fields and field.name != 'title' %}
             <div class="form-group">{{ field.errors }}
               {{ field.label_tag }} {{ field }}</div>
           {% endif %}
         {% endfor %}
-
-        <div class="form-group">
-          <details {% if form.folded_has_errors %}open{% endif %}>
-            <summary>other fields</summary>
-            {% for field in form %}
-              {% if field.name in form.section_optional_fields and field.name != 'title' %}
-                <div class="form-group">{{ field.errors }}
-                  {{ field.label_tag }} {{ field }}</div>
-              {% endif %}
-            {% endfor %}
-          </details>
-        </div>
-
-        <div class="form-group">
-          {% for field in form %}
-            {% if field.name in form.section_form_options %}
-              <div class="form-check">{{ field.errors }}
-                {{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
-            {% endif %}
-          {% endfor %}
-        </div>
-
-        <input type="submit" class="btn btn-primary pull-right" value="submit" />
-        {# after the plain submit, so that Enter in a field never adds a copy #}
-        {% if copies %}<button type="submit" class="btn btn-default pull-right mr-2" name="another_copy" value="on">add another copy</button>{% endif %}
-        {% if suggestions %}<button type="submit" class="btn btn-default pull-right mr-2" name="another_copy" value="on">add anyway</button>{% endif %}
-      </form>
-
-      <!-- Video element for camera stream -->
-      <video id="video" class="scan-block" width="300" height="200" style="display: none;"></video>
-      <div id="scan-result" class="scan-block" aria-live="polite"></div>
+      </details>
     </div>
-  </div>
+
+    <div class="form-group">
+      {% for field in form %}
+        {% if field.name in form.section_form_options %}
+          <div class="form-check">{{ field.errors }}
+            {{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="form-actions">
+      <input type="submit" class="btn btn-primary" value="submit" />
+      {# after the plain submit, so that Enter in a field never adds a copy #}
+      {% if copies %}<button type="submit" class="btn btn-default" name="another_copy" value="on">add another copy</button>{% endif %}
+      {% if suggestions %}<button type="submit" class="btn btn-default" name="another_copy" value="on">add anyway</button>{% endif %}
+    </div>
+  </form>
+
+  <!-- Video element for camera stream -->
+  <video id="video" class="scan-block" width="300" height="200" style="display: none;"></video>
+  <div id="scan-result" class="scan-block" aria-live="polite"></div>
 
   <script src="{% static 'library/js/zxing-library.min.js' %}"></script>
   <script src="{% static 'library/js/isbn-scanner.js' %}"></script>

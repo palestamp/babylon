@@ -109,6 +109,13 @@ class TestCards(CardsCase):
                 expect(self.card("Ann Lee").locator(".read-status")).to_have_count(0)
                 self.assert_no_sideways_scroll()
 
+    def test_a_book_never_owned_says_so(self) -> None:
+        self.make_book(title="Wanted")
+        self.make_book(title="Mine", purchase_date=date(2024, 1, 1))
+        self.open(390)
+        expect(self.card("Wanted").get_by_text("not owned")).to_be_visible()
+        expect(self.card("Mine").get_by_text("not owned")).to_have_count(0)
+
     def test_the_cover_opens_the_book_without_another_keyboard_stop(self) -> None:
         book = self.make_book(title="Dune")
         self.open(390)

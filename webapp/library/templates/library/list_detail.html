@@ -10,29 +10,38 @@
   <script src="{% static 'library/js/list-order.js' %}" defer></script>
 {% endblock %}
 
-{% block main %}
+{% block library_main %}
   <div class="list-page">
     <a class="list-page-back" href="{% url 'library:list_index' %}">&larr; all lists</a>
 
-    <div class="list-toolbar">
-      <form method="post" action="{% url 'library:list_rename' list.id %}">
-        {% csrf_token %}
-        {{ rename_form.name }}
-        <button type="submit" class="btn btn-default btn-sm">rename</button>
-      </form>
-      <button class="btn btn-outline-danger btn-sm"
-              hx-post="{% url 'library:list_delete' list.id %}"
-              hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library.">
-        delete list
-      </button>
+    <div class="list-head" x-data="{ editing: {% if rename_form.errors %}true{% else %}false{% endif %} }">
+      <div class="list-title-row">
+        <h1 class="library-title">{{ list.name }}</h1>
+        <button type="button" class="btn btn-default btn-sm" aria-controls="list-editor" :aria-expanded="editing"
+                @click="editing = !editing; editing && $nextTick(() => document.getElementById('id_name').focus())">edit list</button>
+      </div>
+      <div id="list-editor" x-show="editing"{% if not rename_form.errors %} x-cloak{% endif %}>
+        <div class="list-toolbar">
+          <form method="post" action="{% url 'library:list_rename' list.id %}">
+            {% csrf_token %}
+            {{ rename_form.name }}
+            <button type="submit" class="btn btn-default btn-sm">rename</button>
+          </form>
+          <button class="btn btn-outline-danger btn-sm"
+                  hx-post="{% url 'library:list_delete' list.id %}"
+                  hx-confirm="Delete the list '{{ list.name }}'? The books in it will stay in your library.">
+            delete list
+          </button>
+        </div>
+        {% if rename_form.name.errors %}
+          <div class="text-danger small mb-3" id="id_name_error">{{ rename_form.name.errors.0 }}</div>
+        {% endif %}
+      </div>
     </div>
-    {% if rename_form.name.errors %}
-      <div class="text-danger small mb-3">{{ rename_form.name.errors.0 }}</div>
-    {% endif %}
 
     <div class="list-search">
       <input class="form-control form-control-sm" type="text" name="q" autocomplete="off"
-             placeholder="search books to add..."
+             placeholder="search books to add..." aria-label="Search books to add"
              hx-get="{% url 'library:list_book_search' list.id %}"
              hx-trigger="input changed delay:300ms"
              hx-target="#list-search-results" />

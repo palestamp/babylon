@@ -21,9 +21,16 @@
         { field: 'series', type: 'nominal', title: 'Series' },
         { field: 'value', type: 'quantitative', title: 'Books', format: ',d' }
     ];
+    // each line says its name and its last value
+    let last = rows[rows.length - 1];
+    let ends = !last ? [] : [{ value: last.owned, text: 'Owned ' + last.owned, color: c.ink }].concat(ownedOnly ? [] : [
+        { value: last.unread, text: 'Unread ' + last.unread, color: c.accent },
+        { value: last.read, text: 'Read ' + last.read, color: c.muted }
+    ]);
+    let top = Math.max(...rows.map(function (row) { return row.owned; }));
     let xAxis = { format: '%b %Y', tickCount: 6 };
 
-    libraryChart.embed('#chart-library-total-books', function (width) { return {
+    libraryChart.embed('#chart-library-total-books', function (space) { let width = space - libraryChart.END_LABELS; return {
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         description: 'Books over time and share read',
         vconcat: [
@@ -37,7 +44,8 @@
                     color: {
                         field: 'series',
                         type: 'nominal',
-                        scale: ownedOnly ? { domain: ['Owned'], range: [c.blue] } : { domain: ['Owned', 'Unread', 'Read'], range: [c.blue, c.orange, c.aqua] }
+                        scale: ownedOnly ? { domain: ['Owned'], range: [c.ink] } : { domain: ['Owned', 'Unread', 'Read'], range: [c.ink, c.accent, c.faint] },
+                        legend: null
                     }
                 },
                 layer: [
@@ -46,7 +54,7 @@
                         mark: Object.assign({ type: 'point' }, libraryChart.hoverPoints),
                         encoding: { tooltip: tooltip }
                     }
-                ]
+                ].concat(libraryChart.endLabels(last.date, 230, top, ends))
             },
             {
                 width: width,
@@ -57,15 +65,15 @@
                     y: {
                         field: 'value',
                         type: 'quantitative',
-                        title: '% read',
-                        axis: { format: '.0f', tickCount: 3 },
+                        title: null,
+                        axis: { labelExpr: "datum.value + '%'", values: [0, 50, 100] },
                         scale: { domain: [0, 100] }
                     }
                 },
                 layer: [
-                    { mark: { type: 'line', color: c.secondary, interpolate: 'step-after' } },
+                    { mark: { type: 'line', color: c.ink, interpolate: 'step-after' } },
                     {
-                        mark: Object.assign({ type: 'point', color: c.secondary }, libraryChart.hoverPoints),
+                        mark: Object.assign({ type: 'point', color: c.ink }, libraryChart.hoverPoints),
                         encoding: {
                             tooltip: [
                                 { field: 'date', type: 'temporal', title: 'Date', format: '%d %b %Y' },

@@ -3,20 +3,28 @@
     let c = libraryChart.colors;
 
     let last = data.length ? data[data.length - 1] : null;
-    let labels = last ? [
-        { date: last.date, value: last.slow, text: 'at 10 books/year' },
-        { date: last.date, value: last.fast, text: 'at 50 books/year' }
-    ] : [];
-    let rateLabels = data
-        .filter(function (point, i) { return i % 5 === 4 && point.projected !== null && point.rate !== null; })
-        .map(function (point) {
-            return { date: point.date, value: point.projected, text: point.rate + '/yr' };
-        });
+    // the band's edges say their pace, outside it
+    let edgeLabel = function (value, text, dy) {
+        return {
+            data: { values: [{ date: last && last.date, value: value, text: text }] },
+            mark: { type: 'text', align: 'right', dy: dy, color: c.muted },
+            encoding: { y: { field: 'value', type: 'temporal' }, text: { field: 'text', type: 'nominal' } }
+        };
+    };
+    // the pace, at as many points as there is room to write it
+    let rateLabels = function (width) {
+        let every = Math.max(5, Math.ceil(data.length * 55 / width));
+        return data
+            .filter(function (point, i) { return i % every === every - 1 && point.projected !== null && point.rate !== null; })
+            .map(function (point) {
+                return { date: point.date, value: point.projected, text: point.rate + '/yr' };
+            });
+    };
     let lastProjected = data.filter(function (point) { return point.projected !== null; }).slice(-1);
 
     let edge = function (field) {
         return {
-            mark: { type: 'line', strokeWidth: 1, color: c.blue, opacity: 0.55 },
+            mark: { type: 'line', strokeWidth: 1, color: c.faint },
             encoding: { y: { field: field, type: 'temporal' } }
         };
     };
@@ -28,19 +36,18 @@
         { field: 'fast', type: 'temporal', title: 'Finish at 50 books/year', format: '%b %Y' }
     ];
 
-    libraryChart.embed('#chart-projected-finish', {
+    libraryChart.embed('#chart-projected-finish', function (width) { return {
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         description: 'Projected library finish date over time',
-        width: 'container',
-        height: 380,
-        autosize: { type: 'fit', contains: 'padding' },
+        width: width,
+        height: 340,
         data: { values: data },
         encoding: {
             x: { field: 'date', type: 'temporal', title: null, axis: { format: '%b %Y', tickCount: 8 } }
         },
         layer: [
             {
-                mark: { type: 'area', color: c.blue, interpolate: 'monotone' },
+                mark: { type: 'area', color: c.hair, opacity: 0.5 },
                 encoding: {
                     y: {
                         field: 'fast',
@@ -54,29 +61,23 @@
             },
             edge('slow'),
             edge('fast'),
+            edgeLabel(last && last.slow, 'at 10 books/year', -8),
+            edgeLabel(last && last.fast, 'at 50 books/year', 12),
             {
-                data: { values: labels },
-                mark: { type: 'text', align: 'right', dy: 12, fontSize: 11, color: c.secondary },
-                encoding: {
-                    y: { field: 'value', type: 'temporal' },
-                    text: { field: 'text', type: 'nominal' }
-                }
-            },
-            {
-                mark: { type: 'line', color: c.blue },
+                mark: { type: 'line', color: c.ink },
                 encoding: { y: { field: 'projected', type: 'temporal' } }
             },
             {
-                mark: Object.assign({ type: 'point', color: c.blue }, libraryChart.hoverPoints),
+                mark: Object.assign({ type: 'point', color: c.ink }, libraryChart.hoverPoints),
                 encoding: { y: { field: 'projected', type: 'temporal' }, tooltip: tooltip }
             },
             {
                 data: { values: lastProjected },
-                mark: { type: 'point', color: c.blue },
+                mark: { type: 'point', color: c.ink },
                 encoding: { y: { field: 'projected', type: 'temporal' }, tooltip: tooltip }
             },
             {
-                data: { values: rateLabels },
+                data: { values: rateLabels(width) },
                 mark: { type: 'text', align: 'center', dy: -10, fontSize: 10, color: c.muted },
                 encoding: {
                     y: { field: 'value', type: 'temporal' },
@@ -84,5 +85,5 @@
                 }
             }
         ]
-    }, data.length === 0);
+    }; }, data.length === 0);
 })();

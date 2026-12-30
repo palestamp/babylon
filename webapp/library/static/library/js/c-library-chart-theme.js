@@ -1,61 +1,48 @@
 // Shared look for every chart on the graphs page. Loaded after vega-embed and
 // before the individual chart scripts, which call libraryChart.embed().
 (function () {
-    const INK = '#0b0b0b';
-    const SECONDARY = '#52514e';
-    const MUTED = '#898781';
-    const GRID = '#e1e0d9';
-    const AXIS = '#c3c2b7';
-    const SURFACE = '#ffffff';
-
-    // Categorical slots in fixed order (validated for adjacent-pair CVD safety).
-    const BLUE = '#1c5cab';
-    const ORANGE = '#eb6834';
-    const AQUA = '#1baf7a';
+    // The graphic code every app's graphs share ("Graphs" in the root CLAUDE.md): ink for the thing counted, the accent
+    // for the part that asks for attention, grey for what they are compared with. The key is in the note under a chart.
+    const INK = '#1a1a18';
+    const ACCENT = '#a6381f';
+    const FAINT = '#8a8a82';
+    const MUTED = '#565650';
+    const RULE = '#6f6f68';
+    const HAIR = '#dedcd2';
+    const PAPER = '#fdfdfb';
 
     const config = {
         background: null,
-        font: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+        font: '"Babylon UI", Inter, system-ui, sans-serif',
         view: { stroke: null },
         axis: {
             domain: false,
             ticks: false,
             grid: true,
-            gridColor: GRID,
+            gridColor: HAIR,
             gridWidth: 1,
+            tickCount: 3,
             labelColor: MUTED,
             labelFontSize: 11,
             labelPadding: 6,
-            titleColor: SECONDARY,
+            titleColor: MUTED,
             titleFontSize: 11,
             titleFontWeight: 'normal'
         },
         axisX: {
             grid: false,
             domain: true,
-            domainColor: AXIS,
-            labelFlush: true
+            domainColor: RULE
         },
-        legend: {
-            orient: 'top',
-            direction: 'horizontal',
-            title: null,
-            labelColor: SECONDARY,
-            labelFontSize: 12,
-            symbolType: 'circle',
-            symbolSize: 90,
-            padding: 4
-        },
-        line: { strokeWidth: 2, strokeJoin: 'round', strokeCap: 'round' },
-        point: { filled: true, size: 64, stroke: SURFACE, strokeWidth: 2 },
-        area: { opacity: 0.1 },
-        bar: { cornerRadiusTopLeft: 4, cornerRadiusTopRight: 4 },
-        text: { color: SECONDARY, fontSize: 11 },
-        range: { category: [BLUE, ORANGE, AQUA] }
+        title: { anchor: 'start', color: MUTED, fontSize: 11, fontWeight: 'normal', offset: 14 },
+        line: { strokeWidth: 1.5, color: INK },
+        point: { filled: true, size: 40, color: INK },
+        bar: { color: INK },
+        text: { color: INK, fontSize: 11 }
     };
 
     window.libraryChart = {
-        colors: { blue: BLUE, orange: ORANGE, aqua: AQUA, ink: INK, secondary: SECONDARY, muted: MUTED, surface: SURFACE },
+        colors: { ink: INK, accent: ACCENT, faint: FAINT, muted: MUTED, rule: RULE, hair: HAIR, paper: PAPER },
 
         // Renders `spec` into `selector`; shows a message when `empty` is true.
         // `spec` may be a function of the plot width in px, for concatenated
@@ -68,7 +55,7 @@
             }
             let render = function () {
                 let resolved = typeof spec === 'function'
-                    ? spec(Math.max(240, el.clientWidth - 64))
+                    ? spec(Math.max(220, el.clientWidth - 50))
                     : spec;
                 return vegaEmbed(selector, resolved, {
                     renderer: 'svg',
@@ -84,7 +71,8 @@
                     return result;
                 });
             };
-            render().then(result => {
+            // the labels are measured as they are drawn, so in the page's font
+            document.fonts.load('11px "Babylon UI"').catch(() => {}).then(render).then(result => {
                 if (typeof spec === 'function') {
                     let timer = null;
                     window.addEventListener('resize', () => {
@@ -105,9 +93,36 @@
             return base + '?search=' + encodeURIComponent('#id:' + ids.join(',') + ' #by:title');
         },
 
+        // The width of one month's bar on a time axis from `first` to `last` (dates), so that bars never touch.
+        monthBar: function (width, first, last) {
+            let months = Math.max(1, (new Date(last) - new Date(first)) / (30.44 * 24 * 3600 * 1000));
+            return Math.max(1.5, Math.min(24, 0.7 * width / months));
+        },
+
+        // The names of the lines, instead of a legend: text right of where each one ends, kept apart where they end
+        // close together. `lines`: { value, text, color }; `height` of the plot and the `top` value of its scale.
+        END_LABELS: 66, // the room they need, to take off the plot's width
+        endLabels: function (date, height, top, lines) {
+            let floor = -Infinity;
+            return lines.slice().sort(function (a, b) { return b.value - a.value; }).map(function (line) {
+                let at = height * (1 - line.value / (top || 1));
+                let shown = Math.max(at, floor + 13);
+                floor = shown;
+                return {
+                    data: { values: [{ date: date, value: line.value, text: line.text }] },
+                    mark: { type: 'text', align: 'left', baseline: 'middle', dx: 6, dy: shown - at },
+                    encoding: {
+                        x: { field: 'date', type: 'temporal' },
+                        y: { field: 'value', type: 'quantitative' },
+                        text: { field: 'text', type: 'nominal' },
+                        color: { value: line.color }
+                    }
+                };
+            });
+        },
+
         // Axis label expressions.
         signedLabel: "datum.value > 0 ? '+' + datum.value : datum.value",
-        compactLabel: "datum.value >= 1000 ? (datum.value / 1000) + 'k' : datum.value",
 
         // Invisible points keep tooltips easy to hit on a dense line.
         hoverPoints: { filled: true, size: 120, opacity: 0, stroke: null }
