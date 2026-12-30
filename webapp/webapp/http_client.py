@@ -1,6 +1,6 @@
 """The one place outbound HTTP happens: shared session, default timeout, limited retries.
 
-Always go through `get()` or `post_json()`; never call `requests.get` / `session.get` directly.
+Always go through `get()`, `post_json()` or `post_bytes()`; never call `requests.get` / `session.get` directly.
 """
 
 import typing as t
@@ -49,5 +49,20 @@ def post_json(
 
     One attempt only: the retry policy covers GET and HEAD, because repeating a POST could do its work twice."""
     response = session.post(url, json=json, headers=headers, timeout=timeout)
+    response.raise_for_status()
+    return response
+
+
+def post_bytes(
+    url: str,
+    *,
+    data: bytes,
+    params: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: float | tuple[float, float] = DEFAULT_TIMEOUT,
+) -> requests.Response:
+    """POST a file's bytes with a timeout and `raise_for_status`; one attempt only, like `post_json`."""
+    sent = {**(headers or {}), "Content-Type": "application/octet-stream"}
+    response = session.post(url, data=data, params=params, headers=sent, timeout=timeout)
     response.raise_for_status()
     return response

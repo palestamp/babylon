@@ -21,6 +21,7 @@
 
     <script src="{% static 'webapp/js/htmx.min.js' %}" defer></script>
     <script src="{% static 'webapp/js/request-errors.js' %}" defer></script>
+    {% if feedback_app %}<script src="{% static 'webapp/js/feedback.js' %}" defer></script>{% endif %}
     <script src="{% static 'webapp/js/alpine.min.js' %}" defer></script>
 
     {% block jsscripts %}
