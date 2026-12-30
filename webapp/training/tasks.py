@@ -2,11 +2,13 @@
 
 import base64
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.db import transaction
 from django.tasks import task
 from django.utils import timezone
 from pydantic import BaseModel
@@ -122,13 +124,15 @@ def eaten_at(result: Estimate | None, meal: Meal) -> datetime | None:
     return when if meal.logged - timedelta(days=366) <= when <= meal.logged else None
 
 
-def evaluate(meal: Meal, spent: Spent) -> tuple[Estimate | None, str, datetime | None]:
+def evaluate(
+    meal: Meal, spent: Spent, current: Callable[[], bool] = lambda: True
+) -> tuple[Estimate | None, str, datetime | None]:
     """The estimate if it is usable, what to tell the person, and when it was eaten if the note says. An ambiguous
-    photo is retried once with the note alone; transport errors never are."""
+    photo is retried once with the note alone, if the request is still `current`; transport errors never are."""
     fallback = False
     try:
         result = estimate(meal, spent)
-        if not identified(result) and meal.jpeg and meal.note.strip():
+        if not identified(result) and meal.jpeg and meal.note.strip() and current():
             fallback = True
             result = estimate(meal, spent, note_only=True)
     except (OpenAIError, ValueError) as error:
@@ -173,18 +177,28 @@ def estimate_meal(pk: int) -> None:
         return
     attempt.model = settings.AI_MEAL_MODEL
     try:
-        result, explanation, when = evaluate(meal, spent)
+        result, explanation, when = evaluate(meal, spent, pending.exists)
     except Exception:
         pending.update(status="review", assumptions="Could not estimate because something went wrong. Try again.")
         close(attempt, "failed", spent)
         raise
-    if when is not None:
-        pending.filter(eaten_by_hand=False).update(eaten=when)
-    if result is not None:
-        pending.update(status="estimated", kcal=result.kcal, protein=result.protein_g, assumptions=explanation[:600])
-    else:
-        pending.update(status="review", assumptions=explanation[:600])
-    close(attempt, "estimated" if result is not None else "failed", spent)
+    with transaction.atomic():  # the time, the numbers and what became of the request, or none of them
+        current = pending.exists()
+        if current:
+            if when is not None:
+                pending.filter(eaten_by_hand=False).update(eaten=when)
+            if result is None:
+                pending.update(status="review", assumptions=explanation[:600])
+            else:
+                pending.update(
+                    status="estimated",
+                    source=Meal.Source.ESTIMATE,
+                    kcal=result.kcal,
+                    protein=result.protein_g,
+                    assumptions=explanation[:600],
+                )
+        outcome = "superseded" if not current else "estimated" if result is not None else "failed"
+        close(attempt, outcome, spent)
 
 
 @task

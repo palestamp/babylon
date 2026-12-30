@@ -3,7 +3,7 @@
 import hashlib
 import secrets
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -44,6 +44,9 @@ class Capture(PhotoForm):
         if not self.errors and not self.cleaned_data.get("photo") and not self.cleaned_data.get("note"):
             raise forms.ValidationError("Add a photo or note.")
 
+    def fields_of_a_new_meal(self) -> dict[str, Any]:
+        return {"jpeg": self.cleaned_data["photo"], "note": self.cleaned_data["note"]}
+
     def record(self, user: User, estimate: bool) -> tuple[bool, str]:
         """Save the meal, whatever becomes of its estimate; whether it is new, and what to tell the person."""
         fields = self.cleaned_data
@@ -51,7 +54,7 @@ class Capture(PhotoForm):
             meal, created = Meal.objects.of(user).get_or_create(
                 user=user,
                 event=fields["event"] or uuid4(),
-                defaults={"jpeg": fields["photo"], "note": fields["note"]},
+                defaults=self.fields_of_a_new_meal(),
             )
             if not created:
                 return False, "Already saved."
@@ -66,17 +69,79 @@ class Capture(PhotoForm):
         return True, "Saved. Estimating calories and protein."
 
 
+def check_numbers(kcal: int | None, protein: int | None) -> None:
+    if (kcal is None) != (protein is None):
+        raise forms.ValidationError("Enter both kcal and protein, or neither.")
+
+
+def check_eaten(eaten: datetime | None) -> None:
+    if eaten is None or eaten > timezone.now() + timedelta(minutes=5):
+        raise forms.ValidationError("Enter when it was eaten, not in the future.")
+
+
+def when_field(label: str) -> forms.DateTimeField:
+    widget = forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
+    return forms.DateTimeField(label=label, required=False, widget=widget)
+
+
+def kcal_field() -> forms.IntegerField:
+    return forms.IntegerField(label="kcal", min_value=0, max_value=20000, required=False)
+
+
+def protein_field() -> forms.IntegerField:
+    return forms.IntegerField(label="Protein (g)", min_value=0, max_value=1000, required=False)
+
+
+class Add(Capture):
+    """The page's way to log a meal, on any day: the time and the numbers may be given at once."""
+
+    eaten = when_field("Eaten")
+    kcal = kcal_field()
+    protein = protein_field()
+
+    def __init__(self, data: Any = None, files: Any = None, *, day: date) -> None:
+        super().__init__(data, files, auto_id="add-%s", label_suffix="")
+        self.day = day
+        for name in ("eaten", "kcal", "protein"):
+            self.fields[name].widget.attrs["class"] = "form-control"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.errors:
+            return
+        fields = self.cleaned_data
+        check_numbers(fields["kcal"], fields["protein"])
+        if fields["eaten"] is not None:
+            check_eaten(fields["eaten"])
+        elif self.day != timezone.localdate():
+            raise forms.ValidationError("Say when it was eaten: an earlier day needs a time.")
+
+    @property
+    def has_numbers(self) -> bool:
+        return self.cleaned_data["kcal"] is not None
+
+    @property
+    def eaten_on(self) -> date:
+        eaten = self.cleaned_data["eaten"]
+        return timezone.localdate(eaten) if eaten else timezone.localdate()
+
+    def fields_of_a_new_meal(self) -> dict[str, Any]:
+        fields, extra = self.cleaned_data, super().fields_of_a_new_meal()
+        if fields["eaten"] is not None:
+            extra |= {"eaten": fields["eaten"], "eaten_by_hand": True}
+        if self.has_numbers:
+            extra |= {"kcal": fields["kcal"], "protein": fields["protein"]}
+            extra |= {"status": "manual", "source": Meal.Source.HAND}
+        return extra
+
+
 class Edit(PhotoForm):
     """Everything about a meal. The page may be older than the meal (an estimate arrives while it is being edited), so
     each field carries what it showed and only what the person changed is saved."""
 
-    eaten = forms.DateTimeField(
-        label="Eaten",
-        required=False,
-        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
-    )
-    kcal = forms.IntegerField(label="kcal", min_value=0, max_value=20000, required=False)
-    protein = forms.IntegerField(label="Protein (g)", min_value=0, max_value=1000, required=False)
+    eaten = when_field("Eaten")
+    kcal = kcal_field()
+    protein = protein_field()
     remove_photo = forms.BooleanField(required=False)
 
     def __init__(self, data: Any = None, files: Any = None, *, meal: Meal) -> None:
@@ -98,10 +163,10 @@ class Edit(PhotoForm):
         if self.errors:
             return
         fields, changed = self.cleaned_data, self.changed_data
-        if {"kcal", "protein"} & set(changed) and (fields["kcal"] is None) != (fields["protein"] is None):
-            raise forms.ValidationError("Enter both kcal and protein, or neither.")
-        if "eaten" in changed and (fields["eaten"] is None or fields["eaten"] > timezone.now() + timedelta(minutes=5)):
-            raise forms.ValidationError("Enter when it was eaten, not in the future.")
+        if {"kcal", "protein"} & set(changed):
+            check_numbers(fields["kcal"], fields["protein"])
+        if "eaten" in changed:
+            check_eaten(fields["eaten"])
         if not fields["remove_photo"] and "note" not in changed:
             return  # what it has stays: an old meal may have neither, once its photo is deleted
         note = fields["note"] if "note" in changed else self.meal.note
@@ -110,23 +175,47 @@ class Edit(PhotoForm):
             raise forms.ValidationError("Keep a photo or a note.")
 
     def save(self) -> None:
-        meal, fields, changed = self.meal, self.cleaned_data, set(self.changed_data)
-        saved = []
-        if "note" in changed:
-            meal.note = fields["note"]
-            saved += ["note"]
-        if "eaten" in changed:
-            meal.eaten, meal.eaten_by_hand = fields["eaten"], True
-            saved += ["eaten", "eaten_by_hand"]
-        if {"kcal", "protein"} & changed:
-            meal.kcal, meal.protein, meal.assumptions = fields["kcal"], fields["protein"], ""
-            meal.status = "saved" if meal.kcal is None else "manual"
-            saved += ["kcal", "protein", "assumptions", "status"]
-        if fields["photo"] or fields["remove_photo"]:
-            meal.jpeg = fields["photo"]
-            saved += ["jpeg"]
-        if saved:
-            meal.save(update_fields=saved)
+        """Save what was changed, on the meal as it is now. A new note or photo is another meal to an estimate: one on
+        its way is dropped, and numbers that came from one are out of date."""
+        fields, changed = self.cleaned_data, set(self.changed_data)
+        with transaction.atomic():  # (an estimate may arrive: it sees all of this or none)
+            meal = self.meal
+            meal.refresh_from_db()
+            saved: set[str] = set()
+            photo = bool(fields["photo"] or (fields["remove_photo"] and meal.jpeg))
+            if "note" in changed:
+                meal.note = fields["note"]
+                saved.add("note")
+            if photo:
+                meal.jpeg = fields["photo"]
+                saved.add("jpeg")
+            if "note" in changed or photo:
+                if meal.status == "pending":
+                    meal.status, meal.asked = ("manual" if meal.source == Meal.Source.HAND else "saved"), None
+                    saved |= {"status", "asked"}
+                if meal.source != Meal.Source.HAND:
+                    meal.assumptions = ""
+                    saved.add("assumptions")
+                    if meal.source == Meal.Source.ESTIMATE:
+                        meal.source, meal.status = Meal.Source.STALE, "saved"
+                        saved |= {"source", "status"}
+            if "eaten" in changed:
+                meal.eaten, meal.eaten_by_hand = fields["eaten"], True
+                saved |= {"eaten", "eaten_by_hand"}
+            if {"kcal", "protein"} & changed:
+                meal.kcal, meal.protein, meal.assumptions = fields["kcal"], fields["protein"], ""
+                if meal.kcal is None:
+                    meal.status, meal.source = "saved", ""
+                else:
+                    meal.status, meal.source = "manual", Meal.Source.HAND
+                saved |= {"kcal", "protein", "assumptions", "status", "source"}
+            if saved:
+                meal.save(update_fields=saved)
+
+
+def keep_numbers(meal: Meal) -> None:
+    """Count out-of-date numbers after all, as the person's own."""
+    Meal.objects.filter(pk=meal.pk, source=Meal.Source.STALE).update(source=Meal.Source.HAND, status="manual")
 
 
 def digest(secret: str) -> str:
@@ -151,12 +240,45 @@ def capture(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"saved": True, "created": created, "message": message}, status=201 if created else 200)
 
 
+def day_asked(asked: str) -> date:
+    """The day `asked` for, or today if it is no day of the past."""
+    today = timezone.localdate()
+    try:
+        day = parse_date(asked) or today
+    except ValueError:
+        return today
+    return day if day.year >= 1900 and day <= today else today
+
+
+def page(
+    request: HttpRequest,
+    day: date,
+    *,
+    add: Add | None = None,
+    edit: Edit | None = None,
+    secret: str = "",
+    status: int = 200,
+) -> HttpResponse:
+    """The diary's day. `add` and `edit` are forms that were refused, shown again with why."""
+    user = lifter(request)
+    context = {
+        "secret": secret,
+        "key": MealKey.objects.of(user).first(),
+        "capture_url": request.build_absolute_uri(reverse("training:meal_capture")),
+        "ai": bool(settings.OPENAI_API_KEY),
+        "event": (add.data.get("event") if add else None) or uuid4(),
+        "add": add or Add(day=day),
+        **day_context(user, day, edit=edit, opened=request.GET.get("edit", "")),
+    }
+    return render(request, "training/meals.html", context, status=status)
+
+
 @never_cache
 @require_http_methods(["GET", "POST"])
 def meals(request: HttpRequest) -> HttpResponse:
     user = lifter(request)
+    day = day_asked(request.GET.get("day", ""))
     secret = ""
-    form = Capture()
     if request.method == "POST":
         action = request.POST.get("action")
         estimate = bool(settings.OPENAI_API_KEY and request.POST.get("estimate"))
@@ -167,25 +289,14 @@ def meals(request: HttpRequest) -> HttpResponse:
             MealKey.objects.of(user).delete()
             return redirect("training:meals")
         elif action == "add":
-            form = Capture(request.POST, request.FILES)
-            if form.is_valid():
-                form.record(user, estimate)
-                return redirect("training:meals")
+            form = Add(request.POST, request.FILES, day=day)
+            if not form.is_valid():
+                return page(request, day, add=form)
+            form.record(user, estimate and not form.has_numbers)  # typed numbers are never sent for an estimate
+            return redirect("training:meals") if form.eaten_on == timezone.localdate() else to_day(form.eaten_on)
         else:
             return HttpResponse(status=400)
-    return render(
-        request,
-        "training/meals.html",
-        {
-            "secret": secret,
-            "key": MealKey.objects.of(user).first(),
-            "capture_url": request.build_absolute_uri(reverse("training:meal_capture")),
-            "ai": bool(settings.OPENAI_API_KEY),
-            "event": uuid4(),
-            "form": form,
-            **day_context(user, request.GET.get("day", "")),
-        },
-    )
+    return page(request, day, secret=secret)
 
 
 @dataclass(frozen=True)
@@ -196,6 +307,15 @@ class Row:
     edit: Edit
     waiting: bool
     has_photo: bool
+    opened: bool = False  # with its edit form open
+
+    @property
+    def stale(self) -> bool:
+        return self.meal.source == Meal.Source.STALE
+
+    @property
+    def counted(self) -> bool:
+        return self.meal.kcal is not None and not self.stale
 
     @property
     def _named_by_ai(self) -> list[str]:
@@ -218,30 +338,39 @@ class Row:
         return " ".join(self._named_by_ai[1:]) if self._named_by_ai else self.meal.assumptions
 
 
-def day_context(user: User, asked: str) -> dict[str, Any]:
-    """The meals eaten on the day `asked` for (today if it is no day of the past)."""
+def day_context(user: User, day: date, *, edit: Edit | None = None, opened: str = "") -> dict[str, Any]:
+    """The meals eaten on `day`. `edit` is a refused form of one of them, `opened` the pk of one to show in full."""
     now, today = timezone.now(), timezone.localdate()
-    try:
-        day = parse_date(asked) or today
-        if not 1900 <= day.year <= today.year or day > today:
-            day = today
-    except ValueError:
-        day = today
+    start, end = diary.day_start(day), diary.day_start(day + timedelta(days=1))
     mine = Meal.objects.of(user).defer("jpeg")
-    rows = list(mine.filter(eaten__date=day).order_by("-eaten"))
-    photos = set(mine.filter(eaten__date=day).exclude(jpeg=b"").values_list("pk", flat=True))
-    listed = [Row(meal, Edit(meal=meal), diary.is_waiting(meal, now), meal.pk in photos) for meal in rows]
+    eaten = mine.filter(eaten__gte=start, eaten__lt=end)  # ranges, not dates: the index on (user, eaten) does it
+    rows = list(eaten.order_by("-eaten"))
+    photos = set(eaten.exclude(jpeg=b"").values_list("pk", flat=True))
+    listed = [
+        Row(
+            meal,
+            edit if edit and edit.meal.pk == meal.pk else Edit(meal=meal),
+            diary.is_waiting(meal, now),
+            meal.pk in photos,
+            opened=str(meal.pk) == opened or bool(edit and edit.meal.pk == meal.pk),
+        )
+        for meal in rows
+    ]
+    counted = [row.meal for row in listed if row.counted]
+    missing = [row.meal for row in listed if not row.counted]
+    logged = mine.filter(logged__gte=start, logged__lt=end)
     return {
         "rows": listed,
-        "elsewhere": mine.filter(logged__date=day).exclude(eaten__date=day).order_by("-logged"),
+        "elsewhere": logged.exclude(eaten__gte=start, eaten__lt=end).order_by("-logged"),
         "day": day,
         "today": today,
         "previous": day - timedelta(days=1),
         "following": day + timedelta(days=1),
-        "kcal": sum(meal.kcal or 0 for meal in rows),
-        "protein": sum(meal.protein or 0 for meal in rows),
+        "kcal": sum(meal.kcal or 0 for meal in counted),
+        "protein": sum(meal.protein or 0 for meal in counted),
         "waiting": any(row.waiting for row in listed),
-        "missing": sum(meal.kcal is None for meal in rows),
+        "missing": len(missing),
+        "first_missing": missing[-1] if missing else None,  # the earliest of them
     }
 
 
@@ -258,19 +387,25 @@ def to_day(day: date) -> HttpResponse:
 
 @require_POST
 def correct(request: HttpRequest, event: UUID) -> HttpResponse:
-    """Save what was changed; with the action `estimate`, then ask the AI (again)."""
+    """Save what was changed; with the action `estimate`, then ask the AI (again); `keep` counts old numbers."""
     row = get_object_or_404(Meal.objects.of(lifter(request)).select_related("user"), event=event)
     action = request.POST.get("action")
     if action == "delete":
         row.delete()
         return to_day(timezone.localdate(row.eaten))
+    if action == "keep":
+        keep_numbers(row)
+        return to_day(timezone.localdate(row.eaten))
     if action == "estimate" and not settings.OPENAI_API_KEY:
         return HttpResponse("AI estimates are unavailable.", status=503)
+    day = timezone.localdate(row.eaten)
     form = Edit(request.POST, request.FILES, meal=row)
+    if form.is_valid() and action == "estimate":
+        fields = form.cleaned_data
+        if not (fields["note"] or row.note or fields["photo"] or row.jpeg):
+            form.add_error(None, "Add a note or a photo to estimate from.")
     if not form.is_valid():
-        return HttpResponse(list(form.errors.values())[0][0], status=400, content_type="text/plain")
-    if action == "estimate" and not (form.cleaned_data["note"] or row.note or form.cleaned_data["photo"] or row.jpeg):
-        return HttpResponse("Add a note or a photo to estimate from.", status=400, content_type="text/plain")
+        return page(request, day, edit=form, status=400)
     form.save()
     if action == "estimate":
         try:

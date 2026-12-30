@@ -341,6 +341,14 @@ class Meal(Owned):
     """Something eaten. `logged` is when it was recorded, `eaten` when it was eaten: the same, unless the note says
     otherwise (read by the AI) or the person sets it, which `eaten_by_hand` remembers so that no estimate moves it."""
 
+    class Source(models.TextChoices):
+        """Where `kcal` and `protein` come from (empty: there are none). `STALE` ones were estimated from a note or
+        photo that has changed since: shown, but not counted until kept or estimated again."""
+
+        HAND = "hand", "by hand"
+        ESTIMATE = "estimate", "estimated"
+        STALE = "stale", "out of date"
+
     OWNER = "user"
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     event = models.UUIDField()
@@ -352,6 +360,7 @@ class Meal(Owned):
     kcal = models.PositiveIntegerField(null=True)
     protein = models.PositiveIntegerField(null=True)
     status = models.CharField(max_length=16, default="saved")
+    source = models.CharField(max_length=8, choices=Source, blank=True)  # apart from `status`, which a request changes
     asked = models.DateTimeField(null=True)  # the latest estimate's `requested_at`: only its result counts
     assumptions = models.CharField(max_length=600, blank=True)
 
