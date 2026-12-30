@@ -1,17 +1,26 @@
 {% extends "admin/change_list.html" %}
 {% block date_hierarchy %}
-  {% if by_day %}
-    <div class="results spending">
-      <table>
-        <caption>By day, the last {{ days }} days</caption>
-        <thead><tr><th scope="col">day</th><th scope="col">meals</th><th scope="col">estimates</th><th scope="col">cost</th></tr></thead>
-        <tbody>
-          {% for row in by_day %}
-            <tr><th scope="row">{{ row.day|date:"D j M" }}</th><td>{{ row.meals }}</td><td>{{ row.estimates }}</td><td>{{ row.spent }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% endif %}
+  <p class="spending-total">
+    <strong>{{ total }}</strong> <span>in {{ period }}</span>
+    {% if allowance %}<br><span>{{ allowance }}</span>{% endif %}
+  </p>
   {{ block.super }}
+{% endblock %}
+{% block pagination %}
+  {{ block.super }}
+  {% if by_day %}
+    <details class="spending">
+      <summary>By day, {{ period }}</summary>
+      <div class="results" tabindex="0" role="region" aria-label="By day">
+        <table>
+          <thead><tr><th scope="col">day</th><th scope="col">cost</th><th scope="col">estimates</th><th scope="col">meals</th><th scope="col">meal deleted</th><th scope="col">without a cost</th></tr></thead>
+          <tbody>
+            {% for row in by_day %}
+              <tr><th scope="row">{{ row.day|date:"D j M" }}</th><td>{{ row.spent }}</td><td>{{ row.estimates }}</td><td>{{ row.meals }}</td><td>{{ row.unlinked }}</td><td>{{ row.unknown }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
 {% endblock %}
