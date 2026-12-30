@@ -10,7 +10,7 @@
   {% endfor %}
   {% if state.error %}
     <div class="alert alert-danger" role="alert" id="task-error">{{ state.error }}</div>
-    <a href="{% url 'library:book_new' %}">back to the form</a>
+    <a href="{% url 'library:book_new' %}?draft={{ state.progress.pk }}">back to the form, as you filled it in</a>
   {% elif state.is_done %}
     <small>Done.</small>
   {% endif %}

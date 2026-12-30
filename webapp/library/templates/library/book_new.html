@@ -7,6 +7,14 @@
       <form id="book-form" action="{% url 'library:book_new' %}" method="post">
         {% csrf_token %}
 
+        {% if form.errors %}
+          <div class="alert alert-danger" role="alert">
+            {% for error in form.non_field_errors %}<div>{{ error }}</div>{% empty %}<div>Nothing was added: check the marked fields.</div>{% endfor %}
+          </div>
+        {% endif %}
+
+        <div class="form-group">{{ form.title.errors }}
+          {{ form.title.label_tag }} {{ form.title }}</div>
         {% for field in form %}
           {% if field.name in form.section_id_fields %}
             <div class="form-group">{{ field.errors }}
@@ -32,10 +40,10 @@
         {% endfor %}
 
         <div class="form-group">
-          <details>
+          <details {% if form.folded_has_errors %}open{% endif %}>
             <summary>other fields</summary>
             {% for field in form %}
-              {% if field.name in form.section_optional_fields %}
+              {% if field.name in form.section_optional_fields and field.name != 'title' %}
                 <div class="form-group">{{ field.errors }}
                   {{ field.label_tag }} {{ field }}</div>
               {% endif %}
@@ -57,78 +65,10 @@
 
       <!-- Video element for camera stream -->
       <video id="video" class="scan-block" width="300" height="200" style="display: none;"></video>
-      <div id="scan-result" class="scan-block"></div>
+      <div id="scan-result" class="scan-block" aria-live="polite"></div>
     </div>
   </div>
 
-  <!-- ZXing-js library -->
   <script src="{% static 'library/js/zxing-library.min.js' %}"></script>
-
-  <script>
-    let codeReader = null;
-    let stream = null;
-
-    document.getElementById('scan-isbn-btn').addEventListener('click', function() {
-      const video = document.getElementById('video');
-      const scanResult = document.getElementById('scan-result');
-
-      if (video.style.display === 'none') {
-        startScanning();
-      } else {
-        stopScanning();
-      }
-    });
-
-    function startScanning() {
-      const video = document.getElementById('video');
-      const scanResult = document.getElementById('scan-result');
-      const button = document.getElementById('scan-isbn-btn');
-
-      codeReader = new ZXing.BrowserMultiFormatReader();
-
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-        .then(function(mediaStream) {
-          stream = mediaStream;
-          video.srcObject = mediaStream;
-          video.style.display = 'block';
-          video.play();
-          button.textContent = 'stop scanning';
-          scanResult.textContent = 'Point camera at ISBN barcode...';
-
-          codeReader.decodeFromVideoDevice(undefined, video, (result, err) => {
-            if (result) {
-              const isbn = result.text.replace(/\D/g, ''); // Remove all non-numeric characters
-              if (isbn.length === 13) {
-                document.getElementById('id_isbn').value = isbn;
-                stopScanning();
-              }
-            }
-          });
-        })
-        .catch(function(err) {
-          console.error('Error accessing camera:', err);
-          scanResult.textContent = 'Error accessing camera: ' + err.message;
-        });
-    }
-
-    function stopScanning() {
-      const video = document.getElementById('video');
-      const button = document.getElementById('scan-isbn-btn');
-      const scanResult = document.getElementById('scan-result');
-
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        stream = null;
-      }
-
-      if (codeReader) {
-        codeReader.reset();
-        codeReader = null;
-      }
-
-      video.style.display = 'none';
-      button.textContent = 'scan isbn';
-      scanResult.textContent = '';
-    }
-  </script>
+  <script src="{% static 'library/js/isbn-scanner.js' %}"></script>
 {% endblock %}

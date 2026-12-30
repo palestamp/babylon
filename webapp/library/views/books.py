@@ -164,15 +164,24 @@ def _edit_page(
 @permission_required(ADD_BOOK, raise_exception=True)
 def book_new(request: HttpRequest) -> HttpResponse:
     if request.method == "GET":
-        return render(request, "library/book_new.html", {"form": NewBookForm()})
+        return render(request, "library/book_new.html", {"form": _draft(request) or NewBookForm()})
 
     form = NewBookForm(request.POST)
     if not form.is_valid():
+        form.focus_first_error()
         return render(request, "library/book_new.html", {"form": form})
 
     submitted = {name: request.POST[name] for name in form.fields if name in request.POST}
     progress = task_progress.start(cast(User, request.user), add_book, submitted, reader(request.user))
     return HttpResponseRedirect(reverse("library:task_detail", args=(progress.pk,)))
+
+
+def _draft(request: HttpRequest) -> NewBookForm | None:
+    """The form as it was posted for a task of this person's that failed (`?draft=<progress id>`)."""
+    state = task_progress.state_of(request.GET.get("draft", ""), request.user)
+    if state is None or not state.error:
+        return None
+    return NewBookForm(state.result.args[1])
 
 
 @require_http_methods(["GET"])

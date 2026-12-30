@@ -3,7 +3,7 @@
 {% load library_extras %}
 
 {% block title %}
-  {{ book.title }}
+  {{ book.title|default:'Untitled' }}
 {% endblock %}
 
 {% block main %}
@@ -38,7 +38,7 @@
     </div>
 
     <header class="book-head">
-      <h1 class="bf-content-header-book-title">{% if book.goodreads_id %}<a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title }}</a>{% else %}{{ book.title }}{% endif %}</h1>
+      <h1 class="bf-content-header-book-title">{% if book.goodreads_id %}<a target="_blank" href="https://www.goodreads.com/book/show/{{ book.goodreads_id }}">{{ book.title|default:'Untitled' }}</a>{% else %}{{ book.title|default:'Untitled' }}{% endif %}</h1>
 
       <p class="book-byline">
         by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>

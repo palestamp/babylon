@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class BookInfoNotFound(UserFacingError):
-    """Scraping was requested, failed, and the form has no title to fall back on."""
+    """Nothing to call the book: the lookup failed or found no title, and the form has none."""
 
 
 @dataclass
@@ -57,6 +57,9 @@ def create_book(
             raise BookInfoNotFound("failed to scrape book info")
         else:
             warnings.append("Could not fetch book info from external providers.")
+
+    if not str(data.get("title") or "").strip():  # a lookup may answer without one
+        raise BookInfoNotFound("No title was found for this book. Fill in the title and submit again.")
 
     book = Book.from_kwargs(**data)
 

@@ -168,9 +168,9 @@ class TestBookNew(BrowserTestCase):
         with override_settings(OPENAI_API_KEY="test"):
             self.open_new()
         expect(self.page.locator("details")).not_to_have_attribute("open", re.compile(".*"))
-        expect(self.page.locator("#id_title")).to_be_hidden()
-        self.page.click("summary")
         expect(self.page.locator("#id_title")).to_be_visible()
+        expect(self.page.locator("#id_author")).to_be_hidden()
+        self.page.click("summary")
         expect(self.page.locator("input[name=collect_missing_attributes]")).to_be_checked()
         expect(self.page.locator("input[name=improve_description]")).to_be_checked()
         expect(self.page.locator("input[name=collect_works]")).not_to_be_checked()
@@ -260,4 +260,71 @@ class TestBookNew(BrowserTestCase):
         self.open_new()
         self.page.evaluate("() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('denied')); }")
         self.page.click("#scan-isbn-btn")
-        expect(self.page.locator("#scan-result")).to_contain_text("Error accessing camera")
+        expect(self.page.locator("#scan-result")).to_contain_text("type the ISBN instead")
+
+
+# counts what the page asks the camera for, and keeps the streams to see whether they were stopped
+CAMERA = """
+window.asked = 0;
+window.streams = [];
+const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = async (wanted) => {
+  window.asked += 1;
+  if (window.refuse) throw new DOMException("no", "NotAllowedError");
+  const stream = await real(wanted);
+  window.streams.push(stream);
+  return stream;
+};
+"""
+LIVE = "window.streams.flatMap(s => s.getTracks()).filter(t => t.readyState === 'live').length"
+
+
+@browser_test
+class TestIsbnScanner(BrowserTestCase):
+    def open_scanner(self) -> None:
+        self.page.add_init_script(CAMERA)
+        self.page.goto(self.url(reverse("library:book_new")))
+        self.button = self.page.locator("#scan-isbn-btn")
+
+    def test_one_stream_a_start_and_none_left_after_stop(self) -> None:
+        self.open_scanner()
+        for round_ in (1, 2):
+            self.button.click()
+            expect(self.page.locator("#video")).to_be_visible()
+            expect(self.page.locator("#scan-result")).to_contain_text("Point the camera")
+            self.page.wait_for_timeout(300)
+            self.assertEqual(self.page.evaluate("[window.asked, " + LIVE + "]"), [round_, 1])
+            self.button.click()
+            self.assertEqual(self.page.evaluate(LIVE), 0)
+        self.assert_no_js_errors()
+
+    def test_stopping_while_the_camera_opens_leaves_it_off(self) -> None:
+        self.open_scanner()
+
+        self.page.evaluate("const b = document.getElementById('scan-isbn-btn'); b.click(); b.click()")
+
+        self.page.wait_for_function("window.streams.length === 1")
+        self.page.wait_for_function(LIVE + " === 0")
+        self.assertEqual(self.page.evaluate("window.asked"), 1)
+        expect(self.button).to_have_text("scan isbn")
+
+    def test_a_barcode_fills_the_isbn_and_stops_the_camera(self) -> None:
+        self.open_scanner()
+        self.page.evaluate("ZXing.BrowserCodeReader.prototype.decode = () => ({ text: '9780306406157' })")
+
+        self.button.click()
+
+        expect(self.page.locator("#id_isbn")).to_have_value("9780306406157")
+        expect(self.button).to_have_text("scan isbn")
+        self.assertEqual(self.page.evaluate(LIVE), 0)
+
+    def test_a_refused_camera_says_so_and_can_be_tried_again(self) -> None:
+        self.open_scanner()
+        self.page.evaluate("window.refuse = true")
+        self.button.click()
+        expect(self.page.locator("#scan-result")).to_contain_text("wasn't allowed: type the ISBN instead")
+
+        self.page.evaluate("window.refuse = false")
+        self.button.click()
+
+        expect(self.page.locator("#video")).to_be_visible()
