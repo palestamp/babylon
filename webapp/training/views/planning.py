@@ -5,6 +5,7 @@ from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -298,7 +299,7 @@ def exercises(request: HttpRequest) -> HttpResponse:
                 "planned__workout", filter=Q(planned__workout__program__user=lifter(request)), distinct=True
             ),
             in_plans=Exists(PlannedExercise.objects.filter(exercise=OuterRef("pk"))),
-            in_logs=Exists(SessionExercise.objects.filter(exercise=OuterRef("pk"))),
+            in_logs=Exists(SessionExercise.objects.filter(Q(exercise=OuterRef("pk")) | Q(original=OuterRef("pk")))),
         ).prefetch_related("muscles")
     )
     catalogue = [_catalogue_row(e) for e in rows]
@@ -347,7 +348,12 @@ def exercise_new(request: HttpRequest) -> HttpResponse:
 def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form = ExerciseForm(request.POST, instance=get_object_or_404(Exercise, pk=pk))
     if form.is_valid():
-        form.save()
+        try:
+            with transaction.atomic():
+                planning.check_kind_change(form.instance, form.cleaned_data["kind"])
+                form.save()
+        except TrainingError as error:
+            messages.warning(request, str(error))
     else:
         messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
     return redirect("training:exercises")

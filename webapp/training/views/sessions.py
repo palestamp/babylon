@@ -5,19 +5,21 @@ its card, adding an exercise with the list. Starting and finishing change the pa
 from typing import Any
 
 from django.contrib import messages
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
-from django_htmx.http import HttpResponseClientRedirect
+from django_htmx.http import HttpResponseClientRedirect, reswap, retarget
 
 from ..forms import REPS_IN_RESERVE_CHOICES, AddExerciseForm, LogSetForm
 from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession
 from ..services import sessions
 from ..services.last_time import last_sets
-from ..services.sessions import TrainingError
+from ..services.sessions import Conflict, TrainingError
 from ..templatetags.training_extras import kg
 from .common import exercise_named, lifter
+
+type Refused = tuple[int, str, dict[str, str]]  # a set's pk, why its log wasn't saved, what was typed
 
 
 def _row(
@@ -31,6 +33,7 @@ def _row(
     """What `partials/session_set.html` shows for one set. `values` are what was typed, kept after an error."""
     return {
         "set": session_set,
+        "exercise": session_set.session_exercise.exercise_id,
         "last": last,
         "bodyweight": kind == Exercise.Kind.BODYWEIGHT,
         "error": error,
@@ -44,20 +47,25 @@ def _row(
     }
 
 
-def _card(item: SessionExercise, last: dict[int, SessionSet], *, error: str = "") -> dict[str, Any]:
-    """What `partials/session_exercise.html` shows for one exercise of the session."""
-    planned = item.planned
-    return {
-        "item": item,
-        "rows": [_row(s, last.get(s.pk), item.exercise.kind) for s in item.sets.all()],
-        "swapped_from": planned.exercise.name if planned and planned.exercise_id != item.exercise_id else "",
-        "added": bool(item.session.title) and item.planned_id is None,
-        "error": error,
-    }
+def _card(
+    item: SessionExercise, last: dict[int, SessionSet], *, error: str = "", refused: Refused | None = None
+) -> dict[str, Any]:
+    """What `partials/session_exercise.html` shows for one exercise of the session. `refused` is a log of one of its
+    sets that wasn't saved: the set says why and keeps what was typed."""
+    sets = list(item.sets.all())
+    rows = []
+    for s in sets:
+        s.session_exercise = item
+        error_here, typed = (refused[1], refused[2]) if refused and s.pk == refused[0] else ("", None)
+        rows.append(_row(s, last.get(s.pk), item.exercise.kind, error=error_here, values=typed))
+    added, swapped_from = sessions.origin(item, any(s.target_reps_min is not None for s in sets))
+    if refused and not any(s.pk == refused[0] for s in sets):
+        error = refused[1]
+    return {"item": item, "rows": rows, "swapped_from": swapped_from, "added": added, "error": error}
 
 
 def _exercises(session: WorkoutSession) -> list[SessionExercise]:
-    return list(session.exercises.select_related("exercise", "planned__exercise", "session").prefetch_related("sets"))
+    return list(session.exercises.select_related("exercise", "original", "session").prefetch_related("sets"))
 
 
 def _list_context(session: WorkoutSession, **extra: Any) -> dict[str, Any]:
@@ -67,9 +75,11 @@ def _list_context(session: WorkoutSession, **extra: Any) -> dict[str, Any]:
     return {"session": session, "cards": cards, "names": names, "add_form": AddExerciseForm(), **extra}
 
 
-def _render_card(request: HttpRequest, item: SessionExercise, error: str = "") -> HttpResponse:
+def _render_card(
+    request: HttpRequest, item: SessionExercise, error: str = "", *, refused: Refused | None = None
+) -> HttpResponse:
     fresh = next(e for e in _exercises(item.session) if e.pk == item.pk)
-    card = _card(fresh, last_sets(item.session), error=error)
+    card = _card(fresh, last_sets(item.session), error=error, refused=refused)
     return render(request, "training/partials/session_exercise.html", {"card": card, "session": item.session})
 
 
@@ -84,6 +94,22 @@ def _set(request: HttpRequest, pk: int) -> SessionSet:
     """A set of the signed-in person's (404 for anyone else's)."""
     sets = SessionSet.objects.of(lifter(request))
     return get_object_or_404(sets.select_related("session_exercise__exercise", "session_exercise__session"), pk=pk)
+
+
+def _conflict(request: HttpRequest, item: SessionExercise, pk: int, error: Conflict) -> HttpResponse:
+    """A set's action that found things changed: its whole card, afresh, in place of the row that asked."""
+    typed = {key: request.POST.get(key, "") for key in ("weight", "reps", "reps_in_reserve")}
+    refused = (pk, str(error), typed) if "reps" in request.POST else None
+    response = _render_card(request, item, "" if refused else str(error), refused=refused)
+    return reswap(retarget(response, f"#session-exercise-{item.pk}"), "outerHTML")
+
+
+def _gone(request: HttpRequest, pk: int) -> HttpResponse:
+    """A set that isn't there: the card the page says it was in (`item`), so that the page catches up."""
+    item = request.POST.get("item", "")
+    if not item.isdigit():
+        raise Http404
+    return _conflict(request, _item(request, int(item)), pk, Conflict("That set has been removed."))
 
 
 def _item(request: HttpRequest, pk: int) -> SessionExercise:
@@ -171,23 +197,30 @@ def session_exercise_swap(request: HttpRequest, pk: int) -> HttpResponse:
     if not form.is_valid():
         return _render_card(request, item, "Name the exercise to do instead.")
     try:
+        sessions.check_swappable(item)  # before a name adds to the catalogue
         exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
+        sessions.swap_exercise(item, exercise)
     except TrainingError as error:
         return _render_card(request, item, str(error))
-    sessions.swap_exercise(item, exercise)
     return _render_card(request, item)
 
 
 @require_http_methods(["POST"])
 def set_add(request: HttpRequest, pk: int) -> HttpResponse:
     item = _item(request, pk)
-    sessions.add_set(item)
+    try:
+        sessions.add_set(item)
+    except TrainingError as error:
+        return _render_card(request, item, str(error))
     return _render_card(request, item)
 
 
 @require_http_methods(["POST"])
 def set_remove(request: HttpRequest, pk: int) -> HttpResponse:
-    session_set = _set(request, pk)
+    try:
+        session_set = _set(request, pk)
+    except Http404:
+        return _gone(request, pk)
     item = session_set.session_exercise
     try:
         sessions.remove_set(session_set)
@@ -196,23 +229,46 @@ def set_remove(request: HttpRequest, pk: int) -> HttpResponse:
     return _render_card(request, item)
 
 
-# ---- a set: answers with its row ----
+# ---- a set: answers with its row, or with its card when the row is out of date ----
 
 
 @require_http_methods(["POST"])
 def set_log(request: HttpRequest, pk: int) -> HttpResponse:
-    session_set = _set(request, pk)
-    form = LogSetForm(request.POST, kind=session_set.session_exercise.exercise.kind)
-    if not form.is_valid():
-        typed = {key: request.POST.get(key, "") for key in ("weight", "reps", "reps_in_reserve")}
-        return _render_row(request, session_set, error=form.problem(), values=typed)
-    data = form.cleaned_data
-    sessions.log_set(session_set, data["reps"], data["weight"], reps_in_reserve=data["reps_in_reserve"])
+    try:
+        session_set = _set(request, pk)
+    except Http404:
+        return _gone(request, pk)
+    item = session_set.session_exercise
+    shown = request.POST.get("exercise", "")
+    shown_exercise = int(shown) if shown.isdigit() else None
+    form = LogSetForm(request.POST, kind=item.exercise.kind)
+    try:
+        if shown_exercise not in (None, item.exercise_id):  # the numbers were checked against another kind
+            raise Conflict("This exercise was swapped since this page was shown: check the set and log it again.")
+        if not form.is_valid():
+            typed = {key: request.POST.get(key, "") for key in ("weight", "reps", "reps_in_reserve")}
+            return _render_row(request, session_set, error=form.problem(), values=typed)
+        data = form.cleaned_data
+        sessions.log_set(
+            session_set,
+            data["reps"],
+            data["weight"],
+            reps_in_reserve=data["reps_in_reserve"],
+            shown_exercise=shown_exercise,
+        )
+    except Conflict as error:
+        return _conflict(request, item, pk, error)
     return _render_row(request, session_set)
 
 
 @require_http_methods(["POST"])
 def set_unlog(request: HttpRequest, pk: int) -> HttpResponse:
-    session_set = _set(request, pk)
-    sessions.unlog_set(session_set)
+    try:
+        session_set = _set(request, pk)
+    except Http404:
+        return _gone(request, pk)
+    try:
+        sessions.unlog_set(session_set)
+    except Conflict as error:
+        return _conflict(request, session_set.session_exercise, pk, error)
     return _render_row(request, session_set)

@@ -22,7 +22,8 @@ A weightlifting tracker, used from a phone.
 ## Services
 
 - Logic in `services/planning.py` and `services/sessions.py` (`common.py`: `TrainingError`, `renumber`).
-- `sessions.start_session` copies a workout into the session, and after that the two never touch: adding, skipping or swapping changes the session only, and deleting plan rows only clears the `workout`/`planned` links.
+- `sessions.start_session` copies a workout into the session, and after that the two never touch: adding, skipping or swapping changes the session only, and deleting plan rows only clears the `workout`/`planned` links. `SessionExercise.original` keeps the exercise the plan had (`sessions.origin` says added / instead of; unknown for old rows without it).
+- Session changes (`services/sessions.py`) re-read the row inside their transaction, never trusting the instance passed in; `Conflict` answers with the fresh card (the log form posts `item` and the `exercise` it showed). No swap or skip once a set is done, no kind change once anyone has lifted the exercise.
 - Weight comes from history: `services/last_time.last_sets` (same exercise, same planned exercise first, n-th done set of the same type; three queries). `services/rotation.next_workout` follows what you did, nothing stored.
 
 ## Muscles and recovery
