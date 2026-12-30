@@ -44,7 +44,8 @@ POS = frozenset(
 
 # `nl-noun`'s first argument: m, f, c (common), p (plural only) take de; n takes het
 _GENDER_ARTICLE = {"m": "de", "f": "de", "c": "de", "p": "de", "mf": "de", "mfbysense": "de", "n": "het"}
-_TAG_ARTICLE = {"masculine": "de", "feminine": "de", "common": "de", "neuter": "het"}
+_TAG_ARTICLE = {"masculine": "de", "feminine": "de", "common-gender": "de", "neuter": "het"}
+BOTH = "de/het"
 _NO_FORM_TAGS = frozenset({"table-tags", "inflection-template", "class"})
 EXAMPLES_PER_ENTRY = 3
 
@@ -58,7 +59,7 @@ def article_of(articles: Iterable[str]) -> str:
     """The article ("de", "het", "de/het" or "") from the articles a word is given."""
     found = set(articles)
     if {"de", "het"} <= found:
-        return "de/het"
+        return BOTH
     return next(iter(found), "")
 
 
@@ -81,10 +82,13 @@ class EnglishEntry:
     lemma: str
     pos: str
     article: str = ""
-    plural: str = ""
-    diminutive: str = ""
     verb_class: str = ""
     glosses: list[str] = field(default_factory=list)
+    articles: list[str] = field(default_factory=list)  # of each meaning (nouns): its own gender's, else the word's
+    plurals: list[str] = field(default_factory=list)
+    diminutives: list[str] = field(default_factory=list)
+    no_plural: bool = False  # said to have none, not just without one
+    no_diminutive: bool = False
     examples: list[tuple[str, str]] = field(default_factory=list)
     forms: list[tuple[str, str]] = field(default_factory=list)  # (form, space-separated tags)
     conjugated: bool = False  # it has a full conjugation table
@@ -114,6 +118,7 @@ def read_english(path: Path) -> Iterator[EnglishEntry | FormOf]:
                         yield FormOf(word, pos, target["word"], tags)
             continue
         entry = EnglishEntry(word, pos)
+        kept: list[set[str]] = []  # the tags of each meaning
         articles: list[str] = [
             gender_article(template.get("args", {}).get("1", ""))
             for template in data.get("head_templates", [])
@@ -126,11 +131,18 @@ def read_english(path: Path) -> Iterator[EnglishEntry | FormOf]:
             glosses = sense.get("glosses") or []
             if glosses:
                 entry.glosses.append(glosses[-1])
+                kept.append(set(sense.get("tags", ())))
             for example in sense.get("examples", []):
                 text, translation = example.get("text", ""), example.get("translation") or example.get("english", "")
                 if text and translation and len(entry.examples) < EXAMPLES_PER_ENTRY:
                     entry.examples.append((text, translation))
-        entry.article = article_of(a for a in articles if a) if pos == "noun" else ""
+        if pos == "noun":
+            entry.article = article_of(part for a in articles if a for part in a.split("/"))
+            entry.articles = [
+                article_of(_TAG_ARTICLE[t] for t in tags if t in _TAG_ARTICLE) or entry.article for tags in kept
+            ]
+            entry.no_plural = bool(kept) and all("uncountable" in tags for tags in kept)
+            entry.no_diminutive = bool(kept) and all("no-diminutive" in tags for tags in kept)
         for item in data.get("forms", []):
             tags = item.get("tags", [])
             form = _clean(item.get("form", ""))
@@ -141,10 +153,10 @@ def read_english(path: Path) -> Iterator[EnglishEntry | FormOf]:
             if "inflection-template" in tags:
                 continue
             entry.forms.append((form, " ".join(tags)))
-            if pos == "noun" and tags == ["plural"] and not entry.plural:
-                entry.plural = form
-            if pos == "noun" and "diminutive" in tags and not entry.diminutive:
-                entry.diminutive = form
+            if pos == "noun" and tags == ["plural"]:
+                entry.plurals.append(form)
+            if pos == "noun" and "diminutive" in tags:
+                entry.diminutives.append(form)
         entry.conjugated = any(t.get("name", "").startswith("nl-conj") for t in data.get("inflection_templates", []))
         yield entry
 

@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
 
+from .nouns import MolexNoun
 from .wiktionary import article_of
 
 _POS = {"NOU-C": "noun", "NOU-P": "name", "VRB": "verb", "AA": "adj", "ADV": "adv"}
@@ -34,6 +35,7 @@ class MolexLemma:
     pos: str
     articles: set[str] = field(default_factory=set)
     forms: dict[str, str] = field(default_factory=dict)  # form -> its part-of-speech tag
+    nouns: dict[str, MolexNoun] = field(default_factory=dict)  # by lemma id: words only spelt alike are apart
 
     @property
     def article(self) -> str:
@@ -85,14 +87,17 @@ def read(path: Path) -> list[MolexLemma]:
             continue
         seen += 1
         item = lemmas.setdefault((lemma, pos), MolexLemma(lemma, pos))
-        if pos == "noun" and "number=pl" not in tag:
+        noun = item.nouns.setdefault(row[0], MolexNoun()) if pos == "noun" else None
+        if noun and "number=pl" not in tag:
             match = _GENDER.search(tag)
             if match:
-                item.articles.update(
-                    _GENDER_ARTICLE[g] for g in re.split(r"[|,/]", match.group(1)) if g in _GENDER_ARTICLE
-                )
+                genders = re.split(r"[|,/]", match.group(1))
+                noun.articles.update(_GENDER_ARTICLE[g] for g in genders if g in _GENDER_ARTICLE)
+                item.articles |= noun.articles
         if form and form != lemma:
             item.forms.setdefault(form, form_tag)
+            if noun:
+                noun.forms.add(form)
     if not seen:
         raise MolexFormatError(f"no lemma read from {path.name}: expected lemma, POS and form in columns 2, 3 and 5")
     return list(lemmas.values())

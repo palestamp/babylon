@@ -4,9 +4,11 @@ words until it commits, and since they have a database of their own, the main on
 The order matters, each source filling what the ones before left out:
 1. English Wiktionary (Dutch entries): the entries, English meanings, article, plural, diminutive, conjugation,
    examples; inflected forms with entries of their own are attached to their lemma.
-2. GiGaNT-Molex, when given: its article wins (hand-checked), its forms join their entries, and a noun Wiktionary
+2. GiGaNT-Molex, when given: its article wins (hand-checked), unless Wiktionary has meanings with `de` and others with
+   `het` (het pad, de pad); its forms join their entries, and a noun Wiktionary
    lacks becomes an entry (for its article: compounds); not other parts of speech, nor a lemma that is already some
    word's form (Molex has `heb` and `ik` as nouns), all capitals or one letter: without a meaning they are noise.
+   Then what a noun's meanings don't share goes to each (`nouns.py`).
 3. Dutch Wiktionary: the perfect auxiliary, the article where still missing, more entries (compounds), English and
    Russian translations, the conjugation of verbs the English edition has no table for.
 4. Russian Wiktionary and WikDict: the Russian meanings (best source first, at most `RUSSIAN_GLOSSES`), the English
@@ -16,6 +18,7 @@ The order matters, each source filling what the ones before left out:
 
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import astuple
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -25,10 +28,11 @@ from django.db import connections, transaction
 from ..dictionaries import DUTCH
 from ..models import UNSURE, Entry, Evidence, Example, Gloss, Language
 from ..normalize import key, strip_stress
-from . import molex, wikdict, wiktionary
+from . import molex, nouns, wikdict, wiktionary
 from .base import RU_OTHER_TABLE, SOURCE_WIKTIONARY, TERM_UNSURE, Builder, Report, term_keys
 from .download import KAIKKI, RUSSIAN_WIKTIONARY, Sources
 
+NONE = nouns.MeaningFacts()
 SOURCE_DUTCH = "wiktionary-nl"
 SOURCE_MOLEX = "molex"
 ENGLISH_GLOSSES = 6
@@ -76,7 +80,9 @@ class DutchBuilder(Builder):
         self.articles: dict[int, str] = {}
         self.form_keys: set[str] = set()  # every form's key so far
         self.english_extra: defaultdict[int, list[tuple[int, str]]] = defaultdict(list)
-        self.english_articles: defaultdict[int, set[str]] = defaultdict(set)  # several etymologies: het pad, de pad
+        self.nouns: defaultdict[int, list[nouns.NounRecord]] = defaultdict(list)  # Wiktionary's, with meanings
+        self.molex_nouns: dict[int, list[nouns.MolexNoun]] = {}
+        self.differing = 0  # nouns whose meanings don't share an article, plural or diminutive
         self.positions: defaultdict[int, int] = defaultdict(int)  # English meanings so far
 
     def remember(self, entry: Entry) -> None:
@@ -100,16 +106,13 @@ class DutchBuilder(Builder):
                 lemma=item.lemma,
                 pos=item.pos,
                 article=item.article,
-                plural=item.plural,
-                diminutive=item.diminutive,
+                plural=next(iter(item.plurals), ""),
+                diminutive=next(iter(item.diminutives), ""),
                 verb_class=item.verb_class,
                 sources=SOURCE_WIKTIONARY,
             )
             self.new_entry(entry, partial(self.english_rows, item=item))
         self.flush_entries()
-        both = [pk for pk, found in self.english_articles.items() if {"de", "het"} <= found]
-        self.update("article", [("de/het", pk) for pk in both])
-        self.articles.update(dict.fromkeys(both, "de/het"))
         for item in forms_of:
             target = self.resolve(item.lemma, item.pos)
             if target:
@@ -117,8 +120,15 @@ class DutchBuilder(Builder):
         self.flush_rows()
 
     def english_rows(self, pk: int, item: wiktionary.EnglishEntry) -> None:
-        if item.article:
-            self.english_articles[pk].update(item.article.split("/"))
+        if item.pos == "noun" and item.glosses:
+            record = nouns.NounRecord(
+                meanings=list(enumerate(item.articles, start=self.positions[pk])),
+                plurals=item.plurals,
+                diminutives=item.diminutives,
+                no_plural=item.no_plural,
+                no_diminutive=item.no_diminutive,
+            )
+            self.nouns[pk].append(record)
         for text in item.glosses:
             position = self.positions[pk]
             self.positions[pk] += 1
@@ -145,7 +155,9 @@ class DutchBuilder(Builder):
                 entry = Entry(lemma=lemma.lemma, pos=lemma.pos, article=lemma.article, sources=SOURCE_MOLEX)
                 self.new_entry(entry, partial(self.molex_forms, lemma=lemma))
                 continue
-            if lemma.article and self.articles.get(pk) != lemma.article:
+            if pk in self.nouns:
+                self.molex_nouns[pk] = list(lemma.nouns.values())
+            elif lemma.article and self.articles.get(pk) != lemma.article:
                 articles.append((lemma.article, pk))
                 self.articles[pk] = lemma.article
             tagged.append((f",{SOURCE_MOLEX}", pk))
@@ -155,6 +167,28 @@ class DutchBuilder(Builder):
         with connections[self.database].cursor() as cursor:
             cursor.executemany("UPDATE lexicon_entry SET sources = sources || %s WHERE id = %s", tagged)
         self.flush_rows()
+
+    def write_nouns(self) -> None:
+        """Each noun's article, plural and diminutive, on the entry or on the meanings that have their own."""
+        entries: list[tuple[str, str, str, int]] = []
+        meanings: list[tuple[str, str, str, int, int]] = []
+        for pk, records in self.nouns.items():
+            facts = nouns.resolve(records, self.molex_nouns.get(pk, []))
+            if facts.article:
+                self.articles[pk] = facts.article
+            entries.append((self.articles.get(pk, ""), facts.plural, facts.diminutive, pk))
+            for position, own in facts.meanings.items():
+                meanings.append((own.article, own.plural, own.diminutive, pk, position))
+            self.differing += len({astuple(facts.meanings.get(p, NONE)) for r in records for p, _ in r.meanings}) > 1
+        with connections[self.database].cursor() as cursor:
+            cursor.executemany(
+                "UPDATE lexicon_entry SET article = %s, plural = %s, diminutive = %s WHERE id = %s", entries
+            )
+            cursor.executemany(
+                "UPDATE lexicon_gloss SET article = %s, plural = %s, diminutive = %s "
+                "WHERE entry_id = %s AND lang = 'en' AND position = %s",
+                meanings,
+            )
 
     def molex_only(self, lemma: molex.MolexLemma) -> bool:
         """Whether a lemma Wiktionary lacks is worth an entry of its own: a noun with an article, not a known word."""
@@ -258,6 +292,7 @@ class DutchBuilder(Builder):
         entries = Entry.objects.using(self.database)
         report.counts["entries with only unsure English"] = self.only_unsure(Language.ENGLISH)
         report.counts["nouns with an article"] = entries.filter(pos="noun").exclude(article="").count()
+        report.counts["nouns that differ by meaning"] = self.differing
         return report
 
 
@@ -280,6 +315,7 @@ def build(
         if molex_path:
             say(f"GiGaNT-Molex ({molex_path.name})")
             builder.read_molex(molex_path)
+        builder.write_nouns()
         say("Dutch Wiktionary")
         with builder.reading(sources.dutch):
             builder.read_dutch(sources.dutch)

@@ -31,7 +31,7 @@ def tomorrow() -> date:
 class Article(models.TextChoices):
     DE = "de"
     HET = "het"
-    BOTH = "de/het"  # by meaning or region (`de/het pad`)
+    BOTH = "de/het"  # by meaning (`Gloss.article`) or region
 
 
 class Language(models.TextChoices):
@@ -50,7 +50,7 @@ class Entry(models.Model):
     key = models.CharField(max_length=200, db_index=True)  # `normalize.key(lemma)`
     pos = models.CharField(max_length=20)  # noun, verb, adj, adv, name, ... (wiktextract's names)
     article = models.CharField(max_length=6, choices=Article.choices, blank=True)  # nouns
-    plural = models.CharField(max_length=200, blank=True)
+    plural = models.CharField(max_length=200, blank=True)  # blank also if its meanings have different ones
     diminutive = models.CharField(max_length=200, blank=True)
     verb_class = models.CharField(max_length=40, blank=True)  # "separable strong", from Wiktionary's table
     auxiliary = models.CharField(max_length=12, blank=True)  # perfect tense: "hebben", "zijn" or "hebben/zijn"
@@ -98,6 +98,11 @@ class Gloss(models.Model):
     position = models.PositiveSmallIntegerField()
     source = models.CharField(max_length=20)
     evidence = models.CharField(max_length=8, choices=Evidence.choices, blank=True)  # of a translation
+    # a Dutch noun's, where its meanings don't share the entry's (`importer/nouns.py`); article: only of a de/het entry,
+    # "de/het" if this meaning takes either
+    article = models.CharField(max_length=6, choices=Article.choices, blank=True)
+    plural = models.CharField(max_length=200, blank=True)
+    diminutive = models.CharField(max_length=200, blank=True)
 
     class Meta:
         default_permissions = ()

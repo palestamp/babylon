@@ -1,0 +1,11 @@
+{# what a meaning (`gloss`) of a Dutch noun doesn't share with the others: het pad (de paden), de pad (de padden) #}
+{% if gloss.plural or gloss.diminutive or gloss.article and not d.either_article %}
+  <span class="lexicon-noun-facts" lang="nl">
+    {% if gloss.article and not d.either_article %}
+      <span>{% if gloss.article == 'de/het' %}<span class="lexicon-article lexicon-article-de">de</span> <span lang="en">or</span> <span class="lexicon-article lexicon-article-het">het</span>
+      {% else %}<span class="lexicon-article lexicon-article-{{ gloss.article }}">{{ gloss.article }}</span>{% endif %} {{ entry.lemma }}</span>
+    {% endif %}
+    {% if gloss.plural %}<span><span lang="en">plural</span> de {{ gloss.plural }}</span>{% endif %}
+    {% if gloss.diminutive %}<span><span lang="en">diminutive</span> het {{ gloss.diminutive }}</span>{% endif %}
+  </span>
+{% endif %}
