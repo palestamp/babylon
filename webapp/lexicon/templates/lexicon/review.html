@@ -1,7 +1,12 @@
 {% extends 'lexicon/base.html' %}
+{% load static %}
 
 {% block title %}
   {{ dictionary.name }} review · Lexicon
+{% endblock %}
+
+{% block jsscripts %}
+  <script src="{% static 'lexicon/js/review.js' %}" defer></script>
 {% endblock %}
 
 {% block lexicon_main %}
@@ -10,6 +15,8 @@
       <h1 class="lexicon-title">{{ dictionary.name }} review</h1>
       <a href="{% url 'lexicon:stats' dictionary.slug %}">stats</a>
     </header>
+    {# what came of the last answer; it stays while the cards are swapped, so that it is read out #}
+    <p id="lexicon-outcome" class="lexicon-muted" role="status"></p>
     {% include 'lexicon/partials/review.html' %}
   </section>
 {% endblock %}

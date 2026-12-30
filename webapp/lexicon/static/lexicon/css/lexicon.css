@@ -234,7 +234,7 @@
   line-height: 1.2;
 }
 
-.lexicon-reveal summary {
+.lexicon-reveal > summary {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -244,11 +244,11 @@
   list-style: none;
 }
 
-.lexicon-reveal summary::-webkit-details-marker {
+.lexicon-reveal > summary::-webkit-details-marker {
   display: none;
 }
 
-.lexicon-reveal[open] summary {
+.lexicon-reveal[open] > summary {
   display: none;
 }
 
@@ -267,6 +267,15 @@
 
 .lexicon-reveal-body .lexicon-card-word {
   font-size: 2rem;
+}
+
+/* its room is kept, so the card doesn't jump when it speaks */
+#lexicon-outcome {
+  min-height: 1.45em;
+}
+
+#lexicon-finished:focus {
+  outline: none;
 }
 
 /* two halves, a thumb each, saying when the word comes back */
@@ -703,6 +712,25 @@
 .lexicon-senses > li::marker {
   font-family: var(--serif);
   font-weight: 700;
+}
+
+/* beside a meaning, at the end of its line */
+.lexicon-sense {
+  float: right;
+  margin: -.6rem 0 0 .5rem;
+}
+
+.lexicon .lexicon-sense .btn {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.lexicon .lexicon-sense .btn[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.lexicon-senses > li {
+  display: flow-root list-item; /* as tall as what floats in it */
 }
 
 .lexicon-all {

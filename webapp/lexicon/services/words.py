@@ -24,7 +24,7 @@ from ..models import (
     SavedWord,
 )
 from ..normalize import key
-from . import conjugation, google
+from . import conjugation, google, senses
 from .quotations import Seen, seen_in
 from .search import Found, entry_ids, sure_or_unsure, with_glosses
 
@@ -92,6 +92,7 @@ class Detail:
     seen: list[Seen]  # the word in quotations given for other words
     links: list[tuple[str, str]]  # the sections after the meanings, (id, name), where the page is long enough for it
     kept: SavedWord | None = None  # the person's own, if they saved it
+    chosen: Gloss | None = None  # the meaning they review it by
 
     @property
     def folds(self) -> int:
@@ -184,6 +185,7 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
         ("etymology", "etymology"): dictionary == ENGLISH and entry.etymology,
         ("seen", "seen in"): seen,
     }
+    kept = saved_row(dictionary, user, lemma, pos).first()
     links = [section for section, there in sections.items() if there]
     return Detail(
         entry=entry,
@@ -204,7 +206,8 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
         adjective={name: form for name, form in adjective.items() if form},
         machine=machine,
         others=others,
-        kept=saved_row(dictionary, user, lemma, pos).first(),
+        kept=kept,
+        chosen=senses.match(kept, english),
     )
 
 
@@ -258,6 +261,28 @@ def set_paused(dictionary: Dictionary, user: User, pk: int, paused: bool) -> Non
         kept.save(update_fields=["paused"])
 
 
+class NoSuchMeaning(Exception):
+    """The word has no such meaning: an import changed it since the page was shown."""
+
+
+def choose_sense(dictionary: Dictionary, user: User, lemma: str, pos: str, digest: str) -> SavedWord | None:
+    """Review the word by the meaning named (`Gloss.digest`), saving the word if it wasn't; "": by its first ones
+    again. Its schedule and history go on as they were."""
+    gloss = None
+    if digest:
+        gloss = next((one for one in senses.meanings(dictionary, lemma, pos) if one.digest == digest), None)
+        if gloss is None:
+            raise NoSuchMeaning
+    with transaction.atomic():
+        kept = save_word(dictionary, user, lemma, pos) if gloss else saved_row(dictionary, user, lemma, pos).first()
+        if kept is not None:
+            kept.sense_text = gloss.text if gloss else ""
+            kept.sense_labels = gloss.labels if gloss else ""
+            kept.sense_source = gloss.source if gloss else ""
+            kept.save(update_fields=["sense_text", "sense_labels", "sense_source"])
+        return kept
+
+
 def forget_word(dictionary: Dictionary, user: User, pk: int, version: str) -> None:
     """Forget a saved word, with its note and history, as long as they are what the page showed (`version`). One
     forgotten already is left at that; saved again, it has another pk."""
@@ -296,6 +321,11 @@ def set_note(dictionary: Dictionary, user: User, lemma: str, pos: str, note: str
 class Saved:
     word: SavedWord
     found: Found | None  # None if an import dropped the word
+
+    @property
+    def sense(self) -> senses.Sense | None:
+        """The meaning it is reviewed by, if one was chosen."""
+        return senses.sense(self.word, self.found.entry.glosses.all()) if self.found else None
 
 
 @dataclass

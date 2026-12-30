@@ -1,4 +1,5 @@
 {% include 'lexicon/partials/save.html' %}
-{# a pause changes nothing of the note, and one half written stays #}
-{% if not managing %}{% include 'lexicon/partials/note.html' with oob=True %}{% endif %}
+{# where the note isn't touched, one half written stays #}
+{% if not note_stays %}{% include 'lexicon/partials/note.html' with oob=True %}{% endif %}
 {% include 'lexicon/partials/due.html' with oob=True %}
+{% for gloss in marks %}{% include 'lexicon/partials/sense.html' with oob=True %}{% endfor %}

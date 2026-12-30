@@ -1,5 +1,6 @@
 """Reviewing saved words: a session for each dictionary, when a word comes back, and the page."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from typing import Any
@@ -419,6 +420,38 @@ class PageTests(ReviewCase):
         forget = reverse("lexicon:forget", args=["dutch", "huis", "noun"])
         self.client.post(forget, {"saved": word.pk, "version": word.version})
         self.assertFalse(Review.objects.exists())
+
+
+class OutcomeTests(ReviewCase):
+    """What the page says came of an answer."""
+
+    def said(self, word: SavedWord, knew: bool, seen: str | None = None) -> str:
+        word.refresh_from_db()
+        url = reverse("lexicon:answer", args=["dutch", word.pk])
+        data = {"knew": "1" if knew else "0", "seen": review.stamp(word) if seen is None else seen}
+        content = self.client.post(url, data, headers={"HX-Request": "true"}).content.decode()
+        found = re.search(r'<span id="lexicon-outcome" hx-swap-oob="innerHTML">(.*?)</span>', content)
+        assert found is not None
+        return found[1]
+
+    def test_each_answer(self) -> None:
+        huis, lopen = self.keep(), self.keep("lopen", "verb")
+        self.assertEqual(self.said(huis, knew=False), "huis: again today.")
+        self.assertEqual(self.said(lopen, knew=True), "lopen: back in 2 days.")
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.said(huis, knew=False), "Last word, try once more.")
+        self.assertEqual(self.said(huis, knew=True), "huis: back in 1 day.")
+
+    def test_an_answer_that_is_not_recorded(self) -> None:
+        huis = self.keep()
+        self.said(huis, knew=False)
+        self.assertIn("Nothing recorded", self.said(huis, knew=True, seen=""))
+        self.assertEqual(Review.objects.count(), 1)
+
+    def test_answer_returns_the_word_only_if_recorded(self) -> None:
+        huis = self.keep()
+        self.assertEqual(review.answer(DUTCH, self.user, huis.pk, knew=True, seen=""), huis)
+        self.assertIsNone(review.answer(DUTCH, self.user, huis.pk, knew=True, seen=""))
 
 
 class SpreadTests(TestCase):

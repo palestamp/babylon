@@ -15,9 +15,9 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
 from .access import ADD_MACHINE_TRANSLATION
-from .dictionaries import DICTIONARIES, DUTCH, Dictionary
+from .dictionaries import DICTIONARIES, DUTCH, ENGLISH, Dictionary
 from .models import Entry, SavedWord
-from .services import google, memory, review, stats, words
+from .services import google, memory, review, senses, stats, words
 from .services.search import search
 
 SHOWS = (("", "all"), (words.DUE, "due today"), (words.NOTED, "with notes"))  # the saved page, narrowed
@@ -99,6 +99,7 @@ def _word_page(
         "pos": pos,
         "kept": detail.kept,
         "needs_cue": words.needs_cue(current, detail.kept),
+        "chosen": detail.chosen,
         "missing": missing,
         "google": google.available(),
         "all_examples": request.GET.get("examples") == "all",
@@ -133,6 +134,7 @@ def _keep(
         "pos": pos,
         "kept": kept,
         "needs_cue": words.needs_cue(current, kept),
+        "chosen": senses.chosen(current, kept),
         "due": len(review.due(current, reader(request))),
     }
     return render(request, "lexicon/partials/keep.html", context | (extra or {}))
@@ -166,6 +168,7 @@ def forget(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpR
     user = reader(request)
     pk = request.POST.get("saved", "")
     said = ""
+    before = senses.chosen(current, words.saved_row(current, user, lemma, pos).first())
     try:
         if pk.isdigit():
             words.forget_word(current, user, int(pk), request.POST.get("version", ""))
@@ -173,10 +176,31 @@ def forget(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpR
         said = "This word changed since this page was shown, so it is still saved. Check it, then forget it again."
     if _htmx(request):
         kept = words.saved_row(current, user, lemma, pos).first()
-        return _keep(request, current, kept, lemma, pos, {"said": said})
+        return _keep(request, current, kept, lemma, pos, {"said": said, "marks": [before] if before else []})
     if said:
         messages.warning(request, f"{lemma}: {said}")
     return _back(request, current, lemma, pos)
+
+
+@require_POST
+def sense(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
+    """Choose the meaning the word is reviewed by (`sense`: its digest), or none ("")."""
+    current = dictionary_of(dictionary)
+    if current != ENGLISH:
+        raise Http404
+    user = reader(request)
+    saved_before = words.saved_row(current, user, lemma, pos).first()
+    before = senses.chosen(current, saved_before)
+    try:
+        kept = words.choose_sense(current, user, lemma, pos, request.POST.get("sense", ""))
+    except words.NoSuchMeaning:
+        text = "The dictionary has changed since this page was shown. Reload it, then choose."
+        return HttpResponse(text, status=409, content_type="text/plain")
+    if not _htmx(request):
+        return _back(request, current, lemma, pos)
+    marks = [gloss for gloss in {before, senses.chosen(current, kept)} if gloss]
+    # a note half written stays as it is; a word saved just now needs the field
+    return _keep(request, current, kept, lemma, pos, {"marks": marks, "note_stays": saved_before is not None})
 
 
 @require_POST
@@ -191,7 +215,7 @@ def pause(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRe
         words.set_paused(current, user, int(pk), paused == "1")
     if _htmx(request):
         kept = words.saved_row(current, user, lemma, pos).first()
-        return _keep(request, current, kept, lemma, pos, {"managing": True})
+        return _keep(request, current, kept, lemma, pos, {"managing": True, "note_stays": True})
     return _back(request, current, lemma, pos)
 
 
@@ -292,10 +316,11 @@ def review_answer(request: HttpRequest, dictionary: str, pk: int) -> HttpRespons
     knew = request.POST.get("knew")
     if knew not in ("0", "1"):
         return HttpResponseBadRequest("say whether you knew it")
-    review.answer(current, user, pk, knew=knew == "1", seen=request.POST.get("seen", ""))
+    word = review.answer(current, user, pk, knew=knew == "1", seen=request.POST.get("seen", ""))
     if request.headers.get("HX-Request") == "true":
         turn = review.turn(current, user)
         context = {"dictionary": current, "turn": turn, "due": turn.left, "oob": True}
+        context["outcome"] = review.outcome(word, knew=knew == "1", after=turn)
         return render(request, "lexicon/partials/review.html", context)
     return redirect("lexicon:review", current.slug)
 

@@ -125,7 +125,7 @@ def _ordered(ids: Iterable[int]) -> list[int]:
     return list(dict.fromkeys(ids))[:LIMIT]
 
 
-def _brief(glosses: list[str]) -> list[str]:
+def first_meanings(glosses: list[str]) -> list[str]:
     """The first meanings, as one line joins them: no full stop before its "; ", and a general one not said again
     before the narrower one that repeats it (`Finished. — Of a flower: withering.`)."""
     texts = [text.removesuffix(".") for text in glosses]
@@ -160,9 +160,9 @@ def with_glosses(database: str, ids: list[int]) -> dict[int, Found]:
         russian, unsure_russian = sure_or_unsure(meanings, Language.RUSSIAN)
         found[entry.pk] = Found(
             entry,
-            _brief([g.text for g in english]),
+            first_meanings([g.text for g in english]),
             [g.text for g in russian][:GLOSSES_SHOWN],
-            [] if english else _brief([g.text for g in unsure_english]),
+            [] if english else first_meanings([g.text for g in unsure_english]),
             [] if russian else [g.text for g in unsure_russian][:GLOSSES_SHOWN],
         )
     return found

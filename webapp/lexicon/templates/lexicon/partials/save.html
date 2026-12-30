@@ -5,6 +5,18 @@
     {% if needs_cue %}<span class="lexicon-muted">not reviewed: there is no sure answer to check it by. Write a note, and it is.</span>
     {% elif kept.paused %}<span class="lexicon-muted">review paused</span>
     {% elif kept.first_review %}<span class="lexicon-muted">first review {{ kept.first_review }}</span>{% endif %}
+    {% if chosen %}<a href="#lexicon-sense-{{ chosen.pk }}">one meaning chosen</a>
+    {% elif kept.sense_text %}
+      <div class="lexicon-conflict">
+        The meaning you chose is no longer worded so: “{{ kept.sense_text }}”. It is still the one reviewed; choose again below, or
+        {% url 'lexicon:sense' dictionary.slug lemma pos as sense_url %}
+        <form method="post" action="{{ sense_url }}" hx-post="{{ sense_url }}" hx-target="#lexicon-save" hx-swap="outerHTML">
+          {% csrf_token %}
+          <input type="hidden" name="sense" value="" />
+          <button type="submit" class="btn">review the first meanings</button>
+        </form>
+      </div>
+    {% endif %}
     <details class="lexicon-manage"{% if managing or said %} open{% endif %}>
       <summary>manage</summary>
       {% if not needs_cue %}

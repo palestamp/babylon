@@ -25,7 +25,7 @@ TRANSLATION = (
     ' "created_at" datetime)'
 )
 # what later migrations added to the saved words' table: not there yet when the move runs
-LATER = ("due_on", "stability", "difficulty", "reviewed_at", "paused")
+LATER = ("due_on", "stability", "difficulty", "reviewed_at", "paused", "sense_text", "sense_labels", "sense_source")
 
 
 def run(*statements: str) -> None:
