@@ -611,6 +611,23 @@
   align-items: center;
 }
 
+/* what can be done with a saved word, behind a word of its own */
+.lexicon-manage summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 3px;
+}
+
+.lexicon-manage form {
+  display: inline-block;
+  margin-right: .75rem;
+}
+
 .lexicon-word h1 {
   margin: 0;
   font-family: var(--serif);

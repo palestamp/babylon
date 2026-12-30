@@ -1,5 +1,6 @@
 """What the reviews add up to: a person's statistics in one dictionary, over the words they keep (forgetting a word
-drops its answers, and a word the import dropped is not counted, as in the review itself).
+drops its answers, and a word the import dropped is not counted, as in the review itself). A paused
+word's answers count, as they happened; what is known now and what comes up is of the words in review.
 
 An answer counts once a day: only a day's first says whether a word was remembered, the later ones are the same word
 relearnt. The first review of a word tests the day it was saved, before the schedule knows anything of it, so it is
@@ -79,6 +80,7 @@ class Hard:
 @dataclass(frozen=True)
 class Stats:
     saved: int
+    paused: int  # of them
     due: int  # today, for the header
     remembered: int  # words likely known if asked now
     reviewed: int  # words reviewed at least once
@@ -88,6 +90,11 @@ class Stats:
     gaps: list[Share]
     strengths: list[Share]
     hard: list[Hard]
+
+    @property
+    def active(self) -> int:
+        """The words in review."""
+        return self.saved - self.paused
 
 
 def daily(rows: Iterable[tuple[int, date, bool]]) -> list[Answer]:
@@ -136,7 +143,7 @@ def _chance(word: SavedWord, today: date) -> float:
 
 
 def _strengths(words: list[SavedWord]) -> list[Share]:
-    """Every saved word by how long it goes between reviews."""
+    """The words in review by how long it goes between reviews."""
     counted = Counter(
         "not reviewed yet"
         if word.stability is None or word.difficulty is None
@@ -150,7 +157,7 @@ def _strengths(words: list[SavedWord]) -> list[Share]:
 def stats(dictionary: Dictionary, user: User) -> Stats:
     today = timezone.localdate()
     queued = queue(dictionary, user)
-    words = [item.word for item in queued]
+    active = [item.word for item in queued if not item.word.paused]
     entries = {item.word.pk: item.entry_id for item in queued}
     rows = (
         Review.objects.filter(word__user=user, word__dictionary=dictionary.slug)
@@ -168,9 +175,10 @@ def stats(dictionary: Dictionary, user: User) -> Stats:
     found = with_glosses(dictionary.slug, [entries[pk] for pk, _ in hard]) if hard else {}
 
     return Stats(
-        saved=len(words),
-        due=sum(word.due_on <= today for word in words),
-        remembered=round(sum(_chance(word, today) for word in words)),
+        saved=len(queued),
+        paused=len(queued) - len(active),
+        due=sum(word.due_on <= today for word in active),
+        remembered=round(sum(_chance(word, today) for word in active)),
         reviewed=len({answer.word_id for answer in answers}),
         recall=_recalled("", [answer for answer in again if answer.day > today - timedelta(days=RECENT)]),
         past=_bars(
@@ -178,7 +186,7 @@ def stats(dictionary: Dictionary, user: User) -> Stats:
             Counter(answer.day for answer in answers),
             Counter(answer.day for answer in answers if not answer.knew),
         ),
-        coming=_bars(today, Counter(max(word.due_on, today) for word in words), {}),
+        coming=_bars(today, Counter(max(word.due_on, today) for word in active), {}),
         gaps=[
             share
             for share in (
@@ -187,6 +195,6 @@ def stats(dictionary: Dictionary, user: User) -> Stats:
             )
             if share.total
         ],
-        strengths=_strengths(words),
+        strengths=_strengths(active),
         hard=[Hard(found[entries[pk]], times) for pk, times in hard],
     )

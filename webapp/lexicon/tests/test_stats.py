@@ -80,6 +80,21 @@ class FiguresTests(StatsCase):
         self.now += timedelta(days=3000)
         self.assertLess(self.add_up().remembered, 2)
 
+    def test_a_paused_word_counts_for_what_was_answered_only(self) -> None:
+        huis, lopen = self.keep(), self.keep("lopen", "verb")
+        for days_ago in (9, 5):
+            self.answered(huis, days_ago, knew=False)
+        self.answer(huis, knew=True)
+        self.answer(lopen, knew=True)
+        SavedWord.objects.filter(pk=huis.pk).update(paused=True, due_on=timezone.localdate())
+        figures = self.add_up()
+        self.assertEqual((figures.saved, figures.active, figures.paused, figures.due), (2, 1, 1, 0))
+        self.assertEqual((figures.remembered, figures.reviewed, figures.recall.total), (1, 2, 2))
+        self.assertEqual(sum(bar.count for bar in figures.coming), 1)
+        self.assertEqual(sum(share.count for share in figures.strengths), 1)
+        self.assertEqual([hard.found.entry.lemma for hard in figures.hard], ["huis"])
+        self.assertContains(self.client.get(PAGE), "of 1 in review, an estimate; 1 paused")
+
     def test_words_by_the_time_between_reviews(self) -> None:
         self.keep()
         for lemma, pos, stability in (("lopen", "verb", 7.2), ("groot", "adj", 400.0)):

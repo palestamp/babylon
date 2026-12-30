@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
+from typing import Any
 from unittest import mock
 
 from django.apps import apps
@@ -14,6 +15,7 @@ from django.utils import timezone
 from lexicon.dictionaries import DUTCH, ENGLISH, Dictionary
 from lexicon.models import Entry, Gloss, Language, MachineTranslation, Review, SavedWord
 from lexicon.services import review
+from lexicon.services.words import save_word
 
 from .english_sources import DATABASE as ENGLISH_DATABASE
 from .sources import DATABASE, DutchCase
@@ -195,6 +197,101 @@ class SessionTests(ReviewCase):
         self.assertEqual(self.client.post(url, {"knew": "1", "seen": ""}).status_code, 404)
         self.assertContains(self.client.get(DUTCH_REVIEW), NOTHING)
         self.assertFalse(Review.objects.exists())
+
+
+class PauseTests(ReviewCase):
+    def pause(self, word: SavedWord, wanted: str = "1", **kwargs: Any) -> Any:
+        url = reverse("lexicon:pause", args=["dutch", word.lemma, word.pos])
+        response = self.client.post(url, {"saved": word.pk, "paused": wanted}, **kwargs)
+        word.refresh_from_db()
+        return response
+
+    def test_a_paused_word_leaves_the_review_and_keeps_everything(self) -> None:
+        word = self.answer(self.keep(note="mine"), knew=False)
+        before = (word.due_on, word.stability, word.reviewed_at, word.note)
+        for _ in range(2):
+            response = self.pause(word, headers={"HX-Request": "true"})
+            self.assertContains(response, "review paused")
+            self.assertContains(response, '<span id="lexicon-due" hx-swap-oob="true"></span>', html=True)
+        self.assertEqual((word.due_on, word.stability, word.reviewed_at, word.note), before)
+        self.assertEqual(Review.objects.count(), 1)
+        self.assertEqual(self.top(), "")
+        self.assertIsNone(review.next_due(DUTCH, self.user))
+        self.assertContains(self.client.get("/lexicon/dutch/saved/"), "noun · review paused")
+        self.assertNotContains(self.client.get("/lexicon/dutch/saved/?show=due"), "review paused")
+
+    def test_an_open_card_of_a_paused_word_is_not_graded(self) -> None:
+        word = self.keep()
+        self.pause(word)
+        word = self.answer(word, knew=True)
+        self.assertIsNone(word.reviewed_at)
+        self.assertFalse(Review.objects.exists())
+
+    def test_resumed_after_a_gap_an_overdue_word_is_due_and_remembered(self) -> None:
+        word = self.answer(self.keep(), knew=True)
+        self.pause(word)
+        stability = word.stability
+        self.now += timedelta(days=40)
+        self.assertEqual(self.top(), "")
+        self.client.force_login(self.user)  # the session is over by then
+        self.pause(word, "0")
+        self.assertEqual((self.top(), word.stability), ("huis", stability))
+        self.assertGreater((self.answer(word, knew=True).due_on - timezone.localdate()).days, 40)
+
+    def test_only_ones_own_word_and_a_clear_wish(self) -> None:
+        word = self.keep()
+        self.assertEqual(self.pause(word, "").status_code, 400)
+        self.client.force_login(reader("other"))
+        self.pause(word)
+        self.assertFalse(word.paused)
+
+    def test_a_word_without_an_answer_waits_for_a_note(self) -> None:
+        Entry.objects.using(DATABASE).create(lemma="repen", key="repen", pos="verb")
+        args = ["dutch", "repen", "verb"]
+        self.assertContains(
+            self.client.post(reverse("lexicon:save", args=args), {"intent": "save"}, follow=True), "Write a note"
+        )
+        word = SavedWord.objects.get()
+        self.pause(word, "0")
+        self.assertTrue(word.paused)
+        note = {"note": "cut into strips", "seen": word.note_version}
+        self.assertContains(
+            self.client.post(reverse("lexicon:note", args=args), note, headers={"HX-Request": "true"}),
+            "first review tomorrow",
+        )
+        word.refresh_from_db()
+        self.assertFalse(word.paused)
+
+    def test_a_note_does_not_resume_a_word_paused_on_purpose(self) -> None:
+        word = self.keep()
+        self.pause(word)
+        note = {"note": "for one novel", "seen": word.note_version}
+        self.client.post(reverse("lexicon:note", args=["dutch", "huis", "noun"]), note)
+        word.refresh_from_db()
+        self.assertEqual((word.paused, word.note), (True, "for one novel"))
+
+    def test_what_makes_an_answer(self) -> None:
+        for lemma in ("repen", "raden", "gokken"):
+            Entry.objects.using(DATABASE).create(lemma=lemma, key=lemma, pos="verb")
+        entry = Entry.objects.using(DATABASE).get(lemma="gokken")
+        Gloss.objects.using(DATABASE).create(
+            entry=entry, lang=Language.RUSSIAN, text="гадать", position=0, source="t", evidence="reverse"
+        )
+        MachineTranslation.objects.create(dictionary="dutch", lemma="raden", pos="verb", lang="en", text="guess")
+        for lemma, pos, paused in (
+            ("huis", "noun", False),
+            ("kaaimantaks", "noun", False),  # only its article
+            ("raden", "verb", False),
+            ("repen", "verb", True),
+            ("gokken", "verb", True),  # only an unsure translation
+        ):
+            with self.subTest(lemma=lemma):
+                self.assertEqual(save_word(DUTCH, self.user, lemma, pos).paused, paused)
+
+    def test_a_card_saved_before_with_no_answer_says_so(self) -> None:
+        Entry.objects.using(DATABASE).create(lemma="repen", key="repen", pos="verb")
+        self.keep("repen", "verb")
+        self.assertContains(self.client.get(DUTCH_REVIEW), "Nothing to check this word by yet")
 
 
 class PageTests(ReviewCase):

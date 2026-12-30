@@ -177,7 +177,8 @@ def _digest(text: str) -> str:
 
 class SavedWord(models.Model):
     """A word a person keeps, in the volume of its dictionary, and reviews: it comes up from `due_on`. `stability` and
-    `difficulty` are what is remembered of it (`services/memory.py`), empty until the first review."""
+    `difficulty` are what is remembered of it (`services/memory.py`), empty until the first review. A `paused` one is
+    kept without being reviewed; its dates, memory and answers stay as they were, for when it is resumed."""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_words")
     dictionary = models.CharField(max_length=10)
@@ -189,6 +190,7 @@ class SavedWord(models.Model):
     stability = models.FloatField(null=True, blank=True)
     difficulty = models.FloatField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)  # the last answer
+    paused = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -216,7 +218,7 @@ class SavedWord(models.Model):
     @property
     def first_review(self) -> str:
         """When a word not reviewed yet comes up: "today" (also when overdue), "tomorrow", "on 3 January"."""
-        if self.reviewed_at:
+        if self.reviewed_at or self.paused:
             return ""
         days = (self.due_on - timezone.localdate()).days
         if days <= 0:
