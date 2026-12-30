@@ -7,6 +7,15 @@
       <form id="book-form" action="{% url 'library:book_new' %}" method="post">
         {% csrf_token %}
 
+        {% if copies %}
+          <div class="alert alert-warning" role="alert">
+            <div>Already in the library, so nothing was added:</div>
+            <ul class="mb-2">
+              {% for book in copies %}<li><a href="{% url 'library:book_detail' book.pk %}">{{ book.title|default:'Untitled' }}</a>{% if book.sale_date %} (sold){% endif %}</li>{% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+
         {% if form.errors %}
           <div class="alert alert-danger" role="alert">
             {% for error in form.non_field_errors %}<div>{{ error }}</div>{% empty %}<div>Nothing was added: check the marked fields.</div>{% endfor %}
@@ -61,6 +70,8 @@
         </div>
 
         <input type="submit" class="btn btn-primary pull-right" value="submit" />
+        {# after the plain submit, so that Enter in a field never adds a copy #}
+        {% if copies %}<button type="submit" class="btn btn-default pull-right mr-2" name="another_copy" value="on">add another copy</button>{% endif %}
       </form>
 
       <!-- Video element for camera stream -->

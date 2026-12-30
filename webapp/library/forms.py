@@ -9,6 +9,7 @@ from django.core.validators import MinValueValidator
 from webapp.forms import BootstrapFormMixin, DateInput
 
 from .models import Book, Review, Work
+from .services import isbn
 from .services.ai import ai_enabled
 
 logger = logging.getLogger(__name__)
@@ -102,7 +103,7 @@ class BookForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  
         self.fields["number_of_pages"].validators.append(MinValueValidator(1))
 
     def clean_isbn(self) -> str:
-        return str(self.cleaned_data.get("isbn") or "").replace("-", "").strip()
+        return isbn.clean(str(self.cleaned_data.get("isbn") or ""))
 
     def clean(self) -> dict[str, t.Any]:
         cleaned = super().clean() or {}
@@ -171,7 +172,7 @@ def _text(value: object) -> str:
 
 
 class NewBookForm(BookForm):
-    section_form_options = {"collect_missing_attributes", "improve_description", "collect_works"}
+    section_form_options = {"collect_missing_attributes", "improve_description", "collect_works", "another_copy"}
 
     collect_missing_attributes = forms.BooleanField(
         initial=True,
@@ -187,6 +188,8 @@ class NewBookForm(BookForm):
         initial=False,
         required=False,
     )
+
+    another_copy = forms.BooleanField(label="Add even if this ISBN is already here", required=False)
 
     def clean(self) -> dict[str, t.Any]:
         cleaned = super().clean()

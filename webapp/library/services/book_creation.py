@@ -12,6 +12,7 @@ from .ai import ai_enabled
 from .book_embedder import refresh_embedding
 from .book_images import refresh_cover
 from .description_improver import DescriptionImprover
+from .isbn import books_with
 from .task_progress import ProgressWriter, UserFacingError
 from .works_researcher import find_works
 
@@ -22,11 +23,16 @@ class BookInfoNotFound(UserFacingError):
     """Nothing to call the book: the lookup failed or found no title, and the form has none."""
 
 
+class AlreadyThere(UserFacingError):
+    """The edition is in the library and another copy wasn't asked for."""
+
+
 @dataclass
 class CreationOptions:
     collect_missing_attributes: bool = False
     improve_description: bool = False
     collect_works: bool = False
+    another_copy: bool = False  # the ISBN may be in the library already
 
 
 @dataclass
@@ -60,6 +66,12 @@ def create_book(
 
     if not str(data.get("title") or "").strip():  # a lookup may answer without one
         raise BookInfoNotFound("No title was found for this book. Fill in the title and submit again.")
+
+    if not options.another_copy and books_with(data.get("isbn")):  # a lookup may be what gave the ISBN
+        raise AlreadyThere(
+            f"ISBN {data['isbn']} is in the library already, so nothing was added. To add another copy, go back to "
+            "the form and tick the box for it."
+        )
 
     book = Book.from_kwargs(**data)
 
