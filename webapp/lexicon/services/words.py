@@ -6,12 +6,13 @@ from dataclasses import dataclass
 from django.contrib.auth.models import User
 from django.core.paginator import Page, Paginator
 from django.db import transaction
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
 
 from ..dictionaries import DICTIONARIES, DUTCH, ENGLISH, Dictionary
 from ..models import (
+    UNSURE,
     Entry,
     Example,
     Form,
@@ -185,15 +186,46 @@ class Changed(Exception):
     """The saved word isn't as the page showed it (another tab or device): nothing was written."""
 
 
+def answerable(dictionary: Dictionary, lemma: str, pos: str) -> bool:
+    """Whether a review of the word has an answer to show besides a person's note: an article to know, a trusted
+    meaning, or what Google gave."""
+    entry = Entry.objects.using(dictionary.slug).filter(lemma=lemma, pos=pos)
+    return entry.filter(Q(article__gt="") | Exists(trusted(dictionary).filter(entry=OuterRef("pk")))).exists() or bool(
+        google.stored(dictionary, lemma, pos)
+    )
+
+
+def trusted(dictionary: Dictionary) -> QuerySet[Gloss]:
+    return Gloss.objects.using(dictionary.slug).exclude(evidence__in=UNSURE)
+
+
+def needs_cue(dictionary: Dictionary, kept: SavedWord | None) -> bool:
+    """Whether a saved word waits, paused, for a note: there is nothing else to review it by."""
+    return kept is not None and kept.paused and not kept.note and not answerable(dictionary, kept.lemma, kept.pos)
+
+
 def save_word(dictionary: Dictionary, user: User, lemma: str, pos: str) -> SavedWord:
-    """Save the word. Saved already, it stays as it is, note, schedule and all (also one an import dropped)."""
+    """Save the word; one without an answer starts paused, until it has a note (`set_note`). Saved already, it stays
+    as it is, note, schedule and all (also one an import dropped)."""
     with transaction.atomic():
         kept = saved_row(dictionary, user, lemma, pos).first()
         if kept is None:
             if not Entry.objects.using(dictionary.slug).filter(lemma=lemma, pos=pos).exists():
                 raise Http404("no such word")
-            kept = SavedWord.objects.create(user=user, dictionary=dictionary.slug, lemma=lemma, pos=pos)
+            paused = not answerable(dictionary, lemma, pos)
+            kept = SavedWord.objects.create(user=user, dictionary=dictionary.slug, lemma=lemma, pos=pos, paused=paused)
         return kept
+
+
+def set_paused(dictionary: Dictionary, user: User, pk: int, paused: bool) -> None:
+    """Pause or resume a saved word's review: said as wanted, not toggled, so a repeat changes nothing. One that needs
+    a note first stays paused."""
+    with transaction.atomic():
+        kept = SavedWord.objects.filter(pk=pk, user=user, dictionary=dictionary.slug).first()
+        if kept is None or kept.paused == paused or needs_cue(dictionary, kept):
+            return
+        kept.paused = paused
+        kept.save(update_fields=["paused"])
 
 
 def forget_word(dictionary: Dictionary, user: User, pk: int, version: str) -> None:
@@ -213,7 +245,8 @@ def tidy_note(note: str) -> str:
 
 
 def set_note(dictionary: Dictionary, user: User, lemma: str, pos: str, note: str, seen: str) -> SavedWord:
-    """Write the person's note on a word they saved, over the one the page showed (`seen`, its `note_version`)."""
+    """Write the person's note on a word they saved, over the one the page showed (`seen`, its `note_version`). The
+    first note on a word that waited for one brings it into review."""
     note = tidy_note(note)
     with transaction.atomic():
         kept = saved_row(dictionary, user, lemma, pos).first()
@@ -222,8 +255,10 @@ def set_note(dictionary: Dictionary, user: User, lemma: str, pos: str, note: str
         if kept.note != note:
             if kept.note_version != seen:
                 raise Changed
+            if note and needs_cue(dictionary, kept):
+                kept.paused = False
             kept.note = note
-            kept.save(update_fields=["note"])
+            kept.save(update_fields=["note", "paused"])
         return kept
 
 

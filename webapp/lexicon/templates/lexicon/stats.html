@@ -28,7 +28,7 @@
         </div>
         <div>
           <dt>known now</dt>
-          <dd><strong>{{ stats.remembered }}</strong> <span class="lexicon-muted">of {{ stats.saved }} saved, an estimate</span></dd>
+          <dd><strong>{{ stats.remembered }}</strong> <span class="lexicon-muted">of {{ stats.active }} in review, an estimate{% if stats.paused %}; {{ stats.paused }} paused{% endif %}</span></dd>
         </div>
       </dl>
 

@@ -1,14 +1,36 @@
-{# save or forget: `dictionary`, `lemma`, `pos`, `kept` (the SavedWord, if saved) and `said` (why nothing was done) #}
-{% url 'lexicon:save' dictionary.slug lemma pos as save_url %}{% url 'lexicon:forget' dictionary.slug lemma pos as forget_url %}
-<form id="lexicon-save" method="post" action="{% if kept %}{{ forget_url }}{% else %}{{ save_url }}{% endif %}" hx-post="{% if kept %}{{ forget_url }}{% else %}{{ save_url }}{% endif %}" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button" {% if kept.forget_warning %}hx-confirm="{{ kept.forget_warning }}"{% endif %} class="lexicon-save">
-  {% csrf_token %}
+{# save, or manage what is saved (pause, forget): `dictionary`, `lemma`, `pos`, `kept` (the SavedWord, if saved), `needs_cue` (it waits for a note), `managing` (leave it open) and `said` (why nothing was done) #}
+<div id="lexicon-save" class="lexicon-save">
   {% if kept %}
-    <input type="hidden" name="saved" value="{{ kept.pk }}" />
-    <input type="hidden" name="version" value="{{ kept.version }}" />
+    <span>saved ✓</span>
+    {% if needs_cue %}<span class="lexicon-muted">not reviewed: there is no sure answer to check it by. Write a note, and it is.</span>
+    {% elif kept.paused %}<span class="lexicon-muted">review paused</span>
+    {% elif kept.first_review %}<span class="lexicon-muted">first review {{ kept.first_review }}</span>{% endif %}
+    <details class="lexicon-manage"{% if managing or said %} open{% endif %}>
+      <summary>manage</summary>
+      {% if not needs_cue %}
+        {% url 'lexicon:pause' dictionary.slug lemma pos as pause_url %}
+        <form method="post" action="{{ pause_url }}" hx-post="{{ pause_url }}" hx-target="#lexicon-save" hx-swap="outerHTML" hx-disabled-elt="find button">
+          {% csrf_token %}
+          <input type="hidden" name="saved" value="{{ kept.pk }}" />
+          <input type="hidden" name="paused" value="{% if kept.paused %}0{% else %}1{% endif %}" />
+          <button type="submit" id="lexicon-pause" class="btn">{% if kept.paused %}resume review{% else %}pause review{% endif %}</button>
+        </form>
+      {% endif %}
+      {% url 'lexicon:forget' dictionary.slug lemma pos as forget_url %}
+      <form method="post" action="{{ forget_url }}" hx-post="{{ forget_url }}" hx-target="#lexicon-save" hx-swap="outerHTML" hx-disabled-elt="find button" {% if kept.forget_warning %}hx-confirm="{{ kept.forget_warning }}"{% endif %}>
+        {% csrf_token %}
+        <input type="hidden" name="saved" value="{{ kept.pk }}" />
+        <input type="hidden" name="version" value="{{ kept.version }}" />
+        <button type="submit" class="btn">forget</button>
+      </form>
+    </details>
   {% else %}
-    <input type="hidden" name="intent" value="save" />
+    {% url 'lexicon:save' dictionary.slug lemma pos as save_url %}
+    <form method="post" action="{{ save_url }}" hx-post="{{ save_url }}" hx-target="#lexicon-save" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {% csrf_token %}
+      <input type="hidden" name="intent" value="save" />
+      <button type="submit" class="btn btn-primary">save</button>
+    </form>
   {% endif %}
-  <button type="submit" class="btn{% if not kept %} btn-primary{% endif %}" aria-pressed="{% if kept %}true{% else %}false{% endif %}">{% if kept %}saved ✓ (forget){% else %}save{% endif %}</button>
-  {% if kept.first_review %}<span class="lexicon-muted">first review {{ kept.first_review }}</span>{% endif %}
   {% if said %}<span class="lexicon-conflict" role="alert">{{ said }}</span>{% endif %}
-</form>
+</div>

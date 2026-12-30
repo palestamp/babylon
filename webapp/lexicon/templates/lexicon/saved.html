@@ -36,7 +36,7 @@
                 {% with found=item.found %}
                   <span class="lexicon-row-word">
                     <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}?{{ opened }}" aria-describedby="lexicon-saved-{{ item.word.pk }}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
-                    <span class="lexicon-pos">{{ found.entry.pos }}</span>
+                    <span class="lexicon-pos">{{ found.entry.pos }}{% if item.word.paused %} · review paused{% endif %}</span>
                   </span>
                   <span class="lexicon-row-about" id="lexicon-saved-{{ item.word.pk }}">
                     {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; '|truncatechars:200 }}</span>{% endif %}

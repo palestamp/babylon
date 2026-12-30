@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .access import ADD_MACHINE_TRANSLATION
 from .dictionaries import DICTIONARIES, DUTCH, Dictionary
-from .models import UNSURE, Entry, Gloss, SavedWord
+from .models import Entry, SavedWord
 from .services import google, memory, review, stats, words
 from .services.search import search
 
@@ -88,6 +88,7 @@ def _word_page(
         "lemma": lemma,
         "pos": pos,
         "kept": detail.kept,
+        "needs_cue": words.needs_cue(current, detail.kept),
         "missing": missing,
         "google": google.available(),
         "back": _saved_url(current, _asked(request)) if request.GET.get("from") == "saved" else "",
@@ -119,6 +120,7 @@ def _keep(
         "lemma": lemma,
         "pos": pos,
         "kept": kept,
+        "needs_cue": words.needs_cue(current, kept),
         "due": len(review.due(current, reader(request))),
     }
     return render(request, "lexicon/partials/keep.html", context | (extra or {}))
@@ -166,6 +168,22 @@ def forget(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpR
 
 
 @require_POST
+def pause(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
+    """Pause or resume the word's review (`paused`: 1 or 0, the state wanted)."""
+    current = dictionary_of(dictionary)
+    user = reader(request)
+    pk, paused = request.POST.get("saved", ""), request.POST.get("paused")
+    if paused not in ("0", "1"):
+        return HttpResponseBadRequest("say whether to pause it")
+    if pk.isdigit():
+        words.set_paused(current, user, int(pk), paused == "1")
+    if _htmx(request):
+        kept = words.saved_row(current, user, lemma, pos).first()
+        return _keep(request, current, kept, lemma, pos, {"managing": True})
+    return _back(request, current, lemma, pos)
+
+
+@require_POST
 def note(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
     current = dictionary_of(dictionary)
     user = reader(request)
@@ -193,8 +211,10 @@ def translate(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> Ht
     entry = Entry.objects.using(current.slug).filter(lemma=lemma, pos=pos).first()
     if not google.available() or entry is None or lang not in current.translations or lang == current.language:
         raise Http404
-    trusted = Gloss.objects.using(current.slug).filter(entry=entry).exclude(evidence__in=UNSURE)
-    covered = {*trusted.values_list("lang", flat=True), *google.stored(current, lemma, pos)}
+    covered = {
+        *words.trusted(current).filter(entry=entry).values_list("lang", flat=True),
+        *google.stored(current, lemma, pos),
+    }
     if lang in google.missing(current, covered):  # else a page from before it was translated: show what there is
         try:
             google.translate(current, entry, lang)

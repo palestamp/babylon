@@ -1,7 +1,7 @@
 """Reviewing saved words: a person's queue in one dictionary (each has its own, never mixed), the card on top of it,
 and an answer. The maths is `memory.py`'s.
 
-A word is due from its `due_on`, in calendar days of the site's time zone. The queue runs from the longest overdue; a
+A paused word is in no queue and its card can't be answered; resumed, it comes up by the date it had. A word is due from its `due_on`, in calendar days of the site's time zone. The queue runs from the longest overdue; a
 word forgotten today stays due and goes to the back until it is known. Only a day's first answer changes what is
 remembered of a word; the later ones only say whether it is finished for today."""
 
@@ -48,11 +48,15 @@ class Turn:
 
 
 def queue(dictionary: Dictionary, user: User) -> list[Queued]:
-    """Every saved word of the dictionary that it still holds, whole, in review order: for the statistics alone, which
-    are over all of them."""
+    """Every saved word of the dictionary that it still holds, paused ones too, whole, in review order: for the
+    statistics alone, which are over all of them."""
     words = list(_in_order(SavedWord.objects.filter(user=user, dictionary=dictionary.slug)))
     ids = entry_ids(dictionary.slug, ((word.lemma, word.pos) for word in words))
     return [Queued(word, ids[word.lemma, word.pos]) for word in words if (word.lemma, word.pos) in ids]
+
+
+def _active(dictionary: Dictionary, user: User) -> QuerySet[SavedWord]:
+    return SavedWord.objects.filter(user=user, dictionary=dictionary.slug, paused=False)
 
 
 def _in_order(words: QuerySet[SavedWord]) -> QuerySet[SavedWord]:
@@ -62,7 +66,7 @@ def _in_order(words: QuerySet[SavedWord]) -> QuerySet[SavedWord]:
 def due(dictionary: Dictionary, user: User) -> dict[int, int]:
     """The saved words to review today, pk -> entry, in review order: every page's header counts them. Those the dictionary
     no longer holds are left out, so only the due ones' names are read and looked up."""
-    waiting = SavedWord.objects.filter(user=user, dictionary=dictionary.slug, due_on__lte=timezone.localdate())
+    waiting = _active(dictionary, user).filter(due_on__lte=timezone.localdate())
     names = list(_in_order(waiting).values_list("pk", "lemma", "pos"))
     held = entry_ids(dictionary.slug, ((lemma, pos) for _, lemma, pos in names))
     return {pk: held[lemma, pos] for pk, lemma, pos in names if (lemma, pos) in held}
@@ -70,7 +74,7 @@ def due(dictionary: Dictionary, user: User) -> dict[int, int]:
 
 def next_due(dictionary: Dictionary, user: User) -> date | None:
     """The next day after today a word is due, if any: for a page that has none to review today."""
-    later = SavedWord.objects.filter(user=user, dictionary=dictionary.slug, due_on__gt=timezone.localdate())
+    later = _active(dictionary, user).filter(due_on__gt=timezone.localdate())
     names = later.order_by("due_on", "id").values_list("due_on", "lemma", "pos")
     for some in batched(names.iterator(chunk_size=AHEAD), AHEAD, strict=False):
         held = entry_ids(dictionary.slug, ((lemma, pos) for _, lemma, pos in some))
@@ -115,14 +119,15 @@ def turn(dictionary: Dictionary, user: User) -> Turn:
 
 def answer(dictionary: Dictionary, user: User, pk: int, *, knew: bool, seen: str, now: datetime | None = None) -> None:
     """Record an answer and schedule the word. `seen` is the card's: an answer to a card already answered (a double
-    tap, a page left open) is ignored, and so is one about a word that isn't due."""
+    tap, a page left open) is ignored, and so is one about a word that is paused or isn't
+    due."""
     now = now or timezone.now()
     today = timezone.localdate(now)
     with transaction.atomic():
         word = SavedWord.objects.filter(pk=pk, user=user, dictionary=dictionary.slug).first()
         if word is None:
             raise Http404("not a saved word")
-        if word.due_on > today or seen != stamp(word):
+        if word.paused or word.due_on > today or seen != stamp(word):
             return
         after = _memory_after(word, today, knew=knew)
         word.stability, word.difficulty = after.stability, after.difficulty

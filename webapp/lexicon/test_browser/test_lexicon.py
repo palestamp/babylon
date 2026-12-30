@@ -50,7 +50,7 @@ class TestLexicon(BrowserTestCase):
 
         expect(self.page.locator("h1")).to_contain_text("het huis")
         self.page.get_by_role("button", name="save", exact=True).click()
-        expect(self.page.get_by_role("button", name="saved ✓ (forget)")).to_be_visible()
+        expect(self.page.locator("#lexicon-save")).to_contain_text("saved ✓")
         expect(self.page.locator("#lexicon-save")).to_contain_text("first review tomorrow")
         note = self.page.get_by_label("Your note")
         self.assertGreaterEqual(float(note.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")), 16)
@@ -158,9 +158,29 @@ class TestLexicon(BrowserTestCase):
             dialog.dismiss()
 
         self.page.on("dialog", refuse)
-        self.page.get_by_role("button", name="saved ✓ (forget)").click()
+        self.page.get_by_text("manage", exact=True).click()
+        self.page.get_by_role("button", name="forget").click()
         expect(self.page.get_by_label("Your note")).to_have_value("keep me")
         self.assertEqual(asked, ["Forget this word and its note?"])
+
+    def test_a_review_is_paused_and_resumed(self) -> None:
+        self.set_viewport("mobile")
+        SavedWord.objects.create(
+            user=self.user, dictionary="dutch", lemma="huis", pos="noun", due_on=timezone.localdate()
+        )
+        self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "huis", "noun"])))
+        due = self.page.locator("#lexicon-due")
+        expect(due).to_have_text("1")
+        self.page.get_by_text("manage", exact=True).click()
+        self.page.get_by_role("button", name="pause review").click()
+        expect(self.page.locator("#lexicon-save")).to_contain_text("review paused")
+        expect(due).to_have_text("")
+        self.assert_accessible()
+        self.assert_fits_the_screen()
+        self.page.get_by_role("button", name="resume review").click()
+        expect(self.page.locator("#lexicon-save")).to_contain_text("first review today")
+        expect(due).to_have_text("1")
+        self.assert_no_js_errors()
 
     def test_only_a_word_clicked_in_the_results_is_looked_up_lately(self) -> None:
         self.set_viewport("mobile")
