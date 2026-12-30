@@ -1,9 +1,11 @@
+from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 import requests
 from django.test import override_settings
 from django.urls import reverse
-from playwright.sync_api import expect
+from PIL import Image
+from playwright.sync_api import FilePayload, expect
 
 from webapp.harness import BrowserTestCase, browser_test
 
@@ -81,6 +83,62 @@ class TestFeedbackBox(BrowserTestCase):
             expect(self.page.locator("#feedback-result")).to_contain_text("Not sent")
 
         expect(self.page.locator("#feedback-message")).to_have_value("Search forgets my filter")
+
+    def put_picture(self, event: str, transfer: str, text: str = "") -> None:
+        """Paste or drop a small picture on the message field, as the browser would."""
+        self.page.evaluate(
+            """async ([event, transfer, text]) => {
+                const canvas = document.createElement("canvas");
+                canvas.width = canvas.height = 20;
+                const blob = await new Promise((done) => canvas.toBlob(done));
+                const data = new DataTransfer();
+                data.items.add(new File([blob], "image.png", { type: "image/png" }));
+                if (text) data.setData("text/plain", text);
+                const Kind = event === "paste" ? ClipboardEvent : DragEvent;
+                const field = document.querySelector("#feedback-message");
+                field.dispatchEvent(new Kind(event, { bubbles: true, cancelable: true, [transfer]: data }));
+            }""",
+            [event, transfer, text],
+        )
+
+    def test_screenshots_are_pasted_dropped_and_chosen_then_sent(self) -> None:
+        self.page.goto(self.url(reverse("planner:week")))
+        self.page.click(".feedback-toggle")
+        self.page.fill("#feedback-message", "Blocks overlap")
+        shots = self.page.locator(".feedback-shots img")
+
+        self.put_picture("paste", "clipboardData")
+        expect(shots).to_have_count(1)
+        self.put_picture("paste", "clipboardData", text="cells copied from a sheet")
+        expect(shots).to_have_count(1)
+        self.put_picture("drop", "dataTransfer")
+        expect(shots).to_have_count(2)
+        out = BytesIO()
+        Image.new("RGB", (30, 30), "red").save(out, format="PNG")
+        chosen: FilePayload = {"name": "a.png", "mimeType": "image/png", "buffer": out.getvalue()}
+        with self.page.expect_file_chooser() as chooser:
+            self.page.click(".feedback-attach")
+        chooser.value.set_files([chosen, chosen, chosen])
+        expect(shots).to_have_count(4)
+        expect(self.page.locator(".feedback-hint")).to_contain_text("At most 4")
+        self.page.get_by_role("button", name="remove screenshot 4").click()
+        expect(shots).to_have_count(3)
+        self.assert_accessible()
+
+        created = {"number": 7, "html_url": "https://github.com/palestamp/babylon/issues/7"}
+        asset = {"url": "https://github.com/user-attachments/assets/1"}
+        with (
+            patch("webapp.http_client.get", return_value=MagicMock(json=lambda: {"id": 1})),
+            patch("webapp.http_client.post_bytes", return_value=MagicMock(json=lambda: asset)) as upload,
+            patch("webapp.http_client.post_json", return_value=MagicMock(json=lambda: created)) as post,
+        ):
+            self.page.click(".feedback-send")
+            expect(self.page.locator("#feedback-result")).to_contain_text("issue #7")
+
+        self.assertEqual(upload.call_count, 3)
+        self.assertEqual(post.call_args.kwargs["json"]["body"].count("![Screenshot"), 3)
+        expect(shots).to_have_count(0)
+        self.assert_no_js_errors()
 
     def test_escape_closes_the_box_and_the_home_page_has_none(self) -> None:
         self.page.goto(self.url(reverse("library:book_list")))
