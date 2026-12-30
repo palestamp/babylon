@@ -13,12 +13,13 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import F, QuerySet
 from django.http import Http404
+from django.template.defaultfilters import pluralize
 from django.utils import timezone
 
 from ..dictionaries import Dictionary
-from ..models import Review, SavedWord
-from . import google, memory
-from .search import Found, entry_ids, with_glosses
+from ..models import Language, Review, SavedWord
+from . import google, memory, senses
+from .search import Found, entry_ids, first_meanings, sure_or_unsure, with_glosses
 
 AHEAD = 100  # words looked at together for the next day one is due
 
@@ -36,6 +37,8 @@ class Card:
     machine: dict[str, str]  # lang -> what Google Translate gave
     knew_days: int  # when it would come back if known
     seen: str  # sent back with the answer, so an answer to a card already answered is ignored
+    sense: senses.Sense | None  # the one meaning to answer with, if the person chose one
+    others: list[str]  # then: the first of the rest
 
 
 @dataclass
@@ -107,20 +110,27 @@ def turn(dictionary: Dictionary, user: User) -> Turn:
     found = with_glosses(dictionary.slug, [entry_id]).get(entry_id)
     if word is None or found is None:  # forgotten, or dropped by an import, a moment ago
         return turn(dictionary, user)
+    glosses = list(found.entry.glosses.all())
+    sense = senses.sense(word, glosses)
+    english, _ = sure_or_unsure(glosses, Language.ENGLISH)
     card = Card(
         word=word,
         found=found,
         machine=google.stored(dictionary, word.lemma, word.pos),
         knew_days=memory.interval(_memory_after(word, timezone.localdate(), knew=True)),
         seen=stamp(word),
+        sense=sense,
+        others=first_meanings([gloss.text for gloss in english if gloss != sense.gloss]) if sense else [],
     )
     return Turn(card, len(waiting), None)
 
 
-def answer(dictionary: Dictionary, user: User, pk: int, *, knew: bool, seen: str, now: datetime | None = None) -> None:
-    """Record an answer and schedule the word. `seen` is the card's: an answer to a card already answered (a double
-    tap, a page left open) is ignored, and so is one about a word that is paused or isn't
-    due."""
+def answer(
+    dictionary: Dictionary, user: User, pk: int, *, knew: bool, seen: str, now: datetime | None = None
+) -> SavedWord | None:
+    """Record an answer and schedule the word, which is returned; None if nothing was recorded. `seen` is the card's:
+    an answer to a card already answered (a double tap, a page left open) is ignored, and so is one about a word that
+    is paused or isn't due."""
     now = now or timezone.now()
     today = timezone.localdate(now)
     with transaction.atomic():
@@ -128,10 +138,23 @@ def answer(dictionary: Dictionary, user: User, pk: int, *, knew: bool, seen: str
         if word is None:
             raise Http404("not a saved word")
         if word.paused or word.due_on > today or seen != stamp(word):
-            return
+            return None
         after = _memory_after(word, today, knew=knew)
         word.stability, word.difficulty = after.stability, after.difficulty
         word.due_on = today + timedelta(days=memory.interval(after)) if knew else today
         word.reviewed_at = now
         word.save(update_fields=["stability", "difficulty", "due_on", "reviewed_at"])
         Review.objects.create(word=word, answered_at=now, knew=knew)
+    return word
+
+
+def outcome(word: SavedWord | None, *, knew: bool, after: Turn) -> str:
+    """What came of an answer, in a line (`word` as `answer` returned it, `after` what the page shows next)."""
+    if word is None:
+        return "Nothing recorded: that card was answered before, or is no longer due."
+    if knew:
+        days = (word.due_on - timezone.localdate()).days
+        return f"{word.lemma}: back in {days} day{pluralize(days)}."
+    if after.card and after.card.word.pk == word.pk:
+        return "Last word, try once more."
+    return f"{word.lemma}: again today."

@@ -15,6 +15,7 @@
     <ol class="lexicon-meanings lexicon-senses" lang="en">
       {% for meaning in d.meanings %}
         <li>
+          {% if d.meanings|length > 1 or kept.sense_text %}{% include 'lexicon/partials/sense.html' with gloss=meaning.gloss %}{% endif %}
           {% if meaning.gloss.labels %}<span class="lexicon-labels">{{ meaning.gloss.labels }}</span>{% endif %}
           {{ meaning.gloss.text }}
           {% if meaning.quote %}{% include 'lexicon/partials/quote.html' with example=meaning.quote %}{% endif %}

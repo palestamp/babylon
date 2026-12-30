@@ -114,6 +114,79 @@ class TestLexicon(BrowserTestCase):
         self.assert_fits_the_screen()
         self.assert_no_js_errors()
 
+    def test_a_review_by_keyboard(self) -> None:
+        words = [
+            SavedWord.objects.create(
+                user=self.user, dictionary="dutch", lemma=lemma, pos=pos, due_on=timezone.localdate()
+            )
+            for lemma, pos in (("huis", "noun"), ("lopen", "verb"))
+        ]
+        self.page.goto(self.url(reverse("lexicon:review", args=["dutch"])))
+        show = self.page.locator("#lexicon-review summary")
+        outcome = self.page.locator("#lexicon-outcome")
+        forgot = self.page.get_by_role("button", name="forgot")
+        knew = self.page.get_by_role("button", name="knew it")
+        expect(show).not_to_be_focused()  # opening the page moves nothing
+        expect(show).to_have_accessible_description("huis noun 2 words left")
+        show.focus()
+
+        def reveal() -> None:
+            expect(show).to_be_focused()
+            self.page.keyboard.press("Enter")
+            expect(forgot).to_be_visible()
+            self.page.keyboard.press("Tab")  # the full entry
+            self.page.keyboard.press("Tab")
+            expect(forgot).to_be_focused()
+
+        top = show.bounding_box()
+        reveal()
+        self.page.keyboard.press("Enter")
+        expect(outcome).to_have_text("huis: again today.")
+        assert top is not None
+        after = show.bounding_box()
+        assert after is not None
+        self.assertAlmostEqual(after["y"], top["y"], delta=1)  # the card didn't jump
+
+        reveal()
+        self.page.keyboard.press("Tab")
+        expect(knew).to_be_focused()
+        self.page.route("**/review/*/", lambda route: route.fulfill(status=503, body="Busy."))
+        self.page.keyboard.press("Enter")
+        expect(self.page.locator("#request-error")).to_contain_text("Busy.")
+        expect(knew).to_be_focused()  # to try again
+        self.page.unroute("**/review/*/")
+        self.page.keyboard.press("Enter")
+        expect(outcome).to_have_text("lopen: back in 2 days.")
+
+        reveal()
+        self.page.keyboard.press("Enter")
+        expect(outcome).to_have_text("Last word, try once more.")
+        reveal()
+        self.page.keyboard.press("Tab")
+        self.page.keyboard.press("Enter")
+        expect(outcome).to_have_text("huis: back in 1 day.")
+        expect(self.page.locator("#lexicon-finished")).to_be_focused()
+        self.assertEqual(Review.objects.filter(word__in=words).count(), 4)
+
+    def test_an_answer_leaves_focus_that_is_elsewhere(self) -> None:
+        word = SavedWord.objects.create(
+            user=self.user, dictionary="dutch", lemma="huis", pos="noun", due_on=timezone.localdate()
+        )
+        self.page.goto(self.url(reverse("lexicon:review", args=["dutch"])))
+        self.page.get_by_text("show answer").click()
+        word.due_on += timedelta(days=3)  # answered on another device
+        word.save()
+        self.page.evaluate(
+            """() => {
+                const link = document.querySelector("main a");
+                document.addEventListener("htmx:beforeRequest", () => link.focus());
+                link.id = "elsewhere";
+            }"""
+        )
+        self.page.get_by_role("button", name="knew it").click()
+        expect(self.page.locator("#lexicon-outcome")).to_contain_text("Nothing recorded")
+        expect(self.page.locator("#elsewhere")).to_be_focused()
+
     def test_the_stats_of_many_reviews_fit_a_phone(self) -> None:
         now, today = timezone.now(), timezone.localdate()
         for n in range(150):
@@ -541,6 +614,43 @@ class TestEnglish(BrowserTestCase):
         self.page.get_by_role("link", name="fold the examples").click()
         expect(self.page.locator(".lexicon-senses figure").first).to_be_hidden()
         self.assert_fits()
+
+    def test_one_meaning_is_chosen_to_review(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("lexicon:word", args=["english", "sanction", "noun"])))
+        approval = self.page.get_by_role("button", name="review this meaning: An approval")
+        penalty = self.page.get_by_role("button", name="review this meaning: A penalty")
+        penalty.click()
+        expect(penalty).to_have_attribute("aria-pressed", "true")
+        expect(penalty).to_be_focused()
+        saved = self.page.locator("#lexicon-save")
+        expect(saved).to_contain_text("one meaning chosen")
+        self.page.get_by_text("add note", exact=True).click()
+        self.page.get_by_label("Your note").fill("a draft")
+        approval.click()
+        expect(approval).to_have_attribute("aria-pressed", "true")
+        expect(penalty).to_have_attribute("aria-pressed", "false")
+        expect(self.page.get_by_label("Your note")).to_have_value("a draft")
+        penalty.click()
+        expect(penalty).to_have_attribute("aria-pressed", "true")
+        box = penalty.bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["height"], 44)
+        self.assert_accessible()
+        self.assert_fits()
+
+        SavedWord.objects.update(due_on=timezone.localdate())
+        self.page.goto(self.url(reverse("lexicon:review", args=["english"])))
+        card = self.page.locator("#lexicon-review")
+        expect(card).to_contain_text("one chosen meaning")
+        self.page.get_by_text("show answer").click()
+        expect(card.get_by_text("A penalty intended")).to_be_visible()
+        expect(card.get_by_text("An approval, by")).to_be_hidden()
+        card.get_by_text("other meanings and Russian").click()
+        expect(card.get_by_text("An approval, by")).to_be_visible()
+        self.assert_accessible()
+        self.assert_fits()
+        self.assert_no_js_errors()
 
     def test_a_word_seen_in_other_quotations(self) -> None:
         self.set_viewport("mobile")

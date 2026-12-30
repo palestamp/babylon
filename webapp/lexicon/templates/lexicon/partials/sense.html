@@ -1,0 +1,7 @@
+{# beside a meaning (`gloss`): review the word by it, or no longer if it is the `chosen` one; `oob` when it comes along with something else. The button isn't disabled meanwhile: it would lose the focus, and it says what is wanted, so a repeat is harmless #}
+{% url 'lexicon:sense' dictionary.slug lemma pos as sense_url %}
+<form id="lexicon-sense-{{ gloss.pk }}" class="lexicon-sense" {% if oob %}hx-swap-oob="true"{% endif %} method="post" action="{{ sense_url }}" hx-post="{{ sense_url }}" hx-target="#lexicon-save" hx-swap="outerHTML">
+  {% csrf_token %}
+  <input type="hidden" name="sense" value="{% if gloss != chosen %}{{ gloss.digest }}{% endif %}" />
+  <button type="submit" id="lexicon-sense-button-{{ gloss.pk }}" class="btn" aria-pressed="{% if gloss == chosen %}true{% else %}false{% endif %}" aria-label="review this meaning: {{ gloss.text|truncatechars:60 }}" title="{% if gloss == chosen %}The review asks this meaning. Press to have it ask the first ones again.{% else %}Have the review ask this meaning{% endif %}">review{% if gloss == chosen %} ✓{% endif %}</button>
+</form>

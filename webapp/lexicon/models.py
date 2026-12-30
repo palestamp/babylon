@@ -20,6 +20,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.text import get_text_list
 
 
 def tomorrow() -> date:
@@ -102,6 +103,11 @@ class Gloss(models.Model):
         default_permissions = ()
         ordering = ["position"]
         indexes = [models.Index(fields=["entry", "lang"], name="lexicon_gloss_entry_lang")]
+
+    @property
+    def digest(self) -> str:
+        """What it says, for a page to name it by: its id is another after an import."""
+        return _digest(f"{self.text}\n{self.labels}\n{self.source}")
 
 
 class Form(models.Model):
@@ -191,6 +197,10 @@ class SavedWord(models.Model):
     difficulty = models.FloatField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)  # the last answer
     paused = models.BooleanField(default=False)
+    # the one meaning chosen to review it by, as it was worded then (`services/senses.py`); empty: the first ones
+    sense_text = models.TextField(blank=True)
+    sense_labels = models.CharField(max_length=200, blank=True)
+    sense_source = models.CharField(max_length=20, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -207,13 +217,15 @@ class SavedWord(models.Model):
     @property
     def version(self) -> str:
         """What forgetting the word would delete, as a page showed it."""
-        return _digest(f"{self.reviewed_at}\n{self.note}")
+        sense = f"\n{self.sense_text}" if self.sense_text else ""
+        return _digest(f"{self.reviewed_at}\n{self.note}{sense}")
 
     @property
     def forget_warning(self) -> str:
         """What to ask before forgetting; "" if nothing is lost that saving again wouldn't bring back."""
-        lost = [name for name, has in (("note", self.note), ("review history", self.reviewed_at)) if has]
-        return f"Forget this word and its {' and '.join(lost)}?" if lost else ""
+        kept = (("note", self.note), ("chosen meaning", self.sense_text), ("review history", self.reviewed_at))
+        lost = [name for name, has in kept if has]
+        return f"Forget this word and its {get_text_list(lost, 'and')}?" if lost else ""
 
     @property
     def first_review(self) -> str:

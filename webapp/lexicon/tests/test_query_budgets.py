@@ -229,3 +229,31 @@ class EnglishBudgets(EnglishCase, BothDatabases):
     def test_a_word(self) -> None:
         # as a Dutch word, and Webster's notes and the quotations that hold the word
         self.assert_budget(lambda: self.client.get(reverse("lexicon:word", args=["english", "sanction", "noun"])), 15)
+
+    def test_choosing_a_meaning(self) -> None:
+        # session, user; the saved word before, the meanings, the word saved with its choice (in a transaction), the
+        # choice found again before and after, then the words due and their entries
+        digests = iter(
+            [
+                gloss.digest
+                for gloss in Gloss.objects.using(ENGLISH_DATABASE).filter(
+                    entry__lemma="sanction", entry__pos="noun", lang=Language.ENGLISH
+                )
+            ]
+            * 2
+        )
+        url = reverse("lexicon:sense", args=["english", "sanction", "noun"])
+        self.client.post(url, {"sense": next(digests)})
+        self.assert_budget(lambda: self.client.post(url, {"sense": next(digests)}, headers={"HX-Request": "true"}), 16)
+
+    def test_the_review_of_a_chosen_meaning(self) -> None:
+        # as the Dutch review: the choice needs no query of its own
+        SavedWord.objects.create(
+            user=self.user,
+            dictionary="english",
+            lemma="sanction",
+            pos="noun",
+            due_on=self.DUE,
+            sense_text="An approval, by an authority.",
+        )
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:review", args=["english"])), 10)

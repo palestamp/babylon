@@ -17,6 +17,7 @@ urlpatterns = [
     path("<slug:dictionary>/review/<int:pk>/", views.review_answer, name="answer"),
     path(f"{WORD}save/", views.save, name="save"),
     path(f"{WORD}forget/", views.forget, name="forget"),
+    path(f"{WORD}sense/", views.sense, name="sense"),
     path(f"{WORD}pause/", views.pause, name="pause"),
     path(f"{WORD}note/", views.note, name="note"),
     path(f"{WORD}translate/", views.translate, name="translate"),

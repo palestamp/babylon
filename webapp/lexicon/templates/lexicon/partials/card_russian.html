@@ -1,0 +1,6 @@
+{# the Russian of a review's `card`: the dictionary's, else Google's #}
+{% if card.found.russian %}
+  <p lang="ru">{{ card.found.russian|join:'; ' }}</p>
+{% elif card.machine.ru %}
+  <p lang="ru">{{ card.machine.ru }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+{% endif %}

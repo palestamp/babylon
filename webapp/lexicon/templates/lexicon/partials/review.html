@@ -3,25 +3,36 @@
   {% if turn.card %}
     {% with card=turn.card %}
       {% with entry=card.found.entry %}
-        <p class="lexicon-muted">{{ turn.left }} word{{ turn.left|pluralize }} left</p>
-        <p class="lexicon-card-word"><span lang="{{ dictionary.language }}">{{ entry.lemma }}</span> <span class="lexicon-pos">{{ entry.pos }}</span></p>
+        <p class="lexicon-muted" id="lexicon-left">{{ turn.left }} word{{ turn.left|pluralize }} left</p>
+        <p class="lexicon-card-word" id="lexicon-asked"><span lang="{{ dictionary.language }}">{{ entry.lemma }}</span> <span class="lexicon-pos">{{ entry.pos }}</span></p>
+        {% if card.sense %}<p class="lexicon-muted" id="lexicon-which">one chosen meaning{% if card.sense.labels %}: <span class="lexicon-labels">{{ card.sense.labels }}</span>{% endif %}</p>{% endif %}
         <details class="lexicon-reveal">
-          <summary>show answer</summary>
+          <summary aria-describedby="lexicon-asked{% if card.sense %} lexicon-which{% endif %} lexicon-left">show answer</summary>
           <div class="lexicon-reveal-body">
             <p class="lexicon-card-word">{% include 'lexicon/partials/headword.html' %}</p>
-            {% if card.found.english %}
-              <p lang="en">{{ card.found.english|join:'; ' }}</p>
-            {% elif card.machine.en %}
-              <p lang="en">{{ card.machine.en }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+            {% if card.sense %}
+              <p lang="en">{{ card.sense.text }}</p>
+              {% if not card.sense.gloss %}<p class="lexicon-conflict">The dictionary no longer words this meaning so: choose again in the full entry.</p>{% endif %}
+              {% if card.word.note %}<p class="lexicon-row-note">{{ card.word.note|linebreaksbr }}</p>{% endif %}
+              {% if card.others or card.found.russian or card.machine.ru %}
+                <details class="lexicon-fold">
+                  <summary>other meanings and Russian</summary>
+                  {% if card.others %}<p lang="en">{{ card.others|join:'; ' }}</p>{% endif %}
+                  {% if card.found.russian or card.machine.ru %}<p class="lexicon-muted">Russian, for the word as a whole:</p>{% endif %}
+                  {% include 'lexicon/partials/card_russian.html' %}
+                </details>
+              {% endif %}
+            {% else %}
+              {% if card.found.english %}
+                <p lang="en">{{ card.found.english|join:'; ' }}</p>
+              {% elif card.machine.en %}
+                <p lang="en">{{ card.machine.en }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+              {% endif %}
+              {% include 'lexicon/partials/card_russian.html' %}
+              {% if not card.found.english and not card.found.russian and not card.machine %}<p class="lexicon-muted">{% if entry.article or card.word.note %}No sure translation.{% else %}Nothing to check this word by yet: write a note on its page, or pause it there.{% endif %}</p>{% endif %}
+              {% if card.word.note %}<p class="lexicon-row-note">{{ card.word.note|linebreaksbr }}</p>{% endif %}
             {% endif %}
-            {% if card.found.russian %}
-              <p lang="ru">{{ card.found.russian|join:'; ' }}</p>
-            {% elif card.machine.ru %}
-              <p lang="ru">{{ card.machine.ru }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
-            {% endif %}
-            {% if not card.found.english and not card.found.russian and not card.machine %}<p class="lexicon-muted">{% if entry.article or card.word.note %}No sure translation.{% else %}Nothing to check this word by yet: write a note on its page, or pause it there.{% endif %}</p>{% endif %}
-            {% if card.word.note %}<p class="lexicon-row-note">{{ card.word.note|linebreaksbr }}</p>{% endif %}
-            <p><a href="{% url 'lexicon:word' dictionary.slug entry.lemma entry.pos %}">full entry</a></p>
+            <p><a href="{% url 'lexicon:word' dictionary.slug entry.lemma entry.pos %}{% if card.sense.gloss %}#lexicon-sense-{{ card.sense.gloss.pk }}{% endif %}">full entry</a></p>
             <form class="lexicon-answers" method="post" action="{% url 'lexicon:answer' dictionary.slug card.word.pk %}" hx-post="{% url 'lexicon:answer' dictionary.slug card.word.pk %}" hx-target="#lexicon-review" hx-swap="outerHTML">
               {% csrf_token %}
               <input type="hidden" name="seen" value="{{ card.seen }}" />
@@ -33,8 +44,8 @@
       {% endwith %}
     {% endwith %}
   {% else %}
-    <p class="lexicon-empty">Nothing left to review today.</p>
+    <p class="lexicon-empty" id="lexicon-finished" tabindex="-1">Nothing left to review today.</p>
     {% if turn.next_on %}<p class="lexicon-muted">Next word on {{ turn.next_on|date:'l j F' }}.</p>{% endif %}
   {% endif %}
 </div>
-{% if oob %}{% include 'lexicon/partials/due.html' %}{% endif %}
+{% if oob %}{% include 'lexicon/partials/due.html' %}<span id="lexicon-outcome" hx-swap-oob="innerHTML">{{ outcome }}</span>{% endif %}
