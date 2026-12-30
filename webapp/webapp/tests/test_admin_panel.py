@@ -13,12 +13,14 @@ from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.safestring import mark_safe
 from oauth2_provider.models import AccessToken, RefreshToken, get_application_model
 
 from library.models import ApiToken
 from webapp.access import APP_PERMISSIONS, can_open, opened_by
 from webapp.admin_panel.people import PersonAdmin
 from webapp.admin_panel.site import SECTIONS, PanelSite
+from webapp.admin_panel.tags import labelled
 from webapp.harness import MCP_URL, QueryBudgetCase
 
 INDEX = reverse("admin:index")
@@ -75,6 +77,25 @@ class SiteTests(PanelCase):
                 self.assertContains(page, 'aria-label="Sections"')
                 for target in LISTS:
                     self.assertContains(page, f'href="{target}"')
+
+    def test_a_list_labels_every_cell_but_the_tick_box_and_the_name(self) -> None:
+        page = self.client.get(reverse("admin:auth_user_changelist"))
+        self.assertContains(page, '<th role="rowheader" class="field-username">')
+        self.assertContains(page, '<td role="cell" data-label="Can log in" class="field-can_log_in">')
+
+        text = "<td>a &amp; b</td>"
+        cells = labelled(
+            [mark_safe("<td><input></td>"), mark_safe("<td>name</td>"), mark_safe(text), "<b>"],
+            [{"class_attrib": ' class="action-checkbox-column"', "text": ""}, {"text": "x"}, {"text": 'q"'}],
+        )
+        self.assertEqual(
+            list(cells),
+            [
+                '<td role="cell"><input></td>',
+                '<td role="cell">name</td>',
+                '<td role="cell" data-label="Q&quot;">a &amp; b</td>',
+            ],
+        )
 
     def test_nobody_else_gets_in(self) -> None:
         staff = User.objects.create_user("staff", is_staff=True)
@@ -278,7 +299,7 @@ class ClientTests(PanelCase):
         client, other = make_client(), make_client("Other")
         connect(client, self.owner, "a")
         connect(other, self.owner, "b")
-        self.assertContains(self.client.get(CLIENTS), '<td class="field-people">owner</td>', count=2)
+        self.assertContains(self.client.get(CLIENTS), 'class="field-people">owner</td>', count=2)
 
         def status(token: str) -> int:
             body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}

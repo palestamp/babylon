@@ -104,7 +104,8 @@ class PanelSite(admin.AdminSite):
             {"title": section.tab, "url": url, "active": request.path.startswith(url)}
             for section, url in self.sections()
         ]
-        return {**super().each_context(request), "tabs": tabs}
+        section = next((tab["title"] for tab in tabs if tab["active"]), "")
+        return {**super().each_context(request), "tabs": tabs, "section": section}
 
     def index(self, request: HttpRequest, extra_context: dict[str, Any] | None = None) -> TemplateResponse:
         cards = [{"title": section.tab, "url": url, "summary": section.summary()} for section, url in self.sections()]

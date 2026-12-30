@@ -8,3 +8,4 @@ The admin (`/admin/`, owners = superusers only) is for accounts and access, the 
 - A package that registers its own models must get a section or be unregistered (a test compares the registry with `SECTIONS`).
 - New secrets are shown once by `PanelAdmin.show_once`, in the answer to the POST.
 - Look: `webapp/templates/admin/` and `webapp/static/webapp/css/admin.css` (its own tokens, `site.css` isn't loaded there).
+- Narrow screens: below 768 px the tabs become a menu (`<details>`, no script); below 1080 px every list's rows become blocks with a label per value (`labelled` in `tags.py`, used by our copy of Django's `change_list_results.html`: compare it when Django is upgraded).

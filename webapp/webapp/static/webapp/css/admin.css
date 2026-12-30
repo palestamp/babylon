@@ -115,9 +115,8 @@ body {
 
 .panel-tabs {
     display: flex;
-    flex: none; /* a scroller in a column would otherwise shrink to nothing on a long page */
+    flex-wrap: wrap;
     border-bottom: 3px solid var(--ink);
-    overflow-x: auto;
     padding: 0 max(1.25rem, (100% - 67.5rem) / 2);
 }
 
@@ -130,9 +129,43 @@ body {
     white-space: nowrap;
 }
 
+#container .panel-menu a.active,
 #container .panel-tabs a.active {
     background: var(--ink);
     color: var(--paper);
+}
+
+.panel-menu {
+    display: none;
+    border-bottom: 3px solid var(--ink);
+}
+
+.panel-menu summary {
+    padding: .7rem 1rem;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#container .panel-menu a:link,
+#container .panel-menu a:visited {
+    display: block;
+    padding: .7rem 1rem;
+    border-bottom: 1px solid var(--hairline-color);
+    text-decoration: none;
+}
+
+#container nav a:focus-visible,
+.panel-menu summary:focus-visible,
+#changelist :focus-visible {
+    outline: 3px solid var(--red);
+    outline-offset: 2px;
+}
+
+#container nav a:focus-visible,
+.panel-menu summary:focus-visible {
+    outline-offset: -3px;
 }
 
 /* ---------- Page ---------- */
@@ -604,16 +637,135 @@ form .aligned .checkbox-row + .help {
     user-select: all;
 }
 
-@media (max-width: 767px) {
+/* (where Django puts the header's two lines under each other) */
+@media (max-width: 1024px) {
     #header {
-        flex-direction: column;
         align-items: flex-start;
         gap: .5rem;
     }
+}
 
-    #container .panel-tabs a:link,
-    #container .panel-tabs a:visited {
-        padding: .7rem .9rem;
+/* where a list's columns don't fit: each row a block, its name first, then every value after its label */
+@media (max-width: 1079px) {
+    #result_list,
+    #result_list tbody {
+        display: block;
+    }
+
+    #result_list tr {
+        display: flex;
+        flex-wrap: wrap;
+        padding: .5rem .6rem;
+    }
+
+    #result_list tbody tr + tr {
+        border-top: 1px solid var(--hairline-color);
+    }
+
+    #result_list tbody th,
+    #result_list tbody td {
+        box-sizing: border-box;
+        flex: 0 0 100%;
+        min-width: 0;
+        padding: .25rem .4rem;
+        border: 0;
+        overflow-wrap: anywhere;
+        text-align: left;
+    }
+
+    #changelist #result_list tbody tr > * {
+        white-space: normal;
+    }
+
+    #result_list tbody .action-checkbox {
+        flex-basis: 2rem;
+    }
+
+    #result_list tbody .action-checkbox + * {
+        flex-basis: calc(100% - 2rem);
+    }
+
+    #result_list tbody .action-checkbox ~ [data-label] {
+        padding-left: 2.4rem;
+    }
+
+    #result_list tbody [data-label] {
+        display: grid;
+        grid-template-columns: 6.5rem minmax(0, 1fr);
+        gap: .75rem;
+    }
+
+    #result_list tbody [data-label]::before {
+        content: attr(data-label);
+        font-size: .875rem;
+        color: var(--text-subtle);
+    }
+
+    /* of the headers, those that do something: tick all, and sort */
+    #result_list thead,
+    #result_list thead th:not(.action-checkbox-column, .sortable) {
+        display: none;
+    }
+
+    #result_list thead:has(.action-checkbox-column, .sortable) {
+        display: block;
+        border-bottom: 1px solid var(--ink);
+    }
+
+    #result_list thead th {
+        display: flex;
+        align-items: center;
+        width: auto;
+        border: 0;
+    }
+
+    #result_list thead .clear {
+        display: none;
+    }
+
+    #result_list thead .text,
+    #result_list thead .text span,
+    #result_list thead .sortoptions {
+        padding: 0;
+    }
+
+    #result_list thead .text a {
+        padding: .4rem;
+        text-decoration: underline;
+    }
+
+    #result_list thead .sortoptions {
+        order: 1;
+    }
+
+    #result_list thead .action-checkbox-column {
+        gap: .5rem;
+        padding: .25rem .4rem;
+    }
+
+    #result_list thead .action-checkbox-column::after {
+        content: "all";
+    }
+
+    #result_list thead .sortable:not(.sortable ~ .sortable)::before {
+        content: "Sort by";
+        padding: 0 .4rem;
+    }
+}
+
+@media (min-width: 600px) and (max-width: 1079px) {
+    #result_list tbody [data-label] {
+        flex-basis: 50%;
+    }
+}
+
+@media (max-width: 767px) {
+    .panel-tabs {
+        display: none;
+    }
+
+    .panel-menu {
+        display: block;
     }
 
     #content {
