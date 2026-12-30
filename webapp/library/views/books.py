@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 from typing import cast
+from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import permission_required
 from django.contrib.auth.models import User
@@ -11,9 +12,11 @@ from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import (
     HttpResponseClientRedirect,
+    replace_url,
     trigger_client_event,
 )
 
@@ -43,7 +46,9 @@ BOOKS_PER_PAGE = 51
 @require_http_methods(["GET"])
 def book_list(request: HtmxHttpRequest) -> HttpResponse:
     page_number = request.GET.get("page", 1)
-    search_query = request.GET.get("search")
+    search_query = request.GET.get("search", "").strip()
+    # htmx asks for a whole page when it restores one from history
+    fragment = bool(request.htmx) and not request.htmx.history_restore_request
 
     own = reader(request.user)
     page = Paginator(listing_queryset(search_query, own), BOOKS_PER_PAGE).get_page(page_number)
@@ -53,23 +58,32 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
         "page": page,
         "total_count": page.paginator.count,
         "search_query": search_query,
-        "search_help": BookSearch.__doc__,
         "semantic_search": semantic_search,
         "semantic_unavailable": semantic_search and not ai_enabled(),
     }
-
-    if request.htmx:
-        context["count_oob"] = page.number == 1
-        response = render(request, "library/partials/book_list.html", context)
-        response = trigger_client_event(response, "partialListingLoaded", after="swap")
-    else:
+    first = page.number == 1
+    if first or not fragment:
         more = more_filters(own)
         context["quick_filters"] = quick_filters(own)
         context["more_filters"] = more
         context["more_active"] = active_more_label(more, search_query)
+
+    if fragment:
+        context["new_search"] = (
+            first  # the count and the filters change with the results; a further page adds only books
+        )
+        response = render(request, "library/partials/book_list.html", context)
+        response = trigger_client_event(response, "partialListingLoaded", after="settle")
+        if first:
+            query = f"?{urlencode({'search': search_query})}" if search_query else ""
+            response = replace_url(response, reverse("library:book_list") + query)
+    else:
+        context["search_help"] = BookSearch.__doc__
         context["lists"] = List.objects.of(own)
         response = render(request, "library/book_list.html", context)
 
+    # one address answers with the page or with its results: Back must not find the results alone in the cache
+    patch_vary_headers(response, ["HX-Request", "HX-History-Restore-Request"])
     return response
 
 

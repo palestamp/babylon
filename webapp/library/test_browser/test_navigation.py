@@ -1,6 +1,6 @@
 import re
 from datetime import date
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 from django.urls import reverse
 from playwright.sync_api import Locator, expect
@@ -138,15 +138,74 @@ class TestBookList(BrowserTestCase):
         expect(self.card("Gone").locator(".sold-badge")).to_have_text("sold")
         expect(self.card("Owned").locator(".sold-badge")).to_have_count(0)
 
-    def test_search_filters_without_changing_url(self) -> None:
-        self.make_book(title="Dune")
-        self.make_book(title="Emma")
+    def search_for(self, query: str) -> None:
+        self.page.fill("#search-input", query)
+        self.page.wait_for_url(self.url(f"{reverse('library:book_list')}?search={quote_plus(query)}"))
+
+    def assert_shows(self, query: str, titles: list[str]) -> None:
+        expect(self.page.locator("#search-input")).to_have_value(query)
+        expect(self.page.locator(".book-cards-grid .event")).to_have_count(len(titles))
+        for title in titles:
+            expect(self.card(title)).to_have_count(1)
+
+    def test_back_refresh_and_a_copied_address_show_the_same_search(self) -> None:
+        self.make_book(title="The Glass Harbour", purchase_date=date(2024, 1, 1))
+        self.make_book(title="Emma", purchase_date=date(2024, 1, 1))
         self.open_list()
-        url = self.page.url
-        self.page.fill("#search-input", "Dune")
-        expect(self.card("Emma")).to_have_count(0)
-        expect(self.card("Dune")).to_have_count(1)
-        self.assertEqual(self.page.url, url)
+        self.page.get_by_role("link", name="unread", exact=True).click()
+        active = self.page.locator("#book-filters a.active")
+        expect(active).to_have_text("unread")
+
+        for query, titles in (("harbour", ["The Glass Harbour"]), ("(harbour | emma) & ~emma", ["The Glass Harbour"])):
+            with self.subTest(query=query):
+                self.search_for(query)
+                self.assert_shows(query, titles)
+                expect(self.page.locator("#search-input")).to_be_focused()
+                expect(active).to_have_count(0)
+                expect(self.page.locator("#book-count")).to_have_text("1 book found")
+
+                self.page.get_by_role("link", name="The Glass Harbour").first.click()
+                self.page.wait_for_url("**/library/books/*")
+                self.page.go_back()
+                self.assert_shows(query, titles)
+                expect(active).to_have_count(0)
+                self.page.reload()
+                self.assert_shows(query, titles)
+
+        self.search_for("nothinglikeit")
+        self.page.reload()
+        expect(self.page.locator("#no-results")).to_contain_text("nothinglikeit")
+        self.assert_no_js_errors()
+
+    def test_back_returns_to_the_book_opened_from_a_later_page(self) -> None:
+        for i in range(115):
+            self.make_book(title=f"Book {i:03d}")
+        self.open_list("#by:title")
+        grid = self.page.locator(".book-cards-grid .event")
+        for count in (51, 102, 115):
+            expect(grid).to_have_count(count)
+            grid.last.scroll_into_view_if_needed()
+        link = self.card("Book 109").locator("h4 a")
+        link.scroll_into_view_if_needed()
+        self.page.wait_for_timeout(400)
+        box = self.card("Book 109").bounding_box()
+        assert box is not None
+        link.click()
+        self.page.wait_for_url("**/library/books/*")
+
+        for action in (self.page.go_back, self.page.reload):
+            action()
+            expect(self.card("Book 109")).to_be_in_viewport()
+            back = self.card("Book 109").bounding_box()
+            assert back is not None
+            self.assertAlmostEqual(back["y"], box["y"], delta=5)
+            expect(grid).to_have_count(115)
+            self.page.wait_for_timeout(400)
+
+        self.page.goto("about:blank")
+        self.open_list("#by:title")  # a copied address opens at the top
+        self.assertEqual(self.page.evaluate("window.scrollY"), 0)
+        self.assert_no_js_errors()
 
     def test_search_param_prefills_and_filters(self) -> None:
         self.make_book(title="Dune")
@@ -169,6 +228,9 @@ class TestBookList(BrowserTestCase):
         self.open_list()
         self.page.keyboard.press("/")
         expect(self.page.locator("#search-input")).to_be_focused()
+        expect(self.page.locator("#search-input")).to_have_value("")
+        self.page.keyboard.type("a/b")  # in a field it is a character
+        expect(self.page.locator("#search-input")).to_have_value("a/b")
 
     def test_search_syntax(self) -> None:
         self.make_book(title="Owned", author="Ann Lee", purchase_date=date(2024, 1, 1), language_code="en")

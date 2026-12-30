@@ -91,7 +91,8 @@ class ViewQueryBudgets(QueryBudgetTestCase):
 
     def test_book_list_search_fragment(self) -> None:
         url = reverse("library:book_list")
-        self.assert_budget(lambda: self.client.get(url, {"search": "#own book"}, HTTP_HX_REQUEST="true"), 7)
+        # the filters come along with the first page: 3 queries
+        self.assert_budget(lambda: self.client.get(url, {"search": "#own book"}, HTTP_HX_REQUEST="true"), 10)
 
     def test_book_detail(self) -> None:
         book = Book.objects.first()
