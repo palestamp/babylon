@@ -14,8 +14,9 @@ from django.utils import timezone
 from django_tasks_db.models import DBTaskResult
 
 from tasks import scheduling, worker
+from tasks.display import age, result_line, when
 from tasks.models import Heartbeat, ScheduledTask
-from webapp.background import Schedule
+from webapp.background import Schedule, title_of
 
 AMS = ZoneInfo("Europe/Amsterdam")
 ran: list[str] = []
@@ -39,13 +40,33 @@ def urgent() -> None:
 
 
 SCHEDULES = {
-    "bad": Schedule(bad, "Always fails", every_minutes=5),
-    "good": Schedule(good, "Always works", daily_at=time(3)),
+    "bad": Schedule(bad, "Always fails", title="The bad one", every_minutes=5),
+    "good": Schedule(good, "Always works", title="A good one", daily_at=time(3)),
 }
 
 
 def at(month: int, day: int, hour: int, minute: int = 0) -> datetime:
     return datetime(2026, month, day, hour, minute, tzinfo=AMS)
+
+
+class WordingTests(SimpleTestCase):
+    def test_a_result_is_one_line_without_the_modules_of_an_exception(self) -> None:
+        traceback = "Traceback:\n  ...\nplanner.google.client.GoogleError: no access. See a.b: c"
+        self.assertEqual(result_line(None, traceback), "GoogleError: no access. See a.b: c")
+        self.assertEqual(result_line({"redirect_url": "/x", "warnings": []}, ""), "Done")
+        self.assertEqual(
+            result_line({"redirect_url": "/x", "warnings": ["No cover", "No works"]}, ""), "No cover; No works"
+        )
+        self.assertEqual(result_line(None, ""), "–")
+
+    def test_times_and_ages(self) -> None:
+        self.assertEqual(when(at(12, 30, 3)), "Wed 30 Dec 03:00")
+        self.assertEqual(when(at(12, 30, 3), year=True), "Wed 30 Dec 2026 03:00")
+        for since, expected in ((at(12, 30, 2, 59), "1 min"), (at(12, 29, 3), "24 h"), (at(12, 20, 3), "10 days")):
+            self.assertEqual(age(since, at(12, 30, 3)), expected)
+
+    def test_a_task_without_a_schedule_is_called_by_its_function(self) -> None:
+        self.assertEqual(title_of("estimate_meal"), "Estimate meal")
 
 
 class NextRunTests(SimpleTestCase):
@@ -82,7 +103,7 @@ class NextRunTests(SimpleTestCase):
 class TasksCase(TestCase):
     def setUp(self) -> None:
         ran.clear()
-        for module in ("tasks.scheduling", "tasks.admin"):
+        for module in ("tasks.scheduling", "tasks.admin", "webapp.background"):
             patcher = patch(f"{module}.schedules", return_value=SCHEDULES)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -91,8 +112,15 @@ class TasksCase(TestCase):
     def row(self, name: str) -> ScheduledTask:
         return ScheduledTask.objects.get(name=name)
 
-    def summary(self, name: str) -> str:
-        return scheduling.summary(scheduling.last_result(self.row(name)))
+    def outcome(self, name: str) -> str:
+        result = scheduling.last_result(self.row(name))
+        if result is None:
+            return "–"
+        if not result.is_finished:
+            return result.status.value
+        if result.errors:
+            return result_line(None, result.errors[-1].traceback)
+        return result_line(result.return_value, "")
 
     def run_once(self) -> list[str]:
         with self.assertLogs("django.tasks", "ERROR"):  # `bad` is due
@@ -101,29 +129,29 @@ class TasksCase(TestCase):
 
 class SchedulingTests(TasksCase):
     def test_what_is_due_runs_and_one_failure_stops_nothing(self) -> None:
-        self.assertEqual(self.summary("good"), "–")
+        self.assertEqual(self.outcome("good"), "–")
 
         self.assertEqual(self.run_once(), ["bad", "good"])
 
         self.assertEqual(ran, ["bad", "good"])
-        self.assertEqual(self.summary("good"), "ok: Deleted 3 things.")
-        self.assertEqual(self.summary("bad"), "failed: ValueError: no such calendar")
+        self.assertEqual(self.outcome("good"), "Deleted 3 things.")
+        self.assertEqual(self.outcome("bad"), "ValueError: no such calendar")
         self.assertEqual(worker.run_once(), [])  # nothing is due again yet
 
     def test_one_that_still_waits_or_runs_is_not_enqueued_again(self) -> None:
         self.assertTrue(scheduling.enqueue(self.row("good")))
-        self.assertEqual(self.summary("good"), "waiting for the worker")
+        self.assertEqual(self.outcome("good"), "READY")
         self.assertFalse(scheduling.enqueue(self.row("good")))
 
         DBTaskResult.objects.update(status=TaskResultStatus.RUNNING)
-        self.assertEqual(self.summary("good"), "running")
+        self.assertEqual(self.outcome("good"), "RUNNING")
         self.assertFalse(scheduling.enqueue(self.row("good")))
 
     def test_a_pruned_result_is_no_obstacle(self) -> None:
         scheduling.enqueue(self.row("good"))
         DBTaskResult.objects.all().delete()
 
-        self.assertEqual(self.summary("good"), "–")
+        self.assertEqual(self.outcome("good"), "–")
         self.assertTrue(scheduling.enqueue(self.row("good")))
 
     def test_registering_keeps_your_times_and_follows_the_code(self) -> None:
@@ -199,22 +227,96 @@ class AdminTests(TasksCase):
         self.run_once()
 
         page = self.client.get(self.list_url)
-        for text in ("Always works", "daily at 03:00", "every 5 min", "Deleted 3 things.", "no such calendar"):
+        for text in ("A good one", "The bad one", "daily at 03:00", "every 5 min", ">OK<", ">Failed<"):
             self.assertContains(page, text)
+        for text in ("Always works", "Deleted 3 things.", "no such calendar"):
+            self.assertNotContains(page, text)  # on the task's own page
         self.assertNotContains(page, "The worker")
 
         Heartbeat.objects.update(seen_at=timezone.now() - timedelta(hours=2))
         self.assertContains(self.client.get(self.list_url), "The worker was last seen at")
 
-    def test_run_now_enqueues_also_when_it_is_off(self) -> None:
+    def test_queue_now_enqueues_also_when_it_is_off(self) -> None:
+        Heartbeat.objects.create(seen_at=timezone.now())
         ScheduledTask.objects.update(enabled=False)
-        data = {"action": "run_now", "_selected_action": [self.row("good").pk]}
+        data = {"action": "queue_now", "_selected_action": [self.row("good").pk]}
 
-        self.assertContains(self.client.post(self.list_url, data, follow=True), "Enqueued: good.")
-        self.assertContains(self.client.post(self.list_url, data, follow=True), "Already waiting or running: good.")
+        self.assertContains(self.client.post(self.list_url, data, follow=True), "Queued: A good one.")
+        self.assertContains(
+            self.client.post(self.list_url, data, follow=True), "Already waiting or running: A good one."
+        )
         self.assertEqual(ran, [])
         worker.new_worker().run()
         self.assertEqual(ran, ["good"])
+
+    def test_a_tasks_page_names_it_and_its_queue_action(self) -> None:
+        self.run_once()
+        row = self.row("bad")
+        url = reverse("admin:tasks_scheduledtask_change", args=[row.pk])
+
+        page = self.client.get(url)
+
+        for text in ("Queue “The bad one”", "Always fails", "ValueError: no such calendar"):
+            self.assertContains(page, text)
+        run = reverse("admin:django_tasks_database_dbtaskresult_change", args=[row.last_result_id])
+        self.assertContains(page, f'href="{run}"')
+
+        data = {"CHANGE_FORM-action": "queue_now", "_selected_action": [row.pk]}
+        said = self.client.post(url, data, follow=True)
+        self.assertContains(said, "Queued: The bad one.")
+
+    def test_queueing_says_when_the_worker_is_stopped(self) -> None:
+        data = {"action": "queue_now", "_selected_action": [self.row("good").pk]}
+
+        page = self.client.post(self.list_url, data, follow=True)
+
+        self.assertContains(page, "Queued: A good one. It waits: the worker is stopped or busy.")
+
+    def test_a_task_gone_from_the_code_is_refused(self) -> None:
+        row = ScheduledTask.objects.create(name="gone", every_minutes=1)
+        data = {"action": "queue_now", "_selected_action": [row.pk]}
+
+        self.assertContains(self.client.post(self.list_url, data, follow=True), "No longer in the code: Gone.")
+        self.assertFalse(scheduling.enqueue(row))
+        self.assertEqual(DBTaskResult.objects.count(), 0)
+
+    def test_failed_schedules_come_first_then_by_title(self) -> None:
+        url = self.list_url
+        titles = [row.name for row in self.client.get(url).context["cl"].result_list]
+        self.assertEqual(titles, ["good", "bad"])  # "A good one", "The bad one"
+
+        self.run_once()
+
+        self.assertEqual([row.name for row in self.client.get(url).context["cl"].result_list], ["bad", "good"])
+
+    def test_the_next_run_says_what_it_waits_for(self) -> None:
+        Heartbeat.objects.create(seen_at=timezone.now())
+        self.assertContains(self.client.get(self.list_url), "within a minute")
+        an_hour_ago = timezone.now() - timedelta(hours=1)
+        ScheduledTask.objects.filter(name="bad").update(last_enqueued_at=an_hour_ago)
+        self.assertContains(self.client.get(self.list_url), "overdue since")
+
+        scheduling.enqueue(self.row("good"))
+        DBTaskResult.objects.update(enqueued_at=timezone.now() - timedelta(minutes=12))
+        self.assertContains(self.client.get(self.list_url), "waiting for 12 min")
+        self.assertContains(self.client.get(reverse("admin:index")), "1 waiting (oldest for 12 min)")
+
+        DBTaskResult.objects.update(status=TaskResultStatus.RUNNING, started_at=timezone.now())
+        self.assertContains(self.client.get(self.list_url), "running")
+        Heartbeat.objects.update(seen_at=timezone.now() - timedelta(hours=2))
+        self.assertContains(self.client.get(self.list_url), "is marked as running")
+
+    def test_the_overview_links_a_problem_to_its_runs(self) -> None:
+        runs = reverse("admin:django_tasks_database_dbtaskresult_changelist")
+        index = reverse("admin:index")
+        self.assertContains(self.client.get(index), f'href="{runs}?status__exact=READY"')  # never run
+        self.assertNotContains(self.client.get(index), "status__exact=FAILED")
+
+        self.run_once()
+
+        page = self.client.get(index)
+        self.assertContains(page, f'href="{runs}?status__exact=FAILED"')
+        self.assertNotContains(page, "status__exact=READY")
 
     def test_the_schedule_is_changed_in_the_form_and_checked(self) -> None:
         url = reverse("admin:tasks_scheduledtask_change", args=[self.row("good").pk])
@@ -240,9 +342,11 @@ class AdminTests(TasksCase):
         self.assertNotContains(self.client.get(url, {"status__exact": "FAILED"}), "Deleted 3 things.")
 
         failed = DBTaskResult.objects.failed().get()
-        self.assertContains(
-            self.client.get(reverse("admin:django_tasks_database_dbtaskresult_change", args=[failed.pk])), "Traceback"
-        )
+        detail = self.client.get(reverse("admin:django_tasks_database_dbtaskresult_change", args=[failed.pk]))
+        self.assertContains(detail, "Traceback")
+        schedule = reverse("admin:tasks_scheduledtask_change", args=[self.row("bad").pk])
+        self.assertContains(detail, f'<a href="{schedule}">The bad one</a>')
+        self.assertContains(detail, f"<title>The bad one, {when(failed.enqueued_at, year=True)} |")
         self.assertContains(self.client.get(reverse("admin:index")), "1 failed")
 
 
@@ -280,10 +384,10 @@ class StaleRunTests(TasksCase):
 
         self.assertContains(self.client.get(reverse("admin:index")), "1 kept, 1 waiting")
         rows = self.client.get(reverse("admin:tasks_scheduledtask_changelist"))
-        self.assertContains(rows, "waiting for the worker")
+        self.assertContains(rows, "waiting for 10 days")
         DBTaskResult.objects.all().delete()
         rows = self.client.get(reverse("admin:tasks_scheduledtask_changelist"))
-        self.assertNotContains(rows, "waiting for the worker")
+        self.assertNotContains(rows, "waiting for")
 
 
 class TwoConnectionTests(TransactionTestCase):

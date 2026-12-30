@@ -5,11 +5,14 @@
 {% block content %}
   <div id="content-main" class="panel-cards">
     {% for card in cards %}
-      <a class="panel-card" href="{{ card.url }}">
-        <strong>{{ card.title }}</strong>
+      {# the title's link covers the card (admin.css); a link of the problem lies on top of it #}
+      <div class="panel-card">
+        <strong><a href="{{ card.url }}">{{ card.title }}</a></strong>
         <span>{{ card.summary.text }}</span>
-        {% if card.summary.problem %}<em>{{ card.summary.problem }}</em>{% endif %}
-      </a>
+        {% if card.summary.problem %}
+          <em>{% if card.summary.problem_url %}<a href="{{ card.summary.problem_url }}">{{ card.summary.problem }}</a>{% else %}{{ card.summary.problem }}{% endif %}</em>
+        {% endif %}
+      </div>
     {% endfor %}
   </div>
 {% endblock %}

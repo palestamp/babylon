@@ -25,6 +25,11 @@ def prune_results() -> str:
 
 
 SCHEDULES = (
-    Schedule(clear_sessions, "Delete expired login sessions", daily_at=time(3)),
-    Schedule(prune_results, "Delete the results of tasks that finished over a week ago", daily_at=time(3)),
+    Schedule(clear_sessions, "Delete expired login sessions", title="Delete expired logins", daily_at=time(3)),
+    Schedule(
+        prune_results,
+        "Delete the results of tasks that finished over a week ago",
+        title="Delete old task results",
+        daily_at=time(3),
+    ),
 )

@@ -106,7 +106,7 @@ class SelectionTests(unittest.TestCase):
                 "tests=herodotus lexicon library planner tasks training webapp",
                 "coverage=herodotus,lexicon,library,planner,tasks,training",
                 "browser=herodotus.test_browser lexicon.test_browser library.test_browser planner.test_browser"
-                " training.test_browser webapp.test_browser",
+                " tasks.test_browser training.test_browser webapp.test_browser",
                 "client=herodotus",
                 "docker=true",
             ],

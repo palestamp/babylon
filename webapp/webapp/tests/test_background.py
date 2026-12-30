@@ -46,8 +46,20 @@ class SchedulesTests(TestCase):
         self.assertEqual(result.status, TaskResultStatus.FAILED)
         self.assertIn("calendar not shared", result.errors[0].traceback)
 
+    def test_a_google_sync_says_what_failed_first(self) -> None:
+        worked, failed = SyncResult(updated=2), SyncResult(error="calendar not shared")
+        result = schedules()["sync_google_calendar"].task.enqueue()
+        with (
+            patch("planner.services.google_sync.sync_all", return_value=[worked, failed]),
+            self.assertLogs("django.tasks", "ERROR"),
+        ):
+            run_tasks()
+
+        result.refresh()
+        self.assertIn(f"GoogleError: {failed} {worked}", result.errors[0].traceback)
+
     def test_a_schedule_has_exactly_one_time(self) -> None:
         task = schedules()["purge_planner"].task
         for every, daily in ((None, None), (5, time(3))):
             with self.subTest(every=every), self.assertRaises(ValueError):
-                Schedule(task, "x", every_minutes=every, daily_at=daily)
+                Schedule(task, "x", title="X", every_minutes=every, daily_at=daily)

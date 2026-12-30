@@ -40,7 +40,7 @@ DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
 DJANGO_DEVELOPMENT=1 uv run python manage.py test herodotus lexicon library planner tasks training webapp   # tests live in each app's tests/ package; webapp/tests/ covers the project shell (Home, header, shared assets)
 
 # Browser tests (Playwright/Chromium, skipped by default; one-time: uv run playwright install chromium; Herodotus's need its client built, see below)
-BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test herodotus.test_browser lexicon.test_browser library.test_browser planner.test_browser training.test_browser webapp.test_browser   # BROWSER_HEADED=1 to watch
+BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test herodotus.test_browser lexicon.test_browser library.test_browser planner.test_browser tasks.test_browser training.test_browser webapp.test_browser   # BROWSER_HEADED=1 to watch
 
 DJANGO_DEVELOPMENT=1 uv run mypy . ../tools --config-file=../pyproject.toml   # clean (0 errors): keep it that way
 uv run ruff check . && uv run ruff format --check .                    # lint + format (the only formatter; CI enforces both)
