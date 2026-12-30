@@ -8,16 +8,16 @@
 {# Four areas; the training one has pages of its own, in a second row (`training/partials/training_nav.html`). #}
 {% block tabs %}
   <li class="nav-item">
-    <a class="nav-link {% block training_tab %}active{% endblock %}" href="{% url 'training:home' %}">training</a>
+    <a {% block training_tab %}class="nav-link active" aria-current="true"{% endblock %} href="{% url 'training:home' %}">training</a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% block macros_tab %}{% endblock %}" href="{% url 'training:meals' %}">macros</a>
+    <a {% block macros_tab %}class="nav-link"{% endblock %} href="{% url 'training:meals' %}">macros</a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% block measurements_tab %}{% endblock %}" href="{% url 'training:measurements' %}">measurements</a>
+    <a {% block measurements_tab %}class="nav-link"{% endblock %} href="{% url 'training:measurements' %}">measurements</a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% block stats_tab %}{% endblock %}" href="{% url 'training:stats' %}">stats</a>
+    <a {% block stats_tab %}class="nav-link"{% endblock %} href="{% url 'training:stats' %}">stats</a>
   </li>
 {% endblock %}
 

@@ -180,7 +180,7 @@ class TestSession(BrowserTestCase):
         first.locator("button[aria-label='Log set 1']").click()
         expect(self.page.locator("#session-progress")).to_contain_text("1 of 4")
         self.assert_fits_the_screen()
-        self.assert_no_js_errors()
+        self.assert_accessible()
 
     def test_finishing_waits_for_a_save_on_its_way_and_stops_when_it_fails(self) -> None:
         self.accept_dialogs()

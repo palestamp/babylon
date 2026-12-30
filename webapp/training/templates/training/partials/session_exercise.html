@@ -3,7 +3,7 @@ with its row only (partials/session_set.html). Requests of one card wait for eac
 {% with item=card.item %}
   <li class="training-card {% if item.skipped %}training-card-skipped{% endif %}" id="session-exercise-{{ item.pk }}" x-data="{ swapping: false }" hx-sync="this:queue all">
     <div class="training-card-head">
-      <h2 class="training-card-title">
+      <h2 class="training-card-title" id="exercise-name-{{ item.pk }}">
         {{ item.exercise.name }}
         {% if item.skipped %}<span class="training-chip">skipped</span>{% endif %}
         {% if card.added %}<span class="training-chip">added</span>{% endif %}
@@ -38,11 +38,13 @@ with its row only (partials/session_set.html). Requests of one card wait for eac
     </form>
 
     {% if not item.skipped %}
+      <div role="group" aria-labelledby="exercise-name-{{ item.pk }}">
       <ol class="training-session-sets" id="session-sets-{{ item.pk }}">
         {% for row in card.rows %}
           {% include 'training/partials/session_set.html' %}
         {% endfor %}
       </ol>
+      </div>
       <button type="button" class="btn btn-default training-icon-btn training-add-set" aria-label="Add a set of {{ item.exercise.name }}"
               hx-post="{% url 'training:set_add' item.pk %}" hx-target="#session-sets-{{ item.pk }}" hx-swap="beforeend" hx-disabled-elt="this">+ set</button>
     {% endif %}
