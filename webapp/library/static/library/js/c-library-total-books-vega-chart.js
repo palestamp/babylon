@@ -1,36 +1,17 @@
 (function () {
-    let booksValues = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent);
-    let unreadValues = JSON.parse(document.getElementById('c-library-unread-books-vega-chart').textContent);
-    let readValues = JSON.parse(document.getElementById('c-library-read-books-vega-chart').textContent);
+    // one row per day the shelf changed: what was owned at its end, read and unread adding up to it
+    let rows = JSON.parse(document.getElementById('c-library-shelf-vega-chart').textContent);
     let c = libraryChart.colors;
 
     let series = [];
-    let add = function (rows, name) {
-        for (let row of rows) {
-            series.push({ date: row.date, value: row.count || 0, series: name });
-        }
-    };
-    add(booksValues, 'Total');
-    add(unreadValues, 'Unread');
-    add(readValues, 'Read');
-    series.sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    // Share of the library read as of each event.
-    let percentValues = [];
-    let total = 0;
-    let read = 0;
-    for (let row of series) {
-        if (row.series === 'Total') {
-            total = row.value;
-        } else if (row.series === 'Read') {
-            read = row.value;
-        } else {
-            continue;
-        }
-        if (total > 0 && read > 0) {
-            percentValues.push({ date: row.date, value: (read / total) * 100 });
-        }
+    for (let row of rows) {
+        series.push({ date: row.date, value: row.owned, series: 'Owned' });
+        series.push({ date: row.date, value: row.unread, series: 'Unread' });
+        series.push({ date: row.date, value: row.read, series: 'Read' });
     }
+    let percentValues = rows
+        .filter(function (row) { return row.percent_read !== null; })
+        .map(function (row) { return { date: row.date, value: row.percent_read }; });
 
     let tooltip = [
         { field: 'date', type: 'temporal', title: 'Date', format: '%d %b %Y' },
@@ -53,11 +34,11 @@
                     color: {
                         field: 'series',
                         type: 'nominal',
-                        scale: { domain: ['Total', 'Unread', 'Read'], range: [c.blue, c.orange, c.aqua] }
+                        scale: { domain: ['Owned', 'Unread', 'Read'], range: [c.blue, c.orange, c.aqua] }
                     }
                 },
                 layer: [
-                    { mark: { type: 'line' } },
+                    { mark: { type: 'line', interpolate: 'step-after' } },
                     {
                         mark: Object.assign({ type: 'point' }, libraryChart.hoverPoints),
                         encoding: { tooltip: tooltip }
@@ -75,11 +56,11 @@
                         type: 'quantitative',
                         title: '% read',
                         axis: { format: '.0f', tickCount: 3 },
-                        scale: { domainMin: 0 }
+                        scale: { domain: [0, 100] }
                     }
                 },
                 layer: [
-                    { mark: { type: 'line', color: c.secondary } },
+                    { mark: { type: 'line', color: c.secondary, interpolate: 'step-after' } },
                     {
                         mark: Object.assign({ type: 'point', color: c.secondary }, libraryChart.hoverPoints),
                         encoding: {
@@ -92,6 +73,7 @@
                 ]
             }
         ],
-        spacing: 12
-    }; }, booksValues.length === 0 && unreadValues.length === 0);
+        spacing: 12,
+        resolve: { scale: { x: 'shared' } } // the dates under the lower chart are the upper one's too
+    }; }, rows.length === 0);
 })();

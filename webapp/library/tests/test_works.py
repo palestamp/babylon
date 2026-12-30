@@ -174,6 +174,27 @@ class TestWorks(TestCase):
         response = self.client.get(reverse("library:book_detail", args=(book.pk,)))
         self.assertContains(response, "25 / 100 pages read (25%)")
 
+    def test_book_page_says_when_the_works_are_longer_than_the_book(self):
+        from django.contrib.auth.models import User
+
+        User.objects.create_superuser("u", password="p")
+        self.client.login(username="u", password="p")
+        book = self._book()  # 100 pages
+        read_work(book.works.create(title="A", number_of_pages=64))
+        wrong = read_work(book.works.create(title="B", number_of_pages=72))
+        url = reverse("library:book_detail", args=(book.pk,))
+
+        response = self.client.get(url)
+        self.assertContains(response, "The works add up to 136 pages, but the book has 100")
+        self.assertContains(response, "136 pages read")
+        self.assertNotContains(response, "%)</small>")
+
+        wrong.number_of_pages = 27
+        wrong.save()
+        response = self.client.get(url)
+        self.assertContains(response, "91 / 100 pages read (91%)")
+        self.assertNotContains(response, "add up to")
+
     def test_book_page_hides_works_pages_without_page_counts(self):
         from django.contrib.auth.models import User
 

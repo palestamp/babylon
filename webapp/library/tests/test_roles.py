@@ -148,5 +148,5 @@ class PagesTests(TestCase):
         response = self.client.get(reverse("library:library_cost_graph"))
         self.assertTrue(response.context["reading_section"])
         self.assertFalse(response.context["library_section"])
-        self.assertNotIn("books_chart_data", response.context)
+        self.assertNotIn("shelf_chart_data", response.context)
         self.assertEqual(response.context["yearly_chart_data"], [])  # the owner's read isn't hers

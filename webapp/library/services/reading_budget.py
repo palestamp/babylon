@@ -77,7 +77,7 @@ def compute_reading_budget(
 
     credits: dict[date, list[float]] = defaultdict(list)
     for read in reads:
-        if start <= read.day <= today:
+        if read.pages and start <= read.day <= today:
             credits[read.day].append(read.pages * rate * read_factor(seed, read))
 
     pot = 0.0

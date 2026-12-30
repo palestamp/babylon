@@ -85,6 +85,13 @@ class ReadingBudgetTests(SimpleTestCase):
         assert budget is not None
         self.assertEqual((budget.released, budget.pending_reads), (0, 0))
 
+    @override_settings(**BUDGET)
+    def test_reads_of_unknown_length_are_not_credited(self) -> None:
+        today = START + timedelta(days=1)
+        self.assertEqual(
+            compute_reading_budget([], [read(START, pages=0)], today=today), compute_reading_budget([], [], today=today)
+        )
+
     def test_seed_changes_schedule_not_total(self) -> None:
         reads = [read(START + timedelta(days=i), pages=100, key=f"r:{i}") for i in range(50)]
         today = START + timedelta(days=600)
@@ -102,10 +109,14 @@ class FinishedReadsTests(TestCase):
         review = make_review(reviewed, date_read=date(2026, 2, 1))
         unreviewed = make_book(number_of_pages=500)
         work = read_work(Work.objects.create(book=unreviewed, title="W", number_of_pages=50), date(2026, 3, 1))
-        make_book(number_of_pages=None)  # no pages: skipped
+        unknown = make_review(
+            make_book(number_of_pages=None), date_read=date(2026, 3, 2)
+        )  # its length, not that it was read
 
         reads = load_finished_reads(owner().pk)
-        self.assertEqual({r.key: r.pages for r in reads}, {f"r:{review.pk}": 200, f"w:{work.pk}": 50})
+        self.assertEqual(
+            {r.key: r.pages for r in reads}, {f"r:{review.pk}": 200, f"w:{work.pk}": 50, f"r:{unknown.pk}": 0}
+        )
         self.assertEqual(
             get_monthly_pages_read(2026, today=date(2026, 3, 31), reads=reads, reader=owner().pk),
             get_monthly_pages_read(2026, today=date(2026, 3, 31), reader=owner().pk),

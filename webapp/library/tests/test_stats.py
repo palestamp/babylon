@@ -107,18 +107,53 @@ class TestLibraryStats(BookFactoryMixin, TestCase):
         self.assertEqual((row["pages"], row["books"]), (20, 1))
         self.assertEqual(row["items"], [{"id": borrowed.pk, "title": "Borrowed", "pages": 20}])
 
-    def test_monthly_pages_include_unreviewed_works_and_skip_pageless_books(self):
+    def test_monthly_books_count_finishes_of_unknown_length(self):
         from library.models import Work
 
         book = self._make_book("A", date(2023, 1, 1), 100)
         read_work(Work.objects.create(book=book, title="W", number_of_pages=40), date(2023, 2, 10))
-        no_pages = self._make_book("B", date(2023, 1, 1), 100)
+        no_pages = self._make_book("B")  # borrowed
         self._add_review(no_pages, date(2023, 2, 12))
+        self._add_review(no_pages, date(2023, 4, 12))
+        read_work(Work.objects.create(book=self._make_book("C"), title="V"), date(2023, 5, 1))
 
         rows = self._monthly_pages()
 
-        self.assertEqual(rows["2023-02"]["pages"], 40)
-        self.assertEqual(rows["2023-02"]["books"], 0)
+        self.assertEqual((rows["2023-02"]["pages"], rows["2023-02"]["books"]), (40, 1))
+        self.assertEqual(rows["2023-02"]["unmeasured"], [{"id": no_pages.pk, "title": "B"}])
+        self.assertEqual((rows["2023-04"]["pages"], rows["2023-04"]["books"]), (0, 1))
+        self.assertEqual((rows["2023-05"]["books"], len(rows["2023-05"]["unmeasured"])), (0, 1))  # a work is no book
+        self.assertEqual((rows["2023-03"]["books"], rows["2023-03"]["unmeasured"]), (0, []))
+
+    def test_months_and_years_count_the_same_finishes_for_each_reader(self):
+        from library.services.library_stats import get_monthly_pages_read, get_yearly_reading_stats
+        from library.tests.test_task_progress import person
+
+        from .factories import make_review
+
+        owner()  # the first superuser is the owner
+        other = person("other")
+        measured, unknown = self._make_book("M", number_of_pages=100), self._make_book("U")
+        for day in (1, 9):
+            self._add_review(unknown, date(2023, 3, day))
+        self._add_review(measured, date(2023, 5, 1))
+        make_review(unknown, date_read=date(2023, 7, 1), user=other)
+
+        for reader, finished in ((owner().pk, 3), (other.pk, 1)):
+            with self.subTest(finished=finished):
+                months = get_monthly_pages_read(2023, today=date(2023, 12, 1), reader=reader)
+                self.assertEqual(sum(row["books"] for row in months), finished)
+                self.assertEqual(sum(row["all_books"] for row in get_yearly_reading_stats(reader=reader)), finished)
+
+    def test_works_longer_than_their_book_count_as_the_book(self):
+        from library.models import Work
+        from library.services.library_stats import get_library_summary
+
+        book = self._make_book("A", date(2023, 1, 1), 100, number_of_pages=100)
+        for pages in (64, 72):
+            read_work(Work.objects.create(book=book, title=str(pages), number_of_pages=pages), date(2023, 2, 1))
+
+        self.assertEqual(get_library_summary(reader=owner().pk).read_percent_pages, 100.0)
 
     def test_work_pages_count_only_for_unreviewed_owned_books(self):
         from datetime import date
@@ -566,9 +601,9 @@ class TestBookLifecycle(BookFactoryMixin, TestCase):
     def test_stats_accept_preloaded_lifecycles_without_queries(self):
         from library.services.book_lifecycle import load_lifecycles
         from library.services.library_stats import (
-            get_library_timeline,
             get_median_shelf_days,
             get_monthly_backlog_flow,
+            get_shelf_timeline,
             get_yearly_purchase_stats,
         )
 
@@ -578,7 +613,7 @@ class TestBookLifecycle(BookFactoryMixin, TestCase):
         lifecycles = load_lifecycles(reader)
 
         with self.assertNumQueries(0):
-            get_library_timeline(lifecycles, reader=reader)
+            get_shelf_timeline(lifecycles, reader=reader, since=date(2023, 1, 1))
             get_median_shelf_days(lifecycles, reader=reader)
             get_monthly_backlog_flow(2023, lifecycles, reader=reader)
             get_yearly_purchase_stats(lifecycles, reader=reader)

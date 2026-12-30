@@ -111,10 +111,17 @@
         <details class="book-section book-works">
           <summary>
             <h2 class="book-section-title">Works <small class="text-muted">({{ works|length }} work{{ works|length|pluralize }})</small></h2>
-            {% if works_pages_percent is not None and perms.library.keep_reading %}
-              <small class="text-muted">{{ works_read_pages }} / {{ book.number_of_pages }} pages read ({{ works_pages_percent }}%)</small>
+            {% if perms.library.keep_reading %}
+              {% if works_progress.percent is not None %}
+                <small class="text-muted">{{ works_progress.read_pages }} / {{ book.number_of_pages }} pages read ({{ works_progress.percent }}%)</small>
+              {% elif works_progress.too_long and works_progress.read_pages %}
+                <small class="text-muted">{{ works_progress.read_pages }} pages read</small>
+              {% endif %}
             {% endif %}
           </summary>
+          {% if works_progress.too_long %}
+            <p class="small text-danger">The works add up to {{ works_progress.total_pages }} pages, but the book has {{ book.number_of_pages }}: check the lengths.</p>
+          {% endif %}
           <div class="list-group">
             {% for work in works %}
               {% include './partials/work_item.html' with work=work allow_modify=False %}

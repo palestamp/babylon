@@ -46,11 +46,15 @@ class BookLifecycle:
         """The day the book stopped being "unread and on the shelf".
 
         That is its first read or its sale, whichever came first; a read
-        after the sale doesn't touch the backlog.
+        after the sale doesn't touch the backlog. A book read before it was
+        bought is never unread: it leaves on the day it came.
         """
-        if self.left_by_sale:
-            return self.sold
-        return self.first_read
+        left = self.sold if self.left_by_sale else self.first_read
+        return None if left is None else max(left, self.purchased)
+
+    def owned_on(self, day: date) -> bool:
+        """On the shelf at the end of `day`: bought by then and not sold yet."""
+        return self.purchased <= day and (self.sold is None or self.sold > day)
 
     def unread_on(self, day: date) -> bool:
         """Bought by `day` and neither read nor sold yet."""

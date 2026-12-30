@@ -1,20 +1,13 @@
 (function () {
-    let values = JSON.parse(document.getElementById('c-library-total-books-vega-chart').textContent);
+    let values = JSON.parse(document.getElementById('c-library-shelf-vega-chart').textContent);
     let spend = JSON.parse(document.getElementById('c-library-monthly-spend-vega-chart').textContent);
     let c = libraryChart.colors;
 
-    // A single purchase gives no line to draw; anchor it at zero.
-    if (values.length === 1) {
-        const previous = new Date(values[0].date);
-        previous.setDate(previous.getDate() - 1);
-        values.unshift({ date: previous.toISOString().split('T')[0], total_cost: 0 });
-    }
-
     let tooltip = [
         { field: 'date', type: 'temporal', title: 'Date', format: '%d %b %Y' },
-        { field: 'total_cost', type: 'quantitative', title: 'Total cost (€)', format: ',.2f' }
+        { field: 'cost', type: 'quantitative', title: 'Total cost (€)', format: ',.2f' }
     ];
-    let costY = { field: 'total_cost', type: 'quantitative', title: null, axis: { format: ',.0f' } };
+    let costY = { field: 'cost', type: 'quantitative', title: null, axis: { format: ',.0f' } };
 
     libraryChart.embed('#chart-library-total-cost', function (width) { return {
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
@@ -29,11 +22,10 @@
                 },
                 layer: [
                     {
-                        mark: { type: 'area', color: c.blue },
-                        // Several purchases can share a date; don't stack them.
+                        mark: { type: 'area', color: c.blue, interpolate: 'step-after' },
                         encoding: { y: Object.assign({ stack: null }, costY) }
                     },
-                    { mark: { type: 'line', color: c.blue }, encoding: { y: costY } },
+                    { mark: { type: 'line', color: c.blue, interpolate: 'step-after' }, encoding: { y: costY } },
                     {
                         mark: Object.assign({ type: 'point', color: c.blue }, libraryChart.hoverPoints),
                         encoding: { y: costY, tooltip: tooltip }
@@ -64,6 +56,7 @@
                 }]
             }
         ],
-        spacing: 12
+        spacing: 12,
+        resolve: { scale: { x: 'shared' } } // the dates under the lower chart are the upper one's too
     }; }, values.length === 0);
 })();

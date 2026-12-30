@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from datetime import date
+from typing import NamedTuple
 
 from django.db import transaction
 from django.db.models import Max
@@ -23,15 +24,23 @@ def add_work(book: Book, *, title: str, number_of_pages: int | None, read: bool,
     return work
 
 
-def works_progress(book: Book, works: Iterable[Work]) -> tuple[int, int | None]:
-    """Pages read across the works (annotated `with_reads`), and that as a percent of the book's pages (None if
-    unknown)."""
+class WorksProgress(NamedTuple):
+    read_pages: int  # across the works read
+    total_pages: int  # across all the works
+    percent: int | None  # read, of the book's pages; None if unknown or if the lengths don't fit the book
+    too_long: bool  # the works add up to more pages than the book has: some length is wrong
+
+
+def works_progress(book: Book, works: Iterable[Work]) -> WorksProgress:
+    """How much of the book was read, by its works (annotated `with_reads`)."""
     works = list(works)
     read_pages = sum(w.number_of_pages or 0 for w in works if getattr(w, "read"))  # noqa: B009 - an annotation
+    total_pages = sum(w.number_of_pages or 0 for w in works)
+    too_long = bool(book.number_of_pages and total_pages > book.number_of_pages)
     percent = None
-    if book.number_of_pages and any(w.number_of_pages for w in works):
+    if book.number_of_pages and total_pages and not too_long:
         percent = round(read_pages / book.number_of_pages * 100)
-    return read_pages, percent
+    return WorksProgress(read_pages, total_pages, percent, too_long)
 
 
 def toggle_read(work: Work, reader: int) -> None:
