@@ -20,3 +20,18 @@ def next_workout(program: Program) -> Workout | None:
     if last is None:
         return workouts[0]
     return workouts[(ids.index(last) + 1) % len(workouts)]
+
+
+def rotation_effect(session: WorkoutSession) -> tuple[Workout, Workout] | None:
+    """(its workout, the one that is next because of it) when `session`, finished, is what the rotation goes by; None
+    for a free session, or when a later one decides."""
+    workout = session.workout
+    if workout is None:
+        return None
+    later = WorkoutSession.objects.filter(
+        workout__program_id=workout.program_id, finished_at__isnull=False, started_at__gt=session.started_at
+    )
+    if later.exists():
+        return None
+    workouts = list(Workout.objects.filter(program_id=workout.program_id).order_by("position"))
+    return workout, workouts[(workouts.index(workout) + 1) % len(workouts)]

@@ -13,15 +13,7 @@
       {% include 'training/partials/session_menu.html' with label='delete session' %}
     </header>
 
-    {% if summary %}
-      <div class="training-box training-summary">
-        <p class="training-label">Finished {{ session.finished_at|time:'H:i' }} · {{ summary.duration|minutes }}</p>
-        <p class="training-summary-sets"><span class="training-number">{{ summary.done }}</span> of {{ summary.sets }} sets done</p>
-        {% if summary.skipped %}<p class="training-row-detail">skipped: {{ summary.skipped|join:', ' }}</p>{% endif %}
-        {% for planned, done in summary.swapped %}<p class="training-row-detail">{{ done }} instead of {{ planned }}</p>{% endfor %}
-        {% if summary.added %}<p class="training-row-detail">added: {{ summary.added|join:', ' }}</p>{% endif %}
-      </div>
-    {% endif %}
+    {% if summary %}{% include 'training/partials/session_summary.html' %}{% endif %}
 
     {% include 'training/partials/session_list.html' %}
 
@@ -29,6 +21,15 @@
       <form method="post" action="{% url 'training:session_finish' session.pk %}"
             x-data @submit="if (!confirm('Finish the session? Sets you did not tick stay as not done.')) $event.preventDefault()">
         {% csrf_token %}
+        {% if left_open %}
+          <fieldset class="training-box">
+            <legend class="training-label">Left open since {{ session.started_at|date:'D j M, H:i' }}. When did it end?</legend>
+            {% if last_set %}<label class="d-block"><input type="radio" name="end" value="last" checked /> at your last set, {{ last_set|date:'D H:i' }}</label>{% endif %}
+            <label class="d-block"><input type="radio" name="end" value="chosen" {% if not last_set %}checked{% endif %} /> at
+              <input type="datetime-local" name="ended" class="form-control" aria-label="Ended at" value="{{ last_set|default:session.started_at|date:'Y-m-d\TH:i' }}" min="{{ session.started_at|date:'Y-m-d\TH:i' }}" max="{{ now|date:'Y-m-d\TH:i' }}" /></label>
+            <label class="d-block"><input type="radio" name="end" value="now" /> now</label>
+          </fieldset>
+        {% endif %}
         <button type="submit" class="btn btn-primary training-finish">finish session</button>
       </form>
     {% endif %}

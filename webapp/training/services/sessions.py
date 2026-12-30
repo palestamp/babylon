@@ -19,9 +19,13 @@ __all__ = [
     "TrainingError",
     "add_session_exercise",
     "add_set",
+    "change_end",
     "check_swappable",
     "delete_session",
+    "discard_empty",
     "finish_session",
+    "left_open",
+    "has_done_sets",
     "log_set",
     "open_session",
     "origin",
@@ -77,12 +81,50 @@ def start_session(user: User, workout: Workout | None, now: datetime | None = No
     return session
 
 
-def finish_session(session: WorkoutSession, now: datetime | None = None) -> None:
-    """End the visit. Sets left undone stay in it: they are what was planned and not done."""
-    if session.finished_at is not None:
-        raise TrainingError("This session is already finished.")
-    session.finished_at = max(now or timezone.now(), session.started_at)
-    session.save(update_fields=["finished_at"])
+# this long without a set and an open session was forgotten rather than still going
+LEFT_OPEN = timedelta(hours=3)
+
+
+def left_open(started: datetime, last_set: datetime | None, now: datetime | None = None) -> bool:
+    return (now or timezone.now()) - (last_set or started) >= LEFT_OPEN
+
+
+def _end(session: WorkoutSession, ended: datetime, now: datetime) -> datetime:
+    """A chosen end time, checked (to the minute, as a page sends it)."""
+    if not session.started_at.replace(second=0, microsecond=0) <= ended <= now:
+        raise TrainingError("A session ends after it starts, and not later than now.")
+    return max(ended, session.started_at)
+
+
+def finish_session(session: WorkoutSession, now: datetime | None = None, *, ended: datetime | None = None) -> None:
+    """End the visit, now or when it `ended`. Sets left undone stay in it: they are what was planned and not done."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        if not WorkoutSession.objects.filter(pk=session.pk, finished_at__isnull=True).exists():
+            raise TrainingError("This session is already finished.")
+        session.finished_at = _end(session, ended, now) if ended else max(now, session.started_at)
+        session.save(update_fields=["finished_at"])
+
+
+def change_end(session: WorkoutSession, ended: datetime, now: datetime | None = None) -> None:
+    """Correct when a finished session ended."""
+    with transaction.atomic():
+        if not WorkoutSession.objects.filter(pk=session.pk, finished_at__isnull=False).exists():
+            raise TrainingError("Finish the session first.")
+        session.finished_at = _end(session, ended, now or timezone.now())
+        session.save(update_fields=["finished_at"])
+
+
+def has_done_sets(session: WorkoutSession) -> bool:
+    return SessionSet.objects.filter(session_exercise__session=session, done_at__isnull=False).exists()
+
+
+def discard_empty(session: WorkoutSession) -> None:
+    """Delete a session with nothing done, as offered for an accidental start: one with a set by now stays."""
+    with transaction.atomic():
+        if has_done_sets(session):
+            raise TrainingError("Sets have been done in this session since, so it stays.")
+        session.delete()
 
 
 def delete_session(session: WorkoutSession) -> None:
@@ -98,7 +140,7 @@ def delete_session(session: WorkoutSession) -> None:
 
 
 def _set(session_set: SessionSet) -> SessionSet:
-    current = SessionSet.objects.select_related("session_exercise").filter(pk=session_set.pk).first()
+    current = SessionSet.objects.select_related("session_exercise__session").filter(pk=session_set.pk).first()
     if current is None:
         raise Conflict("That set has been removed since this page was shown.")
     return current
@@ -131,7 +173,9 @@ def log_set(
         session_set.reps = reps
         session_set.weight = weight
         session_set.reps_in_reserve = reps_in_reserve
-        session_set.done_at = current.done_at or now or timezone.now()
+        # a set filled in after the visit was lifted during it: its end is the nearest we know
+        finished = current.session_exercise.session.finished_at
+        session_set.done_at = current.done_at or finished or now or timezone.now()
         session_set.save(update_fields=["reps", "weight", "reps_in_reserve", "done_at"])
         SessionExercise.objects.filter(pk=current.session_exercise_id, skipped=True).update(skipped=False)
 

@@ -2,12 +2,16 @@
 at once: a set's actions answer HTMX with its row (numbers typed in other rows stay), an exercise's actions with
 its card, adding an exercise with the list. Starting and finishing change the page: a post and a redirect."""
 
+from datetime import datetime
 from typing import Any
 
 from django.contrib import messages
+from django.db.models import Max
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, reswap, retarget
 
@@ -15,6 +19,7 @@ from ..forms import REPS_IN_RESERVE_CHOICES, AddExerciseForm, LogSetForm
 from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession
 from ..services import sessions
 from ..services.last_time import last_sets
+from ..services.rotation import rotation_effect
 from ..services.sessions import Conflict, TrainingError
 from ..templatetags.training_extras import kg
 from .common import exercise_named, lifter
@@ -87,7 +92,11 @@ def _render_row(request: HttpRequest, session_set: SessionSet, **row: Any) -> Ht
     item = session_set.session_exercise
     last = last_sets(item.session).get(session_set.pk)
     context = {"row": _row(session_set, last, item.exercise.kind, **row), "session": item.session}
-    return render(request, "training/partials/session_set.html", context)
+    response = render(request, "training/partials/session_set.html", context)
+    if item.session.finished_at and not row:  # saved: the summary above counts it
+        summary = _summary_context(item.session) | {"oob": True}
+        response.write(render_to_string("training/partials/session_summary.html", summary, request))
+    return response
 
 
 def _set(request: HttpRequest, pk: int) -> SessionSet:
@@ -139,18 +148,70 @@ def session_start(request: HttpRequest) -> HttpResponse:
     return redirect("training:session", session.pk)
 
 
+def _summary_context(item: WorkoutSession) -> dict[str, Any]:
+    """What `partials/session_summary.html` shows for a finished session."""
+    summary = sessions.summary(item)
+    return {
+        "session": item,
+        "summary": summary,
+        "effect": rotation_effect(item) if not summary.done else None,
+        "now": timezone.now(),
+    }
+
+
+def _moment(value: str) -> datetime:
+    """A `datetime-local` input's value, in local time."""
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        raise TrainingError("Say when the session ended.") from None
+    return moment if timezone.is_aware(moment) else timezone.make_aware(moment)
+
+
 @require_http_methods(["GET"])
 def session(request: HttpRequest, pk: int) -> HttpResponse:
     item = _session(request, pk)
     context = _list_context(item)
-    context["summary"] = sessions.summary(item) if item.finished_at else None
+    if item.finished_at:
+        context |= _summary_context(item)
+    else:
+        context["summary"] = None
+        done = [row["set"].done_at for card in context["cards"] for row in card["rows"] if row["set"].done_at]
+        last = max(done, default=None)
+        context |= {"left_open": sessions.left_open(item.started_at, last), "last_set": last, "now": timezone.now()}
     return render(request, "training/session.html", context)
 
 
 @require_http_methods(["POST"])
 def session_finish(request: HttpRequest, pk: int) -> HttpResponse:
+    item = _session(request, pk)
+    end = request.POST.get("end", "now")  # "last": the last set done; "chosen": `ended`
     try:
-        sessions.finish_session(_session(request, pk))
+        ended = None
+        if end == "chosen":
+            ended = _moment(request.POST.get("ended", ""))
+        elif end == "last":
+            done = SessionSet.objects.filter(session_exercise__session=item, done_at__isnull=False)
+            ended = done.aggregate(last=Max("done_at"))["last"]
+        nothing_done = item.finished_at is None and not sessions.has_done_sets(item)
+        if nothing_done and request.POST.get("empty") != "keep":
+            context = {
+                "session": item,
+                "effect": rotation_effect(item),
+                "end": end,
+                "ended": request.POST.get("ended", ""),
+            }
+            return render(request, "training/finish_empty.html", context)
+        sessions.finish_session(item, ended=ended)
+    except TrainingError as error:
+        messages.warning(request, str(error))
+    return redirect("training:session", pk)
+
+
+@require_http_methods(["POST"])
+def session_end(request: HttpRequest, pk: int) -> HttpResponse:
+    try:
+        sessions.change_end(_session(request, pk), _moment(request.POST.get("ended", "")))
     except TrainingError as error:
         messages.warning(request, str(error))
     return redirect("training:session", pk)
@@ -158,7 +219,15 @@ def session_finish(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def session_delete(request: HttpRequest, pk: int) -> HttpResponse:
-    sessions.delete_session(_session(request, pk))
+    item = _session(request, pk)
+    if request.POST.get("empty_only"):
+        try:
+            sessions.discard_empty(item)
+        except TrainingError as error:
+            messages.warning(request, str(error))
+            return HttpResponseClientRedirect(reverse("training:session", args=[pk]))
+    else:
+        sessions.delete_session(item)
     return HttpResponseClientRedirect(reverse("training:home"))
 
 
