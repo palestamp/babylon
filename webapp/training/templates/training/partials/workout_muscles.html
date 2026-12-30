@@ -1,5 +1,11 @@
 {# The workout editor's muscles; reloads itself when the editor's sets change (HX-Trigger: training-plan-changed). #}
 <section id="workout-muscles" class="training-box" hx-get="{% url 'training:workout_muscles' workout.pk %}" hx-trigger="training-plan-changed from:body" hx-swap="outerHTML">
   <h2 class="training-box-title">Muscles</h2>
-  {% include 'training/partials/involvement.html' with label="Muscles this workout works" empty="No muscles yet: give the exercises working sets, and the exercises muscles in the catalogue." %}
+  {# `muscles` is the page's: it survives this section being replaced #}
+  <button type="button" class="btn btn-default training-muscles-toggle" @click="muscles = !muscles" :aria-expanded="muscles">
+    muscles{% for name, count in involvement.top|slice:":3" %}{% if forloop.first %}: {% else %}, {% endif %}{{ name }}{% endfor %}
+  </button>
+  <div class="training-muscles-body" :class="{ 'is-open': muscles }">
+    {% include 'training/partials/involvement.html' with label="Muscles this workout works" empty="No muscles yet: give the exercises working sets, and the exercises muscles in the catalogue." %}
+  </div>
 </section>

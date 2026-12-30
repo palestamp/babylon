@@ -28,12 +28,12 @@ posts the whole card, which the server answers with this partial again (HTMX, ou
 
     <form x-show="editing" {% if not card.editing %}x-cloak{% endif %} hx-post="{% url 'training:planned_save' planned.pk %}" hx-target="closest li" hx-swap="outerHTML">
       {% for error in card.errors %}<div class="alert alert-warning" role="alert">{{ error }}</div>{% endfor %}
-      <div class="training-set-grid" role="table" aria-label="Sets of {{ planned.exercise.name }}">
-        <div class="training-set-row training-set-labels" role="row">
-          <span role="columnheader">set</span><span role="columnheader">type</span><span role="columnheader">reps from</span><span role="columnheader">to</span><span></span>
+      <div class="training-set-grid" role="group" aria-label="Sets of {{ planned.exercise.name }}">
+        <div class="training-set-row training-set-labels" aria-hidden="true">
+          <span>#</span><span>type</span><span>min</span><span>max</span><span></span>
         </div>
         <template x-for="(row, index) in rows" :key="index">
-          <div class="training-set-row" role="row">
+          <div class="training-set-row">
             <span class="training-row-place" x-text="index + 1"></span>
             <select class="form-control" name="type" x-model="row.type" :aria-label="`Set ${index + 1} type`">
               <option value="warmup">warm-up</option>

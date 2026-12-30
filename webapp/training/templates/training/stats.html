@@ -2,8 +2,8 @@
 {% block title %}Stats · Training{% endblock %}
 {% block training_class %}training-wide{% endblock %}
 
-{% block training_tab %}{% endblock %}
-{% block stats_tab %}active{% endblock %}
+{% block training_tab %}class="nav-link"{% endblock %}
+{% block stats_tab %}class="nav-link active" aria-current="true"{% endblock %}
 {% block training_nav %}{% endblock %}
 
 {% block training_main %}
@@ -74,7 +74,7 @@
     {% if stats.weeks_table %}
       <details class="training-add">
         <summary>numbers by week</summary>
-        <div class="training-grid-scroll">
+        <div class="training-grid-scroll" tabindex="0" role="group" aria-label="Numbers by week">
           <table class="stats-table">
             <thead><tr><th scope="col">week of</th><th scope="col">visits</th><th scope="col">sets</th><th scope="col">lifted, kg</th><th scope="col">kcal a day</th><th scope="col">protein, g</th></tr></thead>
             <tbody>
