@@ -1,12 +1,12 @@
 {% extends 'training/base.html' %}
 {% load training_extras %}
 
-{% block title %}Muscles · Training{% endblock %}
+{% block title %}Training load · Training{% endblock %}
 {% block training_class %}training-wide{% endblock %}
 
 {% block training_main %}
   <section class="training-panel">
-    <h1 class="training-title">Muscles</h1>
+    <h1 class="training-title">Training load</h1>
 
     {% if not overview.has_muscles %}
       <p class="training-notice">No exercise has muscles yet: <a href="{% url 'training:exercises' %}">give your exercises their muscles</a> and the sets you log will show here.</p>
@@ -19,7 +19,8 @@
         {% include 'training/partials/body_map.html' with label="Muscles" captions=True %}
       </div>
       <ul class="training-legend" aria-label="Shades">
-        <li><span class="training-swatch training-level-0"></span>ready</li>
+        <li><span class="training-swatch training-level-none"></span>no recent sets</li>
+        <li><span class="training-swatch training-level-0"></span>estimated ready</li>
         <li><span class="training-swatch training-level-1"></span><span class="training-swatch training-level-2"></span><span class="training-swatch training-level-3"></span>recovering</li>
         <li><span class="training-swatch training-level-4"></span>just trained</li>
       </ul>
@@ -41,13 +42,31 @@
                 <span class="training-row-name">{{ item.row.label|capfirst }}</span>
                 <span class="training-row-detail">trained {{ item.row.state.last_trained|days_ago:overview.now }}</span>
               </span>
-              <span class="training-recovery-when">{{ item.row.state.ready_at|when:overview.now }}<span class="training-row-detail">{{ item.row.state.ready_at|hours_until:overview.now }}</span></span>
+              <span class="training-recovery-when">{{ item.row.state.ready_at|roughly:overview.now }}</span>
             </li>
           {% endfor %}
         </ul>
-        <p class="training-row-detail">Every other muscle is ready.</p>
+        <details class="training-add">
+          <summary>exact estimates</summary>
+          {% for item in recovering %}
+            <p class="training-row-detail">{{ item.row.label|capfirst }}: {{ item.row.state.ready_at|when:overview.now }}, {{ item.row.state.ready_at|hours_until:overview.now }}</p>
+          {% endfor %}
+        </details>
+      {% endif %}
+      {% if not overview.logged %}
+        <p class="training-empty">No recent sets logged, so there is nothing to estimate yet.</p>
+      {% elif not recovering %}
+        <p class="training-empty">Muscles with recent sets are estimated ready.</p>
+      {% elif unknown %}
+        <p class="training-row-detail">Other muscles with recent sets are estimated ready.</p>
       {% else %}
-        <p class="training-empty">Every muscle is ready.</p>
+        <p class="training-row-detail">Every other muscle is estimated ready.</p>
+      {% endif %}
+      {% if overview.logged and unknown %}
+        <p class="training-row-detail">No recent sets: {% for row in unknown %}{{ row.label }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+      {% endif %}
+      {% if overview.unmapped %}
+        <p class="training-row-detail">Left out, no muscles known: {% for pk, name in overview.unmapped %}{% if perms.training.change_exercise %}<a href="{% url 'training:exercises' %}#exercise-{{ pk }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
       {% endif %}
     </article>
 
@@ -93,6 +112,7 @@
     <details class="training-add training-about">
       <summary>how recovery is estimated</summary>
       <p>Each working set you finish leaves fatigue on its muscles (a secondary muscle gets half) that fades over time; a muscle is ready once less than one set's worth is left. A set to failure (0 reps in reserve) leaves twice the fatigue of one with 2 reps left, and 4 or more left leaves half. A usual session of 6 hard sets is recovered from in {{ recovery_hours.biceps }} hours for arms, calves, abs and side and rear delts, {{ recovery_hours.triceps }} for triceps, front delts and upper back, {{ recovery_hours.chest }} for chest and lats, and {{ recovery_hours.quads }} for legs, glutes and lower back.</p>
+      {% if overview.unrated %}<p>{{ overview.unrated }} recent set{{ overview.unrated|pluralize }} had no reps in reserve and counted as 2.</p>{% else %}<p>A set without reps in reserve counts as 2.</p>{% endif %}
       <p>These are estimates from studies (most people recover in one to three days, longer after sets to failure and heavy multi-joint lifts), not measurements of you: if a muscle still feels tired, it is.</p>
     </details>
   </section>

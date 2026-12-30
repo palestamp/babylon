@@ -58,6 +58,23 @@ def when(moment: datetime | None, now: datetime) -> str:
 
 
 @register.filter
+def roughly(moment: datetime | None, now: datetime) -> str:
+    """A moment soon after `now` no more exactly than an estimate knows it: "this evening", "tomorrow afternoon",
+    "Thursday morning"."""
+    if moment is None:
+        return ""
+    local = timezone.localtime(moment)
+    days = (local.date() - timezone.localtime(now).date()).days
+    part = (
+        "night" if local.hour < 5 else "morning" if local.hour < 12 else "afternoon" if local.hour < 18 else "evening"
+    )
+    if days == 0:
+        return "tonight" if part in ("night", "evening") else f"this {part}"
+    day = "tomorrow" if days == 1 else f"{local:%A}" if days < 7 else f"{local:%a} {local.day} {local:%b}"
+    return f"{day} {part}"
+
+
+@register.filter
 def hours_until(moment: datetime | None, now: datetime) -> str:
     """How long until `moment`: "in 40 min", "in 14 h", "in 2 d 6 h"."""
     if moment is None:

@@ -8,6 +8,7 @@ the traps are the upper back), and a drawing may name an area of one view differ
 not mapped (the head) is drawn as plain figure, never shaded."""
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
@@ -34,6 +35,9 @@ NAMES = {
 UNMAPPED = {"head"}  # drawn, never shaded
 VIEWS = ("front", "back")
 _SVG = "{http://www.w3.org/2000/svg}"
+
+
+UNKNOWN = "none"  # the level of a muscle with nothing to estimate from
 
 
 @dataclass(frozen=True)
@@ -92,7 +96,7 @@ GROUPS: dict[str, dict[str, list[tuple[str, str | None, list[str]]]]] = {
 class Area:
     ref: str  # the id of its group of shapes
     muscle: str | None
-    level: int  # 0 ready (or not worked) .. 4; 0 for plain figure
+    level: int | str  # 0 ready (or not worked) .. 4, or `UNKNOWN`; 0 for plain figure
     title: str
 
 
@@ -103,7 +107,7 @@ class Figure:
     areas: list[Area]
 
 
-def figure(body: str, view: str, levels: dict[str, int], titles: dict[str, str]) -> Figure:
+def figure(body: str, view: str, levels: Mapping[str, int | str], titles: dict[str, str]) -> Figure:
     """One view of `body`'s drawing, shaded by `levels` and titled by `titles` (both keyed by muscle)."""
     areas = [
         Area(ref, muscle, levels.get(muscle, 0), titles.get(muscle, "")) if muscle else Area(ref, None, 0, "")
@@ -112,6 +116,6 @@ def figure(body: str, view: str, levels: dict[str, int], titles: dict[str, str])
     return Figure(view, DRAWINGS[body].boxes[view], areas)
 
 
-def figures(body: str, levels: dict[str, int], titles: dict[str, str]) -> list[Figure]:
+def figures(body: str, levels: Mapping[str, int | str], titles: dict[str, str]) -> list[Figure]:
     """Both views of `body`'s drawing."""
     return [figure(body, view, levels, titles) for view in VIEWS]

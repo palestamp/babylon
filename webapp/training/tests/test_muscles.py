@@ -130,7 +130,7 @@ class MuscleLoadTests(TestCase):
         ready = muscle_load.readiness(lifter(), workouts, now=day(1))
 
         self.assertEqual([label for label, _ in ready[self.workout.pk].recovering], ["front delts", "triceps", "chest"])
-        self.assertTrue(ready[self.workout.pk].has_muscles)
+        self.assertTrue(ready[self.workout.pk].worked)
         self.assertEqual(ready[other.pk].recovering, [])
-        self.assertFalse(ready[other.pk].has_muscles)
+        self.assertFalse(ready[other.pk].worked)
         self.assertEqual(muscle_load.readiness(lifter(), workouts, now=day(5))[self.workout.pk].recovering, [])

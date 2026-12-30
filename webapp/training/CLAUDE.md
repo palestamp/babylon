@@ -4,7 +4,7 @@ A weightlifting tracker, used from a phone.
 
 ## Pages
 
-- Four tabs (`base.html`): training, macros (the meals), measurements and stats, with tighter type on a phone (`training.css`) so they fit on one line. Training's own pages (today, plan, muscles, exercises) are the second row, `partials/training_nav.html`; a page of another tab empties the `training_tab` and `training_nav` blocks and fills its own tab's.
+- Four tabs (`base.html`): training, macros (the meals), measurements and stats, with tighter type on a phone (`training.css`) so they fit on one line. Training's own pages (today, plan, training load, exercises) are the second row, `partials/training_nav.html`; a page of another tab empties the `training_tab` and `training_nav` blocks and fills its own tab's.
 - Today (`/training/`: continue the open session, or start the active program's next workout, another one or an empty session; recent sessions).
 - A session (`/training/sessions/<pk>/`, phone-first: each ✓ saves its set at once, inputs empty with last time as a hint; skip / swap / add; finish shows a summary and the session stays editable). Numbers typed but not ticked live only in the page, so an action answers with no more than it changes: the set's row (also + set and remove), the new exercise's card, a skipped or swapped card, a refusal's message; progress or the summary come along out-of-band; a card's requests queue (`hx-sync`) and finish waits for them.
 - Plan (`/training/plan/`: programs and their rotation), the workout editor (`/training/workouts/<pk>/`) and the exercise catalogue; planning pages are `training-wide` (desk-first, still phone-safe).
@@ -30,7 +30,7 @@ A weightlifting tracker, used from a phone.
 ## Muscles and recovery
 
 - An exercise has primary/secondary `ExerciseMuscle`s (15 fixed `Muscle` choices; `services/muscles.py`: `set_muscles`, `suggest` from a name-rule table, applied when an exercise is created and by the catalogue's "fill in").
-- `/training/muscles/` shows recovery (body map from `services/body_map.py`), sets this week against 10–20 and an 8-week grid, and Today lists the suggested workout's recovering muscles.
+- `/training/muscles/` ("training load") shows recovery (body map from `services/body_map.py`), sets this week against 10–20 and an 8-week grid, and Today says what the log knows of the suggested workout's muscles (`partials/readiness.html`). Nothing is called ready without a set in `RECOVERY_WINDOW` ("no recent sets"), unmapped exercises are named, and times are rough (`roughly`; exact ones are in a details).
 - The plan page (each program, per rotation, and each workout) and the workout editor (reloaded on the `training-plan-changed` HX-Trigger) map planned working sets per muscle (`services/involvement.py`).
 - Shapes come from a drawing per body (`body_map.DRAWINGS`: `services/body_male.svg`, `body_female.svg`, named by `data-muscle`, mapped in `body_map.NAMES`, a drawing may rename one view's area), the person's `Profile.body` (chosen on the muscles page; no row is male), drawn once a page by `{% body_map_defs body %}` and placed by `<use>`.
 - The load is read from the log (`services/muscle_load.py`: done working sets × their exercise's muscles, two queries) and computed by `services/recovery.py`, pure (no Django, a test enforces it): a set counts 1 for a primary muscle and 0.5 for a secondary one; fatigue decays exponentially per muscle (`RECOVERY_HOURS` for a reference 6-set session, effort from the optional `SessionSet.reps_in_reserve`), ready below one set's worth.

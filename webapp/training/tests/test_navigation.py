@@ -24,7 +24,7 @@ class NavigationTests(TestCase):
             ("session", [session.pk], "training", "today"),
             ("plan", [], "training", "plan"),
             ("workout", [workout.pk], "training", "plan"),
-            ("muscles", [], "training", "muscles"),
+            ("muscles", [], "training", "training load"),
             ("exercises", [], "training", "exercises"),
             ("meals", [], "macros", None),
             ("stats", [], "stats", None),

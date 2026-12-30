@@ -1,0 +1,17 @@
+{# What the log can say about the suggested workout (`ready`, muscle_load.Readiness). Never "ready" for what it has no sets of. #}
+{% load training_extras %}
+{% if ready.exercises %}
+  {% if ready.recovering %}
+    <p class="training-readiness">Recovering: {% for label, at in ready.recovering %}{{ label }} <span class="training-row-detail">(estimated ready {{ at|roughly:now }})</span>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if ready.worked and ready.unknown|length == ready.worked %}
+    <p class="training-readiness">No recent sets logged for its muscles.</p>
+  {% elif ready.unknown %}
+    <p class="training-readiness">No recent sets: {{ ready.unknown|join:', ' }}.{% if not ready.recovering %} The rest are estimated ready.{% endif %}</p>
+  {% elif ready.worked and not ready.recovering %}
+    <p class="training-readiness training-readiness-ok">Its muscles are estimated ready.</p>
+  {% endif %}
+  {% if ready.unmapped %}
+    <p class="training-row-detail">{{ ready.mapped }} of {{ ready.exercises }} exercise{{ ready.exercises|pluralize }} mapped to muscles; not {% for pk, name in ready.unmapped %}{% if perms.training.change_exercise %}<a href="{% url 'training:exercises' %}#exercise-{{ pk }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+{% endif %}
