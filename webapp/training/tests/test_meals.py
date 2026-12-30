@@ -345,13 +345,15 @@ class EstimateTests(TestCase):
 
     def test_old_photos_are_deleted_and_their_meals_stay(self) -> None:
         old = self.meal(note="", jpeg=b"old", kcal=75, protein=6, status="manual")
-        recent = self.meal(jpeg=b"recent")
+        recent = self.meal(jpeg=b"recent", recording=b"recent")
+        Meal.objects.filter(pk=old.pk).update(recording=b"never became text")
         Meal.objects.filter(pk=old.pk).update(logged=timezone.now() - PHOTOS_KEPT - timedelta(minutes=1))
         Meal.objects.filter(pk=recent.pk).update(logged=timezone.now() - PHOTOS_KEPT + timedelta(minutes=1))
-        self.assertEqual(purge_meal_photos.call(), "Deleted 1 meal photo(s).")
+        self.assertEqual(purge_meal_photos.call(), "Deleted 1 meal photo(s) and 1 recording(s).")
         old.refresh_from_db()
         recent.refresh_from_db()
         self.assertEqual((bytes(old.jpeg), old.kcal, bytes(recent.jpeg)), (b"", 75, b"recent"))
+        self.assertEqual((bytes(old.recording), bytes(recent.recording)), (b"", b"recent"))
 
         row = next(row for row in self.client.get(self.page).context["rows"] if row.meal == old)
         self.assertEqual((row.title, row.can_estimate), ("Meal", False))

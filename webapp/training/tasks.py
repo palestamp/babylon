@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import QuerySet
 from django.tasks import task
 from django.utils import timezone
 from pydantic import BaseModel
@@ -19,10 +20,12 @@ from webapp.access import can_open
 from webapp.background import Schedule
 
 from .models import Meal, MealEstimate
+from .recordings import audio_kind
 
 logger = logging.getLogger(__name__)
 
-PHOTOS_KEPT = timedelta(days=90)  # they live in the database, which stays small this way
+# Recordings that never became text too: they live in the database, which stays small this way.
+PHOTOS_KEPT = timedelta(days=90)
 
 
 class Portion(BaseModel):
@@ -51,11 +54,13 @@ class Estimate(BaseModel):
 
 @dataclass
 class Spent:
-    """The tokens of every answered request of one estimate (it may take two)."""
+    """The tokens of every answered request of one estimate (it may take two), and the speech turned into text before."""
 
     answers: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    speech_seconds: float | None = None
+    unknown: bool = False  # something was answered without saying how much it was
 
     def add(self, usage: ResponseUsage | None) -> None:
         if usage is not None:
@@ -63,11 +68,41 @@ class Spent:
             self.input_tokens += usage.input_tokens
             self.output_tokens += usage.output_tokens
 
+    def add_speech(self, seconds: float | None) -> None:
+        self.speech_seconds = seconds
+        self.unknown = seconds is None
+
     @property
-    def cost(self) -> Decimal:
+    def cost(self) -> Decimal | None:
+        """None: unknown, which isn't 0."""
+        if self.unknown or (not self.answers and self.speech_seconds is None):
+            return None
         dollars = self.input_tokens * Decimal(settings.AI_MEAL_INPUT_PRICE)
         dollars += self.output_tokens * Decimal(settings.AI_MEAL_OUTPUT_PRICE)
-        return dollars / 1_000_000
+        speech = Decimal(str(self.speech_seconds or 0)) / 60 * Decimal(settings.AI_MEAL_SPEECH_PRICE)
+        return dollars / 1_000_000 + speech
+
+
+def ai_client() -> OpenAI:
+    return OpenAI(
+        api_key=settings.OPENAI_API_KEY,
+        base_url=settings.OPENAI_BASE_URL or None,
+        timeout=settings.OPENAI_TIMEOUT,
+        max_retries=settings.OPENAI_MAX_RETRIES,
+    )
+
+
+def transcribe(recording: bytes, spent: Spent) -> str:
+    """What was said, in the language it was said in; empty if nothing was."""
+    with ai_client() as client:
+        answer = client.audio.transcriptions.create(
+            model=settings.AI_MEAL_SPEECH_MODEL,
+            file=(f"note.{audio_kind(recording) or 'm4a'}", recording),
+            prompt="A food diary entry: what somebody ate or drank, how much, and when.",
+            response_format="json",
+        )
+    spent.add_speech(answer.usage.seconds if answer.usage and answer.usage.type == "duration" else None)
+    return answer.text.strip()
 
 
 def estimate(meal: Meal, spent: Spent, *, note_only: bool = False) -> Estimate | None:
@@ -75,12 +110,7 @@ def estimate(meal: Meal, spent: Spent, *, note_only: bool = False) -> Estimate |
     if not note_only and meal.jpeg:
         data = base64.b64encode(meal.jpeg).decode("ascii")
         parts.append({"type": "input_image", "image_url": f"data:image/jpeg;base64,{data}", "detail": "auto"})
-    with OpenAI(
-        api_key=settings.OPENAI_API_KEY,
-        base_url=settings.OPENAI_BASE_URL or None,
-        timeout=settings.OPENAI_TIMEOUT,
-        max_retries=settings.OPENAI_MAX_RETRIES,
-    ) as client:
+    with ai_client() as client:
         response = client.responses.parse(
             model=settings.AI_MEAL_MODEL,
             store=False,
@@ -136,7 +166,7 @@ def evaluate(
             fallback = True
             result = estimate(meal, spent, note_only=True)
     except (OpenAIError, ValueError) as error:
-        # Never log provider payloads, notes or photos.
+        # Never log provider payloads, notes, photos or recordings.
         logger.warning("Food estimate failed: %s (%s)", type(error).__name__, getattr(error, "status_code", None))
         return None, "Could not estimate because the AI request failed. Retry later.", None
     when = eaten_at(result, meal)
@@ -155,8 +185,24 @@ def close(attempt: MealEstimate, outcome: str, spent: Spent) -> None:
     attempt.outcome = outcome
     if spent.answers:
         attempt.input_tokens, attempt.output_tokens = spent.input_tokens, spent.output_tokens
-        attempt.cost = spent.cost
-    attempt.save(update_fields=["outcome", "model", "input_tokens", "output_tokens", "cost"])
+    attempt.speech_seconds, attempt.cost = spent.speech_seconds, spent.cost
+    attempt.save(update_fields=["outcome", "model", "input_tokens", "output_tokens", "speech_seconds", "cost"])
+
+
+def write_down(meal: Meal, pending: QuerySet[Meal], spent: Spent) -> str:
+    """Turn the meal's recording into its note, and forget the recording; what to tell the person if that failed (it
+    stays then, to try again). Not for a meal that no longer waits: what was typed meanwhile wins."""
+    try:
+        said = transcribe(bytes(meal.recording), spent)
+    except (OpenAIError, ValueError) as error:
+        logger.warning("Transcription failed: %s (%s)", type(error).__name__, getattr(error, "status_code", None))
+        return "Could not turn the recording into text. Try again later, or type what it was."
+    if not said and not meal.jpeg and not meal.note:
+        return "Nothing was heard in the recording. Type what it was."
+    note = f"{meal.note} {said}".strip()[:1500]
+    if pending.update(note=note, recording=b""):
+        meal.note, meal.recording = note, b""
+    return ""
 
 
 @task
@@ -177,7 +223,11 @@ def estimate_meal(pk: int) -> None:
         return
     attempt.model = settings.AI_MEAL_MODEL
     try:
-        result, explanation, when = evaluate(meal, spent, pending.exists)
+        failure = write_down(meal, pending, spent) if meal.recording else ""
+        if failure or not pending.exists():
+            result, explanation, when = None, failure, None
+        else:
+            result, explanation, when = evaluate(meal, spent, pending.exists)
     except Exception:
         pending.update(status="review", assumptions="Could not estimate because something went wrong. Try again.")
         close(attempt, "failed", spent)
@@ -203,15 +253,18 @@ def estimate_meal(pk: int) -> None:
 
 @task
 def purge_meal_photos() -> str:
-    """The meal stays, with its note and numbers; SQLite uses the space again for new photos."""
-    old = Meal.objects.filter(logged__lt=timezone.now() - PHOTOS_KEPT).exclude(jpeg=b"")
-    return f"Deleted {old.update(jpeg=b'')} meal photo(s)."
+    """And recordings that were never turned into text. The meal stays, with its note and numbers; SQLite uses the space
+    again for new photos."""
+    old = Meal.objects.filter(logged__lt=timezone.now() - PHOTOS_KEPT)
+    photos = old.exclude(jpeg=b"").update(jpeg=b"")
+    recordings = old.exclude(recording=b"").update(recording=b"")
+    return f"Deleted {photos} meal photo(s) and {recordings} recording(s)."
 
 
 SCHEDULES = (
     Schedule(
         purge_meal_photos,
-        f"Delete the photos of meals logged over {PHOTOS_KEPT.days} days ago (the meals stay)",
+        f"Delete the photos and recordings of meals logged over {PHOTOS_KEPT.days} days ago (the meals stay)",
         title="Delete old meal photos",
         daily_at=time(3),
     ),
