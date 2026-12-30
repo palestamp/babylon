@@ -2628,3 +2628,67 @@ button.week-event.assumed {
 .add-field {
   margin-bottom: 0.8rem;
 }
+
+/* ---- what a change did, folded into its message ---- */
+.undo-form {
+  display: inline;
+}
+
+.plan-changes summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* the message stays on screen, so a long list scrolls inside it */
+.plan-changes-list {
+  max-height: 45vh;
+  overflow: auto;
+}
+
+.plan-changes table {
+  width: 100%;
+  margin-top: 0.4rem;
+}
+
+.plan-changes th,
+.plan-changes td {
+  padding: 0.2rem 0.8rem 0.2rem 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.plan-changes thead th {
+  color: var(--muted);
+}
+
+@media (max-width: 767.98px) {
+  .plan-changes thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .plan-changes tr,
+  .plan-changes th,
+  .plan-changes td {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .plan-changes tr {
+    padding: 0.35rem 0;
+    border-top: 1px solid var(--hair);
+  }
+
+  .plan-changes th {
+    font-weight: 600;
+  }
+
+  .plan-changes td::before {
+    content: attr(data-label) ": ";
+    color: var(--muted);
+  }
+}

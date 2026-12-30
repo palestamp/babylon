@@ -79,17 +79,18 @@ class MoveMessageTests(FrozenClockMixin, TestCase):
     def test_finishing_a_step_early_says_what_moved_up(self) -> None:
         response = self.client.post(reverse("planner:step_done", args=[self.first.pk]), {"done": "1"}, follow=True)
 
-        self.assertContains(response, "Plan updated: 3 steps moved")  # the finished one and the two behind it
-        self.assertContains(response, "Reading – 2. Step 2 Mon 7 Dec 19:00")
+        self.assertContains(response, "Finished Step 1 · 2 steps moved.")  # the two behind it
+        self.assertContains(response, '<th scope="row">Reading – 2. Step 2</th>')
+        self.assertContains(response, '<td data-label="Before">Mon 7 Dec, 19:00</td>')
 
     def test_an_action_that_moves_nothing_says_nothing(self) -> None:
         response = self.client.post(reverse("planner:part_unpin", args=[self.first.parts.get().pk]), follow=True)
 
-        self.assertNotContains(response, "Plan updated")
+        self.assertNotContains(response, "View changes")
 
     def test_adding_a_step_says_nothing(self) -> None:
         response = self.client.post(
             reverse("planner:step_add", args=[self.chain.pk]), {"title": "More", "duration_minutes": "30"}, follow=True
         )
 
-        self.assertNotContains(response, "Plan updated")
+        self.assertNotContains(response, "View changes")

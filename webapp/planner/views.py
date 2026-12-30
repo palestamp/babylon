@@ -18,13 +18,14 @@ from django_htmx.http import HttpResponseClientRedirect
 from .actions import (
     action,
     back,
+    changing,
     detail_url,
     next_url,
     posted_int,
     posted_object,
     posted_occurrence,
     refusals,
-    reports_moves,
+    reports_changes,
     warn_overlaps,
 )
 from .dialogs import week_dialogs
@@ -42,6 +43,7 @@ from .forms import (
     with_defaults,
 )
 from .models import (
+    DayBudget,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -481,7 +483,10 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
 def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
     where = detail_url(pk)
     with refusals(request):
-        editing.delete_series(get_object_or_404(Series, pk=pk))
+        series = get_object_or_404(Series, pk=pk)
+        title = series.title
+        editing.delete_series(series)
+        changing(request, f"Deleted {title}")
         where = reverse("planner:series_list")
     return HttpResponseClientRedirect(where)
 
@@ -622,9 +627,14 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
     return TemplateResponse(request, "planner/step_form.html", {"form": form, "step": step})
 
 
+def _deadline_said(deadline: datetime | None) -> str:
+    return "none" if deadline is None else local_clock(deadline)
+
+
 @action("changed a deadline")
 def step_deadline(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
+    was = _deadline_said(step.deadline)
     form = StepDeadlineForm(request.POST)
     with refusals(request):
         if "clear" in request.POST:
@@ -633,6 +643,7 @@ def step_deadline(request: HttpRequest, pk: int) -> HttpResponse:
             editing.set_deadline(step, form.deadline())
         else:
             raise PlannerError("Pick a day for the deadline.")
+        changing(request, f"Deadline of {step.title} changed from {was} to {_deadline_said(step.deadline)}")
     return back(request, step.series_id)
 
 
@@ -640,6 +651,7 @@ def step_deadline(request: HttpRequest, pk: int) -> HttpResponse:
 def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
     editing.delete_step(step)
+    changing(request, f"Deleted the step {step.title}")
     return HttpResponseClientRedirect(detail_url(step.series_id))
 
 
@@ -678,7 +690,9 @@ def step_move(request: HttpRequest, pk: int) -> HttpResponse:
 def step_done(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
     with refusals(request):
-        editing.set_done(step, done=request.POST.get("done") == "1")
+        done = request.POST.get("done") == "1"
+        editing.set_done(step, done=done)
+        changing(request, f"{'Finished' if done else 'Reopened'} {step.title}")
     return back(request, step.series_id)
 
 
@@ -725,7 +739,9 @@ def part_unpin(request: HttpRequest, pk: int) -> HttpResponse:
 def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     with refusals(request):
-        editing.skip_occurrence(series, posted_occurrence(request))
+        original = posted_occurrence(request)
+        editing.skip_occurrence(series, original)
+        changing(request, f"Skipped {series.title} on {local_clock(original)}")
     return back(request, pk)
 
 
@@ -772,6 +788,12 @@ def place(request: HttpRequest) -> HttpResponse:
             original, scope = posted_occurrence(request), request.POST.get("scope", "one")
             overlaps = editing.place_occurrence(timed, original, start, minutes, scope)
         warn_overlaps(request, overlaps)
+        name = timed.label.name if isinstance(timed, LabelTime) else timed.title
+        if part is not None:
+            name = part.step.title
+        changing(
+            request, f"{name} moved to {local_clock(start)}" if start is not None else f"{name} set to {minutes} min"
+        )
         if start is not None:
             return _follow(request, page, start, minutes or 0)
     return HttpResponseRedirect(next_url(request) or page)
@@ -819,7 +841,11 @@ def day_budget(request: HttpRequest) -> HttpResponse:
         minutes = (
             None if "usual" in request.POST else posted_int(request, "minutes", "That is not a number of minutes.")
         )
+        usual = config.values()["max_daily_minutes"]
+        own = DayBudget.objects.filter(date=day).values_list("minutes", flat=True).first()
         editing.set_day_budget(day, minutes)
+        was, now = own if own is not None else usual, minutes if minutes is not None else usual
+        changing(request, f"{day:%A}’s budget changed from {was} to {now} min")
     return back(request)
 
 
@@ -867,6 +893,14 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         else:
             config.save({key: form.cleaned_data[key] for key in stored})
         scheduler.replan()
+        now = config.values()
+        altered = [
+            f"{d.label} changed from {stored[d.key]} to {now[d.key]} {d.unit}"
+            for d in config.definitions()
+            if now[d.key] != stored[d.key]
+        ]
+        if altered:
+            changing(request, "; ".join(altered))
         messages.success(request, "Settings saved and the plan updated.")
         return HttpResponseRedirect(reverse("planner:settings"))
     rows = [
@@ -923,7 +957,7 @@ def work_hours(request: HttpRequest) -> HttpResponse:
 
 
 @require_POST
-@reports_moves
+@reports_changes
 def google_sync_now(request: HttpRequest) -> HttpResponse:
     """Read Google Calendar now instead of at the next background sync (not undoable: Google owns it)."""
     results = google_sync.sync_all()
@@ -935,10 +969,10 @@ def google_sync_now(request: HttpRequest) -> HttpResponse:
 
 
 @require_POST
-@reports_moves
+@reports_changes
 def undo(request: HttpRequest) -> HttpResponse:
     """Undo the latest change (`revision`, when it comes from a button, must still be the latest)."""
     with refusals(request):
         revision = posted_int(request, "revision", "That is not a change.") if request.POST.get("revision") else None
-        messages.info(request, f"Undid: {history.undo(revision)}.")
+        changing(request, f"Undid: {history.undo(revision)}")
     return back(request)

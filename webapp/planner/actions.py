@@ -15,29 +15,51 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
-from .services import history, scheduler
+from .models import Revision
+from .services import changes, history
+from .services.changes import Row
 from .services.editing import PlannerError
 
 View = Callable[..., HttpResponse]
+_SAID = "planner_change"  # where a view leaves its own words for the message
 
 
-def reports_moves(view: View) -> View:
-    """After an action, tell which steps the re-plan moved."""
+def changing(request: HttpRequest, sentence: str) -> None:
+    """Say what the change is, in place of the action's label."""
+    setattr(request, _SAID, sentence)
+
+
+def _tell(request: HttpRequest, response: HttpResponse, label: str, revision: Revision | None, rows: list[Row]) -> None:
+    """One message: the change, what it did to the plan, and Undo. Nothing to take back and nothing moved: silence."""
+    said: str = getattr(request, _SAID, "")
+    if revision is None and not rows and not said:
+        return
+    first = said or (label[:1].upper() + label[1:] if revision is not None else "Plan updated")
+    where = response.get("Location", "")
+    context = {
+        "said": [first.rstrip("."), *changes.headline(rows)],
+        "revision": revision,
+        "next": where if where.startswith("/planner/") else "",
+        "rows": rows,
+    }
+    messages.info(request, render_to_string("planner/partials/undo_message.html", context, request))
+
+
+def reports_changes(view: View) -> View:
+    """After something that isn't undone itself (Undo, a sync), tell what became of the steps."""
 
     @wraps(view)
     def wrapper(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
-        with scheduler.record_moves() as moves:
-            response = view(request, *args, **kwargs)
-        summary = scheduler.describe_moves(moves)
-        if summary:
-            messages.info(request, summary)
+        before = changes.states()
+        response = view(request, *args, **kwargs)
+        _tell(request, response, "", None, changes.compare(before, changes.states()))
         return response
 
     return wrapper
 
 
 def undoable(label: str) -> Callable[[View], View]:
-    """Make a change you can undo: what you had before is kept, and the page gets an Undo button."""
+    """Make a change you can undo: what you had before is kept, and the page says what changed, with an Undo button."""
 
     def decorate(view: View) -> View:
         @wraps(view)
@@ -45,16 +67,10 @@ def undoable(label: str) -> Callable[[View], View]:
             if request.method != "POST":
                 return view(request, *args, **kwargs)
             with history.recorded(label) as change:
+                before = changes.states()
                 response = view(request, *args, **kwargs)
-            revision = change.revision
-            if revision is not None:
-                where = response.get("Location", "")
-                context = {
-                    "label": label,
-                    "revision": revision,
-                    "next": where if where.startswith("/planner/") else "",
-                }
-                messages.info(request, render_to_string("planner/partials/undo_message.html", context, request))
+                rows = changes.compare(before, changes.states())
+            _tell(request, response, label, change.revision, rows)
             return response
 
         return wrapper
@@ -63,11 +79,11 @@ def undoable(label: str) -> Callable[[View], View]:
 
 
 def action(label: str, *, form: bool = False) -> Callable[[View], View]:
-    """A view that changes the planner: undoable as `label`, and it says what moved. POST only, unless it also shows a
-    `form`."""
+    """A view that changes the planner: undoable as `label`, and it says what changed. POST only, unless it also shows
+    a `form`."""
 
     def decorate(view: View) -> View:
-        return require_http_methods(["GET", "POST"] if form else ["POST"])(reports_moves(undoable(label)(view)))
+        return require_http_methods(["GET", "POST"] if form else ["POST"])(undoable(label)(view))
 
     return decorate
 

@@ -152,11 +152,11 @@ class UndoViewTests(FrozenClockMixin, TestCase):
             follow=True,
         )
 
-        self.assertContains(page, "Changed a time.")
+        self.assertContains(page, "Step 1 moved to Wed 9 Dec 19:00")
         self.assertContains(page, 'class="undo-form"')
         revision = Revision.objects.get()
         undone = self.client.post(reverse("planner:undo"), {"revision": revision.pk, "next": "/planner/"}, follow=True)
-        self.assertContains(undone, "Undid: changed a time.")
+        self.assertContains(undone, "Undid: changed a time")
         part.refresh_from_db()
         self.assertEqual(part.start, automatic)
 

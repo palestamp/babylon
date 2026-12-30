@@ -1,1 +1,19 @@
-{{ label|capfirst }}. <form method="post" action="{% url 'planner:undo' %}" class="undo-form">{% csrf_token %}<input type="hidden" name="revision" value="{{ revision.pk }}" /><input type="hidden" name="next" value="{{ next }}" /><button type="submit" class="btn btn-link btn-sm p-0">Undo</button></form>
+{# What a change did: `said` (the change, then how many steps it touched), Undo when there is a `revision`, and every step that moved or got into trouble (`rows`). #}
+<span class="change-said">{{ said|join:" · " }}.</span>{% if revision %} <form method="post" action="{% url 'planner:undo' %}" class="undo-form">{% csrf_token %}<input type="hidden" name="revision" value="{{ revision.pk }}" /><input type="hidden" name="next" value="{{ next }}" /><button type="submit" class="btn btn-link btn-sm p-0">Undo</button></form>{% endif %}{% if rows %}
+<details class="plan-changes">
+  <summary>View changes</summary>
+  <div class="plan-changes-list">
+    <table>
+      <thead><tr><th scope="col">Step</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <th scope="row">{{ row.project }} – {{ row.step }}</th>
+            <td data-label="Before">{{ row.before }}</td>
+            <td data-label="After">{{ row.after }}{% if row.trouble %} · <strong>{{ row.trouble }}</strong>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>{% endif %}
