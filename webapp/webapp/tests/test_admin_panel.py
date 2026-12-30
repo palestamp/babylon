@@ -4,6 +4,7 @@ their apps."""
 import re
 from datetime import timedelta
 from typing import Any
+from unittest import mock
 
 from django.contrib import admin
 from django.contrib.auth import authenticate, get_user_model
@@ -15,8 +16,9 @@ from django.utils import timezone
 from oauth2_provider.models import AccessToken, RefreshToken, get_application_model
 
 from library.models import ApiToken
-from webapp.access import can_open
-from webapp.admin_panel.site import SECTIONS
+from webapp.access import APP_PERMISSIONS, can_open, opened_by
+from webapp.admin_panel.people import PersonAdmin
+from webapp.admin_panel.site import SECTIONS, PanelSite
 from webapp.harness import MCP_URL, QueryBudgetCase
 
 INDEX = reverse("admin:index")
@@ -164,6 +166,86 @@ class PeopleTests(PanelCase):
         self.assertEqual(self.client.get(url).status_code, 200)
         self.client.post(url, {"password1": PASSWORD, "password2": PASSWORD, "usable_password": "true"})
         self.assertIsNotNone(authenticate(username="ann", password=PASSWORD))
+
+
+class EffectiveAccessTests(PanelCase):
+    def test_the_list_says_what_each_account_opens_and_why(self) -> None:
+        planner = User.objects.create_user("planner")
+        planner.groups.set([Group.objects.get(name="Planner user")])
+        planner.user_permissions.add(Permission.objects.get(codename="open_planner"))
+        planner.groups.add(Group.objects.get(name="Herodotus user"))
+        User.objects.create_user("nobody")
+        User.objects.create_user("off", is_active=False, is_superuser=True)
+
+        page = self.client.get(PEOPLE)
+
+        self.assertContains(page, "Planner (Planner user, direct), Herodotus (Herodotus user)")
+        self.assertContains(page, "everything (owner)")
+        self.assertContains(page, "nothing (switched off)")
+        for app in APP_PERMISSIONS:
+            with self.subTest(app):
+                found = dict(opened_by(User.objects.get(pk=planner.pk)))
+                self.assertEqual(app in found, can_open(User.objects.get(pk=planner.pk), app))
+
+    def test_a_grant_from_outside_the_apps_survives_a_save(self) -> None:
+        ann = User.objects.create_user("ann")
+        outside = Permission.objects.get(codename="view_group")
+        ann.user_permissions.add(outside)
+
+        self.assertContains(self.client.get(person_url(ann)), f'value="{outside.pk}" selected')
+        data = {"username": "ann", "is_active": "on", "user_permissions": [outside.pk]}
+        self.assertEqual(self.client.post(person_url(ann), data).status_code, 302)
+
+        self.assertEqual(list(ann.user_permissions.all()), [outside])
+
+
+class LastOwnerTests(PanelCase):
+    """There is always an owner who can log in."""
+
+    def password_url(self, user: User) -> str:
+        return reverse("admin:auth_user_password_change", args=[user.pk])
+
+    def disable(self, user: User) -> Any:
+        return self.client.post(self.password_url(user), {"usable_password": "false", "unset-password": ""})
+
+    def test_you_cannot_turn_your_own_password_off(self) -> None:
+        User.objects.create_superuser("second", password=PASSWORD)
+
+        self.assertContains(self.disable(self.owner), "This is you")
+
+        self.assertIsNotNone(authenticate(username="owner", password=PASSWORD))
+
+    def test_somebody_elses_password_can_be_turned_off(self) -> None:
+        ann = User.objects.create_user("ann", password=PASSWORD)
+
+        self.assertEqual(self.disable(ann).status_code, 302)
+
+        self.assertIsNone(authenticate(username="ann", password=PASSWORD))
+        self.assertContains(self.client.get(INDEX), "1 can log in, 1 as owner")
+
+    def test_an_owner_without_a_password_cannot_take_the_last_usable_one_away(self) -> None:
+        other = User.objects.create_superuser("other", password=PASSWORD)
+        self.owner.set_unusable_password()
+        self.owner.save()
+        self.client.force_login(self.owner)
+        url, delete = person_url(other), reverse("admin:auth_user_delete", args=[other.pk])
+
+        for data in ({"username": "other", "is_active": "on"}, {"username": "other", "is_superuser": "on"}):
+            self.assertContains(self.client.post(url, data), "No other owner could log in")
+        self.assertContains(self.disable(other), "No other owner could log in")
+        self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
+        self.assertIsNotNone(authenticate(username="other", password=PASSWORD))
+
+    def test_two_owners_cannot_demote_each_other(self) -> None:
+        other = User.objects.create_superuser("other", password=PASSWORD)
+        User.objects.filter(pk=self.owner.pk).update(is_superuser=False)  # the other got there first
+
+        door = mock.patch.object(PanelSite, "has_permission", return_value=True)  # this request had passed it
+        with door, mock.patch.object(PersonAdmin, "has_change_permission", return_value=True):
+            response = self.client.post(person_url(other), {"username": "other", "is_active": "on"})
+
+        self.assertContains(response, "No other owner could log in")
+        self.assertTrue(User.objects.get(pk=other.pk).is_superuser)
 
 
 class ClientTests(PanelCase):

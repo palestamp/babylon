@@ -1,6 +1,6 @@
 """Who may use Herodotus: `herodotus.open_herodotus` opens it (`webapp/access.py`). The events, canvases and saved
-searches are shared, so whoever opens it can also change them; superusers can, and others are granted the permission
-in the admin.
+searches are shared, so whoever opens it can also change them; superusers can, and others are granted the "Herodotus
+user" group (migration `0002_roles`) in the admin.
 
 Django REST Framework's views opt out of `LoginRequiredMiddleware`, and so of `AppAccessMiddleware`: the API checks
 access itself, with `CanOpenHerodotus` as the default permission of every API view (`REST_FRAMEWORK` in the settings)."""
@@ -14,6 +14,9 @@ from webapp.access import can_open
 if TYPE_CHECKING:  # these modules load the default permission themselves
     from rest_framework.request import Request
     from rest_framework.views import APIView
+
+
+USER_GROUP = "Herodotus user"
 
 
 class CanOpenHerodotus(BasePermission):

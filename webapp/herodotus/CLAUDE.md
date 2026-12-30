@@ -1,6 +1,6 @@
 # Herodotus
 
-Historical events on a zoomable timeline, from antiquity to today. One timeline for everybody: whoever has `herodotus.open_herodotus` sees and edits all of it, nothing belongs to a person.
+Historical events on a zoomable timeline, from antiquity to today. One timeline for everybody: whoever has `herodotus.open_herodotus` sees and edits all of it, nothing belongs to a person (the role "Herodotus user", `access.py`, grants it).
 
 ## Model
 
