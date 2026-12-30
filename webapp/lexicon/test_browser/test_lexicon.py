@@ -408,6 +408,8 @@ class TestLexicon(BrowserTestCase):
     def test_unsure_translations_are_folded_behind_the_sure_ones(self) -> None:
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "pad", "noun"])))
+        expect(self.page.locator(".lexicon-noun-facts")).to_have_count(3)
+        expect(self.page.locator(".lexicon-noun-facts").first).to_be_visible()
         toad = self.page.get_by_text("жаба")
         expect(toad).to_be_hidden()
         self.page.get_by_text("Unsure translations").click()

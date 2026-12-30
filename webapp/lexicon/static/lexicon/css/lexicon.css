@@ -700,6 +700,24 @@
   padding: .15rem 0;
 }
 
+/* what a meaning of a Dutch noun doesn't share with the others, under it */
+.lexicon-noun-facts {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 .35em;
+  font-family: var(--serif);
+}
+
+.lexicon-noun-facts > span + span::before {
+  content: "· ";
+}
+
+.lexicon-noun-facts [lang="en"] {
+  color: var(--muted);
+  font-family: var(--ui);
+}
+
 /* an English word's: a rule between them, as each may have quotations */
 .lexicon-senses > li {
   padding: .5rem 0;

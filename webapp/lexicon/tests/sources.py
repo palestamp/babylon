@@ -28,6 +28,25 @@ def conjugated(forms: list[tuple[str, str]], kind: str, template: str) -> list[d
     return head + [{"form": form, "tags": tags.split()} for form, tags in forms]
 
 
+TAGS = {"n": "neuter", "m": "masculine", "f": "feminine", "c": "common-gender"}
+
+
+def noun(
+    word: str, gender: str, *glosses: str, plural: str = "", diminutive: str = "", tags: str = ""
+) -> dict[str, Any]:
+    """A Dutch noun as the English Wiktionary has it; `tags`: more of each meaning's."""
+    forms = [{"form": plural, "tags": ["plural"]}] if plural else []
+    forms += [{"form": diminutive, "tags": ["diminutive", "neuter"]}] if diminutive else []
+    meaning = [*sorted(TAGS[one] for one in gender.split(",")), *tags.split()]
+    return {
+        "word": word,
+        "pos": "noun",
+        "head_templates": [{"name": "nl-noun", "args": {"1": gender}}],
+        "forms": forms,
+        "senses": [{"glosses": [gloss], "tags": meaning} for gloss in glosses],
+    }
+
+
 ENGLISH: list[dict[str, Any]] = [
     {
         "word": "huis",
@@ -42,19 +61,12 @@ ENGLISH: list[dict[str, Any]] = [
             }
         ],
     },
-    {
-        "word": "pad",
-        "pos": "noun",
-        "head_templates": [{"name": "nl-noun", "args": {"1": "n"}}],
-        "forms": [{"form": "paden", "tags": ["plural"]}],
-        "senses": [{"glosses": ["path"]}],
-    },
-    {
-        "word": "pad",
-        "pos": "noun",
-        "head_templates": [{"name": "nl-noun", "args": {"1": "f"}}],
-        "senses": [{"glosses": ["toad"]}],
-    },
+    # three words spelt alike, one entry
+    noun("pad", "n", "path (narrow road, usually unpaved)", plural="paden", diminutive="paadje"),
+    noun("pad", "f", "toad (an amphibian of the order Anura)", plural="padden", diminutive="padje"),
+    noun("pad", "c", "the slot in the frame that accepts the axle of the wheel", plural="padden", diminutive="padje"),
+    noun("deksel", "n,m", "lid (top or cover of a container)", plural="deksels", diminutive="dekseltje"),  # either
+    noun("belastingtarief", "f", "tax rate", plural="belastingtarieven"),  # Molex: het
     {
         "word": "lopen",
         "pos": "verb",
@@ -208,8 +220,12 @@ WIKDICT: dict[str, list[tuple[str | None, str, str, float, int]]] = {
 
 # as in molex_22_02_2022.tsv: lemma id, lemma (a trailing space happens), lemma POS, form id, form, form POS
 MOLEX = [
-    ("l1", "pad ", "NOU-C(gender=n,number=sg)", "a1", "pad", "NOU-C(number=sg)"),
-    ("l1", "pad ", "NOU-C(gender=n,number=sg)", "a2", "paden", "NOU-C(number=pl)"),
+    ("l58571", "pad ", "NOU-C(gender=m/f,number=sg)", "a29491", "pad", "NOU-C(number=sg)"),
+    ("l58571", "pad ", "NOU-C(gender=m/f,number=sg)", "a118744", "padden", "NOU-C(number=pl)"),
+    ("l146120", "pad", "NOU-C(gender=m/f,number=sg)", "a561112", "pads", "NOU-C(number=pl)"),
+    ("l58570", "pad", "NOU-C(gender=n,number=sg)", "a219224", "paden", "NOU-C(number=pl)"),
+    ("l17277", "deksel", "NOU-C(gender=m/n,number=sg)", "a96212", "deksels", "NOU-C(number=pl)"),
+    ("l7812", "belastingtarief", "NOU-C(gender=n,number=sg)", "a7", "belastingtarieven", "NOU-C(number=pl)"),
     ("l2", "fiets", "NOU-C(gender=f,number=sg)", "a3", "fiets", "NOU-C(number=sg)"),
     ("l2", "fiets", "NOU-C(gender=f,number=sg)", "a4", "fietsen", "NOU-C(number=pl)"),
     ("l3", "fietsen", "VRB", "a5", "fietsen", "VRB(finiteness=inf)"),

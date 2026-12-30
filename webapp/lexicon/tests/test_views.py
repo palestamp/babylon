@@ -7,9 +7,10 @@ import requests
 from django.contrib.auth.models import Permission, User
 from django.test import override_settings
 from django.urls import reverse
+from django.utils.html import strip_tags
 
 from lexicon.dictionaries import DUTCH
-from lexicon.models import Entry, Lookup, MachineTranslation, SavedWord
+from lexicon.models import Entry, Gloss, Lookup, MachineTranslation, SavedWord
 from lexicon.services import words
 
 from .sources import DATABASE, DutchCase
@@ -92,6 +93,26 @@ class PageTests(DutchCase):
         self.assertContains(response, "plural <strong>de huizen</strong>", html=False)
         self.assertContains(response, "дом, здание")
         self.assertContains(response, "I live in a small house.")
+
+    def test_a_noun_shows_what_belongs_to_a_meaning_beside_it(self) -> None:
+        text = " ".join(strip_tags(self.client.get(word_url("pad", "noun")).content.decode()).split())
+        self.assertIn("path (narrow road, usually unpaved) het pad plural de paden diminutive het paadje", text)
+        self.assertIn("toad (an amphibian of the order Anura) de pad plural de padden diminutive het padje", text)
+        self.assertEqual(text.count("de paden"), 1)  # not for the word as a whole
+        self.assertNotContains(self.client.get(word_url("huis", "noun")), "lexicon-noun-facts")
+
+    def test_a_noun_that_takes_either_article_says_so(self) -> None:
+        response = self.client.get(word_url("deksel", "noun"))
+        self.assertContains(response, "both articles are used")
+        self.assertNotContains(response, "lexicon-noun-facts")
+        self.assertNotContains(self.client.get(word_url("pad", "noun")), "both articles are used")
+
+    def test_one_meaning_that_takes_either_article_says_so(self) -> None:
+        toad = Gloss.objects.using(DATABASE).get(entry__lemma="pad", text__startswith="toad")
+        toad.article = "de/het"
+        toad.save()
+        text = " ".join(strip_tags(self.client.get(word_url("pad", "noun")).content.decode()).split())
+        self.assertIn("order Anura) de or het pad plural", text)
 
     def test_a_verb_is_conjugated(self) -> None:
         response = self.client.get(word_url("opbellen", "verb"))

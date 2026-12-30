@@ -64,7 +64,12 @@ class MolexTests(SimpleTestCase):
             path = Path(folder) / "molex.zip"
             write_molex(path, MOLEX)
             lemmas = {(item.lemma, item.pos): item for item in molex.read(path)}
-        self.assertEqual(lemmas["pad", "noun"].article, "het")
+        pad = lemmas["pad", "noun"]
+        self.assertEqual(pad.article, "de/het")
+        self.assertEqual(  # words only spelt alike stay apart
+            [(sorted(noun.articles), sorted(noun.forms)) for noun in pad.nouns.values()],
+            [(["de"], ["padden"]), (["de"], ["pads"]), (["het"], ["paden"])],
+        )
         self.assertEqual(lemmas["fiets", "noun"].forms, {"fietsen": "NOU-C(number=pl)"})  # the form's own tag
         self.assertEqual(lemmas["fiets", "noun"].article, "de")
         self.assertEqual(lemmas["kaaimantaks", "noun"].article, "de")  # m/f
@@ -97,6 +102,12 @@ class MolexTests(SimpleTestCase):
                 molex.read(path)
 
 
+def facts(lemma: str) -> list[tuple[str, str, str]]:
+    """What each English meaning of a noun has of its own."""
+    found = Gloss.objects.using(DATABASE).filter(entry=entry(lemma, "noun"), lang=Language.ENGLISH)
+    return list(found.order_by("position").values_list("article", "plural", "diminutive"))
+
+
 class BuildTests(DutchCase):
     def test_a_noun_has_its_article_plural_and_diminutive(self) -> None:
         huis = entry("huis", "noun")
@@ -105,8 +116,7 @@ class BuildTests(DutchCase):
         self.assertEqual(Example.objects.using(DATABASE).get(entry=huis).translation, "I live in a small house.")
 
     def test_molex_decides_the_article(self) -> None:
-        # Wiktionary has het pad and de pad (two etymologies); the hand-checked lexicon says het
-        self.assertEqual(entry("pad", "noun").article, "het")
+        self.assertEqual(entry("belastingtarief", "noun").article, "het")  # Wiktionary: de
         self.assertEqual(entry("fiets", "noun").article, "de")  # a word only Molex has
         self.assertIn("molex", entry("pad", "noun").sources)
 
@@ -116,8 +126,19 @@ class BuildTests(DutchCase):
         self.assertEqual(added, {("fiets", "noun"), ("kaaimantaks", "noun")})  # not fietsen (verb), liep, ME, n
         self.assertTrue(Form.objects.using(DATABASE).filter(entry=entry("pad", "noun"), form="paden").exists())
 
-    def test_two_etymologies_make_one_entry(self) -> None:
-        self.assertEqual(glosses("pad", "noun", Language.ENGLISH), ["path", "toad"])
+    def test_words_spelt_alike_make_one_entry_and_each_meaning_keeps_its_own(self) -> None:
+        pad = entry("pad", "noun")
+        self.assertEqual((pad.article, pad.plural, pad.diminutive), ("de/het", "", ""))
+        path, toad, slot = facts("pad")
+        self.assertEqual(path, ("het", "paden", "paadje"))
+        self.assertEqual((toad, slot), (("de", "padden", "padje"),) * 2)
+        self.assertEqual(self.report.counts["nouns that differ by meaning"], 1)
+
+    def test_what_a_nouns_meanings_share_stays_on_the_entry(self) -> None:
+        self.assertEqual(facts("huis"), [("", "", "")])
+        deksel = entry("deksel", "noun")
+        self.assertEqual((deksel.article, deksel.plural, deksel.diminutive), ("de/het", "deksels", "dekseltje"))
+        self.assertEqual(facts("deksel"), [("de/het", "", "")])  # known to take either
 
     def test_a_verb_has_its_class_auxiliary_and_forms(self) -> None:
         lopen, opbellen = entry("lopen", "verb"), entry("opbellen", "verb")
@@ -198,4 +219,6 @@ class WithoutMolexTests(DutchCase):
 
     def test_wiktionary_alone_gives_both_articles_of_pad(self) -> None:
         self.assertEqual(entry("pad", "noun").article, "de/het")
+        self.assertEqual([article for article, _, _ in facts("pad")], ["het", "de", "de"])
+        self.assertEqual(entry("belastingtarief", "noun").article, "de")
         self.assertFalse(Entry.objects.using(DATABASE).filter(lemma="fiets").exists())

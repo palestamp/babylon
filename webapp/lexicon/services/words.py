@@ -13,6 +13,7 @@ from django.utils import timezone
 from ..dictionaries import DICTIONARIES, DUTCH, ENGLISH, Dictionary
 from ..models import (
     UNSURE,
+    Article,
     Entry,
     Example,
     Form,
@@ -93,6 +94,11 @@ class Detail:
     links: list[tuple[str, str]]  # the sections after the meanings, (id, name), where the page is long enough for it
     kept: SavedWord | None = None  # the person's own, if they saved it
     chosen: Gloss | None = None  # the meaning they review it by
+
+    @property
+    def either_article(self) -> bool:
+        """Whether every meaning of a Dutch noun is known to take both articles (de or het idee)."""
+        return bool(self.english) and all(gloss.article == Article.BOTH for gloss in self.english)
 
     @property
     def folds(self) -> int:

@@ -39,7 +39,7 @@ class CommandTests(TestCase):
         write_sources(self.folder)
         write_molex(self.folder / "GiGaNT-Molex_2.0.zip", MOLEX)
         self.assertIn("GiGaNT-Molex (GiGaNT-Molex_2.0.zip)", self.run_command("--offline"))
-        self.assertEqual(Entry.objects.using(DATABASE).get(lemma="pad").article, "het")
+        self.assertEqual(Entry.objects.using(DATABASE).get(lemma="belastingtarief").article, "het")
 
     def test_missing_sources_are_named(self) -> None:
         with self.assertRaisesMessage(CommandError, "missing sources"):
