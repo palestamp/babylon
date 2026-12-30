@@ -2,13 +2,13 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import Series, Step
 from planner.services.scheduler import Limits, Occurrence, replan
-from planner.services.weekview import DAY_END, DAY_START, build_week, monday_of
+from planner.services.weekview import DAY_END, DAY_START, Day, build_week, monday_of
 
 from .dialogs import dialogs
 from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain, make_work
@@ -324,6 +324,21 @@ class RestStripPageTests(FrozenClockMixin, TestCase):
         self.assertIn("rest 15 min", page)
         self.assertIn('data-rest-per-hour="15"', page)
         self.assertIn('data-draining="1"', page)
+
+
+class EnergyTests(SimpleTestCase):
+    def test_what_the_day_says_about_its_energy(self) -> None:
+        for drained, budget, text, fill, over in (
+            (270, 300, "4 h 30 min / 5 h", 90, ""),
+            (0, 0, "0 min · none allowed", None, ""),
+            (60, 0, "1 h · none allowed", None, "1 h over"),
+            (330, 300, "5 h 30 min / 5 h", 100, "30 min over"),
+            (45, None, "45 min · no limit", None, ""),
+        ):
+            with self.subTest(drained=drained, budget=budget):
+                day = Day(date(2026, 12, 7), drained=drained, budget=budget)
+
+                self.assertEqual((day.energy, day.energy_fill, day.energy_over), (text, fill, over))
 
 
 class OneDialogTests(FrozenClockMixin, TestCase):

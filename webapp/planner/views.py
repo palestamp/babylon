@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from urllib.parse import urlsplit
 
@@ -110,6 +111,17 @@ def series_list(request: HttpRequest) -> HttpResponse:
     def reason(step: Step) -> str:
         return result.placements[step.pk].reason
 
+    steps: defaultdict[int, list[Step]] = defaultdict(list)
+    for step in snapshot.steps:
+        steps[step.series_id].append(step)
+
+    def gap(series: Series) -> str:
+        """How late the project as a whole is planned to finish, or ""."""
+        if series.kind != Series.Kind.CHAIN:
+            return ""
+        progress = _progress(series, steps[series.pk], result)
+        return str(progress["gap"]) if progress["missed"] else ""
+
     def row(s: Standing) -> dict[str, object]:
         return {
             "series": s.series,
@@ -118,6 +130,7 @@ def series_list(request: HttpRequest) -> HttpResponse:
             "next": s.next,
             "waiting_for": s.waiting_for,
             "late": bool(s.late),
+            "gap": gap(s.series),
             "late_notes": " ".join(
                 [*(f"{step.title}: {reason(step)}." for step in s.late if reason(step))]
                 + result.notes.get(s.series.pk, [])
@@ -329,18 +342,28 @@ def _last_day(moment: datetime | None) -> date | None:
     return timezone.localdate(moment - timedelta(microseconds=1)) if moment else None
 
 
+def _timed(deadline: datetime) -> bool:
+    """A deadline with a time of its own; one at midnight means the whole day before."""
+    return timezone.localtime(deadline).time() != time()
+
+
 def _gap(deadline: datetime, finish: datetime, complete: bool) -> str:
     """How far the planned finish is from the deadline, in whole days as the page shows both ("2 days late"); on the day
-    of the deadline itself, hours. Time to spare only when the finish covers all of the work (`complete`)."""
+    of the deadline itself, and within 24 hours of a deadline with a time of its own, hours. Time to spare only when the
+    finish covers all of the work (`complete`)."""
     due, end = _last_day(deadline), _last_day(finish)
     assert due is not None and end is not None
     days = (end - due).days
     count = f"{abs(days)} day{'' if abs(days) == 1 else 's'}"
+    apart = abs(finish - deadline)
+    hours = not days or (_timed(deadline) and apart < timedelta(days=1))
     if finish > deadline:
-        return f"{count if days else scheduler.hm(finish - deadline)} late"
+        return f"{scheduler.hm(apart) if hours else count} late"
     if not complete:
         return ""
-    return f"{count} to spare" if days else "just in time"
+    if not hours:
+        return f"{count} to spare"
+    return f"{scheduler.hm(apart)} to spare" if _timed(deadline) and apart else "just in time"
 
 
 def _event_context(
@@ -380,6 +403,8 @@ def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> di
         "end": _last_day(finish),
         "due": _last_day(series.deadline),
         "missed": finish is not None and series.deadline is not None and finish > series.deadline,
+        "timed": series.deadline is not None and _timed(series.deadline),
+        "complete": complete,
         "gap": _gap(series.deadline, finish, complete) if series.deadline and finish else "",
     }
 

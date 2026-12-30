@@ -1170,7 +1170,7 @@ class TestPlanner(BrowserTestCase):
     def test_a_day_gets_a_budget_of_its_own_from_the_week(self) -> None:
         self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
         monday = self.page.locator(".week-head").first.locator(".week-budget")
-        expect(monday.locator("summary")).to_contain_text("0/300")
+        expect(monday.locator("summary")).to_contain_text("0 min / 5 h")
 
         monday.locator("summary").click()
         monday.locator("input[name=minutes]").fill("120")
@@ -1178,10 +1178,10 @@ class TestPlanner(BrowserTestCase):
 
         monday = self.page.locator(".week-head").first.locator(".week-budget")  # the week was swapped in place
         expect(monday).to_have_class("week-budget own")
-        expect(monday.locator("summary")).to_contain_text("0/120")
+        expect(monday.locator("summary")).to_contain_text("0 min / 2 h")
         monday.locator("summary").click()
         monday.locator("button:has-text('Usual budget')").click()
-        expect(self.page.locator(".week-head").first.locator("summary")).to_contain_text("0/300")
+        expect(self.page.locator(".week-head").first.locator("summary")).to_contain_text("0 min / 5 h")
         self.assert_no_js_errors()
 
     def test_the_week_can_be_paged(self) -> None:
@@ -1233,11 +1233,10 @@ class TestPlanner(BrowserTestCase):
                                 shown('.week-title'), shown('.week-when')];
                     })"""
                 )
-                # whole lines, the whole name box, the time: only a short card with a long name drops its time (half
-                # an hour has two lines; an hour has three, so one is kept for the time)
+                # whole lines, the whole name box, the time: from two lines on (half an hour), one is kept for the time
                 self.assertEqual(
                     cards,
-                    [[True, True, time_shown] for time_shown in (True, False, True, True, True, True)],
+                    [[True, True, True]] * 6,
                 )
 
     def test_marks_in_a_narrow_block_do_not_cover_its_text(self) -> None:

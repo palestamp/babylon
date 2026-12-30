@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timedelta, tzinfo
 
 from ..models import Series
 from ..solver import in_minutes
+from ..solver.explain import hm
 from .amounts import Left
 from .scheduler import NO_LIMITS, LabelOccurrence, Limits, Occurrence
 
@@ -132,6 +133,28 @@ class Day:
     def label_lanes(self) -> int:
         """How many labels lie next to each other at most."""
         return max((block.lanes for block in self.label_times), default=0)
+
+    @property
+    def energy(self) -> str:
+        """The day's draining work, and what it may be: "4 h 30 min / 5 h"."""
+        used = hm(timedelta(minutes=self.drained))
+        if self.budget is None:
+            return f"{used} · no limit"
+        if self.budget == 0:
+            return f"{used} · none allowed"
+        return f"{used} / {hm(timedelta(minutes=self.budget))}"
+
+    @property
+    def energy_fill(self) -> int | None:
+        """How full the day's meter is, in percent (None: there is nothing to fill)."""
+        return min(100, round(100 * self.drained / self.budget)) if self.budget else None
+
+    @property
+    def energy_over(self) -> str:
+        """How far over its budget the day is, or ""."""
+        if self.budget is None or self.drained <= self.budget:
+            return ""
+        return f"{hm(timedelta(minutes=self.drained - self.budget))} over"
 
 
 @dataclass
