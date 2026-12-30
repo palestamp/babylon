@@ -767,7 +767,7 @@ button.week-event {
 }
 
 /* what is drawn around a block, or along its bottom, needs the whole of it */
-.week-event:is(:focus-visible, .no-room, .dragging, .resizing, .week-label) {
+.week-event:is(:focus-visible, .no-room, .held, .dragging, .resizing, .week-label) {
   clip-path: none;
 }
 
@@ -836,7 +836,7 @@ button.week-event.week-label {
   box-shadow: none;
 }
 
-button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .resizing) {
+button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragging, .resizing) {
   --edge: var(--series, var(--faint));
   background-size: 5px 100%;
 }
@@ -1223,10 +1223,21 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
   overflow-wrap: anywhere;
 }
 
-/* dragging a block in the week */
+/* dragging a block in the week. A finger scrolls from a block as from anywhere else, and drags it after a hold
+   (`week-drag.js`), which must not select text or open the phone's menu */
 .week-event[data-move] {
   cursor: grab;
-  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* lifted by a finger, before it moves and while it does */
+.week-event.held {
+  --tint: var(--tint-active);
+  z-index: 6;
+  outline: 1px dashed var(--ink);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 
 .week-event.dragging {

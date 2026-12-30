@@ -1,11 +1,14 @@
 /* Dragging a block to another day or time, or its edge to another length. The drop saves in the background
-   (`week-save.js`). Held at the edge, the page turns. */
+   (`week-save.js`). Held at the edge, the page turns. A mouse or pen drags at once; a finger scrolls the week, and
+   drags only a block it was held still on. */
 (() => {
   const week = window.PlannerWeek;
   const { root, grid, parsed, swap } = week;
   const WEEK_SPAN = 18 * 60, SNAP = 5, THRESHOLD = 4, EDGE = 7, HOLD = 600;
+  const TOUCH_HOLD = 400, TOUCH_SLOP = 10; // how long a finger is held to lift a block, and how far it may tremble
   const pad = (n) => String(n).padStart(2, "0");
   let drag = null;
+  let held = false; // the finger on the screen has lifted a block: until the next touch it does nothing else
 
   // the rest a draining block of this length earns (the same rule as the planner's), shown as a strip under it
   function showRest(block, minutes) {
@@ -136,7 +139,16 @@
   };
   const span = (minutes) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`);
 
+  // the finger stayed where it was: from here on it drags
+  function pickUp() {
+    Object.assign(drag, { waiting: false, x: drag.last.clientX, y: drag.last.clientY });
+    held = true;
+    drag.block.classList.add("held");
+  }
+
   root.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) return; // a second finger
+    held = false;
     const block = event.target.closest(".week-event[data-move]");
     if (!block || event.button !== 0 || week.saving) return;
     const box = block.getBoundingClientRect();
@@ -144,18 +156,28 @@
       block, x: event.clientX, y: event.clientY, local: block.dataset.startLocal,
       day: block.closest(".week-col").dataset.date, moved: false, pointer: event.pointerId, from: location.href,
       resize: !block.classList.contains("cont-after") && event.clientY >= box.bottom - EDGE,
-      minutes: Number(block.dataset.minutes),
+      minutes: Number(block.dataset.minutes), touch: event.pointerType === "touch",
     };
     // a block shows only what falls on its day from 06:00: the rest of its length is not to be drawn on it
     drag.hidden = drag.minutes - (parseFloat(block.style.height) / 100) * WEEK_SPAN;
     block.dataset.height = block.style.height; // its own size, to put back when nothing changes
     block.setPointerCapture(event.pointerId);
+    if (drag.touch) {
+      Object.assign(drag, { waiting: true, last: event });
+      drag.timer = setTimeout(pickUp, TOUCH_HOLD);
+    }
   });
 
   function onMove(event) {
-    if (!drag) return;
+    if (!drag || event.pointerId !== drag.pointer) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < THRESHOLD) return;
+    const still = Math.hypot(dx, dy) < (drag.touch ? TOUCH_SLOP : THRESHOLD);
+    if (drag.waiting) {
+      drag.last = event;
+      if (!still) finish(event, true); // a swipe, which the browser scrolls with
+      return;
+    }
+    if (!drag.moved && still) return;
     drag.moved = true;
     root.classList.add("busy");
     if (drag.resize) {
@@ -184,6 +206,12 @@
     label.style.top = `${event.clientY + 14}px`;
   }
   root.addEventListener("pointermove", onMove);
+
+  // `touch-action` would have to say before a touch whether it scrolls, and that is known only after the hold. So the
+  // touch events say it: no scrolling under a block that is dragged, and no click or phone menu after a hold.
+  root.addEventListener("touchmove", (event) => { if (held || (drag && !drag.waiting)) event.preventDefault(); }, { passive: false });
+  root.addEventListener("touchend", (event) => { if (held) event.preventDefault(); }, { passive: false });
+  root.addEventListener("contextmenu", (event) => { if (held || drag?.touch) event.preventDefault(); });
 
   // what a drop is about, when that isn't clear; `null` is to cancel
   const EVENTS = [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]];
@@ -214,11 +242,11 @@
 
   function finish(event, cancel) {
     if (!drag) return;
-    const { block, moved, resize, from } = drag;
+    const { block, moved, resize, from, local } = drag;
     clearTimeout(drag.timer);
     const to = drag.to;
     const where = moved && !cancel && !resize ? target(event) : null;
-    block.classList.remove("dragging", "resizing");
+    block.classList.remove("held", "dragging", "resizing");
     hideRest();
     tip().hidden = true;
     if (moved) {
@@ -245,14 +273,14 @@
     };
     if (resize && moved && !cancel && to && to !== Number(block.dataset.minutes)) {
       put({ minutes: to });
-    } else if (where) {
+    } else if (where && `${where.date}T${where.time}` !== local) {
       put({ when_0: where.date, when_1: where.time });
     } else {
       putBack(block, from);
     }
   }
-  root.addEventListener("pointerup", (event) => finish(event, false));
-  root.addEventListener("pointercancel", (event) => finish(event, true));
+  root.addEventListener("pointerup", (event) => { if (event.pointerId === drag?.pointer) finish(event, false); });
+  root.addEventListener("pointercancel", (event) => { if (event.pointerId === drag?.pointer) finish(event, true); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(event, true); });
 
   // --- empty time: drag over it with a mouse or pen to choose a range, or click or tap it for an hour
