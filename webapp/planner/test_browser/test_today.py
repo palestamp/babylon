@@ -109,3 +109,28 @@ class TestToday(BrowserTestCase):
         expect(self.page.locator(".week-today")).to_be_hidden()
         expect(self.page.locator(".week-now")).to_be_in_viewport()
         self.assert_no_js_errors()
+
+    def test_the_changes_after_a_budget_open_by_keyboard_on_a_phone(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN, draining=True)
+        for position in (1, 2, 3):
+            Step.objects.create(series=chain, position=position, title=f"Chapter {position}", duration_minutes=60)
+        replan()
+        self.phone()
+        self.page.goto(self.url(reverse("planner:week") + "?start=2026-12-28"))
+        wednesday = self.page.locator(".week-head").nth(2)
+
+        wednesday.locator(".week-budget summary").click()
+        wednesday.locator("input[name=minutes]").fill("0")
+        wednesday.get_by_role("button", name="Save").click()
+
+        messages = self.page.locator("#messages")
+        expect(messages).to_contain_text("Wednesday’s budget changed from 300 to 0 min")
+        expect(messages.locator("table")).to_be_hidden()
+        messages.locator("summary").press("Enter")
+        expect(messages.locator("tbody tr").first).to_contain_text("Chapter 1")
+        width = self.page.evaluate("document.documentElement.scrollWidth")
+        self.assertLessEqual(width, 375)
+        messages.get_by_role("button", name="Undo").click()
+        expect(messages).to_contain_text("Undid: changed a day's budget")
+        self.assertFalse(DayBudget.objects.exists())
+        self.assert_no_js_errors()

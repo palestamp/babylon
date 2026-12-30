@@ -184,8 +184,9 @@ class PlannerWriteQueryBudgets(PlannerData):
         self.grow(6)
         self.assertEqual(small, measure(), "query count grows with the amount of data (N+1)")
         # the session and the user, two snapshots (each model once, and once what series wait for and labels leave
-        # out), the budget's write, the re-plan, the revision and the old ones, and the savepoints
-        self.assertLessEqual(small, 53)
+        # out), the steps before and after for the message, the budget as it was, the budget's write, the re-plan, the
+        # revision and the old ones, and the savepoints
+        self.assertLessEqual(small, 57)
 
     def test_a_snapshot_without_links(self) -> None:
         # one query for each model, and one for each of the two links however empty
