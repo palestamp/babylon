@@ -1,0 +1,11 @@
+{# What may already be here (`suggestions`: services/suggestions.Suggestion). #}
+<ul class="mb-2">
+  {% for found in suggestions %}
+    <li>
+      <a href="{% url 'library:book_detail' found.book.pk %}">{{ found.title }}</a>{% if found.book.author %}, {{ found.book.author }}{% endif %}
+      <small class="text-muted">
+        {% if found.in_volume %}in: {{ found.in_volume }} · {% endif %}{% if found.book.publisher %}{{ found.book.publisher }} · {% endif %}{% if found.book.publish_year %}{{ found.book.publish_year }} · {% endif %}{% if found.book.language_code %}{{ found.book.language_code }} · {% endif %}{{ found.state }}{% if found.read and found.state != 'read-not-owned' %} · read{% endif %}{% if found.rating %} · {{ found.rating }}★{% endif %}
+      </small>
+    </li>
+  {% endfor %}
+</ul>

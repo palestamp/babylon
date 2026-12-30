@@ -41,7 +41,7 @@ class RetryTests(TestCase):
         self.assertEqual(first["Location"], back["Location"])
         self.assertEqual(Book.objects.count(), 1)
 
-        self.post(submission="b" * 32)
+        self.post(submission="b" * 32, another_copy="on")  # a second copy
         self.run_worker()
         self.assertEqual(Book.objects.count(), 2)
 

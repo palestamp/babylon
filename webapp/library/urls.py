@@ -31,6 +31,7 @@ urlpatterns = [
         views.book_delete,
         name="book_delete",
     ),
+    path("books/suggestions", views.book_suggestions, name="book_suggestions"),
     path(
         "books/add",
         views.book_new,

@@ -190,7 +190,7 @@ class NewBookForm(BookForm):
         required=False,
     )
 
-    another_copy = forms.BooleanField(label="Add even if this ISBN is already here", required=False)
+    another_copy = forms.BooleanField(label="Add even if it seems to be here already", required=False)
 
     # one per opened form: the same form posted twice is one submission
     submission = forms.CharField(required=False, max_length=32, widget=forms.HiddenInput)
