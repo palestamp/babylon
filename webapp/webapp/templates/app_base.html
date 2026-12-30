@@ -5,7 +5,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
     <title>
       {% block title %}
         Babylon
@@ -21,6 +20,7 @@
     <link rel="shortcut icon" type="image/png" href="{% static 'webapp/images/favicon.ico' %}" />
 
     <script src="{% static 'webapp/js/htmx.min.js' %}" defer></script>
+    <script src="{% static 'webapp/js/request-errors.js' %}" defer></script>
     <script src="{% static 'webapp/js/alpine.min.js' %}" defer></script>
 
     {% block jsscripts %}
@@ -30,14 +30,15 @@
     {% block head %}{% endblock %}
   </head>
   <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-    <header></header>
-    <nav class="container navbar navbar-light navbar-expand-sm">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="container navbar navbar-light navbar-expand-sm" aria-hidden="true">
       <span class="navbar-text"></span>
-    </nav>
+    </div>
     <div class="header-tabbed">
       <div class="container-fluid">
         <h2 class="site-title" aria-label="Babylon"><a href="{% url 'home' %}" title="home"><span style="--i:0">B</span><span style="--i:1">a</span><span style="--i:2">b</span><span style="--i:3">y</span><span style="--i:4">l</span><span style="--i:5">o</span><span style="--i:6">n</span></a></h2>
 
+        <nav class="site-nav" aria-label="Sections">
         <ul class="nav nav-tabs">
           {# a phone has no room for the title: this leads home instead #}
           <li class="nav-item home-tab">
@@ -47,13 +48,14 @@
 
           {% endblock %}
         </ul>
+        </nav>
       </div>
     </div>
 
-    <div class="container-fluid">
+    <main id="main" class="container-fluid" tabindex="-1">
       <div class="row">
         <div class="col-lg-12">
-          <div id="messages">
+          <div id="messages" aria-live="polite">
             {% for message in messages %}
               <div class="alert alert-{{ message.level_tag }}" role="alert">{{ message }}</div>
             {% endfor %}
@@ -63,8 +65,9 @@
           {% endblock %}
         </div>
       </div>
-    </div>
+    </main>
 
+    <div id="request-error" class="request-error" role="alert"></div>
     <footer>{% block footer %}{% endblock %}</footer>
     {% if feedback_app %}
       {% include 'feedback/box.html' %}

@@ -75,6 +75,13 @@
                     actions: false,
                     responsive: true,
                     config: config
+                }).then(result => {
+                    // a layer with nothing to draw is still announced as an image, one without a name
+                    el.querySelectorAll('g.role-mark:empty').forEach(layer => {
+                        layer.removeAttribute('role');
+                        layer.removeAttribute('aria-roledescription');
+                    });
+                    return result;
                 });
             };
             render().then(result => {

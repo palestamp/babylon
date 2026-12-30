@@ -33,6 +33,8 @@ from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, Viewp
 
 from library.models import ApiToken
 
+AXE = Path(__file__).parent / "testing" / "axe.min.js"  # vendored, see scripts/vendor-js.sh
+
 VIEWPORTS: dict[str, ViewportSize] = {
     "mobile": {"width": 375, "height": 800},
     "tablet": {"width": 768, "height": 900},
@@ -109,6 +111,18 @@ class BrowserTestCase(StaticLiveServerTestCase):
     def _record_console_error(self, message: ConsoleMessage) -> None:
         if message.type == "error" and "Failed to load resource" not in message.text:
             self.js_errors.append(message.text)
+
+    def assert_accessible(self) -> None:
+        """axe-core finds nothing serious or critical on the page as it is now."""
+        self.page.wait_for_load_state("networkidle")
+        if not self.page.evaluate("'axe' in window"):
+            self.page.add_script_tag(content=AXE.read_text())
+        found = self.page.evaluate(
+            """async () => (await axe.run(document, { resultTypes: ['violations'] })).violations
+                .filter(v => v.impact === 'serious' || v.impact === 'critical')
+                .map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')}`)"""
+        )
+        self.assertEqual(found, [])
 
     def assert_no_js_errors(self) -> None:
         self.assertEqual(self.js_errors, [])

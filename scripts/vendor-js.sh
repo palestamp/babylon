@@ -9,6 +9,8 @@ shared=webapp/webapp/static/webapp/js  # used by every page
 
 npm ci --ignore-scripts
 
+# the accessibility checker of the browser tests (`BrowserTestCase.assert_accessible`); no page loads it
+cp node_modules/axe-core/axe.min.js webapp/webapp/testing/axe.min.js
 cp node_modules/alpinejs/dist/cdn.min.js "$shared/alpine.min.js"
 cp node_modules/@zxing/library/umd/index.min.js "$dest/zxing-library.min.js"
 cp node_modules/htmx.org/dist/htmx.min.js "$shared/htmx.min.js"
