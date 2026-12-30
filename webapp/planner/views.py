@@ -26,6 +26,7 @@ from .actions import (
     reports_moves,
     warn_overlaps,
 )
+from .dialogs import week_dialogs
 from .forms import (
     STEP_TITLE_LENGTH,
     ImportedSeriesForm,
@@ -169,20 +170,18 @@ def week(request: HttpRequest) -> HttpResponse:
         result.label_times,
         _amounts_left(snapshot, actionable),
     )
+    tomorrow = timezone.localdate(now) + timedelta(days=1)
+    work_label = snapshot.work.hours if snapshot.work is not None else None
     return render(
         request,
         "planner/week.html",
         {
             "week": grid,
             "this_week": monday_of(timezone.localdate(now)),
-            "now": now,
-            "tomorrow": timezone.localdate(now) + timedelta(days=1),
-            "actionable": actionable,
-            "movable": movable,
+            "dialogs": week_dialogs(grid, actionable, tomorrow, work_label),
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.tiring),
             "warning": result.warning,
-            "work_label": snapshot.work.hours if snapshot.work is not None else None,
             "work_days": _working_intervals(snapshot, result).keys(),
         },
     )

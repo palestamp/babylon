@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
-from planner.models import GoogleSync, Label, Series, Skip, Step, StepPart
+from planner.models import GoogleSync, Label, Revision, Series, Skip, Step, StepPart
 from planner.palette import PRESETS
 from planner.services import config, editing, work_calendar
 from planner.services.scheduler import replan
@@ -817,12 +817,67 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
 
         self.page.locator(".week-event", has_text="Dentist").click()
+        expect(dialog.locator("input[name=end]")).to_be_hidden()  # built anew: nothing is left open
+        dialog.get_by_role("button", name="Move to…").click()
         self.page.locator(".week-detail:visible").locator("input[name=end]").fill("11:30")
         self.page.locator(".week-detail:visible").get_by_role("button", name="Save").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # saved and closed
         self.assertEqual(Skip.objects.get(series=dentist).duration_minutes, 90)
         self.assertTrue(self.page.evaluate("window.__loaded === true"))  # no reload
+        self.assert_no_js_errors()
+
+    def test_one_dialog_serves_every_block_on_a_phone(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        for title, hour in (("Dentist", 10), ("Barber", 14)):
+            Series.objects.create(
+                title=title,
+                kind=Series.Kind.SINGLE,
+                start=datetime.combine(monday, time(hour), tzinfo=tz),
+                duration_minutes=60,
+            )
+        chain = Series.objects.create(
+            title="Reading",
+            kind=Series.Kind.CHAIN,
+            not_before=datetime.combine(monday + timedelta(days=1), time(9), tzinfo=tz),
+        )
+        Step.objects.create(series=chain, position=1, title="Novel", duration_minutes=60, amount=80, unit="pages")
+        replan()
+        self.page.set_viewport_size({"width": 375, "height": 800})
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        dialog = self.page.locator(".week-detail")
+
+        for title in ("Dentist", "Barber", "Dentist"):
+            block = self.page.locator(".week-event", has_text=title)
+            block.click()
+            expect(dialog).to_have_count(1)
+            expect(dialog.locator("h3")).to_contain_text(title)
+            expect(dialog.locator(".modal-close")).to_be_focused()
+            self.page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            expect(block).to_be_focused()
+
+        self.page.locator(".week-event", has_text="Novel").click()
+        dialog.get_by_role("button", name="Partly done…").click()
+        expect(dialog).to_contain_text("of 80 pages done")
+        dialog.get_by_label("pages finished").fill("20")
+        expect(dialog.locator(".partly-done-worth")).to_have_text("≈ 15 min")
+        dialog.locator(".modal-close").click()
+
+        wrap = self.page.locator(".week-wrap")
+        for end in ("11:30", "11:45"):  # saved twice over: each save is sent once, and the day stays in view
+            self.page.locator(".week-event", has_text="Dentist").click()
+            dialog.get_by_role("button", name="Move to…").click()
+            dialog.get_by_label("end time").fill(end)
+            wrap.evaluate("(element) => { element.scrollLeft = 40 }")
+            with self.page.expect_response(lambda response: response.url.endswith("/planner/place/")):
+                dialog.get_by_role("button", name="Save").click()
+            expect(dialog).to_have_count(0)
+            expect(self.page.locator(".week-event", has_text="Dentist")).to_contain_text("10:00")
+            self.assertEqual(wrap.evaluate("(element) => element.scrollLeft"), 40)
+        self.assertEqual(Skip.objects.get().duration_minutes, 105)
+        self.assertEqual(Revision.objects.count(), 2)
         self.assert_no_js_errors()
 
     def test_a_drag_can_be_undone_from_the_toast_and_from_the_keyboard(self) -> None:

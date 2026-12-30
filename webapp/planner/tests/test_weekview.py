@@ -10,6 +10,7 @@ from planner.models import Series, Step
 from planner.services.scheduler import Limits, Occurrence, replan
 from planner.services.weekview import DAY_END, DAY_START, build_week, monday_of
 
+from .dialogs import dialogs
 from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain, make_work
 
 MONDAY = date(2026, 12, 7)
@@ -209,7 +210,8 @@ class WeekPageTests(TestCase):
 
         response = self.get(start=timezone.localtime(start).date().isoformat())
 
-        self.assertContains(response, '<p class="modal-description">Ak 4:387-392, pp. 18-19</p>')
+        found = [d["step"].get("description") for d in dialogs(response.content.decode()).values() if "step" in d]
+        self.assertEqual(found, ["Ak 4:387-392, pp. 18-19"])
 
     def test_an_event_wholly_under_another_stays_and_can_be_moved_or_skipped(self) -> None:
         monday = monday_of(timezone.localdate()) + timedelta(days=7)  # all of it still to come
@@ -322,3 +324,24 @@ class RestStripPageTests(FrozenClockMixin, TestCase):
         self.assertIn("rest 15 min", page)
         self.assertIn('data-rest-per-hour="15"', page)
         self.assertIn('data-draining="1"', page)
+
+
+class OneDialogTests(FrozenClockMixin, TestCase):
+    def test_the_page_has_one_dialog_however_many_blocks(self) -> None:
+        self.client.force_login(get_user_model().objects.create_superuser("one", password="p"))
+
+        def page(events: int) -> str:
+            Series.objects.all().delete()
+            for n in range(events):
+                Series.objects.create(
+                    title=f"Event {n}",
+                    kind=Series.Kind.SINGLE,
+                    start=at(12, 8, 8) + timedelta(hours=n),
+                    duration_minutes=45,
+                )
+            return self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
+
+        few, many = page(1), page(8)
+
+        self.assertEqual(len(dialogs(many)), 8)
+        self.assertEqual((few.count("<form"), few.count('role="dialog"')), (many.count("<form"), 1))

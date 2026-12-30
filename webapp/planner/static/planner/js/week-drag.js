@@ -1,0 +1,257 @@
+/* Dragging a block to another day or time, or its edge to another length. The drop saves in the background
+   (`week-save.js`). Held at the edge, the page turns. */
+(() => {
+  const week = window.PlannerWeek;
+  const { root, grid, parsed, swap } = week;
+  const WEEK_SPAN = 18 * 60, SNAP = 5, THRESHOLD = 4, EDGE = 7, HOLD = 600;
+  const pad = (n) => String(n).padStart(2, "0");
+  let drag = null;
+
+  // the rest a draining block of this length earns (the same rule as the planner's), shown as a strip under it
+  function showRest(block, minutes) {
+    let ghost = root.querySelector(".week-rest.ghost");
+    const perHour = Number(grid().dataset.restPerHour), cap = Number(grid().dataset.restCap);
+    const rest = block.dataset.draining && perHour ? Math.ceil((Math.min(minutes, cap) * perHour) / 60 / SNAP) * SNAP : 0;
+    if (!rest) { if (ghost) ghost.remove(); return; }
+    if (!ghost) {
+      ghost = document.createElement("div");
+      ghost.className = "week-rest ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      root.appendChild(ghost);
+    }
+    const box = block.getBoundingClientRect();
+    const column = grid().querySelector(".week-col").getBoundingClientRect().height;
+    ghost.style.setProperty("--series", getComputedStyle(block).getPropertyValue("--series"));
+    ghost.title = `rest ${rest} min: no other draining block can start here`;
+    Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.bottom}px`, width: `${box.width}px`, height: `${(rest / WEEK_SPAN) * column}px` });
+  }
+  const hideRest = () => { root.classList.remove("busy"); root.querySelector(".week-rest.ghost")?.remove(); };
+  const tip = () => root.querySelector(".week-drag-time");
+
+  function target(event) {
+    const cols = [...grid().querySelectorAll(".week-col")];
+    const column = cols.find((c) => {
+      const r = c.getBoundingClientRect();
+      return event.clientX >= r.left && event.clientX < r.right;
+    });
+    if (!column) return null;
+    const { height, top } = column.getBoundingClientRect();
+    const slipped = drag.top === undefined ? 0 : top - drag.top; // another week's grid may begin higher or lower
+    const minutes = Math.round(((event.clientY - drag.y - slipped) / height) * WEEK_SPAN / SNAP) * SNAP;
+    const [date, clock] = drag.local.split("T");
+    const [y, m, d] = date.split("-").map(Number);
+    const [h, mi] = clock.split(":").map(Number);
+    const moved = new Date(Date.UTC(y, m - 1, d, h, mi + minutes) + Date.parse(column.dataset.date) - Date.parse(drag.day));
+    return {
+      date: `${moved.getUTCFullYear()}-${pad(moved.getUTCMonth() + 1)}-${pad(moved.getUTCDate())}`,
+      time: `${pad(moved.getUTCHours())}:${pad(moved.getUTCMinutes())}`,
+    };
+  }
+
+  // --- dragging to another week: hold the block beside the days, or over "previous" / "next", and the page turns
+
+  function turnTo(event) {
+    const inside = (r) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+    const links = { previous: document.getElementById("week-previous"), next: document.getElementById("week-next") };
+    for (const [way, link] of Object.entries(links)) if (inside(link.getBoundingClientRect())) return { way, link };
+    const wrap = root.querySelector(".week-wrap"), cols = grid().querySelectorAll(".week-col");
+    const first = cols[0].getBoundingClientRect(), last = cols[cols.length - 1].getBoundingClientRect();
+    if (event.clientY < first.top || event.clientY > first.bottom) return null;
+    if (event.clientX < first.left && wrap.scrollLeft <= 0) return { way: "previous", link: links.previous };
+    const end = Math.min(last.right, window.innerWidth - 12);
+    if (event.clientX >= end && last.right <= window.innerWidth + 1) return { way: "next", link: links.next };
+    return null;
+  }
+
+  function watchEdge(event) {
+    drag.last = event;
+    const turn = turnTo(event);
+    if (turn?.way === drag.way) return turn;
+    clearTimeout(drag.timer);
+    drag.way = turn?.way;
+    if (turn) drag.timer = setTimeout(turnPage, HOLD);
+    return turn;
+  }
+
+  async function turnPage() {
+    const mine = drag;
+    const turn = mine && turnTo(mine.last);
+    if (!turn) return;
+    try {
+      const response = await fetch(turn.link.href, { credentials: "same-origin" });
+      if (!response.ok) return;
+      const page = await parsed(response);
+      if (drag !== mine) return; // dropped meanwhile
+      lift();
+      swap(page, response.url, ["week-head", "week-body"]);
+      const { kind, id, original } = mine.block.dataset;
+      grid().querySelectorAll(".week-event[data-move]").forEach((block) => {
+        const same = block.dataset.kind === kind && block.dataset.id === id && block.dataset.original === original;
+        if (same) block.classList.add("lifted");
+      });
+      onMove(mine.last);
+      mine.timer = setTimeout(turnPage, HOLD); // held on: the week after that
+    } catch (error) {
+      /* no connection: the block stays on the week shown */
+    }
+  }
+
+  // take the block out of the week, which is about to be replaced, and keep it under the pointer
+  function lift() {
+    if (drag.top !== undefined) return;
+    const { block, last } = drag;
+    const box = block.getBoundingClientRect();
+    drag.top = block.closest(".week-col").getBoundingClientRect().top;
+    Object.assign(block.style, {
+      left: `${box.left - (last.clientX - drag.x)}px`, top: `${box.top - (last.clientY - drag.y)}px`,
+      width: `${box.width}px`, height: `${box.height}px`,
+    });
+    root.setPointerCapture(drag.pointer);
+    root.appendChild(block);
+  }
+
+  // nothing was changed: the block goes back to where it was, and so does the page
+  async function putBack(block, from) {
+    if (block.parentElement !== root) {
+      block.style.transform = "";
+      block.style.height = block.dataset.height;
+      return;
+    }
+    block.remove();
+    try {
+      const response = await fetch(from, { credentials: "same-origin" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!drag) swap(await parsed(response), response.url, ["week-head", "week-body"]);
+    } catch (error) {
+      location.assign(from);
+    }
+  }
+
+  const hhmm = (local, plus) => {
+    const [date, clock] = local.split("T");
+    const [y, m, d] = date.split("-").map(Number);
+    const [h, mi] = clock.split(":").map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d, h, mi + plus));
+    return `${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`;
+  };
+  const span = (minutes) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`);
+
+  root.addEventListener("pointerdown", (event) => {
+    const block = event.target.closest(".week-event[data-move]");
+    if (!block || event.button !== 0 || week.saving) return;
+    const box = block.getBoundingClientRect();
+    drag = {
+      block, x: event.clientX, y: event.clientY, local: block.dataset.startLocal,
+      day: block.closest(".week-col").dataset.date, moved: false, pointer: event.pointerId, from: location.href,
+      resize: !block.classList.contains("cont-after") && event.clientY >= box.bottom - EDGE,
+      minutes: Number(block.dataset.minutes),
+    };
+    // a block shows only what falls on its day from 06:00: the rest of its length is not to be drawn on it
+    drag.hidden = drag.minutes - (parseFloat(block.style.height) / 100) * WEEK_SPAN;
+    block.dataset.height = block.style.height; // its own size, to put back when nothing changes
+    block.setPointerCapture(event.pointerId);
+  });
+
+  function onMove(event) {
+    if (!drag) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < THRESHOLD) return;
+    drag.moved = true;
+    root.classList.add("busy");
+    if (drag.resize) {
+      const column = drag.block.closest(".week-col").getBoundingClientRect().height;
+      drag.to = Math.max(5, Math.round((drag.minutes + (dy / column) * WEEK_SPAN) / SNAP) * SNAP);
+      drag.block.classList.add("resizing");
+      drag.block.style.height = `${(Math.max(0, drag.to - drag.hidden) / WEEK_SPAN) * column}px`;
+      showRest(drag.block, drag.to);
+      const label = tip();
+      label.hidden = false;
+      label.textContent = `until ${hhmm(drag.local, drag.to)} – ${span(drag.to)}`;
+      label.style.left = `${event.clientX + 14}px`;
+      label.style.top = `${event.clientY + 14}px`;
+      return;
+    }
+    drag.block.classList.add("dragging");
+    drag.block.style.transform = `translate(${dx}px, ${dy}px)`;
+    showRest(drag.block, drag.minutes);
+    const turn = watchEdge(event);
+    const where = target(event);
+    const label = tip();
+    label.hidden = !where && !turn;
+    if (label.hidden) return;
+    label.textContent = turn ? `hold for the ${turn.way} week` : `${where.date} ${where.time}`;
+    label.style.left = `${Math.min(event.clientX + 14, window.innerWidth - label.offsetWidth - 4)}px`;
+    label.style.top = `${event.clientY + 14}px`;
+  }
+  root.addEventListener("pointermove", onMove);
+
+  // what a drop is about, when that isn't clear; `null` is to cancel
+  const EVENTS = [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]];
+  const PARTS = [["part", "Only this part"], ["step", "Whole step from here"], [null, "Cancel"]];
+  function ask(question, choices, x, y) {
+    return new Promise((resolve) => {
+      const box = document.createElement("div");
+      box.className = "week-scope";
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-label", question);
+      const done = (value) => { box.remove(); document.removeEventListener("keydown", onKey, true); resolve(value); };
+      const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+      for (const [value, text] of choices) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = value ? "btn btn-default btn-sm" : "btn btn-link btn-sm";
+        button.textContent = text;
+        button.addEventListener("click", () => done(value));
+        box.appendChild(button);
+      }
+      box.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
+      box.style.top = `${Math.min(y, window.innerHeight - 160)}px`;
+      document.addEventListener("keydown", onKey, true);
+      root.appendChild(box);
+      box.querySelector("button").focus();
+    });
+  }
+
+  function finish(event, cancel) {
+    if (!drag) return;
+    const { block, moved, resize, from } = drag;
+    clearTimeout(drag.timer);
+    const to = drag.to;
+    const where = moved && !cancel && !resize ? target(event) : null;
+    block.classList.remove("dragging", "resizing");
+    hideRest();
+    tip().hidden = true;
+    if (moved) {
+      const swallow = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+      block.addEventListener("click", swallow, true);
+      setTimeout(() => block.removeEventListener("click", swallow, true), 0);
+    }
+    drag = null;
+    const put = async (change) => {
+      const values = { kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", ...change };
+      if (block.dataset.recurring) {
+        const scope = await ask("change which events", EVENTS, event.clientX, event.clientY);
+        if (!scope) { putBack(block, from); return; }
+        values.scope = scope;
+      }
+      // one of several parts put later: the rest would fill the time it leaves, unless the whole step waits
+      let address = null;
+      if (block.dataset.stepMove && change.when_0 && `${change.when_0}T${change.when_1}` > block.dataset.startLocal) {
+        const what = await ask("move only this part, or the whole step", PARTS, event.clientX, event.clientY);
+        if (!what) { putBack(block, from); return; }
+        if (what === "step") address = block.dataset.stepMove;
+      }
+      week.save(block, values, address);
+    };
+    if (resize && moved && !cancel && to && to !== Number(block.dataset.minutes)) {
+      put({ minutes: to });
+    } else if (where) {
+      put({ when_0: where.date, when_1: where.time });
+    } else {
+      putBack(block, from);
+    }
+  }
+  root.addEventListener("pointerup", (event) => finish(event, false));
+  root.addEventListener("pointercancel", (event) => finish(event, true));
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(event, true); });
+})();

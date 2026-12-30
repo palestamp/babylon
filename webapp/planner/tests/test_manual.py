@@ -10,6 +10,7 @@ from planner.services import editing
 from planner.services.editing import PlannerError
 from planner.services.scheduler import replan
 
+from .dialogs import dialogs
 from .helpers import NOW, FrozenClockMixin, at, make_chain, make_plan, make_work
 
 
@@ -166,7 +167,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
         self.assertEqual(page.count("data-move="), 2)  # both parts: they are later than NOW
         self.assertIn("week-event pinned", page)
         self.assertEqual(page.count('class="week-mark"'), 1)  # only the block you placed by hand
-        self.assertIn(">manually scheduled", page)
+        self.assertEqual(len([d for d in dialogs(page).values() if "manually scheduled" in d.get("pinned", "")]), 1)
 
     def test_the_week_can_be_swapped_in_place(self) -> None:
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
@@ -374,11 +375,11 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.week()
 
-        self.assertEqual(page.count("Move to…</button>"), 2)
-        self.assertEqual(page.count('name="end"'), 2)  # start and end time, not a length
-        self.assertNotIn("<h4>Length</h4>", page)
-        self.assertNotIn("drag the bottom edge", page)
-        self.assertIn("<h3>1. Step 1", page)
+        panels = dialogs(page).values()
+        moves = [panel["move"] for panel in panels if "move" in panel]
+        self.assertEqual(len(moves), 2)
+        self.assertTrue(all({"date", "from", "to"} <= move.keys() for move in moves))  # an end, not a length
+        self.assertIn((1, "Step 1"), [(panel["step"]["position"], panel["step"]["title"]) for panel in panels])
 
     def test_only_the_next_part_can_be_finished(self) -> None:
         make_chain(2)
@@ -386,7 +387,7 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.week()
 
-        self.assertEqual(page.count('name="done" value="1"'), 1)
+        self.assertEqual(len([panel for panel in dialogs(page).values() if "finish" in panel]), 1)
         self.assertNotIn("start now", page)
 
     def test_a_pinned_part_whose_time_is_over_can_still_be_finished(self) -> None:
@@ -397,8 +398,9 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.week()
 
-        self.assertIn(f'action="/planner/parts/{part.pk}/done/"', page)
-        self.assertIn(">Schedule automatically</button>", page)
+        (panel,) = [d for d in dialogs(page).values() if "finish" in d]
+        self.assertEqual(panel["finish"]["done"], f"/planner/parts/{part.pk}/done/")
+        self.assertIn("unpin", panel)
 
     def test_unpin_and_skip_appear_only_where_they_apply(self) -> None:
         chain = make_chain(1, opens=None, closes=None)
@@ -408,15 +410,16 @@ class DialogTests(FrozenClockMixin, TestCase):
 
         page = self.week()
 
-        self.assertIn(">Schedule automatically</button>", page)
-        self.assertEqual(page.count("skip this one"), 5)  # Work's five occurrences, not the chain part
+        panels = dialogs(page).values()
+        self.assertEqual(len([panel for panel in panels if "unpin" in panel]), 1)
+        self.assertEqual(len([panel for panel in panels if "skip" in panel]), 5)  # Work's occurrences, not the part
 
     def test_something_over_has_no_fields(self) -> None:
         Series.objects.create(title="Gone", kind=Series.Kind.SINGLE, start=at(12, 6, 9), duration_minutes=60)
 
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
-        self.assertNotIn("Move to…", page)
+        self.assertFalse([panel for panel in dialogs(page).values() if "move" in panel])
 
 
 class RescheduleTests(FrozenClockMixin, TestCase):

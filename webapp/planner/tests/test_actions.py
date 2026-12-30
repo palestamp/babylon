@@ -9,6 +9,7 @@ from planner.models import Step, StepPart
 from planner.services import editing, scheduler
 from planner.services.scheduler import replan
 
+from .dialogs import dialogs
 from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
 
 
@@ -74,8 +75,9 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:week"))
 
-        self.assertContains(page, ">Schedule automatically<")
-        self.assertContains(page, ">manually scheduled")
+        (pinned,) = [d for d in dialogs(page.content.decode()).values() if "unpin" in d]
+        self.assertEqual(pinned["unpin"], reverse("planner:part_unpin", args=[part.pk]))
+        self.assertTrue(pinned["pinned"].startswith("manually scheduled"))
 
     def test_the_week_opens_a_panel_with_the_same_actions(self) -> None:
         make_work()
@@ -110,8 +112,9 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
     def test_the_week_carries_the_reason(self) -> None:
         week = self.client.get(reverse("planner:week"))
 
-        self.assertContains(week, "why here: the next &quot;18:00-22:00&quot; starts")
-        self.assertContains(week, "why here: right after step 1")
+        reasons = " | ".join(d.get("why", "") for d in dialogs(week.content.decode()).values())
+        self.assertIn('the next "18:00-22:00" starts', reasons)
+        self.assertIn("right after step 1", reasons)
 
     def test_the_series_page_leaves_the_reasons_to_the_week(self) -> None:
         self.assertNotContains(self.client.get(reverse("planner:series_detail", args=[self.chain.pk])), "why here")
