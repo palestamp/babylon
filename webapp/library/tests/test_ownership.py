@@ -63,12 +63,12 @@ class OwnershipTests(TestCase):
         self.assertFalse(List.objects.filter(user=self.tenant).exists())
 
     def test_reading_a_work_is_ones_own(self) -> None:
-        self.client.patch(reverse("library:work_toggle_read", args=[self.work.pk]))
+        self.client.patch(reverse("library:work_set_read", args=[self.work.pk]), "read=true")
         self.assertEqual(
             set(WorkRead.objects.values_list("user__username", "date_read")),
             {("owner", date(2024, 2, 1)), ("tenant", date.today())},
         )
-        self.client.patch(reverse("library:work_toggle_read", args=[self.work.pk]))
+        self.client.patch(reverse("library:work_set_read", args=[self.work.pk]), "read=false")
         self.assertEqual(list(WorkRead.objects.values_list("user__username", flat=True)), ["owner"])
 
     def test_two_people_may_both_have_a_list_called_fiction(self) -> None:

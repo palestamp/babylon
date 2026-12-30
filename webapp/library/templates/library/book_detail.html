@@ -49,16 +49,13 @@
 
       <p class="book-status">
         <span class="status-pill status-{{ status.ownership|slugify }}">{{ status.ownership }}</span>
-        {% if not perms.library.keep_reading %}
-        {% elif status.is_read %}
-          <span class="status-pill status-read">read{% if status.rating %} <span class="status-stars" aria-label="{{ status.rating }} out of 5">{% for i in '12345'|make_list %}{% if forloop.counter <= status.rating %}⭑{% endif %}{% endfor %}</span>{% endif %}</span>
-        {% else %}
-          <span class="status-pill status-unread">unread</span>
-        {% endif %}
+        {% if perms.library.keep_reading %}{% include './partials/read_pill.html' %}{% endif %}
       </p>
     </header>
 
     <div class="book-body">
+      {% if works %}{% include './partials/works_checklist.html' %}{% endif %}
+
       {% if perms.library.keep_reading %}
       <section class="book-lists" x-data="{ adding: false, listId: '', newListName: '' }">
         {% if lists %}
@@ -105,29 +102,6 @@
             {% if book.publish_year %}<dt>Edition year</dt><dd>{{ book.publish_year }}</dd>{% endif %}
           </dl>
         </section>
-      {% endif %}
-
-      {% if works %}
-        <details class="book-section book-works">
-          <summary>
-            <h2 class="book-section-title">Works <small class="text-muted">({{ works|length }} work{{ works|length|pluralize }})</small></h2>
-            {% if perms.library.keep_reading %}
-              {% if works_progress.percent is not None %}
-                <small class="text-muted">{{ works_progress.read_pages }} / {{ book.number_of_pages }} pages read ({{ works_progress.percent }}%)</small>
-              {% elif works_progress.too_long and works_progress.read_pages %}
-                <small class="text-muted">{{ works_progress.read_pages }} pages read</small>
-              {% endif %}
-            {% endif %}
-          </summary>
-          {% if works_progress.too_long %}
-            <p class="small text-danger">The works add up to {{ works_progress.total_pages }} pages, but the book has {{ book.number_of_pages }}: check the lengths.</p>
-          {% endif %}
-          <div class="list-group">
-            {% for work in works %}
-              {% include './partials/work_item.html' with work=work allow_modify=False %}
-            {% endfor %}
-          </div>
-        </details>
       {% endif %}
 
       {% if recommendations %}

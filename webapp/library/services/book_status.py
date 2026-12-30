@@ -17,11 +17,13 @@ class BookStatus:
 
     ownership: str  # "owned" | "sold" | "not owned"
     is_read: bool
+    is_started: bool  # some of its works were read, the book as a whole wasn't
     rating: int | None  # average of the rated reviews, rounded to whole stars
 
 
-def get_book_status(book: Book) -> BookStatus:
-    """Uses `book.reviews.all()`: prefetch one reader's `reviews` (it is their status)."""
+def get_book_status(book: Book, works_read: int = 0) -> BookStatus:
+    """Uses `book.reviews.all()`: prefetch one reader's `reviews` (it is their status); `works_read` is how many of
+    its works they read."""
     reviews = list(book.reviews.all())
     ratings = [r.rating for r in reviews if r.rating]
     if book.is_sold():
@@ -33,6 +35,7 @@ def get_book_status(book: Book) -> BookStatus:
     return BookStatus(
         ownership=ownership,
         is_read=bool(reviews),
+        is_started=bool(works_read) and not reviews,
         rating=round(sum(ratings) / len(ratings)) if ratings else None,
     )
 

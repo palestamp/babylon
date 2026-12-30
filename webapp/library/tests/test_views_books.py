@@ -36,11 +36,12 @@ class BookListPageTests(TestCase):
         from library.models import List
         from library.services.book_search import quick_filters
 
-        self.assertEqual([label for label, _ in quick_filters(owner().pk)], ["all", "unread", "read"])
+        self.assertEqual([label for label, _ in quick_filters(owner().pk)], ["all", "continue", "unread", "read"])
         List.objects.create(name="Next Reads", user=owner())
         List.objects.create(name="Sell", user=owner())
         self.assertEqual(
-            [label for label, _ in quick_filters(owner().pk)], ["all", "next reads", "unread", "read", "to sell"]
+            [label for label, _ in quick_filters(owner().pk)],
+            ["all", "continue", "next reads", "unread", "read", "to sell"],
         )
 
     def test_quick_filter_queries_select_the_expected_books(self):

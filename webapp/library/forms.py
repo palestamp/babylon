@@ -270,8 +270,10 @@ class WorkForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         model = Work
         fields = ["title", "number_of_pages"]
         widgets = {
-            "title": forms.TextInput(attrs={"placeholder": "Enter work title..."}),
-            "number_of_pages": forms.NumberInput(attrs={"placeholder": "Pages", "min": 1}),
+            "title": forms.TextInput(attrs={"placeholder": "Enter work title...", "aria-label": "Title of the work"}),
+            "number_of_pages": forms.NumberInput(
+                attrs={"placeholder": "Pages", "aria-label": "Its number of pages", "min": 1}
+            ),
         }
 
     def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:

@@ -29,12 +29,12 @@ class TestWorksService(TestCase):
         work = works_service.add_work(make_book(), title="A", number_of_pages=None, read=True, reader=None)
         self.assertFalse(WorkRead.objects.filter(work=work).exists())
 
-    def test_set_date_read_toggles_read(self):
+    def test_a_date_marks_it_read_and_clearing_it_keeps_the_read(self):
         work = works_service.add_work(make_book(), title="A", number_of_pages=None, read=False, reader=owner().pk)
         works_service.set_date_read(work, owner().pk, date(2024, 1, 2))
         self.assertEqual(read_date(work), (True, date(2024, 1, 2)))
         works_service.set_date_read(work, owner().pk, None)
-        self.assertEqual(read_date(work), (False, None))
+        self.assertEqual(read_date(work), (True, None))
 
     def test_import_titles_merges_and_orders(self):
         book = make_book()

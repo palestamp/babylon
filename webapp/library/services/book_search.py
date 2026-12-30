@@ -221,6 +221,8 @@ def parse(query: str) -> ExpressionNode | None:
 # A chip that needs a list is hidden while that list does not exist.
 QUICK_FILTERS = [
     ("all", "", None),
+    ("continue", "#started & ~#sold #by:progress #desc", None),
+    ("reading", "@reading & ~#read #by:list", "reading"),
     ("next reads", "@next-reads & #own & ~#read #by:list", "next-reads"),
     ("unread", "#own & ~#read", None),
     ("read", "#read #by:read #desc", None),
@@ -251,7 +253,7 @@ MORE_FILTERS = [
 
 
 # Terms that read someone's reviews or lists: a chip using one is hidden from an account without reading data
-READING_TERMS = re.compile(r"#read|#reviewed|#[1-5]s|#by:rating|#missing:lists|@")
+READING_TERMS = re.compile(r"#read|#started|#reviewed|#by:progress|#[1-5]s|#by:rating|#missing:lists|@")
 
 
 def _list_slugs(reader: int | None) -> set[str]:
@@ -317,6 +319,7 @@ class BookSearch:
 
     Sort Options:
       #by:read     - Sort by last read date (shows only read books)
+      #by:progress - Sort by the day you last read one of its works
       #by:bought   - Sort by purchase date
       #by:cost     - Sort by purchase price
       #by:year     - Sort by publication year
@@ -332,6 +335,7 @@ class BookSearch:
 
     Filters:
       #read        - Books you have read (your own reviews; reading terms are always your own)
+      #started     - Books you read some works of, but have not read as a whole
       #reviewed    - Books you wrote a review of
       #own         - Books currently owned (purchased and not sold)
       #sold        - Books that have been sold
@@ -398,6 +402,7 @@ class BookSearch:
 
     SORT_FIELD_MAP = {
         "#by:read": "latest_read",
+        "#by:progress": "progress",
         "#by:bought": "purchase_date",
         "#by:cost": "purchase_price",
         "#by:sold": "sale_date",
@@ -607,6 +612,13 @@ class BookSearch:
 
         return Q(pk__in=Review.objects.of(reader).values("book_id"))
 
+    @classmethod
+    def _started_by(cls, reader: int | None) -> Q:
+        """Books `reader` read works of without having read the whole: they are unread too."""
+        from library.models import WorkRead  # noqa: PLC0415 - models imports this module
+
+        return Q(pk__in=WorkRead.objects.of(reader).values("work__book_id")) & ~cls._read_by(reader)
+
     @staticmethod
     def _unquote(value: str) -> str:
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
@@ -635,7 +647,7 @@ class BookSearch:
         if (
             term in self.STATIC_FILTERS
             or term.startswith("@")
-            or term == "#read"
+            or term in ("#read", "#started")
             or self._special_term_to_query(term) is not None
         ):
             return None
@@ -700,6 +712,8 @@ class BookSearch:
             return self.STATIC_FILTERS[term]
         if term == "#read":
             return self._read_by(reader)
+        if term == "#started":
+            return self._started_by(reader)
 
         # By meaning: the books the caller found for this text (none if it couldn't)
         if term.startswith("#about:"):

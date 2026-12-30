@@ -3,6 +3,7 @@ from typing import Any
 from django.contrib.auth.decorators import permission_required
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import UploadedFile
+from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -12,9 +13,12 @@ from django_htmx.http import HttpResponseClientRedirect
 from ..access import ADD_WORK, CHANGE_WORK, DELETE_WORK, KEEP_READING, may, person, reader
 from ..forms import WorkForm
 from ..images.fetch import ImageRejected, prepare_scan_photo
-from ..models import Book, Work
+from ..models import Book, Review, Work
 from ..services import works as works_service
+from ..services.ai import ai_enabled
+from ..services.book_status import get_book_status
 from ..services.deletion import REFUSAL, OthersDepend, delete_work
+from ..services.works import works_progress
 from ..services.works_researcher import WorkCandidate, find_works, scan_works
 from ._helpers import error_response, parse_iso_date, positive_int
 
@@ -23,18 +27,35 @@ MAX_SCAN_PHOTO_BYTES = 8 * 1024 * 1024
 
 
 def _works(request: HttpRequest, book: Book) -> Any:
+    # with the reads: deleting a work says that your own read of it goes too
     return Work.objects.with_reads(reader(request.user)).filter(book=book)
 
 
 def _works_list(request: HttpRequest, book: Book, form: WorkForm | None = None) -> HttpResponse:
-    context = {"book": book, "works": _works(request, book), "form": form or WorkForm()}
-    return render(request, "library/partials/works_list.html", context)
+    return render(request, "library/partials/works_list.html", _editor(request, book, form))
 
 
-def _work_item(request: HttpRequest, work_id: int) -> HttpResponse:
-    """The work's row as the signed-in person sees it (their read of it)."""
-    work = get_object_or_404(Work.objects.with_reads(reader(request.user)), pk=work_id)
-    return render(request, "library/partials/work_item.html", {"work": work, "allow_modify": True})
+def _editor(request: HttpRequest, book: Book, form: WorkForm | None = None) -> dict[str, Any]:
+    return {"book": book, "works": _works(request, book), "form": form or WorkForm(), "ai_enabled": ai_enabled()}
+
+
+def _progress(request: HttpRequest, work_id: int, *, date_changed: bool = False) -> HttpResponse:
+    """What a changed read of a work changes elsewhere on the book page, all out-of-band: the control that was used
+    stays as it is, with the focus."""
+    me = person(request).pk
+    books = Book.objects.prefetch_related(
+        Prefetch("reviews", queryset=Review.objects.of(me)), Prefetch("works", queryset=Work.objects.with_reads(me))
+    )
+    book = books.get(works=work_id)
+    progress = works_progress(book, book.works.all())
+    context = {
+        "book": book,
+        "work": None if date_changed else next(work for work in book.works.all() if work.pk == work_id),
+        "works_progress": progress,
+        "status": get_book_status(book, progress.read_count),
+        "changed": True,
+    }
+    return render(request, "library/partials/works_changed.html", context)
 
 
 @require_http_methods(["GET"])
@@ -43,8 +64,7 @@ def works_manage(request: HttpRequest, book_id: int) -> HttpResponse:
     if not (may(request.user, ADD_WORK) or may(request.user, CHANGE_WORK)):
         raise PermissionDenied
     book = get_object_or_404(Book.objects.with_cover(), pk=book_id)
-    context = {"book": book, "works": _works(request, book), "form": WorkForm()}
-    return render(request, "library/works_manage.html", context)
+    return render(request, "library/works_manage.html", _editor(request, book))
 
 
 @require_http_methods(["POST"])
@@ -71,9 +91,15 @@ def work_delete(request: HttpRequest, book_id: int, work_id: int) -> HttpRespons
 
 @require_http_methods(["PATCH"])
 @permission_required(KEEP_READING, raise_exception=True)
-def work_toggle_read(request: HttpRequest, work_id: int) -> HttpResponse:
-    works_service.toggle_read(get_object_or_404(Work, pk=work_id), person(request).pk)
-    return _work_item(request, work_id)
+def work_set_read(request: HttpRequest, work_id: int) -> HttpResponse:
+    """Say whether you read the work: the wanted state is sent (`read` = "true" from a ticked box, over the "false"
+    always sent with it), so a repeated request changes nothing."""
+    work = get_object_or_404(Work, pk=work_id)
+    states = set(QueryDict(request.body).getlist("read"))
+    if not states or states - {"true", "false"}:
+        return error_response("Say whether it was read")
+    works_service.set_read(work, person(request).pk, "true" in states)
+    return _progress(request, work_id)
 
 
 @require_http_methods(["PATCH"])
@@ -81,7 +107,8 @@ def work_toggle_read(request: HttpRequest, work_id: int) -> HttpResponse:
 def work_update_pages(request: HttpRequest, work_id: int) -> HttpResponse:
     work = get_object_or_404(Work, pk=work_id)
     works_service.set_number_of_pages(work, positive_int(QueryDict(request.body).get("number_of_pages")))
-    return _work_item(request, work_id)
+    work = Work.objects.with_reads(reader(request.user)).get(pk=work_id)
+    return render(request, "library/partials/work_item.html", {"work": work})
 
 
 @require_http_methods(["PATCH"])
@@ -93,7 +120,7 @@ def work_update_date_read(request: HttpRequest, work_id: int) -> HttpResponse:
     except ValueError:
         return error_response("Invalid date")
     works_service.set_date_read(work, person(request).pk, date_read)
-    return _work_item(request, work_id)
+    return _progress(request, work_id, date_changed=True)
 
 
 def _works_preview(

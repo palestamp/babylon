@@ -6,6 +6,7 @@ from django.urls import reverse
 from playwright.sync_api import expect
 
 from library.browser import BrowserTestCase, browser_test
+from library.models import Work
 
 
 @browser_test
@@ -14,8 +15,10 @@ class TestAccessibility(BrowserTestCase):
         book = self.make_book(title="Dune", author="Frank Herbert", purchase_date=date(2024, 1, 2), purchase_price=1250)
         self.make_book(title="Emma", author="Jane Austen")
         self.make_review(book, rating=4)
+        Work.objects.create(book=book, title="Part one", number_of_pages=30)
         shelf = self.make_list("Favourites", [book])
         pages = {
+            "works": reverse("library:works_manage", args=[book.pk]),
             "books": reverse("library:book_list"),
             "book": reverse("library:book_detail", args=[book.pk]),
             "lists": reverse("library:list_index"),

@@ -327,6 +327,7 @@ class TestCrossCutting(BrowserTestCase):
         unlabelled = self.page.locator("input:not([type=hidden]):not([aria-label]):not([placeholder]):not([id])")
         expect(unlabelled).to_have_count(0)
 
+    @override_settings(OPENAI_API_KEY="test")
     def test_find_works_preview_and_import(self) -> None:
         book = self.make_book(title="Collected")
         Work.objects.create(book=book, title="Existing", number_of_pages=10)
@@ -342,6 +343,7 @@ class TestCrossCutting(BrowserTestCase):
             expect(self.page.locator("#works-container")).to_contain_text("Fresh")
         self.assertEqual(sorted(book.works.values_list("title", flat=True)), ["Existing", "Fresh"])
 
+    @override_settings(OPENAI_API_KEY="test")
     def test_scan_contents_updates_pages_and_adds_works(self) -> None:
         book = self.make_book(title="Collected")
         read = read_work(Work.objects.create(book=book, title="Existing"))
@@ -363,6 +365,7 @@ class TestCrossCutting(BrowserTestCase):
         self.assertTrue(read.reads.exists())  # importing keeps the reading
         self.assertEqual(book.works.get(title="Fresh").number_of_pages, 20)
 
+    @override_settings(OPENAI_API_KEY="test")
     def test_scan_contents_from_webcam(self) -> None:
         book = self.make_book(title="Collected")
         candidates = [WorkCandidate("Fresh", 20)]
@@ -391,6 +394,7 @@ class TestCrossCutting(BrowserTestCase):
         expect(self.page.get_by_role("heading", name=re.compile("^Works"))).to_have_count(1)
         expect(self.page.locator("body")).to_contain_text("Essay")
 
+    @override_settings(OPENAI_API_KEY="test")
     def test_find_works_error_is_shown(self) -> None:
         book = self.make_book()
         with mock.patch("library.views.works.find_works", return_value=([], "lookup failed")):
@@ -442,11 +446,10 @@ class TestMobileLayout(BrowserTestCase):
         Work.objects.create(book=book, title="The Importance of Being Earnest " * 8)
         self.set_viewport("desktop")
         self.page.goto(self.url(reverse("library:works_manage", args=[book.id])))
-        for selector in (".date-read-input", ".pages-input"):
-            widths = self.page.locator(selector).evaluate_all(
-                "els => els.map(e => Math.round(e.getBoundingClientRect().width))"
-            )
-            self.assertEqual(len(set(widths)), 1, selector)
+        widths = self.page.locator(".pages-input").evaluate_all(
+            "els => els.map(e => Math.round(e.getBoundingClientRect().width))"
+        )
+        self.assertEqual(len(set(widths)), 1)
 
     def test_unknown_year_is_not_rendered_as_none(self) -> None:
         self.make_book(title="No year", author="Someone")

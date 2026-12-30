@@ -57,7 +57,7 @@ class RouteMatrixTests(TestCase):
             "works_scan": ("post", reverse("library:works_scan", args=[b])),
             "works_import": ("post", reverse("library:works_import", args=[b])),
             "work_pages": ("patch", reverse("library:work_update_pages", args=[w])),
-            "work_toggle_read": ("patch", reverse("library:work_toggle_read", args=[w])),
+            "work_set_read": ("patch", reverse("library:work_set_read", args=[w])),
             "work_date_read": ("patch", reverse("library:work_update_date_read", args=[w])),
             "stats": ("get", reverse("library:library_cost_graph")),
             "list_index": ("get", reverse("library:list_index")),
@@ -87,7 +87,7 @@ class RouteMatrixTests(TestCase):
     READING = {
         "review_add",
         "review_delete",
-        "work_toggle_read",
+        "work_set_read",
         "work_date_read",
         "list_index",
         "list_detail",

@@ -3,7 +3,7 @@ from datetime import date
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from library.tests.factories import read_date, read_work
+from library.tests.factories import make_review, read_date, read_work
 
 
 class TestWorks(TestCase):
@@ -36,19 +36,80 @@ class TestWorks(TestCase):
         counts = [c.number_of_pages for c in derive_page_counts(found, 100)]
         self.assertEqual(counts, [None, None, None])
 
-    def test_toggle_read_sets_and_clears_date(self):
+    def test_a_repeated_request_changes_nothing(self):
+        self._login()
+        book = self._book()
+        work = book.works.create(title="A", number_of_pages=20)
+        url = reverse("library:work_set_read", args=[work.pk])
 
-        from django.contrib.auth.models import User
+        for body in ("read=false&read=true", "read=true"):
+            response = self.client.patch(url, body)
+            self.assertEqual(read_date(work), (True, date.today()))
+        self.assertContains(response, "20 / 100 pages read (20%)")
+        self.assertContains(response, ">started<")
 
-        User.objects.create_superuser("u", password="p")
-        self.client.login(username="u", password="p")
-        work = self._book().works.create(title="A")
+        self.client.patch(reverse("library:work_update_date_read", args=[work.pk]), "date_read=2024-03-05")
+        self.client.patch(url, "read=true")
+        self.assertEqual(read_date(work), (True, date(2024, 3, 5)))
 
-        self.client.patch(f"/library/works/{work.pk}/toggle-read")
-        self.assertEqual(read_date(work), (True, date.today()))
+        for _ in range(2):
+            self.assertContains(self.client.patch(url, "read=false"), ">unread<")
+            self.assertEqual(read_date(work), (False, None))
+        for body in ("", "read=maybe"):
+            self.assertEqual(self.client.patch(url, body).status_code, 400)
 
-        self.client.patch(f"/library/works/{work.pk}/toggle-read")
-        self.assertEqual(read_date(work), (False, None))
+    def test_finishing_the_book_is_offered_with_the_last_works_date(self):
+        self._login()
+        book = self._book()
+        works = [book.works.create(title=title) for title in "AB"]
+        read_work(works[0], date(2024, 5, 1))
+        url = reverse("library:work_set_read", args=[works[1].pk])
+        self.assertNotContains(self.client.get(reverse("library:book_detail", args=[book.pk])), "Finish the book")
+
+        self.assertContains(self.client.patch(url, "read=true"), "Finish the book")
+        offer = f"{reverse('library:review_add', args=[book.pk])}?date_read=2024-05-01"
+        response = self.client.patch(
+            reverse("library:work_update_date_read", args=[works[1].pk]), "date_read=2024-04-01"
+        )
+        self.assertContains(response, offer)
+        self.assertFalse(book.reviews.exists())  # only offered
+
+        form = self.client.get(offer).context["form"]
+        self.assertEqual(form["date_read"].value(), date(2024, 5, 1))
+        make_review(book, date(2024, 5, 1))
+        self.assertNotContains(self.client.get(reverse("library:book_detail", args=[book.pk])), "Finish the book")
+
+    def test_someone_who_only_keeps_reading_ticks_works_and_a_visitor_only_sees_them(self):
+        from django.contrib.auth.models import Permission, User
+
+        book = self._book()
+        work = book.works.create(title="Part")
+        detail = reverse("library:book_detail", args=[book.pk])
+        for name, codenames, ticks in (
+            ("reader", ["open_library", "keep_reading"], True),
+            ("v", ["open_library"], False),
+        ):
+            with self.subTest(name):
+                user = User.objects.create_user(name, password="p")
+                user.user_permissions.set(Permission.objects.filter(codename__in=codenames))
+                self.client.force_login(user)
+                page = self.client.get(detail)
+                self.assertContains(page, "Part")
+                self.assertEqual('type="checkbox"' in page.content.decode(), ticks)
+                self.assertNotContains(page, "edit the works")
+                response = self.client.patch(reverse("library:work_set_read", args=[work.pk]), "read=true")
+                self.assertEqual(response.status_code, 200 if ticks else 403)
+
+    def test_the_editor_offers_lookups_only_with_a_key(self):
+        self._login()
+        url = reverse("library:works_manage", args=[self._book().pk])
+        for key, offered in (("", False), ("k", True)):
+            with self.subTest(key=key), override_settings(OPENAI_API_KEY=key):
+                page = self.client.get(url).content.decode()
+                self.assertEqual("Find works" in page, offered)
+                self.assertEqual("Upload photos" in page, offered)
+                self.assertEqual("needs an OpenAI key" in page, not offered)
+                self.assertIn("Add Work", page)
 
     def _login(self):
         from django.contrib.auth.models import User
@@ -160,7 +221,7 @@ class TestWorks(TestCase):
         self.assertEqual(self.client.patch(url, "date_read=nope").status_code, 400)
 
         self.client.patch(url, "date_read=")
-        self.assertEqual(read_date(work), (False, None))
+        self.assertEqual(read_date(work), (True, None))
 
     def test_book_page_shows_works_pages_percent(self):
         from django.contrib.auth.models import User

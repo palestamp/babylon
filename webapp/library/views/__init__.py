@@ -30,7 +30,7 @@ from .tasks import task_detail, task_retry, task_status
 from .works import (
     work_add,
     work_delete,
-    work_toggle_read,
+    work_set_read,
     work_update_date_read,
     work_update_pages,
     works_import,
@@ -70,7 +70,7 @@ __all__ = [
     "serve_thumbnail",
     "work_add",
     "work_delete",
-    "work_toggle_read",
+    "work_set_read",
     "work_update_date_read",
     "work_update_pages",
     "works_import",

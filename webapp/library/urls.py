@@ -119,9 +119,9 @@ urlpatterns = [
         name="task_status",
     ),
     path(
-        "works/<int:work_id>/toggle-read",
-        views.work_toggle_read,
-        name="work_toggle_read",
+        "works/<int:work_id>/read",
+        views.work_set_read,
+        name="work_set_read",
     ),
     path("api/graphql/", graphql_view, name="graphql"),
     path("lists/", views.list_index, name="list_index"),

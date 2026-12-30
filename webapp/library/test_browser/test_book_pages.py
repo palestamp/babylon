@@ -295,17 +295,56 @@ class TestWorks(BrowserTestCase):
         expect(self.page.locator("#works-container .text-danger")).to_contain_text("required")
         self.assertEqual(book.works.count(), 0)
 
-    def test_toggle_read(self) -> None:
+    def test_ticking_works_on_the_book_page(self) -> None:
+        book = self.make_book(title="Tales", number_of_pages=100)
+        works = [Work.objects.create(book=book, title=title, number_of_pages=40) for title in ("One", "Two")]
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))
+        self.page.locator(".book-works summary").press("Enter")
+        self.assert_accessible()
+        progress, pill = self.page.locator("#works-progress"), self.page.locator("#read-status")
+        expect(progress).to_contain_text("0 / 100 pages")
+
+        one = self.page.get_by_role("checkbox", name="One")
+        one.focus()
+        self.page.keyboard.press("Space")
+        expect(progress).to_contain_text("40 / 100 pages read (40%)")
+        expect(pill).to_have_text("started")
+        expect(one).to_be_focused()
+        expect(self.page.locator(".works-finish")).to_be_empty()
+
+        day = self.page.get_by_label("Day you read One")
+        expect(day).to_have_value(date.today().isoformat())
+        # htmx listens to a swapped in field a moment after it shows
+        self.page.wait_for_function(
+            "id => document.getElementById(id)['htmx-internal-data']?.listenerInfos", arg=f"work-{works[0].id}-date"
+        )
+        with self.page.expect_response("**/date-read"):
+            day.fill("2024-05-01")
+        expect(day).to_be_focused()
+
+        self.page.get_by_text("Two").click()  # the label
+        expect(progress).to_contain_text("(80%)")
+        self.assert_accessible()
+        one.uncheck()
+        expect(progress).to_contain_text("(40%)")
+        expect(day).to_have_count(0)
+        one.check()
+        self.page.get_by_role("link", name="Finish the book").click()
+        expect(self.page.locator("#id_date_read")).to_have_value(date.today().isoformat())
+        self.assertEqual([work.reads.count() for work in works], [1, 1])
+        self.assertEqual(book.reviews.count(), 0)
+        self.assert_no_js_errors()
+
+    def test_a_refused_tick_is_taken_back(self) -> None:
         book = self.make_book()
-        work = Work.objects.create(book=book, title="Part one")
-        self.open_works(book)
-        item = self.page.locator(f"#work-{work.id}")
-        item.locator("button[title='Toggle read status']").click()
-        expect(item.locator("input[type=checkbox]")).to_be_checked()
-        expect(item.locator("input[name=date_read]")).to_have_value(date.today().isoformat())
-        item.locator("button[title='Toggle read status']").click()
-        expect(item.locator("input[type=checkbox]")).not_to_be_checked()
-        expect(item.locator("input[name=date_read]")).to_have_value("")
+        Work.objects.create(book=book, title="One")
+        self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))
+        self.page.locator(".book-works summary").click()
+        self.page.route("**/works/*/read", lambda route: route.fulfill(status=500, body="no"))
+        self.page.get_by_role("checkbox", name="One").click()
+        expect(self.page.locator("#request-error")).to_contain_text("no")
+        expect(self.page.get_by_role("checkbox", name="One")).not_to_be_checked()
 
     def test_update_pages_persists(self) -> None:
         book = self.make_book()
@@ -323,7 +362,7 @@ class TestWorks(BrowserTestCase):
         Work.objects.create(book=book, title="Part one")
         self.open_works(book)
         self.dismiss_dialogs()
-        self.page.click("button[title='Delete work']")
+        self.page.click("button[aria-label='delete Part one']")
         self.page.wait_for_timeout(300)
         self.assertEqual(book.works.count(), 1)
 
@@ -332,6 +371,6 @@ class TestWorks(BrowserTestCase):
         work = Work.objects.create(book=book, title="Part one")
         self.open_works(book)
         self.accept_dialogs()
-        self.page.click("button[title='Delete work']")
+        self.page.click("button[aria-label='delete Part one']")
         expect(self.page.locator(f"#work-{work.id}")).to_have_count(0)
         self.assertEqual(book.works.count(), 0)

@@ -1,4 +1,5 @@
 {% if perms.library.add_work %}
+{% if ai_enabled %}
 <!-- Find works -->
 <div class="mb-3">
   <button class="btn btn-outline-secondary btn-sm"
@@ -38,6 +39,9 @@
   }
 </script>
 <div id="works-lookup" class="mb-3"></div>
+{% else %}
+<p class="small text-muted">Finding the works online or reading them from photos needs an OpenAI key (OPENAI_API_KEY). You can add them by hand here.</p>
+{% endif %}
 
 <!-- Add Work Form -->
 <div class="card mb-4">
@@ -80,7 +84,7 @@
     {% if works %}
       <div class="list-group">
         {% for work in works %}
-          {% include './work_item.html' with work=work allow_modify=True %}
+          {% include './work_item.html' %}
         {% endfor %}
       </div>
     {% else %}
