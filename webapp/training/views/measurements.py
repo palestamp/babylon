@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -29,6 +30,22 @@ def number(label: str, *, most: int) -> forms.DecimalField:
     field = forms.DecimalField(label=label, min_value=1, max_value=most, decimal_places=2, required=False)
     field.widget = forms.TextInput(attrs={"inputmode": "decimal", "autocomplete": "off"})
     return field
+
+
+class PhotoTaken(Exception):
+    """The day has another photo of this view: only changing the check-in replaces one."""
+
+    def __init__(self, entry: CheckIn, views: list[str]) -> None:
+        super().__init__(views)
+        self.entry, self.views = entry, views
+
+    def said(self) -> str:
+        photos = " and ".join(self.views)
+        return format_html(
+            'This day already has a {} photo, so nothing was saved. <a href="{}">Change that day</a> to replace it.',
+            photos,
+            reverse("training:measurements_edit", args=[self.entry.pk]),
+        )
 
 
 class CheckInForm(forms.Form):
@@ -60,6 +77,13 @@ class CheckInForm(forms.Form):
             self.fields[part.value] = number(part.label, most=300)
         for name in ("day", "weight", "note", *PARTS.values):
             self.fields[name].widget.attrs["class"] = "form-control"
+        if not check_in:
+            self.fields["day"].widget.attrs |= {
+                "hx-get": reverse("training:measurements_day"),
+                "hx-target": "#on-day",
+                "hx-swap": "outerHTML",
+                "hx-trigger": "change",
+            }
 
     @property
     def measures(self) -> list[forms.BoundField]:
@@ -103,7 +127,12 @@ class CheckInForm(forms.Form):
         fields = self.cleaned_data
         kept = [view for photo in self.kept if (view := self.kept_view(photo))]
         # the page sends a view for each new photo; without its script they take the free ones in order
-        free = [view for view in VIEWS.values if view not in kept]
+        if not self.check_in:
+            kept_that_day = CheckInPhoto.objects.of(self.user).filter(check_in__day=fields["day"])
+            used = set(kept_that_day.values_list("view", flat=True)) if not self.views and fields["photos"] else set()
+        else:
+            used = set(kept)
+        free = [view for view in VIEWS.values if view not in used]
         chosen = self.views or free[: len(fields["photos"])]
         views = kept + chosen
         if len(chosen) != len(fields["photos"]) or len(set(views)) != len(views) or not set(views) <= set(VIEWS.values):
@@ -113,9 +142,24 @@ class CheckInForm(forms.Form):
             raise forms.ValidationError("Enter a weight, a measurement, a photo or a note.")
 
     def save(self) -> None:
+        """Raises `PhotoTaken`, having written nothing, rather than replace a photo the form didn't show."""
         fields = self.cleaned_data
-        with transaction.atomic():
-            entry = self.check_in or CheckIn.objects.get_or_create(user=self.user, day=fields["day"])[0]
+        changed = [photo for photo in self.kept if self.kept_view(photo) != photo.view]
+        with (
+            transaction.atomic()
+        ):  # SQLite's transactions are IMMEDIATE: no photo arrives between the check and the save
+            entry = self.check_in or CheckIn.objects.of(self.user).filter(day=fields["day"]).first()
+            jpegs = {view: photo.jpeg for photo in changed if (view := self.kept_view(photo))} | self.new_photos
+            if entry:
+                freed = {photo.pk for photo in changed}
+                taken = [
+                    photo.view
+                    for photo in CheckInPhoto.objects.filter(check_in=entry, view__in=jpegs).exclude(pk__in=freed)
+                    if bytes(photo.jpeg) != bytes(jpegs[photo.view])  # the same one sent twice is saved already
+                ]
+                if taken:
+                    raise PhotoTaken(entry, sorted(taken, key=VIEWS.values.index))
+            entry = entry or CheckIn.objects.create(user=self.user, day=fields["day"])
             entry.day = fields["day"]
             if self.check_in or fields["weight"]:
                 entry.weight = fields["weight"]
@@ -127,8 +171,6 @@ class CheckInForm(forms.Form):
                     entry.measures.update_or_create(part=part, defaults={"cm": fields[part]})
                 elif self.check_in:
                     entry.measures.filter(part=part).delete()
-            changed = [photo for photo in self.kept if self.kept_view(photo) != photo.view]
-            jpegs = {view: photo.jpeg for photo in changed if (view := self.kept_view(photo))} | self.new_photos
             entry.photos.filter(pk__in=[photo.pk for photo in changed]).delete()  # first: two may trade views
             for view, jpeg in jpegs.items():
                 entry.photos.update_or_create(view=view, defaults={"jpeg": jpeg})
@@ -138,6 +180,29 @@ def whole(user: User) -> Any:
     """A person's check-ins with all there is to them except the pictures themselves."""
     photos = Prefetch("photos", queryset=CheckInPhoto.objects.defer("jpeg"))
     return CheckIn.objects.of(user).prefetch_related("measures", photos)
+
+
+def saved(form: CheckInForm) -> bool:
+    """Whether a submitted form could be saved; what is wrong is said on it."""
+    if not form.is_valid():
+        return False
+    try:
+        form.save()
+    except PhotoTaken as error:
+        form.add_error(None, error.said())
+        return False
+    return True
+
+
+def on_day(user: User, day: str) -> dict[str, Any]:
+    """What a day has already, for the page of a new check-in (`day` as the form posts it)."""
+    try:
+        wanted = parse_date(day)
+    except ValueError:
+        wanted = None
+    entry = whole(user).filter(day=wanted).first() if wanted else None
+    taken = [photo.view for photo in entry.photos.all()] if entry else []
+    return {"on_day": entry, "taken": " ".join(sorted(taken, key=VIEWS.values.index))}
 
 
 def latest_values(user: User) -> dict[str, Any]:
@@ -173,11 +238,19 @@ def measurements(request: HttpRequest) -> HttpResponse:
 def measurements_new(request: HttpRequest) -> HttpResponse:
     user = lifter(request)
     form = CheckInForm(request.POST, request.FILES, user=user) if request.method == "POST" else CheckInForm(user=user)
-    if form.is_bound and form.is_valid():
-        form.save()
+    if form.is_bound and saved(form):
         return redirect("training:measurements")
     form.hint(latest_values(user))
-    return render(request, "training/measurements_edit.html", {"form": form})
+    day = form["day"].value()  # a date until it is posted, then the text of one
+    context = {"form": form} | on_day(user, str(day or ""))
+    return render(request, "training/measurements_edit.html", context)
+
+
+@never_cache
+@require_GET
+def measurements_day(request: HttpRequest) -> HttpResponse:
+    context = on_day(lifter(request), request.GET.get("day", ""))
+    return render(request, "training/partials/on_day.html", context)
 
 
 @never_cache
@@ -187,8 +260,7 @@ def measurements_edit(request: HttpRequest, pk: int) -> HttpResponse:
     entry = get_object_or_404(whole(user), pk=pk)
     if request.method == "POST":
         form = CheckInForm(request.POST, request.FILES, user=user, check_in=entry)
-        if form.is_valid():
-            form.save()
+        if saved(form):
             return redirect("training:measurements")
     else:
         form = CheckInForm(user=user, check_in=entry)

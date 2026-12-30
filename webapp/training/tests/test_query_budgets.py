@@ -172,8 +172,9 @@ class BodyBudgets(QueryBudgetCase):
 
     def test_a_new_check_in(self) -> None:
         self.grow(1)
-        # as above without the photos: the hints come from the latest check-ins
-        self.assert_budget(lambda: self.client.get(reverse("training:measurements_new")), 6)
+        # as above without the photos: the hints come from the latest check-ins; then today's own check-in with its
+        # measurements and photos
+        self.assert_budget(lambda: self.client.get(reverse("training:measurements_new")), 9)
 
 
 class StatsBudgets(QueryBudgetCase):

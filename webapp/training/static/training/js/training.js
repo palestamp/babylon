@@ -66,9 +66,17 @@ document.addEventListener("alpine:init", () => {
     shown: readJson(seedId).filter((photo) => photo.view).map((photo) => ({ ...photo, key: `kept-${photo.pk}`, unseen: false, name: "" })),
     removed: readJson(seedId).filter((photo) => !photo.view).map((photo) => photo.pk),
     chosen: 0,
+    taken: [], // views the chosen day has already
+    init() {
+      this.readTaken();
+    },
+    readTaken() {
+      this.taken = document.getElementById("on-day")?.dataset.taken.split(" ").filter(Boolean) ?? [];
+      for (const photo of this.shown) if (!photo.pk && this.taken.includes(photo.view)) photo.view = "";
+    },
     choose() {
       for (const file of this.$refs.files.files) {
-        const view = VIEWS.find((name) => !this.shown.some((photo) => photo.view === name)) || "";
+        const view = VIEWS.find((name) => !this.taken.includes(name) && !this.shown.some((photo) => photo.view === name)) || "";
         this.chosen += 1;
         this.shown.push({ key: `new-${this.chosen}`, file, src: URL.createObjectURL(file), name: file.name, view, unseen: false });
       }

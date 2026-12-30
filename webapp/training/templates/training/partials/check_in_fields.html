@@ -6,8 +6,9 @@
   <label class="body-field"><span>weight, kg</span>{{ form.weight }}</label>
   <label class="body-field"><span>day</span>{{ form.day }}</label>
 </div>
+{% if not form.check_in %}{% include 'training/partials/on_day.html' %}{% endif %}
 {# All photos are chosen at once; each then says what it shows (`photoPicker` in training.js). #}
-<div class="body-picker" x-data="photoPicker('photo-seed')">
+<div class="body-picker" x-data="photoPicker('photo-seed')" @htmx:after-swap.window="readTaken()">
   {{ form.photo_seed|json_script:'photo-seed' }}
   <label class="btn btn-default meal-file">
     <input type="file" name="photos" multiple accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" x-ref="files" @change="choose()" />
@@ -21,9 +22,9 @@
         <select class="form-control" aria-label="What the photo shows" required :name="photo.pk ? 'kept_' + photo.pk : 'views'"
                 :value="photo.view" @change="assign(photo, $event.target.value)">
           <option value="">choose…</option>
-          <option value="front">front</option>
-          <option value="side">side</option>
-          <option value="back">back</option>
+          <option value="front" :disabled="taken.includes('front')">front</option>
+          <option value="side" :disabled="taken.includes('side')">side</option>
+          <option value="back" :disabled="taken.includes('back')">back</option>
         </select>
         <button type="button" class="btn btn-default" @click="remove(photo)">remove</button>
       </div>

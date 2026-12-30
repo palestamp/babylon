@@ -1,3 +1,4 @@
+from datetime import date
 from io import BytesIO
 
 from django.urls import reverse
@@ -12,6 +13,28 @@ from webapp.harness import BrowserTestCase, browser_test
 class TestBody(BrowserTestCase):
     def assert_fits(self) -> None:
         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 0)
+
+    def test_a_new_check_in_offers_only_the_views_its_day_lacks(self) -> None:
+        photo = BytesIO()
+        Image.new("RGB", (60, 80), "gray").save(photo, format="JPEG")
+        CheckIn.objects.create(user=self.user, day=date(2024, 1, 2), weight=80).photos.create(view="front", jpeg=b"x")
+        # as below: the in-memory database can't serve two pictures at once
+        self.page.route(
+            "**/body-photos/*/", lambda route: route.fulfill(body=photo.getvalue(), content_type="image/jpeg")
+        )
+        self.page.goto(self.url(reverse("training:measurements_new")))
+        picker, views = self.page.locator("input[name=photos]"), self.page.locator(".body-tile select")
+        file: FilePayload = {"name": "a.jpg", "mimeType": "image/jpeg", "buffer": photo.getvalue()}
+        picker.set_input_files([file])
+        expect(views).to_have_value("front")  # today has none
+        self.page.get_by_label("day").fill("2024-01-02")
+        self.page.get_by_label("day").blur()
+        expect(self.page.locator("#on-day")).to_contain_text("80 kg")
+        expect(views).to_have_value("")
+        expect(views.locator("option[value=front]")).to_be_disabled()
+        views.select_option("side")
+        self.page.get_by_role("button", name="save", exact=True).click()
+        expect(self.page.locator(".training-rows li img")).to_have_count(2)
 
     def test_log_edit_and_delete_on_a_phone(self) -> None:
         photo = BytesIO()
