@@ -93,7 +93,7 @@ class SafeMarkdownExtension(Extension):
 
 @register.inclusion_tag("library/partials/book_description.html")
 def book_description(book: Book, lists: Iterable[List] | None = None, chips: bool = True) -> dict[str, t.Any]:
-    """Book description as markdown, preceded by `@list-slug` chips.
+    """Book description as markdown, preceded by chips with the names of its lists (two, and the rest when asked for).
 
     Pass `chips=False` where the lists are shown elsewhere. Pass `lists` explicitly (e.g. the detail view's queryset), otherwise they
     come from `book.list_assignments` (prefetch it to avoid N+1 on listings).

@@ -112,8 +112,8 @@ class TestListChips(ListsInSearchAndRenderingMixin, TestCase):
     def test_grid_shows_chips_linking_to_search(self):
 
         response = self.client.get(reverse("library:book_list"))
-        self.assertContains(response, 'href="/library/?search=%40weird-horror">@weird-horror</a>', count=2)
-        self.assertContains(response, ">@sci-fi</a>", count=1)
+        self.assertContains(response, 'href="/library/?search=%40weird-horror"><span>Weird Horror</span></a>', count=2)
+        self.assertContains(response, 'href="/library/?search=%40sci-fi"', count=1)
 
     def test_chip_href_actually_filters_the_grid(self):
 

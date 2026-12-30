@@ -4,7 +4,8 @@
   {% endfor %}
   <div class="more-filters" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
     <button type="button" class="filter-chip{% if more_active %} active{% endif %}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">{% if more_active %}{{ more_active }}{% else %}more{% endif %} &#9662;</button>
-    <div class="more-filters-panel" x-show="open" x-cloak>
+    <div class="more-filters-panel" x-show="open" x-cloak
+         x-effect="open && $nextTick(() => { $el.style.maxHeight = Math.max(200, window.innerHeight - $el.getBoundingClientRect().top - 12) + 'px' })">
       {% for group, chips in more_filters %}
         <div class="filter-group">
           <span class="filter-group-label">{{ group }}</span>

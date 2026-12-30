@@ -201,7 +201,9 @@ class TestLayout(BrowserTestCase):
                 badge = self.page.locator(".sold-badge").bounding_box()
                 checkbox = self.page.locator(".book-select").bounding_box()
                 assert badge is not None and checkbox is not None
-                self.assertGreaterEqual(checkbox["x"] - (badge["x"] + badge["width"]), 12)
+                beside = checkbox["x"] - (badge["x"] + badge["width"])
+                below = badge["y"] - (checkbox["y"] + checkbox["height"])  # on a phone, where it is on the cover
+                self.assertGreaterEqual(max(beside, below), 12)
 
     def test_long_text_stays_inside_card(self) -> None:
         self.make_book(title="W" * 120, author="A" * 80, description="x" * 300)
