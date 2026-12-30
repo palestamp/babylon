@@ -24,7 +24,7 @@ from ..services import suggestions, task_progress
 from ..services.ai import ai_enabled
 from ..services.book_embedder import embedded_values
 from ..services.book_events import get_book_events
-from ..services.book_listing import listing_queryset
+from ..services.book_listing import add_snippets, listing_queryset
 from ..services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from ..services.book_status import get_book_status
 from ..services.book_updates import StaleBook, update_book
@@ -47,16 +47,13 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
 
     own = reader(request.user)
     page = Paginator(listing_queryset(search_query, own), BOOKS_PER_PAGE).get_page(page_number)
-    more = more_filters(own)
+    add_snippets(page.object_list, search_query)
     semantic_search = bool(BookSearch().semantic_terms(search_query))
     context = {
         "page": page,
         "total_count": page.paginator.count,
         "search_query": search_query,
         "search_help": BookSearch.__doc__,
-        "quick_filters": quick_filters(own),
-        "more_filters": more,
-        "more_active": active_more_label(more, search_query),
         "semantic_search": semantic_search,
         "semantic_unavailable": semantic_search and not ai_enabled(),
     }
@@ -66,6 +63,10 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
         response = render(request, "library/partials/book_list.html", context)
         response = trigger_client_event(response, "partialListingLoaded", after="swap")
     else:
+        more = more_filters(own)
+        context["quick_filters"] = quick_filters(own)
+        context["more_filters"] = more
+        context["more_active"] = active_more_label(more, search_query)
         context["lists"] = List.objects.of(own)
         response = render(request, "library/book_list.html", context)
 

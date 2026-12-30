@@ -406,6 +406,7 @@ class BookSearch:
     # (the last two are the same text, so only one counts)
     FTS_WEIGHTS = "10, 6, 4, 2, 2, 1, 0"
     FTS_DESCRIPTION_COLUMN = 5
+    LOOKUP_BUCKET = 128
     ISBN_PATTERN = re.compile(r"^[\d-]{10,}$")
 
     # Cache for frequently used Q objects
@@ -625,27 +626,47 @@ class BookSearch:
         return Q(pk__in=RawSQL("SELECT rowid FROM book_fts WHERE book_fts MATCH %s", [match]))
 
     @classmethod
-    def fts_results(cls, match: str) -> dict[int, tuple[float, str]]:
-        """{book id: (bm25 score, description snippet)} of the books matching; a lower score is a better match.
+    def fts_ranks(cls, match: str) -> dict[int, float]:
+        """{book id: bm25 score} of the books matching; a lower score is a better match.
 
         One query up front: ranking with a subquery per book would run the MATCH again for every row.
-        The snippet wraps hits in \\x02 \\x03 and has no markers if only other fields matched.
         """
         with connection.cursor() as cursor:
             cursor.execute(
-                f"SELECT rowid, bm25(book_fts, {cls.FTS_WEIGHTS}), "
-                f"snippet(book_fts, {cls.FTS_DESCRIPTION_COLUMN}, char(2), char(3), '…', 24) "
-                "FROM book_fts WHERE book_fts MATCH %s",
-                [match],
+                f"SELECT rowid, bm25(book_fts, {cls.FTS_WEIGHTS}) FROM book_fts WHERE book_fts MATCH %s", [match]
             )
-            return {book_id: (rank, snippet) for book_id, rank, snippet in cursor.fetchall()}
+            return dict(cursor.fetchall())
 
-    @staticmethod
-    def lookup_sql(values: dict[int, Any], output_field: Field[Any, Any]) -> RawSQL:
-        """The value for each book id from `values`; NULL for books not in it. One JSON parameter, parsed once by SQLite."""
+    @classmethod
+    def fts_snippets(cls, match: str, book_ids: list[int]) -> dict[int, str]:
+        """{book id: description snippet} for those of `book_ids` that match, asked only for the books shown.
+
+        A snippet wraps hits in \\x02 \\x03 and has no markers if only other fields matched.
+        """
+        if not book_ids:
+            return {}
+        # `+rowid` keeps the ids from driving the lookup, which would run the MATCH once for each
+        sql = (
+            f"SELECT rowid, snippet(book_fts, {cls.FTS_DESCRIPTION_COLUMN}, char(2), char(3), '…', 24) "
+            f"FROM book_fts WHERE book_fts MATCH %s AND +rowid IN ({', '.join(['%s'] * len(book_ids))})"
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(sql, [match, *book_ids])
+            return dict(cursor.fetchall())
+
+    @classmethod
+    def lookup_sql(cls, values: dict[int, Any], output_field: Field[Any, Any]) -> RawSQL:
+        """The value for each book id from `values`; NULL for books not in it. One JSON parameter, parsed once by SQLite.
+
+        SQLite finds a key by walking an object's keys one by one, so the ids are in buckets: one flat object
+        would make each lookup as long as the number of matches.
+        """
+        buckets: dict[int, dict[int, Any]] = {}
+        for book_id, value in values.items():
+            buckets.setdefault(book_id // cls.LOOKUP_BUCKET, {})[book_id] = value
         return RawSQL(
-            "json_extract(%s, '$.\"' || library_book.id || '\"')",
-            [json.dumps(values)],
+            f"json_extract(%s, '$.\"' || (library_book.id / {cls.LOOKUP_BUCKET}) || '\".\"' || library_book.id || '\"')",
+            [json.dumps(buckets)],
             output_field=output_field,
         )
 
