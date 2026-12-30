@@ -3,7 +3,7 @@
   <nav class="training-nav" aria-label="Training">
     <a href="{% url 'training:home' %}" {% if name == 'home' or name == 'session' %}aria-current="page"{% endif %}>today</a>
     <a href="{% url 'training:plan' %}" {% if name == 'plan' or name == 'workout' %}aria-current="page"{% endif %}>plan</a>
-    <a href="{% url 'training:muscles' %}" {% if name == 'muscles' %}aria-current="page"{% endif %}>muscles</a>
+    <a href="{% url 'training:muscles' %}" {% if name == 'muscles' %}aria-current="page"{% endif %}>training load</a>
     <a href="{% url 'training:exercises' %}" {% if name == 'exercises' %}aria-current="page"{% endif %}>exercises</a>
   </nav>
 {% endwith %}

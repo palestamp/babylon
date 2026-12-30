@@ -977,6 +977,16 @@ a.training-row-name:hover {
   background: color-mix(in srgb, var(--ink) 13%, var(--paper));
 }
 
+/* nothing logged to estimate from: paper with an outline, not the grey of "ready" */
+.training-area.training-level-none,
+.training-legend .training-level-none {
+  fill: var(--paper);
+  background: var(--paper);
+  stroke: var(--faint);
+  border: 1px solid var(--faint);
+  vector-effect: non-scaling-stroke;
+}
+
 .training-area-plain {
   fill: color-mix(in srgb, var(--ink) 13%, var(--paper));
 }

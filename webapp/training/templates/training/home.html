@@ -18,15 +18,7 @@
           <p class="training-row-detail">
             {% for item in suggested.exercises.all %}{{ item.exercise.name }}{% if not forloop.last %} · {% endif %}{% empty %}no exercises yet{% endfor %}
           </p>
-          {% with ready=suggested_readiness %}
-            {% if ready.recovering %}
-              <p class="training-readiness">
-                Recovering: {% for label, at in ready.recovering %}{{ label }} <span class="training-row-detail">(ready {{ at|when:now }})</span>{% if not forloop.last %}, {% endif %}{% endfor %}
-              </p>
-            {% elif ready.has_muscles %}
-              <p class="training-readiness training-readiness-ok">All its muscles are ready.</p>
-            {% endif %}
-          {% endwith %}
+          {% include 'training/partials/readiness.html' with ready=suggested_readiness %}
           <form method="post" action="{% url 'training:session_start' %}">
             {% csrf_token %}
             <input type="hidden" name="workout" value="{{ suggested.pk }}" />
@@ -45,7 +37,7 @@
               <li class="training-row">
                 <span class="training-row-main">
                   <span class="training-row-name">{{ workout.name }}</span>
-                  {% if ready.recovering %}<span class="training-row-detail">{{ ready.recovering|length }} muscle{{ ready.recovering|length|pluralize }} recovering</span>{% elif ready.has_muscles %}<span class="training-row-detail">all muscles ready</span>{% endif %}
+                  {% if ready.recovering %}<span class="training-row-detail">{{ ready.recovering|length }} muscle{{ ready.recovering|length|pluralize }} recovering</span>{% elif ready.unmapped %}<span class="training-row-detail">{{ ready.mapped }} of {{ ready.exercises }} exercises mapped</span>{% elif ready.unknown %}<span class="training-row-detail">no recent sets for {{ ready.unknown|length }} muscle{{ ready.unknown|length|pluralize }}</span>{% elif ready.worked %}<span class="training-row-detail">estimated ready</span>{% endif %}
                 </span>
                 <form class="training-row-actions" method="post" action="{% url 'training:session_start' %}">
                   {% csrf_token %}

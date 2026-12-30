@@ -29,7 +29,7 @@ class TestTrainingLayout(BrowserTestCase):
     def test_the_tabs_and_the_pages_under_training(self) -> None:
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("training:home")))
-        for page in ("plan", "muscles", "exercises", "today"):
+        for page in ("plan", "training load", "exercises", "today"):
             self.page.locator(".training-nav").get_by_text(page, exact=True).click()
             expect(self.page.locator(".training-nav a[aria-current]")).to_have_text(page)
             expect(self.page.locator(".nav-tabs a.active")).to_have_text("training")

@@ -11,7 +11,7 @@ from django.views.decorators.http import require_http_methods
 from ..models import Profile
 from ..services import body_map, muscle_load, profile, recovery
 from ..services.common import TrainingError
-from ..templatetags.training_extras import hours_until, when
+from ..templatetags.training_extras import roughly
 from .common import lifter
 
 BAR_SCALE = 25  # sets a full-width bar stands for
@@ -33,10 +33,12 @@ def _percent(count: float) -> float:
     return min(count / BAR_SCALE, 1) * 100
 
 
-def _status(state: recovery.MuscleState, overview: muscle_load.Overview) -> str:
-    if state.ready_at is None:
-        return "ready"
-    return f"ready {when(state.ready_at, overview.now)} ({hours_until(state.ready_at, overview.now)})"
+def _status(row: muscle_load.MuscleRow, overview: muscle_load.Overview) -> str:
+    if not row.recent:
+        return "no recent sets"
+    if row.state.ready_at is None:
+        return "estimated ready"
+    return f"estimated ready {roughly(row.state.ready_at, overview.now)}"
 
 
 @require_http_methods(["GET"])
@@ -44,12 +46,12 @@ def muscles(request: HttpRequest) -> HttpResponse:
     user = lifter(request)
     overview = muscle_load.overview(user)
     body = profile.body_of(user)
-    levels = {row.muscle: row.state.level for row in overview.rows}
-    titles = {row.muscle: f"{row.label.capitalize()}: {_status(row.state, overview)}" for row in overview.rows}
+    levels = {row.muscle: row.state.level if row.recent else body_map.UNKNOWN for row in overview.rows}
+    titles = {row.muscle: f"{row.label.capitalize()}: {_status(row, overview)}" for row in overview.rows}
     rows: list[dict[str, Any]] = [
         {
             "row": row,
-            "status": _status(row.state, overview),
+            "status": _status(row, overview),
             "bar": f"{_percent(row.this_week):.1f}",
             "cells": [(count, _grid_level(count)) for count in row.history],
         }
@@ -65,6 +67,7 @@ def muscles(request: HttpRequest) -> HttpResponse:
             "body": body,
             "bodies": Profile.Body.choices,
             "rows": rows,
+            "unknown": [row for row in overview.rows if not row.recent],
             "recovering": sorted((r for r in rows if not r["row"].state.ready), key=lambda r: r["row"].state.ready_at),
             "band_left": f"{_percent(low):.1f}",
             "band_width": f"{_percent(high) - _percent(low):.1f}",
