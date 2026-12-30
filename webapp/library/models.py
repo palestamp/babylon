@@ -133,10 +133,12 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
                 ),
             )
 
-        if order_by == "relevance" and not match and not semantic_scores:
-            order_by = "random"  # nothing to rank by
+        # every order ends in the pk, so that equal books keep their places from page to page
+        field = order_by.removeprefix("-")  # relevance and random are no columns, and have no direction
+        if field == "relevance" and not match and not semantic_scores:
+            field = "random"  # nothing to rank by
 
-        if order_by == "relevance":
+        if field == "relevance":
             # Closest in meaning first, then the better text match (bm25 is lower-is-better);
             # books matched only through a filter have neither score
             ranking = []
@@ -144,16 +146,15 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
                 ranking.append(F("semantic_score").desc(nulls_last=True))
             if match:
                 ranking.append(F("search_rank").asc(nulls_last=True))
-            return queryset.order_by(*ranking, "title").distinct()
+            return queryset.order_by(*ranking, "title", "pk").distinct()
 
-        if "random" in order_by:
+        if field == "random":
             # generate random number based on today's date and book id
             # This should produce stable random sorting that changes daily
             day = "(CAST(strftime('%%s', 'now', 'start of day') AS INTEGER) / 86400)"
-            return queryset.order_by(
-                RawSQL(f'((("library_book"."id" + {day}) * 2654435761) %% 4294967296)', ())
-            ).distinct()
-        if order_by in {"title", "-title"}:
+            shuffled = RawSQL(f'((("library_book"."id" + {day}) * 2654435761) %% 4294967296)', ())
+            return queryset.order_by(shuffled, "pk").distinct()
+        if field == "title":
             ob = Case(
                 When(title__iregex=r"^[Tt][Hh][Ee] ", then=Substr("title", 5)),
                 When(title__iregex=r"^[Aa] ", then=Substr("title", 3)),
@@ -161,9 +162,9 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
                 default="title",
                 output_field=CharField(),
             )
-            return queryset.order_by(ob.desc() if order_by[0] == "-" else ob.asc()).distinct()
+            return queryset.order_by(ob.desc() if order_by[0] == "-" else ob.asc(), "pk").distinct()
 
-        return queryset.order_by(order_by).distinct()
+        return queryset.order_by(order_by, "pk").distinct()
 
 
 class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin

@@ -210,6 +210,13 @@ class QueryParser:
         return None
 
 
+@lru_cache(maxsize=256)
+def parse(query: str) -> ExpressionNode | None:
+    """The expression tree of a query without its sort modifiers. A parser holds its place in the query, so each
+    parse has its own (searches run in several threads); the tree is shared between callers and never changed."""
+    return QueryParser().parse_expression(query)
+
+
 # (label, search, required list slug) behind the quick-filter chips on the library page.
 # A chip that needs a list is hidden while that list does not exist.
 QUICK_FILTERS = [
@@ -239,12 +246,12 @@ MORE_FILTERS = [
     ("Clean-up", "no year", "#missing:year", None),
     ("Clean-up", "no pages", "#missing:pages", None),
     ("Clean-up", "no language", "#missing:language", None),
-    ("Clean-up", "no lists", "~(@fiction | @non-fiction)", None),
+    ("Clean-up", "no lists", "#missing:lists", None),
 ]
 
 
 # Terms that read someone's reviews or lists: a chip using one is hidden from an account without reading data
-READING_TERMS = re.compile(r"#read|#reviewed|#[1-5]s|#by:rating|@")
+READING_TERMS = re.compile(r"#read|#reviewed|#[1-5]s|#by:rating|#missing:lists|@")
 
 
 def _list_slugs(reader: int | None) -> set[str]:
@@ -314,7 +321,7 @@ class BookSearch:
       #by:random   - Per-day stable random order (ignores #asc/#desc)
       #by:relevance - Best text match first (the default when the search has plain words)
 
-    Sort Direction: #asc #desc
+    Sort Direction: #asc #desc (relevance is always best first, random has none)
 
     Filters:
       #read        - Books you have read (your own reviews; reading terms are always your own)
@@ -325,7 +332,7 @@ class BookSearch:
       #en, #ru     - English or russian language books
       #lang:xx     - Books in any language code, e.g. #lang:nl
       #1s ... #5s  - Books ratings
-      #missing:X   - Books without isbn, year, pages, language or description
+      #missing:X   - Books without isbn, year, pages, language or description; lists: in none of yours
       #id:1,2,3    - Books with these ids (shown on the book page URL)
 
     Numbers and dates (operators: : = < <= > >=):
@@ -415,9 +422,6 @@ class BookSearch:
         "#1s": Q(avg_rating__gte=1, avg_rating__lt=2),
     }
 
-    def __init__(self) -> None:
-        self.parser = QueryParser()
-
     def query(
         self, qs: str | None, semantic: dict[str, dict[int, float]] | None = None, reader: int | None = None
     ) -> tuple[Q, str]:
@@ -433,7 +437,7 @@ class BookSearch:
         order_by, cleaned_qs, additional_filter = self._extract_sorting_modifiers_optimized(qs, reader=reader)
 
         # Parse the logical expression
-        expr = self.parser.parse_expression(cleaned_qs)
+        expr = parse(cleaned_qs)
         query = self._evaluate_expression(expr, semantic, reader) if expr else Q()
         # Apply additional filter from sorting modifiers
         if additional_filter:
@@ -447,7 +451,7 @@ class BookSearch:
     def text_match(self, qs: str | None) -> str | None:
         """FTS5 query of the search's text terms (those not negated), for ranking and snippets; None without any"""
         _, cleaned_qs, _ = self._extract_sorting_modifiers_optimized(qs or "")
-        matches = self._text_terms(self.parser.parse_expression(cleaned_qs))
+        matches = self._text_terms(parse(cleaned_qs))
         return " OR ".join(matches) or None
 
     def semantic_terms(self, qs: str | None) -> list[str]:
@@ -463,7 +467,7 @@ class BookSearch:
 
     def _parse_text(self, qs: str | None) -> ExpressionNode | None:
         _, cleaned_qs, _ = self._extract_sorting_modifiers_optimized(qs or "")
-        return self.parser.parse_expression(cleaned_qs)
+        return parse(cleaned_qs)
 
     def _about_terms(self, node: ExpressionNode | None, negated: bool = False) -> list[tuple[str, bool]]:
         """(text, under a negation) of each `#about:` term"""
@@ -724,6 +728,9 @@ class BookSearch:
         if term.startswith("#lang:"):
             code = self._extract_value(term)
             return Q(language_code__iexact=code) if code else None
+
+        if term == "#missing:lists":
+            return ~self._in_list(list__user_id=reader) if reader is not None else Q(pk__in=[])
 
         if term.startswith("#missing:"):
             missing = {
