@@ -13,6 +13,7 @@ urlpatterns = [
     # weight, measurements and photos of oneself
     path("measurements/", measurements.measurements, name="measurements"),
     path("measurements/new/", measurements.measurements_new, name="measurements_new"),
+    path("measurements/new/day/", measurements.measurements_day, name="measurements_day"),
     path("measurements/<int:pk>/edit/", measurements.measurements_edit, name="measurements_edit"),
     path("measurements/<int:pk>/delete/", measurements.measurements_delete, name="measurements_delete"),
     path("body-photos/<int:pk>/", measurements.body_photo, name="body_photo"),

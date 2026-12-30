@@ -6,9 +6,11 @@ from io import BytesIO
 from typing import Any
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import QueryDict
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.datastructures import MultiValueDict
 from PIL import Image
 
 from training.models import CheckIn, CheckInMeasure, CheckInPhoto
@@ -153,3 +155,69 @@ class MeasurementsTests(TestCase):
         CheckInPhoto.objects.create(check_in=entry, view="front", jpeg=b"me")
         purge_meal_photos.call()
         self.assertEqual(bytes(CheckInPhoto.objects.get().jpeg), b"me")
+
+
+class SameDayPhotoTests(TestCase):
+    def setUp(self) -> None:
+        self.user = lifter()
+        self.client.force_login(self.user)
+        self.day = timezone.localdate().isoformat()
+
+    def add(self, view: str, colour: str, **fields: str) -> Any:
+        data: dict[str, Any] = {"day": self.day, "views": view, "photos": picture(colour)} | fields
+        return self.client.post(reverse("training:measurements_new"), data)
+
+    def stored(self) -> dict[str, bytes]:
+        return {photo.view: bytes(photo.jpeg) for photo in CheckInPhoto.objects.all()}
+
+    def test_a_taken_view_refuses_everything_sent_with_it(self) -> None:
+        self.add("front", "red", weight="80", note="first")
+        before = self.stored()
+
+        response = self.add("front", "blue", weight="90", note="second")
+
+        self.assertContains(response, "already has a front photo")
+        self.assertEqual(self.stored(), before)
+        entry = CheckIn.objects.get()
+        self.assertEqual((entry.weight, entry.note), (Decimal("80"), "first"))
+
+    def test_other_views_and_the_same_photo_again_are_fine(self) -> None:
+        self.add("front", "red")
+        self.assertEqual(self.add("side", "blue").status_code, 302)
+        self.assertEqual(self.add("front", "red").status_code, 302)
+        self.assertEqual(sorted(self.stored()), ["front", "side"])
+
+    def test_without_a_script_a_photo_takes_a_free_view(self) -> None:
+        self.add("front", "red")
+        data = {"day": self.day, "photos": picture("blue")}
+
+        self.assertEqual(self.client.post(reverse("training:measurements_new"), data).status_code, 302)
+        self.assertEqual(sorted(self.stored()), ["front", "side"])
+
+    def test_a_change_does_not_replace_a_photo_that_arrived_meanwhile(self) -> None:
+        self.client.post(reverse("training:measurements_new"), {"day": self.day, "weight": "80"})
+        entry = CheckIn.objects.get()
+        form = measurements.CheckInForm(
+            QueryDict(f"day={self.day}&weight=81&views=front"),
+            MultiValueDict({"photos": [picture("blue")]}),
+            user=self.user,
+            check_in=measurements.whole(self.user).get(pk=entry.pk),
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        CheckInPhoto.objects.create(check_in=entry, view="front", jpeg=b"theirs")
+
+        self.assertFalse(measurements.saved(form))
+        self.assertEqual(self.stored(), {"front": b"theirs"})
+
+    def test_the_new_page_shows_what_the_day_has(self) -> None:
+        self.add("front", "red", weight="80")
+
+        for url in (reverse("training:measurements_new"), reverse("training:measurements_day") + f"?day={self.day}"):
+            with self.subTest(url):
+                page = self.client.get(url)
+                self.assertContains(page, 'data-taken="front"')
+                self.assertContains(page, "80 kg")
+        other = lifter("other")
+        self.client.force_login(other)
+        self.assertContains(self.client.get(reverse("training:measurements_day") + f"?day={self.day}"), 'data-taken=""')
+        self.assertEqual(self.add("front", "blue").status_code, 302)

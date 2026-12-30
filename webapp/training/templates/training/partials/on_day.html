@@ -1,0 +1,12 @@
+{# What the chosen day has already (`on_day`), so that replacing a number is meant. `data-taken`: its photos' views, which `photoPicker` doesn't offer. #}
+<div id="on-day" data-taken="{{ taken }}">
+  {% if on_day %}
+    <p class="training-row-detail" role="status">Already on {{ on_day.day|date:'j M' }}:
+      {% if on_day.weight is not None %}{{ on_day.weight.normalize }} kg{% endif %}
+      {% for measure in on_day.measures.all %}· {{ measure.get_part_display }} {{ measure.cm.normalize }} cm{% endfor %}
+      {% if on_day.note %}· “{{ on_day.note }}”{% endif %}
+      {% if taken %}· photos: {{ taken }}{% endif %}
+      · <a href="{% url 'training:measurements_edit' on_day.pk %}">change that day</a>
+    </p>
+  {% endif %}
+</div>
