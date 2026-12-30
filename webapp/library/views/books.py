@@ -15,8 +15,8 @@ from django_htmx.http import (
     trigger_client_event,
 )
 
-from ..access import ADD_BOOK, CHANGE_BOOK, DELETE_BOOK, reader
-from ..forms import BookForm, NewBookForm
+from ..access import ADD_BOOK, CHANGE_BOOK, DELETE_BOOK, person, reader
+from ..forms import BookEditForm, NewBookForm
 from ..models import Book, List, Review, Work
 from ..services import task_progress
 from ..services.ai import ai_enabled
@@ -25,7 +25,8 @@ from ..services.book_events import get_book_events
 from ..services.book_listing import listing_queryset
 from ..services.book_search import BookSearch, active_more_label, more_filters, quick_filters
 from ..services.book_status import get_book_status
-from ..services.book_updates import update_book
+from ..services.book_updates import StaleBook, update_book
+from ..services.deletion import REFUSAL, OthersDepend, delete_book
 from ..services.semantic_recommender import SemanticRecommender
 from ..services.works import works_progress
 from ..tasks import add_book
@@ -93,6 +94,7 @@ def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
         {
             "book": book,
             "works": works,
+            "own_history": bool(book.reviews.all()) or any(work.read for work in works),  # type: ignore[attr-defined]
             "works_read_pages": works_read_pages,
             "works_pages_percent": works_pages_percent,
             "book_events": book_events,
@@ -108,7 +110,10 @@ def book_get(request: HttpRequest, book_id: int) -> HttpResponse:
 @permission_required(DELETE_BOOK, raise_exception=True)
 def book_delete(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
-    book.delete()
+    try:
+        delete_book(book, person(request).pk)
+    except OthersDepend:
+        return HttpResponse(REFUSAL, status=409, content_type="text/plain")
     return HttpResponseClientRedirect(reverse("library:book_list"))
 
 
@@ -118,16 +123,41 @@ def book_edit(request: HttpRequest, book_id: int) -> HttpResponse:
     book = get_object_or_404(Book, pk=book_id)
 
     if request.method == "GET":
-        return render(request, "library/book_edit.html", {"form": BookForm(instance=book), "book": book})
+        return _edit_page(request, book, BookEditForm.opened(book))
 
     image_link_before = book.image_link_failover
     embedded_before = embedded_values(book)
-    book_form = BookForm(request.POST, instance=book)
+    book_form = BookEditForm(request.POST, instance=book)
     if not book_form.is_valid():
-        return render(request, "library/book_edit.html", {"form": book_form, "book": book})
+        return _edit_page(request, book, book_form)
 
-    update_book(book_form, image_link_before=image_link_before, embedded_before=embedded_before)
+    try:
+        update_book(book_form, image_link_before=image_link_before, embedded_before=embedded_before)
+    except StaleBook:
+        book = get_object_or_404(Book, pk=book_id)  # the saved one: validation wrote the draft onto the other
+        book_form, differing = BookEditForm.reconciled(book, request.POST)
+        return _edit_page(request, book, book_form, differing=differing, status=409)
     return HttpResponseRedirect(reverse("library:book_detail", args=(book.pk,)))
+
+
+def _edit_page(
+    request: HttpRequest,
+    book: Book,
+    form: BookEditForm,
+    *,
+    differing: dict[str, str] | None = None,
+    status: int = 200,
+) -> HttpResponse:
+    context = {
+        "form": form,
+        "book": book,
+        "conflict": differing is not None,
+        "fields": [
+            (field, differing is not None and field.name in differing, (differing or {}).get(field.name, ""))
+            for field in form.visible_fields()
+        ],
+    }
+    return render(request, "library/book_edit.html", context, status=status)
 
 
 @require_http_methods(["GET", "POST"])

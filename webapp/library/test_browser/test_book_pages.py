@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.contrib.auth.models import User
 from django.urls import reverse
 from playwright.sync_api import expect
 
@@ -63,6 +64,26 @@ class TestBookDetail(BrowserTestCase):
         self.page.get_by_role("button", name="delete").click()
         self.page.wait_for_timeout(300)
         self.assertTrue(Book.objects.filter(pk=book.pk).exists())
+
+    def test_a_refused_delete_is_said_and_a_stale_edit_keeps_the_draft(self) -> None:
+        book = self.make_book(title="Shared", number_of_pages=320)
+        other = User.objects.create_user("other")
+        self.make_review(book, user=other)
+        self.accept_dialogs()
+        self.open_book(book)
+        self.open_menu()
+        self.page.get_by_role("button", name="delete").click()
+        expect(self.page.locator("#request-error")).to_contain_text("someone else")
+
+        self.page.goto(self.url(reverse("library:book_edit", args=[book.pk])))
+        self.page.get_by_label("Publisher").fill("Ace")
+        book.number_of_pages = 375
+        book.save()
+        self.page.get_by_role("button", name="update").click()
+
+        expect(self.page.get_by_role("alert").first).to_contain_text("nothing was saved")
+        expect(self.page.get_by_label("Publisher")).to_have_value("Ace")
+        expect(self.page.get_by_label("Number of pages")).to_have_value("375")
 
     def test_delete_accepted_removes_book(self) -> None:
         book = self.make_book(title="Doomed")

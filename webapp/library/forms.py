@@ -1,3 +1,4 @@
+import json
 import logging
 import typing as t
 
@@ -96,6 +97,55 @@ class BookForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  
         if sale_date < purchase_date:
             raise forms.ValidationError("Sale date cannot be before the purchase date.")
         return cleaned
+
+
+class BookEditForm(BookForm):
+    """Editing a book: it remembers which version of the book it was opened on, and what it showed then."""
+
+    revision = forms.CharField(required=False, widget=forms.HiddenInput)
+    original = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    @classmethod
+    def opened(cls, book: Book) -> BookEditForm:
+        shown = cls(instance=book)
+        return cls(
+            instance=book,
+            initial={"revision": book.updated_at.isoformat(), "original": json.dumps(shown.shown_values())},
+        )
+
+    def shown_values(self) -> dict[str, str]:
+        """Every field of the book as the page writes it."""
+        values = {}
+        for name in BookForm.base_fields:
+            bound = self[name]
+            written = bound.field.widget.format_value(bound.value())
+            if isinstance(written, list):  # a select's
+                written = written[0] if written else ""
+            values[name] = _text(written)
+        return values
+
+    @classmethod
+    def reconciled(cls, book: Book, posted: t.Mapping[str, str]) -> tuple[BookEditForm, dict[str, str]]:
+        """A form to choose from, after `book` changed under the `posted` one: your own edits stay, every other
+        field shows what is saved now. The second value is what is saved, for the fields where your draft differs."""
+        saved = cls(instance=book).shown_values()
+        try:
+            original = dict(json.loads(posted.get("original", "")))
+        except ValueError, TypeError:
+            original = {}  # unknown: what differs counts as yours, so that nothing you typed is lost
+        data, differing = {}, {}
+        for name, now in saved.items():
+            mine = _text(posted.get(name))
+            edited = mine != original.get(name)
+            data[name] = mine if edited else now
+            if edited and mine != now:
+                differing[name] = now
+        data |= {"revision": book.updated_at.isoformat(), "original": json.dumps(saved)}
+        return cls(data, instance=book), differing
+
+
+def _text(value: object) -> str:
+    return "" if value is None else str(value).replace("\r\n", "\n").strip()
 
 
 class NewBookForm(BookForm):

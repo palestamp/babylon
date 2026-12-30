@@ -6,11 +6,16 @@
       {% csrf_token %}
 
       {{ form.non_field_errors }}
+      {% if conflict %}
+        <div class="alert alert-warning" role="alert">Someone saved this book while you were editing it, so nothing was saved. Your changes are still in the form. Check the fields that differ, then press update again.</div>
+      {% endif %}
+      {% for field in form.hidden_fields %}{{ field }}{% endfor %}
 
       <div class="form-group">
-        {% for field in form %}
+        {% for field, differs, saved in fields %}
           <div class="form-group">{{ field.errors }}
-            {{ field.label_tag }} {{ field }}</div>
+            {{ field.label_tag }} {{ field }}
+            {% if differs %}<small class="form-text text-danger">Saved now: {{ saved|default:"(empty)"|truncatechars:200 }}</small>{% endif %}</div>
         {% endfor %}
       </div>
 
