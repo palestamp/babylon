@@ -9,8 +9,9 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.cache import patch_vary_headers
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
 from .access import ADD_MACHINE_TRANSLATION
@@ -19,6 +20,7 @@ from .models import UNSURE, Entry, Gloss, SavedWord
 from .services import google, memory, review, stats, words
 from .services.search import search
 
+SHOWS = (("", "all"), (words.DUE, "due today"), (words.NOTED, "with notes"))  # the saved page, narrowed
 LAST_USED = "lexicon_dictionary"  # the session's, so `/lexicon/` opens the dictionary used last
 
 
@@ -64,7 +66,7 @@ def home(request: HttpRequest, dictionary: str) -> HttpResponse:
     if request.headers.get("HX-Target") == "lexicon-results":
         response = render(request, "lexicon/partials/results.html", context)
     else:
-        context |= _context(request, current, review.standing(current, user).due)
+        context |= _context(request, current, len(review.due(current, user)))
         recent = words.recent(current, user)
         twice = {lemma for lemma, count in Counter(one.lemma for one in recent).items() if count > 1}
         context |= {"recent": recent, "twice": twice, "empty": _empty(current)}
@@ -80,7 +82,7 @@ def _word_page(
     user = reader(request)
     detail = words.detail(current, user, lemma, pos)
     missing = google.missing(current, {gloss.lang for gloss in [*detail.english, *detail.russian]} | {*detail.machine})
-    context = _context(request, current, review.standing(current, user).due) | {
+    context = _context(request, current, len(review.due(current, user))) | {
         "d": detail,
         "entry": detail.entry,
         "lemma": lemma,
@@ -88,6 +90,7 @@ def _word_page(
         "kept": detail.kept,
         "missing": missing,
         "google": google.available(),
+        "back": _saved_url(current, _asked(request)) if request.GET.get("from") == "saved" else "",
         "commonness": words.commonness(detail.entry.rank),
     }
     return render(request, f"lexicon/words/{current.slug}.html", context | (extra or {}))
@@ -116,7 +119,7 @@ def _keep(
         "lemma": lemma,
         "pos": pos,
         "kept": kept,
-        "due": review.standing(current, reader(request)).due,
+        "due": len(review.due(current, reader(request))),
     }
     return render(request, "lexicon/partials/keep.html", context | (extra or {}))
 
@@ -200,15 +203,44 @@ def translate(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> Ht
     return redirect("lexicon:word", current.slug, lemma, pos)
 
 
+def _place(text: str, show: str, page: str | int) -> dict[str, str]:
+    """Where in a volume a person is (its search, filter and page), kept in the links to a word and back."""
+    place = {"q": text.strip()[:200], "show": show if show in (words.DUE, words.NOTED) else "", "page": str(page)}
+    return {name: value for name, value in place.items() if value and (name, value) != ("page", "1")}
+
+
+def _asked(request: HttpRequest) -> dict[str, str]:
+    return _place(*(request.GET.get(name, "") for name in ("q", "show", "page")))
+
+
+def _saved_url(current: Dictionary, place: dict[str, str]) -> str:
+    return reverse("lexicon:saved", args=[current.slug], query=place or None)
+
+
 @require_GET
 def saved(request: HttpRequest, dictionary: str) -> HttpResponse:
     current = dictionary_of(dictionary)
     user = reader(request)
-    standing = review.standing(current, user)
-    context = _context(request, current, standing.due) | {
-        "saved": words.saved(current, user),
-        "volumes": words.volumes(user),
-        "next_on": standing.next_on,
+    asked = _asked(request)
+    text, show = asked.get("q", ""), asked.get("show", "")
+    due = review.due(current, user)
+    shelf = words.saved(current, user, text=text, show=show, page=asked.get("page", ""), due=due)
+    page = shelf.page
+    volumes = words.volumes(user)
+    here = _place(text, show, page.number)
+    context = _context(request, current, len(due)) | {
+        "saved": shelf.words,
+        "page": page,
+        "total": next(volume.count for volume in volumes if volume.dictionary == current),
+        "text": text,
+        "show": show,
+        "shows": [(name, label, _saved_url(current, _place(text, name, 1))) for name, label in SHOWS],
+        "here": _saved_url(current, here),
+        "opened": urlencode({"from": "saved"} | here),
+        "earlier": _saved_url(current, _place(text, show, page.number - 1)) if page.has_previous() else "",
+        "later": _saved_url(current, _place(text, show, page.number + 1)) if page.has_next() else "",
+        "volumes": volumes,
+        "next_on": None if due else review.next_due(current, user),
     }
     return render(request, "lexicon/saved.html", context)
 

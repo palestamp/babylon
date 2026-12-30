@@ -6,6 +6,7 @@
 
 {% block lexicon_main %}
   <article class="lexicon-panel">
+    {% if back %}<p class="lexicon-back"><a href="{{ back }}">← saved words</a></p>{% endif %}
     <header class="lexicon-word">
       <h1>{% include 'lexicon/partials/headword.html' %}</h1>
       {% include 'lexicon/partials/save.html' %}

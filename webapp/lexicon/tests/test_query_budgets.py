@@ -1,17 +1,20 @@
 """Query-count budgets of the Lexicon pages: constant however much data there is, counted on both databases (the
-dictionary's and the main one). Every page counts the words to review in its header: two queries, the saved words and
-their entries. When a budget fails after a legitimate change, raise the ceiling and say why."""
+dictionary's and the main one). Every page counts the words to review in its header: two queries, the names of those
+due and their entries (one more for each further 1,000 due: `search.BATCH`, which keeps a query's parameters few). When a budget fails after a legitimate change, raise the ceiling and say why."""
 
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 
 from django.contrib.auth.models import Permission, User
 from django.db import connections
+from django.db.models.signals import post_init
 from django.http.response import HttpResponseBase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from lexicon.models import Entry, Example, Form, Gloss, Language, Lookup, Note, NoteKind, Review, SavedWord, Term
+from lexicon.services.words import NOTE_LENGTH
 from webapp.harness import QueryBudgetCase
 
 from .english_sources import DATABASE as ENGLISH_DATABASE
@@ -49,9 +52,9 @@ class DutchBudgets(DutchCase, BothDatabases):
     def setUp(self) -> None:
         self.signed_in()
         # measured from the second time on: a first visit writes the session (the dictionary used last), a first lookup
-        # inserts and a repeated one updates; no saved list empty
+        # inserts and a repeated one updates; no saved list empty, and a word due
         self.client.get(reverse("lexicon:home", args=["dutch"]))
-        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun")
+        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun", due_on=self.DUE)
         Lookup.objects.create(
             user=self.user, dictionary="dutch", lemma="lopen", pos="verb", looked_up_at="2026-12-21T09:00Z"
         )
@@ -115,14 +118,38 @@ class DutchBudgets(DutchCase, BothDatabases):
         self.assert_budget(lambda: self.client.get(url, {"from": "search"}), 20)
 
     def test_saved_words(self) -> None:
-        # session, user, messages, saved words, the volumes' counts; their entry ids, entries and glosses; the words to
-        # review and their entries
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:saved", args=["dutch"])), 11)
+        # session, user, messages, which words match, the page's, the volumes' counts; their entry ids, entries and
+        # glosses; the words to review and their entries
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:saved", args=["dutch"])), 12)
+
+    def test_a_page_reads_whole_only_the_words_it_shows(self) -> None:
+        read: Counter[type] = Counter()
+
+        def count(sender: type, **_: object) -> None:
+            read[sender] += 1
+
+        self.grow(100)
+        SavedWord.objects.update(note="n" * 200)
+        for page, words, most in (("home", 0, 0), ("review", 1, 3), ("saved", 30, 60)):
+            with self.subTest(page=page):
+                read.clear()
+                for model in (SavedWord, Gloss):
+                    post_init.connect(count, sender=model)
+                    self.addCleanup(post_init.disconnect, count, sender=model)
+                response = self.client.get(reverse(f"lexicon:{page}", args=["dutch"]))
+                self.assertEqual((read[SavedWord], read[Gloss]), (words, most))
+                self.assertLess(len(response.content), 100_000)
+
+    def test_a_page_of_the_longest_notes_is_bounded(self) -> None:
+        self.grow(40)
+        SavedWord.objects.update(note="ж" * NOTE_LENGTH)
+        response = self.client.get(reverse("lexicon:saved", args=["dutch"]))
+        self.assertLess(len(response.content), 100_000 + 30 * 2 * NOTE_LENGTH)
 
     def test_the_review(self) -> None:
-        # session, user, the queue and its entries; the card's entry and glosses, Google's translations
-        SavedWord.objects.filter(lemma="huis").update(due_on=self.DUE)
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:review", args=["dutch"])), 9)
+        # session, user, messages; the names of the words due and their entries, then the first word whole, its entry and
+        # glosses, Google's translations
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:review", args=["dutch"])), 10)
 
     def test_the_stats(self) -> None:
         # session, user, messages; the saved words and their entries, which the header counts too; the answers; the
@@ -143,7 +170,7 @@ class DutchBudgets(DutchCase, BothDatabases):
             url = reverse("lexicon:answer", args=["dutch", next(fresh).pk])
             return self.client.post(url, {"knew": "1", "seen": ""}, headers={"HX-Request": "true"})
 
-        self.assert_budget(answer, 14)
+        self.assert_budget(answer, 15)
 
 
 class EnglishBudgets(EnglishCase, BothDatabases):
