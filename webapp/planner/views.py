@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import login_not_required
 from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, render
+from django.template.response import TemplateResponse
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
@@ -381,7 +382,7 @@ def series_new(request: HttpRequest) -> HttpResponse:
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    return render(request, "planner/series_form.html", {"form": form, "series": None})
+    return TemplateResponse(request, "planner/series_form.html", {"form": form, "series": None})
 
 
 @action("edited a series", form=True)
@@ -391,7 +392,7 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    return render(request, "planner/series_form.html", {"form": form, "series": series})
+    return TemplateResponse(request, "planner/series_form.html", {"form": form, "series": series})
 
 
 @action("deleted a series")
@@ -416,7 +417,7 @@ def label_new(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         editing.save_label(form)
         return HttpResponseRedirect(_labels_url())
-    return render(request, "planner/label_form.html", {"form": form, "label": None})
+    return TemplateResponse(request, "planner/label_form.html", {"form": form, "label": None})
 
 
 @action("edited a label", form=True)
@@ -429,7 +430,7 @@ def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return HttpResponseRedirect(_labels_url())
     times = [(given, times_of(given, timezone.now())) for given in label.times.prefetch_related("retimes")]
     context = {"form": form, "label": label, "name": name, "deleting": deleting(label), "times": times}
-    return render(request, "planner/label_form.html", context)
+    return TemplateResponse(request, "planner/label_form.html", context)
 
 
 @action("deleted a label")
@@ -451,7 +452,7 @@ def _time_form(request: HttpRequest, given: LabelTime) -> HttpResponse:
     if given.pk is not None:  # (a new time can't be asked for its changes)
         ahead = given.skips.filter(moved_to=None, original_start__gte=timezone.now())
         context |= {"skips": ahead.order_by("original_start"), "retimes": given.retimes.all()}
-    return render(request, "planner/label_time_form.html", context)
+    return TemplateResponse(request, "planner/label_time_form.html", context)
 
 
 @action("added time to a label", form=True)
@@ -536,7 +537,7 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         editing.save_step(form)
         return back(request, step.series_id)
-    return render(request, "planner/step_form.html", {"form": form, "step": step})
+    return TemplateResponse(request, "planner/step_form.html", {"form": form, "step": step})
 
 
 @action("changed a deadline")
@@ -798,7 +799,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         "state": google_sync.state(),
         "imported": Series.objects.filter(google_event_id__isnull=False).count(),
     }
-    return render(
+    return TemplateResponse(
         request,
         "planner/settings.html",
         {

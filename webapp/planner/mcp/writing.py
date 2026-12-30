@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 
-from django.db import transaction
 from django.utils import timezone
 
 from webapp.mcp_server.registry import Args, ToolError
@@ -30,15 +29,15 @@ WHICH = {"one": "this occurrence", "following": "this and the following ones", "
 
 def _change(label: str, work: Callable[[], str]) -> str:
     """Run one change like a page action: kept for undo, and the steps it moved reported."""
-    before = history.capture()
-    with scheduler.record_moves() as moves:
+    with history.recorded(label + BY_ASSISTANT) as change, scheduler.record_moves() as moves:
         try:
             said = work()
         except PlannerError as error:
             raise ToolError(str(error)) from None
-    revision = history.record_if_changed(label + BY_ASSISTANT, before)
     moved = scheduler.describe_moves(moves, shown_at_most=10)
-    return "\n".join(filter(None, [said, moved, "planner_undo takes it back." if revision is not None else None]))
+    return "\n".join(
+        filter(None, [said, moved, "planner_undo takes it back." if change.revision is not None else None])
+    )
 
 
 def _overlaps(titles: list[str]) -> str:
@@ -75,9 +74,8 @@ def planner_add_series(data: Data, _args: Args) -> str:
     form, step_forms = new_series(data)
 
     def work() -> str:
-        with transaction.atomic():
-            series = editing.save_series(form)
-            steps = [editing.add_step(series, step) for step in step_forms]
+        series = editing.save_series(form)
+        steps = [editing.add_step(series, step) for step in step_forms]
         lines = [f"Added s{series.pk} {series.title} ({series.kind})."]
         lines.extend(f"t{step.pk} {step_label(step)}: {_placed(step)}" for step in steps)
         return "\n".join(lines)

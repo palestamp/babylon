@@ -4,6 +4,8 @@ parts, the occurrences you changed, the settings and the days with a budget of t
 back only what you may change on them (`LOCAL_FIELDS`), and leaves them otherwise as the last sync made them."""
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, cast
 
 from django.core import serializers
@@ -90,6 +92,24 @@ def record_if_changed(label: str, before: str) -> Revision | None:
     return revision
 
 
+class Change:
+    """What `recorded` tells about the change once it is made."""
+
+    revision: Revision | None = None
+
+
+@contextmanager
+def recorded(label: str) -> Iterator[Change]:
+    """One change you can undo, all or nothing: what you had before, the change, its re-plan and the `Revision` are
+    one transaction. SQLite takes the write lock as it opens (`transaction_mode`), so no other change gets between
+    the snapshot and the revision; keep network calls and page rendering out of it."""
+    change = Change()
+    with transaction.atomic():
+        before = capture()
+        yield change
+        change.revision = record_if_changed(label, before)
+
+
 def _restore_local(series: Series, now: dict[int, Series]) -> None:
     """An imported series stays as Google has it now: only what is yours (its priority, ...) comes back."""
     current = now.get(series.pk)
@@ -135,6 +155,7 @@ def restore(revision: Revision) -> None:
         replan()
 
 
+@transaction.atomic
 def undo(revision_id: int | None = None) -> str:
     """Undo the latest change; returns what it was. A button for an older change is refused."""
     latest = Revision.objects.first()
