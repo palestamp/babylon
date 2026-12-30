@@ -210,6 +210,15 @@ class TestBookNew(BrowserTestCase):
 
         self.page.wait_for_url(re.compile(r"/library/tasks/[0-9a-f]+$"))
 
+    def test_a_search_that_finds_nothing_offers_another_spelling(self) -> None:
+        self.make_book(title="Письма из зимнего сада", author="Анна Орлова")
+        self.page.goto(self.url(reverse("library:book_list") + "?search=Pisma+sada"))
+
+        expect(self.page.locator("#no-results")).to_contain_text("Did you mean")
+        self.page.get_by_role("link", name="Письма из зимнего сада").click()
+
+        self.page.wait_for_url(re.compile(r"/library/books/\d+$"))
+
     def test_form_values_win_over_scraped(self) -> None:
         info = mock.Mock()
         info.as_dict.return_value = {"title": "Scraped", "author": "Scraped Author"}

@@ -1,6 +1,15 @@
 """Views, one module per area; `library.urls` uses the names re-exported here."""
 
-from .books import book_delete, book_edit, book_get, book_list, book_new, book_recommendations, generate_recommendations
+from .books import (
+    book_delete,
+    book_edit,
+    book_get,
+    book_list,
+    book_new,
+    book_recommendations,
+    book_suggestions,
+    generate_recommendations,
+)
 from .images import serve_cover, serve_thumbnail
 from .lists import (
     book_add_to_list,
@@ -37,6 +46,7 @@ __all__ = [
     "book_get",
     "book_list",
     "book_new",
+    "book_suggestions",
     "book_recommendations",
     "book_remove_from_list",
     "generate_recommendations",

@@ -8,6 +8,7 @@ from ..models import Book, ImageData, Work
 from ..populate import BookInfoProvider
 from ..populate.models import BookInfo
 from . import lists as list_service
+from . import suggestions
 from .ai import ai_enabled
 from .book_embedder import refresh_embedding
 from .book_images import refresh_cover
@@ -56,7 +57,7 @@ def create_book(
     warnings: list[str] = []
     book = progress.saved_book()
     if book is None:
-        book, improver = _save_new(dict(data), options, progress, warnings)
+        book, improver = _save_new(dict(data), options, progress, warnings, reader)
         refresh_cover(book)
     else:
         improver = _make_improver(warnings) if options.improve_description else None
@@ -75,8 +76,9 @@ def create_book(
 
 
 def _save_new(
-    data: dict[str, t.Any], options: CreationOptions, progress: ProgressWriter, warnings: list[str]
+    data: dict[str, t.Any], options: CreationOptions, progress: ProgressWriter, warnings: list[str], reader: int | None
 ) -> tuple[Book, DescriptionImprover | None]:
+    titled = bool(data.get("title"))  # with a title typed, the page has already said what it may repeat
     if options.collect_missing_attributes:
         info = _scrape(data, progress)
         if info is not None:
@@ -94,6 +96,12 @@ def _save_new(
             f"ISBN {data['isbn']} is in the library already, so nothing was added. To add another copy, go back to "
             "the form and tick the box for it."
         )
+
+    if not titled and not options.another_copy:  # before saving, so that it can't find itself
+        found = suggestions.for_title(reader, str(data.get("author") or ""), str(data["title"]))
+        if found:
+            named = "; ".join(f"{one.title} ({one.in_volume or one.state})" for one in found)
+            warnings.append(f"You may already have this: {named}.")
 
     book = Book.from_kwargs(**data)
 

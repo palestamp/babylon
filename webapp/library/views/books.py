@@ -20,7 +20,7 @@ from django_htmx.http import (
 from ..access import ADD_BOOK, CHANGE_BOOK, DELETE_BOOK, person, reader
 from ..forms import BookEditForm, NewBookForm
 from ..models import Book, List, Review, Work
-from ..services import task_progress
+from ..services import suggestions, task_progress
 from ..services.ai import ai_enabled
 from ..services.book_embedder import embedded_values
 from ..services.book_events import get_book_events
@@ -70,6 +70,13 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
         response = render(request, "library/book_list.html", context)
 
     return response
+
+
+@require_GET
+def book_suggestions(request: HttpRequest) -> HttpResponse:
+    """For a search that found nothing: what may be it, written another way."""
+    found = suggestions.for_search(reader(request.user), request.GET.get("search", ""))
+    return render(request, "library/partials/search_suggestions.html", {"suggestions": found})
 
 
 @require_GET
@@ -182,6 +189,10 @@ def book_new(request: HttpRequest) -> HttpResponse:
 
     if not form.cleaned_data["another_copy"] and (copies := books_with(form.cleaned_data["isbn"])):
         return render(request, "library/book_new.html", {"form": form, "copies": copies})
+    if not form.cleaned_data["another_copy"]:
+        author, title = form.cleaned_data["author"], form.cleaned_data["title"]
+        if found := suggestions.for_title(reader(user), author, title):
+            return render(request, "library/book_new.html", {"form": form, "suggestions": found})
 
     progress = task_progress.start(user, add_book, submitted, reader(user), key=key)
     return HttpResponseRedirect(reverse("library:task_detail", args=(progress.pk,)))

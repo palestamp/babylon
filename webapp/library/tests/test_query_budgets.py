@@ -92,6 +92,11 @@ class ViewQueryBudgets(QueryBudgetTestCase):
         # constant for this book however many other books exist
         self.assert_budget(lambda: self.client.get(reverse("library:book_detail", args=(book.pk,))), 8)
 
+    def test_book_suggestions(self) -> None:
+        # session + user, the reader's permissions, the books, reviews, shelves and works, then the matched books
+        url = reverse("library:book_suggestions")
+        self.assert_budget(lambda: self.client.get(url, {"search": "Book 1"}), 9)
+
     def test_list_index(self) -> None:
         self.assert_budget(lambda: self.client.get(reverse("library:list_index")), 4)
 

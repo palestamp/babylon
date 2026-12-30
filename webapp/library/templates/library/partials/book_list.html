@@ -39,7 +39,9 @@
 {% empty %}
 {% if page.number == 1 %}
 <div class="listing-note" id="no-results">
-  {% if search_query %}No books match <strong>{{ search_query }}</strong>.{% if semantic_unavailable %} Searching by meaning (<code>#about:</code>) needs <code>OPENAI_API_KEY</code>.{% elif semantic_search %} Only books with an embedding can match by meaning; run <code>generate_embeddings</code>.{% endif %} <a href="{% url 'library:book_list' %}">Clear search</a>{% else %}Your library is empty. <a href="{% url 'library:book_new' %}">Add a book</a>{% endif %}
+  {% if search_query %}No books match <strong>{{ search_query }}</strong>.{% if semantic_unavailable %} Searching by meaning (<code>#about:</code>) needs <code>OPENAI_API_KEY</code>.{% elif semantic_search %} Only books with an embedding can match by meaning; run <code>generate_embeddings</code>.{% endif %} <a href="{% url 'library:book_list' %}">Clear search</a>
+  {# asked for after a pause, so that typing doesn't build the index at every stop #}
+  <div hx-get="{% url 'library:book_suggestions' %}{% querystring search=search_query page=None %}" hx-trigger="load delay:700ms" hx-target="this" hx-swap="outerHTML"></div>{% else %}Your library is empty. <a href="{% url 'library:book_new' %}">Add a book</a>{% endif %}
 </div>
 {% endif %}
 {% endfor %}
