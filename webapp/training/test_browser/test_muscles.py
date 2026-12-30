@@ -94,6 +94,31 @@ class TestMuscles(BrowserTestCase):
         expect(row).to_contain_text("Lats, upper back; also rear delts, calves")
         self.assert_no_js_errors()
 
+    def test_an_editor_loads_by_keyboard_and_gives_focus_back(self) -> None:
+        self.open(reverse("training:exercises"))
+        row = self.page.locator("li.training-row", has_text="Barbell row")
+        actions = row.locator("button[aria-label='Actions for Barbell row']")
+        expect(row.locator("input[name=name]")).to_have_count(0)
+
+        actions.press("Enter")
+        row.get_by_role("button", name="rename or change kind").press("Enter")
+        name = row.get_by_label("Name")
+        expect(name).to_be_focused()
+        self.page.keyboard.press("Escape")
+        expect(actions).to_be_focused()
+        expect(name).to_have_count(0)
+
+        actions.click()
+        row.get_by_role("button", name="archive").click()
+        self.wait_for_scripts()
+        self.page.locator("summary", has_text="archived").click()
+        actions.click()
+        row.get_by_role("button", name="muscles").click()
+        row.get_by_role("button", name="cancel").click()
+        expect(actions).to_be_focused()
+        self.assert_accessible()
+        self.assert_no_js_errors()
+
     def test_a_set_logged_with_reps_in_reserve(self) -> None:
         session = start_session(self.user, self.upper)
         self.open(reverse("training:session", args=[session.pk]))

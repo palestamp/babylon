@@ -1497,6 +1497,11 @@ a.training-row-name:hover {
   margin-left: .75rem;
 }
 
+/* a catalogue row's editor, before it is asked for */
+.training .training-editor-slot:empty {
+  display: none;
+}
+
 .stats-periods {
   display: flex;
   gap: 1.25rem;
