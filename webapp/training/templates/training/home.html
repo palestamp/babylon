@@ -70,6 +70,7 @@
             </li>
           {% endfor %}
         </ul>
+        <p><a href="{% url 'training:sessions' %}">all sessions</a></p>
       </div>
     {% elif not current %}
       <p class="training-empty">No workouts yet.</p>

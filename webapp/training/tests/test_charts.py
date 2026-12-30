@@ -42,3 +42,21 @@ class ChartTests(TestCase):
     def test_a_spark_needs_two_days(self) -> None:
         self.assertEqual(charts.spark([(WEEKS[0], 1.0)]), "")
         self.assertEqual(charts.spark([(WEEKS[0], 5.0), (WEEKS[1], 5.0)]), "M0.00 50.00 L100.00 50.00")
+
+    def test_the_week_that_is_not_over_says_how_far_it_got(self) -> None:
+        last = WEEKS[-1]
+        for so_far, said in (
+            (last + timedelta(days=2), "week so far, 21–23 Dec: 1 visits"),
+            (last, "week so far, 21 Dec: 1 visits"),
+            (last - timedelta(days=1), "week so far: 1 visits"),
+        ):
+            with self.subTest(so_far=so_far):
+                chart = charts.bars("k", "K", WEEKS, [1] * 6, lambda v: f"{v} visits", so_far=so_far)
+                self.assertEqual(chart.latest, said)
+                self.assertEqual([mark.current for mark in chart.marks], [False] * 5 + [True])
+        self.assertEqual(charts.stretch(WEEKS[-1] + timedelta(days=7), date(2027, 1, 2)), "28 Dec–2 Jan")
+
+    def test_logged_food_without_a_whole_day_is_not_nothing(self) -> None:
+        chart = charts.bars("k", "K", WEEKS, [None] * 6, str, incomplete={WEEKS[0]})
+        self.assertEqual(chart.marks[0].text, "week of 16 Nov: no complete day")
+        self.assertEqual(chart.marks[1].text, "week of 23 Nov: nothing logged")

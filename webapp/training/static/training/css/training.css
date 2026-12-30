@@ -1451,6 +1451,52 @@ a.training-row-name:hover {
   gap: 0 1.5rem;
 }
 
+.stats-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.training .stats-sections a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--training-tap);
+}
+
+/* said to a screen reader where the sighted get a sign */
+.training .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* an exercise's history */
+.training-visits {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.training-visit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 .75rem;
+  margin: 0;
+}
+
+.training-visit-sets {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.training-visit-sets li span + span {
+  margin-left: .75rem;
+}
+
 .stats-periods {
   display: flex;
   gap: 1.25rem;
@@ -1555,6 +1601,13 @@ a.training-row-name:hover {
   background: var(--muted);
   background-clip: padding-box;
   transform: translateX(-50%);
+}
+
+/* the week that isn't over: an outline, not the solid of a finished one */
+.stats-bar-current {
+  border: 1px solid var(--muted);
+  border-bottom: 0;
+  background: none;
 }
 
 .stats-plot svg,

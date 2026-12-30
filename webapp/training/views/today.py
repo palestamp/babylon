@@ -23,7 +23,7 @@ def home(request: HttpRequest) -> HttpResponse:
         WorkoutSession.objects.of(user)
         .filter(finished_at__isnull=False)
         .annotate(done=Count("exercises__sets", filter=Q(exercises__sets__done_at__isnull=False)))
-        .order_by("-started_at")[:RECENT_SESSIONS]
+        .order_by("-started_at", "-pk")[:RECENT_SESSIONS]
     )
     context: dict[str, object] = {"current": open_session(user), "recent": list(recent)}
     current = open_session(user)

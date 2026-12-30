@@ -1,0 +1,10 @@
+{% extends 'training/base.html' %}
+{% block title %}{{ exercise.name }} · Training{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">{{ exercise.name }}</h1>
+    <p class="training-row-detail"><a href="{% url 'training:sessions' %}?exercise={{ exercise.pk }}">all its sessions</a></p>
+    {% include 'training/partials/visits.html' %}
+  </section>
+{% endblock %}

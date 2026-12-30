@@ -2,7 +2,7 @@
 <ul class="training-rows">
   {% for row in rows %}
     <li class="stats-row">
-      <span class="training-row-name">{{ row.name|capfirst }}</span>
+      <span class="training-row-name">{% if row.exercise %}<a href="{% url 'training:exercise_history' row.exercise %}">{{ row.name|capfirst }}</a>{% else %}{{ row.name|capfirst }}{% endif %}</span>
       <span class="stats-spark" aria-hidden="true">{% if row.spark %}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="{{ row.spark }}" /></svg>{% endif %}</span>
       <span class="stats-now"><strong>{{ row.now }}</strong> <span class="training-row-detail">{{ row.change }}</span></span>
     </li>

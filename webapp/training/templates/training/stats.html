@@ -25,8 +25,31 @@
       <p class="training-empty">Nothing to add up yet: log a <a href="{% url 'training:home' %}">workout</a>, a <a href="{% url 'training:meals' %}">meal</a> or a <a href="{% url 'training:measurements_new' %}">measurement</a>.</p>
     {% endif %}
 
+    {% if sections|length > 1 %}
+      <nav class="stats-sections" aria-label="Sections">
+        {% for id, name in sections %}<a href="#{{ id }}">{{ name }}</a>{% endfor %}
+      </nav>
+    {% endif %}
+
+    {% if stats.training %}
+      <article class="training-box" id="training">
+        <h2 class="training-label">Training</h2>
+        <div class="stats-charts stats-charts-three">{% for chart in stats.training %}{% include 'training/partials/chart.html' %}{% endfor %}</div>
+        {% if exercises %}
+          <div>
+            <h3 class="stats-sub">Exercises</h3>
+            <p class="training-row-detail">The heaviest working set of your last visit, and the change since the first in this period.</p>
+            {% include 'training/partials/progress_rows.html' with rows=exercises %}
+            {% if more_exercises %}
+              <details class="training-add"><summary>{{ more_exercises|length }} more</summary>{% include 'training/partials/progress_rows.html' with rows=more_exercises %}</details>
+            {% endif %}
+          </div>
+        {% endif %}
+      </article>
+    {% endif %}
+
     {% if stats.body or stats.measures or stats.photos %}
-      <article class="training-box">
+      <article class="training-box" id="measurements">
         <h2 class="training-label">Measurements</h2>
         {% for chart in stats.body %}{% include 'training/partials/chart.html' %}{% endfor %}
         {% if stats.measures %}{% include 'training/partials/progress_rows.html' with rows=stats.measures %}{% endif %}
@@ -47,29 +70,12 @@
     {% endif %}
 
     {% if stats.food or stats.food_left_out %}
-      <article class="training-box">
+      <article class="training-box" id="macros">
         <h2 class="training-label">Macros</h2>
         {% if stats.food %}<div class="stats-charts">{% for chart in stats.food %}{% include 'training/partials/chart.html' %}{% endfor %}</div>{% endif %}
         <p class="training-row-detail">Each bar is a week's average over the days you logged, without today.{% if stats.food_left_out %} {{ stats.food_left_out|length }} day{{ stats.food_left_out|length|pluralize }} left out: a meal has no numbers.{% endif %}</p>
         {% if stats.food_left_out %}
           <p class="training-row-detail">Complete: {% for day in stats.food_left_out|slice:":14" %}<a href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}">{{ day|date:'j M' }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
-        {% endif %}
-      </article>
-    {% endif %}
-
-    {% if stats.training %}
-      <article class="training-box">
-        <h2 class="training-label">Training</h2>
-        <div class="stats-charts stats-charts-three">{% for chart in stats.training %}{% include 'training/partials/chart.html' %}{% endfor %}</div>
-        {% if exercises %}
-          <div>
-            <h3 class="stats-sub">Exercises</h3>
-            <p class="training-row-detail">The heaviest working set of your last visit, and the change since the first in this period.</p>
-            {% include 'training/partials/progress_rows.html' with rows=exercises %}
-            {% if more_exercises %}
-              <details class="training-add"><summary>{{ more_exercises|length }} more</summary>{% include 'training/partials/progress_rows.html' with rows=more_exercises %}</details>
-            {% endif %}
-          </div>
         {% endif %}
       </article>
     {% endif %}
@@ -81,7 +87,7 @@
           <table class="stats-table">
             <thead><tr><th scope="col">week of</th><th scope="col">visits</th><th scope="col">sets</th><th scope="col">lifted, kg</th><th scope="col">kcal a day</th><th scope="col">protein, g</th></tr></thead>
             <tbody>
-              {% for row in stats.weeks_table %}<tr><th scope="row">{{ row.week|date:'j M' }}</th><td>{{ row.visits }}</td><td>{{ row.sets }}</td><td>{{ row.lifted }}</td><td>{{ row.kcal }}</td><td>{{ row.protein }}</td></tr>{% endfor %}
+              {% for row in stats.weeks_table %}<tr><th scope="row">{{ row.week|date:'j M' }}{% if forloop.first %} so far{% endif %}</th><td>{{ row.visits }}</td><td>{{ row.sets }}</td><td>{{ row.lifted }}</td><td>{% if row.kcal %}{{ row.kcal }}{% else %}<span aria-hidden="true">–</span><span class="sr-only">unknown</span>{% endif %}</td><td>{% if row.protein %}{{ row.protein }}{% else %}<span aria-hidden="true">–</span><span class="sr-only">unknown</span>{% endif %}</td></tr>{% endfor %}
             </tbody>
           </table>
         </div>

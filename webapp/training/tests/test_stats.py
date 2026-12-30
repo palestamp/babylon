@@ -45,7 +45,7 @@ class StatsTests(TestCase):
         train(None, day(7), {self.squat: [(5, "200")]}, user=lifter("her"))
         found = self.stats()
         latest = [chart.latest for chart in found.training]
-        self.assertEqual(latest, ["week of 21 Dec: 1 visit", "week of 21 Dec: 1 set", "week of 21 Dec: 660 kg"])
+        self.assertEqual(latest, [f"week so far, 21–23 Dec: {said}" for said in ("1 visit", "1 set", "660 kg")])
         self.assertEqual(found.weeks_table[1]["visits"], 2)
         self.assertEqual(found.weeks_table[1]["sets"], 3)  # a warm-up is no working set
         self.assertEqual(found.weeks_table[1]["lifted"], f"{8 * 80 + 6 * 80 + 8 * 80:,}")
@@ -75,8 +75,8 @@ class StatsTests(TestCase):
         found = self.stats()
         self.assertEqual(self.tile("calories"), service.Tile("calories", "2,500 kcal", "a day, over 2 days"))
         self.assertEqual(self.tile("protein").value, "110 g")
-        self.assertEqual(found.food[0].latest, "week of 21 Dec: 2,500 kcal a day")
-        self.assertEqual(found.food[0].marks[-2].text, "week of 14 Dec: nothing logged")
+        self.assertEqual(found.food[0].latest, "week so far, 21–22 Dec: 2,500 kcal a day")
+        self.assertEqual(found.food[0].marks[-2].text, "week of 14 Dec: no complete day")
         self.assertEqual(len(found.food_left_out), 1)
 
     def test_the_body_over_time(self) -> None:
