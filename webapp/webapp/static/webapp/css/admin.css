@@ -494,17 +494,13 @@ form .aligned .checkbox-row + .help {
 }
 
 #changelist .spending {
-    margin-bottom: 1.25rem;
+    margin-top: 1rem;
 }
 
-#changelist .spending caption {
-    padding: .6rem;
-    background: none;
-    color: var(--ink);
-    font-size: 1rem;
+#changelist .spending summary {
+    padding: .6rem 0;
     font-weight: 700;
-    text-align: left;
-    text-transform: none;
+    cursor: pointer;
 }
 
 /* the filter: one row above the list instead of a column beside it */
@@ -522,9 +518,15 @@ form .aligned .checkbox-row + .help {
 }
 
 #changelist-filter h2,
-#changelist-filter summary,
 #changelist-filter #changelist-filter-extra-actions {
     display: none;
+}
+
+#changelist-filter summary {
+    margin: 0;
+    padding: 0;
+    font-size: .875rem;
+    font-weight: 700;
 }
 
 #changelist-filter ul {
