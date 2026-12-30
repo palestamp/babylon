@@ -183,7 +183,7 @@ class TestBookNew(BrowserTestCase):
         self.page.fill("#id_author", "Me")
         self.page.fill("#id_isbn", "978-0-306-40615-7")
         self.page.fill("#id_purchase_date", "2024-02-03")
-        self.page.fill("#id_purchase_price", "1500")
+        self.page.fill("#id_purchase_price", "15.00")
         self.page.click("input[value=submit]")
         self.page.wait_for_url(re.compile(r"/library/tasks/[0-9a-f]+$"))
         self.run_tasks_in_background()

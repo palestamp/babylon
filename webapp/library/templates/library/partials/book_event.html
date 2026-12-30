@@ -5,7 +5,7 @@
     <div class="timeline-row">
       <strong>Purchased</strong>
       <span class="timeline-date">{{ book_event.ts|date:'d/m/Y' }}</span>
-      {% if perms.library.change_book or perms.library.view_library_stats %}<span class="timeline-value">{{ book_event.purchase_price|money }}€</span>{% endif %}
+      {% if book_event.purchase_price is not None %}{% if perms.library.change_book or perms.library.view_library_stats %}<span class="timeline-value">{{ book_event.purchase_price|money }}€</span>{% endif %}{% endif %}
     </div>
   {% elif book_event.type_name == 'BookReadEvent' %}
     <div class="timeline-row">
