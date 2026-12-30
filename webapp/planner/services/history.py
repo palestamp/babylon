@@ -11,6 +11,7 @@ from typing import Any, cast
 from django.core import serializers
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.db.models import Model, Prefetch, QuerySet
 
 from ..models import (
     IMPORTED,
@@ -50,9 +51,15 @@ Records = dict[str, list[dict[str, Any]]]  # model name -> its rows, as Django s
 DERIVED_STEP = {"start", "end", "unplaceable", "late"}
 
 
+def _rows(model: type[Model]) -> QuerySet[Model]:
+    """The rows of `model`, with what they link to read once for all of them rather than row by row."""
+    links = (Prefetch(f.name, f.related_model._default_manager.order_by("pk")) for f in model._meta.many_to_many)
+    return model._default_manager.order_by("pk").prefetch_related(*links)
+
+
 def capture() -> str:
     """Everything you chose, as JSON."""
-    records = {model.__name__: serializers.serialize("python", model.objects.order_by("pk")) for model in MODELS}
+    records = {model.__name__: serializers.serialize("python", _rows(model)) for model in MODELS}
     return json.dumps(records, cls=DjangoJSONEncoder)
 
 

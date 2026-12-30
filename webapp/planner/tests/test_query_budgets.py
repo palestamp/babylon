@@ -18,8 +18,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from planner.models import GoogleSync, Label, Series, Skip, Step
-from planner.services import work_calendar
+from planner.models import GoogleSync, Label, Revision, Series, Skip, Step
+from planner.services import history, work_calendar
 from planner.services.scheduler import replan
 from webapp.harness import MCP_URL, QueryBudgetCase, api_token
 
@@ -160,6 +160,43 @@ class PlannerQueryBudgets(PlannerData):
         # the savepoint, the loads, the new parts, the steps' summary and the release; moved or removed
         # parts add one update and one delete, never one per row
         self.assertLessEqual(big, 14)
+
+
+class PlannerWriteQueryBudgets(PlannerData):
+    def test_an_undoable_change(self) -> None:
+        day = (timezone.localdate() + timedelta(days=3)).isoformat()
+
+        def change(minutes: int) -> int:
+            with CaptureQueriesContext(connection) as ctx:
+                response = self.client.post(reverse("planner:day_budget"), {"date": day, "minutes": minutes})
+            self.assertEqual(response.status_code, 302)
+            return len(ctx)
+
+        def measure() -> int:
+            change(30)  # so that the measured request changes a budget that is there
+            revisions = Revision.objects.count()
+            queries = change(60)
+            self.assertEqual(Revision.objects.count(), revisions + 1)
+            return queries
+
+        self.grow(1)
+        small = measure()
+        self.grow(6)
+        self.assertEqual(small, measure(), "query count grows with the amount of data (N+1)")
+        # the session and the user, two snapshots (each model once, and once what series wait for and labels leave
+        # out), the budget's write, the re-plan, the revision and the old ones, and the savepoints
+        self.assertLessEqual(small, 53)
+
+    def test_a_snapshot_without_links(self) -> None:
+        # one query for each model, and one for each of the two links however empty
+        for rounds in (0, 3):
+            self.grow(rounds)
+            Series.depends_on.through.objects.all().delete()
+            Label.outside.through.objects.all().delete()
+            with CaptureQueriesContext(connection) as ctx:
+                saved = json.loads(history.capture())
+            self.assertTrue(all(row["fields"]["depends_on"] == [] for row in saved["Series"]))
+            self.assertLessEqual(len(ctx), len(history.MODELS) + 2)
 
 
 class PlannerMcpQueryBudgets(PlannerData):
