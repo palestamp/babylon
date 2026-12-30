@@ -309,6 +309,12 @@ def active_more_label(more: list[tuple[str, list[tuple[str, str]]]], search_quer
 
 class BookSearch:
     """
+    For example:
+      harbour                 - Books with this word (or one starting with it)
+      #own & ~#read           - Owned and not read yet
+      #author:"Ann Lee"       - Books by this author
+      #pages<250 #by:pages    - Short books, the shortest first
+
     Sort Options:
       #by:read     - Sort by last read date (shows only read books)
       #by:bought   - Sort by purchase date
