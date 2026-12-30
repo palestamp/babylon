@@ -468,6 +468,22 @@ class BookSearch:
         matches = self._text_terms(parse(cleaned_qs))
         return " OR ".join(matches) or None
 
+    def words(self, qs: str | None) -> str:
+        """The words the search asks for, as typed: plain ones, phrases, `#title:` and `#author:`; no filters, lists
+        or anything negated."""
+        return " ".join(self._words(self._parse_text(qs)))
+
+    def _words(self, node: ExpressionNode | None) -> list[str]:
+        if isinstance(node, BinaryOpNode):
+            return self._words(node.left) + self._words(node.right)
+        if not isinstance(node, TermNode) or not self._fts_term(node.value):
+            return []
+        if node.value.startswith("#author:"):
+            return [self._extract_author_name(node.value) or ""]
+        if node.value.startswith("#title:"):
+            return [self._extract_value(node.value) or ""]
+        return [self._unquote(node.value)]
+
     def semantic_terms(self, qs: str | None) -> list[str]:
         """The texts of the search's `#about:` terms, negated or not, without repeats, in order.
 
