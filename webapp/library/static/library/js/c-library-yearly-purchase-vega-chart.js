@@ -14,19 +14,19 @@
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         description: 'Books bought and sold per year',
         width: 'container',
-        height: 310,
+        height: 270,
         autosize: { type: 'fit', contains: 'padding' },
         data: { values: bars },
         encoding: {
             x: { field: 'year', type: 'ordinal', title: null, scale: { paddingInner: 0.3 }, axis: { labelAngle: 0 } },
             xOffset: { field: 'series', type: 'nominal', scale: { domain: [BOUGHT, SOLD], paddingInner: 0.1 } },
-            y: { field: 'books', type: 'quantitative', title: null, axis: { format: ',d' } }
+            y: { field: 'books', type: 'quantitative', axis: null }
         },
         layer: [
             {
                 mark: { type: 'bar', tooltip: true },
                 encoding: {
-                    color: { field: 'series', type: 'nominal', scale: { domain: [BOUGHT, SOLD], range: [c.blue, c.orange] } },
+                    color: { field: 'series', type: 'nominal', scale: { domain: [BOUGHT, SOLD], range: [c.ink, c.accent] }, legend: null },
                     tooltip: [
                         { field: 'year', type: 'ordinal', title: 'Year' },
                         { field: 'series', type: 'nominal', title: 'Books' },

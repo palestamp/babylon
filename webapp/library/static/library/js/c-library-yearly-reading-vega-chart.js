@@ -14,10 +14,11 @@
     // One panel per measure, each on its own axis: books and pages are on very
     // different scales, so they are stacked instead of sharing a dual axis.
     // The books bars link to the books read that year (pages can't: they include works).
-    let panel = function (width, field, label, color, showYears, linked) {
+    let panel = function (width, field, label, showYears, linked) {
         return {
+            title: label,
             width: width,
-            height: 130,
+            height: 110,
             data: { values: bars },
             encoding: {
                 x: {
@@ -25,25 +26,24 @@
                     type: 'ordinal',
                     title: null,
                     scale: { paddingInner: 0.3 },
-                    axis: showYears ? { labelAngle: 0 } : { labels: false, domain: false }
+                    axis: { labelAngle: 0, labels: showYears }
                 },
                 xOffset: { field: 'series', type: 'nominal', scale: { domain: [LIBRARY, ALL], paddingInner: 0.1 } },
                 y: {
                     field: field,
                     type: 'quantitative',
-                    title: label,
-                    axis: { labelExpr: field === 'pages' ? libraryChart.compactLabel : 'datum.value', tickCount: 3 }
+                    axis: null // every bar says its number
                 }
             },
             layer: [
                 {
-                    mark: { type: 'bar', color: color, tooltip: true },
+                    mark: { type: 'bar', tooltip: true },
                     encoding: Object.assign({
-                        opacity: {
+                        color: {
                             field: 'series',
                             type: 'nominal',
-                            scale: { domain: [LIBRARY, ALL], range: [1, 0.4] },
-                            legend: showYears ? null : { symbolFillColor: c.secondary }
+                            scale: { domain: [LIBRARY, ALL], range: [c.ink, c.faint] },
+                            legend: null
                         },
                         tooltip: [
                             { field: 'year', type: 'ordinal', title: 'Year' },
@@ -54,7 +54,7 @@
                 },
                 {
                     mark: { type: 'text', dy: -7, color: c.ink, fontSize: 10 },
-                    encoding: { text: { field: field, type: 'quantitative', format: ',d' } }
+                    encoding: { text: { field: field, type: 'quantitative', format: field === 'pages' && width < 420 ? '.2~s' : ',d' } }
                 }
             ]
         };
@@ -64,8 +64,8 @@
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         description: 'Books and pages read per year',
         vconcat: [
-            panel(width, 'books', 'Books', c.blue, false, true),
-            panel(width, 'pages', 'Pages', c.orange, true, false)
+            panel(width, 'books', 'Books', false, true),
+            panel(width, 'pages', 'Pages', true, false)
         ],
         spacing: 16
     }; }, values.length === 0);

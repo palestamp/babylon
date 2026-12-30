@@ -26,6 +26,7 @@
         let ids = row.items.concat(row.unmeasured).map(function (item) { return item.id; });
         row.url = libraryChart.booksUrl(Array.from(new Set(ids)));
     });
+    let most = Math.max(...values.map(function (row) { return row.pages; }));
     let years = new Set(values.map(function (row) { return row.year; })).size;
 
     let monthLabel = "['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][datum.value - 1]";
@@ -35,7 +36,7 @@
     // Squares stay square: the cell size follows the available width (capped),
     // so the spec is a function of the plot width.
     libraryChart.embed('#chart-monthly-pages', function (plotWidth) {
-        let cell = Math.max(18, Math.min(44, Math.floor((plotWidth - 40) / Math.max(years, 1))));
+        let cell = Math.max(18, Math.min(44, Math.floor(plotWidth / Math.max(years, 1))));
         return {
             $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
             description: 'Pages read per month',
@@ -66,28 +67,29 @@
             },
             layer: [
                 {
-                    mark: { type: 'rect', cornerRadius: 4, tooltip: true },
+                    mark: { type: 'rect', tooltip: true },
                     encoding: {
                         color: {
                             // Empty months stay a quiet neutral, like the empty squares of a contribution graph;
                             // a month with only books of unknown length is not one of them.
                             condition: [
-                                { test: "datum.state === 'empty'", value: '#e9e8e1' },
-                                { test: "datum.state === 'unmeasured'", value: '#f6cdb9' }
+                                { test: "datum.state === 'empty'", value: '#f3f2ec' },
+                                { test: "datum.state === 'unmeasured'", value: c.accent }
                             ],
                             field: 'pages',
                             type: 'quantitative',
-                            scale: { range: ['#cddcf0', c.blue], interpolate: 'lab' },
-                            legend: {
-                                title: null,
-                                orient: 'top',
-                                direction: 'horizontal',
-                                gradientLength: 160,
-                                gradientThickness: 10,
-                                format: ',d',
-                                tickCount: 3
-                            }
+                            scale: { domainMin: 0, range: [c.hair, c.ink], interpolate: 'lab' },
+                            legend: null
                         }
+                    }
+                },
+                {
+                    // the number of pages, where a square has room for it
+                    transform: [{ filter: cell >= 34 ? 'datum.pages > 0' : 'false' }],
+                    mark: { type: 'text', fontSize: 10, tooltip: true },
+                    encoding: {
+                        text: { field: 'pages', type: 'quantitative', format: ',d' },
+                        color: { condition: { test: 'datum.pages > ' + most * 0.45, value: c.paper }, value: c.ink }
                     }
                 },
                 {

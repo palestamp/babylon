@@ -19,7 +19,7 @@
 
     // Weeks run left to right, weekdays top to bottom, like a contribution graph.
     libraryChart.embed('#chart-daily-pages', function (plotWidth) {
-        let cell = Math.max(4, Math.min(22, Math.floor((plotWidth - 40) / Math.max(weeks, 1))));
+        let cell = Math.max(4, Math.min(22, Math.floor(plotWidth / Math.max(weeks, 1))));
         return {
             $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
             description: 'Pages read per day',
@@ -35,11 +35,12 @@
                     axis: {
                         orient: 'top',
                         labelAngle: 0,
+                        labelOverlap: false,
                         labelPadding: 6,
                         domain: false,
                         ticks: false,
                         // One label per month: the first week that starts one.
-                        labelExpr: "date(datum.value) <= 7 ? timeFormat(datum.value, '%b') : ''"
+                        labelExpr: "utcdate(toDate(datum.value)) <= 7 ? slice(utcFormat(toDate(datum.value), '%b'), 0, " + (cell < 8 ? 1 : 3) + ") : ''"
                     }
                 },
                 y: {
@@ -47,7 +48,7 @@
                     type: 'ordinal',
                     title: null,
                     scale: bands,
-                    axis: { labelExpr: dayLabel, grid: false, ticks: false, domain: false }
+                    axis: { labelExpr: cell < 11 ? "datum.value % 6 ? '' : " + dayLabel : dayLabel, labelOverlap: false, grid: false, ticks: false, domain: false }
                 },
                 tooltip: [
                     { field: 'date', type: 'temporal', title: 'Day', format: '%a %-d %B %Y' },
@@ -57,22 +58,14 @@
             },
             layer: [
                 {
-                    mark: { type: 'rect', cornerRadius: 2, tooltip: true },
+                    mark: { type: 'rect', tooltip: true },
                     encoding: {
                         color: {
-                            condition: { test: 'datum.pages === 0', value: '#e9e8e1' },
+                            condition: { test: 'datum.pages === 0', value: '#f3f2ec' },
                             field: 'pages',
                             type: 'quantitative',
-                            scale: { range: ['#cddcf0', c.blue], interpolate: 'lab' },
-                            legend: {
-                                title: null,
-                                orient: 'top',
-                                direction: 'horizontal',
-                                gradientLength: 160,
-                                gradientThickness: 10,
-                                format: ',d',
-                                tickCount: 3
-                            }
+                            scale: { domainMin: 0, range: [c.hair, c.ink], interpolate: 'lab' },
+                            legend: null
                         }
                     }
                 },

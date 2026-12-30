@@ -1,13 +1,11 @@
 {% extends './base.html' %}
 
-{% block main %}
-  <div class="row">
-    <div class="col-md-4 offset-md-4">
-      {% if state %}
-        {% include 'library/partials/task_progress.html' %}
-      {% else %}
-        <div class="alert alert-warning" role="alert">This task no longer exists.</div>
-      {% endif %}
-    </div>
-  </div>
+{% block library_class %}library-form{% endblock %}
+
+{% block library_main %}
+  {% if state %}
+    {% include 'library/partials/task_progress.html' %}
+  {% else %}
+    <div class="alert alert-warning" role="alert">This task no longer exists.</div>
+  {% endif %}
 {% endblock %}

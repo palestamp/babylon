@@ -283,7 +283,7 @@ class TestListViews(TestCase):
 
         response = self._detail(current)
         content = response.content.decode()
-        self.assertEqual(content.count("also in lists:"), 1)  # only the first book is elsewhere
+        self.assertEqual(content.count("<summary>2 other lists</summary>"), 1)  # only the first book is elsewhere
         self.assertContains(response, f'href="/library/lists/{alpha.pk}">Alpha</a>')
         self.assertContains(response, f'href="/library/lists/{zeta.pk}">Zeta</a>')
         self.assertLess(content.index(">Alpha</a>"), content.index(">Zeta</a>"))  # sorted by name
@@ -294,7 +294,7 @@ class TestListViews(TestCase):
         current = lists.create_list(owner(), "Current")
         lists.add_books(current, self.ids)
         response = self._detail(current)
-        self.assertNotContains(response, "also in lists:")
+        self.assertNotContains(response, "list-item-other-lists")
 
     def test_book_detail_shows_lists_the_book_is_in(self):
         from library.services import lists

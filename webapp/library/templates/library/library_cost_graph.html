@@ -12,10 +12,13 @@
   <script src="{% static 'library/js/c-library-chart-theme.js' %}"></script>
 {% endblock %}
 
-{% block main %}
+{% block library_class %}library-wide{% endblock %}
+
+{% block library_main %}
+  <h1 class="library-title">Graphs</h1>
   {% if library_section %}
   <section class="stat-group chart-card" aria-labelledby="stats-shelf">
-    <h3 class="chart-title" id="stats-shelf">The Shelf Today</h3>
+    <h2 class="chart-title" id="stats-shelf">The Shelf Today</h2>
     <dl class="stats">
       {# reads are one's own: who keeps none sees no numbers made of them #}
       {% if reading_section %}
@@ -31,20 +34,20 @@
 
   <div class="row">
     <div class="col-12 col-lg-6 mb-4 chart-card">
-      <h3 class="chart-title">Books Over Time</h3>
-      <p class="chart-subtitle">Books owned{% if reading_section %}, split into read and unread; share read below{% endif %}</p>
+      <h2 class="chart-title">Books Over Time</h2>
       <div id="chart-library-total-books" class="chart-box"{% if not reading_section %} data-owned-only{% endif %}></div>
+      <p class="chart-note">Books owned{% if reading_section %}, split into read and unread; the share read below{% endif %}</p>
     </div>
     <div class="col-12 col-lg-6 mb-4 chart-card">
-      <h3 class="chart-title">Library Cost Over Time</h3>
-      <p class="chart-subtitle">What the owned books cost, €{% with shelf=shelf_chart_data|last %}{% if shelf.unpriced %} ({{ shelf.unpriced }} without a known price left out){% endif %}{% endwith %}; monthly spend below</p>
+      <h2 class="chart-title">Library Cost Over Time</h2>
       <div id="chart-library-total-cost" class="chart-box"></div>
+      <p class="chart-note">What the owned books cost, in €{% with shelf=shelf_chart_data|last %}{% if shelf.unpriced %} ({{ shelf.unpriced }} without a known price left out){% endif %}{% endwith %}; monthly spend below</p>
     </div>
   </div>
 
   <div class="stat-groups">
     <section class="stat-group chart-card" aria-labelledby="stats-money">
-      <h3 class="chart-title" id="stats-money">Money</h3>
+      <h2 class="chart-title" id="stats-money">Money</h2>
       <dl class="stats">
         <div class="stat"><dt>Spent (net)</dt><dd class="stat-value">€{{ summary.total_cost|floatformat:2 }}</dd></div>
         {% if reading_section %}<div class="stat"><dt>Unread value</dt><dd class="stat-value">€{{ summary.unread_value|floatformat:2 }}</dd></div>{% endif %}
@@ -53,7 +56,7 @@
     </section>
     {% if reading_section %}
     <section class="stat-group chart-card" aria-labelledby="stats-pace">
-      <h3 class="chart-title" id="stats-pace">Pace</h3>
+      <h2 class="chart-title" id="stats-pace">Pace</h2>
       <dl class="stats">
         <div class="stat"><dt>Projected finish</dt>{% if completion_projection.projected_date %}<dd class="stat-value">{{ completion_projection.projected_date|date:"M Y" }}</dd><dd class="stat-note">at {{ completion_projection.rate_per_year|floatformat:1 }} books/year</dd>{% else %}<dd class="stat-value">—</dd><dd class="stat-note">not enough data</dd>{% endif %}</div>
         <div class="stat"><dt>Median wait</dt>{% if median_shelf_days is not None %}<dd class="stat-value">{{ median_shelf_days }} days</dd><dd class="stat-note">from purchase to first read</dd>{% else %}<dd class="stat-value">—</dd>{% endif %}</div>
@@ -63,7 +66,7 @@
     {% endif %}
     {% if reading_budget %}
     <section class="stat-group chart-card" aria-labelledby="stats-budget">
-      <h3 class="chart-title" id="stats-budget">Reading Budget</h3>
+      <h2 class="chart-title" id="stats-budget">Reading Budget</h2>
       <dl class="stats">
         <div class="stat"><dt>Balance</dt><dd class="stat-value">€{{ reading_budget.balance_euros|floatformat:2 }}</dd><dd class="stat-note">{% if reading_budget.last_payday %}last payday {{ reading_budget.last_payday|date:"j M" }}: +€{{ reading_budget.last_release_euros|floatformat:2 }}{% else %}no payday yet{% endif %} · {{ reading_budget.pending_reads }} read{{ reading_budget.pending_reads|pluralize }} since</dd></div>
       </dl>
@@ -75,16 +78,16 @@
   <div class="row">
     {% if reading_section %}
     <div class="col-12{% if library_section %} col-lg-6{% endif %} mb-4 chart-card">
-      <h3 class="chart-title">Books and Pages Read per Year</h3>
-      <p class="chart-subtitle">Books and pages you read by year, since 2022. Dark: from the library; light: everything you read, including books never bought. Click a books bar to open them</p>
+      <h2 class="chart-title">Books and Pages Read per Year</h2>
       <div id="chart-reading-per-year" class="chart-box"></div>
+      <p class="chart-note">Books and pages you read by year, since 2022. <span class="chart-key"></span> from the library, <span class="chart-key chart-key-faint"></span> everything you read, including books never bought. Click a books bar to open them.</p>
     </div>
     {% endif %}
     {% if library_section %}
     <div class="col-12{% if reading_section %} col-lg-6{% endif %} mb-4 chart-card">
-      <h3 class="chart-title">Books Bought and Sold per Year</h3>
-      <p class="chart-subtitle">Books purchased and sold by year, since 2022; click a bar to open them</p>
+      <h2 class="chart-title">Books Bought and Sold per Year</h2>
       <div id="chart-books-bought-per-year" class="chart-box"></div>
+      <p class="chart-note">Books <span class="chart-key"></span> bought and <span class="chart-key chart-key-accent"></span> sold by year, since 2022. Click a bar to open them.</p>
     </div>
     {% endif %}
   </div>
@@ -92,17 +95,17 @@
   {% if reading_section %}
   <div class="row">
     <div class="col-12 mb-4 chart-card">
-      <h3 class="chart-title">Pages Read per Month (estimated)</h3>
-      <p class="chart-subtitle">Every book read, bought or not: its pages spread over the days before it was finished: at least 20 a day, and never further back than the previous book; since 2022. Orange: only books of unknown length. Click a month to open its books</p>
+      <h2 class="chart-title">Pages Read per Month (estimated)</h2>
       <div id="chart-monthly-pages" class="chart-box"></div>
+      <p class="chart-note">Every book read, bought or not: its pages spread over the days before it was finished: at least 20 a day, and never further back than the previous book; since 2022. The darker, the more; <span class="chart-key chart-key-accent"></span> only books of unknown length. Click a month to open its books.</p>
     </div>
   </div>
 
   <div class="row">
     <div class="col-12 mb-4 chart-card">
-      <h3 class="chart-title">Pages Read per Day (estimated)</h3>
-      <p class="chart-subtitle">The last 12 months, estimated the same way as the monthly chart: each book's pages spread over the days before it was finished. Click a day to open its books</p>
+      <h2 class="chart-title">Pages Read per Day (estimated)</h2>
       <div id="chart-daily-pages" class="chart-box"></div>
+      <p class="chart-note">The last 12 months, estimated the same way as the monthly chart: each book's pages spread over the days before it was finished. The darker, the more. Click a day to open its books.</p>
     </div>
   </div>
   {% endif %}
@@ -110,17 +113,17 @@
   {% if library_section and reading_section %}
   <div class="row">
     <div class="col-12 mb-4 chart-card">
-      <h3 class="chart-title">Projected Finish Date Over Time</h3>
-      <p class="chart-subtitle">When the whole library will have been read, projected each month at the last 12 months’ pace. Band: finishing at 50 (earliest) to 10 (latest) books a year; labels show the pace</p>
+      <h2 class="chart-title">Projected Finish Date Over Time</h2>
       <div id="chart-projected-finish" class="chart-box"></div>
+      <p class="chart-note">When the whole library will have been read, projected each month at the last 12 months’ pace. Band: finishing at 50 (earliest) to 10 (latest) books a year; labels show the pace.</p>
     </div>
   </div>
 
   <div class="row">
     <div class="col-12 mb-4 chart-card">
-      <h3 class="chart-title">Unread Backlog Change per Month</h3>
-      <p class="chart-subtitle">Books bought minus books first read, per month since 2022; click a bar to open the books bought, read or sold that month</p>
+      <h2 class="chart-title">Unread Backlog Change per Month</h2>
       <div id="chart-backlog-flow" class="chart-box"></div>
+      <p class="chart-note">Books bought minus books first read, per month since 2022: <span class="chart-key chart-key-accent"></span> the backlog grew, <span class="chart-key"></span> it shrank. Click a bar to open the books bought, read or sold that month.</p>
     </div>
   </div>
   {% endif %}

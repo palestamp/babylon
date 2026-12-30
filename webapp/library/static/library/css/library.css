@@ -1,0 +1,821 @@
+/* Library: the planner's look (as training and the dictionaries have it). One sheet of paper on the site's grey, ink plus
+   one accent, Computer Modern for titles and Inter for the rest (both declared in the shared site.css), hairline rules,
+   no raised boxes or shadows. Loaded after site.css, whose library sections it dresses: layout that isn't about the look
+   stays there. Everything is under `.library`; the search box is in the site's header, outside it. */
+
+/* ---- tokens, sheet and type ---- */
+.library {
+  --paper: #fdfdfb;
+  --paper-alt: #f6f6f1;
+  --ink: #1a1a18;
+  --muted: #565650;
+  --faint: #8a8a82;
+  --rule: #6f6f68;
+  --hair: #dedcd2;
+  --accent: #a6381f;
+  --serif: "Babylon CM", "Latin Modern Roman", "CMU Serif", Georgia, "Times New Roman", serif;
+  --ui: "Babylon UI", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-small: 13px;
+  --fs: 15px;
+  --tap: 32px;
+
+  /* the names site.css paints with */
+  --surface: var(--paper);
+  --heading: var(--ink);
+  --link: var(--ink);
+  --secondary: var(--muted);
+  --text-subtle: var(--muted);
+  --text-faint: var(--muted);
+  --border-muted: var(--hair);
+  --shadow-hard: none;
+  --shadow-toast: none;
+
+  max-width: 56rem;
+  margin: 0 auto 4rem;
+  padding: 2rem 2.5rem 3rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: var(--fs);
+  line-height: 1.45;
+  font-feature-settings: "cv11", "ss03";
+  font-synthesis: style; /* the sans has no italic of its own: notes lean */
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+
+.library-wide {
+  max-width: 90rem;
+  padding-top: 1.25rem;
+}
+
+.library-form {
+  max-width: 38rem;
+}
+
+.library h1,
+.library h2,
+.library h3,
+.library h4 {
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+
+.library-title {
+  margin: 0;
+  font-size: 1.584rem;
+}
+
+.library h1.library-title-ruled {
+  margin-bottom: 1rem;
+  padding-bottom: .6rem;
+  border-bottom: 1px solid var(--ink);
+}
+
+.library .list-section-title,
+.library .book-section-title {
+  font-size: 1.32rem;
+}
+
+.library h2 small {
+  margin-left: .75rem;
+  font-family: var(--ui);
+  font-size: var(--fs-small);
+}
+
+.library strong {
+  font-weight: 590;
+}
+
+.library .fs-7,
+.library .small,
+.library .book-count small {
+  font-size: var(--fs-small) !important;
+}
+
+/* ---- links and buttons ---- */
+.library .list-section-title a {
+  text-decoration: underline;
+}
+
+.library a {
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+}
+
+.library a:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+
+.library .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 0 .85rem;
+  border-color: var(--faint);
+  background: none;
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: var(--fs-small);
+  font-weight: 510;
+  line-height: 1.2;
+}
+
+.library .btn:hover {
+  border-color: var(--ink);
+  background: var(--paper-alt);
+}
+
+.library .btn:active {
+  transform: none;
+}
+
+/* the one thing to do on a page */
+.library .btn-primary,
+.library .btn-primary:hover,
+.library a.btn-primary,
+.library a.btn-primary:hover {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.library .btn-primary:hover {
+  text-decoration: underline;
+}
+
+.library .btn-outline-danger,
+.library .btn-outline-danger:hover {
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.library :is(a, button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---- fields: blanks to fill in ---- */
+.library .form-control,
+.library input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=hidden]),
+.library select {
+  height: auto;
+  min-height: var(--tap);
+  padding: .2rem .25rem;
+  border: 0;
+  border-bottom: 1px solid var(--faint);
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: 16px; /* below 16px iOS zooms in on focus */
+}
+
+.library textarea.form-control {
+  border: 1px solid var(--faint);
+}
+
+.library ::placeholder {
+  color: var(--muted);
+}
+
+.library .form-group {
+  margin-bottom: 1.25rem;
+}
+
+.library .form-group > label {
+  display: block;
+  margin-bottom: .1rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 590;
+}
+
+.library .errorlist {
+  margin: 0 0 .25rem;
+  padding: 0;
+  color: var(--accent);
+  font-size: var(--fs-small);
+  list-style: none;
+}
+
+.form-actions {
+  display: flex;
+  flex-flow: row-reverse wrap; /* the plain submit comes first in the page, for Enter, and stands last */
+  align-items: center;
+  gap: .5rem 1.25rem;
+}
+
+.form-cancel {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-size: var(--fs-small);
+}
+
+/* ---- rows and cards: a hairline between them, no box ---- */
+.library .event {
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+  background: none;
+}
+
+.library .listing-image-backdrop {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.library .listing-image-backdrop img,
+.library .recommendation-cover {
+  border: 1px solid var(--hair); /* a pale cover still has an edge */
+}
+
+.library .sold-badge {
+  padding: .25rem .5rem;
+  border-color: var(--accent);
+  font-family: var(--ui);
+  font-weight: 650;
+}
+
+.library .not-owned {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.library .read-status {
+  font-size: var(--fs-small);
+}
+
+.library .book-menu-items {
+  border-color: var(--ink);
+}
+
+.library .book-menu-items :is(a, button) {
+  min-height: var(--tap);
+  text-decoration: none;
+}
+
+.library .book-menu-items :is(a, button):hover {
+  background: var(--paper-alt);
+}
+
+/* ---- a list ---- */
+.library .list-page {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.library .list-page-back {
+  margin-bottom: .75rem;
+  font-size: var(--fs-small);
+}
+
+.list-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.list-title-row .library-title {
+  min-width: 0;
+}
+
+.list-title-row .btn {
+  flex: none;
+}
+
+.library .list-head,
+.library .list-page > .library-title {
+  margin-bottom: .75rem;
+}
+
+.library .list-toolbar {
+  margin: .5rem 0;
+}
+
+.library .list-page > .list-toolbar {
+  margin-bottom: 1.25rem;
+}
+
+.library .list-toolbar form {
+  min-width: 0;
+}
+
+.library .list-search {
+  margin-bottom: 1.25rem;
+}
+
+.library .list-search-results,
+.library .list-items {
+  gap: 0;
+}
+
+.library .list-section-title {
+  margin: 0;
+  padding-bottom: .4rem;
+  border-bottom: 1px solid var(--ink);
+}
+
+.library .list-item {
+  align-items: flex-start;
+  gap: .85rem;
+  padding: .75rem 0;
+}
+
+.library .list-item-image {
+  flex-basis: 2.8rem;
+}
+
+.library .list-item-image .listing-image-backdrop {
+  min-height: 0;
+}
+
+.library .list-item h4 {
+  font-size: 1.1rem;
+}
+
+.library .list-item-body p {
+  color: var(--muted);
+}
+
+.library .drag-handle {
+  align-self: center;
+  width: 1.75rem;
+  min-height: 44px;
+  margin-right: -.35rem;
+  padding: 0;
+  text-align: center;
+}
+
+.library .list-item-actions .btn {
+  min-width: var(--tap);
+  padding: 0;
+  border-color: transparent;
+}
+
+.list-item-other-lists {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.list-item-other-lists summary {
+  width: max-content;
+  padding: .2rem 0;
+}
+
+/* ---- all lists ---- */
+.library .list-cards {
+  gap: 1.5rem 2rem;
+}
+
+.library .list-card {
+  padding: 0 0 .75rem;
+}
+
+.library .list-card-covers {
+  justify-content: flex-start;
+  height: calc((100cqw - .75rem) / 4 / .65);
+}
+
+.library .list-card-progress {
+  border-radius: 0;
+  background: var(--hair);
+}
+
+.library .list-card-progress .progress-bar {
+  background: var(--ink);
+}
+
+.library .list-card-delete {
+  padding: 0;
+}
+
+/* ---- the catalogue ---- */
+.library .library-bar {
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--ink);
+}
+
+.library .library-bar > .quick-filters {
+  gap: 0 1.1rem;
+}
+
+.library .filter-chip,
+.library .filter-chip.active {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 3px 0 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: var(--fs-small);
+  line-height: 1.2;
+}
+
+.library .filter-chip:hover {
+  border-bottom-color: var(--faint);
+}
+
+.library .filter-chip.active {
+  border-bottom-color: var(--ink);
+  font-weight: 650;
+}
+
+.library .more-filters-panel {
+  border-color: var(--ink);
+}
+
+.library .filter-group .quick-filters {
+  gap: 0 1rem;
+}
+
+.library .filter-group-label {
+  margin: 0;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.library .book-cards-grid {
+  gap: 0 1.75rem;
+}
+
+.library .book-cards-grid > .event {
+  min-height: 11rem;
+  padding: 1.1rem 0;
+}
+
+.library .book-cards-grid > .event .row {
+  align-content: flex-start; /* text starts right under the cover, whatever its neighbour has */
+}
+
+.library .book-cards-grid > .event .img-align-helper {
+  display: none; /* a cover starts level with its title */
+}
+
+.library .book-cards-grid > .event .book-card-data h4 {
+  font-size: 1.1rem;
+  line-height: 1.2;
+}
+
+.library .book-cards-grid > .event .book-card-data > p {
+  font-size: var(--fs-small) !important;
+}
+
+.library .book-cards-grid > .event .book-card-data > .not-owned {
+  margin: 0;
+}
+
+.library .book-cards-grid > .event .description {
+  font-size: var(--fs-small);
+}
+
+/* a book that isn't on the shelf (never owned, or sold) recedes: its cover a faint grey print, its title light */
+.library .book-cards-grid > .event.book-not-owned .listing-image-backdrop img {
+  filter: grayscale(1);
+  opacity: .45;
+}
+
+.library .book-cards-grid > .event.book-not-owned .listing-image-backdrop:hover img {
+  filter: none;
+  opacity: 1;
+}
+
+.library .book-cards-grid > .event.book-not-owned .book-card-data h4 a {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.library .book-select-target {
+  top: .7rem;
+}
+
+.library .book-cards-grid > .event:has(input.book-select:checked) {
+  background: var(--paper-alt);
+}
+
+.library .list-chip {
+  padding: 0 .35rem 0 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+}
+
+.library .selection-bar {
+  border-top-color: var(--ink);
+}
+
+/* ---- a book ---- */
+.library .book-page {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.library .book-head h1 {
+  font-size: 1.584rem;
+}
+
+.library .book-byline {
+  margin-bottom: .6rem;
+  font-size: 14px;
+}
+
+.library .book-status {
+  gap: .25rem 1rem;
+}
+
+.library .status-pill {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.library .status-pill.status-sold {
+  color: var(--accent);
+}
+
+.library .book-actions .btn {
+  min-height: 2.25rem;
+}
+
+.library .book-section {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top-color: var(--ink);
+}
+
+.library .book-works {
+  margin-top: 0;
+}
+
+.library .book-works > summary {
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+
+.library .book-works .book-section-title small {
+  margin-left: 0;
+}
+
+.library .works-checklist {
+  column-count: 1; /* so that every date is under the one before */
+}
+
+.library .works-checklist > li {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .6rem;
+  min-height: 2.35rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.library .works-checklist input[type=checkbox] {
+  flex: none;
+  position: static;
+  margin: 0;
+}
+
+.library .works-checklist label {
+  flex: 1 1 8rem;
+}
+
+.works-checklist small {
+  white-space: nowrap;
+}
+
+.works-checklist .work-when {
+  margin-left: auto;
+}
+
+.library .list-pill {
+  padding: 0 .35rem 0 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-small);
+}
+
+.library .list-pill-add {
+  padding: 0 .6rem;
+  border: 1px solid var(--faint);
+}
+
+.library .book-lists-label {
+  font-size: var(--fs-small);
+}
+
+.library .book-description {
+  line-height: 1.6;
+}
+
+.library .event-list {
+  border-left-width: 1px;
+}
+
+.library .timeline-row {
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.library .timeline-item .event-review-text {
+  font-size: var(--fs);
+}
+
+/* ---- the works editor ---- */
+.library :is(.card, .card-header, .card-body, .list-group-item) {
+  border: 0;
+  background: none;
+}
+
+.library :is(.card-header, .card-body) {
+  margin-left: 0 !important;
+  padding: 0;
+}
+
+.library .card-header {
+  border-bottom: 1px solid var(--ink);
+}
+
+.library .list-group-item {
+  padding: .35rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+/* ---- graphs (the look every app's graphs share: "Graphs" in the root CLAUDE.md) ---- */
+.library .chart-card .chart-title {
+  margin: 0 0 .75rem;
+  padding: 0 0 .25rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 17px;
+}
+
+.library .chart-card .chart-title::before {
+  content: none;
+}
+
+.library .library-title + .chart-card {
+  margin-top: 1.25rem;
+}
+
+.chart-note {
+  margin: .5rem 0 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+}
+
+.chart-key {
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  background: var(--ink);
+}
+
+.chart-key-accent {
+  background: var(--accent);
+}
+
+.chart-key-faint {
+  background: var(--faint);
+}
+
+.library .chart-box {
+  min-height: 0;
+}
+
+.library .stat dt,
+.library .stat .stat-note {
+  font-size: var(--fs-small);
+}
+
+.library .stat .stat-value {
+  font-family: var(--serif);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.library .stat-value a {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 768px) {
+  .library .form-control,
+  .library input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=hidden]),
+  .library select {
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 600px) {
+  .library .book-cards-grid > .event .book-card-data h4 {
+    padding-right: 2.5rem; /* the checkbox */
+  }
+}
+
+/* ---- a phone: the whole page is the paper, with the site's one gutter ---- */
+@media (max-width: 767.98px) {
+  body {
+    background: #fdfdfb;
+  }
+
+  .library {
+    --tap: 44px;
+
+    margin-bottom: 2rem;
+    padding: 0 0 1rem;
+  }
+
+  .library .list-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .library .list-toolbar :is(.btn, input[type=text]) {
+    height: var(--tap);
+  }
+
+  .library .list-item {
+    gap: .6rem;
+    padding: .7rem 0;
+  }
+
+  .library .list-item-image {
+    flex-basis: 2.5rem;
+  }
+
+  .library .list-item h4,
+  .library .book-cards-grid > .event .book-card-data h4 {
+    font-size: 1rem;
+  }
+
+  .list-item-other-lists summary {
+    padding: .35rem .5rem .35rem 0;
+  }
+
+  .library .library-bar > .quick-filters {
+    gap: 0 .85rem;
+  }
+
+  .library .filter-chip,
+  .library .filter-chip.active {
+    min-height: 40px;
+  }
+
+  .library .library-bar .book-count {
+    margin-bottom: .4rem;
+  }
+
+  .library .book-head h1 {
+    font-size: 1.4rem;
+  }
+
+  .library .book-actions .btn {
+    min-height: var(--tap);
+  }
+
+  .library .works-checklist > li {
+    min-height: 44px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .library .book-cards-grid {
+    gap: 0 1.1rem;
+  }
+
+  .library .book-cards-grid > .event {
+    min-height: 0;
+    padding: .85rem 0;
+  }
+
+  .library .book-cards-grid > .event .listing-image-backdrop img {
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+}

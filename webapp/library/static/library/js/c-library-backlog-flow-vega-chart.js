@@ -16,30 +16,11 @@
         { field: 'net', type: 'quantitative', title: 'Net', format: '+d' }
     ];
 
-    // Bars round at their data end (top for growth, bottom for shrinkage), so
-    // each sign gets its own layer with its own corner radii.
-    let barLayer = function (test, radii) {
-        return {
-            transform: [{ filter: test }],
-            mark: Object.assign({ type: 'bar', size: 10, tooltip: true }, radii),
-            encoding: {
-                color: {
-                    field: 'direction',
-                    type: 'nominal',
-                    scale: { domain: ['Backlog grew', 'Backlog shrank'], range: [c.orange, c.blue] }
-                },
-                tooltip: tooltip,
-                href: { field: 'url', type: 'nominal' }
-            }
-        };
-    };
-
-    libraryChart.embed('#chart-backlog-flow', {
+    libraryChart.embed('#chart-backlog-flow', function (width) { return {
         $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
         description: 'Monthly change of the unread backlog',
-        width: 'container',
-        height: 300,
-        autosize: { type: 'fit', contains: 'padding' },
+        width: width,
+        height: 260,
         data: { values: data },
         encoding: {
             x: {
@@ -47,17 +28,28 @@
                 type: 'temporal',
                 timeUnit: 'yearmonth',
                 title: null,
-                axis: { format: '%b %Y', tickCount: 8 }
+                axis: { format: '%b %Y', tickCount: 8, domain: false }
             },
-            y: { field: 'net', type: 'quantitative', title: null, axis: { labelExpr: libraryChart.signedLabel } }
+            y: { field: 'net', type: 'quantitative', title: null, axis: {
+                labelExpr: libraryChart.signedLabel,
+                gridColor: { condition: { test: 'datum.value === 0', value: c.rule }, value: c.hair } // the bars stand on 0
+            } }
         },
         layer: [
-            barLayer('datum.net > 0', { cornerRadiusTopLeft: 4, cornerRadiusTopRight: 4, cornerRadiusBottomLeft: 0, cornerRadiusBottomRight: 0 }),
-            barLayer('datum.net < 0', { cornerRadiusTopLeft: 0, cornerRadiusTopRight: 0, cornerRadiusBottomLeft: 4, cornerRadiusBottomRight: 4 }),
             {
-                mark: { type: 'rule', color: c.secondary, strokeWidth: 1 },
-                encoding: { y: { datum: 0 } }
+                transform: [{ filter: 'datum.net !== 0' }],
+                mark: { type: 'bar', size: libraryChart.monthBar(width, values[0].month, values[values.length - 1].month), tooltip: true },
+                encoding: {
+                    color: {
+                        field: 'direction',
+                        type: 'nominal',
+                        scale: { domain: ['Backlog grew', 'Backlog shrank'], range: [c.accent, c.ink] },
+                        legend: null
+                    },
+                    tooltip: tooltip,
+                    href: { field: 'url', type: 'nominal' }
+                }
             }
         ]
-    }, values.length === 0);
+    }; }, values.length === 0);
 })();
