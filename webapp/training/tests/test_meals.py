@@ -368,7 +368,8 @@ class EstimateTests(TestCase):
         self.answer(egg())
         self.correct(shown, note="A boiled egg")  # from a page older than the estimate
         shown.refresh_from_db()
-        self.assertEqual((shown.note, shown.kcal, shown.status), ("A boiled egg", 75, "estimated"))
+        # both are kept, but the numbers were estimated from the old note
+        self.assertEqual((shown.note, shown.kcal, shown.source), ("A boiled egg", 75, "stale"))
 
     def test_estimate_again(self) -> None:
         for status in ("estimated", "manual"):

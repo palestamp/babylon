@@ -11,10 +11,10 @@
       <h1 class="training-title">Macros</h1>
       <nav class="meal-days" aria-label="Day">
         {% if day < today %}<a class="btn btn-default training-icon-btn" href="{% url 'training:meals' %}">today</a>{% endif %}
-        <a class="btn btn-default training-icon-btn" href="?day={{ previous|date:'Y-m-d' }}" aria-label="The day before">&larr;</a>
+        <a class="btn btn-default training-icon-btn" href="{% url 'training:meals' %}?day={{ previous|date:'Y-m-d' }}" aria-label="The day before">&larr;</a>
         <span>{{ day|date:'D j M' }}{% if day.year != today.year %} {{ day.year }}{% endif %}</span>
         {% if day < today %}
-          <a class="btn btn-default training-icon-btn" href="?day={{ following|date:'Y-m-d' }}" aria-label="The day after">&rarr;</a>
+          <a class="btn btn-default training-icon-btn" href="{% url 'training:meals' %}?day={{ following|date:'Y-m-d' }}" aria-label="The day after">&rarr;</a>
         {% else %}
           <span class="btn btn-default training-icon-btn disabled" aria-hidden="true">&rarr;</span>
         {% endif %}
@@ -31,35 +31,43 @@
       </div>
     {% endif %}
 
-    {% if day == today %}
-      <form class="training-box" method="post" enctype="multipart/form-data">
-        {% csrf_token %}
-        <input type="hidden" name="event" value="{{ event }}" />
-        <input type="hidden" name="action" value="add" />
-        {% for errors in form.errors.values %}{% for error in errors %}<p class="training-set-error" role="alert">{{ error }}</p>{% endfor %}{% endfor %}
-        <textarea class="form-control meal-note" name="note" rows="1" maxlength="1500" aria-label="What you ate"
-                  placeholder="What did you eat, and when?">{{ form.note.value|default_if_none:'' }}</textarea>
-        <div class="training-actions">
-          {% include 'training/partials/photo_field.html' with label='add a photo' %}
-          {% if ai %}
-            <button type="submit" class="btn btn-primary" name="estimate" value="1">log</button>
-          {% else %}
-            <button type="submit" class="btn btn-primary">log</button>
-          {% endif %}
-          {% if ai %}<button type="submit" class="btn btn-default">log without AI</button>{% endif %}
+    <form class="training-box" method="post" enctype="multipart/form-data" action="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}">
+      {% csrf_token %}
+      <input type="hidden" name="event" value="{{ event }}" />
+      <input type="hidden" name="action" value="add" />
+      {% for errors in add.errors.values %}{% for error in errors %}<p class="training-set-error" role="alert">{{ error }}</p>{% endfor %}{% endfor %}
+      {% if add.errors and request.FILES %}<p class="training-row-detail">Choose the photo again: a page can't keep it.</p>{% endif %}
+      <textarea class="form-control meal-note" name="note" rows="1" maxlength="1500" aria-label="What you ate"
+                placeholder="{% if ai %}What did you eat, and when?{% else %}What did you eat?{% endif %}">{{ add.note.value|default_if_none:'' }}</textarea>
+      <details class="training-add" {% if add.errors or day != today %}open{% endif %}>
+        <summary>time and numbers</summary>
+        <div class="meal-edit">
+          <div class="form-group meal-edit-when">{{ add.eaten.label_tag }}{{ add.eaten }}</div>
+          <div class="form-group">{{ add.kcal.label_tag }}{{ add.kcal }}</div>
+          <div class="form-group">{{ add.protein.label_tag }}{{ add.protein }}</div>
         </div>
-        {% if ai %}<p class="training-row-detail">The AI provider gets the photo and note, to estimate calories, protein and the time.</p>{% endif %}
-      </form>
-    {% endif %}
+        <p class="training-row-detail">{% if day == today %}Without a time it counts as eaten now.{% else %}An earlier day needs a time.{% endif %}{% if ai %} With numbers given, nothing is sent to the AI.{% endif %}</p>
+      </details>
+      <div class="training-actions">
+        {% include 'training/partials/photo_field.html' with label='add a photo' %}
+        {% if ai %}
+          <button type="submit" class="btn btn-primary" name="estimate" value="1">log</button>
+        {% else %}
+          <button type="submit" class="btn btn-primary">log</button>
+        {% endif %}
+        {% if ai %}<button type="submit" class="btn btn-default">log without AI</button>{% endif %}
+      </div>
+      {% if ai %}<p class="training-row-detail">The AI provider gets the photo and note, to estimate calories, protein and the time.</p>{% endif %}
+    </form>
 
     {# polling replaces this block, so it waits while a meal's menu or form is open (`data-busy`) #}
     <div id="meal-results" class="training-box" aria-live="polite"
-         {% if waiting %}hx-get="?day={{ day|date:'Y-m-d' }}" hx-trigger="every 3s [!document.querySelector('#meal-results [data-busy]')]"
+         {% if waiting %}hx-get="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}" hx-trigger="every 3s [!document.querySelector('#meal-results [data-busy]')]"
          hx-select="#meal-results" hx-swap="outerHTML"{% endif %}>
       {% if rows %}
         <div>
           <h2 class="training-box-title">{{ kcal }} kcal · {{ protein }} g protein</h2>
-          {% if missing %}<p class="training-row-detail">{{ missing }} meal{{ missing|pluralize }} not counted yet</p>{% endif %}
+          {% if missing %}<p class="training-row-detail"><a href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}&amp;edit={{ first_missing.pk }}#meal-{{ first_missing.pk }}">{{ missing }} meal{{ missing|pluralize }} not counted yet</a></p>{% endif %}
         </div>
         <ul class="training-rows">
           {% for row in rows %}{% include 'training/partials/meal_row.html' with meal=row.meal %}{% endfor %}
@@ -68,7 +76,7 @@
         <p class="training-empty">Nothing logged for this day.</p>
       {% endif %}
       {% for meal in elsewhere %}
-        <p class="training-row-detail">Logged this day, eaten <a href="?day={{ meal.eaten|date:'Y-m-d' }}">{{ meal.eaten|date:'D j M, H:i' }}</a>: {{ meal.note|default:'photo'|truncatechars:60 }}</p>
+        <p class="training-row-detail">Logged this day, eaten <a href="{% url 'training:meals' %}?day={{ meal.eaten|date:'Y-m-d' }}">{{ meal.eaten|date:'D j M, H:i' }}</a>: {{ meal.note|default:'photo'|truncatechars:60 }}</p>
       {% endfor %}
     </div>
 

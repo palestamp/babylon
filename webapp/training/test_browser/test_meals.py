@@ -21,8 +21,8 @@ class TestFood(BrowserTestCase):
         expect(self.page.locator(".meal")).to_contain_text("Омлет и хлеб")
         self.page.get_by_role("button", name="Actions for the meal").click()
         self.page.get_by_role("button", name="edit", exact=True).click()
-        self.page.locator("[name=kcal]").fill("430")
-        self.page.locator("[name=protein]").fill("25")
+        self.page.locator(".meal [name=kcal]").fill("430")
+        self.page.locator(".meal [name=protein]").fill("25")
         self.page.get_by_role("button", name="save", exact=True).click()
         expect(self.page.locator("h2.training-box-title")).to_contain_text("430 kcal")
         self.assertLessEqual(
@@ -30,6 +30,25 @@ class TestFood(BrowserTestCase):
             0,
         )
         self.assert_no_js_errors()
+
+    @override_settings(OPENAI_API_KEY="")
+    def test_an_earlier_day_is_logged_in_one_go_and_a_mistake_is_said_in_place(self) -> None:
+        self.set_viewport("mobile")
+        day = timezone.localdate() - timedelta(days=2)
+        self.page.goto(self.url(f"{reverse('training:meals')}?day={day}"))
+        self.page.get_by_placeholder("What did you eat").fill("Soup")
+        self.page.get_by_label("Eaten").fill(f"{day}T12:00")
+        self.page.get_by_label("kcal").fill("300")
+        self.page.get_by_role("button", name="log", exact=True).click()
+        expect(self.page.locator(".training-set-error")).to_contain_text("Enter both kcal and protein")
+        expect(self.page.get_by_placeholder("What did you eat")).to_have_value("Soup")
+
+        self.page.get_by_label("Protein (g)").fill("12")
+        self.page.get_by_role("button", name="log", exact=True).click()
+
+        expect(self.page.locator("h2.training-box-title")).to_contain_text("300 kcal")
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 0)
+        self.assert_accessible()
 
     @override_settings(OPENAI_API_KEY="test")
     def test_polling_preserves_the_next_note(self) -> None:

@@ -53,7 +53,7 @@ class Stats:
     measures: list[Progress]
     photos: list[Comparison]
     food: list[charts.Chart]
-    food_left_out: int  # days with a meal that has no numbers
+    food_left_out: list[date]  # days with a meal that has no numbers, newest first
     training: list[charts.Chart]
     exercises: list[Progress]
     weeks_table: list[dict[str, Any]]  # the charts' numbers by week, latest first
@@ -179,10 +179,13 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
             "weight",
         )
     ]
-    meals = Meal.objects.of(user).filter(eaten__gte=since, eaten__lt=now).values_list("eaten", "kcal", "protein")
+    meals = (
+        Meal.objects.of(user).filter(eaten__gte=since, eaten__lt=now).values_list("eaten", "kcal", "protein", "source")
+    )
     days: dict[date, list[tuple[int | None, int | None]]] = defaultdict(list)
-    for eaten, kcal, protein in meals:
-        days[timezone.localtime(eaten).date()].append((kcal, protein))
+    for eaten, kcal, protein, source in meals:
+        counted = source != Meal.Source.STALE  # out-of-date numbers don't count, so their day isn't whole
+        days[timezone.localtime(eaten).date()].append((kcal, protein) if counted else (None, None))
     pictures = Prefetch("photos", queryset=CheckInPhoto.objects.defer("jpeg"))
     check_ins = list(
         CheckIn.objects.of(user).filter(day__gte=start).order_by("day").prefetch_related("measures", pictures)
@@ -250,7 +253,7 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
         ]
         if whole
         else [],
-        food_left_out=sum(day != today and day not in whole for day in days),
+        food_left_out=sorted((day for day in days if day != today and day not in whole), reverse=True),
         training=[
             charts.bars(
                 "visits", "Visits", weeks, [visits_in[w] for w in weeks], lambda v: f"{v} visit{'s' if v != 1 else ''}"

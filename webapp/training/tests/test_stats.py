@@ -32,7 +32,7 @@ class StatsTests(TestCase):
         return next(tile for tile in self.stats().tiles if tile.label == label)
 
     def test_nothing_logged(self) -> None:
-        self.assertEqual(self.stats(), service.Stats([], [], [], [], [], 0, [], [], []))
+        self.assertEqual(self.stats(), service.Stats([], [], [], [], [], [], [], [], []))
         page = self.client.get(reverse("training:stats"))
         self.assertContains(page, "Nothing to add up yet")
 
@@ -77,7 +77,7 @@ class StatsTests(TestCase):
         self.assertEqual(self.tile("protein").value, "110 g")
         self.assertEqual(found.food[0].latest, "week of 21 Dec: 2,500 kcal a day")
         self.assertEqual(found.food[0].marks[-2].text, "week of 14 Dec: nothing logged")
-        self.assertEqual(found.food_left_out, 1)
+        self.assertEqual(len(found.food_left_out), 1)
 
     def test_the_body_over_time(self) -> None:
         today = timezone.localtime(NOW).date()
