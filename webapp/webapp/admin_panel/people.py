@@ -6,19 +6,37 @@ from typing import Any
 from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from django.contrib.auth.forms import UserChangeForm, UserCreationForm
+from django.contrib.auth.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.contrib.auth.models import Group, Permission, User
-from django.db.models import ManyToManyField, Prefetch, QuerySet
+from django.db import transaction
+from django.db.models import ManyToManyField, Prefetch, Q, QuerySet
 from django.forms import ModelForm, ModelMultipleChoiceField
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from webapp.access import APP_PERMISSIONS
+from webapp.access import APP_PERMISSIONS, opened_by
 
 from .site import PanelAdmin, Summary
 
-ROLES_HELP = "What they may open and do. Someone without a role can log in but opens nothing."
+ROLES_HELP = "What they may open and do. Without a role or a single permission below, someone opens nothing."
+THIS_IS_YOU = "This is you: another owner has to do this."
+ACTING_PK = "acting_pk"  # on the account being edited: who is editing it
+LAST_OWNER = "No other owner could log in after this: give another one a password first."
+
+
+def usable_owners() -> QuerySet[User]:
+    """The owners who can log in: active, with a password (the only way in)."""
+    owners = User.objects.filter(is_superuser=True, is_active=True)
+    return owners.exclude(password="").exclude(password__startswith=UNUSABLE_PASSWORD_PREFIX)
+
+
+def last_usable_owner(user: User) -> bool:
+    """Whether taking `user` away would leave nobody to run the place. Ask inside the transaction that does it (SQLite's
+    are IMMEDIATE, so two owners can't take each other away at once)."""
+    owners = usable_owners()
+    return owners.filter(pk=user.pk).exists() and not owners.exclude(pk=user.pk).exists()
 
 
 class RoleField(ModelMultipleChoiceField):
@@ -45,11 +63,27 @@ class PersonForm(UserChangeForm):
     def clean(self) -> dict[str, Any]:
         """You can't lock yourself out, so there is always an owner who can log in."""
         cleaned: dict[str, Any] = super().clean() or {}
-        if self.instance.pk == self.acting_pk:
-            if not cleaned.get("is_active"):
-                self.add_error("is_active", "This is you: another owner has to do this.")
-            if not cleaned.get("is_superuser"):
-                self.add_error("is_superuser", "This is you: another owner has to do this.")
+        losing = [name for name in ("is_active", "is_superuser") if not cleaned.get(name)]
+        if losing and self.instance.pk == self.acting_pk:
+            for name in losing:
+                self.add_error(name, THIS_IS_YOU)
+        elif losing and last_usable_owner(self.instance):
+            for name in losing:
+                self.add_error(name, LAST_OWNER)
+        return cleaned
+
+
+class PersonPasswordForm(AdminPasswordChangeForm):
+    """Django's password page also turns the password off, which must not lock the last owner out."""
+
+    def clean(self) -> dict[str, Any]:
+        cleaned: dict[str, Any] = super().clean() or {}
+        if cleaned.get("set_usable_password") is False:
+            # on the field: Django's page doesn't show errors of the form as a whole
+            if self.user.pk == getattr(self.user, ACTING_PK, None):
+                self.add_error("usable_password", THIS_IS_YOU)
+            elif last_usable_owner(self.user):
+                self.add_error("usable_password", LAST_OWNER)
         return cleaned
 
 
@@ -62,22 +96,25 @@ class PersonAdmin(PanelAdmin, UserAdmin):
     noun = "person"
     intro = "Who can log in, and what each of them may open."
 
+    class Media:
+        js = ["webapp/js/admin-people.js"]
+
     form = PersonForm
     add_form = UserCreationForm
     add_form_template = "admin/change_form.html"
-    list_display = ["username", "roles", "owner", "can_log_in", "last_login"]
+    list_display = ["username", "opens", "owner", "can_log_in", "last_login"]
     list_filter = []
     search_fields = []
     filter_horizontal = ["user_permissions"]
-    readonly_fields = ["last_login", "date_joined"]
+    readonly_fields = ["opens", "last_login", "date_joined"]
     fieldsets = (
         (None, {"fields": ("username", "email", "password")}),
-        ("Access", {"fields": ("is_active", "is_superuser", "groups")}),
+        ("Access", {"fields": ("opens", "is_active", "is_superuser", "groups")}),
         (
             "Single permissions",
             {
                 "classes": ("collapse",),
-                "description": "On top of the roles. Opening the planner or Herodotus is only here.",
+                "description": "On top of the roles.",
                 "fields": ("user_permissions",),
             },
         ),
@@ -86,19 +123,45 @@ class PersonAdmin(PanelAdmin, UserAdmin):
     add_fieldsets = ((None, {"fields": ("username", "email", "password1", "password2", "groups")}),)
 
     def summary(self) -> Summary:
-        people = User.objects.filter(is_active=True)
-        owners = people.filter(is_superuser=True).count()
+        people = User.objects.filter(is_active=True).exclude(password="")
+        people = people.exclude(password__startswith=UNUSABLE_PASSWORD_PREFIX)
+        owners = usable_owners().count()
         off = User.objects.filter(is_active=False).count()
         return Summary(f"{people.count()} can log in, {owners} as owner" + (f"; {off} switched off" if off else ""))
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[User]:
-        return super().get_queryset(request).prefetch_related(Prefetch("groups", Group.objects.order_by("name")))
+        permissions = Permission.objects.select_related("content_type")
+        return (
+            super()
+            .get_queryset(request)
+            .prefetch_related(
+                Prefetch("groups", Group.objects.order_by("name")),
+                Prefetch("groups__permissions", permissions),
+                Prefetch("user_permissions", permissions),
+            )
+        )
 
     def get_form(self, request: HttpRequest, obj: User | None = None, change: bool = False, **kwargs: Any) -> Any:
         form: Any = super().get_form(request, obj, change=change, **kwargs)  # a new class each time
         if obj is not None:
             form.acting_pk = request.user.pk
+            # a grant from outside the apps stays in the picker, or saving would drop it
+            form.base_fields["user_permissions"].queryset = Permission.objects.filter(
+                Q(content_type__app_label__in=APP_PERMISSIONS) | Q(user=obj)
+            ).distinct()
         return form
+
+    def user_change_password(self, request: HttpRequest, id: str, form_url: str = "") -> HttpResponse:
+        with transaction.atomic():  # Django's view has none, and the form's check must hold until the save
+            return super().user_change_password(request, id, form_url)
+
+    change_password_form = PersonPasswordForm
+
+    def get_object(self, request: HttpRequest, object_id: str, from_field: str | None = None) -> User | None:
+        user: User | None = super().get_object(request, object_id, from_field)
+        if user is not None:
+            setattr(user, ACTING_PK, request.user.pk)  # the password form is given the user, not the request
+        return user
 
     def formfield_for_manytomany(
         self, db_field: ManyToManyField[Any, Any], request: HttpRequest, **kwargs: Any
@@ -115,11 +178,18 @@ class PersonAdmin(PanelAdmin, UserAdmin):
         super().save_model(request, obj, form, change)
 
     def has_delete_permission(self, request: HttpRequest, obj: User | None = None) -> bool:
-        return (obj is None or obj.pk != request.user.pk) and super().has_delete_permission(request, obj)
+        if obj is not None and (obj.pk == request.user.pk or last_usable_owner(obj)):
+            return False
+        return super().has_delete_permission(request, obj)
 
-    @admin.display(description="roles")
-    def roles(self, user: User) -> str:
-        return ", ".join(group.name for group in user.groups.all()) or "–"
+    @admin.display(description="opens")
+    def opens(self, user: User) -> str:
+        """The apps the account may open now, and what gives each."""
+        if not user.is_active:
+            return "nothing (switched off)"
+        if user.is_superuser:
+            return "everything (owner)"
+        return ", ".join(f"{app.capitalize()} ({', '.join(sources)})" for app, sources in opened_by(user)) or "–"
 
     @admin.display(description="owner", ordering="is_superuser")
     def owner(self, user: User) -> str:
@@ -127,4 +197,4 @@ class PersonAdmin(PanelAdmin, UserAdmin):
 
     @admin.display(description="can log in", boolean=True, ordering="is_active")
     def can_log_in(self, user: User) -> bool:
-        return user.is_active
+        return user.is_active and user.has_usable_password()
