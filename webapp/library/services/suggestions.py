@@ -2,19 +2,15 @@
 added. Local matching across scripts and spellings (`matching`), on demand; a suggestion only informs, nothing is
 merged or refused because of one."""
 
-import re
 from dataclasses import dataclass
 
 from ..models import Book
 from . import matching
+from .book_search import BookSearch
 from .catalogue import Library
 
 SUGGESTIONS = 3
 ENOUGH = matching.CANDIDATE_MIN  # higher than search's: a suggestion nobody asked for has to be likely
-
-_NEGATED = re.compile(r'~\s*(\([^)]*\)|#\w+[:<>=]+"[^"]*"|"[^"]*"|\S+)')
-_NAMED = re.compile(r'#(?:title|author):("[^"]*"|\S+)')  # these say words; other #terms and @lists filter
-_FILTER = re.compile(r'[#@][\w-]+(?:[:<>=]+(?:"[^"]*"|[^\s()|&]*))?')
 
 
 @dataclass(frozen=True)
@@ -27,16 +23,8 @@ class Suggestion:
     rating: int | None
 
 
-def words_of(search: str) -> str:
-    """The words a search asks for: plain ones, phrases, `#title:` and `#author:`; no filters, lists or negations."""
-    kept = _NEGATED.sub(" ", search)
-    kept = _NAMED.sub(r" \1 ", kept)
-    kept = _FILTER.sub(" ", kept)
-    return " ".join(re.sub(r'["()|&~]', " ", kept).split())
-
-
 def for_search(reader: int | None, search: str) -> list[Suggestion]:
-    words = words_of(search)
+    words = BookSearch().words(search)
     if not words:
         return []
     library = Library(reader)
@@ -44,10 +32,26 @@ def for_search(reader: int | None, search: str) -> list[Suggestion]:
 
 
 def for_title(reader: int | None, author: str, title: str) -> list[Suggestion]:
-    if not title.strip():
+    """Books and works whose title is likely this one. The author only rules out: a book by someone else altogether is
+    another book, though a work may be in a volume that names its editor or nobody."""
+    if not matching.skeleton_tokens(title):
         return []
     library = Library(reader)
-    return _shown(library, library.index.lookup(author, title, SUGGESTIONS, minimum=ENOUGH))
+    everything = len(library.index.entries)
+    # by title alone first: with the author's share, any other title of theirs with a word in common would do
+    titled = {
+        entry.id
+        for hit in library.index.lookup("", title, everything, minimum=ENOUGH)
+        for entry in (hit.entry, *hit.also)
+    }
+    someone = bool(matching.skeleton_tokens(author))
+    hits = [
+        hit
+        for hit in library.index.lookup(author, title, everything, minimum=ENOUGH)
+        if hit.entry.id in titled
+        and not (someone and hit.field == "title" and hit.entry.author_tokens and not hit.entry.is_work)
+    ]
+    return _shown(library, hits[:SUGGESTIONS])
 
 
 def _shown(library: Library, hits: list[matching.Hit]) -> list[Suggestion]:

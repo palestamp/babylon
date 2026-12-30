@@ -5,7 +5,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from library.models import Book, TaskProgress
-from library.services.suggestions import for_search, for_title, words_of
+from library.services.book_search import BookSearch
+from library.services.suggestions import for_search, for_title
 from webapp.harness import run_tasks
 
 from .factories import make_book
@@ -42,9 +43,35 @@ class SuggestionTests(TestCase):
 
         self.assertEqual(for_title(None, "Fyodor Sologub", "Petty Demon"), [])
 
+    def test_another_title_of_the_author_or_the_same_by_someone_else_is_another_book(self) -> None:
+        road = make_book(title="The Road", author="Cormac McCarthy")
+
+        for author, title in (
+            ("Cormac McCarthy", "The Passenger"),
+            ("Cormac McCarthy", "!!!"),
+            ("Jack London", "The Road"),
+        ):
+            with self.subTest(author=author, title=title):
+                self.assertEqual(for_title(None, author, title), [])
+        for author in ("McCarthy, C.", ""):
+            self.assertEqual([found.book for found in for_title(None, author, "The Road")], [road])
+
+    def test_a_work_is_found_in_a_volume_of_another_name(self) -> None:
+        self.assertEqual([found.book for found in for_title(None, "John Doe", "The long ferry")], [self.volume])
+
     def test_only_the_words_of_a_search_count(self) -> None:
-        self.assertEqual(words_of('#own @shelf ~#read #author:"Jane Roe" ferry ~boat #pages<300'), "Jane Roe ferry")
-        self.assertEqual(words_of("#own | @shelf"), "")
+        for search, words in {
+            '#own @shelf ~#read #author:"Jane Roe" ferry ~boat #pages<300': "Jane Roe ferry",
+            "#own | @shelf": "",
+            "~#read|ferry": "ferry",
+            "ferry&~boat|harbour": "ferry harbour",
+            "~(a (b) c) ferry": "ferry",
+            "~'long boat' ferry": "ferry",
+            "#title:'The road' x #by:title #desc": "The road x",
+            "#about:'grief at sea' ferry": "ferry",
+        }.items():
+            with self.subTest(search=search):
+                self.assertEqual(BookSearch().words(search), words)
 
     def test_the_empty_result_asks_for_them_later(self) -> None:
         self.client.force_login(person("u"))
