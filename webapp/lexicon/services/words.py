@@ -165,32 +165,58 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
         adjective={name: form for name, form in adjective.items() if form},
         machine=machine,
         others=others,
-        kept=_own(dictionary, user, lemma, pos).first(),
+        kept=saved_row(dictionary, user, lemma, pos).first(),
     )
 
 
-def _own(dictionary: Dictionary, user: User, lemma: str, pos: str) -> QuerySet[SavedWord]:
+def saved_row(dictionary: Dictionary, user: User, lemma: str, pos: str) -> QuerySet[SavedWord]:
     return SavedWord.objects.filter(user=user, dictionary=dictionary.slug, lemma=lemma, pos=pos)
 
 
-def toggle_saved(dictionary: Dictionary, user: User, lemma: str, pos: str) -> SavedWord | None:
-    """Save the word, or forget it (and its note) if it was saved; the saved word as it is now."""
-    deleted, _ = _own(dictionary, user, lemma, pos).delete()
-    if deleted:  # also a word a later import dropped
-        return None
-    if not Entry.objects.using(dictionary.slug).filter(lemma=lemma, pos=pos).exists():
-        raise Http404("no such word")
-    return SavedWord.objects.create(user=user, dictionary=dictionary.slug, lemma=lemma, pos=pos)
+class Changed(Exception):
+    """The saved word isn't as the page showed it (another tab or device): nothing was written."""
 
 
-def set_note(dictionary: Dictionary, user: User, lemma: str, pos: str, note: str) -> SavedWord:
-    """Write the person's note on a word they saved."""
-    kept = _own(dictionary, user, lemma, pos).first()
-    if kept is None:
-        raise Http404("not a saved word")
-    kept.note = note.replace("\r\n", "\n").strip()[:NOTE_LENGTH]
-    kept.save(update_fields=["note"])
-    return kept
+def save_word(dictionary: Dictionary, user: User, lemma: str, pos: str) -> SavedWord:
+    """Save the word. Saved already, it stays as it is, note, schedule and all (also one an import dropped)."""
+    with transaction.atomic():
+        kept = saved_row(dictionary, user, lemma, pos).first()
+        if kept is None:
+            if not Entry.objects.using(dictionary.slug).filter(lemma=lemma, pos=pos).exists():
+                raise Http404("no such word")
+            kept = SavedWord.objects.create(user=user, dictionary=dictionary.slug, lemma=lemma, pos=pos)
+        return kept
+
+
+def forget_word(dictionary: Dictionary, user: User, pk: int, version: str) -> None:
+    """Forget a saved word, with its note and history, as long as they are what the page showed (`version`). One
+    forgotten already is left at that; saved again, it has another pk."""
+    with transaction.atomic():
+        kept = SavedWord.objects.filter(pk=pk, user=user, dictionary=dictionary.slug).first()
+        if kept is None:
+            return
+        if kept.version != version:
+            raise Changed
+        kept.delete()
+
+
+def tidy_note(note: str) -> str:
+    return note.replace("\r\n", "\n").strip()[:NOTE_LENGTH]
+
+
+def set_note(dictionary: Dictionary, user: User, lemma: str, pos: str, note: str, seen: str) -> SavedWord:
+    """Write the person's note on a word they saved, over the one the page showed (`seen`, its `note_version`)."""
+    note = tidy_note(note)
+    with transaction.atomic():
+        kept = saved_row(dictionary, user, lemma, pos).first()
+        if kept is None:
+            raise Changed
+        if kept.note != note:
+            if kept.note_version != seen:
+                raise Changed
+            kept.note = note
+            kept.save(update_fields=["note"])
+        return kept
 
 
 @dataclass

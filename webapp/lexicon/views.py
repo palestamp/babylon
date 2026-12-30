@@ -65,13 +65,11 @@ def home(request: HttpRequest, dictionary: str) -> HttpResponse:
     return render(request, "lexicon/home.html", context)
 
 
-@require_GET
-def word(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
-    current = dictionary_of(dictionary)
+def _word_page(
+    request: HttpRequest, current: Dictionary, lemma: str, pos: str, extra: dict[str, object] | None = None
+) -> HttpResponse:
     user = reader(request)
     detail = words.detail(current, user, lemma, pos)
-    if request.GET.get("from") == "search":  # the results' links say so; typing alone remembers nothing
-        words.record_lookup(current, user, lemma, pos)
     missing = [
         lang
         for lang, glosses in ((Language.ENGLISH, detail.english), (Language.RUSSIAN, detail.russian))
@@ -87,28 +85,42 @@ def word(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
         "google": google.available(),
         "commonness": words.commonness(detail.entry.rank),
     }
-    return render(request, f"lexicon/words/{current.slug}.html", context)
+    return render(request, f"lexicon/words/{current.slug}.html", context | (extra or {}))
 
 
-def _keep(request: HttpRequest, current: Dictionary, kept: SavedWord | None, lemma: str, pos: str) -> HttpResponse:
+@require_GET
+def word(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
+    current = dictionary_of(dictionary)
+    response = _word_page(request, current, lemma, pos)
+    if request.GET.get("from") == "search":  # the results' links say so; typing alone remembers nothing
+        words.record_lookup(current, reader(request), lemma, pos)
+    return response
+
+
+def _keep(
+    request: HttpRequest,
+    current: Dictionary,
+    kept: SavedWord | None,
+    lemma: str,
+    pos: str,
+    extra: dict[str, object] | None = None,
+) -> HttpResponse:
     """The save button, the note and the header's count, as they are now (HTMX swaps them in)."""
     context = {
         "dictionary": current,
         "lemma": lemma,
         "pos": pos,
         "kept": kept,
-        "noted": "note" in request.POST,
         "due": review.standing(current, reader(request)).due,
     }
-    return render(request, "lexicon/partials/keep.html", context)
+    return render(request, "lexicon/partials/keep.html", context | (extra or {}))
 
 
-@require_POST
-def save(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
-    current = dictionary_of(dictionary)
-    kept = words.toggle_saved(current, reader(request), lemma, pos)
-    if request.headers.get("HX-Request") == "true":
-        return _keep(request, current, kept, lemma, pos)
+def _htmx(request: HttpRequest) -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def _back(request: HttpRequest, current: Dictionary, lemma: str, pos: str) -> HttpResponse:
     back = request.POST.get("next", "")
     if url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         return redirect(back)
@@ -116,11 +128,52 @@ def save(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
 
 
 @require_POST
+def save(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
+    current = dictionary_of(dictionary)
+    if request.POST.get("intent") != "save":  # a page from before Save and Forget were told apart
+        return HttpResponse("This page is out of date. Reload it.", status=409, content_type="text/plain")
+    kept = words.save_word(current, reader(request), lemma, pos)
+    if _htmx(request):
+        return _keep(request, current, kept, lemma, pos)
+    return _back(request, current, lemma, pos)
+
+
+@require_POST
+def forget(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
+    current = dictionary_of(dictionary)
+    user = reader(request)
+    pk = request.POST.get("saved", "")
+    said = ""
+    try:
+        if pk.isdigit():
+            words.forget_word(current, user, int(pk), request.POST.get("version", ""))
+    except words.Changed:
+        said = "This word changed since this page was shown, so it is still saved. Check it, then forget it again."
+    if _htmx(request):
+        kept = words.saved_row(current, user, lemma, pos).first()
+        return _keep(request, current, kept, lemma, pos, {"said": said})
+    if said:
+        messages.warning(request, f"{lemma}: {said}")
+    return _back(request, current, lemma, pos)
+
+
+@require_POST
 def note(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpResponse:
     current = dictionary_of(dictionary)
-    kept = words.set_note(current, reader(request), lemma, pos, request.POST.get("note", ""))
-    if request.headers.get("HX-Request") == "true":
-        return _keep(request, current, kept, lemma, pos)
+    user = reader(request)
+    draft = request.POST.get("note", "")
+    extra: dict[str, object] = {"noted": True}
+    try:
+        kept: SavedWord | None = words.set_note(current, user, lemma, pos, draft, request.POST.get("seen", ""))
+    except words.Changed:
+        kept = words.saved_row(current, user, lemma, pos).first()
+        if kept is None and "seen" not in request.POST:
+            raise Http404("not a saved word") from None
+        extra = {"conflict": True, "draft": words.tidy_note(draft)}
+    if _htmx(request):
+        return _keep(request, current, kept, lemma, pos, extra)
+    if "conflict" in extra:
+        return _word_page(request, current, lemma, pos, extra)
     return redirect("lexicon:word", current.slug, lemma, pos)
 
 

@@ -71,7 +71,7 @@ class ReviewCase(DutchCase):
 
 class ScheduleTests(ReviewCase):
     def test_a_word_saved_today_comes_up_tomorrow(self) -> None:
-        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]))
+        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]), {"intent": "save"})
         turn = review.turn(DUTCH, self.user)
         self.assertIsNone(turn.card)
         self.assertEqual(turn.next_on, timezone.localdate() + timedelta(days=1))
@@ -241,7 +241,7 @@ class PageTests(ReviewCase):
         response = self.client.get(DUTCH_REVIEW)
         self.assertContains(response, NOTHING)
         self.assertNotContains(response, "Next word on")
-        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]))
+        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]), {"intent": "save"})
         self.assertContains(self.client.get(DUTCH_REVIEW), "Next word on Tuesday 15 December")
         self.assertNotContains(self.client.get("/lexicon/dutch/"), "to review")
 
@@ -257,10 +257,14 @@ class PageTests(ReviewCase):
 
     def test_the_count_follows_an_answer_and_a_forgotten_word(self) -> None:
         huis = self.keep()
-        self.keep("lopen", "verb")
+        lopen = self.keep("lopen", "verb")
         for url, data, left in (
             (reverse("lexicon:answer", args=["dutch", huis.pk]), {"knew": "1", "seen": ""}, "1"),
-            (reverse("lexicon:save", args=["dutch", "lopen", "verb"]), {}, ""),
+            (
+                reverse("lexicon:forget", args=["dutch", "lopen", "verb"]),
+                {"saved": lopen.pk, "version": lopen.version},
+                "",
+            ),
         ):
             with self.subTest(url=url):
                 response = self.client.post(url, data, headers={"HX-Request": "true"})
@@ -269,7 +273,7 @@ class PageTests(ReviewCase):
     def test_the_saved_page_says_when_the_next_word_is_due(self) -> None:
         saved = "/lexicon/dutch/saved/"
         self.assertNotContains(self.client.get(saved), "Nothing to review today")  # nothing saved
-        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]))
+        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]), {"intent": "save"})
         self.assertContains(self.client.get(saved), "Nothing to review today, next word on Tuesday 15 December.")
         self.keep("lopen", "verb")
         self.assertNotContains(self.client.get(saved), "Nothing to review today")
@@ -278,7 +282,9 @@ class PageTests(ReviewCase):
         save = reverse("lexicon:save", args=["dutch", "huis", "noun"])
         page = reverse("lexicon:word", args=["dutch", "huis", "noun"])
         self.assertNotContains(self.client.get(page), "first review")
-        self.assertContains(self.client.post(save, headers={"HX-Request": "true"}), "first review tomorrow")
+        self.assertContains(
+            self.client.post(save, {"intent": "save"}, headers={"HX-Request": "true"}), "first review tomorrow"
+        )
         word = SavedWord.objects.get()
         for days, said in ((-3, "today"), (0, "today"), (1, "tomorrow"), (20, "on 3 January")):
             with self.subTest(days=days):
@@ -295,7 +301,9 @@ class PageTests(ReviewCase):
         word_url = reverse("lexicon:word", args=["dutch", "huis", "noun"])
         for url in (word_url, "/lexicon/dutch/saved/"):
             self.assertContains(self.client.get(url), "Forget this word and its review history?")
-        self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]))
+        word = SavedWord.objects.get()
+        forget = reverse("lexicon:forget", args=["dutch", "huis", "noun"])
+        self.client.post(forget, {"saved": word.pk, "version": word.version})
         self.assertFalse(Review.objects.exists())
 
 
