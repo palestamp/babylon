@@ -55,7 +55,7 @@ from .services.amounts import Left, work_left
 from .services.editing import PlannerError
 from .services.local_time import local_clock
 from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
-from .services.weekview import build_week, monday_of
+from .services.weekview import agenda, build_week, monday_of
 from .services.yearview import build_year
 from .solver import Placement, in_minutes
 
@@ -172,11 +172,15 @@ def week(request: HttpRequest) -> HttpResponse:
     )
     tomorrow = timezone.localdate(now) + timedelta(days=1)
     work_label = snapshot.work.hours if snapshot.work is not None else None
+    today = next((day for day in grid.days if day.today), None)
     return render(
         request,
         "planner/week.html",
         {
             "week": grid,
+            "today": today,
+            "agenda": agenda(today, now) if today is not None else [],
+            "today_first": "start" not in request.GET,  # a phone opens on Today, unless a week was asked for
             "this_week": monday_of(timezone.localdate(now)),
             "dialogs": week_dialogs(grid, actionable, tomorrow, work_label),
             "rest_per_hour": result.limits.rest_per_hour,

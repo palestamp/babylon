@@ -6,7 +6,11 @@
 {% endblock %}
 
 {% block planner_main %}
-  <div class="list-page week-page" x-data="plannerWeek" @keydown.escape.window="close()">
+  <div class="list-page week-page{% if today_first %} today-view{% endif %}" x-data="plannerWeek" :class="{ 'today-view': todayView }" data-today-first="{{ today_first|yesno:'1,' }}" data-week-url="{% url 'planner:week' %}" @keydown.escape.window="close()">
+    <div class="week-views" role="group" aria-label="view">
+      <button type="button" class="btn btn-default btn-sm" :aria-pressed="todayView" @click="showToday()">Today</button>
+      <button type="button" class="btn btn-default btn-sm" :aria-pressed="!todayView" @click="showWeek()">Week</button>
+    </div>
 
     <div class="page-head" id="week-head">
       <h2>{{ week.monday|date:"j M" }} – {{ week.sunday|date:"j M Y" }}</h2>
@@ -15,6 +19,23 @@
 
     <div id="week-body">
     {% if warning %}<p class="alert alert-warning planner-unread" role="alert">{{ warning }} <a href="{% url 'planner:settings' %}#google">settings</a></p>{% endif %}
+    {% if today %}
+      <section class="week-today" aria-labelledby="week-today-head">
+        <h2 id="week-today-head">{{ today.date|date:"l j F" }}</h2>
+        {% for entry in agenda %}
+          {% with block=entry.block occurrence=entry.block.occurrence %}
+            <button type="button" class="today-item{% if entry.current %} current{% endif %}" style="--series: {{ occurrence.series.color }}"
+                    {% if occurrence.part_pk %}data-part="{{ occurrence.part_pk }}"{% endif %} data-block="{{ block.id }}" @click="open('{{ block.id }}')">
+              <span class="today-time">{% if occurrence.no_room %}no room{% else %}{{ occurrence.start|date:"H:i" }}–{{ occurrence.end|date:"H:i" }}{% endif %}</span>
+              <span class="today-name">{{ block.name }}{% if block.context %} <span class="today-context">{{ block.context }}</span>{% endif %}</span>
+              {% if entry.current %}<span class="today-flag">now</span>{% elif entry.missed %}<span class="today-flag">not done</span>{% elif occurrence.late %}<span class="today-flag">late</span>{% endif %}
+            </button>
+          {% endwith %}
+        {% empty %}
+          <p class="today-empty">Nothing left today.</p>
+        {% endfor %}
+      </section>
+    {% endif %}
     <div class="week-wrap">
       <div class="week" data-rest-per-hour="{{ rest_per_hour }}" data-rest-cap="{{ rest_cap }}">
         <div class="week-corner"></div>
@@ -24,6 +45,9 @@
             <strong class="week-dnum">{{ day.date|date:"j" }}</strong>
             {% if forloop.first or day.date.day == 1 %}<span class="week-month">{{ day.date|date:"M" }}</span>{% endif %}
             {% include './partials/day_budget.html' %}
+            {% for block in day.early %}
+              <button type="button" class="week-early" title="before 06:00" {% if block.occurrence.part_pk %}data-part="{{ block.occurrence.part_pk }}"{% endif %} data-block="{{ block.id }}" @click="open('{{ block.id }}')">{{ block.occurrence.start|date:"H:i" }} {{ block.name }}</button>
+            {% endfor %}
           </div>
         {% endfor %}
 

@@ -2442,3 +2442,111 @@ button.week-event.assumed {
   font-weight: 600;
   border-color: currentColor;
 }
+
+/* ---- what is over before the grid begins: named in the day's head ---- */
+.week-early {
+  flex-basis: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--ui);
+  font-size: 11px;
+  text-align: left;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Today, which is what a phone opens on ---- */
+.week-views,
+.week-today {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .week-views {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.5rem 0;
+  }
+
+  .planner .week-views [aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .planner .week-views .btn {
+    padding: 0.3rem 0.8rem;
+    text-decoration: none;
+  }
+
+  /* the times stay at the left while the days scroll under them */
+  .week-corner,
+  .week-hours {
+    position: sticky;
+    left: 0;
+    z-index: 7;
+    background: var(--paper);
+  }
+
+  .week-page.today-view .week-today {
+    display: block;
+  }
+
+  .planner .week-today h2 {
+    margin: 0.4rem 0 0.8rem;
+    font-size: 1.35rem;
+  }
+
+  .week-page.today-view #week-body:has(.week-today) .week-wrap,
+  .week-page.today-view:has(.week-today) #week-head {
+    display: none;
+  }
+
+  .today-item {
+    display: grid;
+    grid-template-columns: 6.2rem 1fr auto;
+    align-items: baseline;
+    gap: 0.6rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
+    padding: 0.7rem 0.6rem;
+    border: 0;
+    border-left: 4px solid var(--series);
+    background: color-mix(in srgb, var(--series) 9%, var(--paper));
+    color: var(--ink);
+    font-family: var(--ui);
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .today-item.current {
+    outline: 1.5px solid var(--ink);
+  }
+
+  .today-time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .today-name {
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+
+  .today-context,
+  .today-empty {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .today-context {
+    display: block;
+  }
+
+  .today-flag {
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+}

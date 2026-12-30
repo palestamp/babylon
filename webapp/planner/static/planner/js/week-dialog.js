@@ -3,14 +3,26 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("plannerWeek", () => ({
     selected: null,
     opener: null,
+    todayView: false, // on a phone: the Today list rather than the week
+
+    showToday() {
+      if (this.$root.querySelector(".week-today")) this.todayView = true;
+      else location.assign(this.$root.dataset.weekUrl); // another week is shown: today is in this one
+    },
+
+    showWeek() {
+      this.todayView = false;
+      requestAnimationFrame(() => window.PlannerWeek.arrive()); // once the grid is on the screen
+    },
 
     init() {
+      this.todayView = Boolean(this.$root.dataset.todayFirst);
       // a link to a part (?start=…#part-<pk>) opens its dialog; a reload then shows the week alone
       this.$nextTick(() => {
         const part = location.hash.match(/^#part-(\d+)$/);
         if (!part) return;
         history.replaceState(history.state, "", location.pathname + location.search);
-        this.$root.querySelector(`.week-event[data-part='${part[1]}']`)?.click();
+        this.$root.querySelector(`.week-event[data-part='${part[1]}'], .week-early[data-part='${part[1]}']`)?.click();
       });
     },
 
@@ -26,7 +38,7 @@ document.addEventListener("alpine:init", () => {
     close() {
       if (!this.selected) return;
       this.selected = null;
-      this.$nextTick(() => this.$root.querySelector(`[data-block='${this.opener}']`)?.focus({ preventScroll: true }));
+      this.$nextTick(() => window.PlannerWeek.blockOf(this.opener)?.focus({ preventScroll: true }));
     },
 
     // Tab stays inside the dialog
