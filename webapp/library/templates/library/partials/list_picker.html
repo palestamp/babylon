@@ -1,0 +1,6 @@
+<select id="list-picker" name="list_id" class="form-control form-control-sm" x-model="listId" aria-label="List"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <option value="">new list...</option>
+  {% for list in lists %}
+    <option value="{{ list.id }}">{{ list.name }}</option>
+  {% endfor %}
+</select>

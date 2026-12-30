@@ -104,6 +104,46 @@ class TestLists(BrowserTestCase):
         row.get_by_role("button", name="remove from list").click()
         expect(self.page.locator("#list-books [data-book-id]")).to_have_count(1)
 
+    def test_a_failed_add_can_be_tried_again_from_its_row(self) -> None:
+        self.make_book(title="Candidate")
+        lst = self.make_list("Shelf", [self.make_book(title="Already")])
+        self.page.goto(self.url(reverse("library:list_detail", args=[lst.id])))
+        self.page.fill(".list-search input[name=q]", "Candidate")
+        add = self.page.locator("#list-search-results").get_by_role("button", name="add")
+        self.page.route("**/books/add", lambda route: route.fulfill(status=503, body="Try later"))
+        add.click()
+        expect(self.page.locator(".request-error")).to_be_visible()
+        expect(add).to_be_visible()
+        expect(add).to_be_focused()
+        expect(self.page.locator(".list-search input[name=q]")).to_have_value("Candidate")
+
+        self.page.unroute("**/books/add")
+        add.click()
+        expect(self.page.locator("#list-books [data-book-id]")).to_have_count(2)
+        expect(add).to_have_count(0)
+        with self.page.expect_response("**/move"):
+            self.page.get_by_role("button", name="Move Candidate").press("ArrowUp")
+        self.page.reload()
+        expect(self.page.locator("#list-books [data-book-id] h4").first).to_contain_text("Candidate")
+
+    def test_a_new_list_takes_the_next_books_without_a_reload(self) -> None:
+        for title in ("Dune", "Emma"):
+            self.make_book(title=title)
+        self.page.goto(self.url(reverse("library:book_list")))
+        self.page.check("input[aria-label='Select Dune']")
+        self.page.fill("input[name=new_list_name]", "Fresh")
+        self.page.get_by_role("button", name="add to list").click()
+        dune = self.page.locator(".book-cards-grid .event", has_text="Dune")
+        expect(dune.locator(".list-chip")).to_have_text("Fresh")
+
+        self.page.check("input[aria-label='Select Emma']")
+        expect(self.page.locator("#list-picker option:checked")).to_have_text("Fresh")
+        self.page.get_by_role("button", name="add to list").click()
+        emma = self.page.locator(".book-cards-grid .event", has_text="Emma")
+        expect(emma.locator(".list-chip")).to_have_text("Fresh")
+        self.assertEqual(List.objects.get().assignments.count(), 2)
+        self.assert_no_js_errors()
+
     def test_remove_last_book_shows_empty_state(self) -> None:
         book = self.make_book()
         lst = self.make_list("Shelf", [book])

@@ -1,1 +1,1 @@
-{{ total_count }} book{{ total_count|pluralize }}{% if search_query %} found{% endif %}
+{{ total_count }} book{{ total_count|pluralize }}{% if search_query %} found{% endif %}{% if ordered_list %}, in your order · <a href="{% url 'library:list_detail' ordered_list.id %}">whole list</a> · <a href="{% url 'library:book_list' %}?search={{ shuffled|urlencode }}">shuffle</a>{% endif %}

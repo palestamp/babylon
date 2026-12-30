@@ -1,6 +1,7 @@
 <div class="list-section">
   <h4 class="list-section-title">
     Books {% if assignments %}<small class="text-muted">{{ assignments|length }}</small>{% endif %}
+    {% if to_read %}<small><a href="{% url 'library:book_list' %}?search={{ to_read_search|urlencode }}">{{ to_read }} to read</a></small>{% endif %}
   </h4>
 
   {% if assignments %}

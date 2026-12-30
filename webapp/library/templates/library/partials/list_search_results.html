@@ -8,7 +8,8 @@
                   hx-post="{% url 'library:list_add_books' list.id %}"
                   hx-vals='{"book_ids": "{{ book.id }}"}'
                   hx-target="#list-books"
-                  hx-on::after-request="this.closest('.list-search-result').remove()">
+                  hx-sync="this:drop"
+                  hx-on::after-request="if (event.detail.successful) this.closest('.list-search-result').remove()">
             add
           </button>
         </div>

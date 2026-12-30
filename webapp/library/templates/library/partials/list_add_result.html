@@ -2,3 +2,6 @@
   Added {{ added }} book{{ added|pluralize }} to
   <a href="{% url 'library:list_detail' list.id %}">{{ list.name }}</a>.
 </span>
+{# the page's own copies of what has changed: the lists to choose from, and those of each book #}
+{% include 'library/partials/list_picker.html' with oob=True %}
+{% for book in books %}{% include 'library/partials/list_chips.html' with lists=book.shown_lists oob=True %}{% endfor %}

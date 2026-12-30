@@ -67,6 +67,10 @@ def book_list(request: HtmxHttpRequest) -> HttpResponse:
         context["quick_filters"] = quick_filters(own)
         context["more_filters"] = more
         context["more_active"] = active_more_label(more, search_query)
+        slug = BookSearch().ordering_list(search_query)
+        if slug and own is not None:  # in the reader's own order: the way to the whole list, and out of the order
+            context["ordered_list"] = List.objects.of(own).filter(slug=slug).first()
+            context["shuffled"] = search_query.replace("#by:list", "#by:random")
 
     if fragment:
         context["new_search"] = (

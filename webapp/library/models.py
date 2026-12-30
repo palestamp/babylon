@@ -132,6 +132,15 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
         field = order_by.removeprefix("-")  # relevance and random are no columns, and have no direction
         if field == "relevance" and not match and not semantic_scores:
             field = "random"  # nothing to rank by
+        slug = self.search_service.ordering_list(q)
+        if field == "list" and (slug is None or reader is None):
+            field = "random"  # no list to follow
+
+        if field == "list":
+            places = ListAssignment.objects.filter(book=OuterRef("pk"), list__slug=slug, list__user_id=reader)
+            place = Subquery(places.values("rank")[:1])
+            ordered = place.desc(nulls_last=True) if order_by[0] == "-" else place.asc(nulls_last=True)
+            return queryset.order_by(ordered, "pk")
 
         if field == "relevance":
             # Closest in meaning first, then the better text match (bm25 is lower-is-better);
@@ -524,6 +533,7 @@ class ListAssignment(RankedModel):
 
     # Set by services.lists.assignments_with_other_lists
     other_lists: builtins.list[List]
+    latest_read: dt.date | None  # annotated by List.ordered_assignments
 
     class Meta(RankedModel.Meta):
         unique_together = ["list", "book"]

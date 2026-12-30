@@ -2906,11 +2906,16 @@ summary {
     margin: 0 0 .5rem;
 }
 
+/* a book in no list keeps the place its chips would come to */
+.book-cards-grid > .event .description > .list-chips:empty {
+    display: none;
+}
+
 .book-cards-grid > .event .description > p:first-of-type {
     margin: 0;
 }
 
-.book-cards-grid > .event .description > p + p {
+.book-cards-grid > .event .description > p:not(:empty) + p {
     margin-top: .35rem;
 }
 

@@ -221,7 +221,7 @@ def parse(query: str) -> ExpressionNode | None:
 # A chip that needs a list is hidden while that list does not exist.
 QUICK_FILTERS = [
     ("all", "", None),
-    ("next reads", "@next-reads & #own & ~#read", "next-reads"),
+    ("next reads", "@next-reads & #own & ~#read #by:list", "next-reads"),
     ("unread", "#own & ~#read", None),
     ("read", "#read #by:read #desc", None),
     ("to sell", "@sell & #own", "sell"),
@@ -324,6 +324,7 @@ class BookSearch:
       #by:pages    - Sort by number of pages
       #by:rating   - Sort by average rating (shows only rated books)
       #by:sold     - Sort by sale date
+      #by:list     - Your own order of the first @list in the search: @next-reads #by:list
       #by:random   - Per-day stable random order (ignores #asc/#desc)
       #by:relevance - Best text match first (the default when the search has plain words)
 
@@ -404,6 +405,7 @@ class BookSearch:
         "#by:title": "title",
         "#by:pages": "number_of_pages",
         "#by:rating": "avg_rating",
+        "#by:list": "list",
         "#by:random": "random",
         "#by:relevance": "relevance",
     }
@@ -485,6 +487,19 @@ class BookSearch:
             return self._about_terms(node.left, negated) + self._about_terms(node.right, negated)
         if isinstance(node, UnaryOpNode):
             return self._about_terms(node.operand, not negated)
+        return []
+
+    def ordering_list(self, qs: str | None) -> str | None:
+        """The slug of the list whose order `#by:list` asks for: the search's first `@list` that isn't negated"""
+        if "#by:list" not in self.SORT_MODIFIERS_PATTERN.findall(qs or ""):
+            return None
+        return next(iter(self._list_terms(self._parse_text(qs))), None)
+
+    def _list_terms(self, node: ExpressionNode | None) -> list[str]:
+        if isinstance(node, TermNode):
+            return [node.value[1:].lower()] if node.value.startswith("@") and len(node.value) > 1 else []
+        if isinstance(node, BinaryOpNode):
+            return self._list_terms(node.left) + self._list_terms(node.right)
         return []
 
     def _text_terms(self, node: ExpressionNode | None) -> list[str]:
