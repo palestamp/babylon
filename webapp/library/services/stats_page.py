@@ -1,18 +1,17 @@
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from library.services.book_lifecycle import load_lifecycles
 from library.services.library_stats import (
-    CountPoint,
     get_completion_projection,
     get_daily_pages_read,
     get_library_summary,
-    get_library_timeline,
     get_median_shelf_days,
     get_monthly_backlog_flow,
     get_monthly_pages_read,
     get_monthly_spend,
     get_projected_finish_history,
+    get_shelf_timeline,
     get_yearly_purchase_stats,
     get_yearly_reading_stats,
     load_finished_reads,
@@ -45,16 +44,10 @@ def stats_page_context(reader: int | None, *, reading: bool, library: bool) -> d
     if not library:
         return context
 
-    timeline = get_library_timeline(lifecycles, reader=reader)
-    cutoff = (datetime.today() - timedelta(days=TIMELINE_WINDOW_DAYS)).strftime("%Y-%m-%d")
-
-    def recent[P: CountPoint](rows: list[P]) -> list[P]:
-        return [r for r in rows if r["date"] >= cutoff]
-
+    since = date.today() - timedelta(days=TIMELINE_WINDOW_DAYS)
+    cutoff = since.isoformat()
     return context | {
-        "books_chart_data": recent(timeline.purchases),
-        "unread_chart_data": recent(timeline.unread),
-        "read_chart_data": recent(timeline.read),
+        "shelf_chart_data": get_shelf_timeline(lifecycles, reader=reader, since=since),
         "monthly_spend_chart_data": [r for r in get_monthly_spend(lifecycles, reader=reader) if r["month"] >= cutoff],
         "summary": get_library_summary(lifecycles, reader=reader),
         "yearly_purchase_chart_data": [

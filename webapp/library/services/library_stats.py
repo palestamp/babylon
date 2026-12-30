@@ -33,8 +33,16 @@ class CountPoint(t.TypedDict):
     count: int
 
 
-class PurchasePoint(CountPoint):
-    total_cost: float
+class ShelfPoint(t.TypedDict):
+    """The owned books at the end of a day; `read` is what of them isn't unread, and `cost` leaves out `unpriced`."""
+
+    date: str
+    owned: int
+    unread: int
+    read: int
+    percent_read: float | None  # None for an empty shelf
+    cost: float
+    unpriced: int
 
 
 class FinishHistoryPoint(t.TypedDict):
@@ -66,6 +74,11 @@ class PagesItem(t.TypedDict):
     pages: int
 
 
+class BookItem(t.TypedDict):
+    id: int
+    title: str
+
+
 class MonthlyPagesRow(t.TypedDict):
     month: str
     year: int
@@ -73,6 +86,7 @@ class MonthlyPagesRow(t.TypedDict):
     pages: int
     books: int
     items: list[PagesItem]
+    unmeasured: list[BookItem]  # finished (or a work of it read) without a known length, so not in `pages`
 
 
 class DailyPagesRow(t.TypedDict):
@@ -104,14 +118,15 @@ class BacklogFlowRow(t.TypedDict):
 class LibrarySummary:
     total_cost: float
     size: int
-    read_count: int
-    read_percent_books: float
+    read_count: int  # sold books too
+    read_percent_books: float  # of the owned books
     total_pages: int
     read_pages: int
     read_percent_pages: float
     unread_value: float = 0.0
     sold_count: int = 0
     sale_proceeds: float = 0.0
+    read_sold_count: int = 0
 
 
 @dataclass
@@ -138,78 +153,59 @@ def _unreviewed_read_works(reader: int | None, owned_only: bool = False, any_boo
     return reads.exclude(Exists(Review.objects.of(reader).filter(book_id=OuterRef("work__book_id"))))
 
 
-@dataclass
-class LibraryTimeline:
-    """Cumulative series over time, one row per change, oldest first.
-
-    purchases: books currently owned and the money tied up in them
-    unread:    owned books still waiting to be read
-    read:      reviews written (a re-read counts again)
-    """
-
-    purchases: list[PurchasePoint] = field(default_factory=list)
-    unread: list[CountPoint] = field(default_factory=list)
-    read: list[CountPoint] = field(default_factory=list)
-
-
 def _resolve(lifecycles: list[BookLifecycle] | None, reader: int | None) -> list[BookLifecycle]:
     """Stats take pre-loaded lifecycles so a page can load them once (with `reader`'s reads)."""
     return load_lifecycles(reader) if lifecycles is None else lifecycles
 
 
-# Same-day order of timeline events: purchase, then read, then sale - a book
-# read and sold on the same day still counts as read.
-_PURCHASE, _READ, _SOLD = range(3)
-
-
-def get_library_timeline(
+def get_shelf_timeline(
     lifecycles: list[BookLifecycle] | None = None,
     *,
     reader: int | None,
-) -> LibraryTimeline:
-    """Replay every purchase, read and sale in date order.
+    since: date,
+    today: date | None = None,
+) -> list[ShelfPoint]:
+    """The shelf as it stood at the end of each day it changed, from `since` (its opening balance) to today.
 
-    A book leaves the unread pile once - by its first read or by being sold,
-    whichever comes first (BookLifecycle.left_backlog_on). Books without a
-    purchase price can't be costed and are left out.
+    Every row is a whole snapshot, so owned = read + unread on each. Changes dated in the future are left out.
     """
-    # (day, order, kind, lifecycle); "leave" marks a book exiting the unread pile.
-    events: list[tuple[date, int, str, BookLifecycle]] = []
-    for lc in _resolve(lifecycles, reader):
-        if lc.purchase_price is None:
-            continue
-        events.append((lc.purchased, _PURCHASE, "buy", lc))
-        events.extend((day, _READ, "read", lc) for day in lc.reads)
+    today = today or date.today()
+    changes: dict[date, Counter[str]] = defaultdict(Counter)
+    lifecycles = _resolve(lifecycles, reader)
+    for lc in lifecycles:
+        if not lc.owned_on(lc.purchased):
+            continue  # sold the day it came: on no day's shelf
+        size = {"owned": 1, "cents": lc.purchase_price or 0, "unpriced": lc.purchase_price is None}
+        changes[lc.purchased].update(size)
         if lc.sold:
-            events.append((lc.sold, _SOLD, "sell", lc))
-        if lc.left_backlog_on:
-            order = _SOLD if lc.left_by_sale else _READ
-            events.append((lc.left_backlog_on, order, "leave", lc))
-    events.sort(key=lambda event: event[:2])
+            changes[lc.sold].subtract(size)
+        if lc.unread_on(lc.purchased):
+            changes[lc.purchased]["unread"] += 1
+            if lc.left_backlog_on:
+                changes[lc.left_backlog_on]["unread"] -= 1
+    if not lifecycles:
+        return []
 
-    timeline = LibraryTimeline()
-    owned_count = unread_count = read_count = 0
-    cost = 0.0
-    for day, _, kind, lc in events:
-        label = day.strftime("%Y-%m-%d")
-        if kind == "buy":
-            owned_count += 1
-            cost += (lc.purchase_price or 0) / 100.0
-            timeline.purchases.append(PurchasePoint(date=label, count=owned_count, total_cost=cost))
-            unread_count += 1
-            timeline.unread.append(CountPoint(date=label, count=unread_count))
-        elif kind == "read":
-            read_count += 1
-            timeline.read.append(CountPoint(date=label, count=read_count))
-        elif kind == "sell":
-            owned_count -= 1
-            cost -= (lc.purchase_price or 0) / 100.0
-            timeline.purchases.append(PurchasePoint(date=label, count=owned_count, total_cost=cost))
-        else:  # leave
-            unread_count -= 1
-            timeline.unread.append(CountPoint(date=label, count=unread_count))
-
-    return timeline
+    shelf: Counter[str] = Counter()
+    for day, change in changes.items():
+        if day < since:
+            shelf.update(change)
+    rows: list[ShelfPoint] = []
+    for day in sorted({day for day in changes if since <= day <= today} | {since, today}):
+        shelf.update(changes.get(day, {}))
+        owned, unread = shelf["owned"], shelf["unread"]
+        rows.append(
+            ShelfPoint(
+                date=day.isoformat(),
+                owned=owned,
+                unread=unread,
+                read=owned - unread,
+                percent_read=(owned - unread) / owned * 100 if owned else None,
+                cost=shelf["cents"] / 100.0,
+                unpriced=shelf["unpriced"],
+            )
+        )
+    return rows
 
 
 def get_monthly_spend(
@@ -313,7 +309,7 @@ class FinishedRead:
     key: str  # stable id of the source row: "r:<review pk>" or "w:<work pk>"
     book_id: int
     title: str
-    pages: int
+    pages: int  # 0: unknown
 
     @property
     def is_review(self) -> bool:
@@ -321,23 +317,21 @@ class FinishedRead:
 
 
 def load_finished_reads(reader: int | None) -> list[FinishedRead]:
-    """Everything `reader` finished with a known page count, purchased or not, in two queries."""
+    """Everything `reader` finished, purchased or not, in two queries; those without a page count have 0 pages."""
     reads: list[FinishedRead] = []
-    review_rows = (
-        Review.objects.of(reader)
-        .filter(book__number_of_pages__gt=0)
-        .values_list("pk", "date_read", "book_id", "book__title", "book__number_of_pages")
+    review_rows = Review.objects.of(reader).values_list(
+        "pk", "date_read", "book_id", "book__title", "book__number_of_pages"
     )
     for pk, read, book_id, book_title, book_pages in review_rows:
         reads.append(FinishedRead(read, f"r:{pk}", book_id, book_title or "", book_pages or 0))
     work_rows = (
         _unreviewed_read_works(reader, any_book=True)
-        .filter(date_read__isnull=False, work__number_of_pages__gt=0)
+        .filter(date_read__isnull=False)
         .values_list("work_id", "date_read", "work__book_id", "work__book__title", "work__number_of_pages")
     )
     for pk, work_read, book_id, book_title, work_pages in work_rows:
-        if work_read and work_pages:
-            reads.append(FinishedRead(work_read, f"w:{pk}", book_id, book_title or "", work_pages))
+        if work_read:
+            reads.append(FinishedRead(work_read, f"w:{pk}", book_id, book_title or "", work_pages or 0))
     return reads
 
 
@@ -345,12 +339,13 @@ def _spread_pages(reads: list[FinishedRead]) -> Mapping[date, Mapping[tuple[int,
     """Each finished book's pages spread over the days before it was finished.
 
     At least MIN_PAGES_PER_DAY a day, and never further back than the previous
-    finished day (reads on the same day share that limit). Returns
-    day -> (book id, title) -> pages.
+    finished day (reads on the same day share that limit). Reads of unknown
+    length take no part. Returns day -> (book id, title) -> pages.
     """
     finished: dict[date, list[tuple[int, str, int]]] = defaultdict(list)
     for read in reads:
-        finished[read.day].append((read.book_id, read.title, read.pages))
+        if read.pages:
+            finished[read.day].append((read.book_id, read.title, read.pages))
 
     spread_pages: defaultdict[date, defaultdict[tuple[int, str], float]] = defaultdict(lambda: defaultdict(float))
     previous: date | None = None
@@ -418,8 +413,9 @@ def get_monthly_pages_read(
     the days leading up to it: at least MIN_PAGES_PER_DAY a day, and never
     further back than the previous finished book (reads on the same day share
     that limit). Counts everything read, including books never purchased (the
-    `all_*` numbers of get_yearly_reading_stats()); reads without a page count
-    are skipped. Every month is returned, zeros included,
+    `all_*` numbers of get_yearly_reading_stats()). `books` counts every review,
+    also of a book without a page count, which adds no pages: it is in `unmeasured`.
+    Every month is returned, zeros included,
     with `items`: the books (or works of them) behind its pages, biggest first.
     Pass `reads` (from load_finished_reads()) to share the queries with other stats.
     """
@@ -428,9 +424,12 @@ def get_monthly_pages_read(
         reads = load_finished_reads(reader)
 
     books_per_month: Counter[tuple[int, int]] = Counter()
+    unmeasured: defaultdict[tuple[int, int], dict[int, str]] = defaultdict(dict)
     for read in reads:
         if read.is_review:
             books_per_month[(read.day.year, read.day.month)] += 1
+        if not read.pages:
+            unmeasured[(read.day.year, read.day.month)][read.book_id] = read.title
 
     # month -> (book id, title) -> pages
     pages_per_month: defaultdict[tuple[int, int], defaultdict[tuple[int, str], float]] = defaultdict(
@@ -456,6 +455,10 @@ def get_monthly_pages_read(
                         PagesItem(id=book_id, title=title, pages=round(pages))
                         for (book_id, title), pages in sorted(by_book.items(), key=lambda kv: -kv[1])
                         if round(pages) > 0
+                    ],
+                    unmeasured=[
+                        BookItem(id=book_id, title=title)
+                        for book_id, title in unmeasured.get((year, month), {}).items()
                     ],
                 )
             )
@@ -509,9 +512,17 @@ def get_library_summary(
 
     size = len(owned)
     total_pages = sum(lc.pages or 0 for lc in owned)
-    read_pages = sum(lc.pages or 0 for lc in owned_read) + (
-        _unreviewed_read_works(reader, owned_only=True).aggregate(p=Sum("work__number_of_pages"))["p"] or 0
-    )
+    read_pages = sum(lc.pages or 0 for lc in owned_read)
+    # works of a book whose lengths don't add up count for no more than the book
+    lengths = {lc.book_id: lc.pages for lc in owned}
+    for book_id, pages in (
+        _unreviewed_read_works(reader, owned_only=True)
+        .order_by()
+        .values("work__book_id")
+        .annotate(pages=Sum("work__number_of_pages"))
+        .values_list("work__book_id", "pages")
+    ):
+        read_pages += min(pages or 0, lengths.get(book_id) or pages or 0)
 
     spent_cents = sum(lc.purchase_price or 0 for lc in lifecycles)
     sale_cents = sum(lc.sale_price or 0 for lc in sold)
@@ -527,6 +538,7 @@ def get_library_summary(
         read_pages=read_pages,
         read_percent_pages=(read_pages / total_pages * 100) if total_pages else 0.0,
         sold_count=len(sold),
+        read_sold_count=sum(lc.is_read for lc in sold),
         sale_proceeds=sale_cents / 100.0,
     )
 

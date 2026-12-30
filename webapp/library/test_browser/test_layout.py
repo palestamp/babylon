@@ -78,6 +78,14 @@ class TestGraphs(BrowserTestCase):
                 self.assertGreater(box["height"], 50)
         self.assert_no_js_errors()
 
+    def test_a_month_of_unknown_length_opens_its_book(self) -> None:
+        book = self.make_book(title="Lengthless")
+        self.make_review(book, date_read=date.today())
+        self.open_graphs()
+        self.page.locator('#chart-monthly-pages svg path[aria-label*="Lengthless"]').last.click()
+        self.page.wait_for_url(re.compile(r"/library/\?search="))
+        expect(self.page.locator(".book-cards-grid")).to_contain_text("Lengthless")
+
     def test_marks_open_their_books(self) -> None:
         self.seed()
         marks = {

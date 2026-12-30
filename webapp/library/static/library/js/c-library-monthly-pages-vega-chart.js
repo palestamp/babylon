@@ -11,11 +11,20 @@
         if (row.items.length > MAX_LISTED) {
             lines.push('+' + (row.items.length - MAX_LISTED) + ' more');
         }
+        // finished, but with no page count to add
+        row.unmeasured.slice(0, MAX_LISTED).forEach(function (book) {
+            lines.push(book.title + ' \u2013 length unknown');
+        });
+        if (row.unmeasured.length > MAX_LISTED) {
+            lines.push('+' + (row.unmeasured.length - MAX_LISTED) + ' more of unknown length');
+        }
+        row.state = row.pages > 0 ? 'pages' : row.unmeasured.length ? 'unmeasured' : 'empty';
         row.details = lines.length ? lines.join('\n') : 'Nothing read';
     });
     // A month links to the library page filtered to the books behind it.
     values.forEach(function (row) {
-        row.url = libraryChart.booksUrl(row.items.map(function (item) { return item.id; }));
+        let ids = row.items.concat(row.unmeasured).map(function (item) { return item.id; });
+        row.url = libraryChart.booksUrl(Array.from(new Set(ids)));
     });
     let years = new Set(values.map(function (row) { return row.year; })).size;
 
@@ -60,8 +69,12 @@
                     mark: { type: 'rect', cornerRadius: 4, tooltip: true },
                     encoding: {
                         color: {
-                            // Empty months stay a quiet neutral, like the empty squares of a contribution graph.
-                            condition: { test: 'datum.pages === 0', value: '#e9e8e1' },
+                            // Empty months stay a quiet neutral, like the empty squares of a contribution graph;
+                            // a month with only books of unknown length is not one of them.
+                            condition: [
+                                { test: "datum.state === 'empty'", value: '#e9e8e1' },
+                                { test: "datum.state === 'unmeasured'", value: '#f6cdb9' }
+                            ],
                             field: 'pages',
                             type: 'quantitative',
                             scale: { range: ['#cddcf0', c.blue], interpolate: 'lab' },
@@ -79,7 +92,7 @@
                 },
                 {
                     // Invisible links over the months that have books.
-                    transform: [{ filter: 'datum.pages > 0' }],
+                    transform: [{ filter: "datum.state !== 'empty'" }],
                     mark: { type: 'rect', opacity: 0, tooltip: true },
                     encoding: { href: { field: 'url', type: 'nominal' } }
                 }

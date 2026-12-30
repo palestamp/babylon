@@ -185,11 +185,10 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         response = self.client.get(reverse("library:library_cost_graph"))
         self.assertEqual(response.status_code, 200)
 
-        books = response.context["books_chart_data"]
-        self.assertEqual(books[-1]["count"], 1)
-        self.assertAlmostEqual(books[-1]["total_cost"], 3.0)
-        self.assertEqual(response.context["unread_chart_data"][-1]["count"], 1)
-        self.assertEqual(response.context["read_chart_data"][-1]["count"], 1)
+        shelf = response.context["shelf_chart_data"][-1]
+        self.assertEqual((shelf["owned"], shelf["unread"], shelf["read"]), (1, 1, 0))
+        self.assertAlmostEqual(shelf["cost"], 3.0)
+        self.assertContains(response, "including 1 since sold")
 
     def test_summary_pages_ignore_read_works_of_sold_books(self):
         from library.services.library_stats import get_library_summary
@@ -212,43 +211,86 @@ class TestBookSelling(BookFactoryMixin, TestCase):
         self.assertEqual(summary.read_pages, 20)
         self.assertAlmostEqual(summary.read_percent_pages, 20.0)
 
-    def test_library_timeline(self):
-        from library.services.library_stats import get_library_timeline
+    def _shelf(self, since=date(2023, 1, 1), today=date(2023, 12, 31)):
+        from library.services.library_stats import get_shelf_timeline
 
-        # Read and sold on the same day: counts as read, leaves unread once.
+        rows = get_shelf_timeline(reader=owner().pk, since=since, today=today)
+        for row in rows:
+            self.assertTrue(0 <= row["unread"] <= row["owned"])
+            self.assertEqual(row["read"] + row["unread"], row["owned"])
+        return rows
+
+    def test_shelf_timeline_is_a_snapshot_of_each_day(self):
+        # Read and sold on the same day: gone, whatever it was.
         a = self._make_book("A", date(2023, 1, 1), 1000, sale_date=date(2023, 3, 1), sale_price=400)
         self._add_review(a, date(2023, 3, 1))
-        self._add_review(a, date(2023, 4, 1))  # re-read: unread must not drop again
+        self._add_review(a, date(2023, 4, 1))  # after the sale: not on the shelf
         self._make_book("B", date(2023, 1, 1), 500, sale_date=date(2023, 2, 1), sale_price=100)
         c = self._make_book("C", date(2023, 2, 1), 300)
         self._add_review(c, date(2023, 5, 1))
+        self._add_review(c, date(2023, 6, 1))  # a reread is no second book
         self._make_book("D", date(2023, 2, 1), 200)
 
-        timeline = get_library_timeline(reader=owner().pk)
-
         self.assertEqual(
-            [(r["date"], r["count"]) for r in timeline.purchases],
+            [(r["date"], r["owned"], r["unread"], r["cost"]) for r in self._shelf()],
             [
-                ("2023-01-01", 1),
-                ("2023-01-01", 2),
-                ("2023-02-01", 3),
-                ("2023-02-01", 4),
-                ("2023-02-01", 3),  # B sold
-                ("2023-03-01", 2),  # A sold
+                ("2023-01-01", 2, 2, 15.0),
+                ("2023-02-01", 3, 3, 15.0),  # B left, C and D came
+                ("2023-03-01", 2, 2, 5.0),
+                ("2023-05-01", 2, 1, 5.0),
+                ("2023-12-31", 2, 1, 5.0),
             ],
         )
-        self.assertAlmostEqual(timeline.purchases[-1]["total_cost"], 3.0 + 2.0)
+        self.assertEqual(self._shelf()[-1]["percent_read"], 50.0)
+
+    def test_shelf_timeline_counts_unpriced_gift_and_read_before_purchase(self):
+        early = self._make_book("Early", date(2023, 2, 1), None)
+        self._add_review(early, date(2022, 6, 1))
+        self._make_book("Gift", date(2023, 2, 1), 0)
+        self._make_book("Flipped", date(2023, 3, 1), 900, sale_date=date(2023, 3, 1), sale_price=900)
+
+        last = self._shelf()[-1]
+
+        self.assertEqual((last["owned"], last["unread"], last["read"]), (2, 1, 1))
+        self.assertEqual((last["cost"], last["unpriced"]), (0.0, 1))
+        self.assertEqual(max(r["owned"] for r in self._shelf()), 2)
+
+    def test_shelf_timeline_carries_the_balance_over_a_quiet_window(self):
+        self._make_book("Old", date(2020, 1, 1), 700)
+
+        rows = self._shelf(since=date(2023, 1, 1))
+
         self.assertEqual(
-            [(r["date"], r["count"]) for r in timeline.read],
-            [("2023-03-01", 1), ("2023-04-01", 2), ("2023-05-01", 3)],
+            [(r["date"], r["owned"], r["cost"]) for r in rows], [("2023-01-01", 1, 7.0), ("2023-12-31", 1, 7.0)]
         )
-        # A leaves unread by its first read (not again on sale or re-read),
-        # B by its sale, C by its read; D stays.
-        self.assertEqual(timeline.unread[-1]["count"], 1)
-        self.assertEqual(
-            sum(1 for p, q in zip(timeline.unread, timeline.unread[1:], strict=False) if q["count"] < p["count"]),
-            3,
-        )
+        self.assertEqual(rows[0]["percent_read"], 0.0)
+
+    def test_shelf_timeline_agrees_with_the_summary_and_search(self):
+        from library.models import Book
+        from library.services.library_stats import get_library_summary
+
+        for n in range(6):
+            book = self._make_book(f"B{n}", date(2023, 1, 1 + n), None if n == 1 else 100)
+            if n % 2:
+                self._add_review(book, date(2022, 1, 1) if n == 3 else date(2023, 2, n))
+        self._make_book("Sold", date(2023, 1, 1), 100, sale_date=date(2023, 5, 1), sale_price=1)
+
+        last, summary = self._shelf()[-1], get_library_summary(reader=owner().pk)
+
+        self.assertEqual(last["owned"], summary.size)
+        self.assertEqual(last["percent_read"], summary.read_percent_books)
+        self.assertEqual(last["unread"], Book.objects.search("#own & ~#read", owner().pk).count())
+        self.assertEqual(last["read"], Book.objects.search("#own & #read", owner().pk).count())
+
+    def test_a_read_before_the_purchase_leaves_the_backlog_when_it_comes(self):
+        from library.services.library_stats import get_monthly_backlog_flow
+
+        early = self._make_book("Early", date(2023, 2, 1), 100)
+        self._add_review(early, date(2021, 6, 1))
+
+        (row,) = get_monthly_backlog_flow(2022, reader=owner().pk)
+
+        self.assertEqual((row["month"], row["bought"], row["read"], row["net"]), ("2023-02-01", 1, 1, 0))
 
 
 class TestBookUpdateFromKwargs(TestCase):
