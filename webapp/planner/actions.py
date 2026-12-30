@@ -6,6 +6,7 @@ from datetime import datetime
 from functools import wraps
 
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Model, QuerySet
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
@@ -43,9 +44,9 @@ def undoable(label: str) -> Callable[[View], View]:
         def wrapper(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
             if request.method != "POST":
                 return view(request, *args, **kwargs)
-            before = history.capture()
-            response = view(request, *args, **kwargs)
-            revision = history.record_if_changed(label, before)
+            with history.recorded(label) as change:
+                response = view(request, *args, **kwargs)
+            revision = change.revision
             if revision is not None:
                 where = response.get("Location", "")
                 context = {
@@ -73,9 +74,10 @@ def action(label: str, *, form: bool = False) -> Callable[[View], View]:
 
 @contextmanager
 def refusals(request: HttpRequest) -> Iterator[None]:
-    """A change that isn't allowed is a warning on the page, not an error."""
+    """A change that isn't allowed is a warning on the page, not an error, and leaves nothing behind."""
     try:
-        yield
+        with transaction.atomic():
+            yield
     except PlannerError as error:
         messages.warning(request, str(error))
 

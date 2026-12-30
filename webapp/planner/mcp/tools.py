@@ -5,6 +5,10 @@ tools do is in `reading.py`, `writing.py` and `what_if.py`.
 """
 
 from collections.abc import Callable
+from contextlib import nullcontext
+
+from django.contrib.auth.models import User
+from django.db import transaction
 
 from webapp.mcp_server.forms import ToolArguments, bind, schema
 from webapp.mcp_server.registry import Args, Tool
@@ -73,11 +77,16 @@ def _tool(
     write: bool = False,
     destructive: bool = False,
 ) -> Tool:
+    def run(args: Args, user: User) -> str:
+        # A write reads the rows it changes under the write lock, so it never saves over a newer change.
+        with transaction.atomic() if write else nullcontext():
+            return handler(bind(form, args, user), args)
+
     return Tool(
         name=name,
         description=description,
         input_schema=schema(form),
-        handler=lambda args, user: handler(bind(form, args, user), args),
+        handler=run,
         scope=WRITE_SCOPE if write else READ_SCOPE,
         read_only=not write,
         idempotent=not write,

@@ -33,6 +33,7 @@ A calendar planner, a separate app from the library: its own header tabs (week, 
 
 - Pages (series list, series, steps) call `services/editing/` (a package, one module per topic: write, then one `scheduler.settle`, which returns the stored plan, so a change solves once, also for its overlaps; `test_settle` holds it).
 - Every writing view is `@action(label)` (`actions.py`: undo, the moves message, POST only unless `form=True`; refusals through `with refusals(request)`).
+- A change is one transaction: snapshot, edit, re-plan and `Revision` (`history.recorded`, used by `@action` and the MCP writes; MCP also reads the rows it changes inside it, `mcp/tools.py`). A form view inside `@action` returns a `TemplateResponse`, so the page renders after the write lock is free.
 - `services/history.py` saves what you chose (`capture()`: labels with their times, series with `depends_on`, steps, parts, skips, settings) as a `Revision` when its `fingerprint` (without what `replan` rewrites) changed, keeps the last 30, and `undo` restores it with the original ids and re-plans (an Undo button in the message, Cmd/Ctrl+Z, no redo).
 - History is not kept forever: `services/retention.py` (`purge_planner`, nightly) deletes what ended more than `history_days` ago (completed chains, never one in progress; past single and ended recurring events; old `Skip`s and `Revision`s), so snapshots stay small.
 
