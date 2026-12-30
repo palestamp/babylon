@@ -11,7 +11,7 @@ module
 """
 
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -244,12 +244,18 @@ def _retime(retime: SeriesRetime | LabelTimeRetime) -> solver.Retime:
     return solver.Retime(owner, retime.effective_from, retime.shift_minutes, retime.duration_minutes)
 
 
+def _whole_minute(moment: datetime) -> datetime:
+    """`moment`, or the next whole minute after it: never before something that was just ticked off."""
+    return (moment + timedelta(minutes=1, microseconds=-1)).replace(second=0, microsecond=0)
+
+
 def problem_from(
     snapshot: Snapshot, now: datetime, limits: Limits, horizon: timedelta = DEFAULT_HORIZON
 ) -> solver.Problem:
-    """The solver's view of the stored rows, in the current time zone."""
+    """The solver's view of the stored rows, in the current time zone. `now` counts from the next whole minute, so
+    that reads within a minute of unchanged rows ask the same question (see `_solve_again`)."""
     problem = solver.Problem(
-        now=now,
+        now=_whole_minute(now),
         tz=timezone.get_current_timezone(),
         series=[
             *(_series_spec(series) for series in snapshot.series if series.kind != Series.Kind.BUSY),
@@ -325,9 +331,35 @@ def _for_pages(solved: solver.Plan, snapshot: Snapshot) -> Plan:
     )
 
 
-def plan_for(snapshot: Snapshot, now: datetime, limits: Limits, horizon: timedelta = DEFAULT_HORIZON) -> Plan:
+# The last stored calendar this process planned, and its plan. The solver is pure and a `Problem` holds everything it
+# reads (the time included), so an equal problem has this plan, whoever changed the rows: nothing to invalidate.
+_last_solved: list[tuple[solver.Problem, solver.Plan]] = []  # at most one
+
+
+def _solve_again(problem: solver.Problem) -> solver.Plan:
+    """`solver.solve`, unless this is the problem solved last. The answer is shared: don't change it."""
+    for asked, answered in _last_solved[:]:  # (a copy: another thread may replace it)
+        if asked == problem:
+            return answered
+    solved = solver.solve(problem)
+    _last_solved[:] = [(problem, solved)]
+    return solved
+
+
+def forget_plan() -> None:
+    """Drop the remembered plan (for tests that count solving)."""
+    _last_solved.clear()
+
+
+def plan_for(
+    snapshot: Snapshot,
+    now: datetime,
+    limits: Limits,
+    horizon: timedelta = DEFAULT_HORIZON,
+    solve: Callable[[solver.Problem], solver.Plan] | None = None,
+) -> Plan:
     """Plan these rows (nothing is read or written)."""
-    plan = _for_pages(solver.solve(problem_from(snapshot, now, limits, horizon)), snapshot)
+    plan = _for_pages((solve or solver.solve)(problem_from(snapshot, now, limits, horizon)), snapshot)
     plan.warning = snapshot.work.warning(now) if snapshot.work is not None else ""
     return plan
 
@@ -400,7 +432,7 @@ def stored_problem(now: datetime | None = None) -> solver.Problem:
 def current(now: datetime | None = None, limits: Limits | None = None) -> tuple[Snapshot, Plan]:
     """The plan for what is stored now, without saving it (for pages)."""
     snapshot = load()
-    return snapshot, plan_for(snapshot, now or timezone.now(), limits or stored_limits())
+    return snapshot, plan_for(snapshot, now or timezone.now(), limits or stored_limits(), solve=_solve_again)
 
 
 def occurrences_of(series: Series) -> list[Occurrence]:
