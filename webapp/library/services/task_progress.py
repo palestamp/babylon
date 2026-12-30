@@ -1,7 +1,8 @@
 """What a person sees of a background task they started: its page polls `state_of`. How the task went is its Django task
 result; `TaskProgress` adds whose it is, the messages it has written so far and an error meant for people.
 
-A task started here takes the progress id first, works inside `reporting(id)` and returns `outcome(...)`."""
+A task started here takes the progress id first, works inside `reporting(id, attempt)` and returns `outcome(...)`.
+The same `key` started twice is one task; a failed one is run again only when asked to (`retry`)."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -11,13 +12,14 @@ from typing import Any
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.db import transaction
+from django.db.models import QuerySet
 from django.tasks import Task, TaskResult, TaskResultStatus, default_task_backend
 from django.tasks.exceptions import TaskResultDoesNotExist
 from django.utils import timezone
 
 from webapp.background import TaskInterrupted
 
-from ..models import TaskProgress
+from ..models import Book, TaskProgress
 
 KEPT = timedelta(days=1)
 INTERRUPTED = "This was interrupted. Please try again."
@@ -28,34 +30,86 @@ class UserFacingError(Exception):
     """Raised by a task to fail with a message that is safe to show the person who started it."""
 
 
-class ProgressWriter:
-    """Appends messages to the progress of a task (what its page shows)."""
+class Superseded(Exception):
+    """A newer attempt has taken over this progress: what this one did must not be kept."""
 
-    def __init__(self, progress_id: str) -> None:
+
+class ProgressWriter:
+    """What an attempt tells its progress: messages for the page, and the book once it is saved. An attempt that is
+    no longer the latest changes nothing."""
+
+    def __init__(self, progress_id: str, attempt: str | None = None) -> None:
         self.progress_id = progress_id
+        self.attempt = attempt
         self._messages: list[str] = []
+
+    def mine(self) -> QuerySet[TaskProgress]:
+        rows = TaskProgress.objects.filter(pk=self.progress_id)
+        return rows if self.attempt is None else rows.filter(result_id=self.attempt)
 
     def write(self, message: str) -> None:
         self._messages.append(message)
-        TaskProgress.objects.filter(pk=self.progress_id).update(messages=self._messages)
+        self.mine().update(messages=self._messages)
+
+    def saved_book(self) -> Book | None:
+        """The book an earlier attempt got as far as saving."""
+        return Book.objects.filter(pk__in=TaskProgress.objects.filter(pk=self.progress_id).values("book_id")).first()
+
+    def saved(self, book: Book) -> None:
+        """Call in the transaction that saves `book`."""
+        if not self.mine().update(book=book) and TaskProgress.objects.filter(pk=self.progress_id).exists():
+            raise Superseded
 
 
-def start(user: User, task: Task[..., Any], *args: Any) -> TaskProgress:
+def start(user: User, task: Task[..., Any], *args: Any, key: str | None = None) -> TaskProgress:
     """Enqueue `task` for `user`; both are saved at once, so the worker never runs one without its progress."""
     with transaction.atomic():
-        progress = TaskProgress(user=user)
-        progress.result_id = task.enqueue(progress.pk, *args).id
-        progress.save()
+        progress = TaskProgress.objects.filter(pk=key, user=user).first() if key else None
+        if progress is None:
+            progress = TaskProgress(user=user)
+            if key:
+                progress.pk = key
+        elif not _is_gone(progress):
+            return progress
+        _enqueue(progress, task, *args)
     return progress
 
 
+def started(user: User, key: str) -> bool:
+    """Whether `start` with this key would only lead to the task that is there."""
+    progress = TaskProgress.objects.filter(pk=key, user=user).first()
+    return progress is not None and not _is_gone(progress)
+
+
+def retry(progress: TaskProgress, task: Task[..., Any], *args: Any) -> None:
+    """Run a failed task again; anything else is left as it is."""
+    with transaction.atomic():
+        progress.refresh_from_db()
+        state = state_of(progress.pk, progress.user)
+        if state is not None and state.error:
+            _enqueue(progress, task, *args)
+
+
+def _enqueue(progress: TaskProgress, task: Task[..., Any], *args: Any) -> None:
+    progress.result_id = task.enqueue(progress.pk, *args).id
+    progress.messages, progress.error = [], ""
+    progress.save()
+
+
+def _is_gone(progress: TaskProgress) -> bool:
+    """Nothing to show for it any more: its result was forgotten, or the book it saved was deleted."""
+    state = state_of(progress.pk, progress.user)
+    return state is None or (state.is_done and progress.book_id is None)
+
+
 @contextmanager
-def reporting(progress_id: str) -> Iterator[ProgressWriter]:
-    """Around the work of a task: what to write messages to; a `UserFacingError` is kept for the page."""
+def reporting(progress_id: str, attempt: str | None = None) -> Iterator[ProgressWriter]:
+    """Around the work of a task: what to write to; a `UserFacingError` is kept for the page."""
+    writer = ProgressWriter(progress_id, attempt)
     try:
-        yield ProgressWriter(progress_id)
+        yield writer
     except UserFacingError as error:
-        TaskProgress.objects.filter(pk=progress_id).update(error=str(error)[:500])
+        writer.mine().update(error=str(error)[:500])
         raise
 
 

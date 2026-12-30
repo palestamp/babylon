@@ -10,7 +10,16 @@
   {% endfor %}
   {% if state.error %}
     <div class="alert alert-danger" role="alert" id="task-error">{{ state.error }}</div>
-    <a href="{% url 'library:book_new' %}?draft={{ state.progress.pk }}">back to the form, as you filled it in</a>
+    {% if state.progress.book_id %}
+      <p>The book itself was saved: <a href="{% url 'library:book_detail' state.progress.book_id %}">see it</a>. Trying again only looks up what is missing.</p>
+    {% endif %}
+    {% if perms.library.add_book %}
+      <form action="{% url 'library:task_retry' state.progress.pk %}" method="post" class="mb-2">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-default btn-sm">try again</button>
+      </form>
+    {% endif %}
+    {% if not state.progress.book_id %}<a href="{% url 'library:book_new' %}?draft={{ state.progress.pk }}">back to the form, as you filled it in</a>{% endif %}
   {% elif state.is_done %}
     <small>Done.</small>
   {% endif %}

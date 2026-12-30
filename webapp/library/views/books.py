@@ -1,3 +1,5 @@
+import hashlib
+import json
 import logging
 from typing import cast
 
@@ -172,18 +174,30 @@ def book_new(request: HttpRequest) -> HttpResponse:
         form.focus_first_error()
         return render(request, "library/book_new.html", {"form": form})
 
+    user = cast(User, request.user)
+    submitted = {name: request.POST[name] for name in form.fields if name in request.POST}
+    key = _submission_key(user, submitted)
+    if key and task_progress.started(user, key):  # a double tap, or Back and submit again
+        return HttpResponseRedirect(reverse("library:task_detail", args=(key,)))
+
     if not form.cleaned_data["another_copy"] and (copies := books_with(form.cleaned_data["isbn"])):
         return render(request, "library/book_new.html", {"form": form, "copies": copies})
 
-    submitted = {name: request.POST[name] for name in form.fields if name in request.POST}
-    progress = task_progress.start(cast(User, request.user), add_book, submitted, reader(request.user))
+    progress = task_progress.start(user, add_book, submitted, reader(user), key=key)
     return HttpResponseRedirect(reverse("library:task_detail", args=(progress.pk,)))
+
+
+def _submission_key(user: User, submitted: dict[str, str]) -> str | None:
+    """The progress id of this form as filled in: changed fields are another submission."""
+    if not submitted.get("submission"):
+        return None
+    return hashlib.sha256(json.dumps([user.pk, submitted], sort_keys=True).encode()).hexdigest()[:32]
 
 
 def _draft(request: HttpRequest) -> NewBookForm | None:
     """The form as it was posted for a task of this person's that failed (`?draft=<progress id>`)."""
     state = task_progress.state_of(request.GET.get("draft", ""), request.user)
-    if state is None or not state.error:
+    if state is None or not state.error or state.progress.book_id is not None:
         return None
     return NewBookForm(state.result.args[1])
 
