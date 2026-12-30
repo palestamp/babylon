@@ -28,8 +28,18 @@ class OwnershipTests(TestCase):
         url = reverse("library:review_edit", args=[self.book.pk, self.review.pk])
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(self.client.post(url, {"date_read": "2025-01-01", "rating": "1"}).status_code, 404)
+        delete = reverse("library:review_delete", args=[self.book.pk, self.review.pk])
+        self.assertEqual(self.client.post(delete).status_code, 404)
         self.review.refresh_from_db()
         self.assertEqual((self.review.rating, self.review.review), (5, "Mine"))
+
+    def test_a_form_never_changes_another_persons_read(self) -> None:
+        Review.objects.filter(pk=self.review.pk).update(submission="seen")
+        url = reverse("library:review_add", args=[self.book.pk])
+        self.client.post(url, {"date_read": "2025-01-01", "submission": "seen"})
+        self.assertEqual(Review.objects.of(self.tenant).count(), 1)
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.review, "Mine")
 
     def test_another_persons_list_is_not_found_and_unchanged(self) -> None:
         pk = self.list.pk

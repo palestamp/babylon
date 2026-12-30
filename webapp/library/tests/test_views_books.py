@@ -1,10 +1,11 @@
 from datetime import date
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from library.tests.factories import owner
+from library.tests.factories import owner, read_work
 
 
 class BookListPageTests(TestCase):
@@ -169,6 +170,72 @@ class TestReviewViews(TestCase):
         self.assertIn("rating", form.errors)
         self.assertContains(response, "Typed", status_code=422)
         self.assertContains(response, "not-a-date", status_code=422)
+
+    def _form(self):
+        form = self.client.get(self.add_url).context["form"]
+        return {"date_read": str(form["date_read"].value()), "submission": form["submission"].value()}
+
+    def test_a_date_alone_is_a_read_and_no_review(self):
+        from library.models import Book
+
+        page = self.client.get(self.add_url)
+        self.assertContains(page, "Log a read")
+        self.assertContains(page, "<strong>Dune</strong> by Herbert")
+        self.assertEqual(page.context["form"]["date_read"].value(), timezone.localdate())
+
+        self.client.post(self.add_url, self._form())
+
+        me = owner().pk
+        self.assertEqual([b.title for b in Book.objects.search("#read", me)], ["Dune"])
+        self.assertFalse(Book.objects.search("#reviewed", me).exists())
+        self.assertContains(self.client.get(self.add_url), "Log a reread")
+
+    def test_one_form_logs_one_read_however_often_it_is_posted(self):
+        form = self._form()
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.add_url, form), self.detail_url, fetch_redirect_response=False)
+        self.client.post(self.add_url, form | {"rating": "4"})  # gone back to and corrected
+        self.assertEqual([r.rating for r in self.book.reviews.all()], [4])
+
+        self.client.post(self.add_url, self._form())  # a reread on the same day
+        self.assertEqual([r.rating for r in self.book.reviews.all()], [None, 4])
+
+    def test_removing_a_read_recomputes_everything_from_the_rest(self):
+        from library.models import Work
+        from library.services.library_stats import get_yearly_reading_stats, load_finished_reads
+        from library.services.reading_budget import compute_reading_budget
+
+        self.book.number_of_pages = 100
+        self.book.save()
+        read_work(Work.objects.create(book=self.book, title="Part", number_of_pages=30), date(2024, 1, 2))
+
+        def totals():
+            reads = load_finished_reads(owner().pk)
+            with override_settings(READING_BUDGET_START="2024-01-01"):
+                budget = compute_reading_budget([], reads, today=date(2024, 6, 1))
+            (year,) = get_yearly_reading_stats(reader=owner().pk)
+            return budget, year, sorted(read.pages for read in reads)
+
+        work_only = totals()
+        self.assertEqual(work_only[2], [30])
+        first = self._review(review="Good")
+        once = totals()
+        self.assertEqual(once[2], [100])
+        second = self._review()
+
+        events = self.client.get(self.detail_url).context["book_events"]
+        self.assertEqual([event.review_id for event in events], [second.pk, first.pk])
+        for review, before in ((second, once), (first, work_only)):
+            response = self.client.post(reverse("library:review_delete", args=[self.book.id, review.pk]))
+            self.assertEqual(response["HX-Redirect"], self.detail_url)
+            self.assertEqual(totals(), before)
+        self.assertEqual(self.client.get(self.detail_url).context["status"].is_read, False)
+
+    def test_removing_needs_a_post(self):
+        review = self._review()
+        self.assertEqual(
+            self.client.get(reverse("library:review_delete", args=[self.book.id, review.pk])).status_code, 405
+        )
 
     def test_get_forms(self):
         self.assertEqual(self.client.get(self.add_url).status_code, 200)

@@ -43,7 +43,7 @@ class TestBookDetail(BrowserTestCase):
         expect(events).to_contain_text("02/01/2024")
         expect(events).to_contain_text("12.50")
         expect(events).to_contain_text("03/06/2024")
-        expect(events.locator("a", has_text="Review")).to_have_count(1)
+        expect(events.locator("a", has_text="Read")).to_have_count(1)  # no notes: a read, not a review
 
     def test_action_links(self) -> None:
         book = self.make_book()
@@ -217,20 +217,41 @@ class TestReviews(BrowserTestCase):
         self.page.fill("#id_date_read", "2024-03-04")
         self.page.fill("#id_rating", "4")
         self.page.fill("#id_review", "Great")
-        self.page.click("input[value=update]")
+        self.page.get_by_role("button", name="log it").click()
         self.page.wait_for_url(self.url(reverse("library:book_detail", args=[book.id])))
         expect(self.page.locator(".event-list")).to_contain_text("04/03/2024")
         self.page.goto(self.url(reverse("library:book_list") + "?search=%23read"))
         expect(self.page.locator(".book-cards-grid .event")).to_have_count(1)
 
+    def test_log_a_reread_and_remove_only_that_one(self) -> None:
+        book = self.make_book(title="Dune")
+        detail = self.url(reverse("library:book_detail", args=[book.id]))
+        self.page.goto(detail)
+        for name in ("log a read", "log a reread"):
+            self.page.get_by_role("button", name=name, exact=True).click()
+            self.page.get_by_role("button", name="log it").click()
+            self.page.wait_for_url(detail)
+        first = book.reviews.last()
+        remove = self.page.get_by_role("button", name="remove the read of")
+        expect(remove).to_have_count(2)
+        self.assert_accessible()
+
+        self.page.once("dialog", lambda dialog: dialog.dismiss())
+        remove.first.click()
+        self.assertEqual(book.reviews.count(), 2)
+        self.page.once("dialog", lambda dialog: dialog.accept())
+        remove.first.click()
+        expect(remove).to_have_count(1)
+        self.assertEqual(book.reviews.get(), first)
+
     def test_edit_review_via_event_link(self) -> None:
         book = self.make_book()
         self.make_review(book, rating=3, review="Okay")
         self.page.goto(self.url(reverse("library:book_detail", args=[book.id])))
-        self.page.click(".event-list >> text=Review")
+        self.page.get_by_role("link", name="Review of").click()
         expect(self.page.locator("#id_review")).to_have_value("Okay")
         self.page.fill("#id_review", "Better on reread")
-        self.page.click("input[value=update]")
+        self.page.get_by_role("button", name="save").click()
         self.page.wait_for_url(self.url(reverse("library:book_detail", args=[book.id])))
         self.assertEqual(book.reviews.get().review, "Better on reread")
 
@@ -239,7 +260,7 @@ class TestReviews(BrowserTestCase):
         self.page.goto(self.url(reverse("library:review_add", args=[book.id])))
         self.page.fill("#id_date_read", "2024-03-04")
         self.page.fill("#id_rating", "9")
-        self.page.click("input[value=update]")
+        self.page.get_by_role("button", name="log it").click()
         self.assertIn("/reviews/add", self.page.url)
         self.assertEqual(book.reviews.count(), 0)
 

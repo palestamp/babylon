@@ -50,6 +50,7 @@ class RouteMatrixTests(TestCase):
             "book_new": ("get", reverse("library:book_new")),
             "book_edit": ("get", reverse("library:book_edit", args=[b])),
             "review_add": ("get", reverse("library:review_add", args=[b])),
+            "review_delete": ("post", reverse("library:review_delete", args=[b, 0])),
             "works_manage": ("get", reverse("library:works_manage", args=[b])),
             "work_add": ("post", reverse("library:work_add", args=[b])),
             "works_lookup": ("post", reverse("library:works_lookup", args=[b])),
@@ -83,7 +84,15 @@ class RouteMatrixTests(TestCase):
                     refused.add(name)
         return refused
 
-    READING = {"review_add", "work_toggle_read", "work_date_read", "list_index", "list_detail", "list_create"}
+    READING = {
+        "review_add",
+        "review_delete",
+        "work_toggle_read",
+        "work_date_read",
+        "list_index",
+        "list_detail",
+        "list_create",
+    }
     READING |= {"list_rename", "book_add_to_list", "list_delete"}
 
     def test_a_visitor_only_browses(self) -> None:
@@ -128,7 +137,7 @@ class PagesTests(TestCase):
             self.assertIn("Shared", html)
             for hidden in ("Owner&#x27;s secret opinion", "Owner Shelf", "owner-shelf", "⭑", ">lists<", ">graphs<"):
                 self.assertNotIn(hidden, html, (url, hidden))
-            for control in ("write review", "book-menu", ">add<"):
+            for control in ("log a read", "book-menu", ">add<"):
                 self.assertNotIn(control, html, (url, control))
 
     def test_a_tenant_sees_her_own_reading_and_no_delete(self) -> None:
@@ -138,7 +147,7 @@ class PagesTests(TestCase):
         self.assertIn("Tenant&#x27;s own view", html)
         self.assertNotIn("Owner&#x27;s secret opinion", html)
         self.assertNotIn("Owner Shelf", html)
-        self.assertIn("write review", html.replace("review again", "write review"))
+        self.assertIn("log a reread", html)
         self.assertNotIn("book_delete", html)
         self.assertNotIn(reverse("library:book_delete", args=[self.book.pk]), html)
 

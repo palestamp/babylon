@@ -9,9 +9,11 @@
     </div>
   {% elif book_event.type_name == 'BookReadEvent' %}
     <div class="timeline-row">
-      <strong><a href="{% url 'library:review_edit' book.id book_event.review_id %}">Review</a></strong>
+      <strong><a href="{% url 'library:review_edit' book.id book_event.review_id %}" aria-label="{% if book_event.review_text %}Review{% else %}Read{% endif %} of {{ book_event.ts|date:'d/m/Y' }}, edit">{% if book_event.review_text %}Review{% else %}Read{% endif %}</a></strong>
       <span class="timeline-date">{{ book_event.ts|date:'d/m/Y' }}</span>
       <span class="timeline-value">{% if book_event.rating %}{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book_event.rating %}⭑{% endif %}{% endfor %}{% endspaceless %}{% endif %}</span>
+      <button type="button" class="timeline-remove" hx-post="{% url 'library:review_delete' book.id book_event.review_id %}" hx-swap="none" aria-label="remove the read of {{ book_event.ts|date:'d/m/Y' }}"
+              hx-confirm="Remove the read of {{ book_event.ts|date:'d/m/Y' }}{% if book_event.rating or book_event.review_text %}, with its {% if book_event.rating %}rating{% if book_event.review_text %} and {% endif %}{% endif %}{% if book_event.review_text %}notes{% endif %}{% endif %}? This can't be undone.">remove</button>
     </div>
     {% if book_event.review_text %}
       <p class="event-review-text">{{ book_event.review_text|linebreaksbr }}</p>

@@ -3238,6 +3238,20 @@ summary {
     margin-left: auto;
 }
 
+.timeline-remove {
+    border: 0;
+    padding: .25rem 0;
+    background: none;
+    color: var(--text-subtle);
+    font-size: .85rem;
+    text-decoration: underline;
+}
+
+.timeline-remove:hover,
+.timeline-remove:focus {
+    color: var(--danger);
+}
+
 .timeline-item .event-review-text {
     font-size: 1rem;
     line-height: 1.5;
