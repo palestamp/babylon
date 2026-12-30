@@ -11,15 +11,16 @@
   hx-swap="afterend"
 {% endif %}>
   {% if perms.library.keep_reading %}
-  <input type="checkbox" class="book-select" name="selected_book" value="{{ book.id }}"
-         x-model="selected" aria-label="Select {{ book.title|default:'Untitled' }}" />
+  <label class="book-select-target"><input type="checkbox" class="book-select" name="selected_book" value="{{ book.id }}"
+         x-model="selected" aria-label="Select {{ book.title|default:'Untitled' }}" /></label>
   {% endif %}
   <div class="row h-100 light-grey">
     <div class="col-md-3 col-sm-12 text-centered book-card-image">
-      <div class="listing-image-backdrop"{% if book.image_border_color %} style="--backdrop: #{{ book.image_border_color }}"{% endif %}>
+      {# the title is the link for the keyboard and for screen readers #}
+      <a class="listing-image-backdrop" href="{% url 'library:book_detail' book.id %}" tabindex="-1" aria-hidden="true"{% if book.image_border_color %} style="--backdrop: #{{ book.image_border_color }}"{% endif %}>
         <span class="img-align-helper"></span>
-        <img loading="lazy" src="{{ book.thumbnail_url }}" alt="{{ book.title }}" />
-      </div>
+        <img loading="lazy" src="{{ book.thumbnail_url }}" alt="" />
+      </a>
     </div>
     <div class="col-md-9 col-sm-12 book-card-data">
       <h4 class="text-wrap mb-0">
@@ -30,8 +31,8 @@
       <p class="fs-7">
           by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>
           {% if book.first_publish_year %}<span class="card-year">{{ book.first_publish_year }}</span>{% endif %}
-          <span class="card-rating">{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= book.avg_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</span>
     </p>
+      {% include 'library/partials/read_status.html' with read=book.latest_read rating=book.avg_rating %}
       <small class="description">{% book_description book %}</small>
     </div>
   </div>

@@ -99,14 +99,17 @@ class TestLists(BrowserTestCase):
         results.get_by_role("button", name="add").click()
         expect(self.page.locator("#list-books [data-book-id]")).to_have_count(2)
         expect(results.get_by_role("button", name="add")).to_have_count(0)
-        self.page.locator("#list-books [data-book-id]").last.get_by_role("button", name="remove").click()
+        row = self.page.locator("#list-books [data-book-id]").last
+        row.get_by_role("button", name="More actions").click()
+        row.get_by_role("button", name="remove from list").click()
         expect(self.page.locator("#list-books [data-book-id]")).to_have_count(1)
 
     def test_remove_last_book_shows_empty_state(self) -> None:
         book = self.make_book()
         lst = self.make_list("Shelf", [book])
         self.page.goto(self.url(reverse("library:list_detail", args=[lst.id])))
-        self.page.get_by_role("button", name="remove").click()
+        self.page.get_by_role("button", name="More actions").click()
+        self.page.get_by_role("button", name="remove from list").click()
         expect(self.page.locator("#list-books")).to_contain_text("This list is empty")
 
     def test_row_shows_sold_badge_and_other_lists(self) -> None:

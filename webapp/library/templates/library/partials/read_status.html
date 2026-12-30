@@ -1,0 +1,1 @@
+{% if read %}<p class="read-status">read {{ read|date:"j M Y" }}{% if rating %} <span class="card-rating" role="img" aria-label="rated {{ rating|floatformat }} of 5">{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</span>{% endif %}</p>{% endif %}

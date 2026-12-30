@@ -1847,6 +1847,7 @@ a.btn.btn-link:hover {
 }
 
 .listing-image-backdrop {
+    display: block; /* a card's is a link */
     height: 100%;
     background-color: var(--backdrop);
     padding: 4px;
@@ -1908,15 +1909,26 @@ a.btn.btn-link:hover {
 /* ---------- Selection (bar, checkbox, toast) ---------- */
 /* input.book-select matches the specificity of the base input[type=checkbox]; it comes later and wins */
 input.book-select {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    left: auto;
-    z-index: 2;
+    position: static;
     width: 18px;
     height: 18px;
     margin: 0;
     padding: 0;
+    cursor: pointer;
+}
+
+/* the checkbox's corner of the card, big enough for a finger */
+.book-select-target {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: flex-end;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 8px;
     cursor: pointer;
 }
 
@@ -1929,6 +1941,7 @@ input.book-select {
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    margin: 0;
     padding: 0.75rem 1.5rem;
     background: var(--surface);
     border-top: 1px solid var(--border-muted);
@@ -1938,12 +1951,57 @@ input.book-select {
 .selection-bar select,
 .selection-bar input[type="text"] {
     width: auto;
-    min-width: 12rem;
+    min-width: 0;
+    max-width: 18rem;
+    flex: 1 1 12rem;
+}
+
+.selection-summary {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+/* the last books scroll clear of the bar */
+.book-cards-grid {
+    margin-bottom: var(--selection-bar, 0);
+}
+
+@media (max-width: 767.98px) {
+    /* the count, the list, and the new list's name each have a row */
+    .selection-bar {
+        flex-wrap: wrap;
+        gap: .5rem .75rem;
+        padding: .75rem 1rem;
+    }
+
+    .selection-summary {
+        flex: 1 0 100%;
+    }
+
+    .selection-summary > .btn:last-child {
+        margin-left: auto;
+    }
+
+    .selection-bar select {
+        flex: 1 0 100%;
+        max-width: 100%;
+    }
+
+    .selection-bar input[type="text"] {
+        max-width: none;
+        flex: 1 1 0;
+    }
+
+    .selection-bar > .btn {
+        flex: none;
+        margin-left: auto;
+    }
 }
 
 .selection-toast {
     position: fixed;
-    bottom: 4.5rem;
+    bottom: calc(4.5rem + var(--selection-bar, 0px));
     right: 1.5rem;
     z-index: 11;
 }
@@ -2735,11 +2793,6 @@ summary {
         margin-bottom: .5rem;
     }
 
-    /* clear the select checkbox */
-    .book-cards-grid > .event .book-card-data {
-        padding-right: 2rem;
-    }
-
     .book-cards-grid > .event .book-card-data h4 {
         font-size: .95rem;
         white-space: normal;
@@ -2754,9 +2807,14 @@ summary {
         white-space: normal;
     }
 
-    .book-cards-grid > .event .book-card-data > p,
-    .book-cards-grid > .event .book-card-data .description {
+    /* what a search found in the description is shown; the rest of it, and the lists, are on the book's page */
+    .book-cards-grid > .event .description:not(:has(.search-snippet)),
+    .book-cards-grid > .event .description .list-chips {
         display: none;
+    }
+
+    .book-cards-grid > .event .description {
+        margin-top: .35rem;
     }
 
     .book-cards-grid > .event .listing-image-backdrop {
@@ -2772,8 +2830,7 @@ summary {
     .book-cards-grid > .event .listing-image-backdrop img {
         display: block;
         width: 100%;
-        height: auto;
-        aspect-ratio: 2 / 3;
+        height: 10rem;
         object-fit: contain;
     }
 }
@@ -2811,9 +2868,15 @@ summary {
 }
 
 .book-cards-grid > .event .book-card-data > p {
-    margin-bottom: .75rem;
+    margin-bottom: .35rem;
     line-height: 1.3;
-    font-size: .85rem !important;
+    font-size: 14px !important;
+    color: var(--text-subtle);
+}
+
+.read-status {
+    margin: 0 0 .5rem;
+    font-size: .85rem;
     color: var(--text-subtle);
 }
 
@@ -2824,7 +2887,7 @@ summary {
 /* card description: list chips on their own line, then the first paragraph */
 .book-cards-grid > .event .description {
     font-size: .8rem;
-    line-height: 1.35;
+    line-height: 1.5;
     color: var(--text-subtle);
     -webkit-line-clamp: 4;
     line-clamp: 4;
@@ -2836,14 +2899,11 @@ summary {
     background: rgba(166, 56, 31, .18);
 }
 
-/* one row of chips; the ones that do not fit wrap below and are clipped whole */
 .book-cards-grid > .event .description .list-chips {
     display: flex;
     flex-wrap: wrap;
     gap: .3rem;
-    height: 1.5rem;
-    margin: 0 0 .4rem;
-    overflow: hidden;
+    margin: 0 0 .5rem;
 }
 
 .book-cards-grid > .event .description > p:first-of-type {
@@ -2859,8 +2919,34 @@ summary {
     padding-right: 0;
 }
 
-.book-cards-grid > .event .book-card-data h4 {
-    padding-right: 2rem;
+@media (min-width: 600px) {
+    .book-cards-grid > .event .book-card-data h4 {
+        padding-right: 2rem;
+    }
+}
+
+/* a long title takes up to three lines (two on a phone, above) */
+@media (min-width: 600px) {
+    .book-cards-grid > .event .book-card-data h4 > a {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+    }
+}
+
+.text-wrap {
+    white-space: normal !important;
+}
+
+/* a row's menu hangs out of it */
+.event.list-item {
+    overflow: visible;
+}
+
+.event.list-item h4 {
+    overflow: visible;
+    overflow-wrap: anywhere;
 }
 
 /* cards show only the first paragraph of the description */
@@ -3459,6 +3545,21 @@ button:focus {
     border: 1px solid var(--border-muted);
 }
 
+.list-chip {
+    max-width: 100%;
+}
+
+.list-chip > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+button.list-chip {
+    font-family: inherit;
+    cursor: pointer;
+}
+
 .list-chip:hover {
     color: var(--accent);
     border-color: var(--accent);
@@ -3484,7 +3585,8 @@ button.filter-chip {
     cursor: pointer;
 }
 
-.more-filters {
+/* the panel hangs from the whole toolbar, so that it fits wherever its button wraps to */
+.library-bar {
     position: relative;
 }
 
@@ -3497,7 +3599,9 @@ button.filter-chip {
     flex-direction: column;
     gap: .75rem;
     width: 26rem;
-    max-width: calc(100vw - 2rem);
+    max-width: 100%;
+    max-height: min(70vh, 34rem);
+    overflow-y: auto;
     padding: .75rem;
     background: var(--surface);
     border: 1px solid var(--border-muted);

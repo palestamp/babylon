@@ -502,18 +502,13 @@ class List(models.Model):  # type: ignore[django-manager-missing]  # RankedModel
         return candidate
 
     def ordered_assignments(self) -> models.QuerySet[ListAssignment]:
+        reviews = Review.objects.filter(book=OuterRef("book"), user_id=self.user_id).order_by().values("book")
         qs: models.QuerySet[ListAssignment] = (
             self.assignments.select_related("book", "book__book_image")
             .defer(*defer_cover_blobs("book__book_image"))
             .annotate(
-                avg_rating=Subquery(
-                    Review.objects.filter(book=OuterRef("book"), user_id=self.user_id)
-                    .order_by()
-                    .values("book")
-                    .annotate(v=Avg("rating"))
-                    .values("v"),
-                    output_field=FloatField(),
-                )
+                avg_rating=Subquery(reviews.annotate(v=Avg("rating")).values("v"), output_field=FloatField()),
+                latest_read=Subquery(reviews.annotate(v=Max("date_read")).values("v"), output_field=models.DateField()),
             )
             .order_by("rank")
         )

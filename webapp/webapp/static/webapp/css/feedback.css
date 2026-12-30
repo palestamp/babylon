@@ -2,7 +2,7 @@
 .feedback {
     position: fixed;
     right: 1rem;
-    bottom: 1rem;
+    bottom: calc(1rem + var(--selection-bar, 0px)); /* above the library's selection bar */
     z-index: 800;
     font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
     color: #1a1a18;

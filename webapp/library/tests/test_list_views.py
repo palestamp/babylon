@@ -257,8 +257,8 @@ class TestListViews(TestCase):
 
         html = self._detail(list_).content.decode()
         rows = html.split('class="event list-item')[1:]
-        stars = [row.split('list-item-rating">')[1].split("</small>")[0].strip() for row in rows]
-        self.assertEqual(stars, ["⭑⭑⭑⭑", "", ""])
+        self.assertEqual([row.count("⭑") for row in rows], [4, 0, 0])
+        self.assertEqual(["read-status" in row for row in rows], [True, True, False])
 
     def test_detail_shows_other_lists_for_each_book(self):
         from library.services import lists

@@ -23,7 +23,10 @@
 {% endblock %}
 
 {% block main %}
-  <div x-data="{ selected: [], listId: '', newListName: '' }">
+  {# `seen` counts the results that came in, so that what they left out is worked out again #}
+  <div x-data="{ selected: [], listId: '', newListName: '', seen: 0,
+                 get hidden() { this.seen; return this.selected.filter((id) => !document.getElementById('book-' + id)).length } }"
+       @partial-listing-loaded.camel.window="seen++">
     <div class="library-bar">
       {% include 'library/partials/book_filters.html' %}
       <p id="book-count" class="book-count text-muted"><small>{% include 'library/partials/book_count.html' %}</small></p>
@@ -41,7 +44,11 @@
       <template x-for="id in selected" :key="id">
         <input type="hidden" name="book_ids" :value="id" />
       </template>
-      <strong x-text="selected.length + ' selected'"></strong>
+      <div class="selection-summary">
+        <span role="status"><strong x-text="selected.length + ' selected'"></strong><span x-text="hidden ? ', ' + hidden + ' not shown' : ''"></span></span>
+        <button type="button" class="btn btn-default btn-sm" x-show="hidden" @click="showBooks(selected)">review</button>
+        <button type="button" class="btn btn-default btn-sm" x-on:click="selected = []">clear</button>
+      </div>
       <select name="list_id" class="form-control form-control-sm" x-model="listId" aria-label="List">
         <option value="">new list...</option>
         {% for list in lists %}
@@ -52,7 +59,6 @@
              placeholder="new list name" x-show="!listId" x-model="newListName" />
       <button type="submit" class="btn btn-primary btn-sm"
               :disabled="!listId && !newListName.trim()">add to list</button>
-      <button type="button" class="btn btn-default btn-sm" x-on:click="selected = []">clear</button>
     </form>
     {% endif %}
   </div>

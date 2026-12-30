@@ -14,8 +14,24 @@
     document.getElementById("search-input").focus();
   };
 
+  /* Search for just these books (the selection's "review") */
+  window.showBooks = function (ids) {
+    const search = document.getElementById("search-input");
+    search.value = "#id:" + ids.join(",");
+    htmx.trigger(search, "search");
+  };
+
   const listing = document.getElementById("listing-content");
   if (!listing) return;
+
+  // the bar over the bottom of the page: the page, its feedback button and messages keep clear of it (0 while hidden)
+  const bar = document.querySelector(".selection-bar");
+  if (bar) {
+    new ResizeObserver(() => {
+      const height = bar.offsetHeight && bar.offsetHeight + 8; // and a gap
+      document.documentElement.style.setProperty("--selection-bar", height + "px");
+    }).observe(bar);
+  }
 
   let pages = 1;
   let returning = null; // the place being returned to, while its pages load

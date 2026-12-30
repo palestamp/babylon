@@ -23,8 +23,8 @@
               <p class="fs-7">
                 by <a href="{% url 'library:book_list' %}?search={{ '#author:"'|add:book.author|add:'"'|urlencode }}">{{ book.author }}</a>
                 {% if book.first_publish_year %}<small>{{ book.first_publish_year }}</small>{% endif %}
-                <small class="list-item-rating">{% spaceless %}{% for i in '12345'|make_list %}{% if forloop.counter <= assignment.avg_rating %}⭑{% endif %}{% endfor %}{% endspaceless %}</small>
               </p>
+              {% include 'library/partials/read_status.html' with read=assignment.latest_read rating=assignment.avg_rating %}
               {% if assignment.other_lists %}
                 <p class="fs-7 text-muted list-item-other-lists">
                   also in lists:
@@ -33,12 +33,15 @@
               {% endif %}
             </div>
             <div class="list-item-actions">
-              <button class="btn btn-outline-danger btn-sm"
-                      hx-post="{% url 'library:list_remove_book' list.id book.id %}"
-                      hx-target="#list-books"
-                      title="Remove from list">
-                remove
-              </button>
+              <div class="book-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+                <button type="button" class="btn btn-default btn-sm" aria-label="More actions for {{ book.title|default:'Untitled' }}"
+                        aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
+                <div class="book-menu-items" x-show="open" x-cloak>
+                  <button type="button" class="book-menu-danger"
+                          hx-post="{% url 'library:list_remove_book' list.id book.id %}"
+                          hx-target="#list-books">remove from list</button>
+                </div>
+              </div>
             </div>
           </div>
         {% endwith %}
