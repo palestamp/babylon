@@ -8,7 +8,7 @@
     <span class="lexicon-row-about" id="lexicon-{{ section }}-{{ found.entry.pk }}">
       {% if found.via %}<span class="lexicon-pos">{{ found.via }}</span>{% endif %}
       {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; '|truncatechars:200 }}</span>{% endif %}
-      {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+      {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; '|truncatechars:200 }}</span>{% endif %}
       {% include 'lexicon/partials/unsure.html' %}
     </span>
   </span>

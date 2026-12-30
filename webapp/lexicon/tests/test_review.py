@@ -317,8 +317,7 @@ class PageTests(ReviewCase):
     def test_forgetting_a_reviewed_word_asks_first_and_drops_its_history(self) -> None:
         self.answer(self.keep(), knew=True)
         word_url = reverse("lexicon:word", args=["dutch", "huis", "noun"])
-        for url in (word_url, "/lexicon/dutch/saved/"):
-            self.assertContains(self.client.get(url), "Forget this word and its review history?")
+        self.assertContains(self.client.get(word_url), "Forget this word and its review history?")
         word = SavedWord.objects.get()
         forget = reverse("lexicon:forget", args=["dutch", "huis", "noun"])
         self.client.post(forget, {"saved": word.pk, "version": word.version})

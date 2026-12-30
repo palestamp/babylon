@@ -1,8 +1,10 @@
 """A word's page, and what a person keeps: saved words and the ones they looked up."""
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
+from django.core.paginator import Page, Paginator
 from django.db import transaction
 from django.db.models import Count, QuerySet
 from django.http import Http404
@@ -20,12 +22,15 @@ from ..models import (
     NoteKind,
     SavedWord,
 )
+from ..normalize import key
 from . import conjugation, google
 from .quotations import Seen, seen_in
-from .search import Found, sure_or_unsure, with_glosses
+from .search import Found, entry_ids, sure_or_unsure, with_glosses
 
 LOOKUPS_KEPT = 100  # per person and dictionary
 RECENT_SHOWN = 15
+SAVED_SHOWN = 30  # saved words on a page
+DUE, NOTED = "due", "notes"  # what the saved page can be narrowed to
 NOTE_LENGTH = 2000
 # the principal parts an English word's page lists, by the exact tags its forms carry
 ENGLISH_PARTS = (
@@ -228,14 +233,34 @@ class Saved:
     found: Found | None  # None if an import dropped the word
 
 
-def saved(dictionary: Dictionary, user: User) -> list[Saved]:
-    """The person's volume of one dictionary, latest first."""
-    words = list(SavedWord.objects.filter(user=user, dictionary=dictionary.slug))
-    lemmas = {w.lemma for w in words}
-    candidates = Entry.objects.using(dictionary.slug).filter(lemma__in=lemmas).values_list("pk", "lemma", "pos")
-    ids = {(lemma, pos): pk for pk, lemma, pos in candidates}
+@dataclass
+class Shelf:
+    """A page of a volume, as it is looked through."""
+
+    page: Page[int]  # of the words' pks
+    words: list[Saved]
+
+
+def saved(dictionary: Dictionary, user: User, *, text: str, show: str, page: str, due: Collection[int]) -> Shelf:
+    """A page of the person's volume of one dictionary, latest first: the words that hold `text` in their lemma or
+    note and, by `show`, those `due` (the review's own list) or with a note. The names and notes are compared here,
+    not in SQL: SQLite folds the case of Latin letters only. Only the page's own words are read whole."""
+    volume = SavedWord.objects.filter(user=user, dictionary=dictionary.slug)
+    if show == NOTED:
+        volume = volume.exclude(note="")
+    sought = key(text)
+    if sought:
+        pks = [pk for pk, *said in volume.values_list("pk", "lemma", "note") if any(sought in key(one) for one in said)]
+    else:
+        pks = list(volume.values_list("pk", flat=True))
+    if show == DUE:
+        pks = [pk for pk in pks if pk in due]
+    shown = Paginator(pks, SAVED_SHOWN).get_page(page)
+    rows = SavedWord.objects.in_bulk(list(shown))
+    words = [rows[pk] for pk in shown if pk in rows]
+    ids = entry_ids(dictionary.slug, ((word.lemma, word.pos) for word in words))
     found = with_glosses(dictionary.slug, list(ids.values()))
-    return [Saved(w, found.get(ids.get((w.lemma, w.pos), 0))) for w in words]
+    return Shelf(shown, [Saved(word, found.get(ids.get((word.lemma, word.pos), 0))) for word in words])
 
 
 @dataclass

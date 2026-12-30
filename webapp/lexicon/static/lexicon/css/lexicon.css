@@ -463,6 +463,36 @@
   border-bottom-color: var(--ink);
 }
 
+/* ---- which saved words are shown, their pages, and the way back to them from a word ---- */
+.lexicon-shows,
+.lexicon-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  align-items: center;
+}
+
+.lexicon-pages {
+  justify-content: space-between;
+}
+
+.lexicon-shows a,
+.lexicon-pages a,
+.lexicon-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.lexicon .lexicon-shows a[aria-current="true"] {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lexicon-back {
+  margin: 0 0 -1rem;
+}
+
 .lexicon-row-note {
   color: var(--ink);
   font-family: var(--serif);

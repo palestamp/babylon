@@ -8,6 +8,7 @@ read once more without the punctuation around it or a leading article or "to" (`
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from itertools import batched
 
 from django.db.models import BooleanField, ExpressionWrapper, F, Prefetch, Q
 from django.db.models.expressions import OrderBy
@@ -17,6 +18,7 @@ from ..models import UNSURE, Entry, Form, Gloss, Language, Term
 from ..normalize import is_cyrillic, key
 
 LIMIT = 12
+BATCH = 1000  # lemmas looked up at once
 GLOSSES_SHOWN = 3  # meanings per language on a result
 PART = 3  # the shortest half a compound is split into
 _UNRANKED = 10**9
@@ -135,6 +137,16 @@ def sure_or_unsure(glosses: list[Gloss], lang: str) -> tuple[list[Gloss], list[G
     """The meanings in `lang`: the trusted ones, and the others."""
     spoken = [gloss for gloss in glosses if gloss.lang == lang]
     return [g for g in spoken if g.evidence not in UNSURE], [g for g in spoken if g.evidence in UNSURE]
+
+
+def entry_ids(database: str, words: Iterable[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    """The entries of (lemma, part of speech) pairs, those the dictionary holds: a query per `BATCH` lemmas."""
+    wanted = set(words)
+    found: dict[tuple[str, str], int] = {}
+    for lemmas in batched(sorted({lemma for lemma, _ in wanted}), BATCH, strict=False):
+        held = Entry.objects.using(database).filter(lemma__in=lemmas).values_list("pk", "lemma", "pos")
+        found |= {(lemma, pos): pk for pk, lemma, pos in held if (lemma, pos) in wanted}
+    return found
 
 
 def with_glosses(database: str, ids: list[int]) -> dict[int, Found]:

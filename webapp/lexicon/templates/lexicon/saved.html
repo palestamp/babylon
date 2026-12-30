@@ -16,6 +16,17 @@
       {% endfor %}
     </nav>
     {% include 'lexicon/partials/to_review.html' %}
+    {% if total %}
+      <form class="lexicon-search" method="get" action="{% url 'lexicon:saved' dictionary.slug %}" role="search">
+        <input type="search" name="q" value="{{ text }}" placeholder="a word, or something in your note" aria-label="Find a saved word by its spelling or your note" autocapitalize="off" autocomplete="off" spellcheck="false" />
+        {% if show %}<input type="hidden" name="show" value="{{ show }}" />{% endif %}
+        <button type="submit" class="btn">find</button>
+      </form>
+      <nav class="lexicon-shows" aria-label="saved words shown">
+        {% for name, label, url in shows %}<a href="{{ url }}" {% if name == show %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+        {% if text or show %}<span class="lexicon-muted">{{ page.paginator.count }} of {{ total }}</span>{% endif %}
+      </nav>
+    {% endif %}
     {% if saved %}
       <ul class="lexicon-rows">
         {% for item in saved %}
@@ -24,12 +35,12 @@
               {% if item.found %}
                 {% with found=item.found %}
                   <span class="lexicon-row-word">
-                    <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}" aria-describedby="lexicon-saved-{{ item.word.pk }}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
+                    <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}?{{ opened }}" aria-describedby="lexicon-saved-{{ item.word.pk }}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
                     <span class="lexicon-pos">{{ found.entry.pos }}</span>
                   </span>
                   <span class="lexicon-row-about" id="lexicon-saved-{{ item.word.pk }}">
                     {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; '|truncatechars:200 }}</span>{% endif %}
-                    {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; ' }}</span>{% endif %}
+                    {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; '|truncatechars:200 }}</span>{% endif %}
                     {% include 'lexicon/partials/unsure.html' %}
                   </span>
                 {% endwith %}
@@ -39,16 +50,27 @@
               {% endif %}
               {% if item.word.note %}<span class="lexicon-row-note">{{ item.word.note|linebreaksbr }}</span>{% endif %}
             </span>
-            <form method="post" action="{% url 'lexicon:forget' dictionary.slug item.word.lemma item.word.pos %}" {% if item.word.forget_warning %}onsubmit="return confirm('{{ item.word.forget_warning }}')"{% endif %}>
-              {% csrf_token %}
-              <input type="hidden" name="saved" value="{{ item.word.pk }}" />
-              <input type="hidden" name="version" value="{{ item.word.version }}" />
-              <input type="hidden" name="next" value="{% url 'lexicon:saved' dictionary.slug %}" />
-              <button type="submit" class="btn">forget</button>
-            </form>
+            {% if not item.found %}{# its page is gone, and with it the way to forget it #}
+              <form method="post" action="{% url 'lexicon:forget' dictionary.slug item.word.lemma item.word.pos %}" {% if item.word.forget_warning %}onsubmit="return confirm('{{ item.word.forget_warning }}')"{% endif %}>
+                {% csrf_token %}
+                <input type="hidden" name="saved" value="{{ item.word.pk }}" />
+                <input type="hidden" name="version" value="{{ item.word.version }}" />
+                <input type="hidden" name="next" value="{{ here }}" />
+                <button type="submit" class="btn">forget</button>
+              </form>
+            {% endif %}
           </li>
         {% endfor %}
       </ul>
+      {% if page.has_other_pages %}
+        <nav class="lexicon-pages" aria-label="pages">
+          {% if earlier %}<a href="{{ earlier }}" rel="prev">← newer</a>{% endif %}
+          <span class="lexicon-muted">page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+          {% if later %}<a href="{{ later }}" rel="next">older →</a>{% endif %}
+        </nav>
+      {% endif %}
+    {% elif total %}
+      <p class="lexicon-empty">No saved word matches. <a href="{% url 'lexicon:saved' dictionary.slug %}">Show all</a></p>
     {% else %}
       <p class="lexicon-empty">Nothing saved yet: save a word from its page.</p>
     {% endif %}

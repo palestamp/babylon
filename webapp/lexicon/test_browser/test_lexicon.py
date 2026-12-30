@@ -221,7 +221,7 @@ class TestLexicon(BrowserTestCase):
         expect(self.page.locator("h1")).to_have_text("Saved words")  # no half-word on the way
         self.assert_no_js_errors()
 
-    def test_a_row_is_one_link_beside_its_button(self) -> None:
+    def test_a_row_is_one_link(self) -> None:
         self.set_viewport("mobile")
         long = "arbeidsongeschiktheidsverzekeringsmaatschappij"
         Entry.objects.using(DATABASE).create(lemma=long, key=long, pos="noun", article="de")
@@ -240,15 +240,48 @@ class TestLexicon(BrowserTestCase):
         outline = link.evaluate("a => getComputedStyle(a, '::after').outlineStyle")
         self.assertEqual(outline, "solid")
 
-        # just left of "forget" is still the word
-        forget = row.get_by_role("button", name="forget").bounding_box()
-        assert forget is not None
-        self.page.mouse.click(forget["x"] - 20, forget["y"] + forget["height"] / 2)
+        # the far end of the row is still the word; only one the dictionary lacks has a button
+        expect(self.page.get_by_role("button", name="forget")).to_have_count(0)
+        box = row.bounding_box()
+        assert box is not None
+        self.page.mouse.click(box["x"] + box["width"] - 5, box["y"] + box["height"] / 2)
         expect(self.page.locator("h1")).to_contain_text("het huis")
 
         self.page.go_back()
         self.page.locator(".lexicon-row .lexicon-meaning", has_text="a house").click(force=True)
         expect(self.page.locator("h1")).to_contain_text("het huis")
+        self.assert_no_js_errors()
+
+    def test_an_older_saved_word_is_found_and_left_where_it_was(self) -> None:
+        self.set_viewport("mobile")
+        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun", note="aan de gracht")
+        for n in range(35):
+            Entry.objects.using(DATABASE).create(lemma=f"woord{n}", key=f"woord{n}", pos="noun", article="het")
+            SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=f"woord{n}", pos="noun")
+        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="gone", pos="noun")
+        self.page.goto(self.url(reverse("lexicon:saved", args=["dutch"])))
+        self.assert_accessible()
+        self.assert_fits_the_screen()
+        for link in self.page.locator(".lexicon-shows a, .lexicon-pages a").all():
+            box = link.bounding_box()
+            assert box is not None
+            self.assertGreaterEqual(box["height"], 44)
+
+        self.page.get_by_role("link", name="older").click()
+        expect(self.page.locator(".lexicon-pages")).to_contain_text("page 2 of 2")
+        self.page.get_by_role("link", name="huis").click()
+        self.page.get_by_role("link", name="saved words").click()
+        expect(self.page.locator(".lexicon-pages")).to_contain_text("page 2 of 2")
+
+        self.page.get_by_label("Find a saved word").fill("Gracht")
+        self.page.keyboard.press("Enter")
+        expect(self.page.locator(".lexicon-row")).to_have_count(1)
+        expect(self.page.locator(".lexicon-shows")).to_contain_text("1 of 37")
+        self.page.get_by_role("link", name="with notes").click()
+        expect(self.page.get_by_label("Find a saved word")).to_have_value("Gracht")
+        self.page.locator(".lexicon-row-note").click(force=True)
+        expect(self.page.locator("h1")).to_contain_text("het huis")
+        self.assert_accessible()
         self.assert_no_js_errors()
 
     def saved_pk(self, lemma: str) -> int:

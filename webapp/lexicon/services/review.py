@@ -7,31 +7,26 @@ remembered of a word; the later ones only say whether it is finished for today."
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from itertools import batched
 
 from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.http import Http404
 from django.utils import timezone
 
 from ..dictionaries import Dictionary
-from ..models import Entry, Review, SavedWord
+from ..models import Review, SavedWord
 from . import google, memory
-from .search import Found, with_glosses
+from .search import Found, entry_ids, with_glosses
+
+AHEAD = 100  # words looked at together for the next day one is due
 
 
 @dataclass
 class Queued:
     word: SavedWord
     entry_id: int
-
-
-@dataclass
-class Standing:
-    """Where a person's review of a dictionary stands: every page's header counts it."""
-
-    due: int  # words to review today
-    next_on: date | None  # with none: the next day a word is due, if any
 
 
 @dataclass
@@ -53,23 +48,36 @@ class Turn:
 
 
 def queue(dictionary: Dictionary, user: User) -> list[Queued]:
-    """Every saved word of the dictionary that it still holds, in review order (two queries)."""
-    words = list(
-        SavedWord.objects.filter(user=user, dictionary=dictionary.slug).order_by(
-            "due_on", F("reviewed_at").asc(nulls_first=True), "id"
-        )
-    )
-    lemmas = {word.lemma for word in words}
-    held = Entry.objects.using(dictionary.slug).filter(lemma__in=lemmas).values_list("pk", "lemma", "pos")
-    ids = {(lemma, pos): pk for pk, lemma, pos in held}
+    """Every saved word of the dictionary that it still holds, whole, in review order: for the statistics alone, which
+    are over all of them."""
+    words = list(_in_order(SavedWord.objects.filter(user=user, dictionary=dictionary.slug)))
+    ids = entry_ids(dictionary.slug, ((word.lemma, word.pos) for word in words))
     return [Queued(word, ids[word.lemma, word.pos]) for word in words if (word.lemma, word.pos) in ids]
 
 
-def standing(dictionary: Dictionary, user: User) -> Standing:
-    today = timezone.localdate()
-    days = [queued.word.due_on for queued in queue(dictionary, user)]
-    due = sum(day <= today for day in days)
-    return Standing(due, min(days) if days and not due else None)
+def _in_order(words: QuerySet[SavedWord]) -> QuerySet[SavedWord]:
+    return words.order_by("due_on", F("reviewed_at").asc(nulls_first=True), "id")
+
+
+def due(dictionary: Dictionary, user: User) -> dict[int, int]:
+    """The saved words to review today, pk -> entry, in review order: every page's header counts them. Those the dictionary
+    no longer holds are left out, so only the due ones' names are read and looked up."""
+    waiting = SavedWord.objects.filter(user=user, dictionary=dictionary.slug, due_on__lte=timezone.localdate())
+    names = list(_in_order(waiting).values_list("pk", "lemma", "pos"))
+    held = entry_ids(dictionary.slug, ((lemma, pos) for _, lemma, pos in names))
+    return {pk: held[lemma, pos] for pk, lemma, pos in names if (lemma, pos) in held}
+
+
+def next_due(dictionary: Dictionary, user: User) -> date | None:
+    """The next day after today a word is due, if any: for a page that has none to review today."""
+    later = SavedWord.objects.filter(user=user, dictionary=dictionary.slug, due_on__gt=timezone.localdate())
+    names = later.order_by("due_on", "id").values_list("due_on", "lemma", "pos")
+    for some in batched(names.iterator(chunk_size=AHEAD), AHEAD, strict=False):
+        held = entry_ids(dictionary.slug, ((lemma, pos) for _, lemma, pos in some))
+        for day, lemma, pos in some:
+            if (lemma, pos) in held:
+                return day
+    return None
 
 
 def stamp(word: SavedWord) -> str:
@@ -87,17 +95,19 @@ def _memory_after(word: SavedWord, today: date, *, knew: bool) -> memory.Memory:
 
 
 def turn(dictionary: Dictionary, user: User) -> Turn:
-    today = timezone.localdate()
-    words = queue(dictionary, user)
-    waiting = [queued for queued in words if queued.word.due_on <= today]
+    waiting = due(dictionary, user)
     if not waiting:
-        return Turn(None, 0, words[0].word.due_on if words else None)
-    word = waiting[0].word
+        return Turn(None, 0, next_due(dictionary, user))
+    pk, entry_id = next(iter(waiting.items()))
+    word = SavedWord.objects.filter(pk=pk).first()
+    found = with_glosses(dictionary.slug, [entry_id]).get(entry_id)
+    if word is None or found is None:  # forgotten, or dropped by an import, a moment ago
+        return turn(dictionary, user)
     card = Card(
         word=word,
-        found=with_glosses(dictionary.slug, [waiting[0].entry_id])[waiting[0].entry_id],
+        found=found,
         machine=google.stored(dictionary, word.lemma, word.pos),
-        knew_days=memory.interval(_memory_after(word, today, knew=True)),
+        knew_days=memory.interval(_memory_after(word, timezone.localdate(), knew=True)),
         seen=stamp(word),
     )
     return Turn(card, len(waiting), None)
