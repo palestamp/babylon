@@ -40,5 +40,10 @@ def purge_task_progress() -> str:
 
 
 SCHEDULES = (
-    Schedule(purge_task_progress, "Forget the progress pages of tasks started over a day ago", daily_at=time(3)),
+    Schedule(
+        purge_task_progress,
+        "Forget the progress pages of tasks started over a day ago",
+        title="Forget old progress pages",
+        daily_at=time(3),
+    ),
 )

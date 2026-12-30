@@ -212,6 +212,7 @@ SCHEDULES = (
     Schedule(
         purge_meal_photos,
         f"Delete the photos of meals logged over {PHOTOS_KEPT.days} days ago (the meals stay)",
+        title="Delete old meal photos",
         daily_at=time(3),
     ),
 )

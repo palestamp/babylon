@@ -50,4 +50,4 @@ class SchedulesTests(TestCase):
         task = schedules()["purge_planner"].task
         for every, daily in ((None, None), (5, time(3))):
             with self.subTest(every=every), self.assertRaises(ValueError):
-                Schedule(task, "x", every_minutes=every, daily_at=daily)
+                Schedule(task, "x", title="X", every_minutes=every, daily_at=daily)

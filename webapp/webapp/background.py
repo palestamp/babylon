@@ -5,7 +5,7 @@ says what runs and how often at first; the `tasks` app keeps a row for each, whe
 
 import importlib
 import importlib.util
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import time
 from functools import cache
 from typing import Any
@@ -26,6 +26,7 @@ class Schedule:
 
     task: Task[..., Any]
     description: str
+    title: str = field(kw_only=True)  # its name in the admin
     every_minutes: int | None = None
     daily_at: time | None = None
 
@@ -51,3 +52,9 @@ def schedules() -> dict[str, Schedule]:
                 raise ValueError(f"Two scheduled tasks are called {schedule.name}")
             found[schedule.name] = schedule
     return found
+
+
+def title_of(task_name: str) -> str:
+    """What the admin calls a task: its schedule's title, or else the name of its function in words."""
+    schedule = schedules().get(task_name)
+    return schedule.title if schedule else task_name.replace("_", " ").capitalize()

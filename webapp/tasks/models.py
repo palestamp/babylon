@@ -7,12 +7,14 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from webapp.background import title_of
+
 
 class ScheduledTask(models.Model):
     """A row per `Schedule` in the code, made by `scheduling.register` and changed in the admin."""
 
     name = models.CharField(max_length=100, unique=True, editable=False)
-    enabled = models.BooleanField(default=True, help_text="Off: it runs only when you ask for it ('Run now').")
+    enabled = models.BooleanField(default=True, help_text="Off: it runs only when you ask for it ('Queue now').")
     every_minutes = models.PositiveIntegerField(
         null=True, blank=True, validators=[MinValueValidator(1)], help_text="Run this often, or leave empty."
     )
@@ -38,7 +40,7 @@ class ScheduledTask(models.Model):
         ]
 
     def __str__(self) -> str:
-        return self.name
+        return title_of(self.name)
 
     def next_run(self, now: datetime) -> datetime | None:
         """When it is due (a past time: it should have run already), or None when it is off. A daily one is due at the

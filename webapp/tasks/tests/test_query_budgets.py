@@ -23,7 +23,7 @@ class AdminScheduleBudgets(QueryBudgetCase):
     def grow(self, count: int) -> None:
         for _ in range(count):
             name = f"task{len(self.schedules)}"
-            self.schedules[name] = Schedule(good, "Works", every_minutes=5)
+            self.schedules[name] = Schedule(good, "Works", title="Works", every_minutes=5)
             row = ScheduledTask.objects.create(name=name, every_minutes=5)
             scheduling.enqueue(row)
 

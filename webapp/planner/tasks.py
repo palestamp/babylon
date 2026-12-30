@@ -18,6 +18,7 @@ def purge_planner() -> str:
 @task
 def sync_google_calendar() -> str:
     results = google_sync.sync_all()
+    results.sort(key=lambda result: not result.error)  # the failure first: the admin cuts a long line
     said = " ".join(map(str, results)) or "Google Calendar is not configured."
     if any(result.error for result in results):
         raise GoogleError(said)
@@ -25,10 +26,16 @@ def sync_google_calendar() -> str:
 
 
 SCHEDULES = (
-    Schedule(purge_planner, "Delete planner history older than the 'History kept' setting", daily_at=time(3)),
+    Schedule(
+        purge_planner,
+        "Delete planner history older than the 'History kept' setting",
+        title="Delete old planner history",
+        daily_at=time(3),
+    ),
     Schedule(
         sync_google_calendar,
         "Import the events you invited the planner to, and read when your work calendar is busy",
+        title="Sync Google Calendar",
         every_minutes=5,
     ),
 )

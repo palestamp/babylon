@@ -197,6 +197,7 @@ ul.messagelist li.error {
 }
 
 #content #content-main .panel-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: .5rem;
@@ -205,7 +206,22 @@ ul.messagelist li.error {
     border: 1px solid var(--ink);
     background: var(--surface);
     box-shadow: var(--shadow-hard);
+}
+
+#content #content-main .panel-card strong a {
     text-decoration: none;
+}
+
+#content #content-main .panel-card strong a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+#content #content-main .panel-card em a {
+    position: relative;
+    color: var(--red);
+    text-decoration: underline;
 }
 
 .panel-card strong {
@@ -222,9 +238,14 @@ ul.messagelist li.error {
     color: var(--red);
 }
 
-#content #content-main .panel-card:hover {
+#content #content-main .panel-card:hover,
+#content #content-main .panel-card:focus-within {
     background: var(--paper);
     border-color: var(--red);
+}
+
+.task-failed {
+    color: var(--red);
 }
 
 /* ---------- Buttons and inputs ---------- */
@@ -458,7 +479,11 @@ form .aligned .checkbox-row + .help {
 }
 
 #changelist tbody .field-took,
-#changelist tbody .field-schedule {
+#changelist tbody .field-schedule,
+#changelist tbody .field-status,
+#changelist tbody .field-state,
+#changelist tbody .field-queued,
+#changelist tbody .field-last_run {
     white-space: nowrap;
 }
 

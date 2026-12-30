@@ -29,6 +29,7 @@ class Summary:
 
     text: str
     problem: str = ""
+    problem_url: str = ""  # where to look at the problem, if that isn't just the section
 
 
 class PanelAdmin(admin.ModelAdmin):

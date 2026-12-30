@@ -14,9 +14,10 @@ from django.utils.crypto import get_random_string
 from django_tasks_db.management.commands.db_worker import Worker
 from django_tasks_db.models import DBTaskResult
 
-from webapp.background import TaskInterrupted
+from webapp.background import TaskInterrupted, title_of
 
 from . import scheduling
+from .display import when
 from .models import Heartbeat
 
 logger = logging.getLogger(__name__)
@@ -88,4 +89,9 @@ def stopped(now: datetime) -> str | None:
         return "The worker has never run: start it with manage.py run_worker."
     if beat.seen_at >= now - STOPPED_AFTER:
         return None
-    return f"The worker was last seen at {timezone.localtime(beat.seen_at):%a %-d %b %H:%M}: nothing runs now."
+    seen = f"The worker was last seen at {when(beat.seen_at)}"
+    running = DBTaskResult.objects.running().first()
+    if running is None:
+        return f"{seen}: nothing runs now."
+    # the heartbeat waits for the task, so a long one looks like this too
+    return f"{seen}. “{title_of(running.task_name)}” is marked as running: the worker may only be busy with it."

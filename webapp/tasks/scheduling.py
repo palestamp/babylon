@@ -1,4 +1,4 @@
-"""Enqueueing what is due. The worker calls `register` once and `enqueue_due` every now and then; "Run now" in the admin
+"""Enqueueing what is due. The worker calls `register` once and `enqueue_due` every now and then; "Queue now" in the admin
 is a plain `enqueue`."""
 
 from collections.abc import Iterable
@@ -7,7 +7,7 @@ from uuid import UUID
 
 from django.core.exceptions import SuspiciousOperation
 from django.db import transaction
-from django.tasks import TaskResult, TaskResultStatus
+from django.tasks import TaskResult
 from django.tasks.exceptions import TaskResultDoesNotExist, TaskResultMismatch
 from django.utils import timezone
 from django_tasks_db.models import DBTaskResult
@@ -66,17 +66,18 @@ def _uuid(text: str) -> UUID | None:
 
 
 def enqueue(row: ScheduledTask, due_at: datetime | None = None) -> bool:
-    """Enqueue its task; False when the last run hasn't finished (or even begun) yet, or, given `due_at`, when it
+    """Enqueue its task; False when it is no longer in the code, the last run hasn't finished (or even begun) yet, or, given `due_at`, when it
     isn't due then. Both are judged on the row as it is inside the transaction (SQLite's are IMMEDIATE), so two
     callers can't both enqueue."""
     with transaction.atomic():
         fresh = ScheduledTask.objects.filter(pk=row.pk).first()
-        if fresh is None or (due_at is not None and not fresh.is_due(due_at)):
+        schedule = schedules().get(fresh.name) if fresh else None
+        if fresh is None or schedule is None or (due_at is not None and not fresh.is_due(due_at)):
             return False
         result = last_result(fresh)
         if result is not None and not result.is_finished:
             return False
-        result = schedules()[fresh.name].task.enqueue()
+        result = schedule.task.enqueue()
         row.last_enqueued_at, row.last_result_id = timezone.now(), result.id
         row.save(update_fields=["last_enqueued_at", "last_result_id"])
     return True
@@ -86,15 +87,3 @@ def enqueue_due(now: datetime) -> list[str]:
     """Enqueue every scheduled task that is due; returns their names."""
     # the first check keeps the write lock for the ones that look due
     return [row.name for row in ScheduledTask.objects.all() if row.is_due(now) and enqueue(row, due_at=now)]
-
-
-def summary(result: TaskResult[..., object] | None) -> str:
-    """A result in one line, for the admin."""
-    if result is None:
-        return "–"
-    if result.status == TaskResultStatus.FAILED:
-        lines = result.errors[-1].traceback.strip().splitlines() if result.errors else []
-        return f"failed: {lines[-1] if lines else 'no details'}"
-    if result.status == TaskResultStatus.SUCCESSFUL:
-        return f"ok: {result.return_value}"
-    return "running" if result.status == TaskResultStatus.RUNNING else "waiting for the worker"
