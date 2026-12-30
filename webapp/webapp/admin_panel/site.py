@@ -59,14 +59,17 @@ class PanelAdmin(admin.ModelAdmin):
         context = {"title": self.noun.capitalize(), **(extra_context or {})}
         return super().change_view(request, object_id, form_url, context)
 
-    def show_once(self, request: HttpRequest, title: str, values: dict[str, str], usage: str) -> HttpResponse:
+    def show_once(
+        self, request: HttpRequest, title: str, values: dict[str, str], usage: str, about: dict[str, str] | None = None
+    ) -> HttpResponse:
         """The page after making a secret, the only place that ever shows it: it is rendered as the answer to the POST,
-        so that it is never stored, not even in a message or the session."""
+        so that it is never stored, not even in a message or the session. `about` is what isn't secret."""
         done = reverse(f"admin:{self.opts.app_label}_{self.opts.model_name}_changelist")
         context = {
             **self.admin_site.each_context(request),
             "title": title,
             "values": values,
+            "about": about or {},
             "usage": usage,
             "done": done,
         }

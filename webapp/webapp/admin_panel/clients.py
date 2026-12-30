@@ -70,6 +70,9 @@ class ClientAdmin(PanelAdmin):
         "Programs people let into their account, such as the claude.ai connector. Each sees what its person may open."
     )
 
+    class Media:
+        js = ["webapp/js/submit-once.js"]
+
     form = ClientForm
     list_display = ["name", "people"]
     fields = ["name", "redirect_uris", "client_id", "people"]

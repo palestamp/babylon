@@ -1,0 +1,15 @@
+{% extends "admin/delete_confirmation.html" %}
+
+{% block delete_confirm %}
+  <p>
+    Whatever uses <strong>{{ object }}</strong> (made {{ object.created_at }}) stops working at once. Other tokens stay.
+  </p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="post" value="yes">
+    <div class="submit-row">
+      <input type="submit" value="Revoke" class="default">
+      <a href="{% url 'admin:library_apitoken_changelist' %}" class="button cancel-link">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

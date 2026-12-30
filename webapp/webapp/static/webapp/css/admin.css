@@ -310,6 +310,11 @@ a.button {
     box-shadow: var(--shadow-hard);
 }
 
+.object-tools {
+    flex: none;
+    margin-left: 1rem;
+}
+
 .object-tools a.historylink:link,
 .object-tools a.historylink:visited {
     background: none;
@@ -812,5 +817,9 @@ form .aligned .checkbox-row + .help {
     .titles-and-tools {
         flex-direction: column;
         gap: .75rem;
+    }
+
+    .object-tools {
+        margin-left: 0;
     }
 }

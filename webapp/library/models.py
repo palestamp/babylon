@@ -555,9 +555,11 @@ class ListAssignment(RankedModel):
 
 
 class ApiToken(models.Model):
-    """A GraphQL API token. Only its SHA-256 hash is stored; the raw key is shown once on creation."""
+    """A key for scripts, to the GraphQL API and the MCP server. Only its SHA-256 hash is stored; the raw key is shown once
+    on creation. People tell tokens apart by number and purpose (tokens made before there was one have none)."""
 
     user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="api_tokens")
+    purpose = models.CharField(max_length=100, blank=True, help_text="What uses it, such as “backup script”.")
     key_hash = models.CharField(max_length=64, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(null=True, blank=True)
@@ -565,7 +567,23 @@ class ApiToken(models.Model):
     raw_key: str  # only on the instance that `set_new_key` was called on
 
     def __str__(self) -> str:
-        return f"token of {self.user.username}"
+        return f"{self.label}, token of {self.user.username}"
+
+    @property
+    def label(self) -> str:
+        return f"#{self.pk} · {self.purpose}" if self.purpose else f"#{self.pk}"
+
+    @classmethod
+    def working(cls) -> models.QuerySet[ApiToken]:
+        """The ones `authenticate` accepts."""
+        unexpired = models.Q(expires_at=None) | models.Q(expires_at__gt=timezone.now())
+        return cls.objects.filter(unexpired, user__is_active=True)
+
+    @classmethod
+    def same_purpose(cls, user: t.Any, purpose: str) -> ApiToken | None:
+        """A working token `user` already has for `purpose`: there should be one, so that sending a form twice doesn't
+        leave a token whose key nobody saw. Ask in the transaction that makes the new one."""
+        return cls.working().filter(user=user, purpose__iexact=purpose).first() if purpose else None
 
     @property
     def is_expired(self) -> bool:
@@ -576,9 +594,9 @@ class ApiToken(models.Model):
         return hashlib.sha256(key.encode()).hexdigest()
 
     @classmethod
-    def issue(cls, user: t.Any, expires_in_days: int | None = None) -> tuple[ApiToken, str]:
+    def issue(cls, user: t.Any, expires_in_days: int | None = None, purpose: str = "") -> tuple[ApiToken, str]:
         """Create a token for `user` ; returns it with the raw key."""
-        token = cls(user=user)
+        token = cls(user=user, purpose=purpose)
         key = token.set_new_key(expires_in_days)
         token.save()
         return token, key
