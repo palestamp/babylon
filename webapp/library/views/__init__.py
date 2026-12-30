@@ -24,7 +24,7 @@ from .lists import (
     list_remove_book,
     list_rename,
 )
-from .reviews import review_save
+from .reviews import review_add, review_delete, review_edit
 from .stats import library_cost_graph
 from .tasks import task_detail, task_retry, task_status
 from .works import (
@@ -63,7 +63,9 @@ __all__ = [
     "task_detail",
     "task_retry",
     "task_status",
-    "review_save",
+    "review_add",
+    "review_delete",
+    "review_edit",
     "serve_cover",
     "serve_thumbnail",
     "work_add",

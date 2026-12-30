@@ -334,13 +334,18 @@ class Review(models.Model):
         null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
     review = models.TextField(null=True, blank=True)
+    # the opened form that logged it, so that the form posted twice logs one read (NULL: not from the form, or older)
+    submission = models.CharField(max_length=32, null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = OwnedQuerySet.as_manager()
 
     class Meta:
-        ordering = ["-date_read"]
+        ordering = ["-date_read", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "book", "submission"], name="review_once_per_submission")
+        ]
         # keeping one's own reviews, work reads and lists, and seeing one's reading stats (`library/access.py`)
         permissions = [("keep_reading", "Can keep their own reviews, reads and lists")]
         indexes = [

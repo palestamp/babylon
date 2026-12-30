@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from django import forms
 from django.core.validators import MinValueValidator
+from django.utils import timezone
 
 from webapp.forms import BootstrapFormMixin, DateInput
 
@@ -237,14 +238,28 @@ class NewBookForm(BookForm):
 
 
 class ReviewForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    """One read of a book, a date alone being enough."""
+
     class Meta:
         model = Review
         fields = ["date_read", "rating", "review"]
+        labels = {"date_read": "Finished on", "rating": "Rating, 1 to 5 (optional)", "review": "Notes (optional)"}
         widgets = {
             "date_read": DateInput,
             "rating": forms.NumberInput(attrs={"min": "1", "max": "5"}),
             "review": forms.Textarea(attrs={"rows": "3"}),
         }
+
+
+class NewReviewForm(ReviewForm):
+    # one per opened form: the same form posted twice is one read
+    submission = forms.CharField(required=False, max_length=32, widget=forms.HiddenInput)
+
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.initial.setdefault("submission", uuid4().hex)
+        if not self.initial.get("date_read"):
+            self.initial["date_read"] = timezone.localdate()
 
 
 class WorkForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]

@@ -402,8 +402,9 @@ class TestCrossCutting(BrowserTestCase):
         book = self.make_book()
         self.page.goto(self.url(reverse("library:review_add", args=[book.id])))
         self.page.evaluate("document.querySelector('#id_date_read').required = false")
+        self.page.fill("#id_date_read", "")
         self.page.fill("#id_rating", "3")
-        self.page.click("input[value=update]")
+        self.page.get_by_role("button", name="log it").click()
         self.page.wait_for_load_state()
         self.assertEqual(book.reviews.count(), 0)
 

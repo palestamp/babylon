@@ -1,18 +1,24 @@
 {% extends './base.html' %}
 
+{% block title %}
+  {{ page_title }}: {{ book.title|default:'Untitled' }}
+{% endblock %}
+
 {% block main %}
   <div class="col-md-4 offset-md-4">
-    <form action="{{ form_action }}" method="post">
+    <h1 class="book-section-title">{{ page_title }}</h1>
+    <p><strong>{{ book.title|default:'Untitled' }}</strong>{% if book.author %} by {{ book.author }}{% endif %}</p>
+
+    <form method="post">
       {% csrf_token %}
+      {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+      {{ form.non_field_errors }}
+      {% for field in form.visible_fields %}
+        <div class="form-group">{{ field.errors }}
+          {{ field.label_tag }} {{ field }}</div>
+      {% endfor %}
 
-      <div class="form-group">
-        {% for field in form %}
-          <div class="form-group">{{ field.errors }}
-            {{ field.label_tag }} {{ field }}</div>
-        {% endfor %}
-      </div>
-
-      <input type="submit" class="btn btn-primary pull-right ml-2" value="update" />
+      <button type="submit" class="btn btn-primary pull-right ml-2">{{ submit_text }}</button>
       <a class="btn btn-default pull-right" role="button" href="{% url 'library:book_detail' book.id %}">cancel</a>
     </form>
   </div>

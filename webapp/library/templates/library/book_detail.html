@@ -19,7 +19,7 @@
 
       <div class="book-actions">
         {% if perms.library.keep_reading %}
-          <a class="btn btn-primary" role="button" href="{% url 'library:review_add' book.id %}">{% if status.is_read %}review again{% else %}write review{% endif %}</a>
+          <a class="btn btn-primary" role="button" href="{% url 'library:review_add' book.id %}">{% if status.is_read %}log a reread{% else %}log a read{% endif %}</a>
         {% endif %}
         {% if perms.library.change_book or perms.library.add_work or perms.library.change_work or perms.library.delete_book %}
         <div class="book-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
