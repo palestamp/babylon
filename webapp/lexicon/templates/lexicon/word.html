@@ -14,12 +14,27 @@
 
     <p class="lexicon-facts">{% block facts %}<span class="lexicon-pos">{{ entry.pos }}</span>{% endblock %}</p>
 
+    {% if d.others %}
+      <p class="lexicon-muted">
+        Also
+        {% for other in d.others %}<a href="{% url 'lexicon:word' dictionary.slug other.lemma other.pos %}">{{ other.lemma }} ({{ other.pos }})</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+      </p>
+    {% endif %}
+
     {% include 'lexicon/partials/note.html' %}
+
+    {% if d.links %}
+      <nav aria-label="sections">
+        <ul class="lexicon-recent">
+          {% for id, name in d.links %}<li><a href="#{{ id }}">{{ name }}</a></li>{% endfor %}
+        </ul>
+      </nav>
+    {% endif %}
 
     {% block meanings %}{% endblock %}
 
     {% if d.russian or d.unsure_russian or 'ru' in d.machine %}
-      <section>
+      <section id="russian">
         <h2 class="lexicon-label">Russian</h2>
         {% if d.russian %}
           <ol class="lexicon-meanings" lang="ru">{% for gloss in d.russian %}<li>{{ gloss.text }}</li>{% endfor %}</ol>
@@ -50,12 +65,5 @@
     {% endif %}
 
     {% block more %}{% endblock %}
-
-    {% if d.others %}
-      <p class="lexicon-muted">
-        Also
-        {% for other in d.others %}<a href="{% url 'lexicon:word' dictionary.slug other.lemma other.pos %}">{{ other.lemma }} ({{ other.pos }})</a>{% if not forloop.last %}, {% endif %}{% endfor %}
-      </p>
-    {% endif %}
   </article>
 {% endblock %}

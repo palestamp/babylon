@@ -1,23 +1,27 @@
-{# a saved word's note; `oob` when it comes along with the save button. `conflict`: it wasn't kept, and `draft` is what was typed #}
+{# a saved word's note; `oob` when it comes along with the save button. `conflict`: it wasn't kept, and `draft` is what was typed; `noted`: it was. The editor opens on request, or where a note is asked for (`needs_cue`) #}
 <div id="lexicon-note" {% if oob %}hx-swap-oob="true"{% endif %}>
   {% if kept or conflict %}
-    <form class="lexicon-note" method="post" action="{% url 'lexicon:note' dictionary.slug lemma pos %}" hx-post="{% url 'lexicon:note' dictionary.slug lemma pos %}" hx-target="#lexicon-save" hx-swap="outerHTML">
-      {% csrf_token %}
-      {% if conflict %}
-        <div class="lexicon-conflict" role="alert">
-          {% if kept %}Your note wasn't kept: it was changed elsewhere. Saved now: “{{ kept.note|default:'(empty)' }}”. Press keep note to replace it with yours.
-          {% else %}Your note wasn't kept: the word has been forgotten since. Save the word again to keep it.{% endif %}
-        </div>
-      {% endif %}
-      <input type="hidden" name="seen" value="{{ kept.note_version }}" />
-      <label for="lexicon-note-text" class="lexicon-muted">Your note</label>
-      <textarea id="lexicon-note-text" name="note" rows="2" maxlength="2000" placeholder="where you met it" oninput="this.form.querySelector('[role=status]')?.remove()">{% if conflict %}{{ draft }}{% else %}{{ kept.note }}{% endif %}</textarea>
-      {% if kept %}
-        <span class="lexicon-note-actions">
-          <button type="submit" class="btn">keep note</button>
-          {% if noted %}<span class="lexicon-muted" role="status">note kept</span>{% endif %}
-        </span>
-      {% endif %}
-    </form>
+    {% if kept.note %}<p class="lexicon-row-note">{{ kept.note|linebreaksbr }}</p>{% endif %}
+    {% if noted %}<span class="lexicon-muted" role="status">note kept</span>{% endif %}
+    <details{% if conflict or needs_cue %} open{% endif %}>
+      <summary>{% if kept.note %}edit note{% else %}add note{% endif %}</summary>
+      <form class="lexicon-note" method="post" action="{% url 'lexicon:note' dictionary.slug lemma pos %}" hx-post="{% url 'lexicon:note' dictionary.slug lemma pos %}" hx-target="#lexicon-save" hx-swap="outerHTML">
+        {% csrf_token %}
+        {% if conflict %}
+          <div class="lexicon-conflict" role="alert">
+            {% if kept %}Your note wasn't kept: it was changed elsewhere. Saved now: “{{ kept.note|default:'(empty)' }}”. Press keep note to replace it with yours.
+            {% else %}Your note wasn't kept: the word has been forgotten since. Save the word again to keep it.{% endif %}
+          </div>
+        {% endif %}
+        <input type="hidden" name="seen" value="{{ kept.note_version }}" />
+        <label for="lexicon-note-text" class="lexicon-muted">Your note</label>
+        <textarea id="lexicon-note-text" name="note" rows="2" maxlength="2000" placeholder="where you met it" oninput="this.closest('#lexicon-note').querySelector('[role=status]')?.remove()">{% if conflict %}{{ draft }}{% else %}{{ kept.note }}{% endif %}</textarea>
+        {% if kept %}
+          <span class="lexicon-note-actions">
+            <button type="submit" class="btn">keep note</button>
+          </span>
+        {% endif %}
+      </form>
+    </details>
   {% endif %}
 </div>

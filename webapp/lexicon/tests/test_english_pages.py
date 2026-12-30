@@ -4,7 +4,7 @@ from django.contrib.auth.models import Permission, User
 from django.urls import reverse
 
 from lexicon.dictionaries import ENGLISH
-from lexicon.models import SavedWord
+from lexicon.models import Entry, Example, Gloss, SavedWord
 from lexicon.services import words
 from lexicon.services.quotations import seen_in
 from lexicon.services.search import Found, Results, search
@@ -117,6 +117,48 @@ class EnglishPageTests(EnglishCase):
         self.assertContains(response, f'href="{HOME}?q=approval"')
         self.assertContains(response, "одобрение")
         self.assertContains(response, url("sanction", "verb"))
+
+    def quoted(self, *lengths: int) -> words.Meaning:
+        """A meaning with quotations of these lengths, of a word of its own."""
+        lemma = f"quoted{sum(lengths)}"
+        entry = Entry.objects.using(DATABASE).create(lemma=lemma, key=lemma, pos="noun")
+        gloss = Gloss.objects.using(DATABASE).create(entry=entry, lang="en", text="x", position=0, source="t")
+        Example.objects.using(DATABASE).bulk_create(
+            Example(entry=entry, gloss=gloss, text="x" * length, position=n) for n, length in enumerate(lengths)
+        )
+        return words.detail(ENGLISH, self.user, lemma, "noun").meanings[0]
+
+    def test_the_first_short_quotation_is_shown_and_long_ones_folded(self) -> None:
+        for lengths, shown, folded in (((400, 90, 30), 90, [400, 30]), ((400, 300), None, [400, 300]), ((), None, [])):
+            with self.subTest(lengths=lengths):
+                meaning = self.quoted(*lengths)
+                self.assertEqual(len(meaning.quote.text) if meaning.quote else None, shown)
+                self.assertEqual([len(quote.text) for quote in meaning.more], folded)
+        self.assertContains(self.client.get(url("quoted700", "noun")), "<summary>2 examples</summary>")
+
+    def test_an_entry_of_many_meanings_folds_every_quotation(self) -> None:
+        entry = Entry.objects.using(DATABASE).get(lemma="trull")
+        page = url("trull", "noun")
+        self.assertNotContains(self.client.get(page), "show all examples")
+        for n in range(words.LONG_ENTRY):
+            gloss = Gloss.objects.using(DATABASE).create(entry=entry, lang="en", text="x", position=9 + n, source="t")
+            Example.objects.using(DATABASE).create(entry=entry, gloss=gloss, text="Short.", position=0)
+        self.assertTrue(all(m.quote is None for m in words.detail(ENGLISH, self.user, "trull", "noun").meanings))
+        response = self.client.get(page, {"from": "saved", "q": "a & b"})
+        self.assertContains(response, f'href="{page}?from=saved&amp;q=a+%26+b&amp;examples=all">show all')
+        response = self.client.get(page, {"examples": "all"})
+        self.assertContains(response, f'href="{page}">fold the examples')
+        self.assertContains(response, '<details class="lexicon-fold" open>', count=words.LONG_ENTRY + 1)
+
+    def test_only_a_page_with_much_on_it_links_to_its_sections(self) -> None:
+        self.assertEqual(words.detail(ENGLISH, self.user, "bone", "noun").links, [])
+        self.assertNotContains(self.client.get(url("bone", "noun")), 'aria-label="sections"')
+        page = self.client.get(url("sanction", "noun"))
+        links = page.context["d"].links
+        self.assertEqual([id for id, _ in links], ["russian", "synonyms", "usage", "webster", "etymology"])
+        for id, _ in links:
+            self.assertContains(page, f'href="#{id}"', count=1)
+            self.assertContains(page, f'id="{id}"', count=1)
 
     def test_the_principal_parts_and_other_spellings(self) -> None:
         response = self.client.get(url("sanction", "verb"))

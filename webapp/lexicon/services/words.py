@@ -30,6 +30,9 @@ from .search import Found, entry_ids, sure_or_unsure, with_glosses
 
 LOOKUPS_KEPT = 100  # per person and dictionary
 RECENT_SHOWN = 15
+LONG_ENTRY = 8  # more meanings than this, and the page starts compact
+LONG_QUOTATION = 250  # characters with its source: longer, and it starts folded away
+LINKS_FROM = 3  # sections after the meanings, for a shorter entry to list them at the top
 SAVED_SHOWN = 30  # saved words on a page
 DUE, NOTED = "due", "notes"  # what the saved page can be narrowed to
 NOTE_LENGTH = 2000
@@ -52,7 +55,8 @@ SPELLINGS_SHOWN = 8
 
 @dataclass
 class Meaning:
-    """An English definition with its quotations: the first shown, the rest folded away."""
+    """An English definition with its quotations: the first short one shown, the rest folded away; of an entry with many
+    meanings, all of them, so that the meanings can be read down the page."""
 
     gloss: Gloss
     quote: Example | None
@@ -86,7 +90,13 @@ class Detail:
     synonym_lines: list[Note]  # Webster's
     usages: list[Note]  # how the word differs from those near it
     seen: list[Seen]  # the word in quotations given for other words
+    links: list[tuple[str, str]]  # the sections after the meanings, (id, name), where the page is long enough for it
     kept: SavedWord | None = None  # the person's own, if they saved it
+
+    @property
+    def folds(self) -> int:
+        """How many meanings have quotations folded away."""
+        return sum(bool(meaning.more) for meaning in self.meanings)
 
 
 def commonness(rank: int | None) -> str:
@@ -101,6 +111,10 @@ def commonness(rank: int | None) -> str:
 def _first(forms: list[tuple[str, frozenset[str]]], tags: str) -> str:
     wanted = frozenset(tags.split())
     return next((form for form, have in forms if have == wanted), "")
+
+
+def _long(quote: Example) -> bool:
+    return len(quote.text) + len(quote.ref) > LONG_QUOTATION
 
 
 def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
@@ -138,7 +152,8 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
     meanings = []
     for gloss in english:
         quotes = by_meaning.get(gloss.pk, [])
-        meanings.append(Meaning(gloss, quotes[0] if quotes else None, quotes[1:]))
+        short = None if len(english) > LONG_ENTRY else next((q for q in quotes if not _long(q)), None)
+        meanings.append(Meaning(gloss, short, [quote for quote in quotes if quote is not short]))
     notes = list(entry.notes.all()) if dictionary == ENGLISH else []
     quoted: dict[int, list[Example]] = {}
     for example in examples:
@@ -156,6 +171,20 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
         seen = seen_in(database, entry.key, [entry.lemma, *(form for form, have in own if have in INFLECTIONS)])
     machine = google.stored(dictionary, lemma, pos)
     others = list(Entry.objects.using(database).filter(lemma=lemma).exclude(pos=pos).order_by("pos"))
+    webster = [Definition(n, quoted.get(n.pk, [])) for n in notes if n.kind == NoteKind.SENSE]
+    synonym_lines = [n for n in notes if n.kind == NoteKind.SYNONYMS]
+    usages = [n for n in notes if n.kind == NoteKind.USAGE]
+    sections = {
+        ("russian", "Russian"): russian or unsure_russian or Language.RUSSIAN in machine,
+        ("conjugation", "conjugation"): table,
+        ("examples", "examples"): dictionary == DUTCH and examples,
+        ("synonyms", "synonyms"): dictionary == ENGLISH and (entry.synonym_list or synonym_lines),
+        ("usage", "usage"): usages,
+        ("webster", "Webster"): webster,
+        ("etymology", "etymology"): dictionary == ENGLISH and entry.etymology,
+        ("seen", "seen in"): seen,
+    }
+    links = [section for section, there in sections.items() if there]
     return Detail(
         entry=entry,
         english=english,
@@ -166,10 +195,11 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
         meanings=meanings,
         parts=parts,
         spellings=spellings[:SPELLINGS_SHOWN],
-        webster=[Definition(n, quoted.get(n.pk, [])) for n in notes if n.kind == NoteKind.SENSE],
-        synonym_lines=[n for n in notes if n.kind == NoteKind.SYNONYMS],
-        usages=[n for n in notes if n.kind == NoteKind.USAGE],
+        webster=webster,
+        synonym_lines=synonym_lines,
+        usages=usages,
         seen=seen,
+        links=links if len(english) > LONG_ENTRY or len(links) >= LINKS_FROM else [],
         table=table,
         adjective={name: form for name, form in adjective.items() if form},
         machine=machine,

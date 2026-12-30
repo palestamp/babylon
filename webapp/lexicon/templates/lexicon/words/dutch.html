@@ -29,13 +29,13 @@
 
 {% block more %}
   {% if d.table %}
-    <section class="lexicon-panel">
-      <h2 class="lexicon-label">Conjugation</h2>
-      <div class="lexicon-table-wrap">
+    <section class="lexicon-panel" id="conjugation">
+      <h2 class="lexicon-label" id="lexicon-table-name">Conjugation</h2>
+      <div class="lexicon-table-wrap" tabindex="0" role="region" aria-labelledby="lexicon-table-name">
         <table class="lexicon-table">
           <thead>
             <tr>
-              <th scope="col"></th>
+              <th scope="col">person</th>
               <th scope="col">present</th>
               <th scope="col">past</th>
               {% if d.table.auxiliary %}<th scope="col">perfect</th>{% endif %}
@@ -66,7 +66,7 @@
   {% endif %}
 
   {% if d.examples %}
-    <section>
+    <section id="examples">
       <h2 class="lexicon-label">Examples</h2>
       <ul class="lexicon-examples">
         {% for example in d.examples %}<li><q lang="nl">{{ example.text }}</q><span lang="en">{{ example.translation }}</span></li>{% endfor %}

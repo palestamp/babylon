@@ -161,6 +161,7 @@
 .lexicon a:focus-visible,
 .lexicon summary:focus-visible,
 .lexicon .btn:focus-visible,
+.lexicon-table-wrap:focus-visible,
 .lexicon input[type="search"]:focus-visible,
 .lexicon textarea:focus-visible {
   outline: 2px solid var(--ink);
@@ -184,6 +185,7 @@
   color: var(--ink);
   font-family: var(--serif);
   font-size: max(16px, var(--fs-lead));
+  field-sizing: content; /* as tall as the note */
   resize: vertical;
 }
 
@@ -198,6 +200,19 @@
 }
 
 #lexicon-note:not(:has(form)) {
+  display: none;
+}
+
+/* the note itself, a few lines of it, until it is edited */
+#lexicon-note .lexicon-row-note {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+#lexicon-note:has(details[open]) .lexicon-row-note {
   display: none;
 }
 
@@ -440,6 +455,24 @@
   font-size: var(--fs-small);
 }
 
+/* a phone: the label and its number over a bar as wide as the page */
+@media (max-width: 479.98px) {
+  .lexicon-shares li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .35rem .75rem;
+  }
+
+  .lexicon-shares .lexicon-share {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .lexicon-shares .lexicon-share-number {
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
 /* ---- the volumes of saved words, one per dictionary ---- */
 .lexicon-volumes {
   display: flex;
@@ -611,7 +644,8 @@
   align-items: center;
 }
 
-/* what can be done with a saved word, behind a word of its own */
+/* what can be done with a saved word and its note, behind a word of its own */
+#lexicon-note summary,
 .lexicon-manage summary {
   display: inline-flex;
   align-items: center;
@@ -655,6 +689,30 @@
 
 .lexicon-meanings li {
   padding: .15rem 0;
+}
+
+/* an English word's: a rule between them, as each may have quotations */
+.lexicon-senses > li {
+  padding: .5rem 0;
+}
+
+.lexicon-senses > li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.lexicon-senses > li::marker {
+  font-family: var(--serif);
+  font-weight: 700;
+}
+
+.lexicon-all {
+  margin: 0;
+}
+
+.lexicon-all a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
 }
 
 .lexicon-examples {
@@ -729,14 +787,26 @@
   margin: 0 0 .75rem;
 }
 
-/* the conjugation: a ruled table that scrolls sideways on a narrow phone rather than squeeze */
+/* the conjugation: a ruled table that scrolls sideways on a narrow phone rather than squeeze, its persons staying in
+   view. The arrow below it says that there is more: the page's paper, lying at the end of what scrolls (`local`), covers
+   it there, and so does it where the whole table fits */
 .lexicon-table-wrap {
   overflow-x: auto;
 }
 
+@media (max-width: 767.98px) {
+  .lexicon-table-wrap {
+    padding-bottom: 1.25rem;
+    background:
+      linear-gradient(var(--paper), var(--paper)) right bottom / 2.5rem 1.25rem no-repeat local,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='12' fill='none' stroke='%23565650' stroke-width='1.5'%3E%3Cpath d='M1 6h25M21 1l5 5-5 5'/%3E%3C/svg%3E") right 2px bottom 2px no-repeat scroll;
+  }
+}
+
 .lexicon-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate; /* a collapsed border doesn't follow a pinned cell */
+  border-spacing: 0;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -747,6 +817,15 @@
   text-align: left;
   vertical-align: baseline;
   white-space: nowrap;
+}
+
+.lexicon-table th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 6rem;
+  background: var(--paper);
+  overflow-wrap: normal;
+  white-space: normal;
 }
 
 .lexicon-table thead th {

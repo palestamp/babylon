@@ -9,7 +9,7 @@ from playwright.sync_api import Dialog, expect
 
 from lexicon.importer import english
 from lexicon.importer.dutch import build
-from lexicon.models import Entry, Lookup, Review, SavedWord
+from lexicon.models import Entry, Example, Gloss, Lookup, Review, SavedWord
 from lexicon.services import memory
 from lexicon.tests.english_sources import DATABASE as ENGLISH_DATABASE
 from lexicon.tests.english_sources import write_sources as write_english_sources
@@ -52,6 +52,7 @@ class TestLexicon(BrowserTestCase):
         self.page.get_by_role("button", name="save", exact=True).click()
         expect(self.page.locator("#lexicon-save")).to_contain_text("saved ✓")
         expect(self.page.locator("#lexicon-save")).to_contain_text("first review tomorrow")
+        self.page.get_by_text("add note", exact=True).click()
         note = self.page.get_by_label("Your note")
         self.assertGreaterEqual(float(note.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")), 16)
         note.fill("the first word I learnt")
@@ -147,6 +148,7 @@ class TestLexicon(BrowserTestCase):
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "huis", "noun"])))
         self.page.get_by_role("button", name="save", exact=True).click()
+        self.page.get_by_text("add note", exact=True).click()
         self.page.get_by_label("Your note").fill("keep me")
         self.page.get_by_role("button", name="keep note").click()
         expect(self.page.get_by_role("status")).to_have_text("note kept")
@@ -343,11 +345,80 @@ class TestLexicon(BrowserTestCase):
         self.assert_fits_the_screen()
         self.assert_no_js_errors()
 
-    def test_a_conjugation_fits_a_phone(self) -> None:
-        self.set_viewport("mobile")
-        self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "opbellen", "verb"])))
-        expect(self.page.locator(".lexicon-table")).to_contain_text("dat ik opbel")
-        self.assert_fits_the_screen()  # a wide table scrolls inside its own box
+    def test_a_note_half_written_survives_a_failure_and_a_pause(self) -> None:
+        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun", note="aan de gracht")
+        self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "huis", "noun"])))
+        note, editor = self.page.locator("#lexicon-note .lexicon-row-note"), self.page.get_by_label("Your note")
+        expect(note).to_have_text("aan de gracht")
+        expect(editor).to_be_hidden()
+        self.page.get_by_text("edit note", exact=True).click()
+        expect(note).to_be_hidden()
+        editor.fill("a draft")
+        self.page.get_by_text("manage", exact=True).click()
+        self.page.get_by_role("button", name="pause review").click()
+        expect(self.page.locator("#lexicon-save")).to_contain_text("review paused")
+        expect(editor).to_have_value("a draft")
+
+        self.page.route("**/note/", lambda route: route.fulfill(status=503, body="Busy."))
+        self.page.get_by_role("button", name="keep note").click()
+        expect(self.page.locator("#request-error")).to_contain_text("Busy.")
+        expect(editor).to_have_value("a draft")
+        self.page.unroute("**/note/")
+        self.page.get_by_role("button", name="keep note").click()
+        expect(note).to_have_text("a draft")
+        expect(editor).to_be_hidden()
+        self.assert_accessible()
+
+    def test_a_conjugation_scrolls_with_its_persons_in_view(self) -> None:
+        for width in (320, 390, 1280):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.page.goto(self.url(reverse("lexicon:word", args=["dutch", "opbellen", "verb"])))
+                table = self.page.get_by_role("region", name="Conjugation")
+                expect(table.locator("thead th").first).to_have_text("person")
+                self.assert_fits_the_screen()
+                self.assert_accessible()
+                person, last = table.get_by_text("wij / jullie / zij"), table.get_by_text("dat wij opbellen")
+                table.evaluate("e => e.scrollLeft = e.scrollWidth")
+                box, name, cell = table.bounding_box(), person.bounding_box(), last.bounding_box()
+                assert box and name and cell
+                self.assertAlmostEqual(name["x"], box["x"], delta=1)
+                self.assertGreaterEqual(cell["x"], name["x"] + name["width"])  # beside the person, not under it
+                self.assertLessEqual(cell["x"] + cell["width"], box["x"] + box["width"] + 1)
+                if width == 320:
+                    self.assertGreater(table.evaluate("e => e.scrollLeft"), 0)
+                    table.evaluate("e => e.scrollLeft = 0")
+                    table.focus()
+                    self.page.keyboard.press("ArrowRight")
+                    self.page.wait_for_function("document.querySelector('.lexicon-table-wrap').scrollLeft > 0")
+        self.assert_no_js_errors()
+
+    def test_the_bars_of_the_stats_have_room(self) -> None:
+        now = timezone.now()
+        entry = Entry.objects.using(DATABASE).create(lemma="woord", key="woord", pos="noun", article="het")
+        word = SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun")
+        Review.objects.bulk_create(
+            Review(word=word, answered_at=now - timedelta(days=days), knew=True) for days in range(1500)
+        )
+        for width in (320, 390, 1280):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.page.goto(self.url(reverse("lexicon:stats", args=["dutch"])))
+                expect(self.page.locator(".lexicon-shares").first).to_contain_text("1499 of 1499")
+                self.assert_fits_the_screen()
+                for row in self.page.locator(".lexicon-shares li").all():
+                    whole = row.bounding_box()
+                    bar = row.locator(".lexicon-share").bounding_box()
+                    number = row.locator(".lexicon-share-number").bounding_box()
+                    assert whole and bar and number
+                    self.assertGreaterEqual(bar["width"], 100)
+                    if width < 480:
+                        self.assertAlmostEqual(bar["width"], whole["width"], delta=1)
+                    self.assertLessEqual(number["x"] + number["width"], whole["x"] + whole["width"] + 1)
+                for tab in self.page.locator(".site-nav .nav-link:visible").all():
+                    box = tab.bounding_box()
+                    assert box is not None
+                    self.assertLessEqual(box["x"] + box["width"], width)
         self.assert_no_js_errors()
 
     def test_the_credits_sit_at_the_foot_of_the_screen(self) -> None:
@@ -368,6 +439,7 @@ class TestLexicon(BrowserTestCase):
         other = context.new_page()
         other.goto(url)
         self.page.get_by_role("button", name="save", exact=True).click()
+        self.page.get_by_text("add note", exact=True).click()
         self.page.get_by_label("Your note").fill("from the first tab")
         self.page.get_by_role("button", name="keep note").click()
         expect(self.page.get_by_role("status")).to_have_text("note kept")
@@ -375,10 +447,12 @@ class TestLexicon(BrowserTestCase):
         other.get_by_role("button", name="save", exact=True).click()  # it still shows the word as not saved
         expect(other.get_by_label("Your note")).to_have_value("from the first tab")
 
+        other.get_by_text("edit note", exact=True).click()
         other.get_by_label("Your note").fill("from the second tab")
         expect(other.get_by_role("status")).to_have_count(0)
         other.get_by_role("button", name="keep note").click()
         expect(other.get_by_role("status")).to_have_text("note kept")
+        self.page.get_by_text("edit note", exact=True).click()
         self.page.get_by_label("Your note").fill("the first tab's draft")
         self.page.get_by_role("button", name="keep note").click()
         expect(self.page.get_by_role("alert").first).to_contain_text("from the second tab")
@@ -446,6 +520,26 @@ class TestEnglish(BrowserTestCase):
         webster = self.page.locator("details", has_text="Webster, 1913:")
         webster.locator("summary").click()
         expect(webster).to_contain_text("Solemn ratification")
+        self.assert_fits()
+
+    def test_a_long_entry_starts_with_its_meanings(self) -> None:
+        self.set_viewport("mobile")
+        run = Entry.objects.using(ENGLISH_DATABASE).create(lemma="run", key="run", pos="verb")
+        for n in range(12):
+            gloss = Gloss.objects.using(ENGLISH_DATABASE).create(
+                entry=run, lang="en", text=f"To move, sense {n}.", position=n, source="t"
+            )
+            Example.objects.using(ENGLISH_DATABASE).create(entry=run, gloss=gloss, text="He ran. " * 40, position=0)
+        Gloss.objects.using(ENGLISH_DATABASE).create(entry=run, lang="ru", text="бежать", position=0, source="t")
+        self.page.goto(self.url(reverse("lexicon:word", args=["english", "run", "verb"])))
+        expect(self.page.locator(".lexicon-senses figure").first).to_be_hidden()
+        self.page.get_by_role("navigation", name="sections").get_by_role("link", name="Russian").click()
+        expect(self.page.get_by_text("бежать")).to_be_in_viewport()
+        self.page.get_by_role("link", name="show all examples").click()
+        expect(self.page.locator(".lexicon-senses figure").last).to_be_visible()
+        self.assert_accessible()
+        self.page.get_by_role("link", name="fold the examples").click()
+        expect(self.page.locator(".lexicon-senses figure").first).to_be_hidden()
         self.assert_fits()
 
     def test_a_word_seen_in_other_quotations(self) -> None:
