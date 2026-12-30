@@ -100,7 +100,7 @@ def _by_exercise(sets: Sequence[DoneSet]) -> list[Progress]:
             visits[done.exercise][done.session].append(done)
     rows = []
     for name, sessions in sorted(visits.items(), key=lambda item: (-len(item[1]), item[0])):
-        everything = [done for session in sessions.values() for done in session]
+        everything = [*session for session in sessions.values()]
         loaded = any(done.weight for done in everything)
         if not loaded and everything[0].kind == Exercise.Kind.WEIGHTED:
             continue  # done, but never with a weight written down

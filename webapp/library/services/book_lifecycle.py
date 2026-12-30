@@ -5,8 +5,6 @@ here, so the different stats can't drift apart on them. Statuses at a given
 day are answered by methods on BookLifecycle; the stats only aggregate.
 """
 
-from __future__ import annotations
-
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date

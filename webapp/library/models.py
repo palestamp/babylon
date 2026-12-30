@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import builtins
 import datetime as dt
 import hashlib
@@ -8,6 +6,7 @@ import logging
 import secrets
 import typing as t
 import uuid
+from collections.abc import Collection
 
 import numpy as np
 from django.conf import settings
@@ -15,6 +14,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from django.db.models import Avg, Case, CharField, Count, Exists, F, FloatField, Max, OuterRef, Subquery, When
 from django.db.models.expressions import RawSQL
+from django.db.models.fetch_modes import FetchMode
 from django.db.models.functions import Coalesce, Length, Lower, Substr
 from django.db.models.lookups import Exact
 from django.urls import reverse
@@ -90,9 +90,11 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
         """Join the cover's ImageData row without its blobs.
 
         `thumbnail_url` / `cover_url` only need `updated_at`; without this each
-        book costs an extra query that loads both full images.
+        book costs an extra query that loads both full images. Touching a blob, or
+        another relation that wasn't joined, raises instead of loading it.
         """
-        return self.select_related("book_image").defer(*defer_cover_blobs("book_image"))
+        listed = self.select_related("book_image").defer(*defer_cover_blobs("book_image"))
+        return listed.fetch_mode(models.FETCH_RAISE)
 
     def purchased(self) -> SearchBookQuerySet:
         return self.filter(purchased_q())
@@ -533,6 +535,21 @@ class ListAssignment(RankedModel):
 
     class Meta(RankedModel.Meta):
         unique_together = ["list", "book"]
+
+    @classmethod
+    def from_db(
+        cls,
+        db: str | None,
+        field_names: Collection[str],
+        values: Collection[t.Any],
+        *,
+        fetch_mode: FetchMode | None = None,
+    ) -> t.Self:
+        """django-lexorank 0.1.4 doesn't take Django 6.1's `fetch_mode`: call it without, then set it."""
+        instance: t.Self = super().from_db(db, field_names, values)
+        if fetch_mode is not None:
+            instance._state.fetch_mode = fetch_mode
+        return instance
 
 
 class ApiToken(models.Model):

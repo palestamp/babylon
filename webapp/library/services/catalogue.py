@@ -107,7 +107,7 @@ class Library:
         assignments = ListAssignment.objects.filter(list__user_id=reader or 0)  # no one has pk 0
         for book_id, name in assignments.order_by("list__name").values_list("book_id", "list__name"):
             shelves[book_id].append(name)
-        self.shelf_names = sorted({name for names in shelves.values() for name in names})
+        self.shelf_names = sorted({*names for names in shelves.values()})
         self.books: list[Row] = []
         for b in books.order_by("id"):
             review = reviews.get(b["id"])

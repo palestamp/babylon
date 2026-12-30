@@ -126,7 +126,6 @@ ignore = [
     "PLR0911", "PLR0912", "PLR0913", "PLR0915",  # size/complexity limits
     "E501",     # the formatter owns line length
     "PLR0917",  # too many positional arguments
-    "UP047",    # PEP 695 generics: not worth churn on two helpers
     "DJ001",    # nullable string fields are deliberate (language_code, ...) and need data migrations to change
     "DJ008",    # __str__ on the remaining models: not wanted
 ]

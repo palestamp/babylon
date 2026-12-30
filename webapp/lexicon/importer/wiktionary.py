@@ -184,7 +184,7 @@ def read_dutch(path: Path) -> Iterator[DutchEntry]:
             continue
         entry = DutchEntry(word, pos)
         if pos == "noun":
-            tags = set(data.get("tags", ())) | {t for s in senses for t in s.get("tags", ())}
+            tags = set(data.get("tags", ())) | {*s.get("tags", ()) for s in senses}
             entry.article = article_of(_TAG_ARTICLE[t] for t in tags if t in _TAG_ARTICLE)
         for translation in _translations(data):
             target = (translation.get("word") or "").strip()
@@ -204,7 +204,7 @@ def read_dutch(path: Path) -> Iterator[DutchEntry]:
             elif pos == "verb" and not tags & _COMPOUND and " " not in form.removeprefix("te "):
                 entry.forms.append((form, " ".join(item.get("tags", ()))))
         if pos == "verb":
-            entry.auxiliaries = auxiliaries(entry.auxiliaries, {t for s in senses for t in s.get("tags", ())})
+            entry.auxiliaries = auxiliaries(entry.auxiliaries, {*s.get("tags", ()) for s in senses})
         yield entry
 
 

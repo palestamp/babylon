@@ -92,6 +92,8 @@ MIDDLEWARE = [
     "django_htmx.middleware.HtmxMiddleware",
 ]
 
+TEST_RUNNER = "webapp.test_runner.StrictRunner"  # deprecations of the next Django fail the run
+
 ROOT_URLCONF = "webapp.urls"
 
 TEMPLATES = [

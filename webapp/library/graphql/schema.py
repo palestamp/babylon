@@ -17,8 +17,6 @@ from .. import models
 from ..ownership import owned_q, sold_q
 from .types import Book, List, Review, Work, reader_of
 
-_M = t.TypeVar("_M", bound=Model)
-
 MAX_PAGE_SIZE = 500
 DEFAULT_PAGE_SIZE = 100
 MAX_QUERY_DEPTH = 7
@@ -26,7 +24,7 @@ MAX_QUERY_ALIASES = 15
 MAX_QUERY_TOKENS = 2000
 
 
-def paginate(qs: QuerySet[_M], limit: int, offset: int) -> QuerySet[_M]:
+def paginate[M: Model](qs: QuerySet[M], limit: int, offset: int) -> QuerySet[M]:
     """Slice a queryset to a page; `limit` is clamped to [0, MAX_PAGE_SIZE]."""
     offset = max(0, offset)
     return qs[offset : offset + max(0, min(limit, MAX_PAGE_SIZE))]
@@ -105,9 +103,9 @@ class Query:
 
 extensions: list[t.Any] = [
     DjangoOptimizerExtension,
-    QueryDepthLimiter(max_depth=MAX_QUERY_DEPTH),
-    MaxAliasesLimiter(max_alias_count=MAX_QUERY_ALIASES),
-    MaxTokensLimiter(max_token_count=MAX_QUERY_TOKENS),
+    lambda: QueryDepthLimiter(max_depth=MAX_QUERY_DEPTH),
+    lambda: MaxAliasesLimiter(max_alias_count=MAX_QUERY_ALIASES),
+    lambda: MaxTokensLimiter(max_token_count=MAX_QUERY_TOKENS),
 ]
 if not settings.DEVELOPMENT:
     extensions.append(DisableIntrospection)

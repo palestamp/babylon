@@ -61,3 +61,5 @@ curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
 { list(slug: "favourites") { name books { title } } }
 { reviews(bookId: 1) { rating review dateRead } }
 ```
+
+- Books from `Book.objects.with_cover()` are in `FETCH_RAISE` mode: a relation that wasn't joined (or a cover blob) raises instead of loading lazily; join or prefetch it.

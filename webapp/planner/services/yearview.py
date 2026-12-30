@@ -9,6 +9,7 @@ queries, nothing stored."""
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
+from itertools import batched
 
 from ..models import Series
 from .scheduler import Occurrence
@@ -245,7 +246,7 @@ def build_year(
         opens = month_of(monday) if not weeks or month_of(monday) != month_of(weeks[-1].monday) else None
         weeks.append(WeekCell(monday, current=monday == this_week, opens=opens))
         monday += WEEK
-    rows = [Row(weeks[n : n + COLUMNS]) for n in range(0, len(weeks), COLUMNS)]
+    rows = [Row(list(five)) for five in batched(weeks, COLUMNS, strict=False)]
     for row in rows:
         for n, week in enumerate(row.weeks):
             if week.current:
