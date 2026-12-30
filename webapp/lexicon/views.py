@@ -76,6 +76,16 @@ def home(request: HttpRequest, dictionary: str) -> HttpResponse:
     return response
 
 
+def _examples_url(request: HttpRequest) -> str:
+    """The page with every quotation unfolded, or folded again if they are; the way back to Saved stays."""
+    params = {name: str(value) for name, value in request.GET.items() if name != "examples"}
+    if params.get("from") == "search":  # already looked up
+        del params["from"]
+    if request.GET.get("examples") != "all":
+        params["examples"] = "all"
+    return f"{request.path}?{urlencode(params)}" if params else request.path
+
+
 def _word_page(
     request: HttpRequest, current: Dictionary, lemma: str, pos: str, extra: dict[str, object] | None = None
 ) -> HttpResponse:
@@ -91,6 +101,8 @@ def _word_page(
         "needs_cue": words.needs_cue(current, detail.kept),
         "missing": missing,
         "google": google.available(),
+        "all_examples": request.GET.get("examples") == "all",
+        "examples_url": _examples_url(request),
         "back": _saved_url(current, _asked(request)) if request.GET.get("from") == "saved" else "",
         "commonness": words.commonness(detail.entry.rank),
     }

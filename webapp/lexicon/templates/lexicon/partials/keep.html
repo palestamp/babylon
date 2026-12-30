@@ -1,3 +1,4 @@
 {% include 'lexicon/partials/save.html' %}
-{% include 'lexicon/partials/note.html' with oob=True %}
+{# a pause changes nothing of the note, and one half written stays #}
+{% if not managing %}{% include 'lexicon/partials/note.html' with oob=True %}{% endif %}
 {% include 'lexicon/partials/due.html' with oob=True %}
