@@ -377,7 +377,7 @@
   font-size: var(--fs-small);
 }
 
-.planner .chips > * + *::before {
+.planner .chips > :not(template) ~ :not(template)::before {
   content: "–";
   display: inline-block;
   margin-right: 0.45rem;
@@ -1375,6 +1375,10 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .dragging, .r
   align-items: center;
   gap: 0.4rem;
   margin: 0;
+}
+
+.partly-done-amount {
+  display: contents;
 }
 
 .partly-done-worth {

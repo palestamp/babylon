@@ -11,6 +11,7 @@ from planner.services.google_sync import SyncResult
 from planner.services.scheduler import replan
 from webapp.harness import McpCase
 
+from .dialogs import dialogs
 from .helpers import NOW, FrozenClockMixin, at, make_chain
 
 CALENDAR = "planner@example.com"
@@ -100,9 +101,11 @@ class SeriesPageTests(PageCase):
     def test_the_week_dialog_links_to_google_and_cannot_reschedule_it(self) -> None:
         page = self.client.get(reverse("planner:week")).content.decode()
 
-        self.assertIn("open in Google Calendar", page)
+        panels = dialogs(page).values()
+        self.assertTrue(all(panel["google_url"] for panel in panels if panel.get("imported")))
+        self.assertTrue(any(panel.get("imported") for panel in panels))
         self.assertNotIn("data-move=", page)
-        self.assertNotIn("Move to…", page)
+        self.assertFalse([panel for panel in panels if "move" in panel])
 
     def test_imported_events_look_different_from_your_own_on_the_week_and_the_list(self) -> None:
         Series.objects.create(
@@ -120,7 +123,7 @@ class SeriesPageTests(PageCase):
         self.assertIn("from Google Calendar", standup)
         self.assertNotIn("google", lunch.split('"', 1)[0])
         self.assertEqual(week.count('aria-label="from Google Calendar">g</span>'), 1)  # one Standup this week
-        self.assertIn('<span class="chip chip-google"', week)  # and its panel says so
+        self.assertTrue(any(panel.get("imported") for panel in dialogs(week).values()))  # and its panel says so
         self.assertEqual(listing.count('<tr class="google">'), 1)
         mine, folded = listing.split('<details class="google-fold">')
         self.assertIn("Lunch", mine)

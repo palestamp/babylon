@@ -1,0 +1,54 @@
+/* Saving in the background, one change at a time: a dropped block, and the forms of the dialog, the day budgets, the
+   Undo button and Cmd/Ctrl+Z. The answer replaces the week (`week-view.js`). */
+(() => {
+  const week = window.PlannerWeek;
+
+  async function send(address, body) {
+    const response = await fetch(address, { method: "POST", body, credentials: "same-origin" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    await week.show(response);
+  }
+
+  function failed() {
+    const note = document.createElement("div");
+    note.className = "alert alert-warning";
+    note.textContent = "That change could not be saved. Reload the page and try again.";
+    document.getElementById("messages").replaceChildren(note);
+    setTimeout(() => location.reload(), 1200); // show what is really stored
+  }
+
+  // a block that was dragged, at its new time (the same "place" view as the forms, unless `address` says otherwise)
+  week.save = async (block, values, address) => {
+    const form = week.root.querySelector("#week-move");
+    const body = new FormData(form);
+    for (const [name, value] of Object.entries(values)) body.set(name, value);
+    week.saving = true;
+    block.classList.add("saving");
+    try {
+      await send(address || form.action, body);
+    } catch (error) {
+      block.classList.remove("saving");
+      if (block.parentElement === week.root) block.remove();
+      block.style.transform = "";
+      block.style.height = block.dataset.height;
+      failed();
+    } finally {
+      week.saving = false;
+    }
+  };
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (!form.closest(".week-modal, .week-budget, #messages, #undo-form")) return;
+    event.preventDefault();
+    if (week.saving) return;
+    week.saving = true;
+    try {
+      await send(form.action, new FormData(form, event.submitter));
+    } catch (error) {
+      failed();
+    } finally {
+      week.saving = false;
+    }
+  });
+})();

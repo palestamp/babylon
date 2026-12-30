@@ -10,6 +10,7 @@ from planner.models import Series, Skip, Step, StepPart
 from planner.services import editing, scheduler
 from planner.services.scheduler import replan
 
+from .dialogs import dialogs
 from .helpers import FrozenClockMixin, at, make_chain, make_work
 
 
@@ -392,7 +393,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.post("planner:place", kind="part", id=part.pk, when_0=f"{local:%Y-%m-%d}", when_1=f"{local:%H:%M}")
         page = self.client.get(reverse("planner:week"), {"start": f"{local:%Y-%m-%d}"})
         self.assertTrue(first.parts.get().pinned)
-        self.assertContains(page, ">Schedule automatically<", count=1)  # only the pinned part offers it
+        offered = [d for d in dialogs(page.content.decode()).values() if "unpin" in d]
+        self.assertEqual(len(offered), 1)  # only the pinned part offers it
 
         self.post("planner:part_unpin", part.pk)
         self.assertFalse(first.parts.get().pinned)
@@ -428,7 +430,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         bad = self.post("planner:place", kind="part", id=part.pk, when_0="", follow=True)
         self.post("planner:place", kind="part", id=part.pk, when_0="2030-01-07", when_1="17:30")
 
-        self.assertContains(page, "Move to…")
+        self.assertTrue(any("move" in panel for panel in dialogs(page.content.decode()).values()))
         self.assertContains(bad, "Pick a date and a time")
         part.refresh_from_db()
         self.assertTrue(part.pinned)
@@ -479,7 +481,8 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
 
         self.assertContains(response, "Practice (1/2)")
         self.assertContains(response, "Practice (2/2)")
-        self.assertContains(response, 'title="part 1 of 2">1/2</span>')  # in the dialog, after the step's name
+        steps = [panel["step"] for panel in dialogs(response.content.decode()).values() if "step" in panel]
+        self.assertEqual(sorted((step["part"], step["parts"]) for step in steps), [(1, 2), (2, 2)])
 
     def test_the_series_page_finishes_and_reopens_parts_in_order(self) -> None:
         first, second = (reverse("planner:part_done", args=[p.pk]) for p in self.step.parts.order_by("index"))
@@ -530,7 +533,10 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         url = reverse("planner:part_partly_done", args=[first.pk])
 
         page = self.client.get(reverse("planner:week"), {"start": timezone.localdate(first.start).isoformat()})
-        self.assertContains(page, "of 100 pages done", count=1)
+        offered = [d["finish"]["left"] for d in dialogs(page.content.decode()).values() if "finish" in d]
+        self.assertEqual(
+            [(left["amount"], left["unit"], left["remaining"]) for left in offered], [(100, "pages", False)]
+        )
 
         wrong = self.client.post(url, {"amount": "some", "resume": "hour"}, follow=True)
         self.assertContains(wrong, "as a whole number")
@@ -541,7 +547,8 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
 
         rest = self.step.parts.filter(done_at__isnull=True).order_by("index")[0]
         page = self.client.get(reverse("planner:week"), {"start": timezone.localdate(rest.start).isoformat()})
-        self.assertContains(page, "of 75 remaining pages done", count=1)
+        offered = [d["finish"]["left"] for d in dialogs(page.content.decode()).values() if "finish" in d]
+        self.assertEqual([(left["amount"], left["unit"], left["remaining"]) for left in offered], [(75, "pages", True)])
         url = reverse("planner:part_partly_done", args=[rest.pk])
         done = self.client.post(url, {"amount": "75", "resume": "tomorrow"}, follow=True)
         self.assertContains(done, "the step is finished")
@@ -567,7 +574,8 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
             start = timezone.localdate(scheduler.current()[1].placements[self.step.pk].start)
             week = reverse("planner:week") + f"?start={(start - timedelta(days=start.weekday())).isoformat()}"
             with self.subTest(shown=shown):
-                self.assertEqual(b'name="clear"' in self.client.get(week).content, shown)
+                panels = dialogs(self.client.get(week).content.decode()).values()
+                self.assertEqual(any("wait" in panel for panel in panels), shown)
 
         Step.objects.filter(pk=self.step.pk).update(pinned_not_before=wait)
         back = self.client.post(clear, {"clear": "1", "next": series})
@@ -580,8 +588,9 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         move = reverse("planner:step_move", args=[self.step.pk])
         page = self.client.get(reverse("planner:week"))
         self.assertContains(page, f'data-step-move="{move}"', count=2)
-        self.assertContains(page, "Postpone…", count=2)
-        self.assertContains(page, ">tomorrow</button>", count=1)  # its second part is tomorrow already
+        later = [panel["later"] for panel in dialogs(page.content.decode()).values() if "later" in panel]
+        self.assertEqual(len(later), 2)
+        self.assertEqual(len([offer for offer in later if "tomorrow" in offer]), 1)  # its second part is tomorrow
 
         first = self.step.parts.order_by("index").first()
         assert first is not None
