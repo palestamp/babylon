@@ -14,6 +14,8 @@ from django.contrib.auth.models import PermissionsMixin, User
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest
 
+from webapp.access import can_open
+
 ADD_BOOK = "library.add_book"
 CHANGE_BOOK = "library.change_book"
 DELETE_BOOK = "library.delete_book"
@@ -35,6 +37,13 @@ GROUPS = {
 def may(user: Any, permission: str) -> bool:
     """Whether `user` (any request user, anonymous included) holds `permission`."""
     return isinstance(user, PermissionsMixin) and user.has_perm(permission)
+
+
+def api_refusal(user: Any) -> str | None:
+    """Why `user` may not use the GraphQL API; None when they may."""
+    if not can_open(user, "library"):
+        return "This account may not open the library"
+    return None if may(user, USE_LIBRARY_API) else "This account may not use the library's API"
 
 
 def person(request: HttpRequest) -> User:

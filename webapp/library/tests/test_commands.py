@@ -41,6 +41,15 @@ class GenerateApiTokenTests(TestCase):
         self.assertEqual(self.user.api_tokens.count(), 1)
         self.assertIsNotNone(self.user.api_tokens.get().expires_at)
 
+    def test_a_purpose_has_one_working_token(self):
+        self.assertIn("#", run("generate_api_token", "tok", purpose="backup"))
+        with self.assertRaisesMessage(CommandError, "already has a working token for this: #"):
+            run("generate_api_token", "tok", purpose="backup")
+        run("generate_api_token", "tok", purpose="backup", revoke_existing=True)
+        self.assertEqual(self.user.api_tokens.get().purpose, "backup")
+        with self.assertRaisesMessage(CommandError, "100 characters"):
+            run("generate_api_token", "tok", purpose="x" * 101)
+
     def test_unknown_user_and_bad_expiry(self):
         with self.assertRaisesMessage(CommandError, "does not exist"):
             run("generate_api_token", "nobody")

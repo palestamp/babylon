@@ -50,7 +50,7 @@ All under `tests/` except browser tests (`test_browser/`, builders in `browser.p
 
 ## GraphQL samples
 
-`POST /library/api/graphql/` with `Authorization: Token <token>` (see `generate_api_token`) or a session. Fields are camelCase; `books` takes `search` (library search syntax), `owned`, `sold`, `read`, `list` (slug), `limit`, `offset`.
+`POST /library/api/graphql/` with `Authorization: Token <token>` (made in the admin or with `generate_api_token`; a person has one working token per purpose, `ApiToken.same_purpose`) or a session. Fields are camelCase; `books` takes `search` (library search syntax), `owned`, `sold`, `read`, `list` (slug), `limit`, `offset`.
 
 ```bash
 curl -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
