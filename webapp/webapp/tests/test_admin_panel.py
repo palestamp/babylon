@@ -7,14 +7,16 @@ from typing import Any
 from unittest import mock
 
 from django.contrib import admin
-from django.contrib.auth import authenticate, get_user_model
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth import authenticate
 from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
-from oauth2_provider.models import AccessToken, RefreshToken, get_application_model
+from oauth2_provider.models import AccessToken, RefreshToken, get_application_model, get_grant_model
+from oauth2_provider.oauth2_validators import OAuth2Validator
 
 from library.models import ApiToken
 from webapp.access import APP_PERMISSIONS, can_open, opened_by
@@ -22,6 +24,7 @@ from webapp.admin_panel.people import PersonAdmin
 from webapp.admin_panel.site import SECTIONS, PanelSite
 from webapp.admin_panel.tags import labelled
 from webapp.harness import MCP_URL, QueryBudgetCase
+from webapp.mcp_server.clients import LOGIN_KEPT, live_logins, logins, state
 
 INDEX = reverse("admin:index")
 PEOPLE = reverse("admin:auth_user_changelist")
@@ -63,6 +66,12 @@ class PanelCase(TestCase):
     def setUp(self) -> None:
         self.owner = User.objects.create_superuser("owner", password=PASSWORD)
         self.client.force_login(self.owner)
+
+    def mcp_status(self, token: str) -> int:
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        return self.client.post(
+            MCP_URL, body, content_type="application/json", headers={"Authorization": f"Bearer {token}"}
+        ).status_code
 
 
 class SiteTests(PanelCase):
@@ -269,6 +278,127 @@ class LastOwnerTests(PanelCase):
         self.assertTrue(User.objects.get(pk=other.pk).is_superuser)
 
 
+def state_now(login: RefreshToken) -> str:
+    return state(logins().get(pk=login.pk))
+
+
+class ConnectionTests(PanelCase):
+    """What the pages say of a login, and ending one person's."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ann = User.objects.create_user("ann")
+        self.ann.user_permissions.add(Permission.objects.get(codename="open_library"))
+        self.app = make_client()
+
+    def test_a_login_ends_when_the_provider_refuses_it(self) -> None:
+        access, login = connect(self.app, self.ann, "a")
+        now = timezone.now()
+        RefreshToken.objects.update(created=now - LOGIN_KEPT - timedelta(minutes=30))  # (not what counts)
+        second = timedelta(seconds=1)
+        for expires, expected in (
+            (now - LOGIN_KEPT + second, "works"),
+            (now - LOGIN_KEPT, "expired"),
+            (now - LOGIN_KEPT - second, "expired"),
+        ):
+            with self.subTest(expires=expires), mock.patch("django.utils.timezone.now", return_value=now):
+                AccessToken.objects.filter(pk=access.pk).update(expires=expires)
+                works = expected == "works"
+                self.assertEqual(state_now(login), expected)
+                self.assertEqual(live_logins().exists(), works)
+                accepted = OAuth2Validator().validate_refresh_token("refresh-a", self.app, mock.Mock())
+                self.assertEqual(accepted, works)
+
+    def test_an_orphan_and_a_switched_off_person_are_listed_but_not_in_use(self) -> None:
+        access, orphan = connect(self.app, self.ann, "a")
+        access.delete()
+        bob = User.objects.create_user("bob", is_active=False)
+        connect(self.app, bob, "b")
+
+        self.assertEqual(state_now(orphan), "broken: it can't be refreshed")
+        self.assertFalse(OAuth2Validator().validate_refresh_token("refresh-a", self.app, mock.Mock()))
+        self.assertContains(self.client.get(INDEX), "1 set up, 0 in use")
+        page = self.client.get(CLIENTS)
+        self.assertContains(page, ">ann</a>: broken: it can&#x27;t be refreshed")
+        self.assertContains(page, ">bob</a>: off: the person can&#x27;t log in")
+
+        data = {"action": "disconnect", "_selected_action": [self.app.pk]}
+        self.assertContains(self.client.post(CLIENTS, data, follow=True), "Disconnected Claude: 2 people.")
+        self.assertFalse(logins().exists())
+
+    def test_each_person_is_listed_once_with_their_longest_login(self) -> None:
+        connect(self.app, self.owner, "o")
+        connect(self.app, self.ann, "new")
+        old, _ = connect(self.app, self.ann, "old")
+        AccessToken.objects.filter(pk=old.pk).update(expires=timezone.now() - LOGIN_KEPT)
+
+        page = self.client.get(CLIENTS)
+
+        self.assertContains(page, ">ann</a>: works", count=1)
+        self.assertContains(page, ">owner</a>: works", count=1)
+        self.assertNotContains(page, "expired")
+
+    def test_a_person_s_page_says_what_each_login_reaches(self) -> None:
+        self.assertContains(self.client.get(person_url(self.ann)), "none")
+        access, _ = connect(self.app, self.ann, "a")
+        AccessToken.objects.filter(pk=access.pk).update(scope="planner:read library:read")
+        self.grant(self.ann, make_client("Half way"))
+
+        page = self.client.get(person_url(self.ann))
+
+        self.assertContains(page, "allowed: library:read, planner:read")
+        self.assertContains(page, "works now: library:read<")
+        self.assertContains(page, "A login not finished yet", count=1)
+        self.assertNotContains(page, "access-a")
+        self.ann.user_permissions.clear()
+        self.assertContains(self.client.get(person_url(self.ann)), "works now: nothing")
+
+    def test_one_person_is_disconnected_from_one_app_once_confirmed(self) -> None:
+        other = make_client("Other")
+        connect(self.app, self.ann, "ann")
+        connect(self.app, self.owner, "owner")
+        connect(other, self.ann, "other")
+        self.grant(self.ann, self.app)
+        kept = [self.grant(self.owner, self.app), self.grant(self.ann, other)]
+        tokens = ("access-ann", "access-owner", "access-other")
+        url = reverse("admin:auth_user_disconnect", args=[self.ann.pk, self.app.pk])
+        self.assertContains(self.client.get(person_url(self.ann)), f'href="{url}"')
+
+        self.assertContains(self.client.get(url), "Disconnect ann from Claude?")
+        self.assertEqual([self.mcp_status(token) for token in tokens], [200, 200, 200])
+
+        page = self.client.post(url, follow=True)
+
+        self.assertRedirects(page, person_url(self.ann))
+        self.assertContains(page, "Disconnected ann from Claude.")
+        self.assertEqual([self.mcp_status(token) for token in tokens], [401, 200, 200])
+        self.assertEqual(set(get_grant_model().objects.all()), set(kept))
+        self.assertEqual(LogEntry.objects.filter(change_message__startswith="Disconnected").count(), 2)
+
+    def test_only_owners_disconnect(self) -> None:
+        connect(self.app, self.owner, "a")
+        url = reverse("admin:auth_user_disconnect", args=[self.owner.pk, self.app.pk])
+        self.client.force_login(self.ann)
+        self.assertRedirects(
+            self.client.post(url), f"{reverse('admin:login')}?next={url}", fetch_redirect_response=False
+        )
+        self.assertEqual(self.mcp_status("access-a"), 200)
+
+        self.client.force_login(self.owner)
+        for args in ([self.owner.pk, 999], [999, self.app.pk]):
+            self.assertEqual(self.client.post(reverse("admin:auth_user_disconnect", args=args)).status_code, 404)
+
+    def grant(self, user: User, client: Any) -> Any:
+        """A login half way through."""
+        return get_grant_model().objects.create(
+            user=user,
+            application=client,
+            code=f"code-{user.pk}-{client.pk}",
+            expires=timezone.now() + timedelta(minutes=1),
+            redirect_uri="https://claude.ai/api/mcp/auth_callback",
+        )
+
+
 class ClientTests(PanelCase):
     def test_the_secret_of_a_new_app_shows_once(self) -> None:
         uris = "https://claude.ai/api/mcp/auth_callback"
@@ -299,19 +429,13 @@ class ClientTests(PanelCase):
         client, other = make_client(), make_client("Other")
         connect(client, self.owner, "a")
         connect(other, self.owner, "b")
-        self.assertContains(self.client.get(CLIENTS), 'class="field-people">owner</td>', count=2)
+        self.assertContains(self.client.get(CLIENTS), ">owner</a>: works", count=2)
 
-        def status(token: str) -> int:
-            body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-            return self.client.post(
-                MCP_URL, body, content_type="application/json", headers={"Authorization": f"Bearer {token}"}
-            ).status_code
-
-        self.assertEqual(status("access-a"), 200)
+        self.assertEqual(self.mcp_status("access-a"), 200)
         data = {"action": "disconnect", "_selected_action": [client.pk]}
         self.assertContains(self.client.post(CLIENTS, data, follow=True), "Disconnected Claude: 1 person.")
 
-        self.assertEqual((status("access-a"), status("access-b")), (401, 200))
+        self.assertEqual((self.mcp_status("access-a"), self.mcp_status("access-b")), (401, 200))
         self.assertFalse(RefreshToken.objects.filter(application=client, revoked=None).exists())
         self.assertTrue(get_application_model().objects.filter(pk=client.pk).exists())
 
@@ -320,7 +444,8 @@ class AdminBudgetTests(QueryBudgetCase):
     made = 0
 
     def setUp(self) -> None:
-        self.client.force_login(get_user_model().objects.create_superuser("owner", password="p"))
+        self.owner = User.objects.create_superuser("owner", password="p")
+        self.client.force_login(self.owner)
         self.grow(1)
 
     def grow(self, count: int) -> None:
@@ -329,13 +454,19 @@ class AdminBudgetTests(QueryBudgetCase):
             user = User.objects.create_user(f"user{self.made}")
             user.groups.set(Group.objects.all())
             ApiToken.issue(user)
-            connect(make_client(f"app{self.made}"), user, str(self.made))
+            client = make_client(f"app{self.made}")
+            connect(client, user, str(self.made))
+            connect(client, self.owner, f"owner{self.made}")
 
     def test_overview(self) -> None:
         self.assert_budget(lambda: self.client.get(INDEX), 22)
 
     def test_people(self) -> None:
         self.assert_budget(lambda: self.client.get(PEOPLE), 8)
+
+    def test_a_person(self) -> None:
+        self.client.get(person_url(self.owner))  # (the first one also looks up the content types)
+        self.assert_budget(lambda: self.client.get(person_url(self.owner)), 11)
 
     def test_connected_apps(self) -> None:
         self.assert_budget(lambda: self.client.get(CLIENTS), 8)

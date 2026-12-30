@@ -1,0 +1,19 @@
+{% for app in apps %}
+  <section class="connected-app">
+    <h3>{{ app.client.name }}</h3>
+    <ul class="logins">
+      {% for row in app.logins %}
+        <li>
+          {{ row.state|capfirst }}
+          <span>refreshed {{ row.login.created }}{% if row.until %}, {% if row.state == 'expired' %}ended{% else %}until{% endif %} {{ row.until }}{% endif %}</span>
+          {% if row.granted %}
+            <span>allowed: {{ row.granted|join:", " }}</span>
+            <span>works now: {{ row.reaches|join:", "|default:"nothing" }}</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+      {% if app.unfinished %}<li>A login not finished yet</li>{% endif %}
+    </ul>
+    <a href="{% url 'admin:auth_user_disconnect' person.pk app.client.pk %}" aria-label="Disconnect from {{ app.client.name }}">Disconnect…</a>
+  </section>
+{% empty %}none{% endfor %}

@@ -1,0 +1,10 @@
+{% if rows %}
+  <ul class="logins">
+    {% for row in rows %}
+      <li>
+        <a href="{% url 'admin:auth_user_change' row.login.user_id %}">{{ row.login.user.get_username }}</a>: {{ row.state }}
+        <span>refreshed {{ row.login.created }}{% if row.until %}, {% if row.state == 'expired' %}ended{% else %}until{% endif %} {{ row.until }}{% endif %}</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}nobody{% endif %}
