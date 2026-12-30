@@ -166,6 +166,6 @@ def week_dialogs(week: Week, actionable: set[int], tomorrow: date, work_label: i
     for day in week.days:
         for label_time in day.label_times:
             found[label_time.id] = _label_item(label_time, work_label) | {"of": "label"}
-        for block in day.blocks:
+        for block in [*day.early, *day.blocks]:
             found[block.id] = _item(block, actionable, tomorrow) | {"of": "item"}
     return found

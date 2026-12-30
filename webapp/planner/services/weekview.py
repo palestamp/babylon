@@ -120,6 +120,7 @@ class Block(Span):
 class Day:
     date: date
     blocks: list[Block] = field(default_factory=list)  # by start
+    early: list[Block] = field(default_factory=list)  # over by 06:00, so not on the grid: named in the day's head
     label_times: list[LabelBlock] = field(default_factory=list)  # where your labels lie: under the blocks, in own lanes
     today: bool = False
     now_top: float | None = None  # where the "now" line goes, in percent, on today's column
@@ -131,6 +132,28 @@ class Day:
     def label_lanes(self) -> int:
         """How many labels lie next to each other at most."""
         return max((block.lanes for block in self.label_times), default=0)
+
+
+@dataclass
+class Entry:
+    """A line of the Today list: what is on now or still to come today."""
+
+    block: Block
+    current: bool  # it is on now
+    missed: bool  # your own pinned part, whose time is over, and not ticked off
+
+
+def agenda(day: Day, now: datetime) -> list[Entry]:
+    """What is left of `day`, by start: what hasn't ended, and pinned work that still needs ticking off."""
+    entries = []
+    for block in [*day.early, *day.blocks]:
+        occurrence = block.occurrence
+        missed = occurrence.end <= now and occurrence.step is not None and occurrence.pinned
+        if occurrence.done or (occurrence.end <= now and not missed):
+            continue
+        current = not missed and not occurrence.no_room and occurrence.start <= now
+        entries.append(Entry(block, current, missed))
+    return sorted(entries, key=lambda entry: entry.block.occurrence.start)
 
 
 @dataclass
@@ -221,6 +244,12 @@ def _on(day: date, start: datetime, end: datetime) -> tuple[int, int, bool, bool
     return (*shown, begin < DAY_START or start < day_start, end > day_end) if shown[0] < shown[1] else None
 
 
+def _early(day: date, start: datetime, end: datetime) -> bool:
+    """Whether it takes time of `day` only before the grid begins."""
+    opens = datetime.combine(day, time.min, tzinfo=start.tzinfo)
+    return opens < end <= opens.replace(hour=DAY_START // 60) and start < end
+
+
 def build_week(
     occurrences: Iterable[Occurrence],
     monday: date,
@@ -260,15 +289,17 @@ def build_week(
         )
         for occurrence, start, end in placed:
             shown = _on(day, start, end)
-            if shown is None:
+            early = shown is None and _early(day, start, end)
+            if shown is None and not early:
                 continue
-            column.blocks.append(
+            begin, finish, before, on = shown or (DAY_START, DAY_START, False, False)
+            (column.early if early else column.blocks).append(
                 Block(
                     occurrence=occurrence,
-                    begin=shown[0],
-                    finish=shown[1],
-                    from_before=shown[2],
-                    runs_on=shown[3],
+                    begin=begin,
+                    finish=finish,
+                    from_before=before,
+                    runs_on=on,
                     over=occurrence.step is None and occurrence.end <= now,
                     editable=_editable(occurrence, now, movable),
                     waits=_waits(occurrence, now),
@@ -295,6 +326,9 @@ def build_week(
                 )
         column.blocks.sort(key=lambda block: block.begin)
         column.label_times.sort(key=lambda block: block.begin)
+        column.early.sort(key=lambda block: block.occurrence.start)
+        for n, early_block in enumerate(column.early, start=1):
+            early_block.id = f"d{offset + 1}e{n}"
         kinds: list[tuple[str, Sequence[Span]]] = [("b", column.blocks), ("l", column.label_times)]
         for kind, blocks in kinds:
             _lanes(blocks)
