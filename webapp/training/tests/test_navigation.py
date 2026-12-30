@@ -26,11 +26,11 @@ class NavigationTests(TestCase):
             ("workout", [workout.pk], "training", "plan"),
             ("muscles", [], "training", "muscles"),
             ("exercises", [], "training", "exercises"),
-            ("meals", [], "food", None),
+            ("meals", [], "macros", None),
             ("stats", [], "stats", None),
-            ("measurements", [], "body", None),
-            ("measurements_new", [], "body", None),
-            ("measurements_edit", [check_in.pk], "body", None),
+            ("measurements", [], "measurements", None),
+            ("measurements_new", [], "measurements", None),
+            ("measurements_edit", [check_in.pk], "measurements", None),
         ):
             with self.subTest(page=name):
                 html = self.client.get(reverse(f"training:{name}", args=args)).content.decode()

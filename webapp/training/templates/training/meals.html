@@ -1,14 +1,14 @@
 {% extends 'training/base.html' %}
-{% block title %}Food · Training{% endblock %}
+{% block title %}Macros · Training{% endblock %}
 
 {% block training_tab %}{% endblock %}
-{% block food_tab %}active{% endblock %}
+{% block macros_tab %}active{% endblock %}
 {% block training_nav %}{% endblock %}
 
 {% block training_main %}
   <section class="training-panel">
     <header class="training-box-head">
-      <h1 class="training-title">Food</h1>
+      <h1 class="training-title">Macros</h1>
       <nav class="meal-days" aria-label="Day">
         {% if day < today %}<a class="btn btn-default training-icon-btn" href="{% url 'training:meals' %}">today</a>{% endif %}
         <a class="btn btn-default training-icon-btn" href="?day={{ previous|date:'Y-m-d' }}" aria-label="The day before">&larr;</a>

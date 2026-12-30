@@ -1,14 +1,14 @@
 {% extends 'training/base.html' %}
 {% load training_extras %}
-{% block title %}Body · Training{% endblock %}
+{% block title %}Measurements · Training{% endblock %}
 
 {% block training_tab %}{% endblock %}
-{% block body_tab %}active{% endblock %}
+{% block measurements_tab %}active{% endblock %}
 {% block training_nav %}{% endblock %}
 
 {% block training_main %}
   <section class="training-panel">
-    <h1 class="training-title">Body</h1>
+    <h1 class="training-title">Measurements</h1>
 
     <div class="training-actions"><a class="btn btn-primary" href="{% url 'training:measurements_new' %}">add measurement</a></div>
 

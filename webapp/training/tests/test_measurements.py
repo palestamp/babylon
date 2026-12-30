@@ -1,4 +1,4 @@
-"""The body tab: a check-in a day of weight, measurements and photos."""
+"""The measurements tab: a check-in a day of weight, measurements and photos."""
 
 from datetime import timedelta
 from decimal import Decimal

@@ -1,15 +1,15 @@
 {% extends 'training/base.html' %}
 {# A day's check-in: a new one, or `entry` being changed. #}
-{% block title %}{% if entry %}{{ entry.day|date:'j M Y' }}{% else %}Add measurement{% endif %} · Body · Training{% endblock %}
+{% block title %}{% if entry %}{{ entry.day|date:'j M Y' }}{% else %}Add measurement{% endif %} · Measurements · Training{% endblock %}
 
 {% block training_tab %}{% endblock %}
-{% block body_tab %}active{% endblock %}
+{% block measurements_tab %}active{% endblock %}
 {% block training_nav %}{% endblock %}
 
 {% block training_main %}
   <section class="training-panel">
     <header>
-      <span class="training-crumb"><a href="{% url 'training:measurements' %}">Body</a></span>
+      <span class="training-crumb"><a href="{% url 'training:measurements' %}">Measurements</a></span>
       <h1 class="training-title">{% if entry %}{{ entry.day|date:'D j M Y' }}{% else %}Add measurement{% endif %}</h1>
     </header>
     <form class="training-box" method="post" enctype="multipart/form-data">

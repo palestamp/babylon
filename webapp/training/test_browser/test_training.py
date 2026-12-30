@@ -34,10 +34,20 @@ class TestTrainingLayout(BrowserTestCase):
             expect(self.page.locator(".training-nav a[aria-current]")).to_have_text(page)
             expect(self.page.locator(".nav-tabs a.active")).to_have_text("training")
             self.assert_fits_the_screen()
-        for tab in ("food", "body"):
+        for tab in ("macros", "measurements", "stats"):
             self.page.locator(".nav-tabs").get_by_text(tab, exact=True).click()
             expect(self.page.locator(".nav-tabs a.active")).to_have_text(tab)
             expect(self.page.locator(".training-nav")).to_have_count(0)
+            self.assert_fits_the_screen()
+
+    def test_the_house_and_the_tabs_are_one_line_on_a_phone(self) -> None:
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("training:measurements")))
+        tops = self.page.evaluate(
+            "Array.from(document.querySelectorAll('.header-tabbed .nav-item'), e => e.getBoundingClientRect().top)"
+        )
+        self.assertEqual(len(tops), 5)
+        self.assertEqual(len(set(tops)), 1)
 
     def test_a_phone_s_page_has_one_gutter_and_no_frame(self) -> None:
         self.set_viewport("mobile")
