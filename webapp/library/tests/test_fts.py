@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from library.services.book_listing import add_snippets
 from library.tests.factories import owner
 
 
@@ -114,6 +115,7 @@ class FullTextSearchTests(TestCase):
     def test_snippet_marks_the_hit_in_the_description(self):
         self.book("Whale", description="Ishmael goes to sea. " * 10 + "A great whale appears.")
         found = self.Book.objects.search("whale", owner().pk).get()
+        add_snippets([found], "whale")
         self.assertIn("\x02whale\x03", found.search_snippet)
 
     def test_snippet_template_filter_escapes_html_and_strips_markdown(self):

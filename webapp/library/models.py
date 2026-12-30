@@ -125,13 +125,8 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
 
         match = self.search_service.text_match(q)
         if match:
-            found = self.search_service.fts_results(match)
-            queryset = queryset.annotate(
-                search_rank=self.search_service.lookup_sql({pk: rank for pk, (rank, _) in found.items()}, FloatField()),
-                search_snippet=self.search_service.lookup_sql(
-                    {pk: text for pk, (_, text) in found.items()}, CharField()
-                ),
-            )
+            ranks = self.search_service.fts_ranks(match)
+            queryset = queryset.annotate(search_rank=self.search_service.lookup_sql(ranks, FloatField()))
 
         # every order ends in the pk, so that equal books keep their places from page to page
         field = order_by.removeprefix("-")  # relevance and random are no columns, and have no direction
@@ -146,14 +141,14 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
                 ranking.append(F("semantic_score").desc(nulls_last=True))
             if match:
                 ranking.append(F("search_rank").asc(nulls_last=True))
-            return queryset.order_by(*ranking, "title", "pk").distinct()
+            return queryset.order_by(*ranking, "title", "pk")
 
         if field == "random":
             # generate random number based on today's date and book id
             # This should produce stable random sorting that changes daily
             day = "(CAST(strftime('%%s', 'now', 'start of day') AS INTEGER) / 86400)"
             shuffled = RawSQL(f'((("library_book"."id" + {day}) * 2654435761) %% 4294967296)', ())
-            return queryset.order_by(shuffled, "pk").distinct()
+            return queryset.order_by(shuffled, "pk")
         if field == "title":
             ob = Case(
                 When(title__iregex=r"^[Tt][Hh][Ee] ", then=Substr("title", 5)),
@@ -162,9 +157,9 @@ class SearchBookQuerySet(models.QuerySet["Book"]):
                 default="title",
                 output_field=CharField(),
             )
-            return queryset.order_by(ob.desc() if order_by[0] == "-" else ob.asc(), "pk").distinct()
+            return queryset.order_by(ob.desc() if order_by[0] == "-" else ob.asc(), "pk")
 
-        return queryset.order_by(order_by, "pk").distinct()
+        return queryset.order_by(order_by, "pk")
 
 
 class Book(models.Model):  # type: ignore[django-manager-missing]  # RankedModel hides ListAssignment from the plugin

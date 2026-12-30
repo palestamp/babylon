@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from library.models import Book
+from library.services.book_listing import add_snippets
 from library.services.book_search import BookSearch, QueryParser, more_filters, parse
 
 from .factories import make_book, make_list, make_review, owner
@@ -43,6 +44,19 @@ class SortingTests(TestCase):
             with self.subTest(query=query):
                 twins = [book.pk for book in Book.objects.search(query, owner().pk) if book.title == "Harbour"]
                 self.assertEqual(twins, sorted(twins))
+
+
+class RankLookupTests(TestCase):
+    def test_ranks_and_snippets_reach_books_in_every_bucket(self) -> None:
+        best = make_book(pk=5, title="Harbour harbour", description="The harbour.")
+        other = make_book(pk=BookSearch.LOOKUP_BUCKET * 3 + 1, title="Town", description="Near a harbour.")
+
+        found = list(Book.objects.search("harbour", owner().pk))
+        add_snippets(found, "harbour")
+
+        self.assertEqual(found, [best, other])
+        self.assertTrue(all(book.search_rank is not None for book in found))
+        self.assertIn("\x02harbour\x03", found[1].search_snippet)
 
 
 class ParsingTests(TestCase):

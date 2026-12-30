@@ -84,7 +84,14 @@ class ViewQueryBudgets(QueryBudgetTestCase):
         self.assert_budget(lambda: self.client.get(reverse("library:book_list"), HTTP_HX_REQUEST="true"), 8)
 
     def test_book_list_search(self) -> None:
-        self.assert_budget(lambda: self.client.get(reverse("library:book_list"), {"q": "#own book"}), 9)
+        # with words to match: their ranks, and the snippets of the page's books
+        url = reverse("library:book_list")
+        assert self.client.get(url, {"search": "#own book"}).context["total_count"]
+        self.assert_budget(lambda: self.client.get(url, {"search": "#own book"}), 11)
+
+    def test_book_list_search_fragment(self) -> None:
+        url = reverse("library:book_list")
+        self.assert_budget(lambda: self.client.get(url, {"search": "#own book"}, HTTP_HX_REQUEST="true"), 7)
 
     def test_book_detail(self) -> None:
         book = Book.objects.first()
