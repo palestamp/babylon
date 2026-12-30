@@ -13,6 +13,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.models import User
 from django.db import transaction
+from django.db.models.functions import Length
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -26,6 +27,7 @@ from webapp.access import can_open
 
 from ..models import Meal, MealKey
 from ..photos import PhotoField
+from ..recordings import RecordingField
 from ..services import meals as diary
 from .common import lifter
 
@@ -41,7 +43,7 @@ class Capture(PhotoForm):
     event = forms.UUIDField(required=False)
 
     def clean(self) -> None:
-        if not self.errors and not self.cleaned_data.get("photo") and not self.cleaned_data.get("note"):
+        if not self.errors and not any(self.cleaned_data.get(name) for name in ("photo", "note", "audio")):
             raise forms.ValidationError("Add a photo or note.")
 
     def fields_of_a_new_meal(self) -> dict[str, Any]:
@@ -67,6 +69,15 @@ class Capture(PhotoForm):
                 meal.save(update_fields=["assumptions"])
                 return True, f"Saved without an estimate. {limit}"
         return True, "Saved. Estimating calories and protein."
+
+
+class PhoneCapture(Capture):
+    """What Shortcuts sends: the note may be spoken."""
+
+    audio = RecordingField()
+
+    def fields_of_a_new_meal(self) -> dict[str, Any]:
+        return {**super().fields_of_a_new_meal(), "recording": self.cleaned_data["audio"]}
 
 
 def check_numbers(kcal: int | None, protein: int | None) -> None:
@@ -171,7 +182,7 @@ class Edit(PhotoForm):
             return  # what it has stays: an old meal may have neither, once its photo is deleted
         note = fields["note"] if "note" in changed else self.meal.note
         photo = fields["photo"] or (self.meal.jpeg and not fields["remove_photo"])
-        if not note and not photo:
+        if not note and not photo and not self.meal.recording:
             raise forms.ValidationError("Keep a photo or a note.")
 
     def save(self) -> None:
@@ -186,6 +197,9 @@ class Edit(PhotoForm):
             if "note" in changed:
                 meal.note = fields["note"]
                 saved.add("note")
+                if meal.note:  # what was typed is said instead of a recording that isn't text yet
+                    meal.recording = b""
+                    saved.add("recording")
             if photo:
                 meal.jpeg = fields["photo"]
                 saved.add("jpeg")
@@ -222,6 +236,11 @@ def digest(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
+def refuse(why: str, status: int) -> JsonResponse:
+    """`message` is what the shortcut speaks, whatever happened."""
+    return JsonResponse({"error": why, "message": why}, status=status)
+
+
 @login_not_required
 @csrf_exempt
 @require_POST
@@ -229,13 +248,17 @@ def capture(request: HttpRequest) -> JsonResponse:
     header = request.headers.get("Authorization", "")
     secret = header.removeprefix("Bearer ")
     if not secret.startswith("meal_") or secret == header:
-        return JsonResponse({"error": "Meal key required."}, status=401)
+        return refuse("Meal key required.", 401)
     key = MealKey.objects.select_related("user").filter(digest=digest(secret)).first()
     if key is None or not key.user.is_active or not can_open(key.user, "training"):
-        return JsonResponse({"error": "Invalid or revoked meal key."}, status=401)
-    form = Capture(request.POST, request.FILES)
+        return refuse("Invalid or revoked meal key.", 401)
+    form = PhoneCapture(request.POST, request.FILES)
     if not form.is_valid():
-        return JsonResponse({"error": list(form.errors.values())[0][0]}, status=400)
+        return refuse(str(list(form.errors.values())[0][0]), 400)
+    if form.cleaned_data["audio"] and not settings.OPENAI_API_KEY:
+        return refuse("Not saved. Recordings need the AI, which is switched off here.", 400)
+    if form.cleaned_data["audio"] and not key.estimate:
+        return refuse("Not saved. Recordings need a key with estimates switched on.", 400)
     created, message = form.record(key.user, key.estimate)
     return JsonResponse({"saved": True, "created": created, "message": message}, status=201 if created else 200)
 
@@ -307,6 +330,7 @@ class Row:
     edit: Edit
     waiting: bool
     has_photo: bool
+    has_recording: bool = False  # not turned into text yet
     opened: bool = False  # with its edit form open
 
     @property
@@ -327,11 +351,12 @@ class Row:
     @property
     def can_estimate(self) -> bool:
         """Whether there is anything to send (an old photo is deleted) and no estimate is on its way."""
-        return not self.waiting and bool(self.meal.note or self.has_photo)
+        return not self.waiting and bool(self.meal.note or self.has_photo or self.has_recording)
 
     @property
     def title(self) -> str:
-        return self.meal.note or (self._named_by_ai or ["Photo" if self.has_photo else "Meal"])[0].rstrip(".")
+        kind = "Recording" if self.has_recording else "Photo" if self.has_photo else "Meal"
+        return self.meal.note or (self._named_by_ai or [kind])[0].rstrip(".")
 
     @property
     def detail(self) -> str:
@@ -342,16 +367,17 @@ def day_context(user: User, day: date, *, edit: Edit | None = None, opened: str 
     """The meals eaten on `day`. `edit` is a refused form of one of them, `opened` the pk of one to show in full."""
     now, today = timezone.now(), timezone.localdate()
     start, end = diary.day_start(day), diary.day_start(day + timedelta(days=1))
-    mine = Meal.objects.of(user).defer("jpeg")
+    mine = Meal.objects.of(user).defer("jpeg", "recording")
     eaten = mine.filter(eaten__gte=start, eaten__lt=end)  # ranges, not dates: the index on (user, eaten) does it
     rows = list(eaten.order_by("-eaten"))
-    photos = set(eaten.exclude(jpeg=b"").values_list("pk", flat=True))
+    sizes = eaten.values_list("pk", Length("jpeg"), Length("recording"))  # known without reading the files
+    has = {pk: (bool(photo), bool(recording)) for pk, photo, recording in sizes}
     listed = [
         Row(
             meal,
             edit if edit and edit.meal.pk == meal.pk else Edit(meal=meal),
             diary.is_waiting(meal, now),
-            meal.pk in photos,
+            *has.get(meal.pk, (False, False)),
             opened=str(meal.pk) == opened or bool(edit and edit.meal.pk == meal.pk),
         )
         for meal in rows
@@ -402,7 +428,7 @@ def correct(request: HttpRequest, event: UUID) -> HttpResponse:
     form = Edit(request.POST, request.FILES, meal=row)
     if form.is_valid() and action == "estimate":
         fields = form.cleaned_data
-        if not (fields["note"] or row.note or fields["photo"] or row.jpeg):
+        if not (fields["note"] or row.note or fields["photo"] or row.jpeg or row.recording):
             form.add_error(None, "Add a note or a photo to estimate from.")
     if not form.is_valid():
         return page(request, day, edit=form, status=400)

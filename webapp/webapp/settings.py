@@ -351,6 +351,8 @@ AI_MEAL_DAILY_LIMIT = int(os.environ.get("AI_MEAL_DAILY_LIMIT", "20"))  # estima
 # US dollars per million tokens of AI_MEAL_MODEL, for the spending shown in the admin
 AI_MEAL_INPUT_PRICE = os.environ.get("AI_MEAL_INPUT_PRICE", "1")
 AI_MEAL_OUTPUT_PRICE = os.environ.get("AI_MEAL_OUTPUT_PRICE", "5")
+AI_MEAL_SPEECH_MODEL = os.environ.get("AI_MEAL_SPEECH_MODEL", "gpt-transcribe")  # turns a spoken meal into its note
+AI_MEAL_SPEECH_PRICE = os.environ.get("AI_MEAL_SPEECH_PRICE", "0.0045")  # US dollars per minute of recording
 # `#about:"..."` search: at most AI_SEARCH_LIMIT books, and only those within AI_SEARCH_MARGIN (cosine)
 # of the best match; scores between a query and books sit in a narrow band, so an absolute cutoff is brittle.
 AI_SEARCH_LIMIT = int(os.environ.get("AI_SEARCH_LIMIT", "40"))

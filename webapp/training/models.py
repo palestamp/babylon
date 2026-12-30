@@ -357,6 +357,7 @@ class Meal(Owned):
     eaten_by_hand = models.BooleanField(default=False)
     note = models.CharField(max_length=1500, blank=True)
     jpeg = models.BinaryField(default=bytes)
+    recording = models.BinaryField(default=bytes)  # a spoken note, until it is written into `note`
     kcal = models.PositiveIntegerField(null=True)
     protein = models.PositiveIntegerField(null=True)
     status = models.CharField(max_length=16, default="saved")
@@ -383,6 +384,7 @@ class MealEstimate(Owned):
     model = models.CharField(max_length=100, blank=True)
     input_tokens = models.PositiveIntegerField(null=True)
     output_tokens = models.PositiveIntegerField(null=True)
+    speech_seconds = models.FloatField(null=True)  # of the recording that was turned into text
     cost = models.DecimalField("cost, $", max_digits=10, decimal_places=6, null=True)
 
     objects = OwnedQuerySet.as_manager()

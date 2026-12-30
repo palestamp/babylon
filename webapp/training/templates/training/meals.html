@@ -76,26 +76,27 @@
         <p class="training-empty">Nothing logged for this day.</p>
       {% endif %}
       {% for meal in elsewhere %}
-        <p class="training-row-detail">Logged this day, eaten <a href="{% url 'training:meals' %}?day={{ meal.eaten|date:'Y-m-d' }}">{{ meal.eaten|date:'D j M, H:i' }}</a>: {{ meal.note|default:'photo'|truncatechars:60 }}</p>
+        <p class="training-row-detail">Logged this day, eaten <a href="{% url 'training:meals' %}?day={{ meal.eaten|date:'Y-m-d' }}">{{ meal.eaten|date:'D j M, H:i' }}</a>: {{ meal.note|default:'no note yet'|truncatechars:60 }}</p>
       {% endfor %}
     </div>
 
     <details class="training-add training-about">
       <summary>log by voice from an iPhone</summary>
-      <p>Say “Hey Siri, log food”, take the photo, then say what it was and when: “two eggs and toast, yesterday morning”. Without a time it counts as eaten now. The AI reads the time, so the key needs estimates switched on.</p>
+      <p>Say “Hey Siri, log food”, take the photo, then say what it was and when, and tap to stop: “two eggs and toast, yesterday morning”. Without a time it counts as eaten now. The AI turns the recording into the meal's note and reads the time from it, so the key needs estimates switched on. The recording is deleted once it is text; one that fails is kept to try again, for 90 days at most.</p>
       <p>In the Shortcuts app, make a shortcut called “Log food” with these actions:</p>
       <ol class="meal-steps">
-        <li>Take Photo (leave it out in a second shortcut for notes alone)</li>
-        <li>Dictate Text: stop listening after a pause</li>
-        <li>Get Contents of URL: <code>{{ capture_url }}</code>, method POST, header <code>Authorization</code> = <code>Bearer YOUR_KEY</code>, request body Form, with a File field <code>photo</code> (the photo) and a Text field <code>note</code> (the dictated text)</li>
+        <li>Take Photo (leave it out in a second shortcut for your voice alone)</li>
+        <li>Record Audio: start immediately, finish on tap</li>
+        <li>Get Contents of URL: <code>{{ capture_url }}</code>, method POST, header <code>Authorization</code> = <code>Bearer YOUR_KEY</code>, request body Form, with a File field <code>photo</code> (the photo) and a File field <code>audio</code> (the recording)</li>
         <li>Get Dictionary Value: <code>message</code>, then Speak Text</li>
       </ol>
+      <p>A shortcut that sends dictated or typed text in a Text field <code>note</code> keeps working.</p>
       <form class="training-box" method="post" action="{% url 'training:meals' %}">
         {% csrf_token %}
         {% if key %}<p>You have a key; its meals are {% if key.estimate %}sent to the AI for an estimate{% else %}saved without an estimate{% endif %}.</p>{% endif %}
         {% if ai %}
           <div class="training-choice">
-            <label><input type="checkbox" name="estimate" {% if key.estimate %}checked{% endif %} /> send every photo and note from the shortcut to the AI provider for an estimate</label>
+            <label><input type="checkbox" name="estimate" {% if key.estimate %}checked{% endif %} /> send every photo, recording and note from the shortcut to the AI provider for an estimate</label>
           </div>
         {% endif %}
         <div class="training-actions">

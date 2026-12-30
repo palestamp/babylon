@@ -72,12 +72,23 @@ class MealEstimateAdmin(PanelAdmin):
     tab = "AI spending"
     noun = "estimate"
     intro = (
-        "Every AI estimate of a meal and what it cost, worked out from its tokens and the prices in the settings. "
+        "Every AI estimate of a meal and what it cost, worked out from its tokens, the length of a spoken note and the "
+        "prices in the settings. "
         "A dash: the provider reported no usage. The library's AI features are not counted."
     )
     change_list_template = "training/admin/spending.html"
 
-    list_display = ["requested_at", "spent", "user", "meal_number", "state", "model", "input_tokens", "output_tokens"]
+    list_display = [
+        "requested_at",
+        "spent",
+        "user",
+        "meal_number",
+        "state",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "speech",
+    ]
     list_display_links = None
     list_filter = ["user", "outcome", StuckFilter]
     list_select_related = ["user"]
@@ -146,3 +157,7 @@ class MealEstimateAdmin(PanelAdmin):
     @admin.display(description="cost", ordering="cost")
     def spent(self, row: MealEstimate) -> str:
         return dollars(row.cost)
+
+    @admin.display(description="speech", ordering="speech_seconds")
+    def speech(self, row: MealEstimate) -> str:
+        return "–" if row.speech_seconds is None else f"{row.speech_seconds:.0f} s"
