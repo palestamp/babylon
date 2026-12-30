@@ -6,10 +6,20 @@
 {% endblock %}
 
 {% block planner_main %}
-  <div class="list-page week-page{% if today_first %} today-view{% endif %}" x-data="plannerWeek" :class="{ 'today-view': todayView }" data-today-first="{{ today_first|yesno:'1,' }}" data-week-url="{% url 'planner:week' %}" @keydown.escape.window="close()">
-    <div class="week-views" role="group" aria-label="view">
-      <button type="button" class="btn btn-default btn-sm" :aria-pressed="todayView" @click="showToday()">Today</button>
-      <button type="button" class="btn btn-default btn-sm" :aria-pressed="!todayView" @click="showWeek()">Week</button>
+  <div class="list-page week-page{% if today_first %} today-view{% endif %}" x-data="plannerWeek" :class="{ 'today-view': todayView }" data-today-first="{{ today_first|yesno:'1,' }}" data-week-url="{% url 'planner:week' %}" data-new-url="{% url 'planner:series_new' %}" @keydown.escape.window="close()">
+    <div class="week-tools">
+      <div class="week-views" role="group" aria-label="view">
+        <button type="button" class="btn btn-default btn-sm" :aria-pressed="todayView" @click="showToday()">Today</button>
+        <button type="button" class="btn btn-default btn-sm" :aria-pressed="!todayView" @click="showWeek()">Week</button>
+      </div>
+      <div class="week-add" x-data="{ menu: false }" @click.outside="menu = false" @keydown.escape="menu = false">
+        <button type="button" class="btn btn-default btn-sm" id="week-add" aria-haspopup="true" :aria-expanded="menu" @click="menu = !menu">Add</button>
+        <div class="week-add-menu" x-show="menu" x-cloak>
+          <button type="button" class="btn btn-link btn-sm" @click="menu = false; add({ kind: 'event' })">Event</button>
+          <button type="button" class="btn btn-link btn-sm" @click="menu = false; add({ kind: 'project' })">Project</button>
+          <button type="button" class="btn btn-link btn-sm" @click="menu = false; add({ kind: 'step' })">Step</button>
+        </div>
+      </div>
     </div>
 
     <div class="page-head" id="week-head">
@@ -17,7 +27,7 @@
       {% include './partials/period_nav.html' with name='week' view='planner:week' param='start' previous=week.previous|date:'Y-m-d' current=this_week|date:'Y-m-d' next=week.next|date:'Y-m-d' %}
     </div>
 
-    <div id="week-body">
+    <div id="week-body" data-add-date="{{ add_date|date:'Y-m-d' }}">
     {% if warning %}<p class="alert alert-warning planner-unread" role="alert">{{ warning }} <a href="{% url 'planner:settings' %}#google">settings</a></p>{% endif %}
     {% if today %}
       <section class="week-today" aria-labelledby="week-today-head">
@@ -95,6 +105,8 @@
 
     {{ dialogs|json_script:"week-dialogs" }}
     {% include './partials/week_dialog.html' %}
+    {{ projects|json_script:"week-projects" }}
+    {% include './partials/week_add.html' %}
     </div>
   </div>
   <script src="{% static 'planner/js/week-view.js' %}"></script>

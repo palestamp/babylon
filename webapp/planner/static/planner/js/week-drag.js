@@ -254,4 +254,65 @@
   root.addEventListener("pointerup", (event) => finish(event, false));
   root.addEventListener("pointercancel", (event) => finish(event, true));
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(event, true); });
+
+  // --- empty time: drag over it with a mouse or pen to choose a range, or click or tap it for an hour
+
+  const DAY_START = 6 * 60;
+  let choosing = null, touched = false;
+
+  const empty = (target) => target.matches?.(".week-col, .week-label-tint, .week-rest, .week-now");
+  const clock = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+  const minuteAt = (column, y) => {
+    const { top, height } = column.getBoundingClientRect();
+    const minute = DAY_START + Math.round((((y - top) / height) * WEEK_SPAN) / SNAP) * SNAP;
+    return Math.min(24 * 60 - SNAP, Math.max(DAY_START, minute));
+  };
+  const addEvent = (column, from, minutes) => Alpine.$data(root).add({ kind: "event", date: column.dataset.date, time: clock(from), minutes });
+
+  function stopChoosing() {
+    if (!choosing) return;
+    choosing.mark?.remove();
+    choosing = null;
+    tip().hidden = true;
+  }
+
+  root.addEventListener("pointerdown", (event) => {
+    touched = event.pointerType === "touch"; // a finger scrolls the page: its taps come as clicks
+    if (touched || event.button !== 0 || week.saving || !empty(event.target)) return;
+    const column = event.target.closest(".week-col");
+    if (!column) return;
+    event.preventDefault(); // no text gets selected on the way
+    choosing = { column, y: event.clientY, from: minuteAt(column, event.clientY) };
+    column.setPointerCapture(event.pointerId);
+  });
+  root.addEventListener("pointermove", (event) => {
+    if (!choosing || (!choosing.mark && Math.abs(event.clientY - choosing.y) < THRESHOLD)) return;
+    if (!choosing.mark) {
+      choosing.mark = document.createElement("div");
+      choosing.mark.className = "week-select";
+      choosing.column.appendChild(choosing.mark);
+    }
+    const to = minuteAt(choosing.column, event.clientY);
+    const from = Math.min(choosing.from, to), until = Math.max(choosing.from, to, from + SNAP);
+    Object.assign(choosing, { start: from, minutes: until - from });
+    Object.assign(choosing.mark.style, { top: `${((from - DAY_START) / WEEK_SPAN) * 100}%`, height: `${((until - from) / WEEK_SPAN) * 100}%` });
+    const label = tip();
+    label.hidden = false;
+    label.textContent = `${clock(from)}–${clock(until % (24 * 60))} – ${span(until - from)}`;
+    label.style.left = `${Math.min(event.clientX + 14, window.innerWidth - label.offsetWidth - 4)}px`;
+    label.style.top = `${event.clientY + 14}px`;
+  });
+  root.addEventListener("pointerup", () => {
+    if (!choosing) return;
+    const { column, from, start, minutes } = choosing;
+    stopChoosing();
+    addEvent(column, start ?? from, minutes ?? 60);
+  });
+  root.addEventListener("pointercancel", stopChoosing);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") stopChoosing(); });
+  root.addEventListener("click", (event) => {
+    if (!touched || week.saving || !empty(event.target)) return;
+    const column = event.target.closest(".week-col");
+    if (column) addEvent(column, minuteAt(column, event.clientY), 60);
+  });
 })();

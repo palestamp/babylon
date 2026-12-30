@@ -3,8 +3,13 @@
 (() => {
   const week = window.PlannerWeek;
 
-  async function send(address, body) {
+  async function send(address, body, form) {
     const response = await fetch(address, { method: "POST", body, credentials: "same-origin" });
+    const errors = form?.querySelector(".add-errors");
+    if (response.status === 422 && errors) {
+      errors.innerHTML = await response.text(); // the dialog stays, with what was typed
+      return;
+    }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await week.show(response);
   }
@@ -44,7 +49,7 @@
     if (week.saving) return;
     week.saving = true;
     try {
-      await send(form.action, new FormData(form, event.submitter));
+      await send(form.action, new FormData(form, event.submitter), form);
     } catch (error) {
       failed();
     } finally {

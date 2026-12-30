@@ -585,7 +585,7 @@ class TestPlanner(BrowserTestCase):
         expect(column.locator(".week-label")).to_have_count(0)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Telemachus")).to_have_count(1)
 
-        self.page.locator(".week-label-tint").last.click(position={"x": 30, "y": 60})  # where no block lies over it
+        self.page.locator(".week-label").last.click()  # its handle: the tint is empty time, like any other
         expect(dialog).to_contain_text("Reading")
 
         self.page.goto(self.url(reverse("planner:series_list") + "?view=availability"))

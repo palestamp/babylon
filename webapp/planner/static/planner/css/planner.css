@@ -2550,3 +2550,81 @@ button.week-event.assumed {
     text-transform: uppercase;
   }
 }
+
+/* ---- adding from the week ---- */
+.week-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 0.2rem 0 0.5rem;
+}
+
+.week-add {
+  position: relative;
+}
+
+.week-add-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 8rem;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.week-select {
+  position: absolute;
+  right: 2px;
+  left: 2px;
+  z-index: 6;
+  outline: 1px dashed var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  pointer-events: none;
+}
+
+.add-field {
+  display: block;
+}
+
+.add-when {
+  display: contents;
+}
+
+.add-errors {
+  color: #b02a1f;
+  font-size: 13px;
+}
+
+@media (max-width: 767.98px) {
+  .week-tools {
+    justify-content: space-between;
+  }
+}
+
+.planner .week-add > .btn {
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--ink);
+  text-decoration: none;
+}
+
+.planner .week-add-menu .btn {
+  padding: 0.45rem 0.9rem;
+  text-align: left;
+  text-decoration: none;
+}
+
+.add-length {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.add-field {
+  margin-bottom: 0.8rem;
+}

@@ -38,7 +38,7 @@
     const page = await parsed(response);
     const dialog = window.Alpine ? Alpine.$data(root) : null;
     const opener = dialog?.selected ? dialog.opener : null;
-    if (dialog) dialog.selected = null; // before the swap: the new week must not show the old block's dialog
+    if (dialog) dialog.selected = dialog.adding = null; // before the swap: the new week must not show the old dialog
     swap(page, response.url, ["week-head", "week-body", "messages"]);
     root.querySelectorAll(":scope > .week-event").forEach((block) => block.remove());
     if (opener) requestAnimationFrame(() => blockOf(opener)?.focus({ preventScroll: true }));
