@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db import transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from ..models import Exercise, SessionExercise, SessionSet, SetType, Workout, WorkoutSession
@@ -15,6 +16,7 @@ from .common import Conflict, TrainingError, renumber
 
 __all__ = [
     "Conflict",
+    "Progress",
     "Summary",
     "TrainingError",
     "add_session_exercise",
@@ -27,8 +29,10 @@ __all__ = [
     "left_open",
     "has_done_sets",
     "log_set",
+    "next_set",
     "open_session",
     "origin",
+    "progress",
     "remove_set",
     "set_skipped",
     "start_session",
@@ -257,8 +261,35 @@ def add_session_exercise(session: WorkoutSession, exercise: Exercise) -> Session
 
 
 @dataclass(frozen=True)
+class Progress:
+    item: SessionExercise
+    done: int
+    sets: int
+
+
+def progress(session: WorkoutSession) -> list[Progress]:
+    """Sets done of each exercise that isn't skipped, in order (one query)."""
+    items = (
+        SessionExercise.objects.filter(session=session, skipped=False)
+        .select_related("exercise")
+        .annotate(total=Count("sets"), done=Count("sets", filter=Q(sets__done_at__isnull=False)))
+        .order_by("position")
+    )
+    return [Progress(item, item.done, item.total) for item in items]
+
+
+def next_set(session: WorkoutSession) -> SessionSet | None:
+    """The first set still to do, in the session's order."""
+    sets = SessionSet.objects.filter(
+        session_exercise__session=session, session_exercise__skipped=False, done_at__isnull=True
+    )
+    return sets.order_by("session_exercise__position", "position").first()
+
+
+@dataclass(frozen=True)
 class Summary:
-    """A session at a glance: sets done of the sets it has, and how it went against the plan."""
+    """A session at a glance: sets done of the sets it has (a skipped exercise's don't count), and how it went against
+    the plan."""
 
     done: int
     sets: int
@@ -289,9 +320,10 @@ def summary(session: WorkoutSession) -> Summary:
     for item in exercises:
         item.session = session
     origins = [(item.exercise.name, origin(item, item.pk in planned)) for item in exercises]
+    skipped = {item.pk for item in exercises if item.skipped}
     return Summary(
         done=sum(1 for done_at, _, _ in sets if done_at is not None),
-        sets=len(sets),
+        sets=sum(1 for _, item, _ in sets if item not in skipped),
         skipped=[e.exercise.name for e in exercises if e.skipped],
         added=[name for name, (added, _) in origins if added],
         swapped=[(before, name) for name, (_, before) in origins if before],

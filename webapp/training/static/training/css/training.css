@@ -1848,3 +1848,47 @@ body:has(.feedback) .training {
     font-size: 1.1rem;
   }
 }
+
+/* ---------- A session: where you are ---------- */
+.training-progress p {
+  margin: 0;
+}
+
+.training-progress ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.training-progress a {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: var(--training-tap);
+}
+
+.training-set,
+.training-card {
+  scroll-margin-top: 1rem;
+}
+
+.training .training-add-set {
+  align-self: flex-start;
+}
+
+.training .training-use-last {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  min-height: var(--training-tap);
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.training-cards:has(> .training-card) ~ .training-empty {
+  display: none;
+}

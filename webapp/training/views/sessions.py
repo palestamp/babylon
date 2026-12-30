@@ -1,6 +1,8 @@
 """A session's pages: start, log, deviate, finish. Logging happens on a phone in the gym, so every tick is saved
-at once: a set's actions answer HTMX with its row (numbers typed in other rows stay), an exercise's actions with
-its card, adding an exercise with the list. Starting and finishing change the page: a post and a redirect."""
+at once, and numbers typed but not ticked stay on the page: a set's actions answer HTMX with its row (adding and removing
+a set too), adding an exercise with its card, skip and swap with the card they change; a refusal is only its message.
+What counts sets (progress, a finished session's summary) comes along out-of-band. Starting and finishing change the
+page: a post and a redirect."""
 
 from datetime import datetime
 from typing import Any
@@ -13,7 +15,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
-from django_htmx.http import HttpResponseClientRedirect, reswap, retarget
+from django_htmx.http import HttpResponseClientRedirect, reswap, retarget, trigger_client_event
 
 from ..forms import REPS_IN_RESERVE_CHOICES, AddExerciseForm, LogSetForm
 from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession
@@ -88,15 +90,35 @@ def _render_card(
     return render(request, "training/partials/session_exercise.html", {"card": card, "session": item.session})
 
 
+def _progress_context(session: WorkoutSession) -> dict[str, Any]:
+    """What `partials/session_progress.html` shows for an open session."""
+    progress = sessions.progress(session)
+    return {"progress": progress, "done": sum(p.done for p in progress), "sets": sum(p.sets for p in progress)}
+
+
+def _with_counts(request: HttpRequest, response: HttpResponse, session: WorkoutSession) -> HttpResponse:
+    """Add what counts the session's sets, to replace what the page shows (`hx-swap-oob`)."""
+    if session.finished_at:
+        context = _summary_context(session) | {"oob": True}
+        response.write(render_to_string("training/partials/session_summary.html", context, request))
+    else:
+        context = _progress_context(session) | {"oob": True}
+        response.write(render_to_string("training/partials/session_progress.html", context, request))
+    return response
+
+
+def _refuse(request: HttpRequest, item: SessionExercise, message: str) -> HttpResponse:
+    """Say why in the card, leaving the rest of it as it is."""
+    response = render(request, "training/partials/alert.html", {"message": message})
+    return reswap(retarget(response, f"#card-error-{item.pk}"), "innerHTML")
+
+
 def _render_row(request: HttpRequest, session_set: SessionSet, **row: Any) -> HttpResponse:
     item = session_set.session_exercise
     last = last_sets(item.session).get(session_set.pk)
     context = {"row": _row(session_set, last, item.exercise.kind, **row), "session": item.session}
     response = render(request, "training/partials/session_set.html", context)
-    if item.session.finished_at and not row:  # saved: the summary above counts it
-        summary = _summary_context(item.session) | {"oob": True}
-        response.write(render_to_string("training/partials/session_summary.html", summary, request))
-    return response
+    return response if row else _with_counts(request, response, item.session)  # `row`: nothing was saved
 
 
 def _set(request: HttpRequest, pk: int) -> SessionSet:
@@ -172,6 +194,8 @@ def _moment(value: str) -> datetime:
 def session(request: HttpRequest, pk: int) -> HttpResponse:
     item = _session(request, pk)
     context = _list_context(item)
+    if not item.finished_at:
+        context |= _progress_context(item)
     if item.finished_at:
         context |= _summary_context(item)
     else:
@@ -233,20 +257,25 @@ def session_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_http_methods(["POST"])
 def session_exercise_add(request: HttpRequest, pk: int) -> HttpResponse:
+    """Answers with the new card alone, to put after the others."""
     item = _session(request, pk)
     form = AddExerciseForm(request.POST)
-    template = "training/partials/session_list.html"
-    if not form.is_valid():
-        return render(request, template, _list_context(item, add_error="Name the exercise to add."))
-    try:
-        exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
-    except TrainingError as error:
-        return render(request, template, _list_context(item, add_error=str(error)))
-    sessions.add_session_exercise(item, exercise)
-    return render(request, template, _list_context(item))
+    error = "" if form.is_valid() else "Name the exercise to add."
+    if not error:
+        try:
+            exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
+        except TrainingError as problem:
+            error = str(problem)
+    if error:
+        response = render(request, "training/partials/alert.html", {"message": error})
+        return reswap(retarget(response, "#add-error"), "innerHTML")
+    added = sessions.add_session_exercise(item, exercise)
+    response = _render_card(request, _item(request, added.pk))
+    trigger_client_event(response, "training-exercise-added", {"name": exercise.name})
+    return _with_counts(request, response, item)
 
 
-# ---- an exercise of the session: answers with its card ----
+# ---- an exercise of the session: skip and swap answer with its card ----
 
 
 @require_http_methods(["POST"])
@@ -255,8 +284,8 @@ def session_exercise_skip(request: HttpRequest, pk: int) -> HttpResponse:
     try:
         sessions.set_skipped(item, request.POST.get("skipped") == "1")
     except TrainingError as error:
-        return _render_card(request, item, str(error))
-    return _render_card(request, item)
+        return _refuse(request, item, str(error))
+    return _with_counts(request, _render_card(request, item), item.session)
 
 
 @require_http_methods(["POST"])
@@ -264,28 +293,31 @@ def session_exercise_swap(request: HttpRequest, pk: int) -> HttpResponse:
     item = _item(request, pk)
     form = AddExerciseForm(request.POST)
     if not form.is_valid():
-        return _render_card(request, item, "Name the exercise to do instead.")
+        return _refuse(request, item, "Name the exercise to do instead.")
     try:
         sessions.check_swappable(item)  # before a name adds to the catalogue
         exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
         sessions.swap_exercise(item, exercise)
     except TrainingError as error:
-        return _render_card(request, item, str(error))
-    return _render_card(request, item)
+        return _refuse(request, item, str(error))
+    return _with_counts(request, _render_card(request, item), item.session)
 
 
 @require_http_methods(["POST"])
 def set_add(request: HttpRequest, pk: int) -> HttpResponse:
+    """Answers with the new row alone, to put after the others."""
     item = _item(request, pk)
     try:
-        sessions.add_set(item)
+        added = sessions.add_set(item)
     except TrainingError as error:
-        return _render_card(request, item, str(error))
-    return _render_card(request, item)
+        return _refuse(request, item, str(error))
+    added.session_exercise = item
+    return _render_row(request, added)
 
 
 @require_http_methods(["POST"])
 def set_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    """Answers with nothing in the row's place; the page renumbers the ones after it."""
     try:
         session_set = _set(request, pk)
     except Http404:
@@ -294,8 +326,8 @@ def set_remove(request: HttpRequest, pk: int) -> HttpResponse:
     try:
         sessions.remove_set(session_set)
     except TrainingError as error:
-        return _render_card(request, item, str(error))
-    return _render_card(request, item)
+        return _refuse(request, item, str(error))
+    return _with_counts(request, HttpResponse(), item.session)
 
 
 # ---- a set: answers with its row, or with its card when the row is out of date ----

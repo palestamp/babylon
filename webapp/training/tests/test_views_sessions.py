@@ -92,7 +92,7 @@ class SessionViewTests(TestCase):
 
         self.assertContains(response, "last 82.5 kg &times; 8")
         self.assertContains(response, "6&ndash;8 reps")
-        self.assertContains(response, 'placeholder="82.5"')
+        self.assertContains(response, 'data-weight="82.5" data-reps="8"')
         self.assertContains(response, "+ kg")  # the pull-up's added load
         self.assertContains(response, "finish session")
         self.assertIsNone(response.context["summary"])
@@ -164,27 +164,59 @@ class SessionViewTests(TestCase):
         self.assertContains(undone, reverse("training:set_log", args=[session_set.pk]))
         self.assertIsNone(self.set_of(session, self.bench).done_at)
 
-    # ---- an exercise: answers with its card ----
+    # ---- only what changed is answered ----
 
-    def test_card_actions_answer_with_the_card(self) -> None:
+    def test_sets_are_added_and_removed_as_rows(self) -> None:
+        session = self.started()
+        bench = SessionExercise.objects.get(session=session, exercise=self.bench)
+
+        added = self.post("set_add", bench.pk)
+        extra = bench.sets.get(position=3)
+        self.assertTemplateNotUsed(added, "training/partials/session_exercise.html")
+        self.assertContains(added, f'id="set-{extra.pk}"')
+        self.assertContains(added, reverse("training:set_remove", args=[extra.pk]))
+        self.assertContains(added, 'id="session-progress"')
+
+        removed = self.post("set_remove", extra.pk)
+        self.assertNotContains(removed, f'id="set-{extra.pk}"')
+        self.assertContains(removed, 'id="session-progress"')
+        refused = self.post("set_remove", bench.sets.get(position=1).pk)
+        self.assertContains(refused, "planned set stays")
+        self.assertEqual(refused.headers["HX-Retarget"], f"#card-error-{bench.pk}")
+
+    def test_skip_answers_with_the_card_and_a_refusal_with_its_message(self) -> None:
         session = self.started()
         bench, pull_up = SessionExercise.objects.filter(session=session)
 
-        added = self.post("set_add", bench.pk)
-        self.assertTemplateUsed(added, "training/partials/session_exercise.html")
-        extra = bench.sets.get(position=3)
-        self.assertContains(added, reverse("training:set_remove", args=[extra.pk]))
-
-        removed = self.post("set_remove", extra.pk)
-        self.assertNotContains(removed, reverse("training:set_remove", args=[extra.pk]))
-        refused = self.post("set_remove", bench.sets.get(position=1).pk)
-        self.assertContains(refused, "planned set stays")
-
         skipped = self.post("session_exercise_skip", pull_up.pk, skipped="1")
         self.assertContains(skipped, "unskip")
+        self.assertEqual([p.item.pk for p in skipped.context["progress"]], [bench.pk])
         self.post("session_exercise_skip", pull_up.pk, skipped="0")
         self.post("set_log", bench.sets.get(position=1).pk, reps="10", weight="40")
-        self.assertContains(self.post("session_exercise_skip", bench.pk, skipped="1"), "undo them to skip")
+        refused = self.post("session_exercise_skip", bench.pk, skipped="1")
+
+        self.assertContains(refused, "undo them to skip")
+        self.assertNotContains(refused, "training-card")
+
+    def test_a_finished_sessions_summary_follows_every_change(self) -> None:
+        session = self.started()
+        bench = SessionExercise.objects.get(session=session, exercise=self.bench)
+        self.post("set_log", bench.sets.get(position=1).pk, reps="10", weight="40")
+        self.post("session_finish", session.pk)
+
+        for response in (
+            self.post("set_add", bench.pk),
+            self.post("session_exercise_add", session.pk, name="Face pull", kind="weighted"),
+        ):
+            self.assertContains(response, 'id="session-summary" hx-swap-oob="true"')
+
+    def test_today_continues_at_the_next_set(self) -> None:
+        session = self.started()
+        bench = SessionExercise.objects.get(session=session, exercise=self.bench)
+        first, second = bench.sets.order_by("position")[:2]
+        self.post("set_log", first.pk, reps="10", weight="40")
+
+        self.assertContains(self.get("home"), f"{reverse('training:session', args=[session.pk])}#set-{second.pk}")
 
     def test_swapping_by_name(self) -> None:
         session = self.started()
@@ -198,18 +230,17 @@ class SessionViewTests(TestCase):
         bench.refresh_from_db()
         self.assertEqual(bench.exercise.name, "Dumbbell press")
 
-    def test_adding_an_exercise_answers_with_the_list(self) -> None:
+    def test_adding_an_exercise_answers_with_its_card(self) -> None:
         session = self.started()
 
         added = self.post("session_exercise_add", session.pk, name="Face pull", kind="weighted")
         empty = self.post("session_exercise_add", session.pk, name="")
 
-        self.assertTemplateUsed(added, "training/partials/session_list.html")
-        self.assertEqual(
-            [c["item"].exercise.name for c in added.context["cards"]], ["Bench press", "Pull-up", "Face pull"]
-        )
-        self.assertTrue(added.context["cards"][2]["added"])
+        self.assertTemplateNotUsed(added, "training/partials/session_list.html")
+        self.assertEqual(added.context["card"]["item"].exercise.name, "Face pull")
+        self.assertTrue(added.context["card"]["added"])
         self.assertContains(empty, "Name the exercise to add.")
+        self.assertEqual(empty.headers["HX-Retarget"], "#add-error")
 
     def test_a_free_session_with_no_exercises_invites_to_add(self) -> None:
         response = self.get("session", start_session(lifter(), None, now=day(0) + timedelta(hours=1)).pk)

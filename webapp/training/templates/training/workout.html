@@ -5,13 +5,9 @@
 {% block training_class %}training-wide{% endblock %}
 
 {% block training_main %}
-  <section class="training-panel" x-data="{ renaming: false }">
+  <section class="training-panel" x-data="{ renaming: false }" @training-renamed="renaming = false">
     <header class="training-box-head">
-      <div>
-        <a class="training-crumb" href="{% url 'training:plan' %}#program-{{ workout.program_id }}">{{ workout.program.name }}</a>
-        <h1 class="training-title">{{ workout.name }}</h1>
-        {% if workout.note %}<p class="training-row-detail">{{ workout.note|linebreaksbr }}</p>{% endif %}
-      </div>
+      {% include 'training/partials/workout_title.html' %}
       <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
         <button type="button" class="btn btn-default training-icon-btn" aria-label="Workout actions" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
         <div class="training-menu-items" x-show="open" x-cloak>
@@ -22,8 +18,10 @@
       </div>
     </header>
 
-    <form class="training-box" method="post" action="{% url 'training:workout_edit' workout.pk %}" x-show="renaming" x-cloak>
+    <form class="training-box" method="post" action="{% url 'training:workout_edit' workout.pk %}" x-show="renaming" x-cloak
+          hx-post="{% url 'training:workout_edit' workout.pk %}" hx-target="#workout-title" hx-swap="outerHTML">
       {% csrf_token %}
+      <div id="rename-error"></div>
       {% include 'training/partials/field.html' with field=form.name %}
       {% include 'training/partials/field.html' with field=form.note %}
       <div class="training-actions">

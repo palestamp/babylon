@@ -1,12 +1,13 @@
 import json
 from typing import Any
 
+from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
 
 from training.models import Exercise, PlannedExercise, Program, SetType, Workout
 from training.services.muscles import set_muscles
-from training.views.planning import PLAN_CHANGED
+from training.views.planning import PLAN_CHANGED, PLAN_ORDER
 
 from .factories import WARMUP_10, WORK_6_8, day, lifter, make_exercise, make_program, make_workout, train
 
@@ -176,14 +177,14 @@ class PlanningViewTests(TestCase):
 
     # ---- the workout editor: HTMX partials ----
 
-    def test_adding_a_known_exercise_returns_the_list_with_its_card_open(self) -> None:
+    def test_adding_a_known_exercise_answers_with_its_card_open(self) -> None:
         response = self.post("planned_add", self.workout.pk, name="barbell row")
 
-        self.assertTemplateUsed(response, "training/partials/exercise_list.html")
+        self.assertTemplateNotUsed(response, "training/partials/exercise_list.html")
         added = self.workout.exercises.get(position=3)
         self.assertEqual(added.exercise, self.row)
-        cards = response.context["cards"]
-        self.assertEqual([c["editing"] for c in cards], [False, False, True])
+        self.assertEqual(response.context["card"]["planned"], added)
+        self.assertTrue(response.context["card"]["editing"])
 
     def test_adding_a_new_name_creates_the_exercise_of_the_chosen_kind(self) -> None:
         self.post("planned_add", self.workout.pk, name="Dips", kind="bodyweight")
@@ -239,16 +240,28 @@ class PlanningViewTests(TestCase):
         self.assertContains(empty, "Keep at least one set")
         self.assertContains(ragged, "not sent whole")
 
-    def test_moving_and_removing_answer_with_the_list(self) -> None:
-        row = self.planned(self.row)
+    def test_moving_and_removing_answer_with_the_order_alone(self) -> None:
+        bench, row = self.planned(self.bench), self.planned(self.row)
 
         moved = self.post("planned_reorder", row.pk, direction="up")
         refused = self.post("planned_reorder", row.pk, direction="up")
-        removed = self.post("planned_delete", self.planned(self.bench).pk)
+        removed = self.post("planned_delete", bench.pk)
 
-        self.assertTemplateUsed(moved, "training/partials/exercise_list.html")
+        def order(response: HttpResponse) -> list[int]:
+            return list(json.loads(response.headers["HX-Trigger"])[PLAN_ORDER]["order"])
+
+        self.assertEqual((moved.content, order(moved)), (b"", [row.pk, bench.pk]))
         self.assertContains(refused, "It is already first.")
-        self.assertEqual([c["planned"].exercise for c in removed.context["cards"]], [self.row])
+        self.assertEqual(refused.headers["HX-Retarget"], "#list-error")
+        self.assertEqual((removed.content, order(removed)), (b"", [row.pk]))
+
+    def test_renaming_in_place_answers_with_the_heading(self) -> None:
+        url = reverse("training:workout_edit", args=[self.workout.pk])
+
+        response = self.client.post(url, {"name": "Upper B", "note": ""}, headers={"HX-Request": "true"})
+
+        self.assertContains(response, "Upper B")
+        self.assertIn("training-renamed", response.headers["HX-Trigger"])
 
     # ---- the catalogue ----
 

@@ -1,3 +1,73 @@
+// The session page. Numbers typed but not ticked live only in the page, so its actions change no more than they must.
+
+// Fill what is still empty with last time's numbers: what was typed stays, and nothing is saved.
+window.useLast = (button) => {
+  const form = button.closest("form");
+  for (const name of ["weight", "reps"]) {
+    if (form.elements[name].value === "") form.elements[name].value = button.dataset[name];
+  }
+};
+
+// Sets are numbered in the page's order, which changes when one is removed.
+document.addEventListener("htmx:afterSettle", () => {
+  for (const list of document.querySelectorAll(".training-session-sets")) {
+    list.querySelectorAll(":scope > .training-set").forEach((row, index) => {
+      const number = index + 1;
+      row.querySelector(".training-set-number").textContent = number;
+      for (const element of row.querySelectorAll("[aria-label]")) {
+        element.setAttribute("aria-label", element.getAttribute("aria-label").replace(/(set) \d+/i, `$1 ${number}`));
+      }
+    });
+  }
+});
+
+// Finishing waits for saves on their way, and doesn't happen if one fails (the failure is said on the page).
+let saving = 0;
+let finishing = null;
+document.addEventListener("htmx:beforeRequest", () => {
+  saving += 1;
+});
+document.addEventListener("htmx:afterRequest", (event) => {
+  saving -= 1;
+  if (!event.detail.successful) finishing = null;
+  // (a moment later: a queued request starts as the one before it ends)
+  setTimeout(() => {
+    if (saving || !finishing) return;
+    const form = finishing;
+    finishing = null;
+    form.requestSubmit();
+  });
+});
+window.finishWhenSaved = (event, question) => {
+  if (saving) {
+    event.preventDefault();
+    finishing = event.target;
+  } else if (!window.confirm(question)) {
+    event.preventDefault();
+  }
+};
+
+// The workout editor: put its cards in the order the server says, moving them so that open editors stay as they are.
+document.addEventListener("training-plan-order", (event) => {
+  const list = document.getElementById("planned-cards");
+  const order = event.detail.order.map((pk) => `planned-${pk}`);
+  // (after the swap that came with it)
+  setTimeout(() => {
+    if (order.some((id) => !document.getElementById(id))) return window.location.reload(); // added elsewhere
+    const focused = document.activeElement;
+    for (const card of [...list.children]) if (!order.includes(card.id)) card.remove();
+    order.forEach((id, index) => {
+      const card = document.getElementById(id);
+      if (list.children[index] !== card) list.insertBefore(card, list.children[index]);
+      card.querySelector(".training-row-place").textContent = index + 1;
+      card.querySelector("[data-move=up]").disabled = index === 0;
+      card.querySelector("[data-move=down]").disabled = index === order.length - 1;
+    });
+    if (focused && focused.isConnected && !focused.disabled) focused.focus();
+    return null;
+  });
+});
+
 // Training's Alpine components. Loaded before Alpine (not deferred) so they exist when it starts.
 document.addEventListener("alpine:init", () => {
   const readJson = (id) => JSON.parse(document.getElementById(id).textContent);
@@ -53,6 +123,12 @@ document.addEventListener("alpine:init", () => {
   window.Alpine.data("exercisePicker", (namesId) => ({
     name: "",
     names: readJson(namesId).map((name) => name.toLowerCase()),
+    // the exercise was added without redrawing the form: clear it, and know the name from now on
+    added(name) {
+      this.name = "";
+      this.$el.closest("form").reset();
+      this.names.push(name.toLowerCase());
+    },
     get isNew() {
       const wanted = this.name.trim().replace(/\s+/g, " ").toLowerCase();
       return wanted !== "" && !this.names.includes(wanted);

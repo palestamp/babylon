@@ -9,11 +9,11 @@ posts the whole card, which the server answers with this partial again (HTMX, ou
       <div class="training-row-actions" x-show="!editing">
         <button type="button" class="btn btn-default training-icon-btn" @click="editing = true">edit</button>
         <button type="button" class="btn btn-default training-icon-btn" aria-label="Move up" {% if card.is_first %}disabled{% endif %}
-                hx-post="{% url 'training:planned_reorder' planned.pk %}" hx-vals='{"direction": "up"}' hx-target="#exercises" hx-swap="outerHTML">&#9650;</button>
+                hx-post="{% url 'training:planned_reorder' planned.pk %}" hx-vals='{"direction": "up"}' hx-swap="none" data-move="up">&#9650;</button>
         <button type="button" class="btn btn-default training-icon-btn" aria-label="Move down" {% if card.is_last %}disabled{% endif %}
-                hx-post="{% url 'training:planned_reorder' planned.pk %}" hx-vals='{"direction": "down"}' hx-target="#exercises" hx-swap="outerHTML">&#9660;</button>
+                hx-post="{% url 'training:planned_reorder' planned.pk %}" hx-vals='{"direction": "down"}' hx-swap="none" data-move="down">&#9660;</button>
         <button type="button" class="btn btn-default training-icon-btn training-danger" aria-label="Remove"
-                hx-post="{% url 'training:planned_delete' planned.pk %}" hx-target="#exercises" hx-swap="outerHTML"
+                hx-post="{% url 'training:planned_delete' planned.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML"
                 hx-confirm="Remove {{ planned.exercise.name }} from this workout?">&times;</button>
       </div>
     </div>

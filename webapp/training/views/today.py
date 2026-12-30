@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 from ..models import PlannedExercise, Program, Workout, WorkoutSession
 from ..services.muscle_load import readiness
 from ..services.rotation import next_workout
-from ..services.sessions import open_session
+from ..services.sessions import next_set, open_session
 from .common import lifter
 
 RECENT_SESSIONS = 5
@@ -26,6 +26,9 @@ def home(request: HttpRequest) -> HttpResponse:
         .order_by("-started_at")[:RECENT_SESSIONS]
     )
     context: dict[str, object] = {"current": open_session(user), "recent": list(recent)}
+    current = open_session(user)
+    if current is not None:
+        context["resume"] = next_set(current)
     if context["current"] is None:
         planned = PlannedExercise.objects.select_related("exercise")
         program = (

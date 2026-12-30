@@ -1,8 +1,9 @@
 from django.urls import reverse
-from playwright.sync_api import expect
+from playwright.sync_api import Route, expect
 
 from training.models import Exercise, SessionSet, SetType, WorkoutSession
 from training.services.planning import SetRow, add_planned_exercise, add_workout, create_program, save_planned_sets
+from training.services.sessions import start_session
 from webapp.harness import BrowserTestCase, browser_test
 
 
@@ -76,7 +77,7 @@ class TestSession(BrowserTestCase):
 
         pull_up = self.page.locator("li.training-card").nth(1)
         pull_up.locator("button[aria-label='Actions for Pull-up']").click()
-        pull_up.locator("button:has-text('skip')").click()
+        pull_up.locator(".training-menu-items button:has-text('skip')").click()
         expect(self.page.locator("li.training-card").nth(1)).to_contain_text("skipped")
 
         self.page.locator("summary", has_text="add an exercise").click()
@@ -87,7 +88,7 @@ class TestSession(BrowserTestCase):
 
         # finish: the summary, and today moves on to the next workout
         self.page.click("button:has-text('finish session')")
-        expect(self.page.locator(".training-summary")).to_contain_text("2 of 5 sets done")
+        expect(self.page.locator(".training-summary")).to_contain_text("2 of 4 sets done")
         expect(self.page.locator(".training-summary")).to_contain_text("skipped: Pull-up")
         expect(self.page.locator(".training-summary")).to_contain_text("Dumbbell row instead of Barbell row")
         session = WorkoutSession.objects.get()
@@ -128,3 +129,75 @@ class TestSession(BrowserTestCase):
             "Enter the weight."
         )
         self.assert_no_js_errors()
+
+    def start(self) -> None:
+        self.open(reverse("training:home"))
+        self.page.click("button:has-text('start Upper A')")
+        self.page.wait_for_function("() => window.Alpine && !document.querySelector('[x-cloak]')")
+
+    def test_typed_numbers_survive_adding_sets_exercises_and_refusals(self) -> None:
+        self.start()
+        cards = self.page.locator("li.training-card")
+        bench, row = cards.nth(0), cards.nth(2)
+        typed = bench.locator("li.training-set").nth(1).locator("input[name=weight]")
+        elsewhere = row.locator("input[name=reps]")
+        typed.fill("72,5")
+        elsewhere.fill("7")
+
+        bench.get_by_role("button", name="Add a set of Bench press").click()
+        expect(bench.locator("li.training-set")).to_have_count(3)
+        self.page.locator("summary", has_text="add an exercise").click()
+        self.page.fill("input[aria-label='Exercise to add']", "Face pull")
+        self.page.locator(".training-add-exercise button[type=submit]").click()
+        expect(cards).to_have_count(4)
+        bench.locator("li.training-set").nth(2).get_by_role("button", name="Remove set 3").click()
+        expect(bench.locator("li.training-set")).to_have_count(2)
+
+        expect(typed).to_have_value("72,5")
+        expect(elsewhere).to_have_value("7")
+        expect(self.page.locator("#session-progress")).to_contain_text("0 of 5 sets done")
+        self.assert_no_js_errors()
+
+    def test_last_time_fills_only_what_is_empty(self) -> None:
+        self.accept_dialogs()
+        self.start()
+        first = self.page.locator("li.training-card").nth(0).locator("li.training-set").nth(0)
+        first.locator("input[name=weight]").fill("72.5")
+        first.locator("input[name=reps]").fill("7")
+        first.locator("button[aria-label='Log set 1']").click()
+        expect(self.page.locator(".training-set-done")).to_have_count(1)
+        self.page.click("button:has-text('finish session')")
+        expect(self.page.locator(".training-summary")).to_be_visible()
+
+        again = start_session(self.user, self.upper)  # (Today suggests the next workout by now)
+        self.open(reverse("training:session", args=[again.pk]))
+        expect(self.page.locator("#session-progress")).to_contain_text("0 of 4")
+        first = self.page.locator("li.training-card").nth(0).locator("li.training-set").nth(0)
+        first.locator("input[name=reps]").fill("6")
+        first.get_by_role("button", name="use last 72.5 kg × 7").click()
+        expect(first.locator("input[name=weight]")).to_have_value("72.5")
+        expect(first.locator("input[name=reps]")).to_have_value("6")
+        first.locator("button[aria-label='Log set 1']").click()
+        expect(self.page.locator("#session-progress")).to_contain_text("1 of 4")
+        self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
+    def test_finishing_waits_for_a_save_on_its_way_and_stops_when_it_fails(self) -> None:
+        self.accept_dialogs()
+        self.start()
+        first = self.page.locator("li.training-card").nth(0).locator("li.training-set").nth(0)
+        first.locator("input[name=weight]").fill("60")
+        first.locator("input[name=reps]").fill("8")
+        held: list[Route] = []
+        self.page.route("**/log/", held.append)
+        first.locator("button[aria-label='Log set 1']").click()
+        self.page.click("button:has-text('finish session')")
+        held[0].fulfill(status=500, body="no")
+        self.page.wait_for_timeout(300)
+        self.assertIsNone(WorkoutSession.objects.get().finished_at)
+
+        first.locator("button[aria-label='Log set 1']").click()
+        self.page.click("button:has-text('finish session')")
+        held[1].continue_()
+
+        expect(self.page.locator(".training-summary")).to_contain_text("1 of 4 sets done")

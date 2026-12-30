@@ -13,13 +13,17 @@
       {% include 'training/partials/session_menu.html' with label='delete session' %}
     </header>
 
-    {% if summary %}{% include 'training/partials/session_summary.html' %}{% endif %}
+    {% if summary %}
+      {% include 'training/partials/session_summary.html' %}
+    {% else %}
+      {% include 'training/partials/session_progress.html' %}
+    {% endif %}
 
     {% include 'training/partials/session_list.html' %}
 
     {% if not session.finished_at %}
       <form method="post" action="{% url 'training:session_finish' session.pk %}"
-            x-data @submit="if (!confirm('Finish the session? Sets you did not tick stay as not done.')) $event.preventDefault()">
+            x-data @submit="finishWhenSaved($event, 'Finish the session? Sets you did not tick stay as not done.')">
         {% csrf_token %}
         {% if left_open %}
           <fieldset class="training-box">

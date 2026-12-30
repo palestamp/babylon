@@ -1,22 +1,18 @@
-{# The workout editor's body; adding, moving and removing an exercise answer with it (HTMX, outerHTML). #}
+{# The workout editor's body; adding appends a card, moving and removing only change the cards' order (training.js). #}
 <div id="exercises" class="training-panel">
-  {% if list_error %}<div class="alert alert-warning" role="alert">{{ list_error }}</div>{% endif %}
-
-  {% if cards %}
-    <ol class="training-cards">
-      {% for card in cards %}
-        {% include 'training/partials/exercise_card.html' %}
-      {% endfor %}
-    </ol>
-  {% else %}
-    <p class="training-empty">No exercises yet: add the first one below.</p>
-  {% endif %}
+  <div id="list-error"></div>
+  <ol class="training-cards" id="planned-cards">
+    {% for card in cards %}
+      {% include 'training/partials/exercise_card.html' %}
+    {% endfor %}
+  </ol>
+  <p class="training-empty">No exercises yet: add the first one below.</p>
 
   {{ names|json_script:'exercise-names' }}
-  <form class="training-box training-add-exercise" hx-post="{% url 'training:planned_add' workout.pk %}" hx-target="#exercises" hx-swap="outerHTML"
-        x-data="exercisePicker('exercise-names')">
+  <form class="training-box training-add-exercise" hx-post="{% url 'training:planned_add' workout.pk %}" hx-target="#planned-cards" hx-swap="beforeend"
+        x-data="exercisePicker('exercise-names')" @training-exercise-added="added($event.detail.name)">
     <label class="training-label" for="add-exercise-name">Add an exercise</label>
-    {% if add_error %}<div class="alert alert-warning" role="alert">{{ add_error }}</div>{% endif %}
+    <div id="add-error"></div>
     <div class="training-inline-form">
       <input id="add-exercise-name" class="form-control" name="name" list="exercise-catalogue" maxlength="100" autocomplete="off"
              placeholder="e.g. Bench press" x-model="name" required />

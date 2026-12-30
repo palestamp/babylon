@@ -1,7 +1,7 @@
-{% comment %}One exercise of a session. Its own actions (skip, swap, + set, remove a set) answer with this card;
-a set's log / undo answer with its row only (partials/session_set.html).{% endcomment %}
+{% comment %}One exercise of a session. Skip and swap answer with this card; + set and a set's log, undo and remove answer
+with its row only (partials/session_set.html). Requests of one card wait for each other (`hx-sync`).{% endcomment %}
 {% with item=card.item %}
-  <li class="training-card {% if item.skipped %}training-card-skipped{% endif %}" id="session-exercise-{{ item.pk }}" x-data="{ swapping: false }">
+  <li class="training-card {% if item.skipped %}training-card-skipped{% endif %}" id="session-exercise-{{ item.pk }}" x-data="{ swapping: false }" hx-sync="this:queue all">
     <div class="training-card-head">
       <h2 class="training-card-title">
         {{ item.exercise.name }}
@@ -15,7 +15,6 @@ a set's log / undo answer with its row only (partials/session_set.html).{% endco
         <div class="training-menu" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
           <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for {{ item.exercise.name }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
           <div class="training-menu-items" x-show="open" x-cloak>
-            <button type="button" hx-post="{% url 'training:set_add' item.pk %}" hx-target="closest li.training-card" hx-swap="outerHTML" hx-disabled-elt="this">+ set</button>
             <button type="button" @click="swapping = true; open = false">swap for another exercise</button>
             <button type="button" hx-post="{% url 'training:session_exercise_skip' item.pk %}" hx-vals='{"skipped": "1"}'
                     hx-target="closest li.training-card" hx-swap="outerHTML" hx-disabled-elt="this">skip</button>
@@ -25,7 +24,7 @@ a set's log / undo answer with its row only (partials/session_set.html).{% endco
     </div>
 
     {% if card.swapped_from %}<p class="training-row-detail">instead of {{ card.swapped_from }}</p>{% endif %}
-    {% if card.error %}<div class="alert alert-warning" role="alert">{{ card.error }}</div>{% endif %}
+    <div id="card-error-{{ item.pk }}">{% if card.error %}{% include 'training/partials/alert.html' with message=card.error %}{% endif %}</div>
 
     <form class="training-swap" x-show="swapping" x-cloak hx-post="{% url 'training:session_exercise_swap' item.pk %}"
           hx-target="closest li.training-card" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" x-data="exercisePicker('exercise-names')">
@@ -39,11 +38,13 @@ a set's log / undo answer with its row only (partials/session_set.html).{% endco
     </form>
 
     {% if not item.skipped %}
-      <ol class="training-session-sets">
+      <ol class="training-session-sets" id="session-sets-{{ item.pk }}">
         {% for row in card.rows %}
           {% include 'training/partials/session_set.html' %}
         {% endfor %}
       </ol>
+      <button type="button" class="btn btn-default training-icon-btn training-add-set" aria-label="Add a set of {{ item.exercise.name }}"
+              hx-post="{% url 'training:set_add' item.pk %}" hx-target="#session-sets-{{ item.pk }}" hx-swap="beforeend" hx-disabled-elt="this">+ set</button>
     {% endif %}
   </li>
 {% endwith %}

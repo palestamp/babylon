@@ -1,24 +1,23 @@
-{# The session's exercises and the add form; adding an exercise answers with it (HTMX, outerHTML). #}
+{# The session's exercises and the add form; adding an exercise appends its card to the list (HTMX). #}
 <div id="session-exercises" class="training-panel">
-  {% if cards %}
-    <ol class="training-cards">
-      {% for card in cards %}
-        {% include 'training/partials/session_exercise.html' %}
-      {% endfor %}
-    </ol>
-  {% else %}
-    <p class="training-empty">Nothing planned: add the exercises you do.</p>
-  {% endif %}
+  {% if not session.finished_at %}<p class="training-row-detail">RIR: the reps you had left in you. Optional.</p>{% endif %}
+  <ol class="training-cards" id="session-cards">
+    {% for card in cards %}
+      {% include 'training/partials/session_exercise.html' %}
+    {% endfor %}
+  </ol>
+  <p class="training-empty">Nothing planned: add the exercises you do.</p>
 
   {{ names|json_script:'exercise-names' }}
   <datalist id="exercise-catalogue">
     {% for name in names %}<option value="{{ name }}"></option>{% endfor %}
   </datalist>
-  <details class="training-add" {% if add_error or not cards %}open{% endif %}>
+  <details class="training-add" {% if not cards %}open{% endif %}>
     <summary>add an exercise</summary>
     <form class="training-box training-add-exercise" hx-post="{% url 'training:session_exercise_add' session.pk %}"
-          hx-target="#session-exercises" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" x-data="exercisePicker('exercise-names')">
-      {% if add_error %}<div class="alert alert-warning" role="alert">{{ add_error }}</div>{% endif %}
+          hx-target="#session-cards" hx-swap="beforeend" hx-disabled-elt="find button[type=submit]" x-data="exercisePicker('exercise-names')"
+          @training-exercise-added="added($event.detail.name); $el.closest('details').open = false">
+      <div id="add-error"></div>
       <div class="training-inline-form">
         <input class="form-control" name="name" list="exercise-catalogue" maxlength="100" autocomplete="off"
                placeholder="e.g. Face pull" aria-label="Exercise to add" x-model="name" required />
