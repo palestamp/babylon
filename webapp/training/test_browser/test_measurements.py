@@ -49,6 +49,8 @@ class TestBody(BrowserTestCase):
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("training:measurements")))
         self.page.get_by_role("link", name="add measurement").click()
+        expect(self.page.get_by_role("heading", name="Add measurement")).to_be_visible()
+        self.wait_for_scripts()
         self.page.get_by_label("weight, kg").fill("81,5")
         self.page.locator("summary", has_text="measurements").click()
         self.page.get_by_label("waist, cm").fill("84")
@@ -69,9 +71,11 @@ class TestBody(BrowserTestCase):
         expect(row.locator("img")).to_have_count(3)
         self.assert_fits()
 
+        self.wait_for_scripts()
         self.page.get_by_role("button", name="Actions for").click()
         self.page.get_by_role("button", name="edit", exact=True).click()
         self.page.get_by_label("weight, kg").fill("80")
+        self.wait_for_scripts()
         expect(views).to_have_count(3)
         self.page.locator(".body-tile").nth(0).get_by_role("button", name="remove").click()
         self.assert_fits()
@@ -79,6 +83,7 @@ class TestBody(BrowserTestCase):
         expect(row).to_contain_text("80 kg")
         expect(row.locator("img")).to_have_count(2)
 
+        self.wait_for_scripts()
         self.page.get_by_role("button", name="Actions for").click()
         self.page.once("dialog", lambda dialog: dialog.accept())
         self.page.get_by_role("button", name="delete", exact=True).click()
