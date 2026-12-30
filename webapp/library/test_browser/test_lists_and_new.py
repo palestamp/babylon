@@ -193,6 +193,23 @@ class TestBookNew(BrowserTestCase):
         expect(self.page.locator(".event-list")).to_contain_text("03/02/2024")
         self.assertTrue(Book.objects.owned().filter(pk=book.pk).exists())
 
+    def test_a_second_copy_takes_its_own_button_not_enter(self) -> None:
+        self.make_book(title="First", isbn="9780306406157")
+        self.open_new()
+        self.uncheck_external()
+        self.page.fill("#id_title", "Second")
+        self.page.fill("#id_isbn", "9780306406157")
+        self.page.click("input[value=submit]")
+        expect(self.page.locator(".alert-warning")).to_contain_text("First")
+
+        self.page.press("#id_title", "Enter")
+        expect(self.page.locator(".alert-warning")).to_contain_text("First")
+        self.assertTrue(self.page.url.endswith("/books/add"), self.page.url)
+
+        self.page.get_by_role("button", name="add another copy").click()
+
+        self.page.wait_for_url(re.compile(r"/library/tasks/[0-9a-f]+$"))
+
     def test_form_values_win_over_scraped(self) -> None:
         info = mock.Mock()
         info.as_dict.return_value = {"title": "Scraped", "author": "Scraped Author"}

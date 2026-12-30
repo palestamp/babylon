@@ -27,6 +27,7 @@ from ..services.book_search import BookSearch, active_more_label, more_filters, 
 from ..services.book_status import get_book_status
 from ..services.book_updates import StaleBook, update_book
 from ..services.deletion import REFUSAL, OthersDepend, delete_book
+from ..services.isbn import books_with
 from ..services.semantic_recommender import SemanticRecommender
 from ..services.works import works_progress
 from ..tasks import add_book
@@ -170,6 +171,9 @@ def book_new(request: HttpRequest) -> HttpResponse:
     if not form.is_valid():
         form.focus_first_error()
         return render(request, "library/book_new.html", {"form": form})
+
+    if not form.cleaned_data["another_copy"] and (copies := books_with(form.cleaned_data["isbn"])):
+        return render(request, "library/book_new.html", {"form": form, "copies": copies})
 
     submitted = {name: request.POST[name] for name in form.fields if name in request.POST}
     progress = task_progress.start(cast(User, request.user), add_book, submitted, reader(request.user))

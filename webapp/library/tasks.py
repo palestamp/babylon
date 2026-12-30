@@ -26,6 +26,7 @@ def add_book(progress_id: str, submitted: dict[str, str], reader: int | None) ->
             collect_missing_attributes=form.can_collect_missing_attributes(),
             improve_description=form.can_improve_description(),
             collect_works=form.can_collect_works(),
+            another_copy=form.cleaned_data["another_copy"],
         )
         result = create_book(form.cleaned_data, options, progress, reader)
         return task_progress.outcome(reverse("library:book_detail", args=(result.book.pk,)), result.warnings)
