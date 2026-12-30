@@ -13,6 +13,7 @@ repos:
       - id: trailing-whitespace
       - id: check-merge-conflict
       - id: check-added-large-files
+        exclude: ^webapp/webapp/testing/axe\.min\.js$
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:

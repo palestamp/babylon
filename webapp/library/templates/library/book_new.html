@@ -47,7 +47,7 @@
           {% for field in form %}
             {% if field.name in form.section_form_options %}
               <div class="form-check">{{ field.errors }}
-                {{ field }} {{ field.label }}</div>
+                {{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
             {% endif %}
           {% endfor %}
         </div>

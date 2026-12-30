@@ -2,18 +2,16 @@
 
 {% block subnav %}
   <li class="nav-item"
-   x-data @keydown.slash.window="focusOnInput($event)"
+   x-data="{ help: false }" @keydown.slash.window="focusOnInput($event)" @keydown.escape="help = false" @click.outside="help = false"
   >
     <div class="input-group">
-      <input id="search-input" class="form-control form-control-sm" type="search" name="search" placeholder="search..." hx-get="{% url 'library:book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
+      <input id="search-input" class="form-control form-control-sm" type="search" name="search" placeholder="search..." aria-label="Search books" hx-get="{% url 'library:book_list' %}" hx-trigger="input changed delay:500ms, search" hx-target="#listing-content"
 
       {% if search_query %}value="{{search_query}}"{%endif%}
       />
-      <span id="search-tooltip"
-            class="input-group-text search-help"
-            title="{{search_help}}">
-      ?
-      </span>
+      <button type="button" id="search-tooltip" class="input-group-text search-help" aria-label="How to search"
+              aria-controls="search-help" :aria-expanded="help" @click="help = !help">?</button>
+      <div id="search-help" class="search-help-panel" x-show="help" x-cloak>{{ search_help.strip }}</div>
     </div>
   </li>
 {% endblock %}
@@ -71,7 +69,7 @@
     </form>
     {% endif %}
   </div>
-  <div id="list-add-result" class="selection-toast"
+  <div id="list-add-result" class="selection-toast" role="status"
        hx-on::after-swap="var el = this; setTimeout(function () { el.innerHTML = ''; }, 6000)"></div>
   <script>
     function focusOnInput(e) {
