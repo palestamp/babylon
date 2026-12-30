@@ -48,12 +48,23 @@ def exercise_muscles() -> dict[int, list[tuple[str, bool]]]:
 
 def doses(user: User, since: datetime, muscles: dict[int, list[tuple[str, bool]]]) -> list[recovery.Dose]:
     """The doses of every working set `user` did since `since`."""
+    visit = "session_exercise__session__"
     sets = (
         SessionSet.objects.of(user)
         .filter(done_at__gte=since, type=SetType.WORKING)
-        .values_list("done_at", "reps_in_reserve", "session_exercise__exercise_id")
+        .values_list(
+            "done_at", "reps_in_reserve", "session_exercise__exercise_id", f"{visit}started_at", f"{visit}finished_at"
+        )
     )
-    return recovery.doses(sets, muscles)
+    # a set ticked after its visit was finished (a late correction, before these were stamped with the finish) was
+    # lifted no later than that
+    return recovery.doses(
+        [
+            (min(done, finished) if finished else done, rir, exercise, started)
+            for done, rir, exercise, started, finished in sets
+        ],
+        muscles,
+    )
 
 
 def overview(user: User, now: datetime | None = None) -> Overview:

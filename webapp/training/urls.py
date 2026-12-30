@@ -24,6 +24,7 @@ urlpatterns = [
     path("sessions/<int:pk>/", views.session, name="session"),
     path("sessions/<int:pk>/finish/", views.session_finish, name="session_finish"),
     path("sessions/<int:pk>/delete/", views.session_delete, name="session_delete"),
+    path("sessions/<int:pk>/end/", views.session_end, name="session_end"),
     path("sessions/<int:pk>/exercises/add/", views.session_exercise_add, name="session_exercise_add"),
     path("session-exercises/<int:pk>/skip/", views.session_exercise_skip, name="session_exercise_skip"),
     path("session-exercises/<int:pk>/swap/", views.session_exercise_swap, name="session_exercise_swap"),

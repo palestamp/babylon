@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.contrib.auth.models import User
@@ -209,11 +209,13 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
     visits = {one.session: one for one in sets}
     visits_in = Counter(monday(one.day) for one in visits.values())
     sets_in: Counter[date] = Counter()
-    lifted_in: Counter[date] = Counter()
+    lifted: dict[date, Decimal] = defaultdict(Decimal)
     for one in sets:
         if one.type == SetType.WORKING:
             sets_in[monday(one.day)] += 1
-            lifted_in[monday(one.day)] += int((one.weight or 0) * one.reps)
+            lifted[monday(one.day)] += (one.weight or 0) * one.reps
+    # rounded once, so that the chart and the table say the same
+    lifted_in = {week: int(kg.quantize(Decimal(1), ROUND_HALF_UP)) for week, kg in lifted.items()}
     lengths = [one.finished - one.started for one in visits.values() if one.finished]
 
     weights = [(entry.day, float(entry.weight)) for entry in check_ins if entry.weight is not None]
@@ -256,7 +258,7 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
             charts.bars(
                 "sets", "Working sets", weeks, [sets_in[w] for w in weeks], lambda v: f"{v} set{'s' if v != 1 else ''}"
             ),
-            charts.bars("lifted", "Lifted, kg", weeks, [lifted_in[w] for w in weeks], lambda v: f"{v:,.0f} kg"),
+            charts.bars("lifted", "Lifted, kg", weeks, [lifted_in.get(w, 0) for w in weeks], lambda v: f"{v:,.0f} kg"),
         ]
         if sets
         else [],
@@ -266,7 +268,7 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
                 "week": week,
                 "visits": visits_in[week],
                 "sets": sets_in[week],
-                "lifted": f"{lifted_in[week]:,}",
+                "lifted": f"{lifted_in.get(week, 0):,}",
                 "kcal": "" if kcal is None else f"{kcal:,.0f}",
                 "protein": "" if protein is None else f"{protein:,.0f}",
             }

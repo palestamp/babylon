@@ -8,7 +8,7 @@
     {% if current %}
       <a class="btn btn-primary training-continue" href="{% url 'training:session' current.pk %}">
         Continue {{ current.title|default:'the free session' }}
-        <span>started {{ current.started_at|time:'H:i' }}</span>
+        <span>started {% now 'Ymd' as today %}{% if current.started_at|date:'Ymd' != today %}{{ current.started_at|date:'D j M' }}, {% endif %}{{ current.started_at|time:'H:i' }}</span>
       </a>
     {% else %}
       {% if suggested %}

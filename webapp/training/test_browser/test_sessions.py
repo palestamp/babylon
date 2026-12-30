@@ -104,6 +104,7 @@ class TestSession(BrowserTestCase):
         self.open(reverse("training:home"))
         self.page.click("button:has-text('start Upper A')")
         self.page.click("button:has-text('finish session')")
+        self.page.click("button:has-text('skip Upper A')")  # nothing was done, so it asks
         self.open(reverse("training:home"))
 
         recent = self.page.locator(".training-row", has_text="Upper A")

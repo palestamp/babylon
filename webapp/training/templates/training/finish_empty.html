@@ -1,0 +1,23 @@
+{% extends 'training/base.html' %}
+{# Finishing a session with no set done: what that would mean, before it happens. #}
+{% block title %}Finish · Training{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">No sets done</h1>
+    <div class="training-box">
+      <p>{{ session.title|default:'This free session' }}, started {{ session.started_at|date:'D j M, H:i' }}, has nothing ticked off.</p>
+      <div class="training-actions">
+        <button type="button" class="btn btn-primary" hx-post="{% url 'training:session_delete' session.pk %}" hx-vals='{"empty_only": "1"}' hx-disabled-elt="this">discard empty session</button>
+        <form method="post" action="{% url 'training:session_finish' session.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="empty" value="keep" />
+          <input type="hidden" name="end" value="{{ end }}" />
+          <input type="hidden" name="ended" value="{{ ended }}" />
+          <button type="submit" class="btn btn-default">{% if effect %}skip {{ effect.0.name }}, next is {{ effect.1.name }}{% else %}keep it, empty{% endif %}</button>
+        </form>
+        <a class="btn btn-link" href="{% url 'training:session' session.pk %}">back to the session</a>
+      </div>
+    </div>
+  </section>
+{% endblock %}

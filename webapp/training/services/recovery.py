@@ -60,6 +60,7 @@ class Dose:
     at: datetime
     sets: float
     effort: float = UNRECORDED_EFFORT
+    week_of: datetime | None = None  # when the visit started, if that says which week it counts in (`at` if None)
 
     @property
     def fatigue(self) -> float:
@@ -88,14 +89,16 @@ def effort(reps_in_reserve: int | None) -> float:
     return UNRECORDED_EFFORT if reps_in_reserve is None else EFFORT[min(reps_in_reserve, max(EFFORT))]
 
 
-def doses(
-    sets: Iterable[tuple[datetime | None, int | None, int]], muscles: Mapping[int, Sequence[tuple[str, bool]]]
-) -> list[Dose]:
-    """The doses of done working sets, given as (done_at, reps_in_reserve, exercise id), on the muscles of each
-    exercise, given as (muscle, primary) pairs. An exercise without muscles leaves no load, nor a set not done."""
+type DoneRow = tuple[datetime | None, int | None, int] | tuple[datetime | None, int | None, int, datetime]
+
+
+def doses(sets: Iterable[DoneRow], muscles: Mapping[int, Sequence[tuple[str, bool]]]) -> list[Dose]:
+    """The doses of done working sets, given as (done_at, reps_in_reserve, exercise id[, visit start]), on the
+    muscles of each exercise, given as (muscle, primary) pairs. An exercise without muscles leaves no load, nor a
+    set not done."""
     return [
-        Dose(muscle, at, 1.0 if primary else SECONDARY, effort(rir))
-        for at, rir, exercise_id in sets
+        Dose(muscle, at, 1.0 if primary else SECONDARY, effort(rir), started[0] if started else None)
+        for at, rir, exercise_id, *started in sets
         if at is not None
         for muscle, primary in muscles.get(exercise_id, ())
     ]
@@ -130,11 +133,11 @@ def week_start(moment: datetime, tz: tzinfo) -> date:
 
 
 def weekly_sets(all_doses: Iterable[Dose], weeks: Sequence[date], tz: tzinfo) -> dict[str, dict[date, float]]:
-    """Sets per muscle per local week (keyed by its Monday), for the `weeks` given; effort doesn't change the
-    count. Every muscle and week is present, 0 when nothing was done."""
+    """Sets per muscle per local week (keyed by its Monday), for the `weeks` given; a visit counts wholly in the
+    week it started. Effort doesn't change the count. Every muscle and week is present, 0 when nothing was done."""
     table = {muscle: dict.fromkeys(weeks, 0.0) for muscle in RECOVERY_HOURS}
     for dose in all_doses:
-        week = week_start(dose.at, tz)
+        week = week_start(dose.week_of or dose.at, tz)
         if week in table[dose.muscle]:
             table[dose.muscle][week] += dose.sets
     return table

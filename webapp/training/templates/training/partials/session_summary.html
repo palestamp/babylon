@@ -1,0 +1,21 @@
+{% load training_extras %}
+{# A finished session at a glance. `oob`: sent again with a set's row, to replace the one on the page. #}
+<div class="training-box training-summary" id="session-summary" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <p class="training-label">Finished {% if session.finished_at|date:'Ymd' != session.started_at|date:'Ymd' %}{{ session.finished_at|date:'D j M, H:i' }}{% else %}{{ session.finished_at|time:'H:i' }}{% endif %} · {{ summary.duration|minutes }}</p>
+  <p class="training-summary-sets"><span class="training-number">{{ summary.done }}</span> of {{ summary.sets }} sets done</p>
+  {% if summary.skipped %}<p class="training-row-detail">skipped: {{ summary.skipped|join:', ' }}</p>{% endif %}
+  {% for planned, done in summary.swapped %}<p class="training-row-detail">{{ done }} instead of {{ planned }}</p>{% endfor %}
+  {% if summary.added %}<p class="training-row-detail">added: {{ summary.added|join:', ' }}</p>{% endif %}
+  {% if not summary.done %}
+    <p class="training-row-detail">No sets done.{% if effect %} This still counts as {{ effect.0.name }}, so {{ effect.1.name }} is next.{% endif %}</p>
+    <button type="button" class="btn btn-default" hx-post="{% url 'training:session_delete' session.pk %}" hx-vals='{"empty_only": "1"}' hx-disabled-elt="this">discard empty session</button>
+  {% endif %}
+  <details class="training-add">
+    <summary>change end time</summary>
+    <form method="post" action="{% url 'training:session_end' session.pk %}" class="training-inline-form">
+      {% csrf_token %}
+      <input type="datetime-local" name="ended" class="form-control" aria-label="Ended at" required value="{{ session.finished_at|date:'Y-m-d\TH:i' }}" min="{{ session.started_at|date:'Y-m-d\TH:i' }}" max="{{ now|date:'Y-m-d\TH:i' }}" />
+      <button type="submit" class="btn btn-default">save</button>
+    </form>
+  </details>
+</div>
