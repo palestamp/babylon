@@ -1,6 +1,5 @@
 """Connected apps: the OAuth clients, and who is logged in through each. The tokens themselves have no pages."""
 
-from datetime import datetime
 from typing import Any
 
 from django import forms
@@ -8,8 +7,8 @@ from django.contrib import admin, messages
 from django.contrib.admin.options import ActionLocation
 from django.db.models import Prefetch, QuerySet
 from django.http import HttpRequest, HttpResponse
-from django.utils import timezone
-from django.utils.formats import localize
+from django.template.loader import render_to_string
+from django.utils.safestring import SafeString
 from oauth2_provider import admin as _registered_first  # noqa: F401  # what is unregistered here
 from oauth2_provider.models import (
     get_access_token_model,
@@ -19,16 +18,20 @@ from oauth2_provider.models import (
     get_refresh_token_model,
 )
 
-from webapp.mcp_server.clients import LOGIN_KEPT, SETUP, disconnect, live_logins, new_client, save_with_secret
+from webapp.mcp_server.clients import (
+    SETUP,
+    deadline,
+    disconnect,
+    live_logins,
+    logins,
+    new_client,
+    save_with_secret,
+    state,
+)
 
 from .site import PanelAdmin, Summary
 
 Application = get_application_model()
-
-
-def local(moment: datetime) -> str:
-    """As the lists show times; on the page of one object Django would print a datetime raw."""
-    return str(localize(timezone.localtime(moment)))
 
 
 class ClientForm(forms.ModelForm):
@@ -68,9 +71,9 @@ class ClientAdmin(PanelAdmin):
     )
 
     form = ClientForm
-    list_display = ["name", "people", "last_active", "until"]
-    fields = ["name", "redirect_uris", "client_id", "people", "last_active", "until"]
-    readonly_fields = ["client_id", "people", "last_active", "until"]
+    list_display = ["name", "people"]
+    fields = ["name", "redirect_uris", "client_id", "people"]
+    readonly_fields = ["client_id", "people"]
     actions = ["disconnect"]
 
     def summary(self) -> Summary:
@@ -78,8 +81,8 @@ class ClientAdmin(PanelAdmin):
         return Summary(f"{Application.objects.count()} set up, {connected} in use")
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Any]:
-        logins = Prefetch("refreshtoken_set", live_logins().select_related("user"), to_attr="logins")
-        clients: QuerySet[Any] = super().get_queryset(request).prefetch_related(logins).order_by("name")
+        found = Prefetch("refreshtoken_set", logins(), to_attr="logins")
+        clients: QuerySet[Any] = super().get_queryset(request).prefetch_related(found).order_by("name")
         return clients
 
     def get_fields(self, request: HttpRequest, obj: Any = None) -> Any:
@@ -96,7 +99,7 @@ class ClientAdmin(PanelAdmin):
         return self.show_once(request, f"{obj.name} is set up", values, SETUP)
 
     @admin.action(
-        description="Disconnect: end all its logins",
+        description="Disconnect everyone: end all its logins",
         permissions=["change"],
         location=[ActionLocation.CHANGE_LIST, ActionLocation.CHANGE_FORM],
     )
@@ -107,13 +110,11 @@ class ClientAdmin(PanelAdmin):
             messages.success(request, f"Disconnected {client.name}: {people} {'person' if people == 1 else 'people'}.")
 
     @admin.display(description="connected people")
-    def people(self, client: Any) -> str:
-        return ", ".join(sorted({login.user.get_username() for login in client.logins})) or "nobody"
-
-    @admin.display(description="last active")
-    def last_active(self, client: Any) -> str:
-        return local(client.logins[0].created) if client.logins else "–"
-
-    @admin.display(description="logged in until")
-    def until(self, client: Any) -> str:
-        return local(client.logins[0].created + LOGIN_KEPT) if client.logins else "–"
+    def people(self, client: Any) -> SafeString:
+        """Everyone with a login, once: the one that lasts longest."""
+        longest: dict[int, Any] = {}
+        for login in client.logins:
+            longest.setdefault(login.user_id, login)
+        found = sorted(longest.values(), key=lambda login: login.user.get_username().lower())
+        rows = [{"login": login, "state": state(login), "until": deadline(login)} for login in found]
+        return render_to_string("admin/connected_people.html", {"rows": rows})

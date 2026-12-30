@@ -1,10 +1,12 @@
 from django.contrib.auth.models import Group, User
 from django.urls import reverse
-from oauth2_provider.models import get_application_model
+from django.utils import timezone
+from oauth2_provider.models import AccessToken, RefreshToken, get_application_model
 from playwright.sync_api import Locator, expect
 
 from webapp.admin_panel.site import SECTIONS
 from webapp.harness import BrowserTestCase, api_token, browser_test
+from webapp.mcp_server.clients import live_logins, new_client
 
 PAGES = [
     reverse("admin:index"),
@@ -76,6 +78,29 @@ class TestAdminPanel(BrowserTestCase):
         expect(self.page.locator(".panel-menu")).to_be_hidden()
         for tab in self.page.locator(".panel-tabs a").all():
             expect(tab).to_be_in_viewport(ratio=1)
+
+    def test_disconnect_one_person_on_a_phone(self) -> None:
+        client = new_client("Claude")
+        client.save()
+        access = AccessToken.objects.create(
+            user=self.user, application=client, token="a", expires=timezone.now(), scope="library:read planner:write"
+        )
+        RefreshToken.objects.create(user=self.user, application=client, token="r", access_token=access)
+        self.set_viewport("mobile")
+        self.page.goto(self.url(reverse("admin:oauth2_provider_application_changelist")))
+        self.page.locator(".logins").get_by_role("link", name=self.user.get_username()).click()
+        expect(self.page.get_by_text("works now: library:read, planner:write")).to_be_visible()
+        self.assert_accessible()
+
+        self.page.get_by_role("link", name="Disconnect from Claude").click()
+        self.assert_accessible()
+        self.page.get_by_role("link", name="Cancel").click()
+        self.assertTrue(live_logins().exists())
+        self.page.get_by_role("link", name="Disconnect from Claude").click()
+        self.page.get_by_role("button", name="Disconnect").click()
+
+        expect(self.page.locator(".messagelist")).to_contain_text("from Claude.")
+        self.assertFalse(live_logins().exists())
 
     def test_lists_never_scroll_sideways(self) -> None:
         api_token(self.user)

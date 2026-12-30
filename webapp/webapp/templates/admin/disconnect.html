@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <form method="post">
+    {% csrf_token %}
+    <p>
+      This ends every login of <strong>{{ person.get_username }}</strong> through <strong>{{ client.name }}</strong>, on
+      all their devices. Other people and other apps stay connected.
+    </p>
+    <p>They can log in through it again: to stop that, change what they may open, or switch off “Can log in”.</p>
+    <div class="submit-row">
+      <input type="submit" value="Disconnect" class="default">
+      <a href="{{ back }}" class="button cancel-link">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

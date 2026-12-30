@@ -4,7 +4,7 @@
 from typing import Any
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
@@ -12,11 +12,18 @@ from django.contrib.auth.models import Group, Permission, User
 from django.db import transaction
 from django.db.models import ManyToManyField, Prefetch, Q, QuerySet
 from django.forms import ModelForm, ModelMultipleChoiceField
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
+from django.shortcuts import get_object_or_404, redirect
+from django.template.loader import render_to_string
+from django.template.response import TemplateResponse
+from django.urls import URLPattern, path, reverse
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
+from oauth2_provider.models import get_application_model
 
 from webapp.access import APP_PERMISSIONS, opened_by
+from webapp.mcp_server.auth import effective_scopes
+from webapp.mcp_server.clients import deadline, disconnect, logins, state, unfinished_logins
 
 from .site import PanelAdmin, Summary
 
@@ -106,7 +113,7 @@ class PersonAdmin(PanelAdmin, UserAdmin):
     list_filter = []
     search_fields = []
     filter_horizontal = ["user_permissions"]
-    readonly_fields = ["opens", "last_login", "date_joined"]
+    readonly_fields = ["opens", "connections", "last_login", "date_joined"]
     fieldsets = (
         (None, {"fields": ("username", "email", "password")}),
         ("Access", {"fields": ("opens", "is_active", "is_superuser", "groups")}),
@@ -118,6 +125,7 @@ class PersonAdmin(PanelAdmin, UserAdmin):
                 "fields": ("user_permissions",),
             },
         ),
+        ("Connected apps", {"fields": ("connections",)}),
         ("Activity", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = ((None, {"fields": ("username", "email", "password1", "password2", "groups")}),)
@@ -156,6 +164,33 @@ class PersonAdmin(PanelAdmin, UserAdmin):
             return super().user_change_password(request, id, form_url)
 
     change_password_form = PersonPasswordForm
+
+    def get_urls(self) -> list[URLPattern]:
+        view = self.admin_site.admin_view(self.disconnect_view)
+        ours = path("<int:user_id>/disconnect/<int:client_id>/", view, name="auth_user_disconnect")
+        return [ours, *super().get_urls()]
+
+    def disconnect_view(self, request: HttpRequest, user_id: int, client_id: int) -> HttpResponseBase:
+        """Ends one person's logins through one app, once confirmed."""
+        person = self.get_object(request, str(user_id))
+        if person is None:
+            raise Http404
+        client = get_object_or_404(get_application_model(), pk=client_id)
+        page = reverse("admin:auth_user_change", args=[person.pk])
+        if request.method == "POST":
+            disconnect(client, person)
+            self.log_change(request, person, f"Disconnected from {client.name}.")
+            self.log_change(request, client, f"Disconnected {person.get_username()}.")
+            messages.success(request, f"Disconnected {person.get_username()} from {client.name}.")
+            return redirect(page)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Disconnect {person.get_username()} from {client.name}?",
+            "person": person,
+            "client": client,
+            "back": page,
+        }
+        return TemplateResponse(request, "admin/disconnect.html", context)
 
     def get_object(self, request: HttpRequest, object_id: str, from_field: str | None = None) -> User | None:
         user: User | None = super().get_object(request, object_id, from_field)
@@ -198,3 +233,22 @@ class PersonAdmin(PanelAdmin, UserAdmin):
     @admin.display(description="can log in", boolean=True, ordering="is_active")
     def can_log_in(self, user: User) -> bool:
         return user.is_active and user.has_usable_password()
+
+    @admin.display(description="logins")
+    def connections(self, person: User) -> SafeString:
+        """Every app with a login of theirs, and what each login reaches."""
+        apps: dict[int, dict[str, Any]] = {}
+
+        def of(client: Any) -> dict[str, Any]:
+            return apps.setdefault(client.pk, {"client": client, "logins": [], "unfinished": False})
+
+        for login in logins().filter(user=person):
+            until, how = deadline(login), state(login)
+            granted = login.access_token.scope.split() if login.access_token else []
+            reaches = effective_scopes(person, granted) if how == "works" else []
+            row = {"login": login, "state": how, "until": until, "granted": sorted(granted), "reaches": sorted(reaches)}
+            of(login.application)["logins"].append(row)
+        for grant in unfinished_logins().filter(user=person):
+            of(grant.application)["unfinished"] = True
+        found = sorted(apps.values(), key=lambda app: app["client"].name.lower())
+        return render_to_string("admin/connected_apps.html", {"person": person, "apps": found})

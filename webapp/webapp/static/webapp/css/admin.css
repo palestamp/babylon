@@ -467,6 +467,37 @@ form .aligned .checkbox-row + .help {
     color: var(--text-subtle);
 }
 
+#content .logins {
+    margin: 0;
+    padding: 0;
+}
+
+#content .logins li {
+    padding: .15rem 0;
+    font-size: 1rem;
+    list-style: none;
+}
+
+.submit-row .cancel-link {
+    margin-left: .5rem;
+}
+
+.logins span {
+    display: block;
+    font-size: .875rem;
+    color: var(--text-subtle);
+}
+
+.connected-app + .connected-app {
+    margin-top: 1rem;
+}
+
+#content .connected-app h3 {
+    margin: 0;
+    padding: 0;
+    font-size: 1rem;
+}
+
 /* ---------- Lists ---------- */
 #changelist {
     display: block;
@@ -745,11 +776,13 @@ form .aligned .checkbox-row + .help {
 
     #result_list thead .action-checkbox-column::after {
         content: "all";
+        margin-right: 1rem;
     }
 
     #result_list thead .sortable:not(.sortable ~ .sortable)::before {
         content: "Sort by";
         padding: 0 .4rem;
+        white-space: nowrap;
     }
 }
 

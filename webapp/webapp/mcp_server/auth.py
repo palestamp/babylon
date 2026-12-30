@@ -1,6 +1,7 @@
 """Who is calling the MCP endpoint: an OAuth access token (claude.ai) or an `ApiToken` (scripts)."""
 
 import typing as t
+from collections.abc import Iterable
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -28,18 +29,21 @@ def authenticate(request: HttpRequest) -> Caller | None:
     scheme = scheme.lower()
     if scheme == "token":
         user = ApiToken.authenticate(credential.strip())
-        return Caller(user, _openable(user, READ_SCOPES)) if user else None
+        return Caller(user, effective_scopes(user, READ_SCOPES)) if user else None
     if scheme == "bearer":
         valid, oauth_request = get_oauthlib_core().verify_request(request, scopes=[])
         if valid and oauth_request.user and oauth_request.user.is_active:
-            granted = frozenset(oauth_request.access_token.scope.split())
-            return Caller(oauth_request.user, _openable(oauth_request.user, granted & KNOWN_SCOPES))
+            granted = oauth_request.access_token.scope.split()
+            return Caller(oauth_request.user, effective_scopes(oauth_request.user, granted))
     return None
 
 
-def _openable(user: AbstractBaseUser, scopes: frozenset[str]) -> frozenset[str]:
-    """The `scopes` of apps `user` may open (a scope is `<app>:read` or `<app>:write`), whatever the token grants."""
-    return frozenset(scope for scope in scopes if can_open(user, scope.partition(":")[0]))
+def effective_scopes(user: AbstractBaseUser, granted: Iterable[str]) -> frozenset[str]:
+    """What is left of the scopes `granted` to a token: those of apps `user` may open (a scope is `<app>:read` or
+    `<app>:write`). The admin shows the same."""
+    if not user.is_active:
+        return frozenset()
+    return frozenset(scope for scope in KNOWN_SCOPES.intersection(granted) if can_open(user, scope.partition(":")[0]))
 
 
 def unauthorized(request: HttpRequest) -> JsonResponse:
