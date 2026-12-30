@@ -16,14 +16,13 @@ from ..models import (
     Gloss,
     Language,
     Lookup,
-    MachineTranslation,
     Note,
     NoteKind,
     SavedWord,
 )
-from . import conjugation
+from . import conjugation, google
 from .quotations import Seen, seen_in
-from .search import Found, with_glosses
+from .search import Found, sure_or_unsure, with_glosses
 
 LOOKUPS_KEPT = 100  # per person and dictionary
 RECENT_SHOWN = 15
@@ -65,8 +64,10 @@ class Definition:
 @dataclass
 class Detail:
     entry: Entry
-    english: list[Gloss]
+    english: list[Gloss]  # trusted
     russian: list[Gloss]
+    unsure_english: list[Gloss]
+    unsure_russian: list[Gloss]
     examples: list[Example]
     table: conjugation.Table | None
     adjective: dict[str, str]  # inflected, comparative, superlative
@@ -122,7 +123,8 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
             "superlative": _first(forms, "superlative"),
         }
     examples = list(entry.examples.all())
-    english = [g for g in glosses if g.lang == Language.ENGLISH]
+    english, unsure_english = sure_or_unsure(glosses, Language.ENGLISH)
+    russian, unsure_russian = sure_or_unsure(glosses, Language.RUSSIAN)
     by_meaning: dict[int, list[Example]] = {}
     for example in examples:
         if example.gloss_id is not None:
@@ -146,13 +148,14 @@ def detail(dictionary: Dictionary, user: User, lemma: str, pos: str) -> Detail:
                 parts.append((name, ", ".join(written)))
         spellings = list(dict.fromkeys(form for form, have in forms if have & SPELLING_TAGS and form != entry.lemma))
         seen = seen_in(database, entry.key, [entry.lemma, *(form for form, have in own if have in INFLECTIONS)])
-    translations = MachineTranslation.objects.filter(dictionary=database, lemma=lemma, pos=pos)
-    machine = dict(translations.values_list("lang", "text"))
+    machine = google.stored(dictionary, lemma, pos)
     others = list(Entry.objects.using(database).filter(lemma=lemma).exclude(pos=pos).order_by("pos"))
     return Detail(
         entry=entry,
         english=english,
-        russian=[g for g in glosses if g.lang == Language.RUSSIAN],
+        russian=russian,
+        unsure_english=unsure_english,
+        unsure_russian=unsure_russian,
         examples=examples,
         meanings=meanings,
         parts=parts,

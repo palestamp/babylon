@@ -19,6 +19,7 @@
             {% elif card.machine.ru %}
               <p lang="ru">{{ card.machine.ru }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
             {% endif %}
+            {% if not card.found.english and not card.found.russian and not card.machine %}<p class="lexicon-muted">No sure translation.</p>{% endif %}
             {% if card.word.note %}<p class="lexicon-row-note">{{ card.word.note|linebreaksbr }}</p>{% endif %}
             <p><a href="{% url 'lexicon:word' dictionary.slug entry.lemma entry.pos %}">full entry</a></p>
             <form class="lexicon-answers" method="post" action="{% url 'lexicon:answer' dictionary.slug card.word.pk %}" hx-post="{% url 'lexicon:answer' dictionary.slug card.word.pk %}" hx-target="#lexicon-review" hx-swap="outerHTML">

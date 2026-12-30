@@ -13,7 +13,7 @@ from django.db.models import BooleanField, ExpressionWrapper, F, Prefetch, Q
 from django.db.models.expressions import OrderBy
 
 from ..dictionaries import DUTCH, Dictionary
-from ..models import Entry, Form, Gloss, Language, Term
+from ..models import UNSURE, Entry, Form, Gloss, Language, Term
 from ..normalize import is_cyrillic, key
 
 LIMIT = 12
@@ -75,8 +75,10 @@ class Found:
     """An entry as a result shows it: its first meanings in each language."""
 
     entry: Entry
-    english: list[str]
+    english: list[str]  # trusted translations
     russian: list[str]
+    unsure_english: list[str]  # reverse or inferred ones, only where there is no trusted one
+    unsure_russian: list[str]
     via: str = ""  # why it matched: "liep · past singular of lopen", or a spelling: "an’: contraction"
 
 
@@ -129,6 +131,12 @@ def _brief(glosses: list[str]) -> list[str]:
     return [text for text in texts if text not in repeated][:GLOSSES_SHOWN]
 
 
+def sure_or_unsure(glosses: list[Gloss], lang: str) -> tuple[list[Gloss], list[Gloss]]:
+    """The meanings in `lang`: the trusted ones, and the others."""
+    spoken = [gloss for gloss in glosses if gloss.lang == lang]
+    return [g for g in spoken if g.evidence not in UNSURE], [g for g in spoken if g.evidence in UNSURE]
+
+
 def with_glosses(database: str, ids: list[int]) -> dict[int, Found]:
     """The entries by id, as results show them (two queries)."""
     glosses = Gloss.objects.using(database).order_by("lang", "position")
@@ -136,9 +144,15 @@ def with_glosses(database: str, ids: list[int]) -> dict[int, Found]:
     found = {}
     for entry in entries:
         meanings = list(entry.glosses.all())
-        english = _brief([g.text for g in meanings if g.lang == Language.ENGLISH])
-        russian = [g.text for g in meanings if g.lang == Language.RUSSIAN][:GLOSSES_SHOWN]
-        found[entry.pk] = Found(entry, english, russian)
+        english, unsure_english = sure_or_unsure(meanings, Language.ENGLISH)
+        russian, unsure_russian = sure_or_unsure(meanings, Language.RUSSIAN)
+        found[entry.pk] = Found(
+            entry,
+            _brief([g.text for g in english]),
+            [g.text for g in russian][:GLOSSES_SHOWN],
+            [] if english else _brief([g.text for g in unsure_english]),
+            [] if russian else [g.text for g in unsure_russian][:GLOSSES_SHOWN],
+        )
     return found
 
 
@@ -183,6 +197,8 @@ def _features(tags: str) -> set[str]:
 def _which_form(rows: list[set[str]]) -> str:
     """ "past singular", from every row of one form: only what no row contradicts, "" if that is nothing. Never the
     person."""
+    if not rows:
+        return ""  # `grote`: its row says "definite positive", neither of them an inflection told here
     rows = [row for row in rows if not row & _MARKED] or rows
 
     def only(*values: str) -> str:

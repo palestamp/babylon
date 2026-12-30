@@ -1,7 +1,7 @@
 """One box for every direction: Dutch (and its forms), English, Russian; words starting with it when nothing matches."""
 
 from lexicon.dictionaries import DUTCH
-from lexicon.models import Entry, Form
+from lexicon.models import Entry, Form, Term
 from lexicon.services.search import Found, Results
 from lexicon.services.search import search as search_in
 
@@ -38,6 +38,12 @@ class SearchTests(DutchCase):
         self.assertEqual(lemmas(results.from_russian), ["huis"])
         self.assertEqual(results.words, [])
 
+    def test_a_word_given_back_comes_after_a_direct_translation(self) -> None:
+        # жаба gives pad back; make a rarer word its direct translation
+        gezellig = Entry.objects.using(DUTCH.slug).get(lemma="gezellig")
+        Term.objects.using(DUTCH.slug).create(entry=gezellig, lang="ru", key="жаба", weight=1)
+        self.assertEqual(lemmas(search("жаба").from_russian), ["gezellig", "pad"])
+
     def test_words_starting_with_it_when_nothing_matches(self) -> None:
         results = search("gez")
         self.assertFalse(results.found)
@@ -68,6 +74,9 @@ class FormReasonTests(DutchCase):
         for tags in ("definite positive singular", "indefinite positive plural"):
             Form.objects.using(DUTCH.slug).create(entry=huis, form="huize", key="huize", tags=tags, source="t")
         self.assertEqual(self.why("huize"), "huize · form of huis")
+
+    def test_a_row_that_names_no_inflection_says_only_form_of(self) -> None:
+        self.assertEqual(self.why("grote"), "grote · form of groot")  # its tags: "definite positive"
 
     def test_molex_tags_are_read(self) -> None:
         lopen = Entry.objects.using(DUTCH.slug).get(lemma="lopen")

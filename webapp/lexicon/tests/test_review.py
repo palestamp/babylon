@@ -216,6 +216,24 @@ class PageTests(ReviewCase):
         self.assertContains(response, "беседка")
         self.assertContains(response, 'href="http://translate.google.com"', html=False)
 
+    def test_a_card_answers_with_sure_translations_only(self) -> None:
+        self.keep("pad")
+        response = self.client.get(DUTCH_REVIEW)
+        self.assertContains(response, "тропа")
+        self.assertNotContains(response, "жаба")
+        self.assertNotContains(response, "No sure translation")
+
+    def test_a_card_without_a_sure_translation_still_asks_the_article(self) -> None:
+        self.keep("kaaimantaks")
+        entry = Entry.objects.using(DATABASE).get(lemma="kaaimantaks")
+        Gloss.objects.using(DATABASE).create(
+            entry=entry, lang=Language.RUSSIAN, text="кайман", position=0, source="t", evidence="inferred"
+        )
+        response = self.client.get(DUTCH_REVIEW)
+        self.assertContains(response, "No sure translation")
+        self.assertContains(response, '<span class="lexicon-article')
+        self.assertNotContains(response, "кайман")
+
     def test_an_answer_brings_the_next_card(self) -> None:
         huis = self.keep()
         self.keep("lopen", "verb")

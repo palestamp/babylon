@@ -15,8 +15,8 @@ from django.http import Http404
 from django.utils import timezone
 
 from ..dictionaries import Dictionary
-from ..models import Entry, MachineTranslation, Review, SavedWord
-from . import memory
+from ..models import Entry, Review, SavedWord
+from . import google, memory
 from .search import Found, with_glosses
 
 
@@ -93,11 +93,10 @@ def turn(dictionary: Dictionary, user: User) -> Turn:
     if not waiting:
         return Turn(None, 0, words[0].word.due_on if words else None)
     word = waiting[0].word
-    translations = MachineTranslation.objects.filter(dictionary=dictionary.slug, lemma=word.lemma, pos=word.pos)
     card = Card(
         word=word,
         found=with_glosses(dictionary.slug, [waiting[0].entry_id])[waiting[0].entry_id],
-        machine=dict(translations.values_list("lang", "text")),
+        machine=google.stored(dictionary, word.lemma, word.pos),
         knew_days=memory.interval(_memory_after(word, today, knew=True)),
         seen=stamp(word),
     )

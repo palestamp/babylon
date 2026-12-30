@@ -13,7 +13,12 @@ from lexicon.importer.wikdict import clean
 from lexicon.importer.wiktionary import auxiliaries, gender_article
 from lexicon.models import Entry, Example, Form, Gloss, Language, Term
 
-from .sources import DATABASE, MOLEX, DutchCase, write_molex
+from .sources import DATABASE, MOLEX, WIKDICT, DutchCase, write_molex, write_wikdict
+
+
+def write_wikdict_again(path: Path, rows: list[tuple[str | None, str, str, float, int]]) -> None:
+    path.unlink()
+    write_wikdict(path, rows)
 
 
 def entry(lemma: str, pos: str) -> Entry:
@@ -137,6 +142,35 @@ class BuildTests(DutchCase):
         self.assertEqual(glosses("huis", "noun", Language.RUSSIAN), ["дом, здание", "жилище"])
         self.assertEqual(glosses("pad", "noun", Language.RUSSIAN), ["тропа", "жаба"])  # no "пробздеться"
         self.assertEqual(glosses("gezellig", "adj", Language.RUSSIAN), ["уютный", "уютно"])
+
+    def test_each_translation_keeps_the_best_evidence_for_it(self) -> None:
+        def evidence(lemma: str, pos: str) -> list[tuple[str, str]]:
+            found = Gloss.objects.using(DATABASE).filter(entry=entry(lemma, pos), lang=Language.RUSSIAN)
+            return list(found.values_list("text", "evidence"))
+
+        # a Russian word gave дом back too: the Russian Wiktionary's own meaning stays the evidence
+        self.assertEqual(evidence("huis", "noun"), [("дом, здание", "direct"), ("жилище", "direct")])
+        self.assertEqual(evidence("pad", "noun"), [("тропа", "direct"), ("жаба", "reverse")])
+        self.assertEqual(evidence("gezellig", "adj"), [("уютный", "inferred"), ("уютно", "inferred")])
+        self.assertEqual(self.report.counts["entries with only unsure Russian"], 1)
+
+    def test_a_reverse_or_inferred_word_finds_below_a_direct_one(self) -> None:
+        def weight(word: str, lemma: str) -> int:
+            return Term.objects.using(DATABASE).get(lang=Language.RUSSIAN, key=word, entry__lemma=lemma).weight
+
+        self.assertEqual((weight("жаба", "pad"), weight("уютный", "gezellig")), (0, 0))
+        self.assertEqual(weight("тропа", "pad"), 2)
+        self.assertEqual(weight("дом", "huis"), 3)  # direct, and a Russian word gives it back
+
+    def test_a_guessed_english_translation_is_marked(self) -> None:
+        rows = [("nld/tuinhuis__noun__1", "tuinhuis", "shed", 5.0, 0), (None, "tuinhuis", "summerhouse", 1.0, 1)]
+        write_wikdict_again(self.sources.wikdict("nl-en"), WIKDICT["nl-en"] + rows)
+        self.addCleanup(write_wikdict_again, self.sources.wikdict("nl-en"), WIKDICT["nl-en"])
+        build(self.sources, molex_path=self.molex_path, say=lambda _: None)
+        found = Gloss.objects.using(DATABASE).filter(entry=entry("tuinhuis", "noun"), lang=Language.ENGLISH)
+        self.assertEqual(list(found.values_list("text", "evidence")), [("summerhouse", "direct"), ("shed", "inferred")])
+        terms = Term.objects.using(DATABASE).filter(entry=entry("tuinhuis", "noun"), lang=Language.ENGLISH)
+        self.assertEqual(dict(terms.values_list("key", "weight")), {"summerhouse": 1, "shed": 0})
 
     def test_english_and_russian_words_find_the_entry(self) -> None:
         terms = Term.objects.using(DATABASE)

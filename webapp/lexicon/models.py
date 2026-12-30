@@ -75,6 +75,18 @@ class Entry(models.Model):
         return self.synonyms.splitlines()
 
 
+class Evidence(models.TextChoices):
+    """How a translation was found. Only a direct one is trusted: the others are built from the same Wiktionaries, so
+    two of them agreeing says no more than one."""
+
+    DIRECT = "direct"  # a source gives it for this word
+    REVERSE = "reverse"  # a source gives this word for it
+    INFERRED = "inferred"  # WikDict's guess through other languages
+
+
+UNSURE = (Evidence.REVERSE, Evidence.INFERRED)  # blank (unknown: a definition, or an older import) is trusted
+
+
 class Gloss(models.Model):
     """A meaning in English or Russian, in the order shown."""
 
@@ -84,6 +96,7 @@ class Gloss(models.Model):
     labels = models.CharField(max_length=200, blank=True)  # register and field: "archaic, Southern US", "law"
     position = models.PositiveSmallIntegerField()
     source = models.CharField(max_length=20)
+    evidence = models.CharField(max_length=8, choices=Evidence.choices, blank=True)  # of a translation
 
     class Meta:
         default_permissions = ()

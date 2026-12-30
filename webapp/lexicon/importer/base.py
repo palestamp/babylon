@@ -15,7 +15,7 @@ from pathlib import Path
 from django.db import DatabaseError, connections, reset_queries
 from django.db.models import Model, Q
 
-from ..models import Entry, Example, Form, Gloss, Language, Note, Term
+from ..models import UNSURE, Entry, Evidence, Example, Form, Gloss, Language, Note, Term
 from ..normalize import key, strip_stress
 from . import wikdict, wiktionary
 from .download import Sources
@@ -32,6 +32,12 @@ WEAK_AFTER = 3  # Russian meanings from weak sources are added only to fewer tha
 # Where a Russian meaning comes from, best first (lower is shown first): the dictionary's own translation tables, the
 # Russian Wiktionary's definitions, another edition's tables, WikDict, a Russian word translated back, WikDict's guesses
 RU_OWN, RU_DEFINED, RU_OTHER_TABLE, RU_WIKDICT, RU_TRANSLATED, RU_WIKDICT_INFERRED = range(6)
+RU_EVIDENCE = dict.fromkeys(range(RU_TRANSLATED), Evidence.DIRECT) | {
+    RU_TRANSLATED: Evidence.REVERSE,
+    RU_WIKDICT_INFERRED: Evidence.INFERRED,
+}
+TERM_UNSURE = 0  # the weight of a word found by a reverse or inferred translation: below every direct one
+TERM_BOTH_WAYS = 3  # of one direct and given back too: идти finds gaan before sneeuwen
 
 SHRINK = 0.9  # a build with fewer than this much of what the last one had is refused unless said to be meant
 
@@ -71,6 +77,7 @@ class Builder:
         self.by_key: defaultdict[str, list[int]] = defaultdict(list)
         self.russian: defaultdict[int, list[tuple[int, str]]] = defaultdict(list)  # entry -> (rank, meaning)
         self.terms: dict[tuple[int, str, str], int] = {}  # (entry, lang, key) -> weight
+        self.given_back: set[tuple[int, str, str]] = set()  # the terms a source gives the entry's word for
         self.rows: defaultdict[type[Model], list[Model]] = defaultdict(list)
         self.pending: dict[tuple[str, str], tuple[Entry, list[Callable[[int], None]]]] = {}
         self.accepted: dict[str, int] = {}  # rows taken from each source that must have some
@@ -188,6 +195,12 @@ class Builder:
             slot = (entry_id, lang, word)
             self.terms[slot] = max(weight, self.terms.get(slot, 0))
 
+    def add_reverse_term(self, entry_id: int, lang: str, word: str, *, good: bool = True) -> None:
+        """A word a source translates by the entry's: not trusted alone, but `good` it backs a direct translation."""
+        self.add_term(entry_id, lang, word, TERM_UNSURE)
+        if good:
+            self.given_back.add((entry_id, lang, word))
+
     def resolve(self, lemma: str, pos: str | None) -> list[int]:
         """The entries a source's word means: the same part of speech if there is one, else every entry of it."""
         if pos and (lemma, pos) in self.ids:
@@ -202,22 +215,24 @@ class Builder:
         *,
         cap: int,
         source: str,
+        evidence: dict[int, Evidence],
         weak_from: int | None = None,
         enough: int = 0,
-    ) -> list[str]:
+    ) -> list[tuple[str, Evidence]]:
         """An entry's meanings in one language from several sources, `(rank, text)`: best source first, each once, at
-        most `cap`. Those ranked `weak_from` or worse only fill up to `enough`. Returns what was added."""
-        shown: list[str] = []
+        most `cap`. Those ranked `weak_from` or worse only fill up to `enough`. A meaning several sources give keeps the
+        best's `evidence` (by rank). Returns what was added, with its evidence."""
+        shown: list[tuple[str, Evidence]] = []
         said: set[str] = set()  # each shown meaning, and each word in it ("товарищ; подмастерье")
         for rank, raw in sorted(candidates, key=lambda item: item[0]):
             text = " ".join(raw.split())
             if weak_from is not None and rank >= weak_from and len(shown) >= enough:
                 break
             if text and key(text) not in said:
-                shown.append(text)
+                shown.append((text, evidence[rank]))
                 said |= {key(text), *term_keys(text)}
-        for position, text in enumerate(shown[:cap]):
-            self.add(Gloss(entry_id=pk, lang=lang, text=text, position=position, source=source))
+        for position, (text, how) in enumerate(shown[:cap]):
+            self.add(Gloss(entry_id=pk, lang=lang, text=text, position=position, source=source, evidence=how))
         return shown[:cap]
 
     # ---- the Russian sources, for any dictionary's language ----
@@ -234,7 +249,7 @@ class Builder:
                 for translated in item.words:
                     for pk in self.resolve(translated, item.pos):
                         self.russian[pk].append((RU_TRANSLATED, word))
-                        self.add_term(pk, Language.RUSSIAN, key(word), 3)
+                        self.add_reverse_term(pk, Language.RUSSIAN, key(word))
 
     def read_russian_wikdict(self, sources: Sources, language: str) -> None:
         """WikDict's pairs between `language` and Russian, both ways."""
@@ -248,7 +263,7 @@ class Builder:
             for translated in pair.translations:
                 for pk in self.resolve(translated, pair.pos):
                     self.russian[pk].append((RU_TRANSLATED if pair.good else RU_WIKDICT_INFERRED, pair.word))
-                    self.add_term(pk, Language.RUSSIAN, key(pair.word), 3 if pair.good else 2)
+                    self.add_reverse_term(pk, Language.RUSSIAN, key(pair.word), good=pair.good)
 
     def write_russian(self) -> None:
         """The Russian meanings gathered so far, and the Russian words that find an entry by them."""
@@ -260,17 +275,20 @@ class Builder:
                 candidates,
                 cap=RUSSIAN_GLOSSES,
                 source=SOURCE_RUSSIAN,
+                evidence=RU_EVIDENCE,
                 weak_from=RU_TRANSLATED,
                 enough=WEAK_AFTER,
             )
-            for text in shown:
+            for text, how in shown:
                 for index, word in enumerate(term_keys(text)):
-                    self.add_term(pk, Language.RUSSIAN, word, 2 if index == 0 else 1)
+                    weight = TERM_UNSURE if how in UNSURE else 2 if index == 0 else 1
+                    self.add_term(pk, Language.RUSSIAN, word, weight)
 
     def write_terms(self) -> None:
         self.flush_rows()
         for (pk, lang, word), weight in self.terms.items():
-            self.add(Term(entry_id=pk, lang=lang, key=word, weight=weight))
+            both = weight > TERM_UNSURE and (pk, lang, word) in self.given_back
+            self.add(Term(entry_id=pk, lang=lang, key=word, weight=TERM_BOTH_WAYS if both else weight))
         self.flush_rows()
 
     # ---- the whole database ----
@@ -307,6 +325,11 @@ class Builder:
             )
             cursor.execute("DROP TABLE frequency")
 
+    def only_unsure(self, lang: str) -> int:
+        """How many entries have translations in `lang`, none of them trusted."""
+        entries = Gloss.objects.using(self.database).filter(lang=lang).order_by().values("entry")
+        return entries.distinct().count() - entries.exclude(evidence__in=UNSURE).distinct().count()
+
     def report(self) -> Report:
         report = Report()
         for model, name in (
@@ -320,4 +343,5 @@ class Builder:
         report.counts["entries in Russian"] = (
             Entry.objects.using(self.database).filter(glosses__lang=Language.RUSSIAN).distinct().count()
         )
+        report.counts["entries with only unsure Russian"] = self.only_unsure(Language.RUSSIAN)
         return report

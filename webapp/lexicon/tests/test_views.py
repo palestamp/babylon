@@ -248,7 +248,78 @@ class GoogleTests(DutchCase):
             )
             self.assertNotContains(self.client.get(word_url("tuinhuis", "noun")), "with Google")
 
+    def ask(self, lemma: str, lang: str, answer: Any = None, pos: str = "noun") -> tuple[Any, mock.Mock]:
+        self.user.user_permissions.add(Permission.objects.get(codename="add_machinetranslation"))
+        reply = mock.Mock(json=mock.Mock(return_value=answer or {"data": {"translations": [{"translatedText": "x"}]}}))
+        with mock.patch("webapp.http_client.post_json", return_value=reply) as post:
+            response = self.client.post(word_url(lemma, pos, "translate"), {"lang": lang}, follow=True)
+        return response, post
+
+    def test_a_word_the_dictionary_translates_is_not_asked(self) -> None:
+        response, post = self.ask("huis", "en")
+        post.assert_not_called()
+        self.assertContains(response, "a house, home; residence")
+        self.assertFalse(MachineTranslation.objects.exists())
+
+    def test_a_stored_translation_is_kept(self) -> None:
+        MachineTranslation.objects.create(dictionary="dutch", lemma="tuinhuis", pos="noun", lang="ru", text="беседка")
+        _, post = self.ask("tuinhuis", "ru")
+        post.assert_not_called()
+        self.assertEqual(MachineTranslation.objects.get().text, "беседка")
+
+    def test_only_the_first_miss_is_asked(self) -> None:
+        _, first = self.ask("tuinhuis", "ru")
+        _, again = self.ask("tuinhuis", "ru")
+        self.assertEqual((first.call_count, again.call_count), (1, 0))
+
+    def test_an_odd_answer_is_a_failed_one(self) -> None:
+        for answer in (
+            {"data": None},
+            ["x"],
+            {"data": {"translations": [{"translatedText": None}]}},
+            {"data": {"translations": [{"translatedText": " "}]}},
+        ):
+            with self.subTest(answer=answer):
+                response, _ = self.ask("tuinhuis", "ru", answer)
+                self.assertContains(response, "Google Translate didn")
+                self.assertFalse(MachineTranslation.objects.exists())
+
+    def test_an_empty_translation_stored_before_is_asked_again(self) -> None:
+        MachineTranslation.objects.create(dictionary="dutch", lemma="tuinhuis", pos="noun", lang="ru", text="")
+        _, post = self.ask("tuinhuis", "ru")
+        post.assert_called_once()
+        self.assertEqual(MachineTranslation.objects.get().text, "x")
+
+    def test_unsure_russian_alone_counts_as_none(self) -> None:
+        self.user.user_permissions.add(Permission.objects.get(codename="add_machinetranslation"))
+        page = self.client.get(word_url("gezellig", "adj"))
+        self.assertContains(page, "No reliable Russian translation")
+        self.assertContains(page, "translate into Russian with Google")
+        _, post = self.ask("gezellig", "ru", pos="adj")
+        post.assert_called_once()
+
     def test_it_needs_the_permission(self) -> None:
         self.client.force_login(reader("plain"))
         self.assertEqual(self.client.post(word_url("tuinhuis", "noun", "translate"), {"lang": "ru"}).status_code, 403)
         self.assertNotContains(self.client.get(word_url("tuinhuis", "noun")), "with Google")
+
+
+class UnsureTranslationTests(DutchCase):
+    """`gezellig` has only guessed Russian; `pad` has a sure one (тропа) and one a Russian word gave (жаба)."""
+
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.client.force_login(reader())
+
+    def test_a_page_folds_them_away_and_opens_the_fold_when_there_is_nothing_better(self) -> None:
+        pad = self.client.get(word_url("pad", "noun")).content.decode()
+        sure, unsure = pad.split('<details class="lexicon-fold">')
+        self.assertIn("тропа", sure)
+        self.assertNotIn("жаба", sure)
+        self.assertIn("жаба", unsure)
+        self.assertContains(self.client.get(word_url("gezellig", "adj")), '<details class="lexicon-fold" open>')
+
+    def test_a_row_shows_them_labelled_only_when_there_is_nothing_better(self) -> None:
+        self.assertNotContains(self.client.get(HOME, {"q": "pad"}), "жаба")
+        response = self.client.get(HOME, {"q": "gezellig"})
+        self.assertContains(response, 'unsure: <span lang="ru">уютный; уютно</span>', html=False)

@@ -10,13 +10,18 @@
 {% endblock %}
 
 {% block meanings %}
-  {% if d.english or 'en' in d.machine %}
+  {% if d.english or d.unsure_english or 'en' in d.machine %}
     <section>
       <h2 class="lexicon-label">English</h2>
       {% if d.english %}
         <ol class="lexicon-meanings" lang="en">{% for gloss in d.english %}<li>{{ gloss.text }}</li>{% endfor %}</ol>
-      {% else %}
+      {% elif 'en' in d.machine %}
         <p lang="en">{{ d.machine.en }} <span class="lexicon-google">translated by <a href="http://translate.google.com">Google</a></span></p>
+      {% endif %}
+      {% if d.english or 'en' in d.machine %}
+        {% include 'lexicon/partials/unsure_fold.html' with glosses=d.unsure_english lang='en' better=True %}
+      {% else %}
+        {% include 'lexicon/partials/unsure_fold.html' with glosses=d.unsure_english lang='en' better=False %}
       {% endif %}
     </section>
   {% endif %}
