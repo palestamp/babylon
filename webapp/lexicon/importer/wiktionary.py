@@ -174,7 +174,7 @@ def _translations(data: dict[str, Any]) -> Iterator[dict[str, Any]]:
 
 def read_dutch(path: Path) -> Iterator[DutchEntry]:
     for line in lines(path):
-        if '"lang_code": "nl"' not in line:
+        if '"nl"' not in line:  # whatever the JSON's spacing; the field itself is checked below
             continue
         data = json.loads(line)
         word, pos, senses = data.get("word", ""), data.get("pos", ""), data.get("senses", [])

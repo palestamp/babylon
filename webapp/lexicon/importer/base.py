@@ -4,13 +4,16 @@ Wiktionary and WikDict), and the frequency rank. Each dictionary's steps are in 
 `english.py`)."""
 
 import re
+import sqlite3
+import zlib
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from django.db import connections, reset_queries
-from django.db.models import Model
+from django.db import DatabaseError, connections, reset_queries
+from django.db.models import Model, Q
 
 from ..models import Entry, Example, Form, Gloss, Language, Note, Term
 from ..normalize import key, strip_stress
@@ -29,6 +32,13 @@ WEAK_AFTER = 3  # Russian meanings from weak sources are added only to fewer tha
 # Where a Russian meaning comes from, best first (lower is shown first): the dictionary's own translation tables, the
 # Russian Wiktionary's definitions, another edition's tables, WikDict, a Russian word translated back, WikDict's guesses
 RU_OWN, RU_DEFINED, RU_OTHER_TABLE, RU_WIKDICT, RU_TRANSLATED, RU_WIKDICT_INFERRED = range(6)
+
+SHRINK = 0.9  # a build with fewer than this much of what the last one had is refused unless said to be meant
+
+
+class ImportRejected(Exception):
+    """The build is not what a dictionary should be: nothing of it is kept."""
+
 
 _BRACKETS = re.compile(r"\([^)]*\)")
 _LEADING = re.compile(r"^(to|a|an|the) ", re.IGNORECASE)
@@ -63,6 +73,54 @@ class Builder:
         self.terms: dict[tuple[int, str, str], int] = {}  # (entry, lang, key) -> weight
         self.rows: defaultdict[type[Model], list[Model]] = defaultdict(list)
         self.pending: dict[tuple[str, str], tuple[Entry, list[Callable[[int], None]]]] = {}
+        self.accepted: dict[str, int] = {}  # rows taken from each source that must have some
+
+    # ---- is it a dictionary? ----
+
+    def expect(self, *sources: str) -> None:
+        """Name the sources a build is worthless without."""
+        for source in sources:
+            self.accepted[source] = 0
+
+    def accept(self, source: str, rows: int = 1) -> None:
+        self.accepted[source] = self.accepted.get(source, 0) + rows
+
+    @contextmanager
+    def reading(self, *paths: Path) -> Iterator[None]:
+        """Say which file it was, when one can't be read."""
+        try:
+            yield
+        except (OSError, EOFError, ValueError, zlib.error, sqlite3.Error, DatabaseError) as error:
+            names = ", ".join(path.name for path in paths)
+            raise ImportRejected(
+                f"{names} can't be read ({error}). Delete the broken file and run the import again."
+            ) from error
+
+    def coverage(self) -> dict[str, int]:
+        """How much of the dictionary each source gave, as far as the rows tell: what a new build is held against."""
+        entries = Entry.objects.using(self.database)
+        first = Q(sources=SOURCE_WIKTIONARY) | Q(sources__startswith=f"{SOURCE_WIKTIONARY},")
+        glosses = Gloss.objects.using(self.database)
+        return {
+            "Wiktionary entries": entries.filter(first).count(),
+            "Wiktionary meanings": glosses.filter(source=SOURCE_WIKTIONARY).count(),
+            "Wiktionary forms": Form.objects.using(self.database).filter(source=SOURCE_WIKTIONARY).count(),
+            "Russian meanings": glosses.filter(lang=Language.RUSSIAN).count(),
+        }
+
+    def verify(self, before: dict[str, int], *, allow_shrink: bool) -> None:
+        """Raise `ImportRejected` for a build with a source missing from it, or far smaller than the one `before`."""
+        after = self.coverage()
+        empty = [name for name, rows in self.accepted.items() if not rows]
+        empty += [name for name in ("Wiktionary entries", "Wiktionary forms") if not after[name]]
+        if empty:
+            raise ImportRejected(f"nothing was read for: {', '.join(empty)}")
+        shrunk = [f"{name} {old} → {after[name]}" for name, old in before.items() if after[name] < old * SHRINK]
+        if shrunk and not allow_shrink:
+            raise ImportRejected(
+                f"much smaller than the dictionary there now: {', '.join(shrunk)}. "
+                "If that is meant, run again with --allow-shrink."
+            )
 
     # ---- writing ----
 
@@ -167,6 +225,7 @@ class Builder:
     def read_russian(self, path: Path, language: str) -> None:
         """The Russian Wiktionary: the words of `language` it defines, and Russian words translated into it."""
         for item in wiktionary.read_russian(path, language):
+            self.accept("the Russian Wiktionary")
             if isinstance(item, wiktionary.RussianDefined):
                 for pk in self.resolve(item.lemma, item.pos):
                     self.russian[pk] += [(RU_DEFINED, strip_stress(g)) for g in item.glosses]
@@ -180,10 +239,12 @@ class Builder:
     def read_russian_wikdict(self, sources: Sources, language: str) -> None:
         """WikDict's pairs between `language` and Russian, both ways."""
         for pair in wikdict.read(sources.wikdict(f"{language}-ru")):
+            self.accept(f"WikDict {language}-ru")
             for pk in self.resolve(pair.word, pair.pos):
                 rank = RU_WIKDICT if pair.good else RU_WIKDICT_INFERRED
                 self.russian[pk] += [(rank, text) for text in pair.translations]
         for pair in wikdict.read(sources.wikdict(f"ru-{language}")):
+            self.accept(f"WikDict ru-{language}")
             for translated in pair.translations:
                 for pk in self.resolve(translated, pair.pos):
                     self.russian[pk].append((RU_TRANSLATED if pair.good else RU_WIKDICT_INFERRED, pair.word))
@@ -234,6 +295,7 @@ class Builder:
                 word = key(line.split(" ", 1)[0])
                 if word:
                     ranks.setdefault(word, position)
+        self.accept("the frequency list", len(ranks))
         with connections[self.database].cursor() as cursor:
             cursor.execute("CREATE TEMP TABLE frequency (key TEXT PRIMARY KEY, rank INTEGER)")
             cursor.executemany("INSERT INTO frequency VALUES (%s, %s)", list(ranks.items()))

@@ -90,15 +90,16 @@ class DutchBudgets(DutchCase, BothDatabases):
         return None
 
     def test_home(self) -> None:
-        # session, user, lookups, messages' session; is the dictionary empty; the words to review and their entries
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"])), 8)
+        # session, user, lookups and which of them are still words, messages' session; is the dictionary empty; the words
+        # to review and their entries
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"])), 9)
 
     def test_a_dutch_search(self) -> None:
         # session, user; exact, forms, English terms, entries, glosses; recent; empty
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}), 13)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}), 14)
 
     def test_a_russian_search(self) -> None:
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "дом"}), 11)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "дом"}), 12)
 
     def test_a_word(self) -> None:
         # session, user; the entry and its glosses, examples, forms; Google's translations; other parts; saved?
