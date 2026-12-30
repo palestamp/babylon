@@ -69,12 +69,24 @@ class ScheduledTaskAdmin(PanelAdmin):
     def schedule(self, row: ScheduledTask) -> str:
         return f"every {row.every_minutes} min" if row.every_minutes else f"daily at {row.daily_at:%H:%M}"
 
+    def get_changelist_instance(self, request: HttpRequest) -> Any:
+        changelist = super().get_changelist_instance(request)
+        results = scheduling.last_results(changelist.result_list)
+        for row in changelist.result_list:
+            row.last_result_loaded = results[row.pk]  # on the row: this object is shared by every request
+        return changelist
+
     @admin.display(description="last run")
     def last_run(self, row: ScheduledTask) -> str:
+        if hasattr(row, "last_result_loaded"):
+            return scheduling.summary(row.last_result_loaded)
         return scheduling.summary(scheduling.last_result(row))
 
     @admin.display(description="next run")
     def next(self, row: ScheduledTask) -> str:
+        # a form that was refused is drawn from the row with what was posted, which may not be a schedule
+        if (row.every_minutes is None) == (row.daily_at is None) or row.every_minutes == 0:
+            return "–"
         now = timezone.now()
         due = row.next_run(now)
         if due is None:
@@ -87,11 +99,12 @@ admin.site.unregister(DBTaskResult)
 
 @admin.register(DBTaskResult)
 class TaskRunAdmin(PanelAdmin):
-    """How every run went, scheduled or started by somebody; `prune_results` deletes them after a week."""
+    """How every run went, scheduled or started by somebody; `prune_results` deletes the finished ones once they are
+    over a week old."""
 
     tab = "task runs"
     noun = "task run"
-    intro = "Everything the worker did in the last week, and what still waits for it."
+    intro = "What the worker did and what waits for it. A daily clean-up deletes runs finished more than a week ago."
 
     list_display = ["task_name", "status", "enqueued_at", "took", "result"]
     list_filter = ["status"]
@@ -105,7 +118,7 @@ class TaskRunAdmin(PanelAdmin):
         failed = runs.failed().count()
         waiting = runs.ready().count()
         return Summary(
-            f"{runs.count()} in the last week" + (f", {waiting} waiting" if waiting else ""),
+            f"{runs.count()} kept" + (f", {waiting} waiting" if waiting else ""),
             f"{failed} failed" if failed else "",
         )
 

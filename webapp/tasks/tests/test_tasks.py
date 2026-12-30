@@ -1,3 +1,4 @@
+import threading
 from datetime import datetime, time, timedelta
 from io import StringIO
 from unittest.mock import patch
@@ -5,9 +6,9 @@ from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.tasks import TaskResultStatus, task
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 from django_tasks_db.models import DBTaskResult
@@ -243,3 +244,84 @@ class AdminTests(TasksCase):
             self.client.get(reverse("admin:django_tasks_database_dbtaskresult_change", args=[failed.pk])), "Traceback"
         )
         self.assertContains(self.client.get(reverse("admin:index")), "1 failed")
+
+
+class SchedulePreviewTests(TasksCase):
+    """A refused schedule form draws its page; what was typed is on the row then."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+        ScheduledTask.objects.update(last_enqueued_at=timezone.now())
+        self.url = reverse("admin:tasks_scheduledtask_change", args=[self.row("good").pk])
+
+    def test_a_schedule_that_cant_be_saved_has_no_next_run(self) -> None:
+        for minutes, daily in (("", ""), ("10", "04:30"), ("0", ""), ("", "nonsense")):
+            with self.subTest(minutes=minutes, daily=daily):
+                page = self.client.post(self.url, {"enabled": "on", "every_minutes": minutes, "daily_at": daily})
+
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual((self.row("good").every_minutes, self.row("good").daily_at), (None, time(3)))
+
+    def test_either_alone_is_saved(self) -> None:
+        for minutes, daily in (("10", ""), ("", "04:30")):
+            with self.subTest(minutes=minutes, daily=daily):
+                data = {"enabled": "on", "every_minutes": minutes, "daily_at": daily}
+
+                self.assertEqual(self.client.post(self.url, data).status_code, 302)
+
+
+class StaleRunTests(TasksCase):
+    def test_what_summary_and_list_say_of_old_missing_and_waiting_runs(self) -> None:
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+        scheduling.enqueue(self.row("good"))
+        DBTaskResult.objects.update(enqueued_at=timezone.now() - timedelta(days=10))
+        ScheduledTask.objects.filter(name="bad").update(last_result_id="not-a-uuid")
+
+        self.assertContains(self.client.get(reverse("admin:index")), "1 kept, 1 waiting")
+        rows = self.client.get(reverse("admin:tasks_scheduledtask_changelist"))
+        self.assertContains(rows, "waiting for the worker")
+        DBTaskResult.objects.all().delete()
+        rows = self.client.get(reverse("admin:tasks_scheduledtask_changelist"))
+        self.assertNotContains(rows, "waiting for the worker")
+
+
+class TwoConnectionTests(TransactionTestCase):
+    """An old copy of a row, after another connection has enqueued it."""
+
+    def setUp(self) -> None:
+        ran.clear()
+        patcher = patch("tasks.scheduling.schedules", return_value=SCHEDULES)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        scheduling.register()
+
+    def elsewhere(self, name: str) -> None:
+        def run() -> None:
+            try:
+                scheduling.enqueue(ScheduledTask.objects.get(name=name))
+            finally:
+                connection.close()
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join()
+
+    def test_a_task_enqueued_elsewhere_is_not_enqueued_again(self) -> None:
+        stale = ScheduledTask.objects.get(name="good")
+        self.elsewhere("good")
+
+        self.assertFalse(scheduling.enqueue(stale))
+
+        self.assertEqual(DBTaskResult.objects.count(), 1)
+
+    def test_one_run_and_finished_meanwhile_is_no_longer_due(self) -> None:
+        stale = ScheduledTask.objects.get(name="good")
+        now = timezone.now()
+        self.assertTrue(stale.is_due(now))
+        self.elsewhere("good")
+        worker.new_worker().run()
+
+        self.assertFalse(scheduling.enqueue(stale, due_at=now))
+
+        self.assertEqual((DBTaskResult.objects.count(), ran), (1, ["good"]))
