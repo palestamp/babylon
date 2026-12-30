@@ -9,9 +9,21 @@ def listing_queryset(search: str | None, reader: int | None) -> SearchBookQueryS
     """Books matching `search` for the library page, with covers and `reader`'s lists prefetched (see
     `library.access.reader`)."""
     books: SearchBookQuerySet = Book.objects.search(search, reader)
+    return books.with_cover().prefetch_related(_lists_of(reader))
+
+
+def _lists_of(reader: int | None) -> Prefetch[str]:
     assignments = ListAssignment.objects.select_related("list").order_by("list__name")
     assignments = assignments.filter(list__user_id=reader) if reader is not None else assignments.none()
-    return books.with_cover().prefetch_related(Prefetch("list_assignments", queryset=assignments))
+    return Prefetch("list_assignments", queryset=assignments)
+
+
+def books_with_lists(book_ids: Iterable[int], reader: int | None) -> list[Book]:
+    """These books, each with `shown_lists`: `reader`'s lists that it is in, by name."""
+    books = list(Book.objects.filter(pk__in=book_ids).only("pk").prefetch_related(_lists_of(reader)))
+    for book in books:
+        book.shown_lists = [assignment.list for assignment in book.list_assignments.all()]  # type: ignore[attr-defined]  # read by the chips' template
+    return books
 
 
 def add_snippets(books: Iterable[Book], search: str | None) -> None:

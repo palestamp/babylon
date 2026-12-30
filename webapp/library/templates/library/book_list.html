@@ -40,6 +40,8 @@
           hx-post="{% url 'library:list_add_books' %}"
           hx-target="#list-add-result"
           hx-swap="innerHTML"
+          hx-sync="this:drop"
+          @list-chosen.camel.window="listId = String($event.detail.id)"
           x-on:htmx:after-request="if ($event.detail.successful) { selected = []; newListName = '' }">
       <template x-for="id in selected" :key="id">
         <input type="hidden" name="book_ids" :value="id" />
@@ -49,12 +51,7 @@
         <button type="button" class="btn btn-default btn-sm" x-show="hidden" @click="showBooks(selected)">review</button>
         <button type="button" class="btn btn-default btn-sm" x-on:click="selected = []">clear</button>
       </div>
-      <select name="list_id" class="form-control form-control-sm" x-model="listId" aria-label="List">
-        <option value="">new list...</option>
-        {% for list in lists %}
-          <option value="{{ list.id }}">{{ list.name }}</option>
-        {% endfor %}
-      </select>
+      {% include 'library/partials/list_picker.html' %}
       <input type="text" name="new_list_name" class="form-control form-control-sm"
              placeholder="new list name" x-show="!listId" x-model="newListName" />
       <button type="submit" class="btn btn-primary btn-sm"
@@ -63,5 +60,5 @@
     {% endif %}
   </div>
   <div id="list-add-result" class="selection-toast" role="status"
-       hx-on::after-swap="var el = this; setTimeout(function () { el.innerHTML = ''; }, 6000)"></div>
+       hx-on::after-swap="clearTimeout(this.timer); this.timer = setTimeout(() => { this.innerHTML = ''; }, 6000)"></div>
 {% endblock %}

@@ -28,6 +28,7 @@ from django.urls import reverse
 from library.models import ApiToken, Book, BookEmbedding, ImageData, Work
 from library.services import lists
 from library.services.semantic_search import clear_index_cache
+from library.tests.factories import owner
 from webapp.harness import QueryBudgetCase
 
 from .factories import make_book, make_list, make_review
@@ -99,6 +100,19 @@ class ViewQueryBudgets(QueryBudgetTestCase):
         assert book is not None
         # constant for this book however many other books exist
         self.assert_budget(lambda: self.client.get(reverse("library:book_detail", args=(book.pk,))), 8)
+
+    def test_add_books_to_a_list(self) -> None:
+        # however many books are chosen, their chips take two queries: the books and their lists
+        shelf = lists.create_list(owner(), "Added to")
+        url = reverse("library:list_add_books")
+
+        def add() -> HttpResponseBase:
+            shelf.assignments.all().delete()
+            return self.client.post(
+                url, {"book_ids": list(Book.objects.values_list("pk", flat=True)), "list_id": shelf.pk}
+            )
+
+        self.assert_budget(add, 18)
 
     def test_book_suggestions(self) -> None:
         # session + user, the reader's permissions, the books, reviews, shelves and works, then the matched books

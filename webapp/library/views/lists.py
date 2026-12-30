@@ -10,21 +10,26 @@ from django.views.decorators.http import require_http_methods
 from django_htmx.http import (
     HttpResponseClientRedirect,
     HttpResponseClientRefresh,
+    trigger_client_event,
 )
 
 from ..access import KEEP_READING
 from ..forms import ListForm
 from ..models import Book, List, ListAssignment
 from ..services import lists as list_service
+from ..services.book_listing import books_with_lists
 from ._helpers import error_response
 
 logger = logging.getLogger(__name__)
 
 
 def _list_detail_context(list_: List, **extra: Any) -> dict[str, Any]:
+    assignments = list_service.assignments_with_other_lists(list_)
     return {
         "list": list_,
-        "assignments": list_service.assignments_with_other_lists(list_),
+        "assignments": assignments,
+        "to_read": sum(a.book.is_owned() and a.latest_read is None for a in assignments),
+        "to_read_search": f"@{list_.slug} & #own & ~#read #by:list",
         "rename_form": extra.pop("rename_form", ListForm(initial={"name": list_.name})),
         **extra,
     }
@@ -134,11 +139,18 @@ def list_add_books(request: HttpRequest, list_id: int | None = None) -> HttpResp
 
     if on_detail_page:
         return _render_list_books(request, list_)
-    return render(
+    response = render(
         request,
         "library/partials/list_add_result.html",
-        {"list": list_, "added": added},
+        {
+            "list": list_,
+            "added": added,
+            "lists": List.objects.of(request.user),
+            "books": books_with_lists(book_ids, request.user.pk),
+        },
     )
+    # the next books go to the same list unless another is chosen
+    return trigger_client_event(response, "listChosen", {"id": list_.pk}, after="settle")
 
 
 @require_http_methods(["POST"])
