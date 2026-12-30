@@ -24,6 +24,10 @@ with its row only (partials/session_set.html). Requests of one card wait for eac
     </div>
 
     {% if card.swapped_from %}<p class="training-row-detail">instead of {{ card.swapped_from }}</p>{% endif %}
+    <details class="training-add" hx-get="{% url 'training:exercise_history' item.exercise_id %}?slot={{ item.pk }}" hx-trigger="toggle once" hx-target="find div" hx-swap="innerHTML">
+      <summary aria-label="History of {{ item.exercise.name }}">history</summary>
+      <div></div>
+    </details>
     <div id="card-error-{{ item.pk }}">{% if card.error %}{% include 'training/partials/alert.html' with message=card.error %}{% endif %}</div>
 
     <form class="training-swap" x-show="swapping" x-cloak hx-post="{% url 'training:session_exercise_swap' item.pk %}"

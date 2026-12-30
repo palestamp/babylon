@@ -2,7 +2,7 @@
 (`training/partials/chart.html`). Pure: no queries, no Django."""
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -14,6 +14,7 @@ class Mark:
     x: str
     y: str  # from the bottom: a bar's height, a point's place
     text: str  # what the chart says when it is pointed at
+    current: bool = False  # the week that isn't over
 
 
 @dataclass(frozen=True)
@@ -74,19 +75,38 @@ def months(weeks: Sequence[date]) -> list[tuple[str, str]]:
     return [(place(n / len(weeks)), f"{weeks[n]:%b}") for n in reversed(kept)]
 
 
+def stretch(first: date, last: date) -> str:
+    """ "21–23 Dec", "28 Dec–2 Jan", or one day."""
+    if first == last:
+        return f"{first.day} {first:%b}"
+    start = f"{first.day}" if first.month == last.month else f"{first.day} {first:%b}"
+    return f"{start}–{last.day} {last:%b}"
+
+
 def bars(
-    key: str, title: str, weeks: Sequence[date], values: Sequence[float | None], say: Callable[[float], str]
+    key: str,
+    title: str,
+    weeks: Sequence[date],
+    values: Sequence[float | None],
+    say: Callable[[float], str],
+    *,
+    so_far: date | None = None,
+    incomplete: Collection[date] = (),
 ) -> Chart:
-    """A bar a week. None is a week nothing is known of, which is not a zero."""
+    """A bar a week. None is a week nothing is known of, which is not a zero; an `incomplete` one has something
+    logged, but no whole day. With `so_far` (the last day counted) the last week is the one that isn't over."""
     ticks = scale(0, max((value or 0 for value in values), default=0) or 1, whole=True)
-    marks = [
-        Mark(
-            x=place((n + 0.5) / len(weeks)),
-            y=place((value or 0) / ticks[-1]),
-            text=f"week of {week.day} {week:%b}: {'nothing logged' if value is None else say(value)}",
-        )
-        for n, (week, value) in enumerate(zip(weeks, values, strict=True))
-    ]
+    marks = []
+    for n, (week, value) in enumerate(zip(weeks, values, strict=True)):
+        current = so_far is not None and n == len(weeks) - 1
+        if current and so_far is not None:
+            name = f"week so far, {stretch(week, so_far)}" if so_far >= week else "week so far"
+        else:
+            name = f"week of {week.day} {week:%b}"
+        unknown = "no complete day" if week in incomplete else "nothing logged"
+        said = unknown if value is None else say(value)
+        x, y = place((n + 0.5) / len(weeks)), place((value or 0) / ticks[-1])
+        marks.append(Mark(x, y, f"{name}: {said}", current))
     lines = [(place(tick / ticks[-1]), tick_label(tick)) for tick in ticks]
     return Chart(key, title, "bars", marks, lines, months(weeks), bar=place(1 / len(weeks)))
 

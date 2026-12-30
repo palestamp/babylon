@@ -1,0 +1,33 @@
+{% extends 'training/base.html' %}
+{% block title %}All sessions · Training{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">All sessions</h1>
+    {% if exercises %}
+      <form class="training-inline-form" method="get" action="{% url 'training:sessions' %}">
+        <select class="form-control" name="exercise" aria-label="Sessions with">
+          <option value="">every exercise</option>
+          {% for exercise in exercises %}<option value="{{ exercise.pk }}" {% if exercise == chosen %}selected{% endif %}>{{ exercise.name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-default">show</button>
+      </form>
+    {% endif %}
+    {% if chosen %}<p class="training-row-detail"><a href="{% url 'training:exercise_history' chosen.pk %}">{{ chosen.name }}, set by set</a></p>{% endif %}
+    {% if rows %}
+      <ul class="training-rows">
+        {% for past in rows %}
+          <li class="training-row">
+            <a class="training-row-main" href="{% url 'training:session' past.pk %}">
+              <span class="training-row-name">{{ past.title|default:'Free session' }}</span>
+              <span class="training-row-detail">{{ past.started_at|date:'D j M Y' }} · {{ past.done }} set{{ past.done|pluralize }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="training-empty">No finished sessions{% if before %} before these{% endif %}.</p>
+    {% endif %}
+    {% if older %}<p><a href="{% url 'training:sessions' %}?before={{ older|stringformat:'s'|urlencode }}{% if chosen %}&amp;exercise={{ chosen.pk }}{% endif %}">earlier</a></p>{% endif %}
+  </section>
+{% endblock %}

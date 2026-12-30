@@ -37,6 +37,7 @@ class Progress:
     now: str
     change: str
     spark: str
+    exercise: int | None = None  # its pk, for the link to its history
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ class DoneSet:
     type: str
     reps: int
     weight: Decimal | None
+    exercise_id: int
 
     @property
     def day(self) -> date:
@@ -119,7 +121,7 @@ def _by_exercise(sets: Sequence[DoneSet]) -> list[Progress]:
         else:
             said = signed(last.reps - first.reps, "reps" if abs(last.reps - first.reps) != 1 else "rep")
         points = [(done.day, float(done.weight or 0) if loaded else float(done.reps)) for done in best]
-        rows.append(Progress(name, now, said, charts.spark(points)))
+        rows.append(Progress(name, now, said, charts.spark(points), everything[0].exercise_id))
     return rows
 
 
@@ -177,6 +179,7 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
             "type",
             "reps",
             "weight",
+            "session_exercise__exercise_id",
         )
     ]
     meals = (
@@ -205,6 +208,8 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
     eaten_in: dict[date, list[tuple[int, int]]] = defaultdict(list)
     for day, totals in whole.items():
         eaten_in[monday(day)].append(totals)
+    logged = {monday(day) for day in days}
+    so_far, yesterday = today, today - timedelta(days=1)
     kcal_weeks = [_average(kcal for kcal, _ in eaten_in[week]) for week in weeks]
     protein_weeks = [_average(protein for _, protein in eaten_in[week]) for week in weeks]
 
@@ -248,20 +253,53 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
         measures=_by_part(check_ins),
         photos=_comparisons(check_ins),
         food=[
-            charts.bars("kcal", "Calories a day", weeks, kcal_weeks, lambda v: f"{v:,.0f} kcal a day"),
-            charts.bars("protein", "Protein a day, g", weeks, protein_weeks, lambda v: f"{v:,.0f} g a day"),
+            charts.bars(
+                "kcal",
+                "Calories a day",
+                weeks,
+                kcal_weeks,
+                lambda v: f"{v:,.0f} kcal a day",
+                so_far=yesterday,
+                incomplete=logged,
+            ),
+            charts.bars(
+                "protein",
+                "Protein a day, g",
+                weeks,
+                protein_weeks,
+                lambda v: f"{v:,.0f} g a day",
+                so_far=yesterday,
+                incomplete=logged,
+            ),
         ]
         if whole
         else [],
         food_left_out=sorted((day for day in days if day != today and day not in whole), reverse=True),
         training=[
             charts.bars(
-                "visits", "Visits", weeks, [visits_in[w] for w in weeks], lambda v: f"{v} visit{'s' if v != 1 else ''}"
+                "visits",
+                "Visits",
+                weeks,
+                [visits_in[w] for w in weeks],
+                lambda v: f"{v} visit{'s' if v != 1 else ''}",
+                so_far=so_far,
             ),
             charts.bars(
-                "sets", "Working sets", weeks, [sets_in[w] for w in weeks], lambda v: f"{v} set{'s' if v != 1 else ''}"
+                "sets",
+                "Working sets",
+                weeks,
+                [sets_in[w] for w in weeks],
+                lambda v: f"{v} set{'s' if v != 1 else ''}",
+                so_far=so_far,
             ),
-            charts.bars("lifted", "Lifted, kg", weeks, [lifted_in.get(w, 0) for w in weeks], lambda v: f"{v:,.0f} kg"),
+            charts.bars(
+                "lifted",
+                "Lifted, kg",
+                weeks,
+                [lifted_in.get(w, 0) for w in weeks],
+                lambda v: f"{v:,.0f} kg",
+                so_far=so_far,
+            ),
         ]
         if sets
         else [],

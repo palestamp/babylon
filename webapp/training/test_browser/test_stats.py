@@ -34,6 +34,8 @@ class TestStats(BrowserTestCase):
         self.page.keyboard.press("ArrowLeft")
         expect(said).to_contain_text(": 81 kg")
 
+        expect(self.page.locator(".stats-sections a")).to_have_text(["Training", "Measurements"])
+        self.assert_accessible()
         self.page.get_by_text("numbers by week").click()
         self.assertLessEqual(self.page.evaluate(overflow), 0)
         self.page.get_by_role("link", name="year", exact=True).click()

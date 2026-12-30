@@ -1,0 +1,33 @@
+{% load training_extras %}
+{# An exercise's visits (`visits`), newest first: the history page, and inside a session's card (`slot`). #}
+<div class="training-visits">
+  {% for visit in visits %}
+    <article class="training-visit">
+      <p class="training-visit-head">
+        <a href="{% url 'training:session' visit.session.pk %}">{{ visit.session.started_at|date:'D j M Y' }}</a>
+        <span class="training-row-detail">{{ visit.session.title|default:'Free session' }}</span>
+        {% if planned and visit.planned_id == planned %}<span class="training-chip training-chip-accent">same plan slot</span>{% endif %}
+      </p>
+      {% if visit.original_id and visit.original_id != visit.exercise_id %}<p class="training-row-detail">swapped in for {{ visit.original.name }}: the planned reps are its</p>{% endif %}
+      <ol class="training-visit-sets">
+        {% for set in visit.sets.all %}
+          <li>
+            {% if set.done_at %}
+              <span>{% if bodyweight %}{% if set.weight %}+{{ set.weight|kg }} kg × {% endif %}{{ set.reps }}{% if not set.weight %} reps{% endif %}{% else %}{% if set.weight is not None %}{{ set.weight|kg }} kg × {{ set.reps }}{% else %}{{ set.reps }} reps{% endif %}{% endif %}</span>
+            {% else %}
+              <span class="training-row-detail">not done</span>
+            {% endif %}
+            <span class="training-row-detail">{% if set.type == 'warmup' %}warm-up{% endif %}{% if set.target_reps_min is not None %} planned {{ set.target_reps_min }}{% if set.target_reps_max != set.target_reps_min %}–{{ set.target_reps_max }}{% endif %}{% endif %}{% if set.done_at and set.reps_in_reserve is not None %} · {{ set.reps_in_reserve }} in reserve{% endif %}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    </article>
+  {% empty %}
+    <p class="training-empty">No {% if before %}earlier{% else %}finished{% endif %} visits.</p>
+  {% endfor %}
+  {% if older %}
+    {% url 'training:exercise_history' exercise.pk as here %}
+    <p><a href="{{ here }}?before={{ older|stringformat:'s'|urlencode }}{% if slot %}&amp;slot={{ slot }}{% endif %}"
+          {% if slot %}hx-get="{{ here }}?before={{ older|stringformat:'s'|urlencode }}&amp;slot={{ slot }}" hx-target="closest .training-visits" hx-swap="outerHTML"{% endif %}>earlier</a></p>
+  {% endif %}
+</div>

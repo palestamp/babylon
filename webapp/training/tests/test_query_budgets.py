@@ -115,6 +115,16 @@ class TrainingPageBudgets(TrainingData):
         # (every exercise's muscles, the sets done in the recovery window), the open session's next set
         self.assert_budget(lambda: self.client.get(reverse("training:home")), 13)
 
+    def test_history(self) -> None:
+        self.grow(2)
+        # session + user + its permissions (2), the logged exercises, the sessions
+        self.assert_budget(lambda: self.client.get(reverse("training:sessions")), 6)
+        planned = self.workout.exercises.first()
+        assert planned is not None
+        # session + user + its permissions (2), the exercise, the visits, their sets
+        url = reverse("training:exercise_history", args=[planned.exercise_id])
+        self.assert_budget(lambda: self.client.get(url), 7)
+
     def test_session_page(self) -> None:
         self.grow(1)
         # session + user + its permissions (2: own, groups'), the session, last time (3), its exercises with exercise / planned exercise, their sets,

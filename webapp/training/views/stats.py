@@ -16,8 +16,18 @@ def stats(request: HttpRequest) -> HttpResponse:
     asked = request.GET.get("weeks", "")
     length = int(asked) if asked in {str(weeks) for weeks in service.PERIODS} else default
     found = service.stats(lifter(request), length)
+    sections = [
+        (name.lower(), name)
+        for name, shown in (
+            ("Training", found.training),
+            ("Measurements", found.body or found.measures or found.photos),
+            ("Macros", found.food or found.food_left_out),
+        )
+        if shown
+    ]
     context = {
         "stats": found,
+        "sections": sections,
         "exercises": found.exercises[: service.EXERCISES],
         "more_exercises": found.exercises[service.EXERCISES :],
         "length": length,
