@@ -221,7 +221,7 @@ class EnglishBuilder(Builder):
 
     def webster_meanings(self, pk: int, items: list[gcide.Entry]) -> None:
         """A word only Webster has: its meanings are the entry's own."""
-        senses = [sense for item in items for sense in item.senses]
+        senses = [*item.senses for item in items]
         for position, sense in enumerate(senses):
             gloss = Gloss(
                 entry_id=pk,
@@ -233,7 +233,7 @@ class EnglishBuilder(Builder):
             )
             self.add(gloss)
             self.webster_quotes(pk, sense, gloss=gloss)
-        for line in [line for item in items for line in item.synonyms]:
+        for line in [*item.synonyms for item in items]:
             self.webster_note(pk, NoteKind.SYNONYMS, line)
 
     def webster_note(self, pk: int, kind: NoteKind, text: str, labels: str = "") -> Note:

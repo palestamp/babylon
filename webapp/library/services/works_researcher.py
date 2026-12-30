@@ -3,11 +3,11 @@ import logging
 import typing as t
 from dataclasses import dataclass
 
-from agents import Agent, ModelSettings, RunConfig, Runner, WebSearchTool
-from agents.models.openai_provider import OpenAIProvider
 from django.conf import settings
-from openai.types.shared import Reasoning
 from pydantic import BaseModel
+lazy from agents import Agent, ModelSettings, RunConfig, Runner, WebSearchTool
+lazy from agents.models.openai_provider import OpenAIProvider
+lazy from openai.types.shared import Reasoning
 
 from ..models import Book
 from .ai import AIUnavailable, get_async_client

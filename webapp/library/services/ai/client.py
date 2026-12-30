@@ -1,7 +1,7 @@
 import logging
 
 from django.conf import settings
-from openai import AsyncOpenAI, OpenAI, OpenAIError
+lazy from openai import AsyncOpenAI, OpenAI, OpenAIError
 
 logger = logging.getLogger(__name__)
 

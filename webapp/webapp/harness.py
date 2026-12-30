@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -32,8 +32,6 @@ from oauth2_provider.models import AccessToken, get_application_model
 from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, ViewportSize, sync_playwright
 
 from library.models import ApiToken
-
-T = TypeVar("T")
 
 VIEWPORTS: dict[str, ViewportSize] = {
     "mobile": {"width": 375, "height": 800},
@@ -52,7 +50,7 @@ def capture_dir() -> Path:
     return Path(folder)
 
 
-def browser_test(cls: type[T]) -> type[T] | Callable[..., Any]:
+def browser_test[T](cls: type[T]) -> type[T] | Callable[..., Any]:
     return unittest.skipUnless(os.environ.get("BROWSER_TESTS") == "1", "set BROWSER_TESTS=1 to run browser tests")(cls)
 
 

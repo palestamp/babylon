@@ -79,6 +79,7 @@ uv run python manage.py runserver 0.0.0.0:8921                           # produ
 - Outbound HTTP goes through `webapp/http_client.get` / `post_json`, shared by every app (timeout, `raise_for_status`; GET retries, a POST never does); never call `requests.get` directly (`webapp/tests/test_http_client` greps every app for it).
 - The feedback box (`webapp/feedback.py`, `templates/feedback/`, shown by the `feedback` context processor on the pages of the apps in `APPS` only; a new app joins `APPS` and gets its `app:<app>` label on GitHub) files a GitHub issue labelled `app:<app>`, the app taken from the posted page path, never from a client-sent label. Off without `GITHUB_FEEDBACK_TOKEN`; a new env var needs the matching change in the runtipi-appstore repo.
 - `ALLOWED_HOSTS` doesn't include `localhost`; use `127.0.0.1` (or `HTTP_HOST="127.0.0.1"` with the test client in `manage.py shell`).
+- A `RemovedInDjango2028Warning` fails the test run (`webapp/test_runner.py`): fix what raises it, don't silence it. `.python-version`, `pyproject.toml` and the `Dockerfile` name one Python version (a test holds it). `openai` and `agents` are imported with `lazy` (keep it so; `PYTHON_LAZY_IMPORTS=all` breaks startup).
 - Migrations are numbered per branch: after merging or pulling `main`, check for two `00NN` files with the same number and renumber yours (update its `dependencies`).
 
 ## Workflow

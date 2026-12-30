@@ -86,4 +86,4 @@ def tools_by_name() -> dict[str, Tool]:
 
 
 def all_tools() -> list[Tool]:
-    return [tool for toolset in toolsets() for tool in toolset.tools]
+    return [*toolset.tools for toolset in toolsets()]

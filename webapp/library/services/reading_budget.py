@@ -14,8 +14,6 @@ The pot (earned but not yet released) is deliberately not exposed, since it
 would reveal each read's factor.
 """
 
-from __future__ import annotations
-
 import hashlib
 import hmac
 from collections import defaultdict

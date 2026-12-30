@@ -9,9 +9,9 @@ from decimal import Decimal
 from django.conf import settings
 from django.tasks import task
 from django.utils import timezone
-from openai import OpenAI, OpenAIError
-from openai.types.responses import ResponseInputContentParam, ResponseUsage
 from pydantic import BaseModel
+lazy from openai import OpenAI, OpenAIError
+lazy from openai.types.responses import ResponseInputContentParam, ResponseUsage
 
 from webapp.access import can_open
 from webapp.background import Schedule

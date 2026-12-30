@@ -2,6 +2,7 @@ import hashlib
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import batched
 
 from django.conf import settings
 
@@ -96,8 +97,7 @@ class BookEmbedder:
             pending.append((book, text, input_hash))
 
         size = max(1, settings.AI_EMBEDDING_BATCH_SIZE)
-        for start in range(0, len(pending), size):
-            chunk = pending[start : start + size]
+        for chunk in batched(pending, size, strict=False):
             try:
                 vectors = embed([text for _, text, _ in chunk])
             except AIUnavailable as e:
@@ -115,7 +115,7 @@ class BookEmbedder:
 
     def _store(
         self,
-        chunk: list[tuple[Book, str, str]],
+        chunk: Sequence[tuple[Book, str, str]],
         vectors: list[list[float]],
         existing: dict[int, BookEmbedding],
     ) -> None:

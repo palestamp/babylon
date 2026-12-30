@@ -1,7 +1,5 @@
 """Integrity checks and restores of the SQLite database from a standalone backup file."""
 
-from __future__ import annotations
-
 import os
 import shutil
 import sqlite3

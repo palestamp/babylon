@@ -129,7 +129,7 @@ def _compound(database: str, word: str) -> tuple[str, list[int]] | None:
         joined = [f"{first}{between}{second}" for first, second in splits for between in ("-", " ")]
     else:
         return None
-    wanted = [*joined, *{half for split in splits for half in split}]
+    wanted = [*joined, *{*split for split in splits}]
     best: dict[str, tuple[int, int]] = {}  # key -> (rank, entry), the most common entry of it
     entries = Entry.objects.using(database).filter(key__in=wanted).order_by("pk")
     forms = Form.objects.using(database).filter(key__in=wanted).order_by("pk")
@@ -190,7 +190,7 @@ def search(dictionary: Dictionary, query: str) -> Results:
                 guess = _guess(database, word)
             entries = Entry.objects.using(database).filter(**_starting(word))
             lists["near"] = list(entries.order_by(_rank(), "key").values_list("pk", flat=True)[:LIMIT])
-    ids = [pk for listed in lists.values() for pk in listed] + (guess[1] if guess else [])
+    ids = [*listed for listed in lists.values()] + (guess[1] if guess else [])
     found = with_glosses(database, ids)
     if dictionary.guesses:
         for pk, how in via.items():
