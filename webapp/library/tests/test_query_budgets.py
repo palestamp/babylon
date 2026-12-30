@@ -199,6 +199,39 @@ class GraphQLQueryBudgets(QueryBudgetTestCase):
         self.assertNotIn("errors", post().json())
 
 
+class GraphQLListQueryBudgets(QueryBudgetTestCase):
+    QUERY = """{ lists { name books {
+        title isRead isOwned averageRating works { title read } lists { slug } recommendations { similarityScore }
+    } } }"""
+
+    def ask(self) -> HttpResponseBase:
+        response = self.client.post(
+            reverse("library:graphql"), json.dumps({"query": self.QUERY}), content_type="application/json"
+        )
+        self.assertNotIn("errors", response.json())
+        return response
+
+    # session + user, lists, their assignments and books, then one each for reviews, works, work reads, the books'
+    # lists and recommendations
+    BUDGET = 10
+
+    def test_more_books_in_the_lists(self) -> None:
+        self.assert_budget(self.ask, self.BUDGET)
+
+    def test_more_lists(self) -> None:
+        def count() -> int:
+            with CaptureQueriesContext(connection) as ctx:
+                self.ask()
+            return len(ctx)
+
+        books = list(Book.objects.all())
+        before = count()
+        for n in range(6):
+            make_list(f"More {n}", books)
+        make_list("Empty")
+        self.assertEqual(count(), before)
+
+
 class McpQueryBudgets(QueryBudgetTestCase):
     def setUp(self) -> None:
         super().setUp()

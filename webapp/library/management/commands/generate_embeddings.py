@@ -3,7 +3,7 @@ import typing as t
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db.models import Q
 
-from library.models import Book
+from library.models import Book, BookEmbedding
 from library.services.ai import ai_enabled
 from library.services.book_embedder import BookEmbedder
 
@@ -104,6 +104,8 @@ class Command(BaseCommand):
                 self.stdout.write(f"  ... and {total_books - 10} more")
             return
 
+        model_changed = BookEmbedding.objects.exclude(model_version=embedder.model_version).exists()
+
         # Process books in batches
         processed = 0
         success_count = 0
@@ -133,3 +135,6 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(f"Embedding generation complete: {success_count}/{total_books} successful")
         )
+        if model_changed:
+            # each book was compared only with those embedded before it
+            self.stdout.write("The embedding model changed: run generate_recommendations --force to compare all books")

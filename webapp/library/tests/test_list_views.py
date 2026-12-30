@@ -5,7 +5,7 @@ from django.http import HttpResponseRedirect
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from library.tests.factories import owner
+from library.tests.factories import make_book, owner
 
 
 class TestListViews(TestCase):
@@ -49,6 +49,19 @@ class TestListViews(TestCase):
         covers = response.context["lists"][0].covers
         self.assertEqual(len(covers), min(len(self.ids), lists.COVERS_PER_LIST))
         self.assertContains(response, "list-card-covers")
+
+    def test_index_loads_only_the_covers_it_shows(self):
+        from library.services import lists
+
+        for name in ("One", "Two"):
+            list_ = lists.create_list(owner(), name)
+            ids = [make_book(f"{name} {n}").pk for n in range(6)]
+            lists.add_books(list_, ids)
+            lists.move_book(list_, ids[5], after_id=None, before_id=ids[0])
+        for list_ in lists.lists_with_covers(owner()):
+            self.assertEqual(getattr(list_, "book_count"), 6)  # noqa: B009 - an annotation
+            self.assertEqual(len(getattr(list_, "cover_assignments")), lists.COVERS_PER_LIST)  # noqa: B009
+            self.assertEqual([b.title for b in list_.covers], [f"{list_.name} {n}" for n in (5, 0, 1, 2)])
 
     def test_index_orders_lists_by_book_count_descending(self):
         from library.services import lists

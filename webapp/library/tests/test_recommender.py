@@ -1,16 +1,19 @@
+import io
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
+from library.models import Book
 from library.tests.factories import make_book, owner
 
 
 class TestSemanticRecommender(TestCase):
     def setUp(self):
-        from library.models import Book
-
         self.user = get_user_model().objects.create_superuser("rec", password="x")
         self.client.force_login(self.user)
         self.books = {}
@@ -22,7 +25,7 @@ class TestSemanticRecommender(TestCase):
     def embed(self, name, values):
         from library.models import BookEmbedding
 
-        emb = BookEmbedding(book=self.books[name], model_version="t")
+        emb = BookEmbedding(book=self.books[name], model_version=settings.AI_EMBEDDING_MODEL)
         emb.set_vector(values)
         emb.save()
         return emb
@@ -51,7 +54,7 @@ class TestSemanticRecommender(TestCase):
         emb.refresh_from_db()
         self.assertEqual(len(bytes(emb.vector)), 8)
         self.assertAlmostEqual(float(sum(emb.embedding_vector**2)), 1.0, places=5)
-        zero = BookEmbedding(book=self.books["b"], model_version="t")
+        zero = BookEmbedding(book=self.books["b"], model_version=settings.AI_EMBEDDING_MODEL)
         zero.set_vector([0, 0])
         self.assertEqual(list(zero.embedding_vector), [0.0, 0.0])
 
@@ -118,13 +121,18 @@ class TestSemanticRecommender(TestCase):
         from library.services.semantic_recommender import SemanticRecommender
 
         self.embed_all()
-        with patch.object(SemanticRecommender, "_similarities") as sim:
+        with (
+            patch.object(SemanticRecommender, "_similarities") as sim,
+            override_settings(OPENAI_API_KEY="k"),
+            patch("library.services.ai.client.OpenAI") as provider,
+        ):
             for url in (
                 reverse("library:book_detail", args=(self.books["a"].pk,)),
                 reverse("library:book_recommendations", args=(self.books["a"].pk,)),
             ):
                 self.assertEqual(self.client.get(url).status_code, 200)
             sim.assert_not_called()
+            provider.assert_not_called()
         self.assertEqual(BookRecommendation.objects.count(), 0)
 
     @override_settings(OPENAI_API_KEY="k")
@@ -148,6 +156,61 @@ class TestSemanticRecommender(TestCase):
             # Same embedded text: no new API call
             embedder.generate_embedding(self.books["a"])
             self.assertEqual(embed.call_count, 1)
+
+    def stored(self, name):
+        from library.models import BookRecommendation
+
+        rows = BookRecommendation.objects.filter(source_book=self.books[name]).order_by("-similarity_score")
+        return [row.recommended_book.title for row in rows]
+
+    def old_model(self, name):
+        from library.models import BookEmbedding
+
+        BookEmbedding.objects.filter(book=self.books[name]).update(model_version="retired", updated_at=timezone.now())
+
+    def test_vectors_of_another_model_are_never_compared(self):
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed_all()
+        self.old_model("b")  # the closest to a, and as long
+        rec = SemanticRecommender()
+        self.assertEqual([b.title for b, _ in rec.find_similar_books(self.books["a"])], ["c", "d"])
+
+    def test_a_book_waiting_for_the_new_model_keeps_its_recommendations(self):
+        from library.services.semantic_recommender import SemanticRecommender
+
+        self.embed_all()
+        rec = SemanticRecommender()
+        rec.generate_recommendations(self.books["a"])
+        self.old_model("a")
+        self.assertEqual(rec.generate_recommendations(self.books["a"]), [])
+        self.assertEqual(self.stored("a"), ["b"])
+        self.assertFalse(rec.needs_recommendation_update(Book.objects.get(pk=self.books["a"].pk)))
+
+    @override_settings(OPENAI_API_KEY="k")
+    def test_embedding_one_book_by_id_compares_its_new_vector(self):
+        self.embed_all()
+        self.old_model("a")
+        with patch("library.services.book_embedder.embed", return_value=[[0, 1, 0]]):
+            call_command("generate_embeddings", book_id=self.books["a"].pk, stdout=io.StringIO())
+        self.assertEqual(self.stored("a"), ["c"])
+
+    def test_the_command_reaches_every_book_and_the_stale_ones(self):
+        from library.models import BookEmbedding
+
+        for name in "abcd":
+            self.embed(name, [1, 0])
+        call_command("generate_recommendations", batch_size=1, stdout=io.StringIO())
+        self.assertEqual([len(self.stored(name)) for name in "abcd"], [3, 3, 3, 3])
+
+        out = io.StringIO()
+        call_command("generate_recommendations", stdout=out)
+        self.assertIn("already have recommendations", out.getvalue())
+        embedding = BookEmbedding.objects.get(book=self.books["a"])
+        embedding.set_vector([0, 1])
+        embedding.save()
+        call_command("generate_recommendations", stdout=io.StringIO())
+        self.assertEqual(self.stored("a"), [])
 
     def test_list_change_does_not_touch_embeddings(self):
         from library.services import lists
@@ -177,7 +240,7 @@ class SimilarityGoldenTests(TestCase):
         books = {}
         for name, values in vectors.items():
             books[name] = make_book(title=name)
-            emb = BookEmbedding(book=books[name], model_version="t")
+            emb = BookEmbedding(book=books[name], model_version=settings.AI_EMBEDDING_MODEL)
             emb.set_vector(values)
             emb.save()
 

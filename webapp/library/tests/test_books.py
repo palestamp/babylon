@@ -379,12 +379,14 @@ class TestBookCreation(TestCase):
 
     def test_every_external_call_failing_still_saves(self):
         from library.models import Book
+        from library.services.ai import AIUnavailable
 
         with (
             override_settings(OPENAI_API_KEY="x"),
             patch(self.PATCH + "BookInfoProvider") as provider,
             patch(self.PATCH + "DescriptionImprover") as improver,
             patch(self.PATCH + "find_works", return_value=([], "Works lookup failed.")),
+            patch("library.services.book_embedder.embed", side_effect=AIUnavailable("down")) as embed,
         ):
             provider.return_value.get_book_info.side_effect = KeyError("x")
             improver.return_value.improve_description.side_effect = RuntimeError("boom")
@@ -396,6 +398,7 @@ class TestBookCreation(TestCase):
             )
         self.assertTrue(Book.objects.filter(pk=result.book.pk).exists())
         self.assertEqual(len(result.warnings), 3)
+        embed.assert_called_once()
 
     def test_scrape_failure_without_title_raises(self):
         from library.services.book_creation import BookInfoNotFound

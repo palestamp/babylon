@@ -3,9 +3,11 @@ from collections.abc import Sequence
 
 import numpy as np
 import numpy.typing as npt
+from django.conf import settings
 from django.db import transaction
 
 from ..models import Book, BookEmbedding, BookRecommendation, defer_cover_blobs
+from .semantic_search import embedding_index
 
 logger = logging.getLogger(__name__)
 
@@ -35,25 +37,13 @@ class SemanticRecommender:
         self.max_recommendations = max_recommendations
 
     def _similarities(self, source_book: Book) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.float32]] | None:
-        """(book ids, scores) of every other embedded book, or None if the book has no embedding."""
-        try:
-            source = source_book.embedding
-        except BookEmbedding.DoesNotExist:
+        """(book ids, scores) of every other book embedded with the current model, or None if this one isn't."""
+        index = embedding_index()
+        source = index.vector_of(source_book.pk)
+        if source is None:
             return None
-
-        source_blob = bytes(source.vector)
-        rows = [
-            (book_id, bytes(blob))
-            for book_id, blob in BookEmbedding.objects.exclude(book_id=source_book.id).values_list("book_id", "vector")
-        ]
-        # A different embedding model gives a different dimension: not comparable
-        rows = [(book_id, blob) for book_id, blob in rows if len(blob) == len(source_blob)]
-        if not rows or not source_blob:
-            return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float32)
-
-        ids = np.fromiter((book_id for book_id, _ in rows), dtype=np.int64, count=len(rows))
-        matrix = np.frombuffer(b"".join(blob for _, blob in rows), dtype=np.float32).reshape(len(rows), -1)
-        return ids, matrix @ np.frombuffer(source_blob, dtype=np.float32)
+        others = index.ids != source_book.pk
+        return index.ids[others], index.scores(source)[others]
 
     def similar_books(self, book: Book, limit: int, min_similarity: float | None = None) -> list[tuple[Book, float]]:
         """The `limit` most similar books with their scores, best first. Read-only."""
@@ -70,8 +60,9 @@ class SemanticRecommender:
 
     def generate_recommendations(self, source_book: Book) -> list[BookRecommendation]:
         """Recompute and store the recommendations for a book."""
-        if not BookEmbedding.objects.filter(book=source_book).exists():
-            logger.warning(f"No embedding found for book {source_book.id}: {source_book.title}")
+        if embedding_index().vector_of(source_book.pk) is None:
+            # made with an older model: what was stored stays until the book is embedded again
+            logger.warning(f"No current embedding found for book {source_book.id}: {source_book.title}")
             return []
 
         top = self.similar_books(source_book, self.max_recommendations, self.min_similarity)
@@ -121,7 +112,7 @@ class SemanticRecommender:
         return self.similar_books(book, limit)
 
     def needs_recommendation_update(self, book: Book) -> bool:
-        """True if the book has an embedding but no recommendations newer than it.
+        """True if the book has a current embedding but no recommendations newer than it.
 
         Depends only on this book's own embedding, not on edits to other books.
         """
@@ -129,6 +120,8 @@ class SemanticRecommender:
             embedding = book.embedding
         except BookEmbedding.DoesNotExist:
             return False  # Can't generate recommendations without embedding
+        if embedding.model_version != settings.AI_EMBEDDING_MODEL:
+            return False
 
         oldest = (
             BookRecommendation.objects.filter(source_book=book)
