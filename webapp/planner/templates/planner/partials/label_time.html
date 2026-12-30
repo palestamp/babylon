@@ -1,5 +1,5 @@
-{# where a label lies in a day of the week: a tint with its name behind the blocks, and a handle at the edge that is dragged like a block; both open its dialog. `block`, `occurrence` #}
-<div class="week-label-tint" aria-hidden="true" @click="open('{{ block.id }}')" style="--series: {{ occurrence.label.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%">{{ occurrence.label.name }}{% if occurrence.pinned %} *{% endif %}</div>
+{# where a label lies in a day of the week: a tint with its name behind the blocks (empty time like any other), and a handle at the edge that is dragged like a block and opens its dialog. `block`, `occurrence` #}
+<div class="week-label-tint" aria-hidden="true" style="--series: {{ occurrence.label.color }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%">{{ occurrence.label.name }}{% if occurrence.pinned %} *{% endif %}</div>
 <button type="button" class="week-event week-label{% if block.over %} done{% endif %}{% if occurrence.pinned %} pinned{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
         data-block="{{ block.id }}" @click="open('{{ block.id }}')"
         :class="{ selected: selected?.id === '{{ block.id }}' }"

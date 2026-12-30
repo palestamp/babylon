@@ -4,6 +4,25 @@ document.addEventListener("alpine:init", () => {
     selected: null,
     opener: null,
     todayView: false, // on a phone: the Today list rather than the week
+    adding: null, // what is being added: {kind, date, time, minutes, title, projects}
+
+    // open the short form of a new event, project or step; `given` says its kind, and for an event maybe when
+    add(given) {
+      if (window.PlannerWeek.saving) return;
+      this.selected = null;
+      this.adding = {
+        date: document.getElementById("week-body").dataset.addDate, time: "09:00", minutes: 60, title: "",
+        projects: JSON.parse(document.getElementById("week-projects").textContent),
+        ...given,
+      };
+    },
+
+    // the full form, with what is typed so far
+    get moreOptions() {
+      const { kind, title, date, time, minutes } = this.adding;
+      const query = kind === "project" ? { kind: "chain", title } : { title, start: `${date}T${time}`, minutes };
+      return `${this.$root.dataset.newUrl}?${new URLSearchParams(query)}`;
+    },
 
     showToday() {
       if (this.$root.querySelector(".week-today")) this.todayView = true;
@@ -36,6 +55,11 @@ document.addEventListener("alpine:init", () => {
     },
 
     close() {
+      if (this.adding) {
+        this.adding = null;
+        this.$nextTick(() => document.getElementById("week-add").focus({ preventScroll: true }));
+        return;
+      }
       if (!this.selected) return;
       this.selected = null;
       this.$nextTick(() => window.PlannerWeek.blockOf(this.opener)?.focus({ preventScroll: true }));

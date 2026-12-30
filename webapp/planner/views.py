@@ -11,6 +11,7 @@ from django.template.response import TemplateResponse
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from django.views.decorators.http import require_POST
 from django_htmx.http import HttpResponseClientRedirect
 
@@ -38,6 +39,7 @@ from .forms import (
     StepDeadlineForm,
     StepForm,
     WorkHoursForm,
+    with_defaults,
 )
 from .models import (
     Label,
@@ -179,6 +181,11 @@ def week(request: HttpRequest) -> HttpResponse:
         {
             "week": grid,
             "today": today,
+            "projects": sorted(
+                ([series.pk, series.title] for series in snapshot.series if series.kind == Series.Kind.CHAIN),
+                key=lambda project: str(project[1]).casefold(),
+            ),
+            "add_date": today.date if today is not None else grid.monday,
             "agenda": agenda(today, now) if today is not None else [],
             "today_first": "start" not in request.GET,  # a phone opens on Today, unless a week was asked for
             "this_week": monday_of(timezone.localdate(now)),
@@ -381,11 +388,83 @@ def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> di
 @action("added a series", form=True)
 def series_new(request: HttpRequest) -> HttpResponse:
     kind = Series.Kind.CHAIN if request.GET.get("kind") == "chain" else Series.Kind.SINGLE
-    form = SeriesForm(request.POST or None, initial={"kind": kind})
+    form = SeriesForm(request.POST or None, initial={"kind": kind} | _asked_for(request.GET))
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
     return TemplateResponse(request, "planner/series_form.html", {"form": form, "series": None})
+
+
+def _asked_for(query: QueryDict) -> dict[str, object]:
+    """What the week's short form already held, when "more options" leads to the full one."""
+    found: dict[str, object] = {}
+    title, minutes = str(query.get("title", "")), str(query.get("minutes", ""))
+    if title:
+        found["title"] = title
+    if minutes.isdecimal():
+        found["duration_minutes"] = int(minutes)
+    try:
+        start = datetime.fromisoformat(str(query.get("start", "")))
+    except ValueError:
+        return found
+    return found | {"start": start if timezone.is_aware(start) else timezone.make_aware(start)}
+
+
+# --- added from the week
+
+
+def _not_saved(form: SeriesForm | StepForm) -> HttpResponse:
+    """What is wrong with a short form, shown in its dialog, which keeps what was typed."""
+    wrong = (
+        (
+            form.fields[name].label or name.replace("_", " ").capitalize() if name in form.fields else "",
+            " ".join(map(str, errors)),
+        )
+        for name, errors in form.errors.items()
+    )
+    return HttpResponse(format_html_join("", "<p>{} {}</p>", wrong), status=422)
+
+
+def _added(request: HttpRequest, series: Series, what: str) -> None:
+    messages.success(request, format_html('Added <a href="{}">{}</a>.', detail_url(series.pk), what))
+
+
+@action("added a series")
+def quick_series(request: HttpRequest) -> HttpResponse:
+    """A one-off event, or a project with the usual settings, from the week."""
+    title = request.POST.get("title", "")
+    if request.POST.get("what") == "event":
+        values = {"title": title, "kind": Series.Kind.SINGLE, "duration_minutes": request.POST.get("minutes", "")}
+        start_fields = {"start_0": request.POST.get("date", ""), "start_1": request.POST.get("time", "")}
+        form = with_defaults(SeriesForm, values, posted=start_fields)
+    else:
+        form = with_defaults(SeriesForm, {"title": title, "kind": Series.Kind.CHAIN})
+    if not form.is_valid():
+        return _not_saved(form)
+    if form.cleaned_data["kind"] == Series.Kind.CHAIN:
+        series = editing.save_series(form)
+        _added(request, series, series.title)
+        return back(request)
+    start: datetime | None = form.cleaned_data["start"]
+    minutes: int | None = form.cleaned_data["duration_minutes"]
+    assert start is not None and minutes is not None  # a single event is not valid without them
+    series, overlaps = editing.add_event(form)
+    _added(request, series, series.title)
+    warn_overlaps(request, overlaps)
+    return _follow(request, detail_url(series.pk), start, minutes)
+
+
+@action("added a step")
+def quick_step(request: HttpRequest) -> HttpResponse:
+    """A step at the end of a project picked in the week."""
+    series = posted_object(request, Series.objects.filter(kind=Series.Kind.CHAIN), "series")
+    values = {"title": request.POST.get("title", ""), "duration_minutes": request.POST.get("minutes", "")}
+    form = with_defaults(StepForm, values)
+    if not form.is_valid():
+        return _not_saved(form)
+    step = editing.add_step(series, form)
+    _added(request, series, f"{step.title} to {series.title}")
+    return back(request)
 
 
 @action("edited a series", form=True)

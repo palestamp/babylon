@@ -344,4 +344,9 @@ class OneDialogTests(FrozenClockMixin, TestCase):
         few, many = page(1), page(8)
 
         self.assertEqual(len(dialogs(many)), 8)
-        self.assertEqual((few.count("<form"), few.count('role="dialog"')), (many.count("<form"), 1))
+
+        def counted(page: str) -> tuple[int, int]:
+            return page.count("<form"), page.count('role="dialog"')
+
+        self.assertEqual(counted(few), counted(many))
+        self.assertEqual(counted(many)[1], 2)  # a block's, and the one that adds

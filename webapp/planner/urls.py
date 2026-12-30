@@ -7,6 +7,8 @@ app_name = "planner"
 
 urlpatterns = [
     path("", views.week, name="week"),
+    path("add/", views.quick_series, name="quick_series"),
+    path("add/step/", views.quick_step, name="quick_step"),
     path("week/", RedirectView.as_view(pattern_name="planner:week", query_string=True)),  # where the week was
     path("manifest.webmanifest", views.manifest, name="manifest"),
     path("year/", views.year, name="year"),

@@ -4,6 +4,7 @@ from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.forms.utils import from_current_timezone, to_current_timezone
 from django.utils import timezone
 
@@ -435,6 +436,23 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             if amount <= done:
                 raise ValidationError(f"{done} {step.unit} are already done: the step has to have more.")
         return amount
+
+
+def with_defaults[F: forms.BaseModelForm](  # type: ignore[type-arg]
+    form: type[F], values: dict[str, Any], instance: models.Model | None = None, posted: dict[str, str] | None = None
+) -> F:
+    """The form bound to the row as it is (or to a new one's defaults), with `values` (by field name) over it, and then what a shorter form
+    `posted` as it is (by the names of the widgets: a date and a time apart)."""
+    shown = form(instance=instance)
+    filled = {field.name: field.value() for field in shown} | values
+    data: dict[str, Any] = {}
+    for name, value in filled.items():
+        widget = shown.fields[name].widget
+        if isinstance(widget, forms.MultiWidget):
+            data |= {f"{name}_{n}": piece for n, piece in enumerate(widget.decompress(value) or [])}
+        else:
+            data[name] = value
+    return form(data=data | (posted or {}), instance=instance)
 
 
 class MoveStepForm(forms.Form):

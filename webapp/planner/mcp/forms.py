@@ -17,7 +17,16 @@ from django.utils import timezone
 from webapp.mcp_server.forms import IdField, IdListField, RowsField, ToolArguments
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..forms import KINDS, STEP_TITLE_HINT, ImportedSeriesForm, LabelForm, LabelTimeForm, SeriesForm, StepForm
+from ..forms import (
+    KINDS,
+    STEP_TITLE_HINT,
+    ImportedSeriesForm,
+    LabelForm,
+    LabelTimeForm,
+    SeriesForm,
+    StepForm,
+    with_defaults,
+)
 from ..models import Label, LabelTime, Series, Step, StepPart
 from ..services.editing import RESUME, SCOPES
 
@@ -308,19 +317,10 @@ def _filled[F: SeriesForm | ImportedSeriesForm | StepForm | LabelForm | LabelTim
     form: type[F], row: Series | Step | Label | LabelTime | None, given: Data, what: str
 ) -> F:
     """The form with the row as it is (or a new one) and these arguments; refused when it isn't valid."""
-    shown = form(instance=row)
-    values = {field.name: field.value() for field in shown}
-    values |= {FORM_FIELD.get(name, name): value for name, value in given.items()}
+    values = {FORM_FIELD.get(name, name): value for name, value in given.items()}
     if "weekdays" in given:
         values["weekdays"] = [str(n) for n, day in enumerate(WEEKDAYS) if day in (given["weekdays"] or WEEKDAYS)]
-    data: Data = {}
-    for name, value in values.items():
-        widget = shown.fields[name].widget
-        if isinstance(widget, forms.MultiWidget):
-            data |= {f"{name}_{n}": piece for n, piece in enumerate(widget.decompress(value) or [])}
-        else:
-            data[name] = value
-    bound = form(data=data, instance=row)
+    bound = with_defaults(form, values, row)
     if not bound.is_valid():
         said = {name: " ".join(map(str, messages)) for name, messages in bound.errors.items()}
         errors = "; ".join(
