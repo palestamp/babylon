@@ -1,0 +1,23 @@
+{% load training_extras %}
+{% comment %}The rest timer of an open session (`restTimer` in training.js): how long it runs, kept with the account, and the
+bar at the bottom of the screen while it does. Outside the cards, so that nothing a set's answer replaces stops it.{% endcomment %}
+<div x-data="restTimer({{ session.pk }}, '{{ rest|default_if_none:'' }}')" @training-set-done.document="start($event.detail)"
+     @training-set-undone.document="undone($event.detail.set)" @visibilitychange.document="tick()">
+  <label class="training-rest-choice">
+    <span class="training-row-detail">rest timer after each set</span>
+    <select class="form-control" name="rest" x-model="rest" @change="if (!rest) stop()"
+            hx-post="{% url 'training:rest' %}" hx-trigger="change" hx-swap="none">
+      <option value="">off</option>
+      {% for seconds in rests %}<option value="{{ seconds }}" {% if seconds == rest %}selected{% endif %}>{{ seconds|clock }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="training-rest" :class="{ 'training-rest-on': end }" role="group" aria-label="Rest timer" x-show="end" x-cloak>
+    <div class="training-rest-line">
+      <span class="training-rest-left" role="timer" x-text="left > 0 ? clock : '0:00'"></span>
+      <span class="training-rest-after"><span role="status" x-text="end && left <= 0 ? 'rest over' : ''"></span> <span class="training-row-detail" x-text="`after ${name}`"></span></span>
+      <button type="button" class="btn btn-default training-icon-btn" aria-label="15 seconds less" @click="adjust(-15)">&minus;15</button>
+      <button type="button" class="btn btn-default training-icon-btn" aria-label="15 seconds more" @click="adjust(15)">+15</button>
+      <button type="button" class="btn btn-default training-icon-btn" aria-label="Dismiss the rest timer" @click="stop()">&times;</button>
+    </div>
+  </div>
+</div>

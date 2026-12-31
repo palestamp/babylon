@@ -1,6 +1,8 @@
-{# Shown (Alpine `exercisePicker`) when the typed name isn't in the catalogue: what kind of exercise to create. #}
+{% load training_extras %}
+{# Shown (Alpine `exercisePicker`) when the typed name isn't in the catalogue: what to log for it, which is its kind too. #}
 <fieldset class="training-choice" x-show="isNew" x-cloak>
-  <legend class="training-row-detail">New exercise: what do you log?</legend>
-  <label><input type="radio" name="kind" value="weighted" checked /> weight &times; reps</label>
-  <label><input type="radio" name="kind" value="bodyweight" /> bodyweight reps</label>
+  <legend class="training-row-detail">New exercise: what do you log with the reps?</legend>
+  {% load_choices as choices %}
+  {% for value, label in choices %}<label><input type="radio" name="load" value="{{ value }}" {% if forloop.first %}checked{% endif %} /> {{ label }}</label>
+  {% endfor %}
 </fieldset>

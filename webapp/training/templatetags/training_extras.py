@@ -1,11 +1,11 @@
 import math
 from datetime import datetime, timedelta
-from decimal import Decimal
 
 from django import template
 from django.utils import timezone
 
-from ..services import body_map
+from ..models import Load, SessionSet
+from ..services import body_map, loads
 
 register = template.Library()
 
@@ -16,12 +16,24 @@ def body_map_defs(body: str) -> dict[str, object]:
     return {"groups": body_map.GROUPS[body]}
 
 
+register.filter("kg", loads.kg)
+
+
 @register.filter
-def kg(weight: Decimal | None) -> str:
-    """A weight without trailing zeros: 80.00 → 80, 82.50 → 82.5; empty for none."""
-    if weight is None:
-        return ""
-    return f"{weight.normalize():f}"
+def clock(seconds: int) -> str:
+    """90 → "1:30"."""
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+@register.filter
+def performed(done: SessionSet, load: str) -> str:
+    """A done set in words, its kg meaning `load`: "20 kg per hand × 8"."""
+    return loads.performed(done.reps, done.weight, load)
+
+
+@register.simple_tag
+def load_choices() -> list[tuple[str, str]]:
+    return Load.choices
 
 
 @register.filter

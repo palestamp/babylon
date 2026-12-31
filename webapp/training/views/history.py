@@ -40,7 +40,6 @@ def exercise_history(request: HttpRequest, pk: int) -> HttpResponse:
     rows, older = history.visits(user, exercise.pk, before)
     context = {
         "exercise": exercise,
-        "bodyweight": exercise.kind == Exercise.Kind.BODYWEIGHT,
         "visits": rows,
         "older": older,
         "before": before,

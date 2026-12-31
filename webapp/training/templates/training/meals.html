@@ -35,30 +35,52 @@
       {% csrf_token %}
       <input type="hidden" name="event" value="{{ event }}" />
       <input type="hidden" name="action" value="add" />
+      {% if repeating %}
+        <input type="hidden" name="repeat" value="{{ repeat }}" />
+        <p class="training-row-detail">A repeat of an earlier meal: change what is different, then log it. <a href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}">cancel</a></p>
+      {% endif %}
       {% for errors in add.errors.values %}{% for error in errors %}<p class="training-set-error" role="alert">{{ error }}</p>{% endfor %}{% endfor %}
       {% if add.errors and request.FILES %}<p class="training-row-detail">Choose the photo again: a page can't keep it.</p>{% endif %}
       <textarea class="form-control meal-note" name="note" rows="1" maxlength="1500" aria-label="What you ate"
                 placeholder="{% if ai %}What did you eat, and when?{% else %}What did you eat?{% endif %}">{{ add.note.value|default_if_none:'' }}</textarea>
-      <details class="training-add" {% if add.errors or day != today %}open{% endif %}>
+      <details class="training-add" {% if add.errors or repeating or day != today %}open{% endif %}>
         <summary>time and numbers</summary>
         <div class="meal-edit">
           <div class="form-group meal-edit-when">{{ add.eaten.label_tag }}{{ add.eaten }}</div>
           <div class="form-group">{{ add.kcal.label_tag }}{{ add.kcal }}</div>
           <div class="form-group">{{ add.protein.label_tag }}{{ add.protein }}</div>
+          <div class="form-group">{{ add.carbs.label_tag }}{{ add.carbs }}</div>
+          <div class="form-group">{{ add.fat.label_tag }}{{ add.fat }}</div>
         </div>
-        <p class="training-row-detail">{% if day == today %}Without a time it counts as eaten now.{% else %}An earlier day needs a time.{% endif %}{% if ai %} With numbers given, nothing is sent to the AI.{% endif %}</p>
+        <p class="training-row-detail">{% if repeating %}Nothing is sent to the AI.{% elif day == today %}Without a time it counts as eaten now.{% else %}An earlier day needs a time.{% endif %}{% if ai and not repeating %} With kcal and protein given, nothing is sent to the AI.{% endif %}</p>
       </details>
       <div class="training-actions">
         {% include 'training/partials/photo_field.html' with label='add a photo' %}
-        {% if ai %}
+        {% if ai and not repeating %}
           <button type="submit" class="btn btn-primary" name="estimate" value="1">log</button>
         {% else %}
           <button type="submit" class="btn btn-primary">log</button>
         {% endif %}
-        {% if ai %}<button type="submit" class="btn btn-default">log without AI</button>{% endif %}
+        {% if ai and not repeating %}<button type="submit" class="btn btn-default">log without AI</button>{% endif %}
       </div>
-      {% if ai %}<p class="training-row-detail">The AI provider gets the photo and note, to estimate calories, protein and the time.</p>{% endif %}
+      {% if ai and not repeating %}<p class="training-row-detail">The AI provider gets the photo and note, to estimate calories, protein, carbs, fat and the time.</p>{% endif %}
     </form>
+
+    {% if repeatable and not repeating %}
+      <details class="training-add">
+        <summary>repeat a recent meal</summary>
+        <ul class="training-rows">
+          {% for meal, name in repeatable %}
+            <li class="training-row">
+              <a class="training-row-main" href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}&amp;repeat={{ meal.event }}">
+                <span class="training-row-name">{{ name|truncatechars:100 }}</span>
+                <span class="training-row-detail">{{ meal.eaten|date:'D j M' }}{% if meal.counted.kcal is not None %} · {{ meal.kcal }} kcal · {{ meal.protein }} g protein{% endif %}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
 
     {# polling replaces this block, so it waits while a meal's menu or form is open (`data-busy`) #}
     <div id="meal-results" class="training-box" aria-live="polite"
@@ -67,6 +89,7 @@
       {% if rows %}
         <div>
           <h2 class="training-box-title">{{ kcal }} kcal · {{ protein }} g protein</h2>
+          {% if optional %}<p class="training-row-detail">{{ optional }}</p>{% endif %}
           {% if missing %}<p class="training-row-detail"><a href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}&amp;edit={{ first_missing.pk }}#meal-{{ first_missing.pk }}">{{ missing }} meal{{ missing|pluralize }} not counted yet</a></p>{% endif %}
         </div>
         <ul class="training-rows">

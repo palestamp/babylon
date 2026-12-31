@@ -14,7 +14,7 @@ from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models.functions import Length
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -103,17 +103,35 @@ def protein_field() -> forms.IntegerField:
     return forms.IntegerField(label="Protein (g)", min_value=0, max_value=1000, required=False)
 
 
+def carbs_field() -> forms.IntegerField:
+    return forms.IntegerField(label="Carbs (g), optional", min_value=0, max_value=1000, required=False)
+
+
+def fat_field() -> forms.IntegerField:
+    return forms.IntegerField(label="Fat (g), optional", min_value=0, max_value=1000, required=False)
+
+
+OPTIONAL = ("carbs", "fat")  # each entered, estimated and out of date on its own, unlike kcal and protein
+
+
+def by_hand(value: int | None) -> str:
+    """The source of a number as it was typed; an emptied one has none, so an estimate may fill it."""
+    return "" if value is None else Meal.Source.HAND
+
+
 class Add(Capture):
     """The page's way to log a meal, on any day: the time and the numbers may be given at once."""
 
     eaten = when_field("Eaten")
     kcal = kcal_field()
     protein = protein_field()
+    carbs = carbs_field()
+    fat = fat_field()
 
     def __init__(self, data: Any = None, files: Any = None, *, day: date) -> None:
         super().__init__(data, files, auto_id="add-%s", label_suffix="")
         self.day = day
-        for name in ("eaten", "kcal", "protein"):
+        for name in ("eaten", "kcal", "protein", *OPTIONAL):
             self.fields[name].widget.attrs["class"] = "form-control"
 
     def clean(self) -> None:
@@ -129,6 +147,7 @@ class Add(Capture):
 
     @property
     def has_numbers(self) -> bool:
+        """Whether there is nothing left to estimate (carbs or fat alone don't replace an estimate)."""
         return self.cleaned_data["kcal"] is not None
 
     @property
@@ -143,6 +162,70 @@ class Add(Capture):
         if self.has_numbers:
             extra |= {"kcal": fields["kcal"], "protein": fields["protein"]}
             extra |= {"status": "manual", "source": Meal.Source.HAND}
+        for name in OPTIONAL:
+            extra |= {name: fields[name], f"{name}_source": by_hand(fields[name])}
+        return extra
+
+
+def named_by_ai(meal: Meal) -> list[str]:
+    """What the AI saw ("Apple ≈ 180 g") and its comment, for a meal logged without a word."""
+    return [] if meal.note or meal.status != "estimated" else meal.assumptions.split(". ", 1)
+
+
+def draft_note(meal: Meal) -> str:
+    """What a repeat of the meal is called: empty if nobody ever said what it was."""
+    return meal.note or (named_by_ai(meal) or [""])[0].rstrip(".")
+
+
+REPEATABLE = 10  # meals offered
+LOOKED_AT = 60  # the latest meals, among which the same one is offered once
+
+
+def repeatable(user: User) -> list[tuple[Meal, str]]:
+    """The person's latest different meals, each with its description."""
+    found: dict[str, tuple[Meal, str]] = {}
+    for meal in Meal.objects.of(user).defer("jpeg", "recording").order_by("-eaten", "-pk")[:LOOKED_AT]:
+        if note := draft_note(meal):
+            found.setdefault(" ".join(note.split()).casefold(), (meal, note))
+    return list(found.values())[:REPEATABLE]
+
+
+class Repeat(Add):
+    """A new meal that starts as a copy of an earlier one (`source`; None: it is gone, or isn't the person's), without its
+    photo, and never sent for an estimate. Numbers left as they were copied keep where they came from: like an edited
+    meal's, estimated ones are out of date once the description or the photo is another."""
+
+    def __init__(self, data: Any = None, files: Any = None, *, day: date, source: Meal | None) -> None:
+        super().__init__(data, files, day=day)
+        self.source = source
+        if source is None:
+            return
+        self.initial = {"note": draft_note(source), **source.counted._asdict()}
+        now = timezone.localtime()
+        same_time = datetime.combine(day, timezone.localtime(source.eaten).time())
+        self.initial["eaten"] = (now if day == now.date() else same_time).replace(second=0, microsecond=0)
+
+    def _origin(self, copied: str, *names: str) -> str:
+        """Where these numbers come from; `copied` says it of the source's."""
+        fields = self.cleaned_data
+        if fields[names[0]] is None:
+            return ""
+        if self.source is None or copied != Meal.Source.ESTIMATE:
+            return Meal.Source.HAND
+        if any(fields[name] != self.initial[name] for name in names):
+            return Meal.Source.HAND
+        same_meal = fields["note"] == self.initial["note"] and not fields["photo"]
+        return Meal.Source.ESTIMATE if same_meal else Meal.Source.STALE
+
+    def fields_of_a_new_meal(self) -> dict[str, Any]:
+        extra, source = super().fields_of_a_new_meal(), self.source
+        origin = self._origin(source.source if source else "", "kcal", "protein")
+        status = {Meal.Source.HAND.value: "manual", Meal.Source.ESTIMATE.value: "estimated"}.get(origin, "saved")
+        extra |= {"source": origin, "status": status}
+        if source and origin == Meal.Source.ESTIMATE:
+            extra["assumptions"] = source.assumptions
+        for name in OPTIONAL:
+            extra[f"{name}_source"] = self._origin(getattr(source, f"{name}_source", ""), name)
         return extra
 
 
@@ -153,6 +236,8 @@ class Edit(PhotoForm):
     eaten = when_field("Eaten")
     kcal = kcal_field()
     protein = protein_field()
+    carbs = carbs_field()
+    fat = fat_field()
     remove_photo = forms.BooleanField(required=False)
 
     def __init__(self, data: Any = None, files: Any = None, *, meal: Meal) -> None:
@@ -162,6 +247,8 @@ class Edit(PhotoForm):
             "eaten": meal.eaten.replace(second=0, microsecond=0),
             "kcal": meal.kcal,
             "protein": meal.protein,
+            "carbs": meal.carbs,
+            "fat": meal.fat,
         }
         super().__init__(data, files, initial=initial, auto_id=f"meal-{meal.pk}-%s", label_suffix="")
         for name in initial:
@@ -213,6 +300,10 @@ class Edit(PhotoForm):
                     if meal.source == Meal.Source.ESTIMATE:
                         meal.source, meal.status = Meal.Source.STALE, "saved"
                         saved |= {"source", "status"}
+                for name in OPTIONAL:
+                    if getattr(meal, f"{name}_source") == Meal.Source.ESTIMATE:
+                        setattr(meal, f"{name}_source", Meal.Source.STALE)
+                        saved.add(f"{name}_source")
             if "eaten" in changed:
                 meal.eaten, meal.eaten_by_hand = fields["eaten"], True
                 saved |= {"eaten", "eaten_by_hand"}
@@ -223,13 +314,22 @@ class Edit(PhotoForm):
                 else:
                     meal.status, meal.source = "manual", Meal.Source.HAND
                 saved |= {"kcal", "protein", "assumptions", "status", "source"}
+            for name in OPTIONAL:  # on their own: an estimate on its way goes on, and leaves these alone
+                if name in changed:
+                    setattr(meal, name, fields[name])
+                    setattr(meal, f"{name}_source", by_hand(fields[name]))
+                    saved |= {name, f"{name}_source"}
             if saved:
                 meal.save(update_fields=saved)
 
 
 def keep_numbers(meal: Meal) -> None:
     """Count out-of-date numbers after all, as the person's own."""
-    Meal.objects.filter(pk=meal.pk, source=Meal.Source.STALE).update(source=Meal.Source.HAND, status="manual")
+    stale, hand = Meal.Source.STALE, Meal.Source.HAND
+    with transaction.atomic():
+        Meal.objects.filter(pk=meal.pk, source=stale).update(source=hand, status="manual")
+        for name in OPTIONAL:
+            Meal.objects.filter(pk=meal.pk, **{f"{name}_source": stale}).update(**{f"{name}_source": hand})
 
 
 def digest(secret: str) -> str:
@@ -284,16 +384,28 @@ def page(
 ) -> HttpResponse:
     """The diary's day. `add` and `edit` are forms that were refused, shown again with why."""
     user = lifter(request)
+    add = add or Add(day=day)
     context = {
         "secret": secret,
         "key": MealKey.objects.of(user).first(),
         "capture_url": request.build_absolute_uri(reverse("training:meal_capture")),
         "ai": bool(settings.OPENAI_API_KEY),
         "event": (add.data.get("event") if add else None) or uuid4(),
-        "add": add or Add(day=day),
+        "add": add,
+        "repeating": isinstance(add, Repeat),
+        "repeat": request.POST.get("repeat") or request.GET.get("repeat", ""),
+        "repeatable": repeatable(user),
         **day_context(user, day, edit=edit, opened=request.GET.get("edit", "")),
     }
     return render(request, "training/meals.html", context, status=status)
+
+
+def source_of(user: User, event: str) -> Meal | None:
+    """The meal of the person's to repeat; None if there is none."""
+    try:
+        return Meal.objects.of(user).defer("jpeg", "recording").filter(event=UUID(event)).first()
+    except ValueError:
+        return None
 
 
 @never_cache
@@ -312,13 +424,21 @@ def meals(request: HttpRequest) -> HttpResponse:
             MealKey.objects.of(user).delete()
             return redirect("training:meals")
         elif action == "add":
+            again = "repeat" in request.POST
             form = Add(request.POST, request.FILES, day=day)
+            if again:
+                form = Repeat(request.POST, request.FILES, day=day, source=source_of(user, request.POST["repeat"]))
             if not form.is_valid():
                 return page(request, day, add=form)
-            form.record(user, estimate and not form.has_numbers)  # typed numbers are never sent for an estimate
+            form.record(user, estimate and not again and not form.has_numbers)  # typed numbers are never sent
             return redirect("training:meals") if form.eaten_on == timezone.localdate() else to_day(form.eaten_on)
         else:
             return HttpResponse(status=400)
+    elif "repeat" in request.GET:
+        source = source_of(user, request.GET["repeat"])
+        if source is None:
+            raise Http404
+        return page(request, day, add=Repeat(day=day, source=source))
     return page(request, day, secret=secret)
 
 
@@ -334,19 +454,29 @@ class Row:
     opened: bool = False  # with its edit form open
 
     @property
-    def stale(self) -> bool:
-        return self.meal.source == Meal.Source.STALE
+    def stale(self) -> str:
+        """The out-of-date numbers, as text; empty if there are none."""
+        meal, parts = self.meal, []
+        if meal.source == Meal.Source.STALE:
+            parts.append(f"{meal.kcal} kcal · {meal.protein} g protein")
+        old = [name for name in OPTIONAL if getattr(meal, f"{name}_source") == Meal.Source.STALE]
+        parts += [f"{getattr(meal, name)} g {name}" for name in old]
+        return " · ".join(parts)
 
     @property
     def counted(self) -> bool:
-        return self.meal.kcal is not None and not self.stale
+        return self.meal.counted.kcal is not None
+
+    @property
+    def optional(self) -> str:
+        """The carbs and fat that count, as text; what is unknown isn't mentioned."""
+        counted = self.meal.counted
+        known = [(name, getattr(counted, name)) for name in OPTIONAL]
+        return " · ".join(f"{grams} g {name}" for name, grams in known if grams is not None)
 
     @property
     def _named_by_ai(self) -> list[str]:
-        """What the AI saw ("Apple ≈ 180 g") and its comment, for a meal logged without a word."""
-        if self.meal.note or self.meal.status != "estimated":
-            return []
-        return self.meal.assumptions.split(". ", 1)
+        return named_by_ai(self.meal)
 
     @property
     def can_estimate(self) -> bool:
@@ -385,6 +515,9 @@ def day_context(user: User, day: date, *, edit: Edit | None = None, opened: str 
     counted = [row.meal for row in listed if row.counted]
     missing = [row.meal for row in listed if not row.counted]
     logged = mine.filter(logged__gte=start, logged__lt=end)
+    known = {
+        name: [grams for row in listed if (grams := getattr(row.meal.counted, name)) is not None] for name in OPTIONAL
+    }
     return {
         "rows": listed,
         "elsewhere": logged.exclude(eaten__gte=start, eaten__lt=end).order_by("-logged"),
@@ -394,6 +527,11 @@ def day_context(user: User, day: date, *, edit: Edit | None = None, opened: str 
         "following": day + timedelta(days=1),
         "kcal": sum(meal.kcal or 0 for meal in counted),
         "protein": sum(meal.protein or 0 for meal in counted),
+        "optional": " · ".join(
+            f"{sum(grams)} g {name}" + (f" ({len(grams)} of {len(listed)} meals)" if len(grams) < len(listed) else "")
+            for name, grams in known.items()
+            if grams
+        ),
         "waiting": any(row.waiting for row in listed),
         "missing": len(missing),
         "first_missing": missing[-1] if missing else None,  # the earliest of them

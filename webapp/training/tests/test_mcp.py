@@ -194,8 +194,8 @@ class ReadTests(TrainingToolCase):
         self.assertEqual(
             table,
             [
-                ["id", "name", "kind", "primary", "secondary", "in_my_workouts"],
-                [f"ex{self.bench.pk}", "Bench press", "weighted", "chest", "triceps", "1"],
+                ["id", "name", "kind", "load", "primary", "secondary", "in_my_workouts"],
+                [f"ex{self.bench.pk}", "Bench press", "weighted", "-", "chest", "triceps", "1"],
             ],
         )
         self.assertEqual(len(rows(self.text("training_exercises", muscle="triceps"))), 2)
@@ -225,7 +225,7 @@ class BuildTests(TrainingToolCase):
         )
 
         pull_up = Exercise.objects.get(name="Pull-up")
-        self.assertIn(f"Added ex{pull_up.pk} Pull-up to the catalogue (kind bodyweight)", text)
+        self.assertIn(f"Added ex{pull_up.pk} Pull-up to the catalogue (kind bodyweight, load added)", text)
         self.assertTrue(pull_up.muscles.exists())  # suggested from the name
         self.assertEqual(
             self.planned(workout),

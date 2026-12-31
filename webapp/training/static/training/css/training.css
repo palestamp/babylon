@@ -1140,6 +1140,7 @@ a.training-row-name:hover {
 }
 
 .training-grid-scroll {
+  position: relative;                /* holds the cells' hidden texts, which would widen the page */
   overflow-x: auto;
 }
 
@@ -1797,6 +1798,7 @@ a.training-row-name:hover {
 
 .feedback-toggle,
 .feedback-send,
+.feedback-attach,
 .feedback-close {
   min-height: var(--training-tap, 44px);
   min-width: var(--training-tap, 44px);
@@ -1809,6 +1811,59 @@ a.training-row-name:hover {
 /* room under the last card, so the closed box never covers a button at the end of the page */
 body:has(.feedback) .training {
   padding-bottom: calc(1.5rem + var(--training-tap) + 1rem + env(safe-area-inset-bottom));
+}
+
+/* the rest timer: a line along the bottom of the screen, which the feedback box makes room for */
+.training-rest-choice {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin: 0;
+}
+
+.training .training-rest-choice .form-control {
+  width: auto;
+}
+
+.training-rest {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 700;
+  padding: .25rem calc(1rem + env(safe-area-inset-right)) calc(.25rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+  border-top: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.training-rest-line {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  max-width: 38rem;
+  margin: 0 auto;
+}
+
+.training-rest-left {
+  font-size: 1.5rem;
+  font-weight: 510;
+  font-variant-numeric: tabular-nums;
+}
+
+.training-rest-after {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body:has(.training-rest-on) .feedback {
+  bottom: calc(1rem + var(--training-tap, 44px) + .75rem + env(safe-area-inset-bottom));
+}
+
+body:has(.training-rest-on) .training {
+  padding-bottom: calc(1.5rem + 2 * var(--training-tap) + 1.75rem + env(safe-area-inset-bottom));
 }
 
 /* a phone: the whole page is the paper, with the site's one gutter, so that nothing goes to a frame */

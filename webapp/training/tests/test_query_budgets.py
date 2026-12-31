@@ -161,8 +161,8 @@ class MealBudgets(QueryBudgetCase):
     def test_meals(self) -> None:
         self.grow(1)
         # session + user + its permissions (2: own, groups'), the key, the day's meals, which have photos, the ones
-        # logged that day but eaten on another
-        self.assert_budget(lambda: self.client.get(reverse("training:meals")), 8)
+        # logged that day but eaten on another, the latest ones to repeat
+        self.assert_budget(lambda: self.client.get(reverse("training:meals")), 9)
 
     def test_spending_in_the_admin(self) -> None:
         self.grow(1)

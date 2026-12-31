@@ -131,16 +131,20 @@ def _catalogue_text(user: User, query: str, muscle: str | None, archived: bool) 
     for exercise_id, name, role in ExerciseMuscle.objects.values_list("exercise_id", "muscle", "role"):
         roles.setdefault(exercise_id, {}).setdefault(role, []).append(name)
     rows = []
-    for pk, name, kind, is_archived, mine in exercises.values_list("pk", "name", "kind", "archived", "mine"):
+    for pk, name, kind, load, is_archived, mine in exercises.values_list(
+        "pk", "name", "kind", "load", "archived", "mine"
+    ):
         worked = roles.get(pk, {})
         primary, secondary = worked.get(ExerciseMuscle.Role.PRIMARY, []), worked.get(ExerciseMuscle.Role.SECONDARY, [])
         if query and query not in name.casefold():
             continue
         if muscle and muscle not in primary + secondary:
             continue
-        row: list[object] = [f"ex{pk}", name, kind, ", ".join(primary), ", ".join(secondary), mine]
+        row: list[object] = [f"ex{pk}", name, kind, load or "-", ", ".join(primary), ", ".join(secondary), mine]
         rows.append([*row, "yes" if is_archived else "-"] if archived else row)
-    header = ["id", "name", "kind", "primary", "secondary", "in_my_workouts"] + (["archived"] if archived else [])
+    header = ["id", "name", "kind", "load", "primary", "secondary", "in_my_workouts"] + (
+        ["archived"] if archived else []
+    )
     return tsv(header, rows) + f"\n{len(rows)} exercises"
 
 
@@ -201,12 +205,22 @@ def delete_workout(data: Data, user: User) -> str:
     )
 
 
+def _load(exercise: Exercise) -> str:
+    return f", load {exercise.load}" if exercise.load else ""
+
+
 def add_planned_exercise(data: Data, user: User) -> str:
     workout, name = data["workout"], data["exercise"]
     created = planning.exercise_named(name) is None
-    planned = planning.plan_exercise(user, workout, name, data["kind"], _set_rows(data["sets"]), data["position"])
+    planned = planning.plan_exercise(
+        user, workout, name, data["kind"], _set_rows(data["sets"]), data["position"], data["load"] or ""
+    )
     exercise = planned.exercise
-    added = f"Added ex{exercise.pk} {exercise.name} to the catalogue (kind {exercise.kind}).\n" if created else ""
+    added = (
+        f"Added ex{exercise.pk} {exercise.name} to the catalogue (kind {exercise.kind}{_load(exercise)}).\n"
+        if created
+        else ""
+    )
     return added + _plan_text(user, workout=workout.pk)
 
 
@@ -223,9 +237,9 @@ def remove_planned_exercise(data: Data, user: User) -> str:
 
 
 def add_exercise(data: Data, user: User) -> str:
-    exercise = planning.add_exercise(data["name"], data["kind"], data["primary"], data["secondary"])
+    exercise = planning.add_exercise(data["name"], data["kind"], data["primary"], data["secondary"], data["load"] or "")
     worked = muscles.describe(dict(exercise.muscles.values_list("muscle", "role"))) or "no muscles yet"
-    return f"Added ex{exercise.pk} {exercise.name} ({exercise.kind}): {worked}."
+    return f"Added ex{exercise.pk} {exercise.name} ({exercise.kind}{_load(exercise)}): {worked}."
 
 
 # --- the tools -----------------------------------------------------------------
@@ -281,7 +295,8 @@ TOOLS = [
     _tool(
         "training_exercises",
         "The shared exercise catalogue, one row per exercise: id (ex<n>), name, kind (weighted: a set has a weight; "
-        "bodyweight: the weight is added load), primary and secondary muscles (a working set counts 1 for a primary "
+        "bodyweight: it needs none), load (what a set's kg mean: total, per_hand, added to the body's weight, or "
+        "assistance, where less is harder; '-' when nobody said), primary and secondary muscles (a working set counts 1 for a primary "
         "muscle, 0.5 for a secondary one), in_my_workouts (how many of the user's workouts plan it). Archived "
         "exercises are left out unless include_archived. Muscles are: " + ", ".join(MUSCLES) + ".",
         arguments.CatalogueArguments,
@@ -341,7 +356,7 @@ TOOLS = [
         "training_add_planned_exercise",
         "Add an exercise to a workout of the user's, at the end (or at position). exercise is a catalogue id "
         "(ex<n>) or a name: a name matching the catalogue (case ignored) uses that exercise, a new name adds it to "
-        "the catalogue, of the given kind, with the muscles its name suggests (accounts allowed to add exercises "
+        "the catalogue, of the given load or kind, with the muscles its name suggests (accounts allowed to add exercises "
         "only; otherwise use training_exercises and pick one). Without sets it starts with 3 working sets of 8-12 "
         "reps. Returns the workout's plan rows, with the planned exercise's id (pe<n>).",
         arguments.AddPlannedArguments,

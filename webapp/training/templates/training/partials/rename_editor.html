@@ -1,10 +1,12 @@
-{# An exercise's name and kind, edited in its catalogue row. #}
+{% load training_extras %}
+{# An exercise's name and what is logged for it, edited in its catalogue row. #}
 <form class="training-inline-form" method="post" action="{% url 'training:exercise_edit' exercise.pk %}" @keydown.escape="$dispatch('editor-closed')">
   {% csrf_token %}
   <input class="form-control" name="name" value="{{ exercise.name }}" maxlength="100" aria-label="Name" required />
-  <select class="form-control" name="kind" aria-label="What you log">
-    <option value="weighted" {% if exercise.kind == 'weighted' %}selected{% endif %}>weight &times; reps</option>
-    <option value="bodyweight" {% if exercise.kind == 'bodyweight' %}selected{% endif %}>bodyweight reps</option>
+  {% load_choices as choices %}
+  <select class="form-control" name="load" aria-label="What you log, from your next session on">
+    {% if not exercise.convention %}<option value="" selected>weight (total or per hand: not said)</option>{% endif %}
+    {% for value, label in choices %}<option value="{{ value }}" {% if exercise.convention == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
   <button type="submit" class="btn btn-primary">save</button>
   <button type="button" class="btn btn-default" @click="$dispatch('editor-closed')">cancel</button>

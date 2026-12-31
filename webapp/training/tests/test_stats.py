@@ -1,6 +1,7 @@
 """The stats page: what the log, the diary and the check-ins add up to."""
 
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 from django.test import TestCase
@@ -25,14 +26,16 @@ class StatsTests(TestCase):
     def stats(self, weeks: int = 13) -> service.Stats:
         return service.stats(self.me, weeks, NOW)
 
-    def eat(self, when: datetime, kcal: int | None, protein: int | None = 0) -> None:
-        Meal.objects.create(user=self.me, event=uuid4(), eaten=when, kcal=kcal, protein=protein)
+    def eat(self, when: datetime, kcal: int | None, protein: int | None = 0, **more: Any) -> None:
+        Meal.objects.create(user=self.me, event=uuid4(), eaten=when, kcal=kcal, protein=protein, **more)
 
     def tile(self, label: str) -> service.Tile:
         return next(tile for tile in self.stats().tiles if tile.label == label)
 
     def test_nothing_logged(self) -> None:
-        self.assertEqual(self.stats(), service.Stats([], [], [], [], [], [], [], [], []))
+        self.assertEqual(
+            self.stats(), service.Stats([], [], [], [], [], [], [], [], [], ["Calories a day", "Protein a day, g"])
+        )
         page = self.client.get(reverse("training:stats"))
         self.assertContains(page, "Nothing to add up yet")
 
@@ -78,6 +81,26 @@ class StatsTests(TestCase):
         self.assertEqual(found.food[0].latest, "week so far, 21–22 Dec: 2,500 kcal a day")
         self.assertEqual(found.food[0].marks[-2].text, "week of 14 Dec: no complete day")
         self.assertEqual(len(found.food_left_out), 1)
+
+    def test_carbs_and_fat_count_the_days_that_have_them_and_leave_the_calories_alone(self) -> None:
+        self.eat(day(7), 1000, 50, carbs=100, fat=0)
+        self.eat(day(7) + timedelta(hours=1), 1000, 70, carbs=50, fat=0)
+        self.eat(day(8), 3000, 100, carbs=300)
+        self.eat(day(8) + timedelta(hours=1), 0, 0)  # neither is known
+        found = self.stats()
+        self.assertEqual(
+            [chart.latest for chart in found.food],
+            [
+                "week so far, 21–22 Dec: 2,500 kcal a day",
+                "week so far, 21–22 Dec: 110 g a day",
+                "week so far, 21–22 Dec: 150 g a day",
+                "week so far, 21–22 Dec: 0 g a day",
+            ],
+        )
+        self.assertEqual(found.food_left_out, [])
+        self.assertEqual(found.weeks_table[0]["food"], ["2,500", "110", "150", "0"])
+        self.eat(day(7), 0, 0, carbs=5, carbs_source=Meal.Source.STALE, fat=5)
+        self.assertEqual(self.stats().food_columns, ["Calories a day", "Protein a day, g", "Fat a day, g"])
 
     def test_the_body_over_time(self) -> None:
         today = timezone.localtime(NOW).date()
