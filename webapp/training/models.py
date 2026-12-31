@@ -18,7 +18,7 @@ the muscles it works (`ExerciseMuscle`). The load on a muscle is read from the l
 classification, not what you did.
 """
 
-from typing import ClassVar, Self
+from typing import ClassVar, NamedTuple, Self
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -337,12 +337,22 @@ class MealKey(Owned):
     objects = OwnedQuerySet.as_manager()
 
 
+class Numbers(NamedTuple):
+    """What a meal adds to its day; None: unknown, which isn't 0."""
+
+    kcal: int | None
+    protein: int | None
+    carbs: int | None
+    fat: int | None
+
+
 class Meal(Owned):
     """Something eaten. `logged` is when it was recorded, `eaten` when it was eaten: the same, unless the note says
     otherwise (read by the AI) or the person sets it, which `eaten_by_hand` remembers so that no estimate moves it."""
 
     class Source(models.TextChoices):
-        """Where `kcal` and `protein` come from (empty: there are none). `STALE` ones were estimated from a note or
+        """Where numbers come from (empty: there are none): `source` is of `kcal` and `protein`, which come together;
+        carbs and fat are optional, so each has its own. `STALE` ones were estimated from a note or
         photo that has changed since: shown, but not counted until kept or estimated again."""
 
         HAND = "hand", "by hand"
@@ -362,6 +372,10 @@ class Meal(Owned):
     protein = models.PositiveIntegerField(null=True)
     status = models.CharField(max_length=16, default="saved")
     source = models.CharField(max_length=8, choices=Source, blank=True)  # apart from `status`, which a request changes
+    carbs = models.PositiveIntegerField(null=True)
+    carbs_source = models.CharField(max_length=8, choices=Source, blank=True)
+    fat = models.PositiveIntegerField(null=True)
+    fat_source = models.CharField(max_length=8, choices=Source, blank=True)
     asked = models.DateTimeField(null=True)  # the latest estimate's `requested_at`: only its result counts
     assumptions = models.CharField(max_length=600, blank=True)
 
@@ -370,6 +384,18 @@ class Meal(Owned):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "event"], name="training_unique_meal_event")]
         indexes = [models.Index(fields=["user", "eaten"]), models.Index(fields=["user", "logged"])]
+
+    @property
+    def counted(self) -> Numbers:
+        """The numbers that count: not those out of date."""
+        stale = self.Source.STALE
+        kcal, protein = (None, None) if self.source == stale else (self.kcal, self.protein)
+        return Numbers(
+            kcal,
+            protein,
+            None if self.carbs_source == stale else self.carbs,
+            None if self.fat_source == stale else self.fat,
+        )
 
 
 class MealEstimate(Owned):

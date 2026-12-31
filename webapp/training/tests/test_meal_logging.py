@@ -37,7 +37,14 @@ class MealCase(TestCase):
         """Post the edit form as the page would send it, with `data` typed over what it showed."""
         meal.refresh_from_db()
         eaten = timezone.localtime(meal.eaten).strftime("%Y-%m-%dT%H:%M")
-        shown = {"note": meal.note, "eaten": eaten, "kcal": meal.kcal, "protein": meal.protein}
+        shown = {
+            "note": meal.note,
+            "eaten": eaten,
+            "kcal": meal.kcal,
+            "protein": meal.protein,
+            "carbs": meal.carbs,
+            "fat": meal.fat,
+        }
         form = {name: "" if value is None else str(value) for name, value in shown.items()}
         hidden = {f"initial-{name}": value for name, value in form.items()}
         return self.client.post(reverse("training:meal_correct", args=[meal.event]), {**hidden, **form, **data})

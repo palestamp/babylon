@@ -103,17 +103,35 @@ def protein_field() -> forms.IntegerField:
     return forms.IntegerField(label="Protein (g)", min_value=0, max_value=1000, required=False)
 
 
+def carbs_field() -> forms.IntegerField:
+    return forms.IntegerField(label="Carbs (g), optional", min_value=0, max_value=1000, required=False)
+
+
+def fat_field() -> forms.IntegerField:
+    return forms.IntegerField(label="Fat (g), optional", min_value=0, max_value=1000, required=False)
+
+
+OPTIONAL = ("carbs", "fat")  # each entered, estimated and out of date on its own, unlike kcal and protein
+
+
+def by_hand(value: int | None) -> str:
+    """The source of a number as it was typed; an emptied one has none, so an estimate may fill it."""
+    return "" if value is None else Meal.Source.HAND
+
+
 class Add(Capture):
     """The page's way to log a meal, on any day: the time and the numbers may be given at once."""
 
     eaten = when_field("Eaten")
     kcal = kcal_field()
     protein = protein_field()
+    carbs = carbs_field()
+    fat = fat_field()
 
     def __init__(self, data: Any = None, files: Any = None, *, day: date) -> None:
         super().__init__(data, files, auto_id="add-%s", label_suffix="")
         self.day = day
-        for name in ("eaten", "kcal", "protein"):
+        for name in ("eaten", "kcal", "protein", *OPTIONAL):
             self.fields[name].widget.attrs["class"] = "form-control"
 
     def clean(self) -> None:
@@ -129,6 +147,7 @@ class Add(Capture):
 
     @property
     def has_numbers(self) -> bool:
+        """Whether there is nothing left to estimate (carbs or fat alone don't replace an estimate)."""
         return self.cleaned_data["kcal"] is not None
 
     @property
@@ -143,6 +162,8 @@ class Add(Capture):
         if self.has_numbers:
             extra |= {"kcal": fields["kcal"], "protein": fields["protein"]}
             extra |= {"status": "manual", "source": Meal.Source.HAND}
+        for name in OPTIONAL:
+            extra |= {name: fields[name], f"{name}_source": by_hand(fields[name])}
         return extra
 
 
@@ -153,6 +174,8 @@ class Edit(PhotoForm):
     eaten = when_field("Eaten")
     kcal = kcal_field()
     protein = protein_field()
+    carbs = carbs_field()
+    fat = fat_field()
     remove_photo = forms.BooleanField(required=False)
 
     def __init__(self, data: Any = None, files: Any = None, *, meal: Meal) -> None:
@@ -162,6 +185,8 @@ class Edit(PhotoForm):
             "eaten": meal.eaten.replace(second=0, microsecond=0),
             "kcal": meal.kcal,
             "protein": meal.protein,
+            "carbs": meal.carbs,
+            "fat": meal.fat,
         }
         super().__init__(data, files, initial=initial, auto_id=f"meal-{meal.pk}-%s", label_suffix="")
         for name in initial:
@@ -213,6 +238,10 @@ class Edit(PhotoForm):
                     if meal.source == Meal.Source.ESTIMATE:
                         meal.source, meal.status = Meal.Source.STALE, "saved"
                         saved |= {"source", "status"}
+                for name in OPTIONAL:
+                    if getattr(meal, f"{name}_source") == Meal.Source.ESTIMATE:
+                        setattr(meal, f"{name}_source", Meal.Source.STALE)
+                        saved.add(f"{name}_source")
             if "eaten" in changed:
                 meal.eaten, meal.eaten_by_hand = fields["eaten"], True
                 saved |= {"eaten", "eaten_by_hand"}
@@ -223,13 +252,22 @@ class Edit(PhotoForm):
                 else:
                     meal.status, meal.source = "manual", Meal.Source.HAND
                 saved |= {"kcal", "protein", "assumptions", "status", "source"}
+            for name in OPTIONAL:  # on their own: an estimate on its way goes on, and leaves these alone
+                if name in changed:
+                    setattr(meal, name, fields[name])
+                    setattr(meal, f"{name}_source", by_hand(fields[name]))
+                    saved |= {name, f"{name}_source"}
             if saved:
                 meal.save(update_fields=saved)
 
 
 def keep_numbers(meal: Meal) -> None:
     """Count out-of-date numbers after all, as the person's own."""
-    Meal.objects.filter(pk=meal.pk, source=Meal.Source.STALE).update(source=Meal.Source.HAND, status="manual")
+    stale, hand = Meal.Source.STALE, Meal.Source.HAND
+    with transaction.atomic():
+        Meal.objects.filter(pk=meal.pk, source=stale).update(source=hand, status="manual")
+        for name in OPTIONAL:
+            Meal.objects.filter(pk=meal.pk, **{f"{name}_source": stale}).update(**{f"{name}_source": hand})
 
 
 def digest(secret: str) -> str:
@@ -334,12 +372,25 @@ class Row:
     opened: bool = False  # with its edit form open
 
     @property
-    def stale(self) -> bool:
-        return self.meal.source == Meal.Source.STALE
+    def stale(self) -> str:
+        """The out-of-date numbers, as text; empty if there are none."""
+        meal, parts = self.meal, []
+        if meal.source == Meal.Source.STALE:
+            parts.append(f"{meal.kcal} kcal · {meal.protein} g protein")
+        old = [name for name in OPTIONAL if getattr(meal, f"{name}_source") == Meal.Source.STALE]
+        parts += [f"{getattr(meal, name)} g {name}" for name in old]
+        return " · ".join(parts)
 
     @property
     def counted(self) -> bool:
-        return self.meal.kcal is not None and not self.stale
+        return self.meal.counted.kcal is not None
+
+    @property
+    def optional(self) -> str:
+        """The carbs and fat that count, as text; what is unknown isn't mentioned."""
+        counted = self.meal.counted
+        known = [(name, getattr(counted, name)) for name in OPTIONAL]
+        return " · ".join(f"{grams} g {name}" for name, grams in known if grams is not None)
 
     @property
     def _named_by_ai(self) -> list[str]:
@@ -385,6 +436,9 @@ def day_context(user: User, day: date, *, edit: Edit | None = None, opened: str 
     counted = [row.meal for row in listed if row.counted]
     missing = [row.meal for row in listed if not row.counted]
     logged = mine.filter(logged__gte=start, logged__lt=end)
+    known = {
+        name: [grams for row in listed if (grams := getattr(row.meal.counted, name)) is not None] for name in OPTIONAL
+    }
     return {
         "rows": listed,
         "elsewhere": logged.exclude(eaten__gte=start, eaten__lt=end).order_by("-logged"),
@@ -394,6 +448,11 @@ def day_context(user: User, day: date, *, edit: Edit | None = None, opened: str 
         "following": day + timedelta(days=1),
         "kcal": sum(meal.kcal or 0 for meal in counted),
         "protein": sum(meal.protein or 0 for meal in counted),
+        "optional": " · ".join(
+            f"{sum(grams)} g {name}" + (f" ({len(grams)} of {len(listed)} meals)" if len(grams) < len(listed) else "")
+            for name, grams in known.items()
+            if grams
+        ),
         "waiting": any(row.waiting for row in listed),
         "missing": len(missing),
         "first_missing": missing[-1] if missing else None,  # the earliest of them

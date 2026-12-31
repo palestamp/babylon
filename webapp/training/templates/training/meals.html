@@ -45,8 +45,10 @@
           <div class="form-group meal-edit-when">{{ add.eaten.label_tag }}{{ add.eaten }}</div>
           <div class="form-group">{{ add.kcal.label_tag }}{{ add.kcal }}</div>
           <div class="form-group">{{ add.protein.label_tag }}{{ add.protein }}</div>
+          <div class="form-group">{{ add.carbs.label_tag }}{{ add.carbs }}</div>
+          <div class="form-group">{{ add.fat.label_tag }}{{ add.fat }}</div>
         </div>
-        <p class="training-row-detail">{% if day == today %}Without a time it counts as eaten now.{% else %}An earlier day needs a time.{% endif %}{% if ai %} With numbers given, nothing is sent to the AI.{% endif %}</p>
+        <p class="training-row-detail">{% if day == today %}Without a time it counts as eaten now.{% else %}An earlier day needs a time.{% endif %}{% if ai %} With kcal and protein given, nothing is sent to the AI.{% endif %}</p>
       </details>
       <div class="training-actions">
         {% include 'training/partials/photo_field.html' with label='add a photo' %}
@@ -57,7 +59,7 @@
         {% endif %}
         {% if ai %}<button type="submit" class="btn btn-default">log without AI</button>{% endif %}
       </div>
-      {% if ai %}<p class="training-row-detail">The AI provider gets the photo and note, to estimate calories, protein and the time.</p>{% endif %}
+      {% if ai %}<p class="training-row-detail">The AI provider gets the photo and note, to estimate calories, protein, carbs, fat and the time.</p>{% endif %}
     </form>
 
     {# polling replaces this block, so it waits while a meal's menu or form is open (`data-busy`) #}
@@ -67,6 +69,7 @@
       {% if rows %}
         <div>
           <h2 class="training-box-title">{{ kcal }} kcal · {{ protein }} g protein</h2>
+          {% if optional %}<p class="training-row-detail">{{ optional }}</p>{% endif %}
           {% if missing %}<p class="training-row-detail"><a href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}&amp;edit={{ first_missing.pk }}#meal-{{ first_missing.pk }}">{{ missing }} meal{{ missing|pluralize }} not counted yet</a></p>{% endif %}
         </div>
         <ul class="training-rows">

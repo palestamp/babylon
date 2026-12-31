@@ -4,6 +4,7 @@
     <div class="training-row-main">
       <span class="training-row-name">{{ row.title }}</span>
       <span class="training-row-detail">{{ meal.eaten|time:'H:i' }}{% if meal.source == 'hand' %} · entered by hand{% endif %}</span>
+      {% if row.optional %}<span class="training-row-detail">{{ row.optional }}</span>{% endif %}
       {% if row.detail %}<span class="training-row-detail">{{ row.detail }}</span>{% endif %}
       {% if row.waiting %}
         <span class="training-chip">estimating…</span>
@@ -13,16 +14,17 @@
         <span class="training-chip training-chip-accent">could not estimate</span>
       {% endif %}
     </div>
+    {% if row.counted %}
+      <div class="meal-numbers"><strong>{{ meal.kcal }} kcal</strong> <span class="training-row-detail">{{ meal.protein }} g protein</span></div>
+    {% endif %}
     {% if row.stale %}
       <form class="meal-numbers" action="{% url 'training:meal_correct' meal.event %}" method="post">
         {% csrf_token %}
-        <span class="training-row-detail"><s>{{ meal.kcal }} kcal · {{ meal.protein }} g</s> not counted: the meal changed</span>
+        <span class="training-row-detail"><s>{{ row.stale }}</s> not counted: the meal changed</span>
         <button type="submit" class="btn btn-default training-icon-btn" name="action" value="keep">keep these numbers</button>
         {% if ai and row.can_estimate %}<button type="submit" class="btn btn-default training-icon-btn" name="action" value="estimate">estimate again</button>{% endif %}
       </form>
-    {% elif meal.kcal is not None %}
-      <div class="meal-numbers"><strong>{{ meal.kcal }} kcal</strong> <span class="training-row-detail">{{ meal.protein }} g protein</span></div>
-    {% elif ai and row.can_estimate %}
+    {% elif not row.counted and ai and row.can_estimate %}
       <form class="meal-numbers" action="{% url 'training:meal_correct' meal.event %}" method="post">
         {% csrf_token %}
         <button type="submit" class="btn btn-default training-icon-btn" name="action" value="estimate">estimate with AI</button>
@@ -52,6 +54,8 @@
     <div class="form-group meal-edit-when">{{ row.edit.eaten.label_tag }}{{ row.edit.eaten }}</div>
     <div class="form-group">{{ row.edit.kcal.label_tag }}{{ row.edit.kcal }}</div>
     <div class="form-group">{{ row.edit.protein.label_tag }}{{ row.edit.protein }}</div>
+    <div class="form-group">{{ row.edit.carbs.label_tag }}{{ row.edit.carbs }}</div>
+    <div class="form-group">{{ row.edit.fat.label_tag }}{{ row.edit.fat }}</div>
     <div class="training-choice meal-edit-wide">
       {% if row.has_photo %}
         {% include 'training/partials/photo_field.html' with label='replace the photo' %}

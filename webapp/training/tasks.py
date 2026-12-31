@@ -33,6 +33,8 @@ class Portion(BaseModel):
     grams: float
     kcal_per_100g: float
     protein_g_per_100g: float
+    carbs_g_per_100g: float | None = None
+    fat_g_per_100g: float | None = None
 
     def valid(self) -> bool:
         return 0 < self.grams <= 20000 and 0 <= self.kcal_per_100g <= 1000 and 0 <= self.protein_g_per_100g <= 100
@@ -50,6 +52,23 @@ class Estimate(BaseModel):
     @property
     def protein_g(self) -> int:
         return round(sum(p.grams * p.protein_g_per_100g for p in self.portions) / 100)
+
+    @property
+    def carbs_g(self) -> int | None:
+        return self._optional([(p.grams, p.carbs_g_per_100g) for p in self.portions])
+
+    @property
+    def fat_g(self) -> int | None:
+        return self._optional([(p.grams, p.fat_g_per_100g) for p in self.portions])
+
+    @staticmethod
+    def _optional(portions: list[tuple[float, float | None]]) -> int | None:
+        """The total in grams; None if a portion has no value or one that can't be, which spoils only this number."""
+        known = [
+            grams * per_100g / 100 for grams, per_100g in portions if per_100g is not None and 0 <= per_100g <= 100
+        ]
+        total = round(sum(known))
+        return total if len(known) == len(portions) and total <= 1000 else None
 
 
 @dataclass
@@ -122,7 +141,8 @@ def estimate(meal: Meal, spent: Spent, *, note_only: bool = False) -> Estimate |
                 "Use the amount eaten if stated, otherwise assume the portion shown or one typical serving. "
                 "Ignore unrelated objects in the background. Use the note when the image is ambiguous. "
                 "Return an empty portions list only if no food or drink is identifiable. For each distinct item "
-                "return its name, total edible grams consumed, and kcal and protein in grams PER 100 GRAMS. "
+                "return its name, total edible grams consumed, and kcal and protein, carbohydrates and fat in grams PER 100 "
+                "GRAMS (carbohydrates or fat may be null if you can't tell). "
                 "Account for leftovers and oils mentioned. Do not count both a dish and its ingredients. "
                 "Use the language of the note for names and a short comment on uncertainty. Omit totals and "
                 "nutrient numbers from the comment. The application calculates the totals. "
@@ -240,6 +260,12 @@ def estimate_meal(pk: int) -> None:
             if result is None:
                 pending.update(status="review", assumptions=explanation[:600])
             else:
+                # carbs and fat typed by hand stay (while the meal is still pending: the last update ends that)
+                for name, grams in (("carbs", result.carbs_g), ("fat", result.fat_g)):
+                    origin = "" if grams is None else Meal.Source.ESTIMATE
+                    pending.exclude(**{f"{name}_source": Meal.Source.HAND}).update(
+                        **{name: grams, f"{name}_source": origin}
+                    )
                 pending.update(
                     status="estimated",
                     source=Meal.Source.ESTIMATE,
