@@ -4,6 +4,7 @@
     <div class="training-row-main">
       <span class="training-row-name">{{ row.title }}</span>
       <span class="training-row-detail">{{ meal.eaten|time:'H:i' }}{% if meal.source == 'hand' %} · entered by hand{% endif %}</span>
+      {% if row.note %}<span class="training-row-detail">“{{ row.note }}”</span>{% endif %}
       {% if row.optional %}<span class="training-row-detail">{{ row.optional }}</span>{% endif %}
       {% if row.detail %}<span class="training-row-detail">{{ row.detail }}</span>{% endif %}
       {% if row.waiting %}

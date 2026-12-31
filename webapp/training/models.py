@@ -406,7 +406,10 @@ class Meal(Owned):
     logged = models.DateTimeField(auto_now_add=True)
     eaten = models.DateTimeField(default=timezone.now)
     eaten_by_hand = models.BooleanField(default=False)
-    note = models.CharField(max_length=1500, blank=True)
+    note = models.CharField(max_length=1500, blank=True)  # in the person's own words, typed or spoken
+    title = models.CharField(
+        max_length=120, blank=True
+    )  # the AI's name for it, of this note and photo; empty: none yet
     jpeg = models.BinaryField(default=bytes)
     recording = models.BinaryField(default=bytes)  # a spoken note, until it is written into `note`
     kcal = models.PositiveIntegerField(null=True)

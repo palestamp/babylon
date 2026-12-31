@@ -168,13 +168,13 @@ class Add(Capture):
 
 
 def named_by_ai(meal: Meal) -> list[str]:
-    """What the AI saw ("Apple ≈ 180 g") and its comment, for a meal logged without a word."""
-    return [] if meal.note or meal.status != "estimated" else meal.assumptions.split(". ", 1)
+    """What the AI saw ("Apple ≈ 180 g") and its comment, for a meal logged without a word and never given a title."""
+    return [] if meal.note or meal.title or meal.status != "estimated" else meal.assumptions.split(". ", 1)
 
 
 def draft_note(meal: Meal) -> str:
     """What a repeat of the meal is called: empty if nobody ever said what it was."""
-    return meal.note or (named_by_ai(meal) or [""])[0].rstrip(".")
+    return meal.note or meal.title or (named_by_ai(meal) or [""])[0].rstrip(".")
 
 
 REPEATABLE = 10  # meals offered
@@ -182,11 +182,11 @@ LOOKED_AT = 60  # the latest meals, among which the same one is offered once
 
 
 def repeatable(user: User) -> list[tuple[Meal, str]]:
-    """The person's latest different meals, each with its description."""
+    """The person's latest different meals, each with its name."""
     found: dict[str, tuple[Meal, str]] = {}
     for meal in Meal.objects.of(user).defer("jpeg", "recording").order_by("-eaten", "-pk")[:LOOKED_AT]:
-        if note := draft_note(meal):
-            found.setdefault(" ".join(note.split()).casefold(), (meal, note))
+        if name := meal.title or draft_note(meal):
+            found.setdefault(" ".join(name.split()).casefold(), (meal, name))
     return list(found.values())[:REPEATABLE]
 
 
@@ -205,6 +205,10 @@ class Repeat(Add):
         same_time = datetime.combine(day, timezone.localtime(source.eaten).time())
         self.initial["eaten"] = (now if day == now.date() else same_time).replace(second=0, microsecond=0)
 
+    @property
+    def _same_meal(self) -> bool:
+        return self.cleaned_data["note"] == self.initial.get("note") and not self.cleaned_data["photo"]
+
     def _origin(self, copied: str, *names: str) -> str:
         """Where these numbers come from; `copied` says it of the source's."""
         fields = self.cleaned_data
@@ -214,14 +218,15 @@ class Repeat(Add):
             return Meal.Source.HAND
         if any(fields[name] != self.initial[name] for name in names):
             return Meal.Source.HAND
-        same_meal = fields["note"] == self.initial["note"] and not fields["photo"]
-        return Meal.Source.ESTIMATE if same_meal else Meal.Source.STALE
+        return Meal.Source.ESTIMATE if self._same_meal else Meal.Source.STALE
 
     def fields_of_a_new_meal(self) -> dict[str, Any]:
         extra, source = super().fields_of_a_new_meal(), self.source
         origin = self._origin(source.source if source else "", "kcal", "protein")
         status = {Meal.Source.HAND.value: "manual", Meal.Source.ESTIMATE.value: "estimated"}.get(origin, "saved")
         extra |= {"source": origin, "status": status}
+        if source and self._same_meal:
+            extra["title"] = source.title
         if source and origin == Meal.Source.ESTIMATE:
             extra["assumptions"] = source.assumptions
         for name in OPTIONAL:
@@ -291,6 +296,8 @@ class Edit(PhotoForm):
                 meal.jpeg = fields["photo"]
                 saved.add("jpeg")
             if "note" in changed or photo:
+                meal.title = ""
+                saved.add("title")
                 if meal.status == "pending":
                     meal.status, meal.asked = ("manual" if meal.source == Meal.Source.HAND else "saved"), None
                     saved |= {"status", "asked"}
@@ -486,7 +493,12 @@ class Row:
     @property
     def title(self) -> str:
         kind = "Recording" if self.has_recording else "Photo" if self.has_photo else "Meal"
-        return self.meal.note or (self._named_by_ai or [kind])[0].rstrip(".")
+        return self.meal.title or self.meal.note or (self._named_by_ai or [kind])[0].rstrip(".")
+
+    @property
+    def note(self) -> str:
+        """The person's own words, unless they are the title already."""
+        return self.meal.note if self.meal.note != self.title else ""
 
     @property
     def detail(self) -> str:

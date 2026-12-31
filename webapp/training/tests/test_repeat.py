@@ -120,6 +120,15 @@ class SavingTests(RepeatCase):
         self.assertEqual(Meal.objects.values().get(pk=self.source.pk), before)
         self.assertFalse(MealEstimate.objects.exists())
 
+    def test_the_title_comes_along_while_it_is_the_same_meal(self) -> None:
+        Meal.objects.update(title="Oat porridge")
+        self.assertEqual(self.client.get(self.page).context["repeatable"], [(self.source, "Oat porridge")])
+        for note, title in (("Porridge", "Oat porridge"), ("Soup", "")):
+            with self.subTest(note=note):
+                self.repeat(note=note)
+                self.assertEqual(self.saved().title, title)
+                self.saved().delete()
+
     def test_changed_numbers_are_the_persons_own(self) -> None:
         self.repeat(kcal="350", fat="")
 
