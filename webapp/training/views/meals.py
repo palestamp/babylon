@@ -14,7 +14,7 @@ from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models.functions import Length
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -164,6 +164,68 @@ class Add(Capture):
             extra |= {"status": "manual", "source": Meal.Source.HAND}
         for name in OPTIONAL:
             extra |= {name: fields[name], f"{name}_source": by_hand(fields[name])}
+        return extra
+
+
+def named_by_ai(meal: Meal) -> list[str]:
+    """What the AI saw ("Apple ≈ 180 g") and its comment, for a meal logged without a word."""
+    return [] if meal.note or meal.status != "estimated" else meal.assumptions.split(". ", 1)
+
+
+def draft_note(meal: Meal) -> str:
+    """What a repeat of the meal is called: empty if nobody ever said what it was."""
+    return meal.note or (named_by_ai(meal) or [""])[0].rstrip(".")
+
+
+REPEATABLE = 10  # meals offered
+LOOKED_AT = 60  # the latest meals, among which the same one is offered once
+
+
+def repeatable(user: User) -> list[tuple[Meal, str]]:
+    """The person's latest different meals, each with its description."""
+    found: dict[str, tuple[Meal, str]] = {}
+    for meal in Meal.objects.of(user).defer("jpeg", "recording").order_by("-eaten", "-pk")[:LOOKED_AT]:
+        if note := draft_note(meal):
+            found.setdefault(" ".join(note.split()).casefold(), (meal, note))
+    return list(found.values())[:REPEATABLE]
+
+
+class Repeat(Add):
+    """A new meal that starts as a copy of an earlier one (`source`; None: it is gone, or isn't the person's), without its
+    photo, and never sent for an estimate. Numbers left as they were copied keep where they came from: like an edited
+    meal's, estimated ones are out of date once the description or the photo is another."""
+
+    def __init__(self, data: Any = None, files: Any = None, *, day: date, source: Meal | None) -> None:
+        super().__init__(data, files, day=day)
+        self.source = source
+        if source is None:
+            return
+        self.initial = {"note": draft_note(source), **source.counted._asdict()}
+        now = timezone.localtime()
+        same_time = datetime.combine(day, timezone.localtime(source.eaten).time())
+        self.initial["eaten"] = (now if day == now.date() else same_time).replace(second=0, microsecond=0)
+
+    def _origin(self, copied: str, *names: str) -> str:
+        """Where these numbers come from; `copied` says it of the source's."""
+        fields = self.cleaned_data
+        if fields[names[0]] is None:
+            return ""
+        if self.source is None or copied != Meal.Source.ESTIMATE:
+            return Meal.Source.HAND
+        if any(fields[name] != self.initial[name] for name in names):
+            return Meal.Source.HAND
+        same_meal = fields["note"] == self.initial["note"] and not fields["photo"]
+        return Meal.Source.ESTIMATE if same_meal else Meal.Source.STALE
+
+    def fields_of_a_new_meal(self) -> dict[str, Any]:
+        extra, source = super().fields_of_a_new_meal(), self.source
+        origin = self._origin(source.source if source else "", "kcal", "protein")
+        status = {Meal.Source.HAND.value: "manual", Meal.Source.ESTIMATE.value: "estimated"}.get(origin, "saved")
+        extra |= {"source": origin, "status": status}
+        if source and origin == Meal.Source.ESTIMATE:
+            extra["assumptions"] = source.assumptions
+        for name in OPTIONAL:
+            extra[f"{name}_source"] = self._origin(getattr(source, f"{name}_source", ""), name)
         return extra
 
 
@@ -322,16 +384,28 @@ def page(
 ) -> HttpResponse:
     """The diary's day. `add` and `edit` are forms that were refused, shown again with why."""
     user = lifter(request)
+    add = add or Add(day=day)
     context = {
         "secret": secret,
         "key": MealKey.objects.of(user).first(),
         "capture_url": request.build_absolute_uri(reverse("training:meal_capture")),
         "ai": bool(settings.OPENAI_API_KEY),
         "event": (add.data.get("event") if add else None) or uuid4(),
-        "add": add or Add(day=day),
+        "add": add,
+        "repeating": isinstance(add, Repeat),
+        "repeat": request.POST.get("repeat") or request.GET.get("repeat", ""),
+        "repeatable": repeatable(user),
         **day_context(user, day, edit=edit, opened=request.GET.get("edit", "")),
     }
     return render(request, "training/meals.html", context, status=status)
+
+
+def source_of(user: User, event: str) -> Meal | None:
+    """The meal of the person's to repeat; None if there is none."""
+    try:
+        return Meal.objects.of(user).defer("jpeg", "recording").filter(event=UUID(event)).first()
+    except ValueError:
+        return None
 
 
 @never_cache
@@ -350,13 +424,21 @@ def meals(request: HttpRequest) -> HttpResponse:
             MealKey.objects.of(user).delete()
             return redirect("training:meals")
         elif action == "add":
+            again = "repeat" in request.POST
             form = Add(request.POST, request.FILES, day=day)
+            if again:
+                form = Repeat(request.POST, request.FILES, day=day, source=source_of(user, request.POST["repeat"]))
             if not form.is_valid():
                 return page(request, day, add=form)
-            form.record(user, estimate and not form.has_numbers)  # typed numbers are never sent for an estimate
+            form.record(user, estimate and not again and not form.has_numbers)  # typed numbers are never sent
             return redirect("training:meals") if form.eaten_on == timezone.localdate() else to_day(form.eaten_on)
         else:
             return HttpResponse(status=400)
+    elif "repeat" in request.GET:
+        source = source_of(user, request.GET["repeat"])
+        if source is None:
+            raise Http404
+        return page(request, day, add=Repeat(day=day, source=source))
     return page(request, day, secret=secret)
 
 
@@ -394,10 +476,7 @@ class Row:
 
     @property
     def _named_by_ai(self) -> list[str]:
-        """What the AI saw ("Apple ≈ 180 g") and its comment, for a meal logged without a word."""
-        if self.meal.note or self.meal.status != "estimated":
-            return []
-        return self.meal.assumptions.split(". ", 1)
+        return named_by_ai(self.meal)
 
     @property
     def can_estimate(self) -> bool:
