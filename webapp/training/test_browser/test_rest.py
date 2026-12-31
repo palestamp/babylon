@@ -1,6 +1,6 @@
 """The rest timer on a small phone: it survives a reload and a locked screen, and covers nothing."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.test import override_settings
 from django.urls import reverse
@@ -24,7 +24,9 @@ class TestRest(BrowserTestCase):
             save_planned_sets(add_planned_exercise(workout, exercise), [SetRow(SetType.WORKING, 6, 8)] * 2)
         self.session = start_session(self.user, workout)
         self.page.set_viewport_size({"width": 320, "height": 640})
-        self.page.clock.install(time=datetime.now())
+        self.now = datetime.now()
+        # the time stands still, so that a slow runner loses no seconds; the page's timers still run
+        self.page.clock.set_fixed_time(self.now)
         self.open()
         self.bar = self.page.locator(".training-rest")
         self.left = self.page.get_by_role("timer")
@@ -32,6 +34,11 @@ class TestRest(BrowserTestCase):
     def open(self) -> None:
         self.page.goto(self.url(reverse("training:session", args=[self.session.pk])))
         self.page.wait_for_function("() => window.Alpine && !document.querySelector('[x-cloak]')")
+
+    def pass_time(self, seconds: int) -> None:
+        """One jump, as on a locked phone, which runs no timers."""
+        self.now += timedelta(seconds=seconds)
+        self.page.clock.set_fixed_time(self.now)
 
     def choose(self, label: str) -> None:
         with self.page.expect_response(lambda response: response.url.endswith("/training/rest/")):
@@ -63,7 +70,7 @@ class TestRest(BrowserTestCase):
         self.assert_accessible()
         self.snap("rest-timer")
 
-        self.page.clock.fast_forward(30_000)
+        self.pass_time(30)
         expect(self.left).to_have_text("1:00")
         self.open()
         expect(self.left).to_have_text("1:00")
@@ -72,7 +79,7 @@ class TestRest(BrowserTestCase):
         self.page.get_by_role("button", name="15 seconds less").click()
         expect(self.left).to_have_text("1:00")
 
-        self.page.clock.fast_forward(120_000)  # a locked phone runs no timers: one jump
+        self.pass_time(120)
         expect(self.bar.get_by_role("status")).to_have_text("rest over")
         expect(self.left).to_have_text("0:00")
         self.page.get_by_role("button", name="Dismiss the rest timer").click()
@@ -84,7 +91,7 @@ class TestRest(BrowserTestCase):
     def test_another_exercise_restarts_it_a_correction_does_not_and_undo_stops_it(self) -> None:
         self.choose("1:00")
         self.log(0, 1)
-        self.page.clock.fast_forward(20_000)
+        self.pass_time(20)
         expect(self.left).to_have_text("0:40")
 
         first = self.page.locator("li.training-card").nth(0).locator("li.training-set").nth(0)
