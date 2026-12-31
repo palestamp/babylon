@@ -28,13 +28,16 @@ from ..models import BusyTime, WorkLaptop
 from . import scheduler, work_calendar, work_projects, work_sync
 from .work_calendar import WorkCalendar
 
-VERSION = 2  # of the app (`VERSION` in sync.js): raise both when installed ones have to be replaced
+VERSION = 3  # of the app (`VERSION` in sync.js): raise both when installed ones have to be replaced
 FILES = Path(__file__).parent.parent / "static" / "planner" / "laptop"
 LONGEST = 500  # characters of a title or location
 AHEAD = timedelta(days=15)  # how far the app looks from the start of today (`DAYS_AHEAD` in sync.js)
 # Apple's id of an occurrence that was changed on its own: that of its series, and when it was
 WRITES = 2  # the first version that can write events
-FRESH = timedelta(minutes=1)  # how old the last read of Google may be when something is written
+REFRESHES = 3  # the first that can make Apple Calendar get the calendar from Google
+REFRESH_EVERY = timedelta(minutes=5)  # by itself it does so rarely
+REFRESH_SOON = timedelta(minutes=1)  # while something waits for it
+FRESH = timedelta(minutes=1)  # how old the last read of Google may be when it matters; it is read no more often either
 CHANGED_OCCURRENCE = re.compile(r"/RID=\d+$")
 
 
@@ -52,6 +55,7 @@ class Report(BaseModel):
     error: str = ""
     events: list[Event] = Field(default_factory=list, max_length=5000)
     synced: int | None = None  # when Apple Calendar last got the calendar from Google, if it says so
+    refresh: str = ""  # why it can't refresh Apple Calendar
     results: list[work_projects.Done] = Field(default_factory=list, max_length=5000)
 
 
@@ -118,13 +122,31 @@ def store(laptop: WorkLaptop, report: Report) -> None:
     with transaction.atomic():
         if not report.error:
             BusyTime.objects.bulk_update(_named(report.events), ["title", "location"])
-        seen = {"seen_at": timezone.now(), "version": report.version, "error": report.error[:LONGEST]}
+        seen: dict[str, Any] = {"seen_at": timezone.now(), "version": report.version, "error": report.error[:LONGEST]}
+        seen["refresh_error"] = report.refresh[:LONGEST]
         WorkLaptop.objects.filter(pk=laptop.pk).update(**seen)
 
 
-def answer(report: Report, now: datetime | None = None) -> dict[str, Any]:
+def answer(laptop: WorkLaptop, report: Report) -> dict[str, Any]:
     """What the app has to do, after what it said. It asks again with the results, until there is nothing left."""
-    now = now or timezone.now()
+    now = timezone.now()
+    asked = _write(report, now)
+    if _refresh_due(laptop, report, now):
+        WorkLaptop.objects.filter(pk=laptop.pk).update(refreshed_at=now)
+        asked["refresh"] = True
+    return asked
+
+
+def _refresh_due(laptop: WorkLaptop, report: Report, now: datetime) -> bool:
+    if report.version < REFRESHES or report.error or report.results:  # (it only looks at the first answer of a run)
+        return False
+    synced = datetime.fromtimestamp(report.synced, UTC) if report.synced is not None else None
+    last = max((moment for moment in (synced, laptop.refreshed_at) if moment is not None), default=None)
+    soon = not report.refresh and work_projects.needs_refresh()
+    return last is None or now - last >= (REFRESH_SOON if soon else REFRESH_EVERY)
+
+
+def _write(report: Report, now: datetime) -> dict[str, Any]:
     if report.version < WRITES or report.error:
         return {}
     synced = datetime.fromtimestamp(report.synced, UTC) if report.synced is not None else None
@@ -132,17 +154,26 @@ def answer(report: Report, now: datetime | None = None) -> dict[str, Any]:
         work_projects.heard(report.results, synced, now)
     if not work_projects.any_synced():
         return {}
-    if not report.results:  # the first time round: what was missed since anybody looked is planned again
+    if not report.results:  # the first time round
+        work_projects.unheard(now)
+        # what was missed since anybody looked is planned again
         scheduler.current_synced(now)
     work_projects.follow(now)
-    if work_projects.waiting(now):
-        # never write by an old picture: you may just have moved something
-        state = work_calendar.state()
-        if state is None or state.synced_at is None or now - state.synced_at > FRESH:
-            read = work_sync.sync(now)
-            if read is None or read.error:
-                return {}
+    if work_projects.needs_google(now) and not _read_google(now):
+        return {}  # never write by an old picture: you may just have moved something
     return work_projects.commands(now, report.results)
+
+
+def _read_google(now: datetime) -> bool:
+    """Is the last read of Google fresh? Reads it if not, but one that just failed is left for a later run: the app asks
+    every few seconds."""
+    state = work_calendar.state()
+    if state is not None and state.synced_at is not None and now - state.synced_at <= FRESH:
+        return True
+    if state is not None and state.error and state.tried_at is not None and now - state.tried_at <= FRESH:
+        return False
+    read = work_sync.sync(now)
+    return read is not None and not read.error
 
 
 def installer(key: str, address: str) -> str:

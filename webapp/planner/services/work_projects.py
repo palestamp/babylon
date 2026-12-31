@@ -12,6 +12,7 @@ from datetime import datetime, time, timedelta
 from typing import Any, Literal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
@@ -25,7 +26,8 @@ from .local_time import floor_minute, local_clock
 from .scheduler import Snapshot, load, replan
 
 AHEAD = timedelta(days=15)  # from the start of today: work until then gets an event
-REFRESH = "Apple Calendar on your work laptop is behind: open it and press Cmd+R."
+RUN = timedelta(minutes=1)  # longer than the laptop takes for one
+REFRESH = "Apple Calendar on your work laptop is behind. If it stays so, open it and press Cmd+R."
 PROBLEMS = {
     "stale": REFRESH,
     "gone": REFRESH,
@@ -278,9 +280,27 @@ def any_synced() -> bool:
     return Series.objects.filter(on_work_calendar=True).exists() or WorkBlock.objects.exists()
 
 
-def waiting(now: datetime) -> bool:
-    """Is there anything to write in the calendar?"""
-    return any(case.answer.do in (Do.SEND, Do.REMOVE) for case in _cases(load(), now))
+def unheard(now: datetime) -> None:
+    """The laptop starts another run and has nothing to say of what it was asked in one that must be over: the answer or its
+    results got lost, so it is asked again. (An event it did make is found by its name and time.)"""
+    lost = WorkBlock.objects.filter(written=False, sent_at__lt=now - RUN, sent_at__gt=now - agreement.PATIENCE)
+    lost.update(sent_at=now - agreement.PATIENCE)
+
+
+def needs_refresh() -> bool:
+    """Is anything waiting for the laptop's copy of the calendar to be as new as Google?"""
+    unsure = Q(missing_since__isnull=False, listed=False, vouched=False, removed_at=None)
+    return WorkBlock.objects.filter(Q(problem=REFRESH) | unsure).exists()
+
+
+def needs_google(now: datetime) -> bool:
+    """Does it matter what Google says right now? When there is something to write, and when the laptop has written
+    something that Google hasn't been seen to have."""
+    return any(
+        case.answer.do in (Do.SEND, Do.REMOVE)
+        or (case.answer.do is Do.WAIT and case.block is not None and (case.block.written or case.block.removed_at))
+        for case in _cases(load(), now)
+    )
 
 
 def commands(now: datetime, results: Iterable[Done] = ()) -> dict[str, list[Any]]:

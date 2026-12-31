@@ -13,7 +13,7 @@ from django.contrib.auth.models import Permission
 from django.test import Client, SimpleTestCase, override_settings
 from django.urls import reverse
 
-from planner.models import BusyTime, GoogleSync, Label, Revision, Series, WorkLaptop
+from planner.models import BusyTime, GoogleSync, Label, Revision, Series, WorkBlock, WorkLaptop
 from planner.services import config, editing, history, laptop, meetings, work_sync
 from planner.services.scheduler import Occurrence, current
 from webapp.harness import McpCase
@@ -54,7 +54,7 @@ class ReportTests(LaptopCase):
 
         response = self.send(event(0, at(12, 7, 10), " Planning ", location="Room 1"))
 
-        self.assertEqual((response.status_code, json.loads(response.content)), (200, {"received": 1}))
+        self.assertEqual((response.status_code, json.loads(response.content)), (200, {"received": 1, "refresh": True}))
         first, second = BusyTime.objects.all()
         self.assertEqual((first.title, first.location, second.title), ("Planning", "Room 1", ""))
         row = WorkLaptop.objects.get()
@@ -133,6 +133,37 @@ class ReportTests(LaptopCase):
         self.read("7 10:00-11:00")
         self.send(event(0, at(12, 7, 10), "x" * 2000))
         self.assertEqual(self.titles(), ["x" * laptop.LONGEST])
+
+
+class RefreshTests(LaptopCase):
+    def asked(self, age: timedelta, later: timedelta = timedelta(), **report: Any) -> bool:
+        """Is it told to refresh, when Apple Calendar was last in step `age` before?"""
+        now = NOW + later
+        with patch("django.utils.timezone.now", return_value=now):
+            answer = json.loads(self.send(synced=int((now - age).timestamp()), **report).content)
+        return bool(answer.get("refresh"))
+
+    def test_when_apple_calendar_is_refreshed(self) -> None:
+        minute = timedelta(minutes=1)
+        self.assertFalse(self.asked(4 * minute))
+        self.assertFalse(self.asked(9 * minute, version=2))
+        self.assertFalse(self.asked(9 * minute, error="no access"))
+        self.assertTrue(self.asked(9 * minute))
+        self.assertFalse(self.asked(9 * minute, later=minute))  # told a moment ago, whether it helped or not
+        self.assertTrue(self.asked(15 * minute, later=6 * minute))
+
+    def test_sooner_while_something_waits_for_it(self) -> None:
+        WorkBlock.objects.create(part_id=1, uid="a", missing_since=NOW)
+        minute = timedelta(minutes=1)
+        self.assertFalse(self.asked(minute / 2))
+        self.assertFalse(self.asked(2 * minute, refresh="not allowed"))
+        self.assertTrue(self.asked(2 * minute))
+
+    def test_the_settings_say_why_it_can_not(self) -> None:
+        self.send(refresh="macOS says no.")
+        self.assertIn("macOS says no.", self.client.get(reverse("planner:settings")).content.decode())
+        self.send()
+        self.assertNotIn("macOS says no.", self.client.get(reverse("planner:settings")).content.decode())
 
 
 class ShownTests(LaptopCase):

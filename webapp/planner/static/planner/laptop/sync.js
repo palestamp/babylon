@@ -1,10 +1,10 @@
 // "Babylon Calendar", the app on your work Mac: tells Babylon what the meetings of one calendar are called, and keeps the
 // events of your Babylon projects in it. It is JavaScript for macOS (JXA), built and started by install.sh, and runs once
 // each time it is started. Of each meeting it sends the id, start, title and location: no descriptions, guests or links. It
-// changes only events it made itself. What becomes of them is decided by Babylon (`services/laptop.py`). An error may never
+// changes only events it made itself. When Babylon asks, it presses View, Refresh Calendars in Apple Calendar. What becomes of them is decided by Babylon (`services/laptop.py`). An error may never
 // get out of `run`: macOS would show a dialog and wait for a click.
 
-const VERSION = 2; // the same as in services/laptop.py
+const VERSION = 3; // the same as in services/laptop.py
 const DAYS_BACK = 1, DAYS_AHEAD = 15; // from the start of today
 const DAY = 86400;
 const ROUNDS = 4; // how often it asks what to do in one run
@@ -236,9 +236,32 @@ function openCalendar(name) {
   };
 }
 
+const NOT_ALLOWED =
+  "macOS doesn't let it press Refresh Calendars. Allow Babylon Calendar in System Settings, Privacy & Security, Accessibility.";
+
+const mayPress = () => Boolean($.AXIsProcessTrusted());
+
+// Have macOS ask you for what `refresh` needs
+function askToPress() {
+  $.AXIsProcessTrustedWithOptions($({ AXTrustedCheckOptionPrompt: true }));
+  Application("System Events").processes.length;
+}
+
+// Apple Calendar gets changes from Google when it is opened, and when its menu item is pressed; it stays hidden
+function refresh(mac) {
+  if (!$.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.apple.iCal").count) {
+    mac.doShellScript("/usr/bin/open -gj -b com.apple.iCal");
+    return;
+  }
+  const menus = Application("System Events").processes.byName("Calendar").menuBars[0].menuBarItems;
+  menus.byName("View").menus[0].menuItems.byName("Refresh Calendars").click();
+}
+
 function run() {
   ObjC.import("Foundation");
   ObjC.import("EventKit");
+  ObjC.import("AppKit");
+  ObjC.import("ApplicationServices");
   // the app is in ~/Applications
   const app = text($.NSBundle.mainBundle.bundlePath);
   const files = `${app.split("/").slice(0, -2).join("/")}/Library/Application Support/Babylon Calendar/`;
@@ -261,10 +284,10 @@ function run() {
       write("results.json", JSON.stringify(results));
     },
   };
-  let said;
+  const mac = Application.currentApplication();
+  mac.includeStandardAdditions = true;
+  let said, asked = {};
   try {
-    const mac = Application.currentApplication();
-    mac.includeStandardAdditions = true;
     const post = (report) => {
       write("report.json", JSON.stringify(report)); // (nobody else can open the folder; curl takes it away)
       return mac.doShellScript(
@@ -283,9 +306,27 @@ function run() {
       calendar = null;
       report = { version: VERSION, error: String(error.message || error) };
     }
-    said = inWords(converse(report, calendar, notes, post), report.error);
+    report.refresh = mayPress() ? read("refresh.txt") : NOT_ALLOWED;
+    const answer = converse(report, calendar, notes, post);
+    said = inWords(answer, report.error);
+    asked = JSON.parse(answer);
   } catch (error) {
     said = `Babylon can't be reached: ${error.message || error}`;
   }
   write("last-run.txt", `${new Date().toString().slice(0, 24)}\n${said}\n`);
+
+  // last, as macOS may ask you something first and wait for the answer
+  let problem;
+  try {
+    if (read("ask-to-press")) {
+      $.NSFileManager.defaultManager.removeItemAtPathError(files + "ask-to-press", null);
+      askToPress();
+    }
+    if (!asked.refresh || !mayPress()) return;
+    refresh(mac);
+    problem = "";
+  } catch (error) {
+    problem = `Apple Calendar can't be refreshed: ${error.message || error}`;
+  }
+  write("refresh.txt", problem);
 }

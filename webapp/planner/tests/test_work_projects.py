@@ -249,7 +249,9 @@ class SyncTests(ProjectCase):
         self.assertFalse(BusyTime.objects.exists())
         self.assertEqual(self.part().start, before)
 
-        self.later(minutes=11)
+        self.later(seconds=30)
+        self.assertEqual(self.post()["put"], [])  # that run may still be at it
+        self.later(seconds=40)
         self.settle()
         self.assertEqual(len(self.events()), 1)
         self.assertEqual(self.state().count, 0)
@@ -418,7 +420,28 @@ class SyncTests(ProjectCase):
         self.later(minutes=5)
         self.calendars.failure = work_sync.GoogleError("Google is down.")
         with self.assertLogs("planner.services.work_sync", "WARNING"):
-            self.assertEqual(self.post(), {"received": 0})
+            self.assertNotIn("put", self.post())
+            asked = len(self.calendars.asked)
+            self.later(seconds=10)
+            self.post()
+            self.assertEqual(len(self.calendars.asked), asked)  # not again at once
+            self.later(minutes=1)
+            self.post()
+            self.assertEqual(len(self.calendars.asked), asked + 1)
+
+    def test_what_was_written_is_soon_seen_in_google(self) -> None:
+        self.project()
+        self.later(seconds=70)
+        self.run_laptop()
+        asked = len(self.calendars.asked)
+        self.assertEqual(self.state().count, 1)
+
+        for _ in range(7):  # (the worker reads Google only every 5 minutes)
+            self.later(seconds=10)
+            self.run_laptop()
+
+        self.assertEqual(self.state().count, 0)
+        self.assertEqual(len(self.calendars.asked), asked + 1)
 
     def test_a_laptop_that_is_behind_changes_nothing_and_says_what_to_do(self) -> None:
         self.project()
@@ -509,7 +532,7 @@ class SimulationTests(ProjectCase):
         foreign = {self.calendars.meeting((at(12, 20 + n, 9), at(12, 20 + n, 10))): n for n in range(3)}
         for _ in range(14):
             self._something(dice)
-            self.later(minutes=dice.randint(1, 7))
+            self.later(seconds=dice.choice((10, 10, 30, 60, 180, 420)))
         self.pushes = True
         self.calendars.push()
         self.later(hours=24 - self.now.astimezone(UTC).hour + 6)  # a morning, with nothing going on
@@ -528,12 +551,19 @@ class SimulationTests(ProjectCase):
     def _something(self, dice: random.Random) -> None:
         start = at(12, dice.randint(9, 16), dice.randint(8, 21), dice.choice((0, 30)))
         ours = [e for e in self.calendars.google.values() if e.uid in self.own]
-        what = dice.choice(("run", "run", "run", "lost", "read", "read", "pull", "push", "here", "there", "delete"))
+        what = dice.choice(
+            ("run", "run", "run", "lost", "broken", "read", "read", "pull", "push", "here", "there", "delete")
+        )
         self.pushes = dice.random() < 0.7
         if what == "run":
             self.run_laptop()
-        elif what == "lost":
-            self.carry_out(self.post())
+        elif what == "lost":  # it can't say what it did until the next run
+            self.pending = self.carry_out(self.post(results=self.pending))
+        elif what == "broken":  # nor then: it has forgotten
+            self.carry_out(self.post(results=self.pending))
+            self.pending = []
+            self.later(seconds=70)
+            self.run_laptop()
         elif what == "read":
             self.sync(self.now)
         elif what == "push":
