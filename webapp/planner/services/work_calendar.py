@@ -12,6 +12,8 @@ when a plan is made (`WorkCalendar.taken`), because three things about them depe
   all of your working hours that nothing else holds are taken too, until a read works again: those of the label you
   picked (`config.work_hours`), or `USUAL_HOURS`. The age of the last good read decides, not whether a read failed, so it
   also holds when the background worker stopped, or nothing was ever read.
+
+Time you cleared of a project in your work calendar is taken as well (`KeptFree`): no project goes back there.
 """
 
 from collections.abc import Collection, Iterable, Sequence
@@ -24,7 +26,7 @@ from django.db import transaction
 from django.db.models import Max
 
 from .. import palette
-from ..models import BusyTime, GoogleSync, Series
+from ..models import BusyTime, GoogleSync, KeptFree, Series
 from ..solver import Kind, Problem, SeriesSpec, Stretch, events_of
 from . import config
 from .local_time import local_clock
@@ -34,6 +36,7 @@ COLOR = palette.PRESS["Graphite"].color
 TRUSTED = timedelta(hours=1)  # how long the plan goes by a read before it blocks your working hours
 USUAL_HOURS = "Monday to Friday, 08:00-18:00"  # when no label says when you work
 UNREAD = "taken to be safe: the work calendar can't be read"
+KEPT = "kept free: you deleted a project's event here in your work calendar"
 
 type Span = tuple[datetime, datetime]
 
@@ -125,6 +128,7 @@ class WorkCalendar:
     read_at: datetime | None = None  # the last read that worked
     error: str = ""  # why the last try failed, if it did
     hours: int | None = None  # the label that covers your working hours
+    kept: tuple[Span, ...] = ()  # time you cleared of a project's event
 
     @cached_property
     def busy(self) -> tuple[Span, ...]:
@@ -157,10 +161,13 @@ class WorkCalendar:
         invitations = _laid_out(problem, [spec for spec in problem.series if spec.id in invited])
         off = _days_off(problem, self._label_times(problem))
         found = [Stretch(start, end) for start, end in _without(self.busy, [*invitations, *off])]
-        if self.is_overdue(problem.now):
-            # not a meeting, so it only fills what is open: nothing of yours is said to overlap it
+        overdue = self.is_overdue(problem.now)
+        if overdue or self.kept:
+            # no meetings, so they only fill what is open: nothing of yours is said to overlap them
             events = _laid_out(problem, [s for s in problem.series if not s.is_chain and not s.is_label_time])
-            open_hours = _without(self._working_hours(problem), [*self.busy, *events, *off])
+            found += [Stretch(start, end, KEPT) for start, end in _without(self.kept, [*self.busy, *events])]
+        if overdue:
+            open_hours = _without(self._working_hours(problem), [*self.busy, *events, *off, *self.kept])
             found += [Stretch(start, end, UNREAD) for start, end in open_hours]
         return tuple(sorted(found, key=lambda stretch: stretch.start))
 
@@ -202,4 +209,5 @@ def load(row: Series, labels_with_times: Collection[int]) -> WorkCalendar:
         read_at=record.synced_at if record is not None else None,
         error=record.error if record is not None else "",
         hours=hours if hours in labels_with_times else None,
+        kept=tuple((kept.start, kept.end) for kept in KeptFree.objects.all()),
     )

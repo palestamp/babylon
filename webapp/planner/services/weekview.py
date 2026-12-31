@@ -94,6 +94,8 @@ class Block(Span):
         occurrence = self.occurrence
         if occurrence.assumed:
             return "Calendar not read"  # no meeting, so not to be taken for one
+        if occurrence.kept:
+            return "Kept free"
         if occurrence.meeting is not None and occurrence.meeting.title:
             return occurrence.meeting.title
         return occurrence.series.title if occurrence.step is None else occurrence.step.title
@@ -117,7 +119,7 @@ class Block(Span):
     def label(self) -> str:
         occurrence = self.occurrence
         if occurrence.step is None:
-            return self.name if occurrence.meeting is not None else occurrence.series.title
+            return self.name if occurrence.meeting is not None or occurrence.kept else occurrence.series.title
         label = f"{occurrence.series.title} – {occurrence.step.position}. {occurrence.step.title}"
         return f"{label} ({occurrence.part}/{occurrence.parts})" if occurrence.parts > 1 else label
 

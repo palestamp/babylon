@@ -110,7 +110,8 @@ class PlannerQueryBudgets(PlannerData):
     def test_week_with_a_work_calendar(self) -> None:
         self.imported = self.busy = True
         self.grow(1)
-        # the same, and of the work calendar: how its last read went, your working hours and the busy times
+        # the same, and of the work calendar: how its last read went, your working hours, the busy times, the time
+        # you kept free and the events of your projects
         for name, age in (("read", 0), ("overdue", 5)):
             GoogleSync.objects.update_or_create(
                 busy=True,
@@ -118,7 +119,7 @@ class PlannerQueryBudgets(PlannerData):
             )
             replan()
             with self.subTest(name):
-                self.assert_budget(lambda: self.client.get(reverse("planner:week")), 18)
+                self.assert_budget(lambda: self.client.get(reverse("planner:week")), 20)
 
     def test_year(self) -> None:
         self.grow(1)
@@ -144,9 +145,9 @@ class PlannerQueryBudgets(PlannerData):
             self.busy = True
             with override_settings(GOOGLE_WORK_CALENDAR_ID="me@example.com"):
                 # and of the work calendar: its series (in a savepoint, 3), how its last read went, your working hours,
-                # the busy times, the labels to pick from, the work laptop and whether the assistant may read titles
+                # the busy times, the time kept free, the labels to pick from, the work laptop and whether the assistant may read titles
                 self.client.get(reverse("planner:settings"))
-                self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 20)
+                self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 21)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:
@@ -186,7 +187,7 @@ class PlannerWriteQueryBudgets(PlannerData):
         # the session and the user, two snapshots (each model once, and once what series wait for and labels leave
         # out), the steps before and after for the message, the budget as it was, the budget's write, the re-plan, the
         # revision and the old ones, and the savepoints
-        self.assertLessEqual(small, 57)
+        self.assertLessEqual(small, 59)
 
     def test_a_snapshot_without_links(self) -> None:
         # one query for each model, and one for each of the two links however empty

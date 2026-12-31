@@ -1,5 +1,6 @@
 """The app on your work laptop. Your employer shares only when you are busy, but the laptop can read the calendar itself, so
 a small app there (`static/planner/laptop/`) sends what your meetings are called: their titles and locations, nothing more.
+It also writes the events of your projects (`work_projects.py`), and touches no others.
 
 Google stays in charge of which meetings there are and when (`work_sync.py`): what the app reports about any other event is
 dropped. The app is dumb on purpose, as you have to install every change to it by hand: what can be decided here is.
@@ -13,6 +14,7 @@ import secrets
 import shlex
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -23,13 +25,16 @@ from pydantic import BaseModel, Field
 from webapp.access import can_open
 
 from ..models import BusyTime, WorkLaptop
+from . import scheduler, work_calendar, work_projects, work_sync
 from .work_calendar import WorkCalendar
 
-VERSION = 1  # of the app (`VERSION` in sync.js): raise both when installed ones have to be replaced
+VERSION = 2  # of the app (`VERSION` in sync.js): raise both when installed ones have to be replaced
 FILES = Path(__file__).parent.parent / "static" / "planner" / "laptop"
 LONGEST = 500  # characters of a title or location
 AHEAD = timedelta(days=15)  # how far the app looks from the start of today (`DAYS_AHEAD` in sync.js)
 # Apple's id of an occurrence that was changed on its own: that of its series, and when it was
+WRITES = 2  # the first version that can write events
+FRESH = timedelta(minutes=1)  # how old the last read of Google may be when something is written
 CHANGED_OCCURRENCE = re.compile(r"/RID=\d+$")
 
 
@@ -46,6 +51,8 @@ class Report(BaseModel):
     version: int = Field(ge=0, le=1_000_000)
     error: str = ""
     events: list[Event] = Field(default_factory=list, max_length=5000)
+    synced: int | None = None  # when Apple Calendar last got the calendar from Google, if it says so
+    results: list[work_projects.Done] = Field(default_factory=list, max_length=5000)
 
 
 def _hash(key: str) -> str:
@@ -113,6 +120,29 @@ def store(laptop: WorkLaptop, report: Report) -> None:
             BusyTime.objects.bulk_update(_named(report.events), ["title", "location"])
         seen = {"seen_at": timezone.now(), "version": report.version, "error": report.error[:LONGEST]}
         WorkLaptop.objects.filter(pk=laptop.pk).update(**seen)
+
+
+def answer(report: Report, now: datetime | None = None) -> dict[str, Any]:
+    """What the app has to do, after what it said. It asks again with the results, until there is nothing left."""
+    now = now or timezone.now()
+    if report.version < WRITES or report.error:
+        return {}
+    synced = datetime.fromtimestamp(report.synced, UTC) if report.synced is not None else None
+    with transaction.atomic():
+        work_projects.heard(report.results, synced, now)
+    if not work_projects.any_synced():
+        return {}
+    if not report.results:  # the first time round: what was missed since anybody looked is planned again
+        scheduler.current_synced(now)
+    work_projects.follow(now)
+    if work_projects.waiting(now):
+        # never write by an old picture: you may just have moved something
+        state = work_calendar.state()
+        if state is None or state.synced_at is None or now - state.synced_at > FRESH:
+            read = work_sync.sync(now)
+            if read is None or read.error:
+                return {}
+    return work_projects.commands(now, report.results)
 
 
 def installer(key: str, address: str) -> str:

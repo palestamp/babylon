@@ -137,6 +137,12 @@ class Series(CheckedInClean):
         help_text="Digits 0 (Monday) to 6 (Sunday) on which a step may be placed.",
     )
 
+    on_work_calendar = models.BooleanField(
+        "Sync to work calendar",
+        default=False,
+        help_text="Its planned work for the next two weeks is put in your work calendar, and follows what you change there.",
+    )  # (chains only: `services/work_projects.py`)
+
     # imported from Google Calendar (`services/google_sync.py`): Google owns its time, title and changed
     # occurrences, so the planner shows it read-only; only priority, draining, colour and show_on_year are yours
     google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
@@ -286,9 +292,9 @@ class StepPart(models.Model):
         help_text="It doesn't fit before later work you pinned: it takes no time, and start and end only show it.",
     )  # computed by the scheduler
 
-    # reserved for the Google Calendar sync
-    google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
-    google_etag = models.CharField(max_length=255, blank=True, editable=False)
+    pinned_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text="When you put it there: newer than a change in your calendar?"
+    )
 
     class Meta:
         ordering = ["step_id", "index"]
@@ -328,6 +334,55 @@ class BusyTime(models.Model):
 
     def __str__(self) -> str:
         return f"{self.series.title} {self.start:%Y-%m-%d %H:%M}-{self.end:%Y-%m-%d %H:%M}"
+
+
+class WorkBlock(models.Model):
+    """The event in your work calendar that stands for one part of a project (`services/work_projects.py`). What both sides
+    last agreed on is kept apart from what was sent and what was seen, to tell who changed something. No part of undo: it
+    says how things are in the other calendar. So it names its part by number, as undo makes parts anew."""
+
+    part_id = models.PositiveBigIntegerField(unique=True)
+    uid = models.CharField(
+        max_length=1024, blank=True, help_text="Its iCalendar id; empty: the laptop has not made it."
+    )
+    title = models.CharField(max_length=500, blank=True)  # as last sent
+    notes = models.TextField(blank=True)
+    agreed_start = models.DateTimeField(null=True, blank=True)
+    agreed_end = models.DateTimeField(null=True, blank=True)
+    # one change at a time is under way, until the calendar shows it
+    sent_start = models.DateTimeField(null=True, blank=True)
+    sent_end = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    written = models.BooleanField(default=False, help_text="The laptop has saved what was sent.")
+    removed_at = models.DateTimeField(null=True, blank=True, help_text="When the laptop deleted it.")
+    # where the calendar has it: what Google lists, else what the laptop says
+    seen_start = models.DateTimeField(null=True, blank=True)
+    seen_end = models.DateTimeField(null=True, blank=True)
+    changed_at = models.DateTimeField(null=True, blank=True, help_text="When it last changed in Google.")
+    listed = models.BooleanField(default=False, help_text="Google lists it (not one that is marked as free).")
+    missing_since = models.DateTimeField(null=True, blank=True, help_text="When Google stopped listing it.")
+    vouched = models.BooleanField(default=False, help_text="Google doesn't list it, but the laptop has it.")
+    absent = models.BooleanField(default=False, help_text="The laptop doesn't have it.")
+    problem = models.CharField(max_length=500, blank=True, help_text="Why the laptop can't change it.")
+    refused = models.CharField(max_length=500, blank=True, help_text="Why Babylon didn't follow a change.")
+
+    def __str__(self) -> str:
+        return f"{self.title} (part {self.part_id})"
+
+
+class KeptFree(models.Model):
+    """Time you cleared by deleting a project's event in your work calendar: no project goes there, or the same work would
+    be planned right back."""
+
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+
+    class Meta:
+        ordering = ["start"]
+        verbose_name_plural = "time kept free"
+
+    def __str__(self) -> str:
+        return f"{self.start:%Y-%m-%d %H:%M}-{self.end:%Y-%m-%d %H:%M}"
 
 
 class Skip(models.Model):

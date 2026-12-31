@@ -48,6 +48,7 @@ class Meeting:
     start: datetime
     end: datetime
     link: str = ""
+    changed: datetime | None = None
 
 
 def _google_message(response: requests.Response) -> str:
@@ -76,7 +77,8 @@ def _is_busy(item: dict[str, Any]) -> bool:
 
 def _meeting(item: dict[str, Any], tz: tzinfo) -> Meeting:
     start, end = _moment(item["start"], tz), _moment(item["end"], tz)
-    return Meeting(item["id"], item["iCalUID"], start, end, item.get("htmlLink", ""))
+    changed = datetime.fromisoformat(item["updated"]) if "updated" in item else None
+    return Meeting(item["id"], item["iCalUID"], start, end, item.get("htmlLink", ""), changed)
 
 
 class Client:
@@ -128,7 +130,8 @@ class Client:
             "singleEvents": "true",
             "timeMin": _stamp(begin),
             "timeMax": _stamp(end),
-            "fields": "nextPageToken,items(id,iCalUID,status,transparency,start,end,htmlLink,attendees(self,responseStatus))",
+            "fields": "nextPageToken,items(id,iCalUID,status,updated,transparency,start,end,htmlLink,"
+            "attendees(self,responseStatus))",
         }
         items = self._pages(calendar_id, params, FREE_BUSY).items
         try:

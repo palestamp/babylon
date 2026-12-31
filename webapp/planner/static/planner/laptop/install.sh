@@ -1,4 +1,4 @@
-# Installs "Babylon Calendar" on a Mac: an app that tells Babylon what your meetings are called, every 2 minutes.
+# Installs "Babylon Calendar" on a Mac: every 2 minutes it tells Babylon what your meetings are called, and writes your projects.
 # Babylon puts ADDRESS, KEY and CALENDAR above this and the app's source in it (`services/laptop.py`).
 # Uses what macOS has itself, and writes only in your own home folder.
 set -u
@@ -40,7 +40,7 @@ BABYLON_SYNC
   plutil -replace CFBundleIdentifier -string "$ID" "$info"
   plutil -replace LSUIElement -bool true "$info"
   plutil -replace NSCalendarsFullAccessUsageDescription -string \
-    "It sends the titles, times and locations of your work meetings to Babylon." "$info"
+    "It sends the titles, times and locations of your work meetings to Babylon, and puts your projects in the calendar." "$info"
   codesign --force --sign - "$APP" 2>/dev/null || stop "the app can't be signed."
   tccutil reset Calendar "$ID" > /dev/null 2>&1 # what was allowed was for the app as it was
 

@@ -122,25 +122,21 @@ class SplitPlacementTests(TestCase):
         self.assertEqual(len(replan(NOW)), 1)
         self.assertEqual(replan(NOW), [])
 
-    def test_part_rows_are_reused_so_their_calendar_ids_survive(self) -> None:
+    def test_part_rows_are_reused_so_their_calendar_events_stay_theirs(self) -> None:
         chain = evenings()
         step = add_step(chain, 120, splittable=True)
         replan(NOW)
-        first, second = StepPart.objects.filter(step=step).order_by("index")
-        StepPart.objects.filter(pk=first.pk).update(google_event_id="evt-1")
-        StepPart.objects.filter(pk=second.pk).update(google_event_id="evt-2")
+        rows = StepPart.objects.filter(step=step).order_by("index").values_list("pk", flat=True)
+        first, second = rows
 
         Step.objects.filter(pk=step.pk).update(pinned_not_before=at(12, 15, 12))  # next week
         replan(NOW)
-        self.assertEqual(
-            list(StepPart.objects.filter(step=step).order_by("index").values_list("google_event_id", flat=True)),
-            ["evt-1", "evt-2"],
-        )
+        self.assertEqual(list(rows.all()), [first, second])
         self.assertEqual(parts(step), [(at(12, 15, 19), at(12, 15, 20)), (at(12, 17, 19), at(12, 17, 20))])
 
         Step.objects.filter(pk=step.pk).update(duration_minutes=60)  # now one part is enough
         replan(NOW)
-        self.assertEqual(list(StepPart.objects.filter(step=step).values_list("google_event_id", flat=True)), ["evt-1"])
+        self.assertEqual(list(rows.all()), [first])
 
         Step.objects.filter(pk=step.pk).update(duration_minutes=120)  # and two again
         replan(NOW)

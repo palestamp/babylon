@@ -83,14 +83,15 @@ def _correct_finished(part: StepPart, start: datetime | None, minutes: int | Non
 def unpin_part(part: StepPart) -> None:
     """Let the planner place a part you pinned again."""
     with transaction.atomic():
-        StepPart.objects.filter(pk=part.pk).update(pinned=False)
+        StepPart.objects.filter(pk=part.pk).update(pinned=False, pinned_at=None)
         replan()
 
 
 def _pin(part: StepPart, start: datetime) -> None:
     """Keep a part at `start`, with the length it has."""
     part.start, part.end, part.pinned = start, start + part.length, True
-    part.save(update_fields=["start", "end", "pinned"])
+    part.pinned_at = timezone.now()
+    part.save(update_fields=["start", "end", "pinned", "pinned_at"])
 
 
 def _lift_wait(step: Step, start: datetime) -> None:

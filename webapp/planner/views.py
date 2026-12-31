@@ -49,6 +49,7 @@ from .forms import (
 )
 from .models import (
     DayBudget,
+    KeptFree,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -58,6 +59,7 @@ from .models import (
     Skip,
     Step,
     StepPart,
+    WorkBlock,
 )
 from .services import (
     config,
@@ -69,6 +71,7 @@ from .services import (
     priorities,
     scheduler,
     work_calendar,
+    work_projects,
 )
 from .services.amounts import Left, work_left
 from .services.clouds import DEPTHS, SIZES, clouds
@@ -205,6 +208,7 @@ def week(request: HttpRequest) -> HttpResponse:
     tomorrow = timezone.localdate(now) + timedelta(days=1)
     work_label = snapshot.work.hours if snapshot.work is not None else None
     today = next((day for day in grid.days if day.today), None)
+    synced = work_projects.status(snapshot, now)
     return render(
         request,
         "planner/week.html",
@@ -220,7 +224,10 @@ def week(request: HttpRequest) -> HttpResponse:
             "agenda": agenda(today, now) if today is not None else [],
             "today_first": "start" not in request.GET,  # a phone opens on Today, unless a week was asked for
             "this_week": monday_of(timezone.localdate(now)),
-            "dialogs": week_dialogs(grid, actionable, tomorrow, work_label),
+            "dialogs": week_dialogs(grid, actionable, tomorrow, work_label, synced.parts),
+            "synced": synced,
+            "laptop": laptop.current() if synced.count else None,
+            "laptop_writes": laptop.WRITES,
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.tiring),
             "warning": result.warning,
@@ -1071,6 +1078,24 @@ def laptop_disconnect(request: HttpRequest) -> HttpResponse:
     return HttpResponseRedirect(reverse("planner:settings") + "#laptop")
 
 
+@require_POST
+def work_refusal_seen(request: HttpRequest, pk: int) -> HttpResponse:
+    """You read why a change in your work calendar wasn't followed."""
+    WorkBlock.objects.filter(pk=pk).update(refused="")
+    return back(request)
+
+
+@action("used time you had kept free")
+def kept_free_release(request: HttpRequest) -> HttpResponse:
+    """Let projects have the time again that you cleared in your work calendar."""
+    with refusals(request):
+        start = posted_occurrence(request)
+        if not KeptFree.objects.filter(start__lte=start, end__gt=start).delete()[0]:
+            raise PlannerError("That time isn't kept free any more.")
+        scheduler.replan()
+    return back(request)
+
+
 def _no_such_key() -> HttpResponse:
     said = "Babylon doesn't know this key: connect the laptop again in the planner's settings."
     return JsonResponse({"error": said}, status=401, headers={"WWW-Authenticate": "Bearer"})
@@ -1101,7 +1126,7 @@ def laptop_report(request: HttpRequest) -> HttpResponse:
     except ValidationError as error:
         return JsonResponse({"error": f"{error.error_count()} mistakes in the report"}, status=400)
     laptop.store(found[0], report)
-    return JsonResponse({"received": len(report.events)})
+    return JsonResponse({"received": len(report.events)} | laptop.answer(report))
 
 
 @require_POST
