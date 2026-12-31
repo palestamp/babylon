@@ -169,6 +169,23 @@ class DependencyTests(TestCase):
 
         self.assertEqual(starts(self.second)[0], at(12, 8, 18))
 
+    def test_a_finished_chain_is_no_longer_shown_as_waited_for(self) -> None:
+        self.client.force_login(get_user_model().objects.create_superuser("reader"))
+        pages = [reverse("planner:series_detail", args=[self.second.pk]), reverse("planner:series_list")]
+        theory = Step.objects.filter(series=self.first)
+        now = timezone.now()
+
+        theory.filter(position=1).update(done_at=now, start=now, end=now)
+        replan()
+        self.assertContains(self.client.get(pages[0]), "after Theory")  # a step is still open
+        self.assertContains(self.client.get(pages[1]), '<td class="plan-waits">Theory</td>')
+
+        theory.update(done_at=now, start=now, end=now)
+        replan()
+        self.assertNotContains(self.client.get(pages[0]), "after Theory")
+        self.assertNotContains(self.client.get(pages[1]), '<td class="plan-waits">Theory</td>')
+        self.assertEqual(list(self.second.depends_on.all()), [self.first])  # reopen it, and it is waited for again
+
     def test_an_empty_chain_is_ignored(self) -> None:
         empty = make_chain(0, title="Nothing yet")
         self.second.depends_on.add(empty)

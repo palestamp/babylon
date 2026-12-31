@@ -11,7 +11,7 @@ module
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -162,7 +162,7 @@ class Plan:
     placements: dict[int, Placement] = field(default_factory=dict)  # step pk -> where it went
     unplaceable: list[Step] = field(default_factory=list)  # steps that fit nowhere within the horizon
     late: list[Step] = field(default_factory=list)  # steps placed after their deadline
-    waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the chains it waits for
+    waiting_for: dict[int, list[int]] = field(default_factory=dict)  # chain id -> the unfinished chains it waits for
     limits: Limits = NO_LIMITS  # what the plan was made with (the pages show the daily budget)
     notes: dict[int, list[str]] = field(default_factory=dict)  # chain -> why it is late, and what was tried
     warning: str = ""  # what the plan doesn't know: the work calendar can't be read
@@ -325,10 +325,19 @@ def _for_pages(solved: solver.Plan, snapshot: Snapshot) -> Plan:
         placements=solved.placements,
         unplaceable=[steps[pk] for pk in solved.unplaceable],
         late=[steps[pk] for pk in solved.late],
-        waiting_for=solved.waiting_for,
+        waiting_for=_still_waiting(solved.waiting_for, snapshot.steps),
         limits=solved.limits,
         notes=solved.notes,
     )
+
+
+def _still_waiting(waiting: dict[int, list[int]], steps: Iterable[Step]) -> dict[int, list[int]]:
+    """Without the chains that have every step done: nothing waits for those any more. One without steps stays."""
+    is_open: dict[int, bool] = {}
+    for step in steps:
+        is_open[step.series_id] = is_open.get(step.series_id, False) or step.done_at is None
+    left = {pk: [need for need in needs if is_open.get(need, True)] for pk, needs in waiting.items()}
+    return {pk: needs for pk, needs in left.items() if needs}
 
 
 # The last stored calendar this process planned, and its plan. The solver is pure and a `Problem` holds everything it
