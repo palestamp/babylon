@@ -112,6 +112,15 @@ class AmountTests(FrozenClockMixin, TestCase):
             history.undo(revision.pk)
             self.assertEqual(self.left().amount, 100)
 
+    def test_saying_where_you_are_counts_from_the_last_time(self) -> None:
+        editing.set_part_amount_done(self.next(), 50, "now", at(12, 7, 7, 30), reached=True)
+        done = editing.set_part_amount_done(self.next(), 60, "now", at(12, 7, 8), reached=True)
+
+        self.assertEqual((done.amount, self.left().amount), (10, 40))
+        for reached in (0, 60, 101):
+            with self.subTest(reached), self.assertRaisesMessage(PlannerError, "You were at 60 of 100 pages"):
+                editing.set_part_amount_done(self.next(), reached, "now", at(12, 7, 8, 30), reached=True)
+
     def test_what_is_refused(self) -> None:
         for amount in (0, -5, 101):
             with self.subTest(amount), self.assertRaisesMessage(PlannerError, "from 1 to 100"):

@@ -76,24 +76,27 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
-  // "Partly done…": in minutes, or in the step's own unit, worth its share of the minutes left (like `services/amounts.py`)
+  // "Partly done…": in minutes, or as where you are now in the step's own unit (page 80 of 310), worth its share of the minutes left (like `services/amounts.py`)
   Alpine.data("partlyDone", (finish) => ({
     open: false,
     done: "",
 
     get worth() {
       const { left } = finish;
-      const n = Number(this.done);
-      if (!left || !Number.isInteger(n) || n < 1 || n > left.amount) return "";
+      if (!left) return "";
+      if (this.done === "") return left.before ? `last time: ${left.before}` : "";
+      const n = Number(this.done) - left.before; // done since last time
+      if (!Number.isInteger(n) || n < 1 || n > left.amount) return "";
       if (n === left.amount) return "finishes the step";
-      return `≈ ${Math.max(5, Math.min(left.minutes - 5, Math.round((left.minutes * n) / left.amount)))} min`;
+      const since = left.before ? `${n} more, ` : "";
+      return `${since}≈ ${Math.max(5, Math.min(left.minutes - 5, Math.round((left.minutes * n) / left.amount)))} min`;
     },
 
     show() {
       if (finish.left) {
         this.done = "";
         this.open = true;
-        this.$nextTick(() => this.$refs.amount.focus());
+        this.$nextTick(() => this.$refs.reached.focus());
         return;
       }
       const length = finish.minutes;

@@ -126,8 +126,8 @@
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
                     <template x-if="item.finish.left">
                       <span class="partly-done-amount">
-                        <label><input type="number" name="amount" x-ref="amount" x-model="done" class="form-control form-control-sm planner-minutes" min="1" :max="item.finish.left.amount" required :aria-label="`${item.finish.left.unit} finished`" />
-                          <span x-text="`of ${item.finish.left.amount}${item.finish.left.remaining ? ' remaining' : ''} ${item.finish.left.unit} done`"></span></label>
+                        <label>now at <input type="number" name="reached" x-ref="reached" x-model="done" class="form-control form-control-sm planner-minutes" :min="item.finish.left.before + 1" :max="item.finish.left.total" required :aria-label="`now at, of ${item.finish.left.total} ${item.finish.left.unit}`" />
+                          <span x-text="`of ${item.finish.left.total} ${item.finish.left.unit}`"></span></label>
                         <span class="partly-done-worth" role="status" x-text="worth"></span>
                       </span>
                     </template>
