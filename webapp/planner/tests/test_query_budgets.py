@@ -103,8 +103,8 @@ class PlannerQueryBudgets(PlannerData):
 
     def test_week(self) -> None:
         self.grow(1)
-        # the same loads as the agenda: the grid is laid out in memory
-        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 14)
+        # the same loads as the agenda, and the settings of the look: the grid is laid out in memory
+        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 15)
 
     @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_WORK_CALENDAR_ID="me@example.com")
     def test_week_with_a_work_calendar(self) -> None:
@@ -118,7 +118,7 @@ class PlannerQueryBudgets(PlannerData):
             )
             replan()
             with self.subTest(name):
-                self.assert_budget(lambda: self.client.get(reverse("planner:week")), 17)
+                self.assert_budget(lambda: self.client.get(reverse("planner:week")), 18)
 
     def test_year(self) -> None:
         self.grow(1)

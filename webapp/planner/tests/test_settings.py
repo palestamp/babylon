@@ -92,6 +92,54 @@ class SettingsPageTests(TestCase):
 
         self.assertFalse(Setting.objects.exists())
 
+    def test_the_look_of_events_is_picked_by_name(self) -> None:
+        default = {
+            "pattern": "grain",
+            "shape": "clouds",
+            "size": "4",
+            "depth": "4",
+            "hues": "three",
+            "strength": "strong",
+        }
+        self.assertEqual(config.look(), default)
+
+        response = self.client.post(self.url, self.data(event_pattern="lines", event_shape="bottom"), follow=True)
+
+        self.assertEqual(config.look(), default | {"pattern": "lines", "shape": "bottom"})
+        self.assertContains(response, "Pattern changed from grain to thin lines")
+        self.assertContains(response, 'data-pattern="lines" data-shape="bottom"')  # the preview
+        self.assertContains(self.client.get(reverse("planner:week")), 'data-pattern="lines" data-shape="bottom"')
+
+        self.client.post(self.url, self.data(event_pattern="glitter"))
+
+        self.assertEqual(config.look()["pattern"], "lines")
+
+    def test_the_clouds_have_sliders(self) -> None:
+        response = self.client.post(self.url, self.data(event_size="6", event_depth="2"), follow=True)
+
+        self.assertContains(response, "Size of the clouds changed from 4 of 6 to 6 of 6")
+        self.assertContains(response, "/6/2.webp")  # the preview
+        self.assertContains(response, 'type="range"', count=2)
+
+        self.client.post(self.url, self.data(event_size="7"))
+
+        self.assertEqual(config.look()["size"], "6")
+
+    def test_every_preset_is_a_look_that_can_be_saved(self) -> None:
+        page = self.client.get(self.url)
+        for name, preset in config.PRESETS:
+            with self.subTest(name):
+                self.assertContains(page, name)
+                self.client.post(self.url, self.data(**{config.LOOK + key: value for key, value in preset.items()}))
+                self.assertEqual(config.look() | preset, config.look())
+
+    def test_a_stored_choice_that_is_gone_is_the_default(self) -> None:
+        Setting.objects.create(key="event_pattern", value=99)
+        Setting.objects.create(key="event_size", value=0)
+
+        self.assertEqual(config.look()["pattern"], "grain")
+        self.assertEqual(config.look()["size"], "4")
+
     def test_nonsense_is_refused(self) -> None:
         response = self.client.post(self.url, self.data(max_block_minutes="-5", full_block_minutes="1"))
 

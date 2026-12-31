@@ -16,6 +16,7 @@ from django.utils.html import format_html, format_html_join
 from django.views.decorators.http import require_POST
 from django_htmx.http import HttpResponseClientRedirect
 
+from . import palette
 from .actions import (
     action,
     back,
@@ -57,6 +58,7 @@ from .models import (
 )
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.amounts import Left, work_left
+from .services.clouds import DEPTHS, SIZES, clouds
 from .services.editing import PlannerError
 from .services.local_time import local_clock
 from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
@@ -195,6 +197,7 @@ def week(request: HttpRequest) -> HttpResponse:
         "planner/week.html",
         {
             "week": grid,
+            "look": config.look(),
             "today": today,
             "projects": sorted(
                 ([series.pk, series.title] for series in snapshot.series if series.kind == Series.Kind.CHAIN),
@@ -210,6 +213,17 @@ def week(request: HttpRequest) -> HttpResponse:
             "warning": result.warning,
             "work_days": _working_intervals(snapshot, result).keys(),
         },
+    )
+
+
+def week_clouds(request: HttpRequest, year: int, week: int, size: int, depth: int) -> HttpResponse:
+    """The noise map of an ISO week (`services/clouds.py`)."""
+    if not (1 <= week <= 53 and 1 <= size <= SIZES and 1 <= depth <= len(DEPTHS)):
+        raise Http404
+    return HttpResponse(
+        clouds(year, week, size, depth),
+        content_type="image/webp",
+        headers={"Cache-Control": "private, max-age=2592000"},
     )
 
 
@@ -917,7 +931,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         scheduler.replan()
         now = config.values()
         altered = [
-            f"{d.label} changed from {stored[d.key]} to {now[d.key]} {d.unit}"
+            f"{d.label} changed from {d.shown(stored[d.key])} to {d.shown(now[d.key])}"
             for d in config.definitions()
             if now[d.key] != stored[d.key]
         ]
@@ -928,6 +942,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
     rows = [
         {"definition": d, "field": form[d.key], "value": stored[d.key], "changed": stored[d.key] != d.default}
         for d in config.definitions()
+        if d not in config.LOOKS
     ]
     labels = label_rows(timezone.now())
     google = {
@@ -942,11 +957,39 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         "planner/settings.html",
         {
             "rows": rows,
+            "looks": [
+                {"name": d.key.removeprefix(config.LOOK), "field": form[d.key], "definition": d} for d in config.LOOKS
+            ],
+            "look": config.look(),
+            "presets": config.PRESETS,
+            "samples": _samples(),
+            "clouds_week": _clouds_week(timezone.localdate()),
             "form": form,
             "google": google,
             "work": _work_context(labels),
         },
     )
+
+
+def _clouds_week(day: date) -> str:
+    """The address of the clouds of the week of a day, up to their size and depth: the page adds what you pick."""
+    year, week, _weekday = day.isocalendar()
+    return reverse("planner:clouds", args=[year, week, 1, 1]).removesuffix("/1/1.webp")
+
+
+def _samples() -> list[list[dict[str, object]]]:
+    """Events to try the look on, a list for each of the days shown; in percent of the height of the preview."""
+    colors = {name: color for color, name in palette.PRESETS}
+    days = [
+        [("Deep work", "Blue", 0, 62), ("Gym", "Coral", 62, 38)],
+        [("Choir", "Purple", 8, 40), ("Notes", "Graphite", 48, 52)],
+        [("Lunch", "Olive", 0, 27), ("Reading", "Emerald", 27, 73)],
+        [("Travel", "Stone", 0, 48), ("Call", "Amber", 54, 27)],
+    ]
+    return [
+        [{"name": name, "color": colors[color], "top": top, "height": height} for name, color, top, height in day]
+        for day in days
+    ]
 
 
 def _work_context(labels: list[LabelRow]) -> dict[str, object]:

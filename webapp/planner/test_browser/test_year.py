@@ -1,12 +1,13 @@
 """The year page: a section per month, its weeks in five slots."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
-from planner.models import Series
+from planner.models import Series, Step
+from planner.tests.helpers import hours_label
 from webapp.harness import BrowserTestCase, browser_test
 
 
@@ -72,6 +73,26 @@ class TestYear(BrowserTestCase):
         lines.first.locator(".track-title").hover()
         for line in lines.all():
             expect(line).to_have_css("text-decoration-line", "underline")
+
+    def test_a_tick_opens_its_step(self) -> None:
+        thesis = Series.objects.create(title="Thesis", kind=Series.Kind.CHAIN, label=hours_label(time(19), time(20)))
+        steps = [
+            Step.objects.create(series=thesis, position=n, title=title, duration_minutes=60)
+            for n, title in enumerate(("Read", "Write", "Check"), 1)
+        ]
+        self.page.goto(self.url(reverse("planner:year")))
+        ticks = self.page.locator(".year-mark")
+        expect(ticks).to_have_count(3)  # an evening each
+        self.assert_accessible()
+        self.page.set_viewport_size({"width": 700, "height": 800})  # so close that the room around them overlaps
+
+        ticks.nth(1).click()
+
+        expect(self.page.locator(".series-title h2")).to_have_text("Thesis")
+        write = self.page.locator(f"#step-{steps[1].pk}")
+        expect(write.locator(".step-detail")).to_be_visible()
+        expect(self.page.locator(f"#step-{steps[0].pk} .step-detail")).to_be_hidden()
+        self.assert_no_js_errors()
 
     def test_a_week_and_a_series_open_from_it(self) -> None:
         event = self.event(timezone.localtime().replace(hour=12) + timedelta(days=14), 120)

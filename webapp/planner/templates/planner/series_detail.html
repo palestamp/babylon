@@ -157,6 +157,9 @@
           if (kept) {
             items().forEach((li) => { li.querySelector(".step-more").open = kept.open.includes(li.dataset.step); });
             items().find((li) => kept.focus && li.dataset.step === kept.focus)?.querySelector(".step-due-show").focus();
+          } else if (/^#step-\d+$/.test(location.hash)) {
+            // a link to one step (a tick of the year page) opens it
+            document.querySelector(`${location.hash} .step-more`)?.setAttribute("open", "");
           }
           list.closest(".series-page").addEventListener("htmx:configRequest", (event) => {
             const open = items().filter((li) => li.querySelector(".step-more").open).map((li) => li.dataset.step);

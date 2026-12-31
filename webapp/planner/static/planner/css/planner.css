@@ -766,6 +766,134 @@ button.week-event {
   text-decoration: none;
 }
 
+/* ---- the look of events ----
+   Between the tint of an event and its text lies a pattern, put together in the settings (services/config.py, LOOKS) and
+   named on the page (data-pattern, -shape, -hues, -strength; the preview in the settings has them too).
+   It is three layers, the series colour and a hue to either side, each cut out by two masks: --texture, the pattern
+   itself, and --shape, where it is dense. A new pattern or shape is one more rule that sets one of these */
+[data-pattern]:not([data-pattern="none"]) .week-event:not(.week-label, .no-room, .assumed, .done)::before,
+[data-pattern]:not([data-pattern="none"]) .week-event:not(.week-label, .no-room, .assumed, .done) .week-text::before,
+[data-pattern]:not([data-pattern="none"]) .week-event:not(.week-label, .no-room, .assumed, .done) .week-text::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  mask: var(--texture), var(--shape);
+  mask-composite: intersect;
+  opacity: var(--strength, 1);
+  pointer-events: none;
+}
+
+.week-event::before {
+  --drift: 0;
+  --grain-at: 22px 78px / 224px;
+  --phase: 0px;
+  --spread: 140% 104%;
+  background: color-mix(in oklab, var(--series, var(--muted)), var(--ink) calc(var(--darker, 0) * 100%));
+}
+
+/* never without colour, or the pattern of a grey series is flat */
+.week-text::before,
+.week-text::after {
+  background: oklch(from var(--series, var(--muted)) calc(0.78 - var(--darker, 0)) max(c * 1.4 + 0.03, 0.11) calc(h + var(--hue-shift)) / 0.72);
+}
+
+.week-text::before {
+  --drift: -0.08;
+  --grain-at: left bottom / 216px;
+  --hue-shift: -74;
+  --phase: 2px;
+  --spread: 165% 90%;
+}
+
+.week-text::after {
+  --drift: 0.08;
+  --grain-at: 83px 47px / 192px;
+  --hue-shift: 74;
+  --phase: 4px;
+  --spread: 115% 120%;
+}
+
+/* shades of the one colour */
+[data-hues="one"] .week-text::before {
+  background: color-mix(in oklab, var(--series, var(--muted)) 88%, var(--ink));
+}
+
+[data-hues="one"] .week-text::after {
+  background: color-mix(in oklab, var(--series, var(--muted)) 75%, var(--paper));
+}
+
+[data-pattern="grain"] .week-event::before,
+[data-pattern="grain"] .week-text::before,
+[data-pattern="grain"] .week-text::after {
+  --texture: url("../images/grain.webp") var(--grain-at);
+}
+
+/* the same specks, but each only a little unlike the next */
+[data-pattern="whisper"] .week-event::before,
+[data-pattern="whisper"] .week-text::before,
+[data-pattern="whisper"] .week-text::after {
+  --texture: url("../images/whisper.webp") var(--grain-at);
+}
+
+[data-pattern="lines"] .week-event::before,
+[data-pattern="lines"] .week-text::before,
+[data-pattern="lines"] .week-text::after {
+  --texture: repeating-linear-gradient(#000 0 1px, #0000 1px 6px) 0 var(--phase);
+}
+
+/* One noise map (Perlin) lies over the whole week and every event is a window onto it, so the clouds run on from one event
+   into the next. The map (--clouds, drawn for the week by services/clouds.py) is as large as the seven days; an event
+   finds its piece by --day, --left, --wide and --top, its place */
+[data-shape="clouds"] .week-event::before,
+[data-shape="clouds"] .week-text::before,
+[data-shape="clouds"] .week-text::after {
+  --week: calc(var(--hour, 3.25rem) * 18);
+  --shape: var(--clouds, linear-gradient(#0000 0 0))
+    calc((var(--day, 0) + var(--left, 0) / 100 + var(--drift)) / (7 - var(--wide, 100) / 100) * 100%)
+    calc(var(--week) * var(--top, 0) / -100)
+    / calc(700% / (var(--wide, 100) / 100)) var(--week);
+}
+
+/* the peaks of deep clouds go further than dense grain can: its specks are darker */
+[data-shape="clouds"][data-depth="5"] {
+  --darker: 0.05;
+}
+
+[data-shape="clouds"][data-depth="6"] {
+  --darker: 0.11;
+}
+
+[data-shape="clouds"][data-depth="7"] {
+  --darker: 0.18;
+}
+
+[data-shape="bottom"] .week-event::before,
+[data-shape="bottom"] .week-text::before,
+[data-shape="bottom"] .week-text::after {
+  --shape: linear-gradient(to top, #000b, #0000 90%);
+}
+
+[data-shape="corner"] .week-event::before,
+[data-shape="corner"] .week-text::before,
+[data-shape="corner"] .week-text::after {
+  --shape: radial-gradient(ellipse var(--spread) at left bottom, #000b, #0006 50%, #0000);
+}
+
+[data-shape="even"] .week-event::before,
+[data-shape="even"] .week-text::before,
+[data-shape="even"] .week-text::after {
+  --shape: linear-gradient(#0008 0 0);
+}
+
+[data-strength="medium"] {
+  --strength: 0.7;
+}
+
+[data-strength="faint"] {
+  --strength: 0.4;
+}
+
 /* what is drawn around a block, or along its bottom, needs the whole of it */
 .week-event:is(:focus-visible, .no-room, .held, .dragging, .resizing, .week-label) {
   clip-path: none;
@@ -1144,6 +1272,94 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 .planner-gap.over {
   background: var(--paper-alt);
   border-top: 1px solid var(--ink);
+}
+
+/* how events look: the choices, and a few events to see them on */
+.look {
+  margin: 1.5rem 0;
+}
+
+.look > summary {
+  font-weight: 590;
+}
+
+.look-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.9rem 0 1.2rem;
+}
+
+.look-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 0.9rem 2rem;
+}
+
+/* only clouds have a size and a depth */
+.look:not(:has([name="event_shape"][value="clouds"]:checked)) .look-slider {
+  display: none;
+}
+
+.look-slider > span {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.look-slider input {
+  flex: 0 1 12rem;
+  min-width: 0;
+  accent-color: var(--ink);
+}
+
+.look legend,
+.look-slider > label {
+  margin: 0;
+  font-size: var(--fs);
+  font-weight: 590;
+}
+
+.look fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.look fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.2rem 1rem 0.2rem 0;
+}
+
+.look fieldset input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.look-choices small {
+  display: block;
+}
+
+.look-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: 15rem;
+  margin-top: 1rem;
+  pointer-events: none;
+}
+
+.look-day {
+  position: relative;
+}
+
+.look-preview .week-event {
+  --top: calc(var(--at) * 15 / 58.5); /* of a week's 18 hours */
+  right: 2px;
+  left: 2px;
+  border-left: 6px solid var(--series);
 }
 
 .planner-settings input[type="number"] {
@@ -1801,6 +2017,7 @@ button.week-event.assumed {
   display: none;
 }
 
+.step:target .step-row,
 .step-row:hover {
   background: var(--paper-alt);
 }
@@ -2254,9 +2471,25 @@ button.week-event.assumed {
   text-decoration: none;
 }
 
-.year-tracks :is(.year-track, .track-week):focus-visible {
+.year-tracks .track-label:focus-visible {
+  outline: 0;
+}
+
+.year-tracks :is(.track-label:focus-visible::after, .track-week:focus-visible) {
   outline: 1px solid var(--ink);
   outline-offset: -1px;
+}
+
+/* the whole line leads to its series, but for the marks, which lead to their steps */
+.track-label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.planner .track-label {
+  color: inherit;
+  text-decoration: inherit;
 }
 
 .track-label {
@@ -2283,7 +2516,9 @@ button.week-event.assumed {
 
 .track-scale {
   position: relative;
+  isolation: isolate; /* over the link of the line */
   height: 100%;
+  pointer-events: none; /* but for its marks */
 }
 
 .track-span {
@@ -2303,6 +2538,19 @@ button.week-event.assumed {
   height: 12px;
   min-width: 3px;
   background: var(--series);
+  pointer-events: auto;
+}
+
+/* as thin as a mark is, it is easy to hit; the room around it lies under the other marks, so each keeps its own clicks */
+.year-mark::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -7px -4px;
+}
+
+.year-mark:hover {
+  outline: 1px solid var(--ink);
 }
 
 .year-event .year-mark {
@@ -2311,7 +2559,7 @@ button.week-event.assumed {
 }
 
 .year-mark.done {
-  opacity: 0.48;
+  background: color-mix(in srgb, var(--series) 48%, transparent); /* no opacity: it would lift the room around it */
 }
 
 /* now: a line down the current week, as far into it as the week has gone, like the week's */

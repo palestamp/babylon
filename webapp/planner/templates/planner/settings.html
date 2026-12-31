@@ -12,7 +12,7 @@
       <h3 class="list-section-title mb-0">Planner settings</h3>
     </div>
     <p class="text-muted">
-      These apply to the whole planner. A field you leave empty uses its default. Saving re-plans everything.
+      These apply to the whole planner. A number you leave empty uses its default. Saving re-plans everything.
     </p>
 
     <form method="post">
@@ -38,6 +38,63 @@
           {% endfor %}
         </tbody>
       </table>
+
+      <details class="look" id="look"{% if form.errors %} open{% endif %} x-data="{
+          pick(preset) {
+            for (const [name, value] of Object.entries(preset)) {
+              const choice = this.$root.querySelector(`[data-look=${name}]`);
+              const radio = choice.querySelector(`[type=radio][value=${CSS.escape(value)}]`);
+              const input = radio ?? choice.querySelector('input');
+              if (radio) radio.checked = true;
+              else input.value = value;
+              input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          },
+        }" @change="
+          const { style, dataset } = $refs.preview;
+          dataset[$event.target.closest('[data-look]').dataset.look] = $event.target.value;
+          style.setProperty('--clouds', `url(${dataset.week}/${dataset.size}/${dataset.depth}.webp)`);
+        ">
+        <summary>Look of events in the week</summary>
+        <div class="look-presets" role="group" aria-label="Looks to start from">
+          {% for name, preset in presets %}
+            <button type="button" class="btn btn-default btn-sm" data-preset="{% for key, value in preset.items %}{{ key }}={{ value }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}"
+                    @click="pick(Object.fromEntries(new URLSearchParams($el.dataset.preset)))">{{ name }}</button>
+          {% endfor %}
+        </div>
+        <div class="look-choices">
+          {% for choice in looks %}
+            {% if choice.definition.options %}
+              <fieldset data-look="{{ choice.name }}">
+                <legend>{{ choice.field.label }}</legend>
+                {{ choice.field.errors }}
+                {% for radio in choice.field %}
+                  <label>{{ radio.tag }} {{ radio.choice_label }}</label>
+                {% endfor %}
+                <small class="text-muted">{{ choice.field.help_text }}</small>
+              </fieldset>
+            {% else %}
+              <div class="look-slider" data-look="{{ choice.name }}">
+                <label for="{{ choice.field.id_for_label }}">{{ choice.field.label }}</label>
+                {{ choice.field.errors }}
+                <span>{{ choice.definition.ends.0 }} {{ choice.field }} {{ choice.definition.ends.1 }}</span>
+                <small class="text-muted" id="{{ choice.field.id_for_label }}_helptext">{{ choice.field.help_text }}</small>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+        <div class="look-preview" x-ref="preview" aria-hidden="true"{% include './partials/look.html' %}
+             data-week="{{ clouds_week }}" style="--clouds: url({{ clouds_week }}/{{ look.size }}/{{ look.depth }}.webp)">
+          {% for day in samples %}
+            <div class="look-day">
+              {% for event in day %}
+                <div class="week-event" style="--series: {{ event.color }}; --day: {{ forloop.parentloop.counter0 }}; --at: {{ event.top }}; top: {{ event.top }}%; height: {{ event.height }}%"><span class="week-text"><span class="week-title">{{ event.name }}</span></span></div>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      </details>
+
       <button type="submit" class="btn btn-primary btn-sm">save</button>
       <button type="submit" name="reset" value="1" class="btn btn-default btn-sm">reset all to defaults</button>
     </form>

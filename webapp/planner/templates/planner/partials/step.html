@@ -1,6 +1,6 @@
 {# one step of a chain's page, a line that opens: `row` #}
 {% with step=row.step placement=row.placement %}
-  <li data-step="{{ step.pk }}" class="step{% if step.done_at %} is-done{% endif %}{% if not step.done_at %}{% if row.missed or placement.late %} is-late{% endif %}{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}"{% if row.movable %} data-reorder="{% url 'planner:step_reorder' step.pk %}"{% endif %}>
+  <li id="step-{{ step.pk }}" data-step="{{ step.pk }}" class="step{% if step.done_at %} is-done{% endif %}{% if not step.done_at %}{% if row.missed or placement.late %} is-late{% endif %}{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}"{% if row.movable %} data-reorder="{% url 'planner:step_reorder' step.pk %}"{% endif %}>
     {% if row.movable %}
       <button type="button" class="step-marker step-handle" title="drag to move this step, or press ↑ ↓" aria-label="move step {{ step.position }}: drag, or press the up and down arrows"><span class="step-grip" aria-hidden="true"></span>{{ step.position }}.</button>
     {% else %}

@@ -189,7 +189,9 @@ class YearPageTests(FrozenClockMixin, TestCase):
         self.assertContains(response, 'class="track-sheet"', count=1)
         self.assertContains(response, reverse("planner:series_detail", args=[driving.pk]))
         self.assertContains(response, 'class="year-mark', count=2)
-        self.assertContains(response, '<a class="year-track', count=1)  # the work event has no line
+        for step in driving.steps.all():  # each tick leads to its step
+            self.assertContains(response, f"{reverse('planner:series_detail', args=[driving.pk])}#step-{step.pk}")
+        self.assertContains(response, '<div class="year-track"', count=1)  # the work event has no line
         self.assertContains(response, 'class="year-now"', count=1)
         self.assertContains(response, "?month=2025-12")  # previous
         self.assertContains(response, "?month=2027-12")  # next
@@ -217,7 +219,7 @@ class YearPageTests(FrozenClockMixin, TestCase):
         shown = dict(Series.objects.values_list("title", "show_on_year"))
         self.assertEqual(shown, {"Holiday": True, "Dentist": False, "Ethics": False})  # a chain is always there
         page = self.get()
-        self.assertContains(page, '<a class="year-track year-event', count=1)  # not the shared sheet's boxed .event
+        self.assertContains(page, '<div class="year-track year-event', count=1)  # not the shared sheet's boxed .event
         self.assertContains(page, ">Holiday<")
         self.assertNotContains(page, ">Dentist<")
 
