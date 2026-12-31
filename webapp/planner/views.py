@@ -61,7 +61,7 @@ from .services.editing import PlannerError
 from .services.local_time import local_clock
 from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
 from .services.weekview import agenda, build_week, monday_of
-from .services.yearview import build_year
+from .services.yearview import build_year, month_of
 from .solver import Placement, in_minutes
 
 UPCOMING_OCCURRENCES = 10
@@ -225,14 +225,14 @@ def _amounts_left(snapshot: scheduler.Snapshot, actionable: set[int]) -> dict[in
     return found
 
 
-def _shown_month(query: QueryDict, now: datetime) -> date:
+def _shown_month(query: QueryDict, this_month: date) -> date:
     """The month the year page starts at: the one of `month` (YYYY-MM), else the current one."""
     try:
         shown = date.fromisoformat(f"{query.get('month', '')}-01")
     except ValueError:
         shown = None
     if shown is None or not 1900 <= shown.year <= 2999:  # (also keeps the window's months within `date`)
-        return timezone.localdate(now).replace(day=1)
+        return this_month
     return shown
 
 
@@ -241,14 +241,11 @@ def year(request: HttpRequest) -> HttpResponse:
     snapshot, result = scheduler.current_synced(now)
     open_chains = {step.series_id for step in snapshot.steps if step.done_at is None}
     finished = {s.pk for s in snapshot.series if s.kind == Series.Kind.CHAIN and s.pk not in open_chains}
+    this_month = month_of(monday_of(timezone.localdate(now)))  # the one this week is shown in
     grid = build_year(
-        result.occurrences, _shown_month(request.GET, now), now, timezone.get_current_timezone(), finished
+        result.occurrences, _shown_month(request.GET, this_month), now, timezone.get_current_timezone(), finished
     )
-    return render(
-        request,
-        "planner/year.html",
-        {"year": grid, "this_month": timezone.localdate(now).replace(day=1)},
-    )
+    return render(request, "planner/year.html", {"year": grid, "this_month": this_month})
 
 
 def series_detail(request: HttpRequest, pk: int) -> HttpResponse:

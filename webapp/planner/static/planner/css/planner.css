@@ -2134,166 +2134,193 @@ button.week-event.assumed {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
-/* ---- year: like a month view with weeks for days. A row per month, a cell per week, and each chain a bar in its
-   colour over the weeks it has work in, stacked in lanes; its parts are marks a shade darker inside it ---- */
+/* ---- year: a section per month, its weeks in five slots of one width, and under them a line per series: its name, a
+   thin span over the weeks it runs through, its parts ticks on it; an event is a solid bar ---- */
 .year-page {
   container-type: inline-size;
 }
 
-.year-hint {
-  display: none;
-}
-
-@container (width < 44rem) {
-  .year-hint {
-    display: block;
-    margin: 0 0 0.4rem;
-    color: var(--muted);
-    font-size: var(--fs-small);
-  }
-}
-
-.year-wrap {
-  overflow-x: auto;
-}
-
-.year {
-  --head: 28px;
-  --lane: 24px;
-  min-width: 44rem;
+.year-tracks {
+  --label: clamp(12rem, 20cqw, 18rem);
   border-top: 1px solid var(--rule);
-  /* the grid speaks interface, not prose: one sans at a few small sizes, ranked by weight and tone (in the manner
-     of Linear: Inter, 11 / 12 / 13 px, weights 400 / 510 / 590, three tones of ink, even-width figures) */
-  --ui-ink: var(--ink);
-  --ui-second: #5b5b55;
-  --ui-third: #9a9a92;
-  font-family: var(--ui);
-  font-size: 12px;
-  font-feature-settings: "cv11", "ss03";
+  font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.005em;
-  -webkit-text-stroke-width: 0;
-  -webkit-font-smoothing: antialiased;
 }
 
-.year-row {
-  border-bottom: 1px solid var(--hair);
-}
-
-.year-weeks {
+.track-sheet {
   position: relative;
-  height: calc(var(--head) + max(var(--lanes), 1) * var(--lane) + 6px);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rule);
 }
 
-.year-week {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 20%;
+/* a month between others with nothing in it is only its head */
+.track-sheet:not(:has(.year-track, .year-now)) {
+  padding-bottom: 0;
+}
+
+.track-head {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 8px 0 0 8px;
-  border-left: 1px solid var(--hair);
-  line-height: 13px;
+  align-items: center;
+  width: var(--label);
+  min-height: 48px;
 }
 
-/* months take turns: every other one sits on a faint tint, and its name marks where it begins */
-.year-week.shaded {
-  background: #f6f5f0;
+.track-head h3 {
+  margin: 0;
+  font-size: 21px;
 }
 
-.year-week:hover {
-  background: #efeee8;
+.track-head h3 small {
+  margin-left: 0.25rem;
+  color: var(--muted);
+  font: 400 var(--fs-xs) var(--ui);
 }
 
-.year-month-name {
-  color: var(--ui-ink);
-  font-size: 13px;
-  font-weight: 590;
-}
-
-.year-year {
-  color: var(--ui-third);
-  font-weight: 400;
-}
-
-.year-week-number {
-  color: var(--ui-third);
-  font-size: 11px;
-  font-weight: 510;
-}
-
-.year-bar {
-  --fill: 45%;
+/* the weeks lie under the lines, so that a highlighted one runs down behind them; the guides over both */
+.track-weeks,
+.track-guides {
   position: absolute;
-  top: calc(var(--head) + var(--lane) * var(--lane-index, 0));
-  height: calc(var(--lane) - 4px);
-  overflow: hidden;
-  border-radius: 4px;
-  --bar-fill: color-mix(in oklab, var(--series, var(--rule)) var(--fill), var(--paper));
-  background: var(--bar-fill);
-  color: var(--ui-ink);
-  font-size: 12px;
-  font-weight: 510;
-  line-height: calc(var(--lane) - 4px);
+  inset: 0 0 0 var(--label);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.month-column:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--hair) 40%, var(--paper));
+}
+
+.planner .track-week {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 17px;
   text-decoration: none;
   white-space: nowrap;
 }
 
-.year-bar:hover {
+.track-week:hover > span {
+  text-decoration: underline;
+}
+
+.track-number {
+  min-width: 4.5ch;
+  padding-inline: 3px;
+  text-align: center;
+}
+
+.track-date,
+.track-days {
   color: var(--ink);
+  font-weight: 510;
+}
+
+.track-days {
+  display: none;
+}
+
+.track-week[aria-current] .track-number {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.track-week[aria-current] :is(.track-date, .track-days) {
+  color: var(--accent);
+}
+
+/* light, and short of the rules between the months */
+.track-guides {
+  pointer-events: none;
+}
+
+.track-guides > span {
+  margin-block: 15px 14px;
+  border-left: 1px solid color-mix(in srgb, var(--hair) 70%, var(--paper));
+}
+
+.track-guides > span:last-of-type {
+  border-right: 1px solid color-mix(in srgb, var(--hair) 70%, var(--paper));
+}
+
+.planner .year-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  align-items: center;
+  min-height: 26px;
   text-decoration: none;
 }
 
-.year-bar.cont-before {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+.year-tracks :is(.year-track, .track-week):focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
 }
 
-.year-bar.cont-after {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+.track-label {
+  padding-inline: 8px;
+  border-left: 3px solid var(--series);
+  font-weight: 510;
 }
 
-.year-bar.finished {
-  opacity: 0.5;
+.track-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.year-bar-name {
+.year-track.finished .track-label {
+  border-color: var(--faint);
+}
+
+.year-track.finished .track-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.track-scale {
   position: relative;
-  z-index: 4; /* over the now line too */
-  padding: 0 8px;
-  /* a halo in the bar's own colour: a mark that runs under the name doesn't cut its letters */
-  text-shadow:
-    0 0 2px var(--bar-fill),
-    0 0 2px var(--bar-fill),
-    0 0 3px var(--bar-fill);
+  height: 100%;
 }
 
-/* the way through the years: one quiet group of three, in the grid's sans */
+.track-span {
+  position: absolute;
+  top: calc(50% - 1px);
+  height: 2px;
+  background: color-mix(in oklab, var(--series) 45%, var(--paper));
+}
+
+.year-event .track-span {
+  background: none;
+}
+
 .year-mark {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -5px;
+  height: 12px;
   min-width: 3px;
-  background: color-mix(in oklab, var(--series, var(--rule)) 85%, var(--ink));
-  opacity: 0.55;
+  background: var(--series);
+}
+
+.year-event .year-mark {
+  top: -3px;
+  height: 8px;
 }
 
 .year-mark.done {
-  opacity: 0.25;
+  opacity: 0.48;
 }
 
-/* now: a line down the current week's cell, as far into it as the week has gone, like the week's */
+/* now: a line down the current week, as far into it as the week has gone, like the week's */
 .year-now {
   position: absolute;
-  z-index: 3;
-  top: calc(var(--head) - 6px); /* below the week's labels */
-  bottom: 0;
+  top: 42px; /* below the week's labels */
+  bottom: 14px;
   width: 1px;
   background: var(--accent);
-  pointer-events: none;
 }
 
 .year-now::before {
@@ -2307,21 +2334,58 @@ button.week-event.assumed {
   background: var(--accent);
 }
 
-.planner a.year-week,
-.planner a.year-bar {
-  text-decoration: none;
-}
-
-.planner a.year-bar {
-  padding: 0;
-  border: 0;
-  box-shadow: none; /* a bar is only its fill: none of the shared sheet's boxes */
+.track-note {
+  margin: 0.75rem 0 0;
+  font-size: var(--fs-small);
 }
 
 .year-empty {
   padding: 16px 0;
-  color: var(--ui-second);
-  font-size: 13px;
+}
+
+/* narrow: a week's number stands over its days (the month is the heading's), and names wrap */
+@container (width < 56rem) {
+  .year-tracks {
+    --label: clamp(7rem, 38cqw, 12rem);
+  }
+
+  .track-head h3 {
+    font-size: 17px;
+  }
+
+  .track-head h3 small {
+    display: block;
+    margin-left: 0;
+  }
+
+  .planner .track-week {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+
+  .track-date {
+    display: none;
+  }
+
+  .track-days {
+    display: block;
+  }
+
+  .track-guides > span {
+    margin-block: 8px;
+  }
+
+  .planner .year-track {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+
+  .track-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ---- a phone: the series and settings tables become stacked blocks, a priority level its name above its series ---- */
