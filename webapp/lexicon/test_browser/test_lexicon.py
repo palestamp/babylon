@@ -469,7 +469,7 @@ class TestLexicon(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_the_bars_of_the_stats_have_room(self) -> None:
-        now = timezone.now()
+        now = timezone.localtime()  # a day back is one on the calendar, also over a change of the clock
         entry = Entry.objects.using(DATABASE).create(lemma="woord", key="woord", pos="noun", article="het")
         word = SavedWord.objects.create(user=self.user, dictionary="dutch", lemma=entry.lemma, pos="noun")
         Review.objects.bulk_create(
