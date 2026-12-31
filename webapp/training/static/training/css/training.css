@@ -1557,22 +1557,23 @@ a.training-row-name:hover {
 }
 
 .stats-chart {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   margin: 0;
   padding-left: 2.75rem;               /* the scale's numbers */
 }
 
+/* the words always go under the title: beside a short one they would put its plot higher than its neighbours' */
 .stats-chart figcaption {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 1rem;
+  flex-direction: column;
   margin: 0 0 .75rem -2.75rem;
 }
 
 .stats-plot {
   position: relative;
+  margin-top: auto;                    /* level with its neighbours', whichever caption takes more lines */
   height: 8rem;
   outline-offset: 4px;
   touch-action: pan-y;                 /* a finger moves along the chart, or scrolls the page */
