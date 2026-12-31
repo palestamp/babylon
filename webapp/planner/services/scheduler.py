@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from .. import solver
 from ..models import (
+    BusyTime,
     DayBudget,
     Label,
     LabelTime,
@@ -106,6 +107,7 @@ class Occurrence:
     pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why this part is where it is
     overlaps: tuple[tuple[datetime, datetime, str], ...] = ()  # partly under something of higher priority
+    meeting: BusyTime | None = None  # the one of the work calendar this shows (`meetings.shown`)
 
     @property
     def length_text(self) -> str:

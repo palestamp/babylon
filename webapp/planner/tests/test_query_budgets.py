@@ -144,9 +144,9 @@ class PlannerQueryBudgets(PlannerData):
             self.busy = True
             with override_settings(GOOGLE_WORK_CALENDAR_ID="me@example.com"):
                 # and of the work calendar: its series (in a savepoint, 3), how its last read went, your working hours,
-                # the busy times, and the labels to pick from
+                # the busy times, the labels to pick from, the work laptop and whether the assistant may read titles
                 self.client.get(reverse("planner:settings"))
-                self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 18)
+                self.assert_budget(lambda: self.client.get(reverse("planner:settings")), 20)
 
     def test_replan(self) -> None:
         def run(rounds: int) -> int:
