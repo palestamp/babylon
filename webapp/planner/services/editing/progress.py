@@ -185,32 +185,41 @@ def set_part_partly_done(part: StepPart, minutes: int, resume: str, now: datetim
 
 @dataclass(frozen=True)
 class AmountDone:
+    amount: int
     minutes: int  # what it counted for
     finished: bool  # that was all of the step
     start: datetime | None  # where the rest now starts (None: it has no time)
 
 
-def set_part_amount_done(part: StepPart, amount: int, resume: str, now: datetime | None = None) -> AmountDone:
+def set_part_amount_done(
+    part: StepPart, amount: int, resume: str, now: datetime | None = None, *, reached: bool = False
+) -> AmountDone:
     """Like `set_part_partly_done`, but said in the step's own unit (30 pages): it counts for its share of the minutes the
-    step has left. It may be more than the part was planned for; everything that is left finishes the step."""
+    step has left. It may be more than the part was planned for; everything that is left finishes the step.
+    With `reached`, `amount` is where you are now in the whole step (page 80 of 310), not how much you did since."""
     now = now or timezone.now()
     earliest = resume_time(resume, now)
     with transaction.atomic():
         part = _open_part(part)
         step = part.step
         left = work_left(step, step.parts.all())
-        if left is None:
+        if left is None or step.amount is None:
             raise PlannerError("This step is counted in minutes only.")
+        if reached:
+            before = step.amount - left.amount
+            if not before < amount <= step.amount:
+                raise PlannerError(f"You were at {before} of {step.amount} {left.unit}: give a number after that.")
+            amount -= before
         if not 1 <= amount <= left.amount:
             raise PlannerError(f"Give a number from 1 to {left.amount}: that many {left.unit} are left.")
         if amount == left.amount:
             _finish(step, now)
             settle(now)
-            return AmountDone(left.minutes, True, None)
+            return AmountDone(amount, left.minutes, True, None)
         if left.minutes < 2 * MIN_LENGTH:
             raise PlannerError("There is too little time left to divide: mark it as finished, or make the step longer.")
         minutes, length = left.minutes_for(amount), in_minutes(part.length)
         if 0 < length - minutes < MIN_LENGTH:
             minutes = length  # no crumbs
         minutes = min(max(minutes, MIN_LENGTH), left.minutes - MIN_LENGTH)
-        return AmountDone(minutes, False, _finish_some(part, minutes, earliest, now, amount))
+        return AmountDone(amount, minutes, False, _finish_some(part, minutes, earliest, now, amount))

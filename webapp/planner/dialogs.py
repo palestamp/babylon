@@ -49,13 +49,14 @@ def _move(kind: str, pk: int, start: datetime, end: datetime, key: datetime | No
 
 def _left(block: Block) -> Data | None:
     left, step = block.work_left, block.occurrence.step
-    if left is None or step is None:
+    if left is None or step is None or step.amount is None:
         return None
     return {
         "amount": left.amount,
         "minutes": left.minutes,
         "unit": left.unit,
-        "remaining": left.amount != step.amount,  # some of it is done already
+        "total": step.amount,
+        "before": step.amount - left.amount,  # where you were: "now at" counts from the step's beginning
     }
 
 

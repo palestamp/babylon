@@ -312,7 +312,7 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
         dialog.get_by_role("button", name="Partly done…").click()
-        amount = dialog.get_by_label("pages finished")
+        amount = dialog.get_by_label("now at, of 100 pages")
         expect(amount).to_be_focused()
         for typed, worth in [("50", "≈ 30 min"), ("100", "finishes the step"), ("101", ""), ("1", "≈ 5 min")]:
             amount.fill(typed)
@@ -322,6 +322,13 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.get_by_text("50 pages (30 min) done; the rest")).to_be_visible()
         self.assertEqual(step.parts.get(done_at__isnull=False).amount, 50)
+
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        self.page.locator(".week-event:not(.is-done)", has_text="Ch1").last.click()
+        dialog.get_by_role("button", name="Partly done…").click()
+        expect(dialog.locator(".partly-done-worth")).to_have_text("last time: 50")
+        amount.fill("75")
+        expect(dialog.locator(".partly-done-worth")).to_have_text("25 more, ≈ 15 min")
         self.assert_no_js_errors()
 
     def test_finish_half_of_a_part_from_the_week_panel(self) -> None:
@@ -860,8 +867,8 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Novel").click()
         dialog.get_by_role("button", name="Partly done…").click()
-        expect(dialog).to_contain_text("of 80 pages done")
-        dialog.get_by_label("pages finished").fill("20")
+        expect(dialog).to_contain_text("of 80 pages")
+        dialog.get_by_label("now at, of 80 pages").fill("20")
         expect(dialog.locator(".partly-done-worth")).to_have_text("≈ 15 min")
         dialog.locator(".modal-close").click()
 

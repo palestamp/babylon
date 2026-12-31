@@ -734,10 +734,10 @@ def part_partly_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
     resume = request.POST.get("resume", "")
     with refusals(request):
-        if "amount" in request.POST:
-            amount = posted_int(request, "amount", "Give how much you finished as a whole number.")
-            done = editing.set_part_amount_done(part, amount, resume)
-            said, start = f"{amount} {part.step.unit} ({done.minutes} min) done", done.start
+        if "reached" in request.POST:
+            reached = posted_int(request, "reached", "Give where you are now as a whole number.")
+            done = editing.set_part_amount_done(part, reached, resume, reached=True)
+            said, start = f"{done.amount} {part.step.unit} ({done.minutes} min) done", done.start
             if done.finished:
                 messages.info(request, f"{said}: the step is finished.")
                 return back(request, part.step.series_id)
