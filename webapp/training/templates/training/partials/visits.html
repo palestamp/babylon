@@ -13,7 +13,7 @@
         {% for set in visit.sets.all %}
           <li>
             {% if set.done_at %}
-              <span>{% if bodyweight %}{% if set.weight %}+{{ set.weight|kg }} kg × {% endif %}{{ set.reps }}{% if not set.weight %} reps{% endif %}{% else %}{% if set.weight is not None %}{{ set.weight|kg }} kg × {{ set.reps }}{% else %}{{ set.reps }} reps{% endif %}{% endif %}</span>
+              <span>{{ set|performed:visit.convention }}</span>
             {% else %}
               <span class="training-row-detail">not done</span>
             {% endif %}

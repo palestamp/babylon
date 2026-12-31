@@ -7,7 +7,9 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
-from training.models import Meal
+from training.models import Exercise, Load, Meal, SessionExercise
+
+from .factories import day
 
 
 class MigrationCase(TransactionTestCase):
@@ -39,3 +41,21 @@ class CarbsAndFatTests(MigrationCase):
         self.migrate()
 
         self.assertEqual(Meal.objects.get(pk=pk).counted, (300, 20, None, None))
+
+
+class LoadTests(MigrationCase):
+    before = "0014_meal_carbs_and_fat"
+
+    def test_logged_weights_keep_their_meaning(self) -> None:
+        session = self.create("WorkoutSession", user=self.user, started_at=day(0))
+        logged = {}
+        for position, kind in enumerate(("weighted", "bodyweight"), start=1):
+            exercise = self.create("Exercise", name=kind, kind=kind)
+            logged[kind] = self.create("SessionExercise", session=session, exercise=exercise, position=position).pk
+
+        self.migrate()
+
+        for kind, load in (("weighted", ""), ("bodyweight", Load.ADDED)):
+            with self.subTest(kind):
+                self.assertEqual(SessionExercise.objects.get(pk=logged[kind]).load, load)
+                self.assertEqual(Exercise.objects.get(name=kind).load, load)

@@ -34,7 +34,7 @@ class TestPlanning(BrowserTestCase):
         kind = self.page.locator("fieldset.training-choice")
         self.page.fill("#add-exercise-name", "Pull-up")
         expect(kind).to_be_visible()
-        self.page.check("input[name=kind][value=bodyweight]")
+        self.page.check("input[name=load][value=added]")
         self.page.locator(".training-add-exercise button[type=submit]").click()
         card = self.page.locator(".training-card", has_text="Pull-up")
         expect(card.locator(".training-set-row:not(.training-set-labels)")).to_have_count(3)

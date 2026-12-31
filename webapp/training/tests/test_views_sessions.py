@@ -90,7 +90,7 @@ class SessionViewTests(TestCase):
 
         response = self.get("session", session.pk)
 
-        self.assertContains(response, "last 82.5 kg &times; 8")
+        self.assertContains(response, "last 82.5 kg × 8")
         self.assertContains(response, "6&ndash;8 reps")
         self.assertContains(response, 'data-weight="82.5" data-reps="8"')
         self.assertContains(response, "+ kg")  # the pull-up's added load
@@ -132,7 +132,7 @@ class SessionViewTests(TestCase):
         response = self.post("set_log", session_set.pk, reps="8", weight=" 82,5 ")
 
         self.assertTemplateUsed(response, "training/partials/session_set.html")
-        self.assertContains(response, "82.5 kg &times; 8")
+        self.assertContains(response, "82.5 kg × 8")
         session_set.refresh_from_db()
         self.assertEqual((session_set.reps, session_set.weight), (8, Decimal("82.5")))
         self.assertIsNotNone(session_set.done_at)
@@ -145,7 +145,7 @@ class SessionViewTests(TestCase):
         no_reps = self.post("set_log", self.set_of(session, self.bench).pk, reps="", weight="40")
         bad = self.post("set_log", self.set_of(session, self.bench).pk, reps="10", weight="heavy")
 
-        self.assertContains(bodyweight, "BW &times; 7")
+        self.assertContains(bodyweight, "BW × 7")
         self.assertContains(weighted, "Enter the weight.")
         self.assertContains(no_reps, "Enter the reps.")
         self.assertContains(bad, "isn&#x27;t a number of kg")
@@ -158,7 +158,7 @@ class SessionViewTests(TestCase):
         self.post("set_log", session_set.pk, reps="10", weight="40")
 
         corrected = self.post("set_log", session_set.pk, reps="12", weight="40")
-        self.assertContains(corrected, "40 kg &times; 12")
+        self.assertContains(corrected, "40 kg × 12")
 
         undone = self.post("set_unlog", session_set.pk)
         self.assertContains(undone, reverse("training:set_log", args=[session_set.pk]))

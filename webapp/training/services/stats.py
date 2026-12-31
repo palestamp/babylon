@@ -14,8 +14,8 @@ from django.contrib.auth.models import User
 from django.db.models import Min, Prefetch
 from django.utils import timezone
 
-from ..models import CheckIn, CheckInMeasure, CheckInPhoto, Exercise, Meal, Numbers, SessionSet, SetType
-from . import charts
+from ..models import CheckIn, CheckInMeasure, CheckInPhoto, Load, Meal, Numbers, SessionSet, SetType, loading
+from . import charts, loads
 
 PERIODS = {13: "3 months", 26: "6 months", 52: "year"}  # in weeks
 SHORTEST = 6  # weeks shown at least, however new the data
@@ -73,7 +73,7 @@ class DoneSet:
     started: datetime
     finished: datetime | None
     exercise: str
-    kind: str
+    load: str  # what its kg mean
     type: str
     reps: int
     weight: Decimal | None
@@ -102,33 +102,33 @@ def _average(values: Iterable[float]) -> float | None:
 
 def _by_exercise(sets: Sequence[DoneSet]) -> list[Progress]:
     """The heaviest working set of each visit, per exercise, those done most often first. A bodyweight exercise goes by
-    its added load, or by its reps while it has none."""
+    its added load, or by its reps while it has none; an assisted one by the least help. Only visits whose kg mean what the
+    latest one's do are compared."""
     visits: dict[str, dict[int, list[DoneSet]]] = defaultdict(lambda: defaultdict(list))
     for done in sets:
         if done.type == SetType.WORKING:
             visits[done.exercise][done.session].append(done)
     rows = []
     for name, sessions in sorted(visits.items(), key=lambda item: (-len(item[1]), item[0])):
-        everything = [*session for session in sessions.values()]
-        loaded = any(done.weight for done in everything)
-        if not loaded and everything[0].kind == Exercise.Kind.WEIGHTED:
+        load = [*sessions.values()][-1][-1].load
+        alike = [same for session in sessions.values() if (same := [done for done in session if done.load == load])]
+        loaded = any(done.weight for session in alike for done in session)
+        if not loaded and load not in (Load.ADDED, Load.ASSISTANCE):
             continue  # done, but never with a weight written down
-        best = [max(session, key=lambda done: (done.weight or 0, done.reps)) for session in sessions.values()]
+        best = [max(session, key=lambda done: (loads.heavier(done.weight, done.load), done.reps)) for session in alike]
         first, last = best[0], best[-1]
         change = (last.weight or Decimal(0)) - (first.weight or Decimal(0))
-        if loaded:
-            plus = "+" if last.kind == Exercise.Kind.BODYWEIGHT else ""
-            now = f"{plus}{charts.label(float(last.weight or 0))} kg × {last.reps}"
-        else:
-            now = f"{last.reps} reps"
+        now = loads.performed(last.reps, last.weight, load) if loaded else f"{last.reps} reps"
         if len(best) == 1:
             said = "once"
+        elif change and load == Load.ASSISTANCE:
+            said = f"{loads.kg(abs(change))} kg {'more' if change > 0 else 'less'} assistance"
         elif change:
             said = signed(change, "kg")
         else:
             said = signed(last.reps - first.reps, "reps" if abs(last.reps - first.reps) != 1 else "rep")
         points = [(done.day, float(done.weight or 0) if loaded else float(done.reps)) for done in best]
-        rows.append(Progress(name, now, said, charts.spark(points), everything[0].exercise_id))
+        rows.append(Progress(name, now, said, charts.spark(points), last.exercise_id))
     return rows
 
 
@@ -194,13 +194,16 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
     first_visit = done.aggregate(first=Min("session_exercise__session__started_at"))["first"]
     names = ("id", "started_at", "finished_at")
     sets = [
-        DoneSet(*row)
-        for row in done.filter(session_exercise__session__started_at__gte=since)
+        DoneSet(session, started, finished, name, loading(kind, load)[1], *rest)
+        for session, started, finished, name, kind, load, *rest in done.filter(
+            session_exercise__session__started_at__gte=since
+        )
         .order_by("session_exercise__session__started_at", "pk")
         .values_list(
             *(f"session_exercise__session__{name}" for name in names),
             "session_exercise__exercise__name",
             "session_exercise__exercise__kind",
+            "session_exercise__load",
             "type",
             "reps",
             "weight",
@@ -239,7 +242,7 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
     for one in sets:
         if one.type == SetType.WORKING:
             sets_in[monday(one.day)] += 1
-            lifted[monday(one.day)] += (one.weight or 0) * one.reps
+            lifted[monday(one.day)] += loads.volume(one.reps, one.weight, one.load)
     # rounded once, so that the chart and the table say the same
     lifted_in = {week: int(kg.quantize(Decimal(1), ROUND_HALF_UP)) for week, kg in lifted.items()}
     lengths = [one.finished - one.started for one in visits.values() if one.finished]

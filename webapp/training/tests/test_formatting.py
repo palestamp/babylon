@@ -5,7 +5,8 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase, override_settings
 
-from training.templatetags.training_extras import days_ago, hours_until, kg, minutes, sets, when
+from training.services.loads import kg
+from training.templatetags.training_extras import days_ago, hours_until, minutes, sets, when
 from training.views.muscles import _grid_level
 
 NOW = datetime(2026, 12, 14, 18, tzinfo=UTC)  # Monday 19:00 in Amsterdam

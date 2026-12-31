@@ -18,12 +18,11 @@ from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, reswap, retarget, trigger_client_event
 
 from ..forms import REPS_IN_RESERVE_CHOICES, AddExerciseForm, LogSetForm
-from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession
-from ..services import sessions
+from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession, kind_of
+from ..services import loads, sessions
 from ..services.last_time import last_sets
 from ..services.rotation import rotation_effect
 from ..services.sessions import Conflict, TrainingError
-from ..templatetags.training_extras import kg
 from .common import exercise_named, lifter
 
 type Refused = tuple[int, str, dict[str, str]]  # a set's pk, why its log wasn't saved, what was typed
@@ -32,7 +31,7 @@ type Refused = tuple[int, str, dict[str, str]]  # a set's pk, why its log wasn't
 def _row(
     session_set: SessionSet,
     last: SessionSet | None,
-    kind: str,
+    load: str,
     *,
     error: str = "",
     values: dict[str, str] | None = None,
@@ -42,11 +41,12 @@ def _row(
         "set": session_set,
         "exercise": session_set.session_exercise.exercise_id,
         "last": last,
-        "bodyweight": kind == Exercise.Kind.BODYWEIGHT,
+        "load": load,  # what its kg mean (services/loads.py), and how the input says it
+        "field": loads.FIELDS[load],
         "error": error,
         "values": values
         or {
-            "weight": kg(session_set.weight),
+            "weight": loads.kg(session_set.weight),
             "reps": "" if session_set.reps is None else str(session_set.reps),
             "reps_in_reserve": "" if session_set.reps_in_reserve is None else str(session_set.reps_in_reserve),
         },
@@ -64,7 +64,7 @@ def _card(
     for s in sets:
         s.session_exercise = item
         error_here, typed = (refused[1], refused[2]) if refused and s.pk == refused[0] else ("", None)
-        rows.append(_row(s, last.get(s.pk), item.exercise.kind, error=error_here, values=typed))
+        rows.append(_row(s, last.get(s.pk), item.convention, error=error_here, values=typed))
     added, swapped_from = sessions.origin(item, any(s.target_reps_min is not None for s in sets))
     if refused and not any(s.pk == refused[0] for s in sets):
         error = refused[1]
@@ -120,7 +120,7 @@ def _refuse(request: HttpRequest, item: SessionExercise, message: str) -> HttpRe
 def _render_row(request: HttpRequest, session_set: SessionSet, **row: Any) -> HttpResponse:
     item = session_set.session_exercise
     last = last_sets(item.session).get(session_set.pk)
-    context = {"row": _row(session_set, last, item.exercise.kind, **row), "session": item.session}
+    context = {"row": _row(session_set, last, item.convention, **row), "session": item.session}
     response = render(request, "training/partials/session_set.html", context)
     return response if row else _with_counts(request, response, item.session)  # `row`: nothing was saved
 
@@ -267,7 +267,7 @@ def session_exercise_add(request: HttpRequest, pk: int) -> HttpResponse:
     error = "" if form.is_valid() else "Name the exercise to add."
     if not error:
         try:
-            exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
+            exercise = exercise_named(request, form.cleaned_data)
         except TrainingError as problem:
             error = str(problem)
     if error:
@@ -300,7 +300,7 @@ def session_exercise_swap(request: HttpRequest, pk: int) -> HttpResponse:
         return _refuse(request, item, "Name the exercise to do instead.")
     try:
         sessions.check_swappable(item)  # before a name adds to the catalogue
-        exercise = exercise_named(request, form.cleaned_data["name"], form.cleaned_data["kind"] or "weighted")
+        exercise = exercise_named(request, form.cleaned_data)
         sessions.swap_exercise(item, exercise)
     except TrainingError as error:
         return _refuse(request, item, str(error))
@@ -346,7 +346,7 @@ def set_log(request: HttpRequest, pk: int) -> HttpResponse:
     item = session_set.session_exercise
     shown = request.POST.get("exercise", "")
     shown_exercise = int(shown) if shown.isdigit() else None
-    form = LogSetForm(request.POST, kind=item.exercise.kind)
+    form = LogSetForm(request.POST, kind=kind_of(item.convention))
     try:
         if shown_exercise not in (None, item.exercise_id):  # the numbers were checked against another kind
             raise Conflict("This exercise was swapped since this page was shown: check the set and log it again.")

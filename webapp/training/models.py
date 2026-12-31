@@ -74,15 +74,31 @@ class OwnedQuerySet[M: Owned](models.QuerySet[M]):
         return self.filter(**{self.model.OWNER: user})
 
 
+class Load(models.TextChoices):
+    """What the kg of a set mean. The first two are of weighted exercises, the others of bodyweight ones (empty or 0 is
+    your body alone)."""
+
+    TOTAL = "total", "total weight (barbell, machine)"
+    PER_HAND = "per_hand", "weight per hand (dumbbells)"
+    ADDED = "added", "bodyweight, plus any added weight"
+    ASSISTANCE = "assistance", "bodyweight, minus assistance"
+
+
 class Exercise(models.Model):
     """A movement in your catalogue ("Back squat"). In use, it is archived rather than deleted."""
 
     class Kind(models.TextChoices):
         WEIGHTED = "weighted"
-        BODYWEIGHT = "bodyweight"  # a set's weight is the added load; empty is bodyweight only
+        BODYWEIGHT = "bodyweight"  # a set needs no weight; one it has is added to your body's or helps it (`load`)
 
     name = models.CharField(max_length=100, unique=True)
     kind = models.CharField(max_length=10, choices=Kind, default=Kind.WEIGHTED)
+    load = models.CharField(
+        max_length=10,
+        choices=Load,
+        blank=True,
+        help_text="What a set's kg mean, from the next session on (each session keeps its own). Empty: not said.",
+    )
     note = models.TextField(blank=True)
     archived = models.BooleanField(default=False, help_text="Hidden when choosing exercises; its history stays.")
 
@@ -91,6 +107,23 @@ class Exercise(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def convention(self) -> str:
+        """What its kg mean (a `Load`), empty when nobody said."""
+        return loading(self.kind, self.load)[1]
+
+
+def kind_of(load: str) -> Exercise.Kind:
+    """The kind of exercise a convention belongs to."""
+    return Exercise.Kind.BODYWEIGHT if load in (Load.ADDED, Load.ASSISTANCE) else Exercise.Kind.WEIGHTED
+
+
+def loading(kind: str, load: str) -> tuple[str, str]:
+    """A kind and a load that agree: the load decides, and a bodyweight exercise's is added weight unless said."""
+    if load:
+        return kind_of(load).value, load
+    return kind, Load.ADDED.value if kind == Exercise.Kind.BODYWEIGHT else ""
 
 
 class ExerciseMuscle(models.Model):
@@ -261,6 +294,8 @@ class SessionExercise(Owned):
         Exercise, on_delete=models.PROTECT, null=True, blank=True, related_name="planned_in_sessions"
     )
     skipped = models.BooleanField(default=False)
+    # what the kg of its sets mean: the exercise's when it was started, so that a later change leaves the log alone
+    load = models.CharField(max_length=10, choices=Load, blank=True)
 
     objects = OwnedQuerySet.as_manager()
 
@@ -269,6 +304,11 @@ class SessionExercise(Owned):
         constraints = [
             models.UniqueConstraint(fields=["session", "position"], name="training_session_exercise_position_unique")
         ]
+
+    @property
+    def convention(self) -> str:
+        """What the kg of its sets mean (a `Load`), empty when nobody said."""
+        return self.load or loading(self.exercise.kind, "")[1]
 
 
 class SessionSet(Owned):
@@ -289,7 +329,7 @@ class SessionSet(Owned):
         null=True,
         blank=True,
         validators=[MinValueValidator(0)],
-        help_text="kg. For a bodyweight exercise, the added load; empty is none.",
+        help_text="kg, of the session exercise's `load`. For a bodyweight exercise empty is none.",
     )
     done_at = models.DateTimeField(null=True, blank=True)
     reps_in_reserve = models.PositiveSmallIntegerField(

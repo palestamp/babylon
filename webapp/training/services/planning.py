@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 
 from ..access import ADD_EXERCISE, CHANGE_EXERCISE
-from ..models import Exercise, PlannedExercise, PlannedSet, Program, SessionSet, SetType, Workout
+from ..models import Exercise, PlannedExercise, PlannedSet, Program, SessionSet, SetType, Workout, loading
 from . import muscles
 from .common import TrainingError, renumber
 
@@ -135,7 +135,9 @@ def exercise_named(name: str) -> Exercise | None:
     return next((e for e in Exercise.objects.all() if e.name.casefold() == wanted), None)
 
 
-def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True, may_restore: bool = True) -> Exercise:
+def find_or_create_exercise(
+    name: str, kind: str, load: str = "", *, may_create: bool = True, may_restore: bool = True
+) -> Exercise:
     """The catalogue exercise called `name` (case doesn't matter), or a new one with the muscles its name suggests,
     when `may_create` (someone who may add exercises, `training.access`). An archived one comes back, for everyone,
     when `may_restore` (someone who may change exercises); else it is refused."""
@@ -143,7 +145,7 @@ def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True, ma
     if found is None:
         if not may_create:
             raise TrainingError(f"There is no exercise called {_clean(name)} yet, and this account may not add one.")
-        return add_exercise(name, kind)
+        return add_exercise(name, kind, load=load)
     if found.archived:
         if not may_restore:
             raise TrainingError(f"{found.name} is archived, and this account may not bring it back.")
@@ -152,11 +154,11 @@ def find_or_create_exercise(name: str, kind: str, *, may_create: bool = True, ma
     return found
 
 
-def exercise_for(user: User, name: str, kind: str) -> Exercise:
+def exercise_for(user: User, name: str, kind: str, load: str = "") -> Exercise:
     """The exercise `user` names when planning or training: added to the catalogue if they may add exercises,
     brought back from the archive if they may change exercises (`training.access`), else refused."""
     return find_or_create_exercise(
-        name, kind, may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
+        name, kind, load, may_create=user.has_perm(ADD_EXERCISE), may_restore=user.has_perm(CHANGE_EXERCISE)
     )
 
 
@@ -167,11 +169,12 @@ def plan_exercise(
     kind: str,
     sets: Sequence[SetRow] | None = None,
     position: int | None = None,
+    load: str = "",
 ) -> PlannedExercise:
     """The exercise `user` names (`exercise_for`) added to `workout` (`add_planned_exercise`), with `sets` in place
     of the default ones and at `position` when given; nothing is saved if any of it is refused."""
     with transaction.atomic():
-        planned = add_planned_exercise(workout, exercise_for(user, name, kind))
+        planned = add_planned_exercise(workout, exercise_for(user, name, kind, load))
         edit_planned_exercise(planned, sets, position)
     return planned
 
@@ -237,15 +240,20 @@ def remove_planned_exercise(planned: PlannedExercise) -> None:
 
 
 def add_exercise(
-    name: str, kind: str, primary: Collection[str] | None = None, secondary: Collection[str] | None = None
+    name: str,
+    kind: str,
+    primary: Collection[str] | None = None,
+    secondary: Collection[str] | None = None,
+    load: str = "",
 ) -> Exercise:
-    """A new catalogue exercise, refused when one of that name (case doesn't matter) is there already. It works
+    """A new catalogue exercise (a `load` decides its kind: `models.loading`), refused when one of that name (case doesn't matter) is there already. It works
     `primary` and `secondary` when either is given, else the muscles its name suggests."""
     existing = exercise_named(name)
     if existing is not None:
         raise TrainingError(f"The catalogue already has {existing.name}.")
+    kind, load = loading(kind, load)
     with transaction.atomic():
-        exercise = Exercise.objects.create(name=_clean(name), kind=kind)
+        exercise = Exercise.objects.create(name=_clean(name), kind=kind, load=load)
         if primary is None and secondary is None:
             muscles.apply_suggestion(exercise)
         else:

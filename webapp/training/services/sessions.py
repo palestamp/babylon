@@ -60,7 +60,7 @@ def start_session(user: User, workout: Workout | None, now: datetime | None = No
         )
         if workout is None:
             return session
-        planned = list(workout.exercises.prefetch_related("sets"))
+        planned = list(workout.exercises.select_related("exercise").prefetch_related("sets"))
         exercises = SessionExercise.objects.bulk_create(
             SessionExercise(
                 session=session,
@@ -68,6 +68,7 @@ def start_session(user: User, workout: Workout | None, now: datetime | None = No
                 exercise_id=item.exercise_id,
                 planned=item,
                 original_id=item.exercise_id,
+                load=item.exercise.convention,
             )
             for place, item in enumerate(planned, start=1)
         )
@@ -166,8 +167,8 @@ def log_set(
     reps_in_reserve: int | None = None,
     shown_exercise: int | None = None,
 ) -> None:
-    """Record what you did in this set (again, to correct it). For a bodyweight exercise `weight` is the added
-    load, None for none; `reps_in_reserve` is how hard it was (0 failure, 4 four or more), None if not said.
+    """Record what you did in this set (again, to correct it). What `weight` means is the session
+    exercise's `load`; for a bodyweight exercise None is none; `reps_in_reserve` is how hard it was (0 failure, 4 four or more), None if not said.
     Logging a set of a skipped exercise means you did it after all. `shown_exercise` is the pk of the exercise the
     numbers were typed under: a swap since then refuses them."""
     with transaction.atomic():
@@ -245,14 +246,17 @@ def swap_exercise(session_exercise: SessionExercise, exercise: Exercise) -> None
     with transaction.atomic():
         check_swappable(_item(session_exercise))
         session_exercise.exercise = exercise
-        session_exercise.save(update_fields=["exercise"])
+        session_exercise.load = exercise.convention
+        session_exercise.save(update_fields=["exercise", "load"])
 
 
 def add_session_exercise(session: WorkoutSession, exercise: Exercise) -> SessionExercise:
     """An exercise the plan didn't have, at the end, with one working set to fill in."""
     with transaction.atomic():
         last = session.exercises.order_by("-position").values_list("position", flat=True).first() or 0
-        added = SessionExercise.objects.create(session=session, position=last + 1, exercise=exercise)
+        added = SessionExercise.objects.create(
+            session=session, position=last + 1, exercise=exercise, load=exercise.convention
+        )
         SessionSet.objects.create(session_exercise=added, position=1, type=SetType.WORKING)
     return added
 

@@ -73,7 +73,7 @@ def visits(user: User, exercise: int, before: Cursor | None = None) -> tuple[lis
             Q(session__started_at__lt=before.started_at) | Q(session__started_at=before.started_at, pk__lt=before.pk)
         )
     rows = list(
-        found.select_related("session", "original")
+        found.select_related("session", "original", "exercise")
         .prefetch_related(Prefetch("sets", queryset=SessionSet.objects.order_by("position")))
         .order_by("-session__started_at", "-pk")[: VISITS + 1]
     )

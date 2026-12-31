@@ -5,7 +5,7 @@
   <div class="training-row-main" x-show="!editing">
     <span class="training-row-name">{{ exercise.name }}</span>
     <span class="training-row-detail">
-      {% if exercise.kind == 'bodyweight' %}bodyweight reps{% else %}weight &times; reps{% endif %}
+      {{ exercise.get_load_display|default:'weight &times; reps' }}
       &middot; {% if exercise.workouts %}in {{ exercise.workouts }} workout{{ exercise.workouts|pluralize }}{% else %}in no workout{% endif %}
     </span>
     <span class="training-row-detail">{{ row.summary|default:'no muscles yet' }}</span>

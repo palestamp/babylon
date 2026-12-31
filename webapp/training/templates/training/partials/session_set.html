@@ -9,14 +9,14 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
       <span class="training-row-detail">
         {% if set.type == 'warmup' %}warm-up · {% endif %}
         {% if set.target_reps_min %}{{ set.target_reps_min }}{% if set.target_reps_max != set.target_reps_min %}&ndash;{{ set.target_reps_max }}{% endif %} reps{% else %}extra set{% endif %}
-        {% if set.done_at and last %} · last {% if last.weight is not None %}{{ last.weight|kg }} kg &times; {% elif row.bodyweight %}BW &times; {% endif %}{{ last.reps }}{% endif %}
+        {% if set.done_at and last %} · last {{ last|performed:row.load }}{% endif %}
       </span>
     </div>
 
     {% if set.done_at %}
       <div class="training-set-result" x-show="!editing">
         <span class="training-set-value">
-          {% if set.weight is not None %}{{ set.weight|kg }} kg{% elif row.bodyweight %}BW{% endif %} &times; {{ set.reps }}
+          {{ set|performed:row.load }}
           {% if set.reps_in_reserve == 0 %}<span class="training-set-effort">&middot; to failure</span>{% elif set.reps_in_reserve is not None %}<span class="training-set-effort">&middot; RIR {{ set.reps_in_reserve }}{% if set.reps_in_reserve == 4 %}+{% endif %}</span>{% endif %}
         </span>
         <span class="training-set-tick" role="img" aria-label="done">{% include 'training/partials/icon_check.html' %}</span>
@@ -31,9 +31,9 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
       <input type="hidden" name="item" value="{{ set.session_exercise_id }}" />
       <input type="hidden" name="exercise" value="{{ row.exercise }}" />
       <label class="training-set-field">
-        <span>{% if row.bodyweight %}+ kg{% else %}kg{% endif %}</span>
+        <span>{{ row.field.0 }}</span>
         <input class="form-control" name="weight" inputmode="decimal" autocomplete="off" value="{{ row.values.weight }}"
- aria-label="Set {{ set.position }} weight{% if row.bodyweight %} added{% endif %}" />
+ aria-label="Set {{ set.position }} weight{{ row.field.1 }}" />
       </label>
       <label class="training-set-field">
         <span>reps</span>
@@ -54,7 +54,7 @@ saves at once and answers with this row. Done: what you did, with edit (back to 
                 hx-post="{% url 'training:set_remove' set.pk %}" hx-vals='{"item": {{ set.session_exercise_id }}}' hx-target="closest li.training-set" hx-swap="outerHTML" hx-disabled-elt="this">&times;</button>
       {% endif %}
       {% if not set.done_at and last %}
-        <button type="button" class="btn btn-link training-use-last" data-weight="{{ last.weight|kg }}" data-reps="{{ last.reps }}" @click="useLast($el)">use last {% if last.weight is not None %}{{ last.weight|kg }} kg {% elif row.bodyweight %}BW {% endif %}&times; {{ last.reps }}</button>
+        <button type="button" class="btn btn-link training-use-last" data-weight="{{ last.weight|kg }}" data-reps="{{ last.reps }}" @click="useLast($el)">use last {{ last|performed:row.load }}</button>
       {% endif %}
     </form>
     {% if row.error %}<p class="training-set-error" role="alert">{{ row.error }}</p>{% endif %}

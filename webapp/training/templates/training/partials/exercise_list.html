@@ -21,10 +21,6 @@
     <datalist id="exercise-catalogue">
       {% for name in names %}<option value="{{ name }}"></option>{% endfor %}
     </datalist>
-    <fieldset class="training-choice" x-show="isNew" x-cloak>
-      <legend class="training-row-detail">New exercise: what do you log?</legend>
-      <label><input type="radio" name="kind" value="weighted" checked /> weight &times; reps</label>
-      <label><input type="radio" name="kind" value="bodyweight" /> bodyweight reps</label>
-    </fieldset>
+    {% include 'training/partials/kind_choice.html' %}
   </form>
 </div>

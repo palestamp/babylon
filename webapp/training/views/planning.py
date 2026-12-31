@@ -247,7 +247,11 @@ def planned_add(request: HttpRequest, pk: int) -> HttpResponse:
         return _alert(request, "#add-error", "Name the exercise to add.")
     try:
         added = planning.plan_exercise(
-            lifter(request), item, form.cleaned_data["name"], form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED
+            lifter(request),
+            item,
+            form.cleaned_data["name"],
+            form.cleaned_data["kind"] or Exercise.Kind.WEIGHTED,
+            load=form.cleaned_data["load"],
         )
     except TrainingError as error:
         return _alert(request, "#add-error", str(error))
@@ -352,7 +356,7 @@ def exercise_new(request: HttpRequest) -> HttpResponse:
     form = ExerciseForm(request.POST)
     if form.is_valid():
         try:
-            planning.add_exercise(form.cleaned_data["name"], form.cleaned_data["kind"])
+            planning.add_exercise(form.cleaned_data["name"], form.cleaned_data["kind"], load=form.cleaned_data["load"])
         except TrainingError as error:
             messages.warning(request, str(error))
     else:

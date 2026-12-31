@@ -3,7 +3,7 @@ from django.http import QueryDict
 
 from webapp.forms import BootstrapFormMixin
 
-from .models import MAX_REPS_IN_RESERVE, Exercise, Program, SetType, Workout
+from .models import MAX_REPS_IN_RESERVE, Exercise, Load, Program, SetType, Workout, kind_of, loading
 from .services.planning import SetRow
 
 MAX_REPS = 999
@@ -22,17 +22,41 @@ class WorkoutForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg
         widgets = {"note": forms.Textarea(attrs={"rows": 2})}
 
 
+def load_field() -> forms.ChoiceField:
+    return forms.ChoiceField(
+        choices=[("", "not said"), *Load.choices],
+        required=False,
+        help_text="What a set's kg mean. total or per_hand: a weighted exercise; added (weight added to your body's) or "
+        "assistance (weight taken off it): a bodyweight one. When given it decides the kind.",
+    )
+
+
 class ExerciseForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
+    """The pages send a `load`, which decides the kind; a kind alone does too."""
+
+    kind = forms.ChoiceField(choices=Exercise.Kind.choices, required=False)
+    load = load_field()
+
     class Meta:
         model = Exercise
-        fields = ["name", "kind"]
+        fields = ["name", "kind", "load"]
+
+    def clean(self) -> dict[str, object]:
+        data = super().clean() or {}
+        kind, load = str(data.get("kind") or self.instance.kind), str(data.get("load") or "")
+        if "load" not in self.data and kind_of(self.instance.load) == kind:
+            load = self.instance.load
+        data["kind"], data["load"] = loading(kind, load)
+        self.instance.load = data["load"]  # (a field left out isn't set from the cleaned data)
+        return data
 
 
 class AddExerciseForm(BootstrapFormMixin, forms.Form):
-    """A catalogue exercise by name; a name not in the catalogue makes a new exercise of `kind`."""
+    """A catalogue exercise by name; a name not in the catalogue makes a new exercise of `kind`, or of the kind its `load` has."""
 
     name = forms.CharField(max_length=100)
     kind = forms.ChoiceField(choices=Exercise.Kind.choices, initial=Exercise.Kind.WEIGHTED, required=False)
+    load = load_field()
 
 
 class PlannedSetRowForm(forms.Form):
@@ -58,7 +82,7 @@ REPS_IN_RESERVE_CHOICES = [("", "–"), ("0", "0 (failure)"), ("1", "1"), ("2", 
 
 class LogSetForm(forms.Form):
     """What you did in one set. A phone keyboard may type a decimal comma; weight is needed for a weighted
-    exercise and optional (added load) for a bodyweight one. Reps in reserve (how hard it was) is optional."""
+    exercise and optional for a bodyweight one. Reps in reserve (how hard it was) is optional."""
 
     reps = forms.IntegerField(min_value=0, max_value=MAX_REPS)
     weight = forms.DecimalField(min_value=0, max_digits=6, decimal_places=2, required=False)
