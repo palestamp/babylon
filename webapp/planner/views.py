@@ -1126,7 +1126,7 @@ def laptop_report(request: HttpRequest) -> HttpResponse:
     except ValidationError as error:
         return JsonResponse({"error": f"{error.error_count()} mistakes in the report"}, status=400)
     laptop.store(found[0], report)
-    return JsonResponse({"received": len(report.events)} | laptop.answer(report))
+    return JsonResponse({"received": len(report.events)} | laptop.answer(found[0], report))
 
 
 @require_POST

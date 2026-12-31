@@ -532,6 +532,10 @@ class WorkLaptop(models.Model):
     seen_at = models.DateTimeField(null=True, blank=True, help_text="When it last reported.")
     version = models.PositiveIntegerField(default=0, help_text="Of the app.")
     error = models.CharField(max_length=500, blank=True, help_text="Why it couldn't read the calendar.")
+    refreshed_at = models.DateTimeField(
+        null=True, blank=True, help_text="When it was last told to refresh Apple Calendar."
+    )
+    refresh_error = models.CharField(max_length=500, blank=True, help_text="Why it couldn't do that.")
 
     def __str__(self) -> str:
         return f"Work laptop of {self.user}"

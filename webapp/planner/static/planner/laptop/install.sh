@@ -1,4 +1,4 @@
-# Installs "Babylon Calendar" on a Mac: every 2 minutes it tells Babylon what your meetings are called, and writes your projects.
+# Installs "Babylon Calendar" on a Mac: every 10 seconds it tells Babylon what your meetings are called, and writes your projects.
 # Babylon puts ADDRESS, KEY and CALENDAR above this and the app's source in it (`services/laptop.py`).
 # Uses what macOS has itself, and writes only in your own home folder.
 set -u
@@ -41,8 +41,14 @@ BABYLON_SYNC
   plutil -replace LSUIElement -bool true "$info"
   plutil -replace NSCalendarsFullAccessUsageDescription -string \
     "It sends the titles, times and locations of your work meetings to Babylon, and puts your projects in the calendar." "$info"
+  plutil -replace NSAppleEventsUsageDescription -string \
+    "It presses Refresh Calendars in Apple Calendar, so that it gets changes from Google." "$info"
   codesign --force --sign - "$APP" 2>/dev/null || stop "the app can't be signed."
-  tccutil reset Calendar "$ID" > /dev/null 2>&1 # what was allowed was for the app as it was
+  for access in Calendar Accessibility AppleEvents; do # what was allowed was for the app as it was
+    tccutil reset "$access" "$ID" > /dev/null 2>&1
+  done
+  echo yes > "$FILES/ask-to-press"
+  rm -f "$FILES/refresh.txt"
 
   cat > "$AGENT" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
@@ -51,7 +57,8 @@ BABYLON_SYNC
 <key>Label</key><string>$ID</string>
 <key>ProgramArguments</key><array><string>$APP/Contents/MacOS/applet</string></array>
 <key>RunAtLoad</key><true/>
-<key>StartInterval</key><integer>120</integer>
+<key>StartInterval</key><integer>10</integer>
+<key>ThrottleInterval</key><integer>5</integer>
 </dict></plist>
 XML
 
@@ -60,7 +67,9 @@ XML
 # Takes Babylon Calendar off this Mac.
 ID=com.babylon.calendar
 launchctl bootout "gui/$(id -u)/$ID" 2>/dev/null
-tccutil reset Calendar "$ID" > /dev/null 2>&1
+for access in Calendar Accessibility AppleEvents; do
+  tccutil reset "$access" "$ID" > /dev/null 2>&1
+done
 rm -rf "$HOME/Applications/Babylon Calendar.app" "$HOME/Library/LaunchAgents/$ID.plist"
 rm -rf "$HOME/Library/Application Support/Babylon Calendar"
 echo "Babylon Calendar is gone from this Mac. Disconnect it in Babylon's settings too."
@@ -74,6 +83,8 @@ REMOVE
     sleep 1
   done
   tail -n +2 "$FILES/last-run.txt" 2>/dev/null || echo "It hasn't run yet: see Babylon's settings in a few minutes."
+  echo "macOS now asks for two more things, to press Refresh in Apple Calendar: control of System Events (Allow), and"
+  echo "Accessibility (Open System Settings, turn on Babylon Calendar). Without them, press Cmd+R in Apple Calendar yourself."
 }
 
 main # (last, so that half a script does nothing)

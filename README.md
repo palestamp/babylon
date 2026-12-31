@@ -173,13 +173,16 @@ projects you sync (below).
 3. Click Allow when macOS asks for access to your calendars. (macOS can't limit that to one calendar; the app reads only the
    one of `GOOGLE_WORK_CALENDAR_ID`.)
 
-The app runs every 2 minutes while the laptop is awake; opening it from `~/Applications` runs it at once. The settings page
+The app runs every 10 seconds while the laptop is awake; opening it from `~/Applications` runs it at once. The settings page
 says when it was last heard and what went wrong; on the laptop that is in
 `~/Library/Application Support/Babylon Calendar/last-run.txt`. It never updates itself: when the page says there is a newer
 version, press "set up again". The assistant sees only that you are busy, unless you allow it to read the titles there.
 
-Apple Calendar gets changes from Google when it wants to, and while the app is closed maybe not at all. When a title is
-missing, open it and press Cmd+R.
+Apple Calendar gets changes from Google when it wants to, and while it is closed maybe not at all. So the app presses View,
+Refresh Calendars there every 5 minutes, or every minute while a change waits for it, and opens Calendar hidden when it is
+closed. For that macOS asks you to allow control of System Events, and Accessibility, which would let the app control any
+other one: there is nothing smaller. It needs the menus to be in English. Without it all else works: press Cmd+R in Apple
+Calendar when something is missing.
 
 "Disconnect and delete titles" ends the key and forgets everything the app sent. To take the app off the laptop, run
 `bash ~/Library/Application\ Support/Babylon\ Calendar/remove.sh` there. The events of your projects stay in the calendar:
@@ -195,7 +198,7 @@ an ordinary event per block, named like the project, with the step in its descri
 | Move or resize an event in Google | Babylon does the same and pins it, within 5 minutes, also with the laptop closed. You can undo it. |
 | Move work in Babylon, or it is planned anew | The event moves, once the laptop is awake |
 | Move it on both sides | The later one by hand wins; a change by hand beats the planner's own |
-| Delete the event | Babylon keeps that time free and plans the work elsewhere (needs Cmd+R in Apple Calendar on the laptop) |
+| Delete the event | Babylon keeps that time free and plans the work elsewhere (once Apple Calendar on the laptop has been refreshed) |
 | Move it where it can't be, such as before an earlier step | The event moves back, and the week says why |
 
 A block that isn't in the work calendar yet has a ↻ in the week, and a line above the week says how many there are and what

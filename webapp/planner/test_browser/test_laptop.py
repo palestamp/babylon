@@ -97,7 +97,7 @@ RUN = """
   const files = { made: () => store.made, pending: () => store.results, keep: (results, all) => { store.made = [...all]; store.results = results; } };
   let failed = "";
   try {
-    converse({ version: 2, events: [{ id: "m" }] }, window.calendar, files, (report) => {
+    converse({ version: 3, events: [{ id: "m" }] }, window.calendar, files, (report) => {
       sent.push(report);
       if (!answers.length) throw new Error("offline");
       return JSON.stringify(answers.shift());

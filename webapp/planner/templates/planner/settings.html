@@ -169,7 +169,7 @@
         <p class="text-muted">
           A small app on your work Mac reads <strong>{{ work.calendar }}</strong> through Apple Calendar and sends the titles
           and locations of your meetings, from yesterday to two weeks ahead. No descriptions, guests or links. It also writes the
-          events of the projects you sync to your work calendar, and changes no others.
+          events of the projects you sync to your work calendar, and changes no others. Every few minutes it has Apple Calendar get what is new, for which it opens it hidden.
         </p>
         {% if work.laptop %}
           <table class="table planner-facts">
@@ -177,6 +177,7 @@
               <tr><td>Last contact</td><td>{% if work.laptop.seen_at %}{{ work.laptop.seen_at|date:"D j M, H:i" }}{% else %}none yet{% endif %}</td></tr>
               <tr><td>Titles</td><td>{{ work.named.0 }} of {{ work.named.1 }} meetings in the next two weeks</td></tr>
               {% if work.laptop.error %}<tr><td>Problem</td><td class="text-danger">{{ work.laptop.error }}</td></tr>{% endif %}
+              {% if work.laptop.refresh_error %}<tr><td>Apple Calendar</td><td>{{ work.laptop.refresh_error }} Until then, press Cmd+R there when something is missing.</td></tr>{% endif %}
               {% if work.outdated %}<tr><td>Version</td><td class="text-danger">There is a newer one: set it up again.</td></tr>{% endif %}
               <tr><td>Remove</td><td><details><summary>From the laptop</summary>Run in Terminal there: <code>bash ~/Library/Application\ Support/Babylon\ Calendar/remove.sh</code></details></td></tr>
             </tbody>
