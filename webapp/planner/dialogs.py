@@ -92,8 +92,9 @@ def _item(block: Block, actionable: set[int], tomorrow: date) -> Data:
     late = ""
     if occurrence.late:
         late = f"late: {occurrence.why}" if occurrence.no_room else "after its deadline"
+    meeting = occurrence.meeting
     data: Data = {
-        "label": f"{series.title}, {_when(occurrence.start)}–{_clock(occurrence.end)}",
+        "label": f"{block.label if meeting is not None else series.title}, {_when(occurrence.start)}–{_clock(occurrence.end)}",
         "series": series.title,
         "series_url": _url("series_detail", series.pk),
         "why": occurrence.why if not block.overlapping and not occurrence.no_room else "",
@@ -102,8 +103,10 @@ def _item(block: Block, actionable: set[int], tomorrow: date) -> Data:
         "late": late,
         "overlap": occurrence.why if block.overlapping else "",
         "editable": editable,
-        "google_url": series.google_url,
+        "google_url": meeting.link if meeting is not None else series.google_url,
     }
+    if meeting is not None and meeting.title:
+        data["meeting"] = _present({"title": meeting.title, "location": meeting.location})
     if step is not None:
         data["step"] = _present(
             {"position": step.position, "title": step.title, "description": step.description}

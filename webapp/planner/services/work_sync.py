@@ -1,8 +1,8 @@
 """Read when your work calendar (`GOOGLE_WORK_CALENDAR_ID`) is busy, from yesterday to past the planner's horizon.
 
-It is shared with the service account as "See only free/busy", so there are no titles and no ids, and nothing that says
-what changed: every read gets all of it, and what differs from the stored `BusyTime`s is written in one transaction. A
-read that fails, also in part, changes nothing but `GoogleSync.error`; what the plan does then is told in
+It is shared with the service account as "See only free/busy", so its events have an id and a time but no title. Every
+read gets all of them, and what differs from the stored `BusyTime`s is written in one transaction: a row stays the same
+one when its event moves, so it keeps the title your laptop gave it (`laptop.py`). A read that fails, also in part, changes nothing but `GoogleSync.error`; what the plan does then is told in
 `work_calendar.py`. Like the invitations' (`google_sync.py`), these writes are not undoable.
 """
 
@@ -15,8 +15,8 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from ..google.client import GoogleError, client
-from ..models import BusyTime, GoogleSync, Series
+from ..google.client import GoogleError, Meeting, client
+from ..models import BusyTime, GoogleSync, Series, WorkLaptop
 from . import work_calendar
 from .scheduler import DEFAULT_HORIZON, replan
 from .work_calendar import Span, configured
@@ -29,14 +29,14 @@ AHEAD = DEFAULT_HORIZON + timedelta(days=2)  # whole days, and more than a plan 
 
 @dataclass(frozen=True)
 class WorkResult:
-    ahead: int = 0  # busy times that are not over
+    ahead: int = 0  # meetings that are not over
     changed: bool = False
     error: str = ""
 
     def __str__(self) -> str:
         if self.error:
             return f"Work calendar sync failed: {self.error}"
-        return f"Work calendar: {self.ahead} busy times ahead, {'updated' if self.changed else 'nothing changed'}."
+        return f"Work calendar: {self.ahead} meetings ahead, {'updated' if self.changed else 'nothing changed'}."
 
 
 def _window(now: datetime) -> Span:
@@ -52,17 +52,27 @@ def _record(calendar: str) -> GoogleSync:
     return record
 
 
-def _store(found: Iterable[Span], begin: datetime) -> tuple[Series, bool]:
-    """Make the busy times from `begin` on those found; whether any changed."""
+def _store(found: Iterable[Meeting], begin: datetime) -> tuple[Series, bool]:
+    """Make the meetings from `begin` on those found; whether any changed. What was over by then stays as it was."""
     series = work_calendar.series()
-    stored = {(busy.start, busy.end): busy.pk for busy in series.busy_times.all()}
-    past = [(start, min(end, begin)) for start, end in stored if start < begin]
-    wanted = set(work_calendar.merged([*past, *found]))
-    gone = [pk for span, pk in stored.items() if span not in wanted]
-    new = sorted(wanted - stored.keys())
+    rows = list(series.busy_times.all())
+    stored = {row.google_id: row for row in rows if row.google_id}
+    wanted = {meeting.id: meeting for meeting in found}
+    gone = [row.pk for row in rows if row.end > begin and row.google_id not in wanted]
+    new, changed = [], []
+    for meeting in wanted.values():
+        row = stored.get(meeting.id)
+        now = {"start": meeting.start, "end": meeting.end, "uid": meeting.uid, "link": meeting.link}
+        if row is None:
+            new.append(BusyTime(series=series, google_id=meeting.id, **now))
+        elif any(getattr(row, name) != value for name, value in now.items()):
+            for name, value in now.items():
+                setattr(row, name, value)
+            changed.append(row)
     BusyTime.objects.filter(pk__in=gone).delete()
-    BusyTime.objects.bulk_create(BusyTime(series=series, start=start, end=end) for start, end in new)
-    return series, bool(gone or new)
+    BusyTime.objects.bulk_update(changed, ["start", "end", "uid", "link"])
+    BusyTime.objects.bulk_create(new)
+    return series, bool(gone or new or changed)
 
 
 def sync(now: datetime | None = None) -> WorkResult | None:
@@ -71,6 +81,7 @@ def sync(now: datetime | None = None) -> WorkResult | None:
     if not configured():
         with transaction.atomic():
             GoogleSync.objects.filter(busy=True).delete()
+            WorkLaptop.objects.all().delete()
             left, _ = Series.objects.filter(kind=Series.Kind.BUSY).delete()
         if left:
             replan()
@@ -80,7 +91,7 @@ def sync(now: datetime | None = None) -> WorkResult | None:
     begin, end = _window(now)
     try:
         api = client(settings.GOOGLE_SERVICE_ACCOUNT_FILE)
-        found = api.busy(calendar, begin, end, timezone.get_current_timezone_name())
+        found = api.meetings(calendar, begin, end, timezone.get_current_timezone())
     except GoogleError as error:
         logger.warning("Work calendar sync failed: %s", error)
         with transaction.atomic():

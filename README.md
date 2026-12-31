@@ -110,7 +110,7 @@ default: `DEBUG` on, a throwaway secret key, `DB` at `webapp/db.sqlite3`, no HTT
 | `AI_SEARCH_LIMIT`, `AI_SEARCH_MARGIN` | `40`, `0.15` | `#about:` search: most books returned, and how far (cosine) below the best match a book may score |
 | `PLANNER_MAX_BLOCK_MINUTES`, `PLANNER_MAX_DAILY_MINUTES`, `PLANNER_REST_MINUTES_PER_HOUR` | `120`, `300`, `15` | Planner defaults (editable on the planner's settings page, where a stored value wins), for series marked "draining": the longest single block and the most chain work per day (0 turns either limit off), and the rest earned per hour of a block before the next draining one (a long fixed event such as Work counts as at most one full block) |
 | `GOOGLE_SERVICE_ACCOUNT_FILE`, `GOOGLE_CALENDAR_ID` | empty | Planner: import the Google Calendar events you invite `GOOGLE_CALENDAR_ID` (a Google account, e.g. a spare Gmail address) to, as read-only events. The file is a service account's JSON key; share that calendar with the service account's address ("See all event details"). Off unless both are set; see "Google Calendar" below |
-| `GOOGLE_WORK_CALENDAR_ID` | empty | Planner: plan around the time this calendar (its address, usually a work email) is busy. Share it with the same service account as "See only free/busy (hide details)": titles and guests are never read. Needs `GOOGLE_SERVICE_ACCOUNT_FILE`, not `GOOGLE_CALENDAR_ID`; see "Work calendar" below |
+| `GOOGLE_WORK_CALENDAR_ID` | empty | Planner: plan around the time this calendar (its address, usually a work email) is busy. Share it with the same service account as "See only free/busy (hide details)", which gives no titles or guests. Needs `GOOGLE_SERVICE_ACCOUNT_FILE`, not `GOOGLE_CALENDAR_ID`; see "Work calendar" below |
 | `READING_BUDGET_START`, `READING_BUDGET_CENTS_PER_PAGE`, `READING_BUDGET_INITIAL`, `READING_BUDGET_SEED` | off, `3`, `0`, `DJANGO_SECRET_KEY` | Reading budget on the stats page: set a start date (`YYYY-MM-DD`) to turn it on; cents earned per page read (on average), starting balance in cents, and the secret seed of the random draws |
 
 `manage.py check --deploy` is clean with these set (CI verifies it). Docker example:
@@ -152,12 +152,33 @@ A calendar you can't invite the planner from, such as the one of your employer, 
 3. Pick the label that covers your working hours there, and remove an event of your own that blocks the whole working day,
    or it keeps covering the gaps.
 
-It is read every 5 minutes, a year ahead. Its busy times are read-only, and chains use the gaps between them; whole-day
+It is read every 5 minutes, a year ahead. The week shows its meetings one by one, with a link to each in Google Calendar.
+They are read-only, and chains use the gaps between them; whole-day
 entries take the whole day, evening included. A meeting you also invited the planner to is counted once. For a day off,
 skip that day's time of the working-hours label in the week: nothing of the work calendar counts that day, also what is
 added later, until you restore it (meetings you invited the planner to stay). When the calendar
 can't be read, the week, the settings and the assistant's answers say so; the plan goes by the last good read for an hour,
 and then all your working hours are taken (Monday to Friday, 08:00-18:00 when you picked no label) until a read works.
+
+#### What the meetings are called
+
+Google doesn't tell Babylon the titles of a calendar shared as free/busy. A Mac that has that calendar in Apple Calendar
+(your work laptop) can: a small app there, "Babylon Calendar", sends the titles and locations of your meetings from
+yesterday to two weeks ahead. It leaves out descriptions, guests and web links, and changes nothing in the calendar.
+
+1. On the laptop, add the account in System Settings, Internet Accounts, with calendars on (macOS 14 or newer).
+2. On the planner's settings page press "connect a work laptop", and paste the command it shows into Terminal on the laptop.
+   It holds the laptop's own key, which can do nothing but send titles; it is shown once.
+3. Click Allow when macOS asks for access to your calendars. (macOS can't limit that to one calendar; the app reads only the
+   one of `GOOGLE_WORK_CALENDAR_ID`.)
+
+The app runs every 2 minutes while the laptop is awake; opening it from `~/Applications` runs it at once. The settings page
+says when it was last heard and what went wrong; on the laptop that is in
+`~/Library/Application Support/Babylon Calendar/last-run.txt`. It never updates itself: when the page says there is a newer
+version, press "set up again". The assistant sees only that you are busy, unless you allow it to read the titles there.
+
+"Disconnect and delete titles" ends the key and forgets everything the app sent. To take the app off the laptop, run
+`bash ~/Library/Application\ Support/Babylon\ Calendar/remove.sh` there.
 
 ## Database, backups and restore
 

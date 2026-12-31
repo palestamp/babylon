@@ -1,4 +1,5 @@
-"""Your work calendar (`GOOGLE_WORK_CALENDAR_ID`) as the planner plans with it: when it is busy, and nothing more.
+"""Your work calendar (`GOOGLE_WORK_CALENDAR_ID`) as the planner plans with it: when it is busy, and nothing more (what
+the meetings are called is only for show: `meetings.py`).
 
 It is one series (`Series.Kind.BUSY`) whose events are the `BusyTime`s that `work_sync` reads. They become the solver's
 when a plan is made (`WorkCalendar.taken`), because three things about them depend on the rest of the calendar and on now:
@@ -16,6 +17,7 @@ when a plan is made (`WorkCalendar.taken`), because three things about them depe
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
+from functools import cached_property
 
 from django.conf import settings
 from django.db import transaction
@@ -119,10 +121,14 @@ class WorkCalendar:
     """What is stored of the work calendar."""
 
     series_id: int
-    busy: tuple[Span, ...] = ()
+    meetings: tuple[BusyTime, ...] = ()  # by start; they may overlap
     read_at: datetime | None = None  # the last read that worked
     error: str = ""  # why the last try failed, if it did
     hours: int | None = None  # the label that covers your working hours
+
+    @cached_property
+    def busy(self) -> tuple[Span, ...]:
+        return tuple((meeting.start, meeting.end) for meeting in self.meetings)
 
     def is_overdue(self, now: datetime) -> bool:
         """What was read is too old to go by."""
@@ -192,7 +198,7 @@ def load(row: Series, labels_with_times: Collection[int]) -> WorkCalendar:
         record = None  # that was another calendar
     return WorkCalendar(
         series_id=row.pk,
-        busy=tuple(BusyTime.objects.filter(series=row).values_list("start", "end")),
+        meetings=tuple(BusyTime.objects.filter(series=row)),
         read_at=record.synced_at if record is not None else None,
         error=record.error if record is not None else "",
         hours=hours if hours in labels_with_times else None,
