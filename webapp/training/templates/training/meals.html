@@ -99,7 +99,7 @@
         <p class="training-empty">Nothing logged for this day.</p>
       {% endif %}
       {% for meal in elsewhere %}
-        <p class="training-row-detail">Logged this day, eaten <a href="{% url 'training:meals' %}?day={{ meal.eaten|date:'Y-m-d' }}">{{ meal.eaten|date:'D j M, H:i' }}</a>: {{ meal.note|default:'no note yet'|truncatechars:60 }}</p>
+        <p class="training-row-detail">Logged this day, eaten <a href="{% url 'training:meals' %}?day={{ meal.eaten|date:'Y-m-d' }}">{{ meal.eaten|date:'D j M, H:i' }}</a>: {% firstof meal.title meal.note 'no note yet' as name %}{{ name|truncatechars:60 }}</p>
       {% endfor %}
     </div>
 

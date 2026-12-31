@@ -309,6 +309,30 @@ class EstimateTests(TestCase):
         self.assertContains(self.client.get(self.page), "Logged this day, eaten")
         self.assertContains(self.client.get(self.page, {"day": yesterday.isoformat()}), "75 kcal")
 
+    def test_the_ai_names_the_meal_and_the_note_stays(self) -> None:
+        meal = self.meal(note="So, one egg, a tasty one")
+        request_estimate(meal)
+        self.answer(egg().model_copy(update={"title": " Boiled\negg. "}))
+        meal.refresh_from_db()
+        self.assertEqual((meal.title, meal.note), ("Boiled egg", "So, one egg, a tasty one"))
+        page = self.client.get(self.page)
+        row = page.context["rows"][0]
+        self.assertEqual((row.title, row.note, row.detail), ("Boiled egg", meal.note, "Egg ≈ 50 g. One egg"))
+        self.assertContains(page, "“So, one egg, a tasty one”")
+
+        self.correct(meal, kcal="80")  # the same meal
+        meal.refresh_from_db()
+        self.assertEqual(meal.title, "Boiled egg")
+        self.correct(meal, note="Two apples")  # another one, not named yet
+        row = self.client.get(self.page).context["rows"][0]
+        self.assertEqual((row.title, row.note), ("Two apples", ""))
+
+    def test_an_answer_without_a_title_leaves_the_note_as_the_name(self) -> None:
+        request_estimate(self.meal())
+        self.answer(egg())
+        row = self.client.get(self.page).context["rows"][0]
+        self.assertEqual((row.title, row.note), ("egg", ""))
+
     def test_a_senseless_time_is_ignored(self) -> None:
         tomorrow = timezone.localdate() + timedelta(days=1)
         for said in (None, "", "yesterday", f"{tomorrow}T08:00", "1990-01-01T08:00"):

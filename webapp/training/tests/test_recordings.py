@@ -82,12 +82,14 @@ class RecordingTests(TestCase):
         meal = Meal.objects.get()
         yesterday = timezone.localtime(meal.logged) - timedelta(days=1)
 
-        eaten = Mock(output_parsed=egg(yesterday.strftime("%Y-%m-%dT%H:%M")), usage=usage(1000, 100))
+        answer = egg(yesterday.strftime("%Y-%m-%dT%H:%M")).model_copy(update={"title": "Варёное яйцо"})
+        eaten = Mock(output_parsed=answer, usage=usage(1000, 100))
         with self.provider(heard(" Вчера одно яйцо. "), eaten) as (transcribe, estimate):
             run_tasks()
 
         meal.refresh_from_db()
         self.assertEqual((meal.note, bytes(meal.recording)), ("Вчера одно яйцо.", b""))
+        self.assertEqual(meal.title, "Варёное яйцо")  # what was said stays a note of its own
         self.assertEqual((meal.status, meal.kcal), ("estimated", 75))
         self.assertEqual(timezone.localdate(meal.eaten), yesterday.date())
         self.assertEqual(transcribe.call_args.kwargs["model"], "gpt-transcribe")

@@ -44,6 +44,12 @@ class Estimate(BaseModel):
     portions: list[Portion]
     assumptions: str
     eaten_at: str | None = None
+    title: str | None = None
+
+    @property
+    def name(self) -> str:
+        """The title as a meal keeps it: one short line."""
+        return " ".join((self.title or "").split())[:120].rstrip(" .")
 
     @property
     def kcal(self) -> int:
@@ -144,7 +150,10 @@ def estimate(meal: Meal, spent: Spent, *, note_only: bool = False) -> Estimate |
                 "return its name, total edible grams consumed, and kcal and protein, carbohydrates and fat in grams PER 100 "
                 "GRAMS (carbohydrates or fat may be null if you can't tell). "
                 "Account for leftovers and oils mentioned. Do not count both a dish and its ingredients. "
-                "Use the language of the note for names and a short comment on uncertainty. Omit totals and "
+                "Give the whole entry a title: what was eaten, as a menu would name it, in two to six words, starting with a "
+                "capital letter. Write it yourself instead of repeating the note, keep brand names, and leave out "
+                "amounts, times and remarks. "
+                "Use the language of the note for the title, names and a short comment on uncertainty. Omit totals and "
                 "nutrient numbers from the comment. The application calculates the totals. "
                 "Do not give health advice. "
                 f"The entry was recorded on {timezone.localtime(meal.logged):%A %Y-%m-%d at %H:%M}, local time. "
@@ -271,6 +280,7 @@ def estimate_meal(pk: int) -> None:
                     source=Meal.Source.ESTIMATE,
                     kcal=result.kcal,
                     protein=result.protein_g,
+                    title=result.name,
                     assumptions=explanation[:600],
                 )
         outcome = "superseded" if not current else "estimated" if result is not None else "failed"
