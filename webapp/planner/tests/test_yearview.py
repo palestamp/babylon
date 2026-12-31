@@ -10,13 +10,13 @@ from planner.models import Series, Step
 from planner.services.scheduler import Occurrence, replan
 from planner.services.yearview import Month, Year, add_months, build_year, month_of
 
-from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain, make_work
+from .helpers import AMS, NOW, PRESET, FrozenClockMixin, at, make_chain, make_work
 
 DECEMBER = date(2026, 12, 1)
 
 
 def chain(pk: int = 1, title: str = "Ethics", **fields: Any) -> Series:
-    return Series(title=title, kind=Series.Kind.CHAIN, pk=pk, color="#0666c0", **fields)
+    return Series(title=title, kind=Series.Kind.CHAIN, pk=pk, color=PRESET, **fields)
 
 
 def part(series: Series, start: datetime, hours: int = 1, position: int = 1, **fields: Any) -> Occurrence:
@@ -209,7 +209,7 @@ class YearPageTests(FrozenClockMixin, TestCase):
             self.assertContains(self.get(), "Dec 2026 – Nov 2027")
 
     def test_an_event_is_on_the_year_only_when_you_ask_and_a_chain_always(self) -> None:
-        common = {"priority": "1", "color": "#0666c0", "show_on_year": "on"}
+        common = {"priority": "1", "color": PRESET, "show_on_year": "on"}
         event = {**common, "kind": "single", "start_0": "2026-12-26", "start_1": "10:00", "duration_minutes": "600"}
         self.client.post(reverse("planner:series_new"), {**event, "title": "Holiday"})
         self.client.post(reverse("planner:series_new"), {**event, "title": "Dentist", "show_on_year": ""})

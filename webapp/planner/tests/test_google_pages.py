@@ -12,7 +12,7 @@ from planner.services.scheduler import replan
 from webapp.harness import McpCase
 
 from .dialogs import dialogs
-from .helpers import NOW, FrozenClockMixin, at, make_chain
+from .helpers import NOW, PRESET, FrozenClockMixin, at, make_chain
 
 CALENDAR = "planner@example.com"
 SERVICE_ACCOUNT = "babylon@project.iam.gserviceaccount.com"
@@ -62,7 +62,7 @@ class SeriesPageTests(PageCase):
         self.assertNotIn('name="rrule"', page)
 
         response = self.client.post(
-            url, {"priority": 5, "draining": "on", "color": "#0666c0", "show_on_year": "on", "title": "Ignored"}
+            url, {"priority": 5, "draining": "on", "color": PRESET, "show_on_year": "on", "title": "Ignored"}
         )
 
         self.assertEqual(response.status_code, 302)

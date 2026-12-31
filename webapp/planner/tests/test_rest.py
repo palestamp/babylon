@@ -11,7 +11,7 @@ from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
 from planner.services.scheduler import Limits, replan
 
-from .helpers import NOW, at, fresh, make_chain, make_work, moments, plan
+from .helpers import NOW, PRESET, at, fresh, make_chain, make_work, moments, plan
 
 LIMITS = Limits(block=timedelta(hours=2), rest_per_hour=15)
 
@@ -260,7 +260,7 @@ class DrainingMarkerTests(TestCase):
                 "kind": "recurring",
                 "priority": "50",
                 "draining": "on",
-                "color": "#0666c0",
+                "color": PRESET,
                 "start_0": "2026-12-07",
                 "start_1": "09:00",
                 "duration_minutes": "540",

@@ -13,8 +13,8 @@ from planner.services import editing
 
 from .helpers import NOW, make_work
 
-PAPER, MUTED, ACCENT = "#fdfdfb", "#565650", "#a6381f"
-COLORS = {name: color for color, name in palette.PRESETS}
+PAPER, TIME, ACCENT = "#fdfdfb", "#363632", "#a6381f"
+EDGES = {name: swatch.edge for name, swatch in palette.PRESS.items()}
 type Triple = tuple[float, float, float]
 
 
@@ -28,9 +28,9 @@ def linear(rgb: Triple) -> Triple:
     return red, green, blue
 
 
-def mixed(color: str, share: float) -> Triple:
-    """So much of the colour in the paper (in sRGB; the page's OKLab mixes differ from it by less than we ask for)."""
-    red, green, blue = (a * share + b * (1 - share) for a, b in zip(channels(color), channels(PAPER), strict=True))
+def mixed(color: str, share: float, base: str = PAPER) -> Triple:
+    """Mix the colour into its background in sRGB, as in planner.css."""
+    red, green, blue = (a * share + b * (1 - share) for a, b in zip(channels(color), channels(base), strict=True))
     return red, green, blue
 
 
@@ -60,34 +60,42 @@ def oklab(color: str) -> Triple:
 
 class PresetTests(SimpleTestCase):
     def test_a_bar_is_seen_on_the_paper_and_on_every_label(self) -> None:
-        for (name, color), (label, under) in product(COLORS.items(), COLORS.items()):
+        for (name, color), (label, under) in product(EDGES.items(), EDGES.items()):
             with self.subTest(name, label=label):
                 self.assertGreaterEqual(contrast(channels(color), channels(PAPER)), 3)
                 self.assertGreaterEqual(contrast(channels(color), mixed(under, 0.05)), 3)
 
     def test_text_reads_on_every_tint(self) -> None:
-        for name, color in COLORS.items():
+        for name, swatch in palette.PRESS.items():
             with self.subTest(name):
-                self.assertGreaterEqual(contrast(channels(MUTED), mixed(color, 0.26)), 4.5)  # a block pointed at
-                self.assertGreaterEqual(contrast(channels(ACCENT), mixed(color, 0.18)), 4.5)  # a late one
+                hover = mixed(swatch.edge, 0.06, swatch.fill)
+                for text in (TIME, "#782517", "#214369"):  # the time, the pin and the Google mark
+                    self.assertGreaterEqual(contrast(channels(text), channels(swatch.fill)), 4.5)
+                    self.assertGreaterEqual(contrast(channels(text), hover), 4.5)
+                self.assertGreaterEqual(contrast(channels(ACCENT), mixed(swatch.edge, 0.17)), 4.5)
 
     def test_a_block_stands_out_from_every_label_it_may_lie_on(self) -> None:
-        for (name, color), (label, under) in product(COLORS.items(), COLORS.items()):
+        for (name, color), (label, under) in product(EDGES.items(), EDGES.items()):
             with self.subTest(name, label=label):
-                # a late block, the faintest of those still to come
-                block, ground = oklab(hexed(mixed(color, 0.18))), oklab(hexed(mixed(under, 0.05)))
-                self.assertGreaterEqual(math.dist(block, ground), 0.02)  # about where a difference is plain to see
+                ground = oklab(hexed(mixed(under, 0.05)))
+                for block in (palette.PRESS[name].fill, hexed(mixed(color, 0.17))):
+                    self.assertGreaterEqual(math.dist(oklab(block), ground), 0.02)
 
     def test_the_handles_of_labels_look_equally_strong(self) -> None:
-        strengths = [contrast(mixed(color, 0.28), mixed(color, 0.05)) for color in COLORS.values()]
+        strengths = [contrast(mixed(color, 0.258), mixed(color, 0.05)) for color in EDGES.values()]
 
         self.assertGreaterEqual(min(strengths), 1.25)
         self.assertLessEqual(max(strengths), 1.55)
 
     def test_they_can_be_told_apart_and_from_late(self) -> None:
-        for (name, color), (other, second) in combinations([*COLORS.items(), ("late", ACCENT)], 2):
+        for name, swatch in palette.PRESS.items():
+            for color in (swatch.color, swatch.edge):
+                self.assertGreaterEqual(math.dist(oklab(color), oklab(ACCENT)), 0.075, name)
+        for (name, first), (other, second) in combinations(palette.PRESS.items(), 2):
             with self.subTest(name, other=other):
-                self.assertGreaterEqual(math.dist(oklab(color), oklab(second)), 0.075)
+                self.assertGreaterEqual(math.dist(oklab(first.color), oklab(second.color)), 0.09)
+                self.assertGreaterEqual(math.dist(oklab(first.edge), oklab(second.edge)), 0.09)
+                self.assertGreaterEqual(math.dist(oklab(first.fill), oklab(second.fill)), 0.04)
 
 
 class PickingTests(TestCase):
@@ -100,9 +108,18 @@ class PickingTests(TestCase):
         self.assertEqual(SeriesForm()["color"].value(), palette.OFFERED[2])
         self.assertEqual(len(set(palette.OFFERED)), 18)
 
+    def test_old_presets_are_selected_and_counted_as_their_press_colours(self) -> None:
+        old = Label.objects.create(name="Work", color="#0666C0")
+        self.assertEqual(LabelForm(instance=old)["color"].value(), palette.PRESS["Klein"].color)
+        self.assertEqual(SeriesForm()["color"].value(), palette.OFFERED[1])
+        self.assertEqual(len(palette.PRESETS), 20)
+        self.assertEqual(len(palette.BY_COLOR), 40)
+        for swatch in palette.PRESS.values():
+            self.assertEqual(palette.current(swatch.previous), swatch.color)
+
     def test_only_a_preset_or_the_colour_it_has_can_be_picked(self) -> None:
         old = Series.objects.create(title="Exam", kind="single", start=NOW, duration_minutes=60, color="#ff0000")
-        blue = COLORS["Blue"]
+        blue = palette.PRESS["Klein"].color
 
         def form(row: Series, color: str) -> ImportedSeriesForm:
             data: dict[str, Any] = {"priority": 1, "color": color}

@@ -1,4 +1,5 @@
 {% extends './base.html' %}
+{% load planner_colors %}
 
 {% block title %}
   {{ year.first|date:"M Y" }}{% if year.last != year.first %} – {{ year.last|date:"M Y" }}{% endif %} - Planner
@@ -37,7 +38,7 @@
               {% with entry=track.entry %}
                 <div class="year-track{% if not entry.chain %} year-event{% endif %}{% if entry.finished %} finished{% endif %}"
                    data-series="{{ entry.series.pk }}"
-                   style="--series: {{ entry.series.color }}"
+                   style="--series: {{ entry.series.color|series_edge }}"
                    title="{{ entry.series.title }}: {{ entry.first|date:'j M Y' }} – {{ entry.last|date:'j M Y' }}{% if entry.chain %}, {{ entry.times }} part{{ entry.times|pluralize }}{% if entry.finished %}, finished{% elif entry.late %}, late{% endif %}{% endif %}">
                   <a class="track-label" href="{% url 'planner:series_detail' entry.series.pk %}">
                     <span class="track-title">{{ entry.series.title }}</span>

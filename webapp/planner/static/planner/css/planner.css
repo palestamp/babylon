@@ -141,7 +141,7 @@
 }
 
 .week-mark.google-mark {
-  color: #3f6aa8;
+  color: #214369;
   font-size: 11px;
   font-weight: 650;
 }
@@ -293,7 +293,7 @@
   width: 1.5rem;
   height: 1.5rem;
   margin: 0;
-  background: var(--series);
+  background: linear-gradient(var(--series) 65%, var(--fill, var(--series)) 65%);
   cursor: pointer;
 }
 
@@ -753,7 +753,9 @@ button.week-event {
   overflow: hidden;
   border: 0;
   border-radius: 0;
-  background: color-mix(in oklab, var(--series, var(--paper)) var(--tint), var(--paper));
+  --edge: var(--bar, var(--series, var(--paper)));
+  --wash: color-mix(in oklab, var(--edge) var(--tint), var(--paper));
+  background: var(--wash);
   clip-path: inset(0 0 2px); /* a gap below, its bar included, keeps stacked blocks apart */
   color: var(--ink);
   container-type: size;
@@ -764,6 +766,12 @@ button.week-event {
   line-height: var(--line);
   text-align: left;
   text-decoration: none;
+}
+
+/* Keep the stronger Press fill for ordinary blocks. Warnings, stripes and finished work
+   still use the quieter tints below. Custom colours have no paired fill. */
+.week-event:not(.week-label, .no-room, .assumed, .done, .late) {
+  background: var(--active-fill, var(--fill, var(--wash)));
 }
 
 /* ---- the look of events ----
@@ -899,15 +907,16 @@ button.week-event {
   clip-path: none;
 }
 
-.week-event:hover,
-.week-event.selected {
+.week-event:is(:hover, .selected, .held, .dragging, .resizing) {
   --tint: var(--tint-active);
+  --active-fill: color-mix(in srgb, var(--fill, var(--wash)), var(--edge) 6%);
 }
 
 /* red text reads on no stronger tint than this; what is over only shows it when pointed at */
 .week-event:is(.late, .done) {
-  --tint: 18%;
-  --tint-active: 18%;
+  --tint: 17%;
+  --tint-active: 17%;
+  --wash: color-mix(in srgb, var(--edge) var(--tint), var(--paper));
 }
 
 .week-event.late {
@@ -956,7 +965,7 @@ button.week-event.no-room {
 }
 
 button.week-event.week-label {
-  --edge: color-mix(in srgb, var(--series, var(--faint)) 28%, var(--paper));
+  --edge: color-mix(in srgb, var(--series, var(--faint)) 25.8%, var(--paper));
   width: var(--label-strip);
   padding: 0;
   border: 0;
@@ -1012,7 +1021,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 
 .week-time,
 .week-context {
-  color: var(--muted);
+  color: #363632;
   font-size: 11px;
   font-weight: 400;
 }
@@ -1359,7 +1368,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   --top: calc(var(--at) * 15 / 58.5); /* of a week's 18 hours */
   right: 2px;
   left: 2px;
-  border-left: 6px solid var(--series);
+  border-left: 6px solid var(--edge);
 }
 
 .planner-settings input[type="number"] {
@@ -1450,14 +1459,12 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 
 /* lifted by a finger, before it moves and while it does */
 .week-event.held {
-  --tint: var(--tint-active);
   z-index: 6;
   outline: 1px dashed var(--ink);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 
 .week-event.dragging {
-  --tint: var(--tint-active);
   z-index: 6;
   cursor: grabbing;
   outline: 1px dashed var(--ink);
@@ -1504,7 +1511,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 }
 
 .week-event.resizing {
-  --tint: var(--tint-active);
   z-index: 6;
   cursor: ns-resize;
   outline: 1px dashed var(--ink);
@@ -1758,7 +1764,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 }
 
 .week-mark {
-  color: var(--accent);
+  color: #782517;
   font-size: 11px;
   font-weight: 590;
   line-height: inherit;
@@ -1807,7 +1813,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 
 /* the series colour: a bar on the left edge, outside the corner-shaped rule, which is untouched */
 button.week-event {
-  border-left: 7px solid var(--series, transparent);
+  border-left: 7px solid var(--edge);
 }
 
 /* what is over (finished parts, events that have ended) is toned down, bar included */
@@ -1817,7 +1823,7 @@ button.week-event {
 }
 
 button.week-event.done {
-  border-left-color: color-mix(in srgb, var(--series, transparent) 40%, transparent);
+  border-left-color: color-mix(in srgb, var(--edge) 40%, transparent);
 }
 
 .planner-item {
@@ -1829,11 +1835,6 @@ button.week-event.google {
   padding-left: calc(0.65rem + 6px); /* the width the bar gives up, so the text lines up with other events */
   border-left-width: 1px;
   border-left-style: dashed;
-  border-left-color: var(--series, var(--muted));
-}
-
-button.week-event.google.done {
-  border-left-color: color-mix(in srgb, var(--series, var(--muted)) 40%, transparent);
 }
 
 /* working hours that are taken only because the work calendar can't be read: no meeting anybody knows of */
@@ -2879,8 +2880,8 @@ button.week-event.assumed {
     margin-bottom: 0.4rem;
     padding: 0.7rem 0.6rem;
     border: 0;
-    border-left: 4px solid var(--series);
-    background: color-mix(in srgb, var(--series) 9%, var(--paper));
+    border-left: 4px solid var(--bar, var(--series));
+    background: var(--fill, color-mix(in srgb, var(--series) 9%, var(--paper)));
     color: var(--ink);
     font-family: var(--ui);
     font-size: 13px;
@@ -2900,14 +2901,14 @@ button.week-event.assumed {
     font-weight: 600;
   }
 
-  .today-context,
   .today-empty {
     color: var(--muted);
-    font-weight: 400;
   }
 
   .today-context {
     display: block;
+    color: #363632;
+    font-weight: 400;
   }
 
   .today-flag {

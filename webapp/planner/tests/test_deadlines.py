@@ -12,7 +12,7 @@ from planner.models import Series, Step
 from planner.services.scheduler import replan
 from planner.views import _gap
 
-from .helpers import NOW, at, make_chain, make_plan, make_work
+from .helpers import NOW, PRESET, at, make_chain, make_plan, make_work
 
 
 def add_step(chain: Series, minutes: int = 60, **fields: Any) -> Step:
@@ -223,7 +223,7 @@ class DependencyFormTests(TestCase):
             "title": "Chain",
             "kind": "chain",
             "priority": "1",
-            "color": "#0666c0",
+            "color": PRESET,
             "weekdays": ["0"],
             **extra,
         }
@@ -268,7 +268,7 @@ class DependencyFormTests(TestCase):
                 "title": "Dentist",
                 "kind": "single",
                 "priority": "1",
-                "color": "#0666c0",
+                "color": PRESET,
                 "start_0": "2026-12-08",
                 "start_1": "10:00",
                 "duration_minutes": "30",

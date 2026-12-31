@@ -10,7 +10,7 @@ from planner.forms import SeriesForm
 from planner.models import Series, Step, StepPart
 from planner.services import scheduler as sch
 
-from .helpers import AMS, NOW, at, fresh, make_chain, plan
+from .helpers import AMS, NOW, PRESET, at, fresh, make_chain, plan
 
 DEADLINE = at(12, 17)  # ten days after the Monday the tests start on
 
@@ -171,7 +171,7 @@ class SpreadFormTests(TestCase):
             "title": "Mock exams",
             "kind": "chain",
             "priority": "3",
-            "color": "#0666c0",
+            "color": PRESET,
             "weekdays": ["0", "1"],
             "deadline_0": "2026-12-20",
             **extra,
@@ -195,7 +195,7 @@ class SpreadFormTests(TestCase):
                 "title": "Dentist",
                 "kind": "single",
                 "priority": "1",
-                "color": "#0666c0",
+                "color": PRESET,
                 "start_0": "2026-12-08",
                 "start_1": "10:00",
                 "duration_minutes": "30",
