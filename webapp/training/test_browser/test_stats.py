@@ -41,3 +41,14 @@ class TestStats(BrowserTestCase):
         self.page.get_by_role("link", name="year", exact=True).click()
         expect(self.page.locator(".stats-periods a[aria-current]")).to_have_text("year")
         self.assert_no_js_errors()
+
+    def test_charts_side_by_side_are_level(self) -> None:
+        train(None, timezone.now(), {make_exercise("Back squat"): [(8, "120")]}, user=self.user)
+        self.page.goto(self.url(reverse("training:stats")))
+        plots = self.page.locator(".stats-charts-three .stats-plot")
+        expect(plots).to_have_count(3)
+        for width in (1280, 768):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 900})
+                tops = plots.evaluate_all("plots => plots.map(plot => Math.round(plot.getBoundingClientRect().top))")
+                self.assertEqual(len(set(tops)), 1, tops)
