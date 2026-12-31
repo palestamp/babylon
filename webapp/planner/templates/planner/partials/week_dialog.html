@@ -23,30 +23,20 @@
         </template>
         <template x-if="item.of === 'item'">
           <div>
-            <template x-if="item.step || item.meeting"><p class="modal-series"><a :href="item.series_url" title="open series" x-text="item.series"></a></p></template>
+            <template x-if="item.step"><p class="modal-series"><a :href="item.series_url" title="open series" x-text="item.series"></a></p></template>
             <h3>
               <template x-if="item.step">
                 <span><span x-text="`${item.step.position}. ${item.step.title || ''}`"></span>
                   <template x-if="item.step.parts"><span class="modal-part" :title="`part ${item.step.part} of ${item.step.parts}`" x-text="`${item.step.part}/${item.step.parts}`"></span></template>
                 </span>
               </template>
-              <template x-if="item.meeting"><span x-text="item.meeting.title"></span></template>
-              <template x-if="!item.step && !item.meeting"><a :href="item.series_url" title="open series" x-text="item.kept ? 'Kept free' : item.series"></a></template>
+              <template x-if="!item.step"><a :href="item.series_url" title="open series" x-text="item.series"></a></template>
               <template x-if="item.why"><span class="modal-tip" tabindex="0" role="note" :data-tip="item.why" :aria-label="`why here: ${item.why}`">?</span></template>
             </h3>
             <template x-if="item.step && item.step.description"><p class="modal-description" x-text="item.step.description"></p></template>
-            <template x-if="item.meeting && item.meeting.location"><p class="modal-description" x-text="item.meeting.location"></p></template>
-            <template x-if="item.pinned || item.late || item.overlap || item.imported || item.wait || item.unsynced || item.kept">
+            <template x-if="item.pinned || item.late || item.overlap || item.imported || item.wait">
               <div class="chips modal-status">
                 <template x-if="item.imported"><span class="chip chip-google">{% include './google.html' %}</span></template>
-                <template x-if="item.unsynced"><span class="chip">not in your work calendar yet</span></template>
-                <template x-if="item.kept">
-                  <form method="post" :action="item.kept.url" class="planner-inline">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <input type="hidden" name="start" :value="item.kept.start" />
-                    <button type="submit" class="btn btn-link btn-sm p-0" title="let the planner put projects here again">Use this time again</button>
-                  </form>
-                </template>
                 <template x-if="item.pinned"><span class="chip" x-text="item.pinned"></span></template>
                 <template x-if="item.unpin">
                   <form method="post" :action="item.unpin" class="planner-inline">

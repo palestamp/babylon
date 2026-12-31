@@ -9,7 +9,7 @@ from webapp.mcp_server.registry import Args, ToolError
 from webapp.mcp_server.text import tsv
 
 from ..models import Series, Step, StepPart
-from ..services import config, meetings, scheduler
+from ..services import scheduler
 from ..services.amounts import work_left
 from ..services.overview import Standing, label_rows, standings
 from ..solver import in_minutes
@@ -90,7 +90,6 @@ def _when(o: scheduler.Occurrence | scheduler.LabelOccurrence) -> list[object]:
 def planner_plan(data: Data, _args: Args) -> str:
     start, end = _range(data)
     snapshot, result = scheduler.current_synced()
-    titled = snapshot.work is not None and config.assistant_reads_meetings()
     entries = [
         (
             o.start,
@@ -98,7 +97,7 @@ def planner_plan(data: Data, _args: Args) -> str:
                 *_when(o),
                 f"s{o.series.pk}",
                 o.series.kind,
-                o.meeting.title if o.meeting is not None and o.meeting.title else o.series.title,
+                o.series.title,
                 f"t{o.step.pk} {step_label(o.step)}" if o.step is not None else "",
                 f"p{o.part_pk} {o.part}/{o.parts}" if o.step is not None and o.part_pk else "",
                 when(o.key) if o.step is None else "",
@@ -113,7 +112,7 @@ def planner_plan(data: Data, _args: Args) -> str:
                 o.why,
             ],
         )
-        for o in (meetings.shown(result.occurrences, snapshot.work) if titled else result.occurrences)
+        for o in result.occurrences
         if o.end > start and o.start < end
     ]
     entries += [

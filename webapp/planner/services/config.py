@@ -14,8 +14,6 @@ from .clouds import DEPTHS, SIZES
 
 WORK_HOURS = "work_hours_label"  # the label that covers your working hours, by its pk: picked, not typed as a number
 
-MEETING_TITLES = "assistant_reads_meetings"  # stored (as 1): the assistant may read what your work meetings are called
-
 LOOK = "event_"  # the settings of how events look in the week: a choice or a slider each, see `look`
 
 
@@ -186,17 +184,6 @@ def set_work_hours(label: Label | None) -> None:
         Setting.objects.filter(key=WORK_HOURS).delete()
     else:
         Setting.objects.update_or_create(key=WORK_HOURS, defaults={"value": label.pk})
-
-
-def assistant_reads_meetings() -> bool:
-    return Setting.objects.filter(key=MEETING_TITLES, value=1).exists()
-
-
-def set_assistant_reads_meetings(allowed: bool) -> None:
-    if allowed:
-        Setting.objects.update_or_create(key=MEETING_TITLES, defaults={"value": 1})
-    else:
-        Setting.objects.filter(key=MEETING_TITLES).delete()
 
 
 def save(new: dict[str, int | None]) -> None:

@@ -2,7 +2,6 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from dateutil.rrule import rrulestr
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
@@ -136,12 +135,6 @@ class Series(CheckedInClean):
         validators=[RegexValidator(r"^[0-6]{1,7}$", "Digits 0 (Monday) to 6 (Sunday).")],
         help_text="Digits 0 (Monday) to 6 (Sunday) on which a step may be placed.",
     )
-
-    on_work_calendar = models.BooleanField(
-        "Sync to work calendar",
-        default=False,
-        help_text="Its planned work for the next two weeks is put in your work calendar, and follows what you change there.",
-    )  # (chains only: `services/work_projects.py`)
 
     # imported from Google Calendar (`services/google_sync.py`): Google owns its time, title and changed
     # occurrences, so the planner shows it read-only; only priority, draining, colour and show_on_year are yours
@@ -292,9 +285,9 @@ class StepPart(models.Model):
         help_text="It doesn't fit before later work you pinned: it takes no time, and start and end only show it.",
     )  # computed by the scheduler
 
-    pinned_at = models.DateTimeField(
-        null=True, blank=True, editable=False, help_text="When you put it there: newer than a change in your calendar?"
-    )
+    # reserved for the Google Calendar sync
+    google_event_id = models.CharField(max_length=1024, null=True, blank=True, unique=True, editable=False)
+    google_etag = models.CharField(max_length=255, blank=True, editable=False)
 
     class Meta:
         ordering = ["step_id", "index"]
@@ -309,80 +302,24 @@ class StepPart(models.Model):
 
 
 class BusyTime(models.Model):
-    """An event that keeps your work calendar busy. Google gives its time (`services/work_sync.py`), and decides which
-    there are; what it is called comes from your work laptop, if one is connected (`services/laptop.py`)."""
+    """Time your work calendar says you are busy, and nothing more: free/busy access gives no title and no id. Rewritten
+    by every read (`services/work_sync.py`); the times of a series neither overlap nor touch."""
 
     series = models.ForeignKey(
         Series, on_delete=models.CASCADE, related_name="busy_times", limit_choices_to={"kind": "busy"}
     )
     start = models.DateTimeField()
     end = models.DateTimeField()
-    google_id = models.CharField(max_length=1024, blank=True, help_text="Empty: read before events were told apart.")
-    uid = models.CharField(max_length=1024, blank=True, help_text="Its iCalendar id, shared by a whole series.")
-    link = models.CharField(max_length=2048, blank=True, help_text="Opens it in Google Calendar.")
-    title = models.CharField(max_length=500, blank=True)
-    location = models.CharField(max_length=500, blank=True)
 
     class Meta:
-        ordering = ["start", "end"]
+        ordering = ["start"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["series", "google_id"], condition=~Q(google_id=""), name="planner_busy_time_google_unique"
-            ),
+            models.UniqueConstraint(fields=["series", "start"], name="planner_busy_time_unique"),
             models.CheckConstraint(condition=Q(end__gt=F("start")), name="planner_busy_time_has_length"),
         ]
 
     def __str__(self) -> str:
         return f"{self.series.title} {self.start:%Y-%m-%d %H:%M}-{self.end:%Y-%m-%d %H:%M}"
-
-
-class WorkBlock(models.Model):
-    """The event in your work calendar that stands for one part of a project (`services/work_projects.py`). What both sides
-    last agreed on is kept apart from what was sent and what was seen, to tell who changed something. No part of undo: it
-    says how things are in the other calendar. So it names its part by number, as undo makes parts anew."""
-
-    part_id = models.PositiveBigIntegerField(unique=True)
-    uid = models.CharField(
-        max_length=1024, blank=True, help_text="Its iCalendar id; empty: the laptop has not made it."
-    )
-    title = models.CharField(max_length=500, blank=True)  # as last sent
-    notes = models.TextField(blank=True)
-    agreed_start = models.DateTimeField(null=True, blank=True)
-    agreed_end = models.DateTimeField(null=True, blank=True)
-    # one change at a time is under way, until the calendar shows it
-    sent_start = models.DateTimeField(null=True, blank=True)
-    sent_end = models.DateTimeField(null=True, blank=True)
-    sent_at = models.DateTimeField(null=True, blank=True)
-    written = models.BooleanField(default=False, help_text="The laptop has saved what was sent.")
-    removed_at = models.DateTimeField(null=True, blank=True, help_text="When the laptop deleted it.")
-    # where the calendar has it: what Google lists, else what the laptop says
-    seen_start = models.DateTimeField(null=True, blank=True)
-    seen_end = models.DateTimeField(null=True, blank=True)
-    changed_at = models.DateTimeField(null=True, blank=True, help_text="When it last changed in Google.")
-    listed = models.BooleanField(default=False, help_text="Google lists it (not one that is marked as free).")
-    missing_since = models.DateTimeField(null=True, blank=True, help_text="When Google stopped listing it.")
-    vouched = models.BooleanField(default=False, help_text="Google doesn't list it, but the laptop has it.")
-    absent = models.BooleanField(default=False, help_text="The laptop doesn't have it.")
-    problem = models.CharField(max_length=500, blank=True, help_text="Why the laptop can't change it.")
-    refused = models.CharField(max_length=500, blank=True, help_text="Why Babylon didn't follow a change.")
-
-    def __str__(self) -> str:
-        return f"{self.title} (part {self.part_id})"
-
-
-class KeptFree(models.Model):
-    """Time you cleared by deleting a project's event in your work calendar: no project goes there, or the same work would
-    be planned right back."""
-
-    start = models.DateTimeField()
-    end = models.DateTimeField()
-
-    class Meta:
-        ordering = ["start"]
-        verbose_name_plural = "time kept free"
-
-    def __str__(self) -> str:
-        return f"{self.start:%Y-%m-%d %H:%M}-{self.end:%Y-%m-%d %H:%M}"
 
 
 class Skip(models.Model):
@@ -512,7 +449,7 @@ class GoogleSync(models.Model):
     (`services/google_sync.py`), and your work calendar (`busy`, `services/work_sync.py`)."""
 
     calendar_id = models.CharField(max_length=255)
-    busy = models.BooleanField(default=False, help_text="The work calendar: only its times are read.")
+    busy = models.BooleanField(default=False, help_text="The work calendar: only when it is busy is read.")
     sync_token = models.CharField(max_length=1024, blank=True, help_text="Empty: the next sync reads everything.")
     synced_at = models.DateTimeField(null=True, blank=True, help_text="The last sync that worked.")
     tried_at = models.DateTimeField(null=True, blank=True, help_text="The last sync, whether it worked or not.")
@@ -520,25 +457,6 @@ class GoogleSync(models.Model):
 
     def __str__(self) -> str:
         return f"Google Calendar {self.calendar_id}"
-
-
-class WorkLaptop(models.Model):
-    """The app on your work laptop that says what your meetings are called (`services/laptop.py`). One at most. Only the
-    hash of its key is stored."""
-
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
-    key_hash = models.CharField(max_length=64, unique=True, editable=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-    seen_at = models.DateTimeField(null=True, blank=True, help_text="When it last reported.")
-    version = models.PositiveIntegerField(default=0, help_text="Of the app.")
-    error = models.CharField(max_length=500, blank=True, help_text="Why it couldn't read the calendar.")
-    refreshed_at = models.DateTimeField(
-        null=True, blank=True, help_text="When it was last told to refresh Apple Calendar."
-    )
-    refresh_error = models.CharField(max_length=500, blank=True, help_text="Why it couldn't do that.")
-
-    def __str__(self) -> str:
-        return f"Work laptop of {self.user}"
 
 
 class Revision(models.Model):

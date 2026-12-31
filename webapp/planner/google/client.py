@@ -1,11 +1,11 @@
 """The Google Calendar API, read through a service account: the calendar is shared with its address, so there is
-no consent screen and nothing to renew by hand. `events.list` reads the invitations, and the times of a calendar that is
-only shared as "See only free/busy": its events then have an id, a time and a link, but no title."""
+no consent screen and nothing to renew by hand. `events.list` reads the invitations; `freeBusy.query` reads when a
+calendar is busy, which is all that one shared as "See only free/busy" gives."""
 
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, tzinfo
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -16,10 +16,13 @@ from google.oauth2 import service_account
 
 from webapp import http_client
 
-SCOPES = ["https://www.googleapis.com/auth/calendar.events.readonly"]
+SCOPES = [
+    "https://www.googleapis.com/auth/calendar.events.readonly",
+    "https://www.googleapis.com/auth/calendar.freebusy",
+]
 API = "https://www.googleapis.com/calendar/v3"
 PAGE_SIZE = 250
-MEETINGS_PAGE_SIZE = 2500  # the most Google gives at once: a year of meetings in a page or two
+BUSY_RANGE = timedelta(days=31)  # asked for at once: Google refuses a free/busy query over too long a time
 # what a calendar is shared with, in the words of Google Calendar
 DETAILS = "See all event details"
 FREE_BUSY = "See only free/busy (hide details)"
@@ -39,18 +42,6 @@ class Listing:
     sync_token: str = ""
 
 
-@dataclass(frozen=True)
-class Meeting:
-    """An event that keeps a calendar busy. `id` is its own (an occurrence's too), `uid` the one a whole series shares."""
-
-    id: str
-    uid: str
-    start: datetime
-    end: datetime
-    link: str = ""
-    changed: datetime | None = None
-
-
 def _google_message(response: requests.Response) -> str:
     try:
         return str(response.json()["error"]["message"])
@@ -58,27 +49,8 @@ def _google_message(response: requests.Response) -> str:
         return response.reason or str(response.status_code)
 
 
-def _stamp(moment: datetime) -> str:
-    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
-
-
-def _moment(given: dict[str, str], tz: tzinfo) -> datetime:
-    """A start or an end: a time, or a whole day in `tz`."""
-    if "dateTime" in given:
-        return datetime.fromisoformat(given["dateTime"]).astimezone(UTC)
-    return datetime.combine(date.fromisoformat(given["date"]), time.min, tz).astimezone(UTC)
-
-
-def _is_busy(item: dict[str, Any]) -> bool:
-    """(The last two are only known of a calendar shared with more than free/busy.)"""
-    declined = any(a.get("self") and a.get("responseStatus") == "declined" for a in item.get("attendees", ()))
-    return item.get("status") != "cancelled" and item.get("transparency") != "transparent" and not declined
-
-
-def _meeting(item: dict[str, Any], tz: tzinfo) -> Meeting:
-    start, end = _moment(item["start"], tz), _moment(item["end"], tz)
-    changed = datetime.fromisoformat(item["updated"]) if "updated" in item else None
-    return Meeting(item["id"], item["iCalUID"], start, end, item.get("htmlLink", ""), changed)
+def _moment(value: str) -> datetime:
+    return datetime.fromisoformat(value).astimezone(UTC)
 
 
 class Client:
@@ -116,49 +88,61 @@ class Client:
         if sync_token:
             params["syncToken"] = sync_token
         if time_min is not None:
-            params["timeMin"] = _stamp(time_min)
+            params["timeMin"] = time_min.astimezone(UTC).isoformat().replace("+00:00", "Z")
         if ical_uid:
             params["iCalUID"] = ical_uid
-        return self._pages(calendar_id, params, DETAILS)
-
-    def meetings(self, calendar_id: str, begin: datetime, end: datetime, tz: tzinfo) -> list[Meeting]:
-        """The events that keep a calendar busy between two times, recurring ones one by one, whole or not at all: anything
-        that can't be read raises. All-day events are days in `tz`. Of a calendar shared as `FREE_BUSY` Google lists only
-        what counts as busy, without titles."""
-        params = {
-            "maxResults": MEETINGS_PAGE_SIZE,
-            "singleEvents": "true",
-            "timeMin": _stamp(begin),
-            "timeMax": _stamp(end),
-            "fields": "nextPageToken,items(id,iCalUID,status,updated,transparency,start,end,htmlLink,"
-            "attendees(self,responseStatus))",
-        }
-        items = self._pages(calendar_id, params, FREE_BUSY).items
-        try:
-            found = [_meeting(item, tz) for item in items if _is_busy(item)]
-        except (KeyError, TypeError, ValueError) as error:
-            raise GoogleError(f"Google didn't say when the calendar {calendar_id} is busy.") from error
-        return [meeting for meeting in found if meeting.end > meeting.start]
-
-    def _pages(self, calendar_id: str, params: dict[str, Any], access: str) -> Listing:
-        listing, params = Listing(), dict(params)
+        listing = Listing()
         url = f"{API}/calendars/{quote(calendar_id, safe='')}/events"
         while True:
-            page = self._get(url, dict(params), calendar_id, access)
+            page = self._get(url, dict(params), calendar_id)
             listing.items.extend(page.get("items", []))
             if "nextPageToken" not in page:
                 listing.sync_token = page.get("nextSyncToken", "")
                 return listing
             params["pageToken"] = page["nextPageToken"]
 
+    def busy(self, calendar_id: str, begin: datetime, end: datetime, zone: str) -> list[tuple[datetime, datetime]]:
+        """When a calendar is busy between two times (UTC, cut off at both), whole or not at all: a part of it that can't
+        be read raises. The days of its all-day events are asked for in the time zone `zone`."""
+        found: list[tuple[datetime, datetime]] = []
+        cursor, end = begin.astimezone(UTC), end.astimezone(UTC)
+        while cursor < end:
+            until = min(cursor + BUSY_RANGE, end)
+            found += self._busy(calendar_id, cursor, until, zone)
+            cursor = until
+        return found
+
+    def _busy(self, calendar_id: str, begin: datetime, end: datetime, zone: str) -> list[tuple[datetime, datetime]]:
+        body = {
+            "timeMin": begin.isoformat(),
+            "timeMax": end.isoformat(),
+            "timeZone": zone,
+            "items": [{"id": calendar_id}],
+        }
+        response = self._answer(
+            lambda headers: http_client.post_json(f"{API}/freeBusy", json=body, headers=headers), calendar_id, FREE_BUSY
+        )
+        try:
+            calendars = {name.lower(): found for name, found in response.json()["calendars"].items()}
+            calendar = calendars[calendar_id.lower()]
+            errors = [str(error["reason"]) for error in calendar.get("errors", [])]
+            times = [] if errors else [(_moment(each["start"]), _moment(each["end"])) for each in calendar["busy"]]
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise GoogleError(f"Google didn't say when the calendar {calendar_id} is busy.") from error
+        if "notFound" in errors:  # said of the calendar, in an answer that is otherwise fine
+            raise self._not_shared(calendar_id, FREE_BUSY)
+        if errors:
+            raise GoogleError(f"Google can't say when the calendar {calendar_id} is busy: {', '.join(errors)}.")
+        return times
+
     def _not_shared(self, calendar_id: str, access: str) -> GoogleError:
         return GoogleError(
             f'The calendar {calendar_id} isn\'t shared with {self.email}: share it there with "{access}".'
         )
 
-    def _get(self, url: str, params: dict[str, Any], calendar_id: str, access: str) -> dict[str, Any]:
+    def _get(self, url: str, params: dict[str, Any], calendar_id: str) -> dict[str, Any]:
         response = self._answer(
-            lambda headers: http_client.get(url, params=params, headers=headers), calendar_id, access
+            lambda headers: http_client.get(url, params=params, headers=headers), calendar_id, DETAILS
         )
         result: dict[str, Any] = response.json()
         return result

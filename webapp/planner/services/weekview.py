@@ -94,19 +94,12 @@ class Block(Span):
         occurrence = self.occurrence
         if occurrence.assumed:
             return "Calendar not read"  # no meeting, so not to be taken for one
-        if occurrence.kept:
-            return "Kept free"
-        if occurrence.meeting is not None and occurrence.meeting.title:
-            return occurrence.meeting.title
         return occurrence.series.title if occurrence.step is None else occurrence.step.title
 
     @property
     def context(self) -> str:
-        """The chain a step belongs to, unless the step's own name already starts with it ("Ulysses 13"), or where a
-        meeting is."""
+        """The chain a step belongs to, unless the step's own name already starts with it ("Ulysses 13")."""
         occurrence = self.occurrence
-        if occurrence.meeting is not None:
-            return occurrence.meeting.location
         if occurrence.step is None:
             return ""
         series, step = occurrence.series.title.strip(), occurrence.step.title.strip()
@@ -119,7 +112,7 @@ class Block(Span):
     def label(self) -> str:
         occurrence = self.occurrence
         if occurrence.step is None:
-            return self.name if occurrence.meeting is not None or occurrence.kept else occurrence.series.title
+            return occurrence.series.title
         label = f"{occurrence.series.title} – {occurrence.step.position}. {occurrence.step.title}"
         return f"{label} ({occurrence.part}/{occurrence.parts})" if occurrence.parts > 1 else label
 

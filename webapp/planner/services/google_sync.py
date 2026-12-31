@@ -11,7 +11,7 @@ changed occurrences), then write everything in one transaction and re-plan. A sy
 imported series it didn't see. Failures are kept in `GoogleSync.error` for the settings page; the next sync tries
 again. Writes from Google are not undoable (no `Revision`).
 
-`sync_all` also reads the times of your work calendar (`work_sync.py`).
+`sync_all` also reads when your work calendar is busy (`work_sync.py`).
 """
 
 import logging

@@ -13,11 +13,8 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
-from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_POST
 from django_htmx.http import HttpResponseClientRedirect
-from pydantic import ValidationError
 
 from . import palette
 from .actions import (
@@ -49,7 +46,6 @@ from .forms import (
 )
 from .models import (
     DayBudget,
-    KeptFree,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -59,20 +55,8 @@ from .models import (
     Skip,
     Step,
     StepPart,
-    WorkBlock,
 )
-from .services import (
-    config,
-    editing,
-    google_sync,
-    history,
-    laptop,
-    meetings,
-    priorities,
-    scheduler,
-    work_calendar,
-    work_projects,
-)
+from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.amounts import Left, work_left
 from .services.clouds import DEPTHS, SIZES, clouds
 from .services.editing import PlannerError
@@ -196,7 +180,7 @@ def week(request: HttpRequest) -> HttpResponse:
     movable = scheduler.movable_part_pks(snapshot)
     actionable = set(scheduler.next_part_pks(snapshot).values())
     grid = build_week(
-        meetings.shown(result.occurrences, snapshot.work),
+        result.occurrences,
         _shown_monday(request.GET, now),
         now,
         timezone.get_current_timezone(),
@@ -208,7 +192,6 @@ def week(request: HttpRequest) -> HttpResponse:
     tomorrow = timezone.localdate(now) + timedelta(days=1)
     work_label = snapshot.work.hours if snapshot.work is not None else None
     today = next((day for day in grid.days if day.today), None)
-    synced = work_projects.status(snapshot, now)
     return render(
         request,
         "planner/week.html",
@@ -224,10 +207,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "agenda": agenda(today, now) if today is not None else [],
             "today_first": "start" not in request.GET,  # a phone opens on Today, unless a week was asked for
             "this_week": monday_of(timezone.localdate(now)),
-            "dialogs": week_dialogs(grid, actionable, tomorrow, work_label, synced.parts),
-            "synced": synced,
-            "laptop": laptop.current() if synced.count else None,
-            "laptop_writes": laptop.WRITES,
+            "dialogs": week_dialogs(grid, actionable, tomorrow, work_label),
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.tiring),
             "warning": result.warning,
@@ -1020,17 +1000,12 @@ def _work_context(labels: list[LabelRow]) -> dict[str, object]:
         return {"configured": False}
     now, series = timezone.now(), work_calendar.series()
     work = work_calendar.load(series, {row.label.pk for row in labels if row.times})
-    connected = laptop.current()
     return {
         "configured": True,
         "calendar": django_settings.GOOGLE_WORK_CALENDAR_ID,
         "series": series,
         "read_at": work.read_at,
         "ahead": sum(end > now for _, end in work.busy),
-        "laptop": connected,
-        "outdated": connected is not None and 0 < connected.version < laptop.VERSION,
-        "named": laptop.named(work, now),
-        "assistant_reads": config.assistant_reads_meetings(),
         "warning": work.warning(now),
         "hours": WorkHoursForm(initial={"label": work.hours}),
     }
@@ -1046,87 +1021,6 @@ def work_hours(request: HttpRequest) -> HttpResponse:
     else:
         messages.warning(request, "That is not one of your labels.")
     return HttpResponseRedirect(reverse("planner:settings") + "#google")
-
-
-@action("changed what the assistant may read")
-def meeting_titles(request: HttpRequest) -> HttpResponse:
-    """Whether the assistant sees what your work meetings are called, or only that you are busy."""
-    allowed = "allowed" in request.POST
-    config.set_assistant_reads_meetings(allowed)
-    changing(request, f"The assistant {'may read' if allowed else "doesn't see"} the titles of your work meetings")
-    return HttpResponseRedirect(reverse("planner:settings") + "#laptop")
-
-
-@require_POST
-@never_cache
-def laptop_connect(request: HttpRequest) -> HttpResponse:
-    """The command that installs the app on your work laptop, with a new key in it: shown this once."""
-    if not work_calendar.configured():
-        messages.warning(request, "There is no work calendar: set GOOGLE_WORK_CALENDAR_ID first.")
-        return HttpResponseRedirect(reverse("planner:settings") + "#google")
-    assert request.user.is_authenticated  # (`LoginRequiredMiddleware`)
-    key = laptop.connect(request.user)
-    script = request.build_absolute_uri(reverse("planner:laptop_installer"))
-    command = f"curl -fsSL -H 'Authorization: Bearer {key}' '{script}' | bash"
-    return render(request, "planner/laptop.html", {"command": command})
-
-
-@require_POST
-def laptop_disconnect(request: HttpRequest) -> HttpResponse:
-    laptop.disconnect()
-    messages.success(request, "The work laptop is disconnected, and the titles and locations it sent are deleted.")
-    return HttpResponseRedirect(reverse("planner:settings") + "#laptop")
-
-
-@require_POST
-def work_refusal_seen(request: HttpRequest, pk: int) -> HttpResponse:
-    """You read why a change in your work calendar wasn't followed."""
-    WorkBlock.objects.filter(pk=pk).update(refused="")
-    return back(request)
-
-
-@action("used time you had kept free")
-def kept_free_release(request: HttpRequest) -> HttpResponse:
-    """Let projects have the time again that you cleared in your work calendar."""
-    with refusals(request):
-        start = posted_occurrence(request)
-        if not KeptFree.objects.filter(start__lte=start, end__gt=start).delete()[0]:
-            raise PlannerError("That time isn't kept free any more.")
-        scheduler.replan()
-    return back(request)
-
-
-def _no_such_key() -> HttpResponse:
-    said = "Babylon doesn't know this key: connect the laptop again in the planner's settings."
-    return JsonResponse({"error": said}, status=401, headers={"WWW-Authenticate": "Bearer"})
-
-
-@login_not_required
-@require_GET
-@never_cache
-def laptop_installer(request: HttpRequest) -> HttpResponse:
-    found = laptop.with_key(request.headers.get("Authorization", ""))
-    if found is None:
-        return _no_such_key()
-    address = request.build_absolute_uri(reverse("planner:laptop_report"))
-    return HttpResponse(laptop.installer(found[1], address), content_type="text/x-shellscript; charset=utf-8")
-
-
-@login_not_required
-@csrf_exempt
-@require_POST
-def laptop_report(request: HttpRequest) -> HttpResponse:
-    """What the app on your work laptop sends. Only its key is accepted, never a session, so there is no CSRF to guard
-    against."""
-    found = laptop.with_key(request.headers.get("Authorization", ""))
-    if found is None:
-        return _no_such_key()
-    try:
-        report = laptop.Report.model_validate_json(request.body)
-    except ValidationError as error:
-        return JsonResponse({"error": f"{error.error_count()} mistakes in the report"}, status=400)
-    laptop.store(found[0], report)
-    return JsonResponse({"received": len(report.events)} | laptop.answer(found[0], report))
 
 
 @require_POST
