@@ -2017,6 +2017,7 @@ button.week-event.assumed {
   display: none;
 }
 
+.step:target .step-row,
 .step-row:hover {
   background: var(--paper-alt);
 }
@@ -2470,9 +2471,25 @@ button.week-event.assumed {
   text-decoration: none;
 }
 
-.year-tracks :is(.year-track, .track-week):focus-visible {
+.year-tracks .track-label:focus-visible {
+  outline: 0;
+}
+
+.year-tracks :is(.track-label:focus-visible::after, .track-week:focus-visible) {
   outline: 1px solid var(--ink);
   outline-offset: -1px;
+}
+
+/* the whole line leads to its series, but for the marks, which lead to their steps */
+.track-label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.planner .track-label {
+  color: inherit;
+  text-decoration: inherit;
 }
 
 .track-label {
@@ -2499,7 +2516,9 @@ button.week-event.assumed {
 
 .track-scale {
   position: relative;
+  isolation: isolate; /* over the link of the line */
   height: 100%;
+  pointer-events: none; /* but for its marks */
 }
 
 .track-span {
@@ -2519,6 +2538,19 @@ button.week-event.assumed {
   height: 12px;
   min-width: 3px;
   background: var(--series);
+  pointer-events: auto;
+}
+
+/* as thin as a mark is, it is easy to hit; the room around it lies under the other marks, so each keeps its own clicks */
+.year-mark::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -7px -4px;
+}
+
+.year-mark:hover {
+  outline: 1px solid var(--ink);
 }
 
 .year-event .year-mark {
@@ -2527,7 +2559,7 @@ button.week-event.assumed {
 }
 
 .year-mark.done {
-  opacity: 0.48;
+  background: color-mix(in srgb, var(--series) 48%, transparent); /* no opacity: it would lift the room around it */
 }
 
 /* now: a line down the current week, as far into it as the week has gone, like the week's */

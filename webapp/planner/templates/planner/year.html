@@ -12,8 +12,8 @@
     </div>
 
     {% if year.months %}
-      {# pointing at a series lights up its line in every month #}
-      <style>{% for entry in year.entries %}.year-tracks:has([data-series="{{ entry.series.pk }}"]:is(:hover, :focus-visible)) [data-series="{{ entry.series.pk }}"]{% if not forloop.last %},{% endif %}{% endfor %} { background: var(--paper-alt); text-decoration: underline; }</style>
+      {# pointing at a series lights up its line in every month; a mark leads to its step (not by Tab: the series' page lists them) #}
+      <style>{% for entry in year.entries %}.year-tracks:has([data-series="{{ entry.series.pk }}"]:hover, [data-series="{{ entry.series.pk }}"] :focus-visible) [data-series="{{ entry.series.pk }}"]{% if not forloop.last %},{% endif %}{% endfor %} { background: var(--paper-alt); text-decoration: underline; }</style>
 
       <div class="year-tracks">
         {% for month in year.months %}
@@ -35,22 +35,22 @@
             </div>
             {% for track in month.tracks %}
               {% with entry=track.entry %}
-                <a class="year-track{% if not entry.chain %} year-event{% endif %}{% if entry.finished %} finished{% endif %}"
-                   data-series="{{ entry.series.pk }}" href="{% url 'planner:series_detail' entry.series.pk %}"
+                <div class="year-track{% if not entry.chain %} year-event{% endif %}{% if entry.finished %} finished{% endif %}"
+                   data-series="{{ entry.series.pk }}"
                    style="--series: {{ entry.series.color }}"
                    title="{{ entry.series.title }}: {{ entry.first|date:'j M Y' }} – {{ entry.last|date:'j M Y' }}{% if entry.chain %}, {{ entry.times }} part{{ entry.times|pluralize }}{% if entry.finished %}, finished{% elif entry.late %}, late{% endif %}{% endif %}">
-                  <span class="track-label">
+                  <a class="track-label" href="{% url 'planner:series_detail' entry.series.pk %}">
                     <span class="track-title">{{ entry.series.title }}</span>
                     {% if entry.finished %}<span class="visually-hidden">finished</span>{% endif %}
-                  </span>
+                  </a>
                   <span class="track-scale">
                     {% for bar in track.bars %}
                       <span class="track-span" style="left: {{ bar.left|stringformat:'.3f' }}%; width: {{ bar.width|stringformat:'.3f' }}%">
-                        {% for mark in bar.marks %}<span class="year-mark{% if mark.occurrence.done %} done{% endif %}" style="left: min({{ mark.left|stringformat:'.3f' }}%, 100% - 3px); width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – done{% endif %}"></span>{% endfor %}
+                        {% for mark in bar.marks %}<a class="year-mark{% if mark.occurrence.done %} done{% endif %}" href="{% url 'planner:series_detail' entry.series.pk %}{% if mark.occurrence.step %}#step-{{ mark.occurrence.step.pk }}{% endif %}" tabindex="-1" aria-label="{{ mark.label }}, {{ mark.occurrence.start|date:'j F' }}" style="left: min({{ mark.left|stringformat:'.3f' }}%, 100% - 3px); width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – done{% endif %}"></a>{% endfor %}
                       </span>
                     {% endfor %}
                   </span>
-                </a>
+                </div>
               {% endwith %}
             {% endfor %}
             <div class="track-guides" aria-hidden="true">
