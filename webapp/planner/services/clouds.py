@@ -1,6 +1,7 @@
 """The noise map that lies over a week: where it is dark, the events of the week page have their grain (`planner.css`).
 
-Perlin noise from a seed, the year and the number of the week, so every week has clouds of its own and keeps them.
+Perlin noise from a seed, the year and the number of the week, so every week has clouds of its own and keeps them. Their
+size and their depth are picked in the settings (`config.LOOKS`), a step from 1 to `SIZES` and to `len(DEPTHS)`.
 """
 
 from functools import lru_cache
@@ -13,9 +14,19 @@ from PIL import Image
 type Grid = NDArray[np.float64]
 
 HEIGHT, WIDTH = 360, 420  # stretched over the seven days, it is smooth enough for that
-OCTAVES = ((4, 5, 1.0), (8, 10, 0.5), (16, 20, 0.22))  # cells down, cells across, share
-LIGHT, DARK = 0.4, 1.05  # the share of the map without any grain, and where the grain would be at its densest
-DENSEST = 0.73
+CELLS = ((16, 20), (11, 14), (7, 9), (4, 5), (3, 4), (2, 3))  # by size: down and across, the larger the fewer
+OCTAVES = ((1, 1.0), (2, 0.5), (4, 0.22))  # times as many cells, share
+# by depth: the share of the map that is at its clearest, where it would be at its densest, and the opacity of both
+DEPTHS = (
+    (0.0, 1.0, 0.15, 0.55),
+    (0.1, 1.0, 0.1, 0.6),
+    (0.25, 1.0, 0.05, 0.66),
+    (0.4, 1.05, 0.0, 0.73),
+    (0.44, 0.95, 0.0, 0.8),
+    (0.48, 0.85, 0.0, 0.86),
+    (0.5, 0.72, 0.0, 0.92),
+)
+SIZES = len(CELLS)
 
 
 def _smooth(t: Grid) -> Grid:
@@ -39,15 +50,19 @@ def _perlin(random: np.random.Generator, down: int, across: int) -> Grid:
     return top * (1 - v) + bottom * v
 
 
-@lru_cache(maxsize=16)
-def clouds(year: int, week: int) -> bytes:
+@lru_cache(maxsize=32)
+def clouds(year: int, week: int, size: int, depth: int) -> bytes:
     """The map of an ISO week as a WebP whose opacity is how dense the grain is."""
     random = np.random.default_rng((year, week))
-    noise = sum((share * _perlin(random, down, across) for down, across, share in OCTAVES), np.zeros((HEIGHT, WIDTH)))
+    down, across = CELLS[size - 1]
+    light, dark, clearest, densest = DEPTHS[depth - 1]
+    octaves = (share * _perlin(random, down * times, across * times) for times, share in OCTAVES)
+    noise = sum(octaves, np.zeros((HEIGHT, WIDTH)))
     ranks = noise.ravel().argsort().argsort().reshape(noise.shape) / noise.size  # as much light and dark in every week
-    dark = np.clip((ranks - LIGHT) / (DARK - LIGHT), 0, 1)
+    dense = np.clip((ranks - light) / (dark - light), 0, 1)
+    dense = dense * dense * (3 - 2 * dense)
     pixels = np.zeros((HEIGHT, WIDTH, 4), np.uint8)
-    pixels[..., 3] = (dark * dark * (3 - 2 * dark) * DENSEST * 255).round()
+    pixels[..., 3] = ((clearest + (densest - clearest) * dense) * 255).round()
     file = BytesIO()
     Image.fromarray(pixels).save(file, "WEBP", lossless=True, exact=True)
     return file.getvalue()

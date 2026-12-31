@@ -481,22 +481,33 @@ class WorkHoursForm(BootstrapFormMixin, forms.Form):
 
 
 class SettingsForm(BootstrapFormMixin, forms.Form):
-    """One field per planner setting (see `services/config.py`): a checkbox for a flag, else a whole number, where empty
+    """One field per planner setting (see `services/config.py`): a choice, a slider or a whole number; empty
     means the default."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        self.initial = dict(self.initial)  # not the caller's: choices are shown by name
         for definition in config.definitions():
-            if definition.flag:
-                self.fields[definition.key] = forms.BooleanField(
-                    required=False, label=definition.label, help_text=definition.help
+            if definition.options:
+                names = [name for name, _label in definition.options]
+                self.fields[definition.key] = forms.TypedChoiceField(
+                    choices=definition.options,
+                    coerce=names.index,
+                    empty_value=None,
+                    required=False,
+                    label=definition.label,
+                    help_text=definition.help,
+                    widget=forms.RadioSelect,
                 )
-                self.initial[definition.key] = bool(self.initial.get(definition.key))  # a box takes 0 for checked
+                self.initial[definition.key] = names[self.initial.get(definition.key, definition.default)]
                 continue
             self.fields[definition.key] = forms.IntegerField(
                 required=False,
                 min_value=definition.minimum,
+                max_value=definition.maximum,
                 label=definition.label,
                 help_text=definition.help,
-                widget=forms.NumberInput(attrs={"placeholder": str(definition.default)}),
+                widget=forms.NumberInput(attrs={"placeholder": str(definition.default)})
+                if definition.maximum is None
+                else forms.NumberInput(attrs={"type": "range"}),
             )

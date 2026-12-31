@@ -1,7 +1,8 @@
 """The planner's global settings: a table you can edit on the settings page.
 
 Each setting has a default (the environment variable where there is one) and an optional stored value that
-wins over it. Everything here is a whole number; 0 turns the energy limits off, and a flag is 1 (on) or 0 (off)."""
+wins over it. Everything here is a whole number; 0 turns the energy limits off, and a choice is the place of
+what you picked among its options."""
 
 from dataclasses import dataclass
 
@@ -9,10 +10,11 @@ from django.conf import settings
 from django.db import transaction
 
 from ..models import Label, Setting
+from .clouds import DEPTHS, SIZES
 
 WORK_HOURS = "work_hours_label"  # the label that covers your working hours, by its pk: picked, not typed as a number
 
-EVENT_GRAIN = "event_grain"
+LOOK = "event_"  # the settings of how events look in the week: a choice or a slider each, see `look`
 
 
 @dataclass(frozen=True)
@@ -23,12 +25,79 @@ class Definition:
     help: str
     default: int
     minimum: int = 0
-    flag: bool = False  # on or off, a checkbox on the page
+    options: tuple[tuple[str, str], ...] = ()  # of a choice: its name in the page's CSS, and what you read
+    maximum: int | None = None  # of a slider
+    ends: tuple[str, str] = ("", "")  # of a slider: what its least and its most mean
 
     def shown(self, value: int) -> str:
-        if self.flag:
-            return "on" if value else "off"
-        return f"{value} {self.unit}"
+        return self.options[value][1].lower() if self.options else f"{value} {self.unit}"
+
+    def allows(self, value: int) -> bool:
+        most = len(self.options) - 1 if self.options else self.maximum
+        return self.minimum <= value and (most is None or value <= most)
+
+
+# What is drawn over the colour of an event, put together from these (`planner.css`, "the look of events"). The numbers
+# of the options are stored: add new ones at the end
+LOOKS = (
+    Definition(
+        "event_pattern",
+        "Pattern",
+        "",
+        "What is drawn over the colour of an event.",
+        1,
+        options=(("none", "None"), ("grain", "Grain"), ("whisper", "Whisper"), ("lines", "Thin lines")),
+    ),
+    Definition(
+        "event_shape",
+        "Where",
+        "",
+        "Clouds run on from one event into the next, and are different every week.",
+        0,
+        options=(
+            ("clouds", "Clouds"),
+            ("bottom", "From the bottom"),
+            ("corner", "From the corner"),
+            ("even", "All over"),
+        ),
+    ),
+    Definition(
+        "event_size",
+        "Size of the clouds",
+        f"of {SIZES}",
+        "Many small clouds, or a few that reach over days.",
+        4,
+        minimum=1,
+        maximum=SIZES,
+        ends=("small", "large"),
+    ),
+    Definition(
+        "event_depth",
+        "Depth of the clouds",
+        f"of {len(DEPTHS)}",
+        "How far the noise goes from clear to dense: a soft haze, or clouds with clear sky between them.",
+        4,
+        minimum=1,
+        maximum=len(DEPTHS),
+        ends=("shallow", "deep"),
+    ),
+    Definition(
+        "event_hues",
+        "Colours",
+        "",
+        "The colour of the event with two others beside it, or alone.",
+        0,
+        options=(("three", "Three hues"), ("one", "One colour")),
+    ),
+    Definition(
+        "event_strength",
+        "Strength",
+        "",
+        "How much of it shows.",
+        0,
+        options=(("strong", "Strong"), ("medium", "Medium"), ("faint", "Faint")),
+    ),
+)
 
 
 def definitions() -> list[Definition]:
@@ -78,21 +147,21 @@ def definitions() -> list[Definition]:
             "snapshots. A chain in progress is never deleted. 0 keeps everything.",
             30,
         ),
-        Definition(
-            EVENT_GRAIN,
-            "Grain on events",
-            "",
-            "The grainy clouds over the events of the week page, different every week. Off leaves the plain colours.",
-            1,
-            flag=True,
-        ),
+        *LOOKS,
     ]
 
 
 def values() -> dict[str, int]:
     """Every setting: the stored value, or the default (one query)."""
     stored = dict(Setting.objects.values_list("key", "value"))
-    return {d.key: stored.get(d.key, d.default) for d in definitions()}
+    found = {d.key: stored.get(d.key, d.default) for d in definitions()}
+    return found | {d.key: d.default for d in LOOKS if not d.allows(found[d.key])}
+
+
+def look() -> dict[str, str]:
+    """How events look (one query): the name of what is picked, or the step of a slider, by `pattern`, `shape`, ..."""
+    stored = values()
+    return {d.key.removeprefix(LOOK): d.options[stored[d.key]][0] if d.options else str(stored[d.key]) for d in LOOKS}
 
 
 def work_hours() -> int | None:

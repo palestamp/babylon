@@ -11,7 +11,7 @@ urlpatterns = [
     path("add/step/", views.quick_step, name="quick_step"),
     path("week/", RedirectView.as_view(pattern_name="planner:week", query_string=True)),  # where the week was
     path("manifest.webmanifest", views.manifest, name="manifest"),
-    path("clouds/<int:year>/<int:week>.webp", views.week_clouds, name="clouds"),
+    path("clouds/<int:year>/<int:week>/<int:size>/<int:depth>.webp", views.week_clouds, name="clouds"),
     path("year/", views.year, name="year"),
     path("series/", views.series_list, name="series_list"),
     path("priorities/", views.priorities_page, name="priorities"),

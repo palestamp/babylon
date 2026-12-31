@@ -28,20 +28,56 @@
               <td><label for="{{ row.field.id_for_label }}">{{ row.definition.label }}</label></td>
               <td>
                 {{ row.field.errors }}
-                {% if row.definition.flag %}
-                  {{ row.field }}
-                {% else %}
-                  {{ row.field }}
-                  <small class="text-muted">{{ row.definition.unit }}</small>
-                {% endif %}
+                {{ row.field }}
+                <small class="text-muted">{{ row.definition.unit }}</small>
                 {% if row.changed %}<span class="note">changed</span>{% endif %}
               </td>
-              <td>{% if row.definition.flag %}{{ row.definition.default|yesno:'on,off' }}{% else %}{{ row.definition.default }}{% endif %}</td>
+              <td>{{ row.definition.default }}</td>
               <td class="text-muted">{{ row.definition.help }}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
+
+      <div class="look" id="look" x-data @change="
+          const { style, dataset } = $refs.preview;
+          dataset[$event.target.closest('[data-look]').dataset.look] = $event.target.value;
+          style.setProperty('--clouds', `url(${dataset.week}/${dataset.size}/${dataset.depth}.webp)`);
+        ">
+        <h4 class="planner-subtitle">Look of events in the week</h4>
+        <div class="look-choices">
+          {% for choice in looks %}
+            {% if choice.definition.options %}
+              <fieldset data-look="{{ choice.name }}">
+                <legend>{{ choice.field.label }}</legend>
+                {{ choice.field.errors }}
+                {% for radio in choice.field %}
+                  <label>{{ radio.tag }} {{ radio.choice_label }}</label>
+                {% endfor %}
+                <small class="text-muted">{{ choice.field.help_text }}</small>
+              </fieldset>
+            {% else %}
+              <div class="look-slider" data-look="{{ choice.name }}">
+                <label for="{{ choice.field.id_for_label }}">{{ choice.field.label }}</label>
+                {{ choice.field.errors }}
+                <span>{{ choice.definition.ends.0 }} {{ choice.field }} {{ choice.definition.ends.1 }}</span>
+                <small class="text-muted" id="{{ choice.field.id_for_label }}_helptext">{{ choice.field.help_text }}</small>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+        <div class="look-preview" x-ref="preview" aria-hidden="true"{% include './partials/look.html' %}
+             data-week="{{ clouds_week }}" style="--clouds: url({{ clouds_week }}/{{ look.size }}/{{ look.depth }}.webp)">
+          {% for day in samples %}
+            <div class="look-day">
+              {% for event in day %}
+                <div class="week-event" style="--series: {{ event.color }}; --day: {{ forloop.parentloop.counter0 }}; --at: {{ event.top }}; top: {{ event.top }}%; height: {{ event.height }}%"><span class="week-text"><span class="week-title">{{ event.name }}</span></span></div>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
       <button type="submit" class="btn btn-primary btn-sm">save</button>
       <button type="submit" name="reset" value="1" class="btn btn-default btn-sm">reset all to defaults</button>
     </form>
