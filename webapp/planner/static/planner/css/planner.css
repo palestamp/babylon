@@ -766,24 +766,50 @@ button.week-event {
   text-decoration: none;
 }
 
-/* a grain of the series colour over the tint and under the text: dense at the bottom left, thinning out along a line
-   70 degrees from the horizontal. The tile is random specks, 512px at half size: one speck to a retina pixel */
-.week-event:not(.week-label, .no-room, .assumed, .done)::before {
+/* The series colour carries the grain. Two lighter hues mix with it in separate specks,
+   one spreading along the bottom, the other up the left. The event positions all three. */
+.week-event:not(.week-label, .no-room, .assumed, .done)::before,
+.week-event:not(.week-label, .no-room, .assumed, .done) .week-text::before,
+.week-event:not(.week-label, .no-room, .assumed, .done) .week-text::after {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: var(--series, var(--muted));
   mask:
-    url("../images/grain.webp") 0 0 / 256px,
-    linear-gradient(20deg, #000, transparent 85%);
+    url("../images/grain.webp") var(--grain-tile),
+    radial-gradient(ellipse var(--spread) at left bottom, #000b, #0006 50%, transparent);
   mask-composite: intersect;
   pointer-events: none;
 }
 
+.week-event::before {
+  background: var(--series, var(--muted));
+  --grain-tile: 22px 78px / 224px;
+  --spread: 140% 104%;
+}
+
+.week-text::before,
+.week-text::after {
+  background: oklch(from var(--series, var(--muted)) 0.78 calc(c * 1.4 + 0.03) calc(h + var(--hue-shift)) / 0.72);
+}
+
+.week-text::before {
+  --hue-shift: -74;
+  --grain-tile: left bottom / 216px;
+  --spread: 165% 90%;
+}
+
+.week-text::after {
+  --hue-shift: 74;
+  --grain-tile: 83px 47px / 192px;
+  --spread: 115% 120%;
+}
+
 /* an hour or less: the text reaches the bottom, so the grain gives way to it */
 @container (max-height: 3.5rem) {
-  .week-event::before {
+  .week-event::before,
+  .week-text::before,
+  .week-text::after {
     opacity: 0.4;
   }
 }
