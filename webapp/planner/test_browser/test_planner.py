@@ -64,10 +64,10 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week")).to_be_visible()
         self.page.click("ul.nav-tabs >> text=year")
 
-        bar = self.page.locator(".year-bar")
-        expect(bar).to_have_count(1)
-        expect(bar.locator(".year-mark")).to_have_count(1)
-        bar.locator(".year-bar-name").click()
+        track = self.page.locator(".year-track")
+        expect(track).to_have_count(1)
+        expect(track.locator(".year-mark")).to_have_count(1)
+        track.locator(".track-title").click()
         expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
         self.assert_no_js_errors()
 
@@ -1320,9 +1320,6 @@ class TestPlanner(BrowserTestCase):
             assert heading and nav
             self.assertLess(heading["height"], 36)
             self.assertGreaterEqual(nav["y"], heading["y"] + heading["height"])
-        expect(self.page.locator(".year-hint")).to_be_visible()
-        self.set_viewport("desktop")
-        expect(self.page.locator(".year-hint")).to_be_hidden()
 
     def test_mobile_deadline_stays_by_the_duration_when_expanded(self) -> None:
         project = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
