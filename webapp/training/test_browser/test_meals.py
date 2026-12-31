@@ -104,3 +104,35 @@ class TestFood(BrowserTestCase):
         self.page.reload()
         expect(self.page.get_by_text("Copy this key")).to_have_count(0)
         self.assertEqual(MealKey.objects.get().digest, issued)
+
+    @override_settings(OPENAI_API_KEY="")
+    def test_a_recent_meal_is_repeated_with_a_change(self) -> None:
+        self.set_viewport("mobile")
+        now = timezone.now()
+        Meal.objects.create(
+            user=self.user,
+            event=uuid4(),
+            note="Porridge",
+            eaten=now - timedelta(days=2),
+            kcal=300,
+            protein=12,
+            source=Meal.Source.HAND,
+        )
+        self.page.goto(self.url(reverse("training:meals")))
+        self.page.locator("summary", has_text="repeat a recent meal").click()
+        self.page.get_by_role("link", name="Porridge").click()
+
+        expect(self.page.get_by_placeholder("What did you eat")).to_have_value("Porridge")
+        self.page.get_by_label("kcal").fill("350")
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 0)
+        self.assert_accessible()
+        self.snap("repeat-meal")
+        self.page.get_by_role("button", name="log", exact=True).click()
+
+        expect(self.page.locator("h2.training-box-title")).to_contain_text("350 kcal · 12 g protein")
+        self.assertEqual(Meal.objects.count(), 2)
+
+        self.page.get_by_role("button", name="Actions for the meal").click()
+        self.page.get_by_role("button", name="repeat today").click()
+        expect(self.page.locator("#add-kcal")).to_have_value("350")
+        self.assert_no_js_errors()

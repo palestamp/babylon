@@ -148,6 +148,59 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
+  // The rest timer. It keeps the moment the rest ends, not a count, so a locked phone or a reload loses nothing; that
+  // moment stays on this phone, for this session only.
+  const REST = "training-rest";
+  const FORGOTTEN = 10 * 60 * 1000; // a rest that ended longer ago isn't shown again
+  window.Alpine.data("restTimer", (session, rest) => ({
+    rest, // the chosen seconds, as the select has them; "" is off
+    end: 0, // in ms; 0 is no timer
+    set: null,
+    name: "",
+    left: 0, // seconds
+    init() {
+      try {
+        const kept = JSON.parse(localStorage.getItem(REST));
+        if (kept?.session === session && kept.end > Date.now() - FORGOTTEN) Object.assign(this, kept.timer, { end: kept.end });
+      } catch {
+        // no storage, or not ours: no timer
+      }
+      this.tick();
+      setInterval(() => this.tick(), 250);
+    },
+    tick() {
+      if (this.end) this.left = Math.ceil((this.end - Date.now()) / 1000);
+    },
+    get clock() {
+      return `${Math.floor(this.left / 60)}:${String(this.left % 60).padStart(2, "0")}`;
+    },
+    keep(end) {
+      this.end = end;
+      this.tick();
+      try {
+        if (end) localStorage.setItem(REST, JSON.stringify({ session, end, timer: { set: this.set, name: this.name } }));
+        else localStorage.removeItem(REST);
+      } catch {
+        // it still runs while the page is open
+      }
+    },
+    start({ set, name }) {
+      if (!this.rest) return;
+      Object.assign(this, { set, name });
+      this.keep(Date.now() + this.rest * 1000);
+    },
+    // more after the end is a rest from now
+    adjust(seconds) {
+      this.keep(Math.max(this.end, Date.now()) + seconds * 1000);
+    },
+    stop() {
+      this.keep(0);
+    },
+    undone(set) {
+      if (set === this.set) this.stop();
+    },
+  }));
+
   // A check-in's photos: those the day has (the seed) and those just chosen, each showing one view. The chosen files stay
   // in the file input, in the order of their tiles, so that the form posts them with their `views`.
   const VIEWS = ["front", "side", "back"];

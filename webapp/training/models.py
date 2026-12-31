@@ -144,7 +144,7 @@ class ExerciseMuscle(models.Model):
 
 class Profile(Owned):
     """What training knows about a person besides their plan and log: the body their maps draw
-    (`services/body_map.py`). No row is the default: reading never writes."""
+    (`services/body_map.py`), and how long they rest after a set. No row is the default: reading never writes."""
 
     class Body(models.TextChoices):
         MALE = "male"
@@ -154,6 +154,7 @@ class Profile(Owned):
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="training_profile")
     body = models.CharField(max_length=6, choices=Body, default=Body.MALE)
+    rest_seconds = models.PositiveSmallIntegerField(null=True, help_text="The rest timer of a session; empty: off.")
 
     objects = OwnedQuerySet.as_manager()
 

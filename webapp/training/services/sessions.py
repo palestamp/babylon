@@ -166,11 +166,11 @@ def log_set(
     *,
     reps_in_reserve: int | None = None,
     shown_exercise: int | None = None,
-) -> None:
+) -> bool:
     """Record what you did in this set (again, to correct it). What `weight` means is the session
     exercise's `load`; for a bodyweight exercise None is none; `reps_in_reserve` is how hard it was (0 failure, 4 four or more), None if not said.
     Logging a set of a skipped exercise means you did it after all. `shown_exercise` is the pk of the exercise the
-    numbers were typed under: a swap since then refuses them."""
+    numbers were typed under: a swap since then refuses them. Returns whether the set was only now done, not corrected."""
     with transaction.atomic():
         current = _set(session_set)
         if shown_exercise is not None and current.session_exercise.exercise_id != shown_exercise:
@@ -183,6 +183,7 @@ def log_set(
         session_set.done_at = current.done_at or finished or now or timezone.now()
         session_set.save(update_fields=["reps", "weight", "reps_in_reserve", "done_at"])
         SessionExercise.objects.filter(pk=current.session_exercise_id, skipped=True).update(skipped=False)
+    return current.done_at is None
 
 
 def unlog_set(session_set: SessionSet) -> None:

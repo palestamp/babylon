@@ -20,6 +20,12 @@ register.filter("kg", loads.kg)
 
 
 @register.filter
+def clock(seconds: int) -> str:
+    """90 → "1:30"."""
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+@register.filter
 def performed(done: SessionSet, load: str) -> str:
     """A done set in words, its kg meaning `load`: "20 kg per hand × 8"."""
     return loads.performed(done.reps, done.weight, load)

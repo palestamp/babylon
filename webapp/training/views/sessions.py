@@ -19,7 +19,7 @@ from django_htmx.http import HttpResponseClientRedirect, reswap, retarget, trigg
 
 from ..forms import REPS_IN_RESERVE_CHOICES, AddExerciseForm, LogSetForm
 from ..models import Exercise, SessionExercise, SessionSet, Workout, WorkoutSession, kind_of
-from ..services import loads, sessions
+from ..services import loads, profile, sessions
 from ..services.last_time import last_sets
 from ..services.rotation import rotation_effect
 from ..services.sessions import Conflict, TrainingError
@@ -204,6 +204,7 @@ def session(request: HttpRequest, pk: int) -> HttpResponse:
         context |= _summary_context(item)
     else:
         context["summary"] = None
+        context |= {"rest": profile.rest_of(lifter(request)), "rests": profile.RESTS}
         done = [row["set"].done_at for card in context["cards"] for row in card["rows"] if row["set"].done_at]
         last = max(done, default=None)
         context |= {"left_open": sessions.left_open(item.started_at, last), "last_set": last, "now": timezone.now()}
@@ -354,7 +355,7 @@ def set_log(request: HttpRequest, pk: int) -> HttpResponse:
             typed = {key: request.POST.get(key, "") for key in ("weight", "reps", "reps_in_reserve")}
             return _render_row(request, session_set, error=form.problem(), values=typed)
         data = form.cleaned_data
-        sessions.log_set(
+        newly_done = sessions.log_set(
             session_set,
             data["reps"],
             data["weight"],
@@ -363,7 +364,11 @@ def set_log(request: HttpRequest, pk: int) -> HttpResponse:
         )
     except Conflict as error:
         return _conflict(request, item, pk, error)
-    return _render_row(request, session_set)
+    response = _render_row(request, session_set)
+    if newly_done and not item.session.finished_at:  # the rest starts (training.js); a correction leaves it alone
+        named = f"{item.exercise.name}, set {session_set.position}"
+        trigger_client_event(response, "training-set-done", {"set": pk, "name": named})
+    return response
 
 
 @require_http_methods(["POST"])
@@ -376,4 +381,17 @@ def set_unlog(request: HttpRequest, pk: int) -> HttpResponse:
         sessions.unlog_set(session_set)
     except Conflict as error:
         return _conflict(request, session_set.session_exercise, pk, error)
-    return _render_row(request, session_set)
+    response = _render_row(request, session_set)
+    trigger_client_event(response, "training-set-undone", {"set": pk})
+    return response
+
+
+@require_http_methods(["POST"])
+def rest(request: HttpRequest) -> HttpResponse:
+    """Choose how long the rest timer runs; empty: no timer."""
+    chosen = request.POST.get("rest", "")
+    try:
+        profile.set_rest(lifter(request), int(chosen) if chosen.isdigit() else None)
+    except TrainingError as error:
+        return HttpResponse(str(error), status=400, content_type="text/plain")
+    return HttpResponse(status=204)

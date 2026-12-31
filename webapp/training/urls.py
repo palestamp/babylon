@@ -31,6 +31,7 @@ urlpatterns = [
     path("session-exercises/<int:pk>/skip/", views.session_exercise_skip, name="session_exercise_skip"),
     path("session-exercises/<int:pk>/swap/", views.session_exercise_swap, name="session_exercise_swap"),
     path("session-exercises/<int:pk>/sets/add/", views.set_add, name="set_add"),
+    path("rest/", views.rest, name="rest"),
     path("sets/<int:pk>/log/", views.set_log, name="set_log"),
     path("sets/<int:pk>/unlog/", views.set_unlog, name="set_unlog"),
     path("sets/<int:pk>/remove/", views.set_remove, name="set_remove"),

@@ -26,6 +26,7 @@ from .planning import (
     workout_reorder,
 )
 from .sessions import (
+    rest,
     session,
     session_delete,
     session_end,
@@ -61,6 +62,7 @@ __all__ = [
     "program_delete",
     "program_new",
     "program_rename",
+    "rest",
     "session",
     "session_delete",
     "session_end",
