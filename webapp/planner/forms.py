@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import MutableMapping, Sequence
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -106,14 +106,16 @@ class Swatches(forms.RadioSelect):
 class ColorForm(BootstrapFormMixin):
     """A form with a colour picked from the presets (`palette.py`)."""
 
+    initial: MutableMapping[str, Any]
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         row: Series | Label = self.instance  # type: ignore[attr-defined]  # a ModelForm's
         choices = list(palette.PRESETS)
-        if row.pk is None:
-            self.initial["color"] = _offered_color
-        elif row.color not in dict(choices):
-            choices.append((row.color, "As it is"))  # from before the presets: kept until you pick another
+        color = palette.current(row.color)
+        self.initial["color"] = _offered_color if row.pk is None else color
+        if row.pk is not None and color not in dict(choices):
+            choices.append((color, "As it is"))
         self.fields["color"] = forms.ChoiceField(choices=choices, widget=Swatches(), label="Colour")
 
 

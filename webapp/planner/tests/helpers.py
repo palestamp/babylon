@@ -10,10 +10,11 @@ from zoneinfo import ZoneInfo
 from django.db import transaction
 from django.utils import timezone
 
-from planner import solver
+from planner import palette, solver
 from planner.models import Label, LabelTime, Series, SeriesRetime, Skip, Step, StepPart
 from planner.services.scheduler import DEFAULT_HORIZON, NO_LIMITS, Limits, Plan, Snapshot, current, plan_for
 
+PRESET = palette.OFFERED[0]
 AMS = ZoneInfo("Europe/Amsterdam")  # the project's TIME_ZONE
 
 

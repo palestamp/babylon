@@ -979,15 +979,17 @@ def _clouds_week(day: date) -> str:
 
 def _samples() -> list[list[dict[str, object]]]:
     """Events to try the look on, a list for each of the days shown; in percent of the height of the preview."""
-    colors = {name: color for color, name in palette.PRESETS}
     days = [
-        [("Deep work", "Blue", 0, 62), ("Gym", "Coral", 62, 38)],
-        [("Choir", "Purple", 8, 40), ("Notes", "Graphite", 48, 52)],
-        [("Lunch", "Olive", 0, 27), ("Reading", "Emerald", 27, 73)],
-        [("Travel", "Stone", 0, 48), ("Call", "Amber", 54, 27)],
+        [("Deep work", "Klein", 0, 62), ("Gym", "Vermilion", 62, 38)],
+        [("Choir", "Violet", 8, 40), ("Notes", "Graphite", 48, 52)],
+        [("Lunch", "Acid", 0, 27), ("Reading", "Jade", 27, 73)],
+        [("Travel", "Putty", 0, 48), ("Call", "Lemon", 54, 27)],
     ]
     return [
-        [{"name": name, "color": colors[color], "top": top, "height": height} for name, color, top, height in day]
+        [
+            {"name": name, "color": palette.PRESS[color].color, "top": top, "height": height}
+            for name, color, top, height in day
+        ]
         for day in days
     ]
 

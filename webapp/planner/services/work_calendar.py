@@ -21,13 +21,14 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 
+from .. import palette
 from ..models import BusyTime, GoogleSync, Series
 from ..solver import Kind, Problem, SeriesSpec, Stretch, events_of
 from . import config
 from .local_time import local_clock
 
 TITLE = "Work calendar"
-COLOR = "#4a4d52"  # Graphite
+COLOR = palette.PRESS["Graphite"].color
 TRUSTED = timedelta(hours=1)  # how long the plan goes by a read before it blocks your working hours
 USUAL_HOURS = "Monday to Friday, 08:00-18:00"  # when no label says when you work
 UNREAD = "taken to be safe: the work calendar can't be read"

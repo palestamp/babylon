@@ -1,4 +1,5 @@
 {% extends './base.html' %}
+{% load planner_colors %}
 
 {% block title %}
   {{ series.title }} - Planner
@@ -9,7 +10,7 @@
     <a class="list-page-back" href="{% url 'planner:series_list' %}">&larr; planner</a>
 
     <header class="series-head">
-      <div class="series-title" style="--series: {{ series.color }}">
+      <div class="series-title" style="--series: {{ series.color|series_edge }}">
         <h2>{{ series.title }}{% if series.draining %}<sup>{% include './partials/draining.html' %}</sup>{% endif %}</h2>
         <div class="series-tools">
           <a class="btn btn-default btn-sm" href="{% url 'planner:series_edit' series.pk %}">edit</a>

@@ -11,7 +11,7 @@ from planner.services import editing, scheduler
 from planner.services.scheduler import replan
 
 from .dialogs import dialogs
-from .helpers import FrozenClockMixin, at, make_chain, make_work
+from .helpers import PRESET, FrozenClockMixin, at, make_chain, make_work
 
 
 class PlannerViewTests(TestCase):
@@ -202,7 +202,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
             title="Driving theory",
             kind="chain",
             priority="10",
-            color="#0666c0",
+            color=PRESET,
             weekdays=["0", "2"],
         )
 
@@ -211,7 +211,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.assertEqual((series.kind, series.allowed_weekdays), ("chain", "02"))
 
     def test_invalid_series_shows_errors(self) -> None:
-        response = self.post("planner:series_new", title="", kind="single", priority="1", color="#0666c0")
+        response = self.post("planner:series_new", title="", kind="single", priority="1", color=PRESET)
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "This field is required")
@@ -228,7 +228,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
             title="Job",
             kind="recurring",
             priority="60",
-            color="#0666c0",
+            color=PRESET,
             start_0="2026-12-07",
             start_1="09:00",
             duration_minutes="540",

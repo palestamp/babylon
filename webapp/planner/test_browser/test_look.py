@@ -14,6 +14,33 @@ from webapp.harness import BrowserTestCase, browser_test
 
 @browser_test
 class TestLook(BrowserTestCase):
+    def test_press_fill_and_edge_in_the_preview_and_on_the_week(self) -> None:
+        start = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        # The old Amber and the new Lemon must look alike without rewriting stored events.
+        for offset, color in enumerate(("#b08500", "#ffcd11")):
+            Series.objects.create(
+                title=f"Walk {offset}",
+                kind="single",
+                start=start + timedelta(hours=offset),
+                duration_minutes=60,
+                color=color,
+            )
+        self.page.goto(self.url(reverse("planner:settings")))
+        self.page.get_by_text("Look of events in the week").click()
+        sample = self.page.locator(".look-preview .week-event", has_text="Call")
+        expect(sample).to_have_css("background-color", "rgb(255, 234, 129)")
+        expect(sample).to_have_css("border-left-color", "rgb(177, 131, 5)")
+
+        self.page.goto(self.url(reverse("planner:week")) + f"?start={start:%Y-%m-%d}")
+        events = self.page.locator(".week-event", has_text="Walk")
+        expect(events).to_have_count(2)
+        for block in events.all():
+            expect(block).to_have_css("background-color", "rgb(255, 234, 129)")
+            expect(block).to_have_css("border-left-color", "rgb(177, 131, 5)")
+        events.first.hover()
+        expect(events.first).not_to_have_css("background-color", "rgb(255, 234, 129)")
+        self.assert_no_js_errors()
+
     def test_the_preview_follows_the_choices_and_saving_changes_the_week(self) -> None:
         start = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0) + timedelta(days=1)
         Series.objects.create(title="Choir", kind=Series.Kind.SINGLE, start=start, duration_minutes=60)

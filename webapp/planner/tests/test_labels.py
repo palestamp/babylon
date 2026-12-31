@@ -20,7 +20,7 @@ from planner.services.weekview import build_week
 from planner.services.yearview import build_year
 from planner.solver import solve
 
-from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain, make_plan, make_work, moments
+from .helpers import AMS, NOW, PRESET, FrozenClockMixin, at, make_chain, make_plan, make_work, moments
 from .test_mcp import PlannerToolCase, rows
 
 HOUR = timedelta(hours=1)
@@ -201,7 +201,7 @@ class EditingTests(LabelCase):
         return LabelForm(data, instance=label)
 
     def save(self, label: Label | None = None, **data: Any) -> Label:
-        form = self.form(label, **{"color": "#0666c0", **data})
+        form = self.form(label, **{"color": PRESET, **data})
         self.assertTrue(form.is_valid(), form.errors)
         return editing.save_label(form)
 
@@ -260,7 +260,7 @@ class EditingTests(LabelCase):
     def test_only_a_chain_has_a_label_and_all_time_has_no_times(self) -> None:
         free, work = make_label("Free", make_label("Work")), Label.objects.get(name="Work")
         event = {"title": "A", "kind": "single", "start_0": "2026-12-08", "duration_minutes": 60, "priority": 0}
-        form = SeriesForm({**event, "color": "#0666c0", "label": work.pk})
+        form = SeriesForm({**event, "color": PRESET, "label": work.pk})
         self.assertTrue(form.is_valid(), form.errors)
         self.assertIsNone(editing.save_series(form).label)
         with self.assertRaisesMessage(ValidationError, "Only a chain has a label"):
@@ -345,7 +345,7 @@ class PageTests(LabelCase):
 
     def test_the_whole_way_through_the_pages(self) -> None:
         settings = reverse("planner:series_list") + "?view=availability"
-        form = {"name": "Work", "color": "#0666c0", "weekdays": ["0"], "time_start": "09:00", "time_end": "17:00"}
+        form = {"name": "Work", "color": PRESET, "weekdays": ["0"], "time_start": "09:00", "time_end": "17:00"}
         self.assertRedirects(self.client.post(reverse("planner:label_new"), form), settings)
         work = Label.objects.get()
         self.assertContains(self.client.get(settings), "Mon 09:00-17:00")

@@ -1,4 +1,5 @@
 {% extends './base.html' %}
+{% load planner_colors %}
 
 {% block title %}
   Settings - Planner
@@ -88,7 +89,7 @@
           {% for day in samples %}
             <div class="look-day">
               {% for event in day %}
-                <div class="week-event" style="--series: {{ event.color }}; --day: {{ forloop.parentloop.counter0 }}; --at: {{ event.top }}; top: {{ event.top }}%; height: {{ event.height }}%"><span class="week-text"><span class="week-title">{{ event.name }}</span></span></div>
+                <div class="week-event" style="{{ event.color|series_style }}; --day: {{ forloop.parentloop.counter0 }}; --at: {{ event.top }}; top: {{ event.top }}%; height: {{ event.height }}%"><span class="week-text"><span class="week-title">{{ event.name }}</span></span></div>
               {% endfor %}
             </div>
           {% endfor %}

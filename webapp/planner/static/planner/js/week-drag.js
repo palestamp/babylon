@@ -24,7 +24,7 @@
     }
     const box = block.getBoundingClientRect();
     const column = grid().querySelector(".week-col").getBoundingClientRect().height;
-    ghost.style.setProperty("--series", getComputedStyle(block).getPropertyValue("--series"));
+    ghost.style.setProperty("--series", getComputedStyle(block).getPropertyValue("--edge"));
     ghost.title = `rest ${rest} min: no other draining block can start here`;
     Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.bottom}px`, width: `${box.width}px`, height: `${(rest / WEEK_SPAN) * column}px` });
   }

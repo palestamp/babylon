@@ -1,5 +1,6 @@
+{% load planner_colors %}
 <div class="swatches" role="radiogroup" aria-label="colour">
   {% for _, options, _ in widget.optgroups %}{% for option in options %}
-    <label class="swatch" style="--series: {{ option.value }}" title="{{ option.label }}"><input type="radio" name="{{ option.name }}" value="{{ option.value }}"{% if option.selected %} checked{% endif %} /><span>{{ option.label }}</span></label>
+    <label class="swatch" style="{{ option.value|series_style }}" title="{{ option.label }}"><input type="radio" name="{{ option.name }}" value="{{ option.value }}"{% if option.selected %} checked{% endif %} /><span>{{ option.label }}</span></label>
   {% endfor %}{% endfor %}
 </div>

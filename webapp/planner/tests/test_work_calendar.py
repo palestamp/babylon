@@ -19,7 +19,7 @@ from planner.services.scheduler import Occurrence, current, replan, stored_probl
 from planner.solver import solve
 from webapp.harness import McpCase
 
-from .helpers import NOW, FrozenClockMixin, at, hours_label, intervals, make_chain, step_starts
+from .helpers import NOW, PRESET, FrozenClockMixin, at, hours_label, intervals, make_chain, step_starts
 
 WORK = "me@work.example.com"
 LONG_AGO = NOW - timedelta(hours=5)
@@ -491,7 +491,7 @@ class YoursAndGooglesTests(WorkCase):
                 change()
 
     def test_its_priority_draining_and_colour_are_yours(self) -> None:
-        form = ImportedSeriesForm({"priority": 4, "draining": "on", "color": "#0666c0"}, instance=self.series)
+        form = ImportedSeriesForm({"priority": 4, "draining": "on", "color": PRESET}, instance=self.series)
         self.assertTrue(form.is_valid(), form.errors)
 
         editing.save_series(form)
@@ -500,7 +500,7 @@ class YoursAndGooglesTests(WorkCase):
         self.assertEqual((self.series.priority, self.series.draining), (4, True))
 
     def test_you_can_not_make_one(self) -> None:
-        form = SeriesForm({"title": "Mine", "kind": "busy", "priority": 1, "color": "#0666c0"})
+        form = SeriesForm({"title": "Mine", "kind": "busy", "priority": 1, "color": PRESET})
 
         self.assertIn("kind", form.errors)
 

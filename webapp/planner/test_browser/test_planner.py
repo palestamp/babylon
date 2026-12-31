@@ -434,13 +434,13 @@ class TestPlanner(BrowserTestCase):
     def test_pick_a_colour_with_the_mouse_and_the_keyboard(self) -> None:
         self.page.goto(self.url(reverse("planner:label_new")))
         self.page.fill("#id_name", "Reading")
-        self.page.get_by_title("Coral", exact=True).click()
+        self.page.get_by_title("Klein", exact=True).click()
         self.page.keyboard.press("ArrowRight")  # one group, like any radio buttons
-        expect(self.page.get_by_role("radio", name="Orange", exact=True)).to_be_checked()
+        expect(self.page.get_by_role("radio", name="Vermilion", exact=True)).to_be_checked()
         self.page.click("button:has-text('create')")
 
         expect(self.page.get_by_text("Reading")).to_be_visible()
-        self.assertEqual(Label.objects.get().color, next(color for color, name in PRESETS if name == "Orange"))
+        self.assertEqual(Label.objects.get().color, next(color for color, name in PRESETS if name == "Vermilion"))
         self.assert_no_js_errors()
 
     def test_a_missed_deadline_is_flagged(self) -> None:
