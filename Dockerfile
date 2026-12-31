@@ -30,6 +30,10 @@ RUN DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput
 RUN useradd --system --uid 10001 --home-dir /app babylon \
     && mkdir -p /var/opt/babylon \
     && chown babylon /var/opt/babylon
+
+# The version the admin shows; copied last, as every release changes it.
+COPY pyproject.toml .
+
 VOLUME /var/opt/babylon
 # Starts as root only to chown a bind-mounted data directory; the entrypoint then drops to `babylon`.
 

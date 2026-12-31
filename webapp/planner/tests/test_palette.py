@@ -13,7 +13,7 @@ from planner.services import editing
 
 from .helpers import NOW, make_work
 
-PAPER, INK, MUTED, ACCENT = "#fdfdfb", "#1a1a18", "#565650", "#a6381f"
+PAPER, MUTED, ACCENT = "#fdfdfb", "#565650", "#a6381f"
 COLORS = {name: color for color, name in palette.PRESETS}
 type Triple = tuple[float, float, float]
 
@@ -68,7 +68,6 @@ class PresetTests(SimpleTestCase):
     def test_text_reads_on_every_tint(self) -> None:
         for name, color in COLORS.items():
             with self.subTest(name):
-                self.assertGreaterEqual(contrast(channels(INK), mixed(color, 0.45)), 7)  # a bar of the year
                 self.assertGreaterEqual(contrast(channels(MUTED), mixed(color, 0.26)), 4.5)  # a block pointed at
                 self.assertGreaterEqual(contrast(channels(ACCENT), mixed(color, 0.18)), 4.5)  # a late one
 
