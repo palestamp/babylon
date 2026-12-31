@@ -30,7 +30,11 @@ def shown(occurrences: Iterable[Occurrence], work: WorkCalendar | None) -> list[
     found = []
     for occurrence in occurrences:
         inside = []
-        if work is not None and occurrence.series.kind == Series.Kind.BUSY and not occurrence.assumed:
+        if (
+            work is not None
+            and occurrence.series.kind == Series.Kind.BUSY
+            and not (occurrence.assumed or occurrence.kept)
+        ):
             inside = [m for m in work.meetings if m.start < occurrence.end and m.end > occurrence.start]
         found += [_of(occurrence, meeting) for meeting in inside] or [occurrence]
     return found

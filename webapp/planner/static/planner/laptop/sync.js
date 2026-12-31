@@ -1,15 +1,17 @@
-// "Babylon Calendar", the app on your work Mac: tells Babylon what the meetings of one calendar are called. It is JavaScript
-// for macOS (JXA), built and started by install.sh, and runs once each time it is started. It only reads the calendar, and
-// sends each meeting's id, start, title and location: no descriptions, guests or links. What becomes of them is decided by
-// Babylon (`services/laptop.py`). An error may never get out of `run`: macOS would show a dialog and wait for a click.
+// "Babylon Calendar", the app on your work Mac: tells Babylon what the meetings of one calendar are called, and keeps the
+// events of your Babylon projects in it. It is JavaScript for macOS (JXA), built and started by install.sh, and runs once
+// each time it is started. Of each meeting it sends the id, start, title and location: no descriptions, guests or links. It
+// changes only events it made itself. What becomes of them is decided by Babylon (`services/laptop.py`). An error may never
+// get out of `run`: macOS would show a dialog and wait for a click.
 
-const VERSION = 1; // the same as in services/laptop.py
+const VERSION = 2; // the same as in services/laptop.py
 const DAYS_BACK = 1, DAYS_AHEAD = 15; // from the start of today
 const DAY = 86400;
+const ROUNDS = 4; // how often it asks what to do in one run
 const FREE = 1, CANCELED = 3, DECLINED = 3; // EventKit's numbers
 const FULL_ACCESS = 3;
 
-// --- what is sent (no macOS in it, so it is tested in a browser)
+// --- what is sent and done (no macOS in it, so it is tested in a browser)
 
 function withoutLinks(text) {
   return text
@@ -41,6 +43,91 @@ function inWords(answer, problem) {
   } catch {
     return `Babylon gave an answer it doesn't understand: ${answer.slice(0, 200)}`;
   }
+}
+
+const isAt = (event, span) => event.start === span.start && event.end === span.end;
+
+// The one event with this id that the app may change, or why there is none. It has to be one it made (`made`: their ids;
+// after a new installation its name has to be the one Babylon gave it), and where Babylon thinks it is.
+function own(calendar, made, wanted, places) {
+  const found = calendar.find(wanted.uid);
+  if (!found.length) return { said: "gone" };
+  if (found.length > 1 || found[0].repeats) return { said: "repeats" };
+  const [event] = found;
+  if (!made.has(wanted.uid) && event.title !== wanted.was.title) return { said: "foreign" };
+  const known = places.filter((place) => place.start !== undefined);
+  if (wanted.was.start !== undefined && !known.some((place) => isAt(event, place))) return { said: "stale" };
+  return { event };
+}
+
+function put(calendar, made, wanted) {
+  if (!wanted.uid) {
+    // made in a run that broke off before it could say so?
+    const uid = calendar.twin(wanted.title, wanted) || calendar.create(wanted);
+    if (!uid) return { said: "failed", why: "macOS gave the new event no id." };
+    made.add(uid);
+    return { said: "done", uid };
+  }
+  const { event, said } = own(calendar, made, wanted, [wanted.was, wanted]);
+  if (!event) return { said };
+  calendar.change(event, wanted);
+  made.add(wanted.uid);
+  return { said: "done" };
+}
+
+function remove(calendar, made, wanted) {
+  const uid = wanted.uid || calendar.twin(wanted.was.title, wanted.was);
+  if (!uid) return { said: "removed" };
+  const { event, said } = own(calendar, made, { ...wanted, uid }, [wanted.was]);
+  if (!event) return { said: said === "gone" ? "removed" : said };
+  calendar.remove(event);
+  made.delete(uid);
+  return { said: "removed" };
+}
+
+function look(calendar, uid) {
+  const [event] = calendar.find(uid);
+  return event ? { uid, said: "there", start: event.start, end: event.end } : { uid, said: "gone" };
+}
+
+// Do what Babylon asks; one that fails doesn't stop the others. `keep(results, made)` is called after each one.
+function carryOut(answer, calendar, made, keep) {
+  const results = [];
+  const attempt = (what, doing) => {
+    let result;
+    try {
+      result = doing();
+    } catch (error) {
+      result = { said: "failed", why: String(error.message || error) };
+    }
+    results.push({ ...what, ...result });
+    keep(results, made);
+  };
+  for (const uid of answer.ask || []) attempt({ uid }, () => look(calendar, uid));
+  for (const wanted of answer.remove || []) {
+    attempt({ part: wanted.part, uid: wanted.uid }, () => remove(calendar, made, wanted));
+  }
+  for (const wanted of answer.put || []) {
+    attempt({ part: wanted.part, uid: wanted.uid }, () => put(calendar, made, wanted));
+  }
+  return results;
+}
+
+// Report, do what Babylon asks for, and say what came of it, until it asks for nothing more. `files.pending` are results
+// that an earlier run couldn't deliver. Returns Babylon's first answer.
+function converse(report, calendar, files, post) {
+  const made = new Set(files.made());
+  let results = files.pending(), first;
+  for (let round = 0; round < ROUNDS; round++) {
+    const answer = post(round ? { ...report, events: [], results } : { ...report, results });
+    first = first || answer;
+    const asked = JSON.parse(answer);
+    if (asked.error) return round ? answer : first;
+    files.keep([], made);
+    if (!calendar || ![asked.put, asked.remove, asked.ask].some((list) => list && list.length)) break;
+    results = carryOut(asked, calendar, made, files.keep);
+  }
+  return first;
 }
 
 // --- the Mac
@@ -76,28 +163,77 @@ function askForAccess() {
   }
 }
 
-function eventsOf(name) {
+const dateOf = (seconds) => $.NSDate.dateWithTimeIntervalSince1970(seconds);
+const secondsOf = (date) => Math.round(Number(date.timeIntervalSince1970));
+
+// The one calendar with this name, as the functions above use it.
+function openCalendar(name) {
   const store = $.EKEventStore.alloc.init;
   store.refreshSourcesIfNecessary;
-  const found = list(store.calendarsForEntityType(0)).filter((calendar) => text(calendar.title) === name);
-  if (found.length !== 1) {
+  const named = list(store.calendarsForEntityType(0)).filter((calendar) => text(calendar.title) === name);
+  if (named.length !== 1) {
     throw new Error(
-      found.length ? `The Mac has ${found.length} calendars called ${name}.` : `The Mac has no calendar called ${name}. Add that account in System Settings, Internet Accounts.`,
+      named.length ? `The Mac has ${named.length} calendars called ${name}.` : `The Mac has no calendar called ${name}. Add that account in System Settings, Internet Accounts.`,
     );
   }
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const at = (days) => $.NSDate.dateWithTimeIntervalSince1970(today.getTime() / 1000 + days * DAY);
-  const during = store.predicateForEventsWithStartDateEndDateCalendars(at(-DAYS_BACK), at(DAYS_AHEAD), $([found[0]]));
-  return list(store.eventsMatchingPredicate(during)).map((event) => ({
-    id: text(event.calendarItemExternalIdentifier),
-    start: Math.round(Number(event.startDate.timeIntervalSince1970)),
+  const [calendar] = named;
+  const id = text(calendar.calendarIdentifier);
+  const between = (start, end) =>
+    list(store.eventsMatchingPredicate(store.predicateForEventsWithStartDateEndDateCalendars(dateOf(start), dateOf(end), $([calendar]))));
+  const seen = (event) => ({
+    event,
     title: text(event.title),
-    location: text(event.location),
-    availability: Number(event.availability),
-    status: Number(event.status),
-    declined: list(event.attendees).some((guest) => guest.isCurrentUser && Number(guest.participantStatus) === DECLINED),
-  }));
+    start: secondsOf(event.startDate),
+    end: secondsOf(event.endDate),
+    repeats: Boolean(event.hasRecurrenceRules),
+  });
+  const save = (event, wanted) => {
+    event.title = wanted.title;
+    event.notes = wanted.notes;
+    event.startDate = dateOf(wanted.start);
+    event.endDate = dateOf(wanted.end);
+    if (!store.saveEventSpanCommitError(event, 0, true, null)) throw new Error("macOS refused to save the event.");
+    return text(event.calendarItemExternalIdentifier);
+  };
+  return {
+    events(start, end) {
+      return between(start, end).map((event) => ({
+        id: text(event.calendarItemExternalIdentifier),
+        start: secondsOf(event.startDate),
+        title: text(event.title),
+        location: text(event.location),
+        availability: Number(event.availability),
+        status: Number(event.status),
+        declined: list(event.attendees).some((guest) => guest.isCurrentUser && Number(guest.participantStatus) === DECLINED),
+      }));
+    },
+    synced() {
+      try {
+        const date = calendar.source.valueForKey("lastSyncEndDate"); // (not documented, so it may go)
+        return date.isNil() ? null : secondsOf(date);
+      } catch {
+        return null;
+      }
+    },
+    find: (uid) =>
+      list(store.calendarItemsWithExternalIdentifier(uid))
+        .filter((item) => item.isKindOfClass($.EKEvent) && text(item.calendar.calendarIdentifier) === id)
+        .map(seen),
+    twin(title, span) {
+      const same = between(span.start, span.end).map(seen).find((event) => event.title === title && isAt(event, span));
+      return same ? text(same.event.calendarItemExternalIdentifier) : "";
+    },
+    create(wanted) {
+      const event = $.EKEvent.eventWithEventStore(store);
+      event.calendar = calendar;
+      event.availability = 0; // busy
+      return save(event, wanted);
+    },
+    change: ({ event }, wanted) => void save(event, wanted),
+    remove({ event }) {
+      if (!store.removeEventSpanCommitError(event, 0, true, null)) throw new Error("macOS refused to delete the event.");
+    },
+  };
 }
 
 function run() {
@@ -109,23 +245,45 @@ function run() {
   const quoted = (name) => `'${(files + name).replace(/'/g, "'\\''")}'`;
   const write = (name, content) =>
     $(content).writeToFileAtomicallyEncodingError(files + name, true, $.NSUTF8StringEncoding, null);
+  const read = (name) => text($.NSString.stringWithContentsOfFileEncodingError(files + name, $.NSUTF8StringEncoding, null));
+  const stored = (name) => {
+    try {
+      return JSON.parse(read(name) || "[]");
+    } catch {
+      return [];
+    }
+  };
+  const notes = {
+    made: () => stored("made.json"),
+    pending: () => stored("results.json"),
+    keep(results, made) {
+      write("made.json", JSON.stringify([...made]));
+      write("results.json", JSON.stringify(results));
+    },
+  };
   let said;
   try {
     const mac = Application.currentApplication();
     mac.includeStandardAdditions = true;
-    const name = text($.NSString.stringWithContentsOfFileEncodingError(files + "calendar", $.NSUTF8StringEncoding, null));
-    let report;
+    const post = (report) => {
+      write("report.json", JSON.stringify(report)); // (nobody else can open the folder; curl takes it away)
+      return mac.doShellScript(
+        `cd ${quoted("")}; /usr/bin/curl --config curl.conf --data-binary @report.json; done=$?; rm -f report.json; [ $done = 0 ]`,
+      );
+    };
+    let report, calendar;
     try {
       askForAccess();
-      report = reportOf(eventsOf(name));
+      calendar = openCalendar(read("calendar"));
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const midnight = today.getTime() / 1000;
+      report = { ...reportOf(calendar.events(midnight - DAYS_BACK * DAY, midnight + DAYS_AHEAD * DAY)), synced: calendar.synced() };
     } catch (error) {
+      calendar = null;
       report = { version: VERSION, error: String(error.message || error) };
     }
-    write("report.json", JSON.stringify(report)); // (nobody else can open the folder; curl takes it away)
-    const answer = mac.doShellScript(
-      `cd ${quoted("")}; /usr/bin/curl --config curl.conf --data-binary @report.json; done=$?; rm -f report.json; [ $done = 0 ]`,
-    );
-    said = inWords(answer, report.error);
+    said = inWords(converse(report, calendar, notes, post), report.error);
   } catch (error) {
     said = `Babylon can't be reached: ${error.message || error}`;
   }

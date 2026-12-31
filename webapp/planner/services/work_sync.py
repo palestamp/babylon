@@ -3,7 +3,7 @@
 It is shared with the service account as "See only free/busy", so its events have an id and a time but no title. Every
 read gets all of them, and what differs from the stored `BusyTime`s is written in one transaction: a row stays the same
 one when its event moves, so it keeps the title your laptop gave it (`laptop.py`). A read that fails, also in part, changes nothing but `GoogleSync.error`; what the plan does then is told in
-`work_calendar.py`. Like the invitations' (`google_sync.py`), these writes are not undoable.
+`work_calendar.py`. The events that stand for your projects are no meetings: they go to `work_projects.py`. Like the invitations' (`google_sync.py`), these writes are not undoable.
 """
 
 import logging
@@ -16,8 +16,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..google.client import GoogleError, Meeting, client
-from ..models import BusyTime, GoogleSync, Series, WorkLaptop
-from . import work_calendar
+from ..models import BusyTime, GoogleSync, KeptFree, Series, WorkBlock, WorkLaptop
+from . import work_calendar, work_projects
 from .scheduler import DEFAULT_HORIZON, replan
 from .work_calendar import Span, configured
 
@@ -82,6 +82,8 @@ def sync(now: datetime | None = None) -> WorkResult | None:
         with transaction.atomic():
             GoogleSync.objects.filter(busy=True).delete()
             WorkLaptop.objects.all().delete()
+            WorkBlock.objects.all().delete()
+            KeptFree.objects.all().delete()
             left, _ = Series.objects.filter(kind=Series.Kind.BUSY).delete()
         if left:
             replan()
@@ -103,11 +105,17 @@ def sync(now: datetime | None = None) -> WorkResult | None:
         record = _record(calendar)
         newer = record.synced_at is not None and record.synced_at > now  # a read that began later was quicker
         overdue = record.synced_at is None or now - record.synced_at > work_calendar.TRUSTED
-        series, changed = (work_calendar.series(), False) if newer else _store(found, begin)
+        if record.synced_at is None:  # another calendar than before, or the first time: nothing of ours is in it
+            WorkBlock.objects.all().delete()
+        if newer:
+            series, changed = work_calendar.series(), False
+        else:
+            series, changed = _store(work_projects.note(found, begin, now), begin)
         if not newer:
             record.synced_at, record.tried_at, record.error = now, now, ""
             record.save()
         ahead = series.busy_times.filter(end__gt=now).count()
     if changed or overdue:  # (overdue: your working hours come free again)
         replan()
+    work_projects.follow(now)
     return WorkResult(ahead, changed)

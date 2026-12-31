@@ -20,7 +20,7 @@ WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri")
 # What each kind of series uses; the rest is cleared on save so a series never carries stale settings.
 EVENT_FIELDS = {"start", "duration_minutes", "show_on_year"}
 RECURRING_FIELDS = {"rrule", "until"}
-CHAIN_FIELDS = {"label", "not_before", "deadline", "spread"}
+CHAIN_FIELDS = {"label", "not_before", "deadline", "spread", "on_work_calendar"}
 KIND_FIELDS = {
     Series.Kind.SINGLE: EVENT_FIELDS,
     Series.Kind.RECURRING: EVENT_FIELDS | RECURRING_FIELDS,
@@ -147,6 +147,7 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
             "deadline",
             "spread",
             "depends_on",
+            "on_work_calendar",
         ]
         field_classes = {
             "start": DateTimeField,
@@ -176,6 +177,8 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         self.fields["depends_on"].help_text = "Wait for these projects to finish."
         self.fields["show_on_year"].help_text = "Include this event in the year view."
         label.empty_label = "Any time"
+        if not work_calendar.configured():
+            del self.fields["on_work_calendar"]
         self.fields["weekdays"].initial = list(self.instance.allowed_weekdays)
         self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
         self.fields["depends_on"].widget.attrs["class"] = "form-check-input"
@@ -202,9 +205,10 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
-                empty = {"rrule": "", "spread": False, "show_on_year": False}.get(name)
+                empty = {"rrule": "", "spread": False, "show_on_year": False, "on_work_calendar": False}.get(name)
                 setattr(self.instance, name, empty)
-                cleaned[name] = empty
+                if name in self.fields:
+                    cleaned[name] = empty
         return cleaned
 
     def _would_wait_for_itself(self, chosen: Any) -> bool:

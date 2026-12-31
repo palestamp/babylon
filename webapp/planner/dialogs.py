@@ -2,6 +2,7 @@
 block you open (`partials/week_dialog.html`). What a block doesn't have is left out, and the dialog shows it only
 when it is there."""
 
+from collections.abc import Collection
 from datetime import date, datetime
 
 from django.urls import reverse
@@ -79,7 +80,7 @@ def _finish(block: Block) -> Data:
     return data
 
 
-def _item(block: Block, actionable: set[int], tomorrow: date) -> Data:
+def _item(block: Block, actionable: set[int], tomorrow: date, unsynced: Collection[int]) -> Data:
     occurrence = block.occurrence
     series, step = occurrence.series, occurrence.step
     editable = block.editable
@@ -94,7 +95,8 @@ def _item(block: Block, actionable: set[int], tomorrow: date) -> Data:
         late = f"late: {occurrence.why}" if occurrence.no_room else "after its deadline"
     meeting = occurrence.meeting
     data: Data = {
-        "label": f"{block.label if meeting is not None else series.title}, {_when(occurrence.start)}–{_clock(occurrence.end)}",
+        "unsynced": occurrence.part_pk in unsynced,
+        "label": f"{block.label if meeting is not None or occurrence.kept else series.title}, {_when(occurrence.start)}–{_clock(occurrence.end)}",
         "series": series.title,
         "series_url": _url("series_detail", series.pk),
         "why": occurrence.why if not block.overlapping and not occurrence.no_room else "",
@@ -107,6 +109,9 @@ def _item(block: Block, actionable: set[int], tomorrow: date) -> Data:
     }
     if meeting is not None and meeting.title:
         data["meeting"] = _present({"title": meeting.title, "location": meeting.location})
+    if occurrence.kept:
+        start = timezone.localtime(occurrence.start).isoformat()
+        data |= {"imported": False, "kept": {"url": reverse("planner:kept_free_release"), "start": start}}
     if step is not None:
         data["step"] = _present(
             {"position": step.position, "title": step.title, "description": step.description}
@@ -164,12 +169,14 @@ def _label_item(block: LabelBlock, work_label: int | None) -> Data:
     return _present(data)
 
 
-def week_dialogs(week: Week, actionable: set[int], tomorrow: date, work_label: int | None) -> dict[str, Data]:
+def week_dialogs(
+    week: Week, actionable: set[int], tomorrow: date, work_label: int | None, unsynced: Collection[int] = ()
+) -> dict[str, Data]:
     """By the id the page gives each block."""
     found: dict[str, Data] = {}
     for day in week.days:
         for label_time in day.label_times:
             found[label_time.id] = _label_item(label_time, work_label) | {"of": "label"}
         for block in [*day.early, *day.blocks]:
-            found[block.id] = _item(block, actionable, tomorrow) | {"of": "item"}
+            found[block.id] = _item(block, actionable, tomorrow, unsynced) | {"of": "item"}
     return found

@@ -83,6 +83,7 @@
           {% include './partials/field.html' with field=form.not_before %}
           {% include './partials/field.html' with field=form.deadline %}
         </div>
+        {% if form.on_work_calendar %}{% include './partials/field.html' with field=form.on_work_calendar %}{% endif %}
         <details class="mb-3" {% if form.weekdays.errors or form.depends_on.errors or form.spread.errors or form.weekdays.value|length != 7 or form.depends_on.value or form.spread.value %}open{% endif %}>
           <summary>Additional restrictions and pacing</summary>
         {% include './partials/field.html' with field=form.spread %}

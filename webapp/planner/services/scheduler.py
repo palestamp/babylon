@@ -129,6 +129,11 @@ class Occurrence:
         """No known meeting: working hours kept free of chains while the work calendar can't be read."""
         return self.series.kind == Series.Kind.BUSY and self.why == work_calendar.UNREAD
 
+    @property
+    def kept(self) -> bool:
+        """No meeting either: time you cleared of a project in your work calendar."""
+        return self.series.kind == Series.Kind.BUSY and self.why == work_calendar.KEPT
+
 
 @dataclass(frozen=True)
 class LabelOccurrence:
@@ -523,7 +528,7 @@ class _Changes:
 
 def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
     """Compare the stored plan with a fresh one. Existing part rows are reused (the plan names them, so a
-    pin and a calendar id stay with their part), extra parts are created and surplus unfinished ones deleted. Updates the loaded objects."""
+    pin and its event in the work calendar stay with their part), extra parts are created and surplus unfinished ones deleted. Updates the loaded objects."""
     stored: dict[int, list[StepPart]] = defaultdict(list)
     for part in sorted(snapshot.parts, key=lambda p: p.index):
         stored[part.step_id].append(part)

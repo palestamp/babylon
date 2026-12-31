@@ -39,7 +39,7 @@ class LaptopCase(WorkCase):
         """What the app does: no session, and CSRF is checked."""
         return Client(enforce_csrf_checks=True).post(
             reverse("planner:laptop_report"),
-            json.dumps({"version": 1, "events": list(events), **report}),
+            json.dumps({"version": laptop.VERSION, "events": list(events), **report}),
             content_type="application/json",
             headers={"Authorization": f"Bearer {self.key if key is None else key}"},
         )
@@ -58,7 +58,7 @@ class ReportTests(LaptopCase):
         first, second = BusyTime.objects.all()
         self.assertEqual((first.title, first.location, second.title), ("Planning", "Room 1", ""))
         row = WorkLaptop.objects.get()
-        self.assertEqual((row.seen_at, row.version, row.error), (NOW, 1, ""))
+        self.assertEqual((row.seen_at, row.version, row.error), (NOW, laptop.VERSION, ""))
         self.assertFalse(Revision.objects.exists())
 
     def test_which_event_it_is(self) -> None:

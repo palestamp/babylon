@@ -164,11 +164,12 @@ and then all your working hours are taken (Monday to Friday, 08:00-18:00 when yo
 
 Google doesn't tell Babylon the titles of a calendar shared as free/busy. A Mac that has that calendar in Apple Calendar
 (your work laptop) can: a small app there, "Babylon Calendar", sends the titles and locations of your meetings from
-yesterday to two weeks ahead. It leaves out descriptions, guests and web links, and changes nothing in the calendar.
+yesterday to two weeks ahead. It leaves out descriptions, guests and web links. The only events it changes are those of the
+projects you sync (below).
 
 1. On the laptop, add the account in System Settings, Internet Accounts, with calendars on (macOS 14 or newer).
 2. On the planner's settings page press "connect a work laptop", and paste the command it shows into Terminal on the laptop.
-   It holds the laptop's own key, which can do nothing but send titles; it is shown once.
+   It holds the laptop's own key, which can do nothing but send titles and sync your projects; it is shown once.
 3. Click Allow when macOS asks for access to your calendars. (macOS can't limit that to one calendar; the app reads only the
    one of `GOOGLE_WORK_CALENDAR_ID`.)
 
@@ -177,8 +178,28 @@ says when it was last heard and what went wrong; on the laptop that is in
 `~/Library/Application Support/Babylon Calendar/last-run.txt`. It never updates itself: when the page says there is a newer
 version, press "set up again". The assistant sees only that you are busy, unless you allow it to read the titles there.
 
+Apple Calendar gets changes from Google when it wants to, and while the app is closed maybe not at all. When a title is
+missing, open it and press Cmd+R.
+
 "Disconnect and delete titles" ends the key and forgets everything the app sent. To take the app off the laptop, run
-`bash ~/Library/Application\ Support/Babylon\ Calendar/remove.sh` there.
+`bash ~/Library/Application\ Support/Babylon\ Calendar/remove.sh` there. The events of your projects stay in the calendar:
+to have them deleted, first untick "Sync to work calendar" and wait until the week says nothing is left to do.
+
+#### Projects in the work calendar
+
+Tick "Sync to work calendar" on a project, and the app puts its planned work of the next two weeks in your work calendar:
+an ordinary event per block, named like the project, with the step in its description. Then both sides follow each other:
+
+| What you do | What happens |
+|---|---|
+| Move or resize an event in Google | Babylon does the same and pins it, within 5 minutes, also with the laptop closed. You can undo it. |
+| Move work in Babylon, or it is planned anew | The event moves, once the laptop is awake |
+| Move it on both sides | The later one by hand wins; a change by hand beats the planner's own |
+| Delete the event | Babylon keeps that time free and plans the work elsewhere (needs Cmd+R in Apple Calendar on the laptop) |
+| Move it where it can't be, such as before an earlier step | The event moves back, and the week says why |
+
+A block that isn't in the work calendar yet has a ↻ in the week, and a line above the week says how many there are and what
+they wait for.
 
 ## Database, backups and restore
 
