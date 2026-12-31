@@ -1,5 +1,6 @@
 """Putting together how events look, on the settings page."""
 
+import re
 from datetime import timedelta
 
 from django.urls import reverse
@@ -21,9 +22,20 @@ class TestLook(BrowserTestCase):
         expect(preview).to_have_attribute("data-pattern", "grain")
 
         size = self.page.get_by_label("Size of the clouds")
+        expect(size).to_be_hidden()  # folded away until you want it
+        self.page.get_by_text("Look of events in the week").click()
         with self.page.expect_response(lambda response: response.url.endswith("/5/4.webp")) as drawn:
             size.press("ArrowRight")
         self.assertTrue(drawn.value.ok)
+
+        self.page.get_by_role("button", name="Whisper from the corner").click()
+        expect(self.page.get_by_label("Whisper", exact=True)).to_be_checked()
+        expect(preview).to_have_attribute("data-shape", "corner")
+        self.page.get_by_role("button", name="Big deep clouds").click()
+        expect(size).to_have_value("5")
+        expect(preview).to_have_attribute("style", re.compile(r"/5/6\.webp"))
+        self.page.get_by_role("button", name="Clear").click()
+        expect(preview).to_have_attribute("data-pattern", "none")
 
         self.page.get_by_label("Thin lines").check()
         self.page.get_by_label("From the bottom").check()

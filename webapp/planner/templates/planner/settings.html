@@ -39,12 +39,29 @@
         </tbody>
       </table>
 
-      <div class="look" id="look" x-data @change="
+      <details class="look" id="look"{% if form.errors %} open{% endif %} x-data="{
+          pick(preset) {
+            for (const [name, value] of Object.entries(preset)) {
+              const choice = this.$root.querySelector(`[data-look=${name}]`);
+              const radio = choice.querySelector(`[type=radio][value=${CSS.escape(value)}]`);
+              const input = radio ?? choice.querySelector('input');
+              if (radio) radio.checked = true;
+              else input.value = value;
+              input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          },
+        }" @change="
           const { style, dataset } = $refs.preview;
           dataset[$event.target.closest('[data-look]').dataset.look] = $event.target.value;
           style.setProperty('--clouds', `url(${dataset.week}/${dataset.size}/${dataset.depth}.webp)`);
         ">
-        <h4 class="planner-subtitle">Look of events in the week</h4>
+        <summary>Look of events in the week</summary>
+        <div class="look-presets" role="group" aria-label="Looks to start from">
+          {% for name, preset in presets %}
+            <button type="button" class="btn btn-default btn-sm" data-preset="{% for key, value in preset.items %}{{ key }}={{ value }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}"
+                    @click="pick(Object.fromEntries(new URLSearchParams($el.dataset.preset)))">{{ name }}</button>
+          {% endfor %}
+        </div>
         <div class="look-choices">
           {% for choice in looks %}
             {% if choice.definition.options %}
@@ -76,7 +93,7 @@
             </div>
           {% endfor %}
         </div>
-      </div>
+      </details>
 
       <button type="submit" class="btn btn-primary btn-sm">save</button>
       <button type="submit" name="reset" value="1" class="btn btn-default btn-sm">reset all to defaults</button>

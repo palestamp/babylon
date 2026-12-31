@@ -42,6 +42,13 @@ class CloudsTests(TestCase):
         self.assertEqual(slopes, sorted(slopes, reverse=True))
         self.assertEqual(ranges, sorted(ranges))
 
+    def test_a_cloud_grows_denser_all_the_way_to_its_peak(self) -> None:
+        for depth in range(1, len(DEPTHS) + 1):
+            with self.subTest(depth):
+                opacity = Image.open(BytesIO(clouds(2027, 1, 4, depth))).getchannel("A").histogram()
+                peak = max(value for value, count in enumerate(opacity) if count)
+                self.assertLess(sum(opacity[round(peak * 0.9) :]), sum(opacity) * 0.1)  # no plateau
+
     def test_the_week_has_the_size_and_depth_you_picked(self) -> None:
         Series.objects.create(title="Choir", kind=Series.Kind.SINGLE, start=at(12, 29, 9), duration_minutes=60)
         config.save({"event_size": 6, "event_depth": 2})

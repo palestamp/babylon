@@ -964,6 +964,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
                 {"name": d.key.removeprefix(config.LOOK), "field": form[d.key], "definition": d} for d in config.LOOKS
             ],
             "look": config.look(),
+            "presets": config.PRESETS,
             "samples": _samples(),
             "clouds_week": _clouds_week(timezone.localdate()),
             "form": form,

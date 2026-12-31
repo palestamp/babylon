@@ -16,15 +16,16 @@ type Grid = NDArray[np.float64]
 HEIGHT, WIDTH = 360, 420  # stretched over the seven days, it is smooth enough for that
 CELLS = ((16, 20), (11, 14), (7, 9), (4, 5), (3, 4), (2, 3))  # by size: down and across, the larger the fewer
 OCTAVES = ((1, 1.0), (2, 0.5), (4, 0.22))  # times as many cells, share
-# by depth: the share of the map that is at its clearest, where it would be at its densest, and the opacity of both
+# by depth: the share of the week that is at its clearest, and the opacity there and at the highest peak. Only the lows are
+# cut: a cloud grows denser all the way to its peak. The deepest also have darker specks (`planner.css`, data-depth)
 DEPTHS = (
-    (0.0, 1.0, 0.15, 0.55),
-    (0.1, 1.0, 0.1, 0.6),
-    (0.25, 1.0, 0.05, 0.66),
-    (0.4, 1.05, 0.0, 0.73),
-    (0.44, 0.95, 0.0, 0.8),
-    (0.48, 0.85, 0.0, 0.86),
-    (0.5, 0.72, 0.0, 0.92),
+    (0.0, 0.15, 0.55),
+    (0.1, 0.1, 0.64),
+    (0.25, 0.05, 0.74),
+    (0.35, 0.0, 0.85),
+    (0.35, 0.0, 0.92),
+    (0.35, 0.0, 1.0),
+    (0.35, 0.0, 1.0),
 )
 SIZES = len(CELLS)
 
@@ -55,12 +56,13 @@ def clouds(year: int, week: int, size: int, depth: int) -> bytes:
     """The map of an ISO week as a WebP whose opacity is how dense the grain is."""
     random = np.random.default_rng((year, week))
     down, across = CELLS[size - 1]
-    light, dark, clearest, densest = DEPTHS[depth - 1]
+    clear, clearest, densest = DEPTHS[depth - 1]
     octaves = (share * _perlin(random, down * times, across * times) for times, share in OCTAVES)
     noise = sum(octaves, np.zeros((HEIGHT, WIDTH)))
-    ranks = noise.ravel().argsort().argsort().reshape(noise.shape) / noise.size  # as much light and dark in every week
-    dense = np.clip((ranks - light) / (dark - light), 0, 1)
-    dense = dense * dense * (3 - 2 * dense)
+    # as much clear sky and as much cloud in every week, and still peaks that stand out: half by rank, half by height
+    ranks = noise.ravel().argsort().argsort().reshape(noise.shape) / (noise.size - 1)
+    low = np.quantile(noise, clear)
+    dense = np.clip((ranks - clear) / (1 - clear) + (noise - low) / (noise.max() - low), 0, 2) / 2
     pixels = np.zeros((HEIGHT, WIDTH, 4), np.uint8)
     pixels[..., 3] = ((clearest + (densest - clearest) * dense) * 255).round()
     file = BytesIO()

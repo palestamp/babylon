@@ -789,13 +789,13 @@ button.week-event {
   --grain-at: 22px 78px / 224px;
   --phase: 0px;
   --spread: 140% 104%;
-  background: var(--series, var(--muted));
+  background: color-mix(in oklab, var(--series, var(--muted)), var(--ink) calc(var(--darker, 0) * 100%));
 }
 
 /* never without colour, or the pattern of a grey series is flat */
 .week-text::before,
 .week-text::after {
-  background: oklch(from var(--series, var(--muted)) 0.78 max(c * 1.4 + 0.03, 0.11) calc(h + var(--hue-shift)) / 0.72);
+  background: oklch(from var(--series, var(--muted)) calc(0.78 - var(--darker, 0)) max(c * 1.4 + 0.03, 0.11) calc(h + var(--hue-shift)) / 0.72);
 }
 
 .week-text::before {
@@ -853,6 +853,19 @@ button.week-event {
     calc((var(--day, 0) + var(--left, 0) / 100 + var(--drift)) / (7 - var(--wide, 100) / 100) * 100%)
     calc(var(--week) * var(--top, 0) / -100)
     / calc(700% / (var(--wide, 100) / 100)) var(--week);
+}
+
+/* the peaks of deep clouds go further than dense grain can: its specks are darker */
+[data-shape="clouds"][data-depth="5"] {
+  --darker: 0.05;
+}
+
+[data-shape="clouds"][data-depth="6"] {
+  --darker: 0.11;
+}
+
+[data-shape="clouds"][data-depth="7"] {
+  --darker: 0.18;
 }
 
 [data-shape="bottom"] .week-event::before,
@@ -1264,6 +1277,17 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 /* how events look: the choices, and a few events to see them on */
 .look {
   margin: 1.5rem 0;
+}
+
+.look > summary {
+  font-weight: 590;
+}
+
+.look-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.9rem 0 1.2rem;
 }
 
 .look-choices {

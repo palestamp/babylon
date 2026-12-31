@@ -75,7 +75,7 @@ LOOKS = (
         "event_depth",
         "Depth of the clouds",
         f"of {len(DEPTHS)}",
-        "How far the noise goes from clear to dense: a soft haze, or clouds with clear sky between them.",
+        "How far the noise goes from clear to dense: a soft haze, or clouds with dark peaks.",
         4,
         minimum=1,
         maximum=len(DEPTHS),
@@ -97,6 +97,16 @@ LOOKS = (
         0,
         options=(("strong", "Strong"), ("medium", "Medium"), ("faint", "Faint")),
     ),
+)
+
+# Looks to start from: what each picks, by the names that `look` gives; what it leaves out stays as it is
+PRESETS: tuple[tuple[str, dict[str, str]], ...] = (
+    (
+        "Big deep clouds",
+        {"pattern": "grain", "shape": "clouds", "size": "5", "depth": "6", "hues": "three", "strength": "strong"},
+    ),
+    ("Clear", {"pattern": "none"}),
+    ("Whisper from the corner", {"pattern": "whisper", "shape": "corner", "hues": "three", "strength": "strong"}),
 )
 
 

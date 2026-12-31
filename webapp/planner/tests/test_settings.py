@@ -125,6 +125,14 @@ class SettingsPageTests(TestCase):
 
         self.assertEqual(config.look()["size"], "6")
 
+    def test_every_preset_is_a_look_that_can_be_saved(self) -> None:
+        page = self.client.get(self.url)
+        for name, preset in config.PRESETS:
+            with self.subTest(name):
+                self.assertContains(page, name)
+                self.client.post(self.url, self.data(**{config.LOOK + key: value for key, value in preset.items()}))
+                self.assertEqual(config.look() | preset, config.look())
+
     def test_a_stored_choice_that_is_gone_is_the_default(self) -> None:
         Setting.objects.create(key="event_pattern", value=99)
         Setting.objects.create(key="event_size", value=0)
