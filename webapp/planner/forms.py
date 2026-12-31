@@ -481,11 +481,18 @@ class WorkHoursForm(BootstrapFormMixin, forms.Form):
 
 
 class SettingsForm(BootstrapFormMixin, forms.Form):
-    """One whole-number field per planner setting (see `services/config.py`); empty means the default."""
+    """One field per planner setting (see `services/config.py`): a checkbox for a flag, else a whole number, where empty
+    means the default."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         for definition in config.definitions():
+            if definition.flag:
+                self.fields[definition.key] = forms.BooleanField(
+                    required=False, label=definition.label, help_text=definition.help
+                )
+                self.initial[definition.key] = bool(self.initial.get(definition.key))  # a box takes 0 for checked
+                continue
             self.fields[definition.key] = forms.IntegerField(
                 required=False,
                 min_value=definition.minimum,

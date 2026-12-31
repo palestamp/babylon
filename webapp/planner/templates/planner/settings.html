@@ -12,7 +12,7 @@
       <h3 class="list-section-title mb-0">Planner settings</h3>
     </div>
     <p class="text-muted">
-      These apply to the whole planner. A field you leave empty uses its default. Saving re-plans everything.
+      These apply to the whole planner. A number you leave empty uses its default. Saving re-plans everything.
     </p>
 
     <form method="post">
@@ -28,11 +28,15 @@
               <td><label for="{{ row.field.id_for_label }}">{{ row.definition.label }}</label></td>
               <td>
                 {{ row.field.errors }}
-                {{ row.field }}
-                <small class="text-muted">{{ row.definition.unit }}</small>
+                {% if row.definition.flag %}
+                  {{ row.field }}
+                {% else %}
+                  {{ row.field }}
+                  <small class="text-muted">{{ row.definition.unit }}</small>
+                {% endif %}
                 {% if row.changed %}<span class="note">changed</span>{% endif %}
               </td>
-              <td>{{ row.definition.default }}</td>
+              <td>{% if row.definition.flag %}{{ row.definition.default|yesno:'on,off' }}{% else %}{{ row.definition.default }}{% endif %}</td>
               <td class="text-muted">{{ row.definition.help }}</td>
             </tr>
           {% endfor %}

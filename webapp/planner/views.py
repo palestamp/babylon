@@ -57,6 +57,7 @@ from .models import (
 )
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.amounts import Left, work_left
+from .services.clouds import clouds
 from .services.editing import PlannerError
 from .services.local_time import local_clock
 from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
@@ -195,6 +196,7 @@ def week(request: HttpRequest) -> HttpResponse:
         "planner/week.html",
         {
             "week": grid,
+            "grain": config.values()[config.EVENT_GRAIN],
             "today": today,
             "projects": sorted(
                 ([series.pk, series.title] for series in snapshot.series if series.kind == Series.Kind.CHAIN),
@@ -210,6 +212,15 @@ def week(request: HttpRequest) -> HttpResponse:
             "warning": result.warning,
             "work_days": _working_intervals(snapshot, result).keys(),
         },
+    )
+
+
+def week_clouds(request: HttpRequest, year: int, week: int) -> HttpResponse:
+    """The noise map of an ISO week (`services/clouds.py`)."""
+    if not 1 <= week <= 53:
+        raise Http404
+    return HttpResponse(
+        clouds(year, week), content_type="image/webp", headers={"Cache-Control": "private, max-age=2592000"}
     )
 
 
@@ -920,7 +931,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         scheduler.replan()
         now = config.values()
         altered = [
-            f"{d.label} changed from {stored[d.key]} to {now[d.key]} {d.unit}"
+            f"{d.label} changed from {d.shown(stored[d.key])} to {d.shown(now[d.key])}"
             for d in config.definitions()
             if now[d.key] != stored[d.key]
         ]

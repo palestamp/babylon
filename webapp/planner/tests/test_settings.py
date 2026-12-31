@@ -61,7 +61,8 @@ class SettingsPageTests(TestCase):
         self.url = reverse("planner:settings")
 
     def data(self, **extra: str) -> dict[str, str]:
-        return {d.key: "" for d in config.definitions()} | extra
+        """The form as the page sends it: empty numbers, and the flags that are on."""
+        return {d.key: "on" if d.flag else "" for d in config.definitions() if not d.flag or d.default} | extra
 
     def test_the_table_lists_every_setting_with_its_default(self) -> None:
         page = self.client.get(self.url)
@@ -89,6 +90,24 @@ class SettingsPageTests(TestCase):
         config.save({"max_block_minutes": 60, "rest_minutes_per_hour": 5})
 
         self.client.post(self.url, self.data(max_block_minutes="60", reset="1"))
+
+        self.assertFalse(Setting.objects.exists())
+
+    def test_a_flag_is_a_checkbox(self) -> None:
+        self.assertContains(self.client.get(self.url), 'name="event_grain"')
+        data = self.data()
+        del data["event_grain"]  # a cleared checkbox isn't sent
+
+        self.client.post(self.url, data)
+
+        self.assertEqual(config.values()[config.EVENT_GRAIN], 0)
+        page = self.client.get(self.url)
+        self.assertInHTML(
+            '<input type="checkbox" name="event_grain" id="id_event_grain" aria-describedby="id_event_grain_helptext">',
+            page.content.decode(),
+        )
+
+        self.client.post(self.url, self.data())
 
         self.assertFalse(Setting.objects.exists())
 

@@ -1,7 +1,7 @@
 """The planner's global settings: a table you can edit on the settings page.
 
 Each setting has a default (the environment variable where there is one) and an optional stored value that
-wins over it. Everything here is a whole number; 0 turns the energy limits off."""
+wins over it. Everything here is a whole number; 0 turns the energy limits off, and a flag is 1 (on) or 0 (off)."""
 
 from dataclasses import dataclass
 
@@ -12,6 +12,8 @@ from ..models import Label, Setting
 
 WORK_HOURS = "work_hours_label"  # the label that covers your working hours, by its pk: picked, not typed as a number
 
+EVENT_GRAIN = "event_grain"
+
 
 @dataclass(frozen=True)
 class Definition:
@@ -21,6 +23,12 @@ class Definition:
     help: str
     default: int
     minimum: int = 0
+    flag: bool = False  # on or off, a checkbox on the page
+
+    def shown(self, value: int) -> str:
+        if self.flag:
+            return "on" if value else "off"
+        return f"{value} {self.unit}"
 
 
 def definitions() -> list[Definition]:
@@ -69,6 +77,14 @@ def definitions() -> list[Definition]:
             "What ended longer ago than this is deleted every night: completed chains, past events, old undo "
             "snapshots. A chain in progress is never deleted. 0 keeps everything.",
             30,
+        ),
+        Definition(
+            EVENT_GRAIN,
+            "Grain on events",
+            "",
+            "The grainy clouds over the events of the week page, different every week. Off leaves the plain colours.",
+            1,
+            flag=True,
         ),
     ]
 
