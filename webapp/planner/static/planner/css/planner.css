@@ -766,6 +766,28 @@ button.week-event {
   text-decoration: none;
 }
 
+/* a grain of the series colour over the tint and under the text: dense at the bottom left, thinning out along a line
+   70 degrees from the horizontal. The tile is random specks, 512px at half size: one speck to a retina pixel */
+.week-event:not(.week-label, .no-room, .assumed, .done)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--series, var(--muted));
+  mask:
+    url("../images/grain.webp") 0 0 / 256px,
+    linear-gradient(20deg, #000, transparent 85%);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+/* an hour or less: the text reaches the bottom, so the grain gives way to it */
+@container (max-height: 3.5rem) {
+  .week-event::before {
+    opacity: 0.4;
+  }
+}
+
 /* what is drawn around a block, or along its bottom, needs the whole of it */
 .week-event:is(:focus-visible, .no-room, .held, .dragging, .resizing, .week-label) {
   clip-path: none;
