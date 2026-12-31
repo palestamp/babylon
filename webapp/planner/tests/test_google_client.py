@@ -2,11 +2,10 @@
 and the `sync_google_calendar` command."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from typing import Any
 from unittest.mock import MagicMock, patch
-from zoneinfo import ZoneInfo
 
 import requests
 from django.core.management import CommandError, call_command
@@ -126,89 +125,83 @@ class ClientTests(ClientCase):
 WORK = "Me@work.example.com"
 
 
-def meeting(**fields: Any) -> dict[str, Any]:
-    """An event as Google lists it for a calendar shared as free/busy only."""
-    return {
-        "id": "abc",
-        "iCalUID": "abc@google.com",
-        "status": "confirmed",
-        "start": {"dateTime": "2026-12-07T10:00:00+01:00", "timeZone": "Europe/Amsterdam"},
-        "end": {"dateTime": "2026-12-07T11:30:00+01:00", "timeZone": "Europe/Amsterdam"},
-        "htmlLink": "https://www.google.com/calendar/event?eid=abc",
-        **fields,
-    }
+def busy(*spans: tuple[str, str], calendar: str = WORK, **more: Any) -> requests.Response:
+    """What `freeBusy.query` answers."""
+    times = [{"start": start, "end": end} for start, end in spans]
+    return answer(200, {"kind": "calendar#freeBusy", "calendars": {calendar: {"busy": times, **more}}})
 
 
-class MeetingsTests(ClientCase):
+class BusyTests(ClientCase):
     BEGIN, END = datetime(2026, 12, 6, 23, tzinfo=UTC), datetime(2026, 12, 13, 23, tzinfo=UTC)
 
-    def read(self) -> list[google.Meeting]:
-        return self.api.meetings(WORK, self.BEGIN, self.END, ZoneInfo("Europe/Amsterdam"))
+    def post(self, *responses: requests.Response | Exception) -> Any:
+        return patch.object(google.http_client, "post_json", side_effect=list(responses))
 
-    def test_the_scope_is_no_more_than_reading_events(self) -> None:
-        self.assertEqual([scope.rsplit("/", 1)[1] for scope in google.SCOPES], ["calendar.events.readonly"])
+    def read(self, end: datetime = END) -> list[tuple[datetime, datetime]]:
+        return self.api.busy(WORK, self.BEGIN, end, "Europe/Amsterdam")
 
-    def test_every_event_comes_back_with_its_ids_and_times(self) -> None:
-        pages = (
-            answer(200, {"items": [meeting()], "nextPageToken": "p2"}),
-            answer(200, {"items": [meeting(id="b", iCalUID="b@google.com")]}),
-        )
-        with self.get(*pages) as get:
-            first, second = self.read()
-
-        start, end = datetime(2026, 12, 7, 9, tzinfo=UTC), datetime(2026, 12, 7, 10, 30, tzinfo=UTC)
+    def test_the_scopes_are_no_more_than_events_and_availability(self) -> None:
         self.assertEqual(
-            first,
-            google.Meeting("abc", "abc@google.com", start, end, "https://www.google.com/calendar/event?eid=abc"),
+            [scope.rsplit("/", 1)[1] for scope in google.SCOPES], ["calendar.events.readonly", "calendar.freebusy"]
         )
-        self.assertEqual(second.id, "b")
-        asked = get.call_args_list[0].kwargs["params"]
+
+    def test_the_times_come_back_in_utc(self) -> None:
+        with self.post(busy(("2026-12-07T10:00:00+01:00", "2026-12-07T11:30:00+01:00"))) as post:
+            times = self.read()
+
+        self.assertEqual(times, [(datetime(2026, 12, 7, 9, tzinfo=UTC), datetime(2026, 12, 7, 10, 30, tzinfo=UTC))])
+        self.assertEqual(post.call_args.args, (f"{google.API}/freeBusy",))
         self.assertEqual(
-            (asked["singleEvents"], asked["timeMin"], asked["timeMax"]),
-            ("true", "2026-12-06T23:00:00Z", "2026-12-13T23:00:00Z"),
+            post.call_args.kwargs["json"],
+            {
+                "timeMin": "2026-12-06T23:00:00+00:00",
+                "timeMax": "2026-12-13T23:00:00+00:00",
+                "timeZone": "Europe/Amsterdam",
+                "items": [{"id": WORK}],
+            },
         )
-        self.assertNotIn("summary", asked["fields"])
-        self.assertEqual(get.call_args_list[1].kwargs["params"]["pageToken"], "p2")
+        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer access"})
 
-    def test_a_whole_day_is_one_by_the_clock_here(self) -> None:
-        day = meeting(start={"date": "2026-12-08"}, end={"date": "2026-12-10"})
-        with self.get(answer(200, {"items": [day]})):
-            (found,) = self.read()
+    def test_a_long_time_is_asked_for_in_pieces_without_a_gap(self) -> None:
+        end = self.BEGIN + timedelta(days=70)
+        with self.post(busy(("2026-12-07T09:00:00Z", "2026-12-07T10:00:00Z")), busy(), busy()) as post:
+            self.assertEqual(len(self.read(end)), 1)
 
-        self.assertEqual(
-            (found.start, found.end), (datetime(2026, 12, 7, 23, tzinfo=UTC), datetime(2026, 12, 9, 23, tzinfo=UTC))
-        )
+        asked = [(call.kwargs["json"]["timeMin"], call.kwargs["json"]["timeMax"]) for call in post.call_args_list]
+        self.assertEqual((asked[0][0], asked[-1][1]), (self.BEGIN.isoformat(), end.isoformat()))
+        self.assertEqual([until for _, until in asked[:-1]], [begin for begin, _ in asked[1:]])
 
-    def test_what_takes_no_time_is_left_out(self) -> None:
-        items = [
-            meeting(status="cancelled"),
-            meeting(transparency="transparent"),
-            meeting(attendees=[{"self": True, "responseStatus": "declined"}]),
-            meeting(end=meeting()["start"]),
-        ]
-        with self.get(answer(200, {"items": items})):
-            self.assertEqual(self.read(), [])
-
-    def test_a_calendar_that_is_not_shared(self) -> None:
+    def test_a_calendar_that_is_not_shared_is_said_inside_a_good_answer(self) -> None:
+        errors = [{"domain": "global", "reason": "notFound"}]
         with (
-            self.get(failing(404, {"error": {"message": "Not Found"}})),
+            self.post(busy(errors=errors)),
             self.assertRaisesMessage(GoogleError, f"isn't shared with {SERVICE_ACCOUNT}") as raised,
         ):
             self.read()
         self.assertIn("See only free/busy (hide details)", str(raised.exception))
 
-    def test_one_page_or_event_that_fails_fails_the_read(self) -> None:
-        good = answer(200, {"items": [meeting()], "nextPageToken": "p2"})
-        without_end = {name: value for name, value in meeting().items() if name != "end"}
+    def test_one_piece_that_fails_fails_the_read(self) -> None:
+        good = busy(("2026-12-07T09:00:00Z", "2026-12-07T10:00:00Z"))
         cases: list[tuple[str, requests.Response | Exception, str]] = [
-            ("an event without an end", answer(200, {"items": [without_end]}), "didn't say when"),
-            ("a time that is none", answer(200, {"items": [meeting(start={"dateTime": "x"})]}), "didn't say when"),
+            ("another error inside a good answer", busy(errors=[{"reason": "backendError"}]), "is busy: backendError"),
+            ("another calendar", busy(calendar="other@example.com"), "didn't say when"),
+            ("no times and no error", answer(200, {"calendars": {WORK: {}}}), "didn't say when"),
+            (
+                "a time without an end",
+                answer(200, {"calendars": {WORK: {"busy": [{"start": "x"}]}}}),
+                "didn't say when",
+            ),
+            ("no answer in it", answer(200, {}), "didn't say when"),
             ("a permission", failing(403, {"error": {"message": "Insufficient scopes"}}), "403: Insufficient scopes"),
             ("no connection", requests.ConnectionError("offline"), "can't be reached: offline"),
         ]
         for name, bad, message in cases:
-            with self.subTest(name), self.get(good, bad), self.assertRaisesMessage(GoogleError, message):
-                self.read()
+            with self.subTest(name), self.post(good, bad), self.assertRaisesMessage(GoogleError, message):
+                self.read(self.BEGIN + timedelta(days=40))
+
+    def test_google_may_spell_the_address_in_lower_case(self) -> None:
+        with self.post(busy(calendar=WORK.lower())):
+            self.assertEqual(self.read(), [])
 
 
 class CommandTests(TestCase):
@@ -233,7 +226,7 @@ class CommandTests(TestCase):
             override_settings(GOOGLE_WORK_CALENDAR_ID=WORK),
             patch("planner.services.google_sync.sync", return_value=SyncResult(error="Google is down.")),
             patch("planner.services.work_sync.sync", return_value=WorkResult(ahead=3)),
-            self.assertRaisesMessage(CommandError, "Google is down.\nWork calendar: 3 meetings ahead"),
+            self.assertRaisesMessage(CommandError, "Google is down.\nWork calendar: 3 busy times ahead"),
         ):
             self.run_command()
 

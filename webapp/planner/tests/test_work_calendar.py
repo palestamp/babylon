@@ -1,6 +1,6 @@
 """Your work calendar: read as busy times (`services/work_sync.py`) and planned around (`services/work_calendar.py`)."""
 
-from datetime import datetime, time, timedelta, tzinfo
+from datetime import datetime, time, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from planner.forms import ImportedSeriesForm, SeriesForm
-from planner.google.client import GoogleError, Meeting
+from planner.google.client import GoogleError
 from planner.models import BusyTime, GoogleSync, Label, Revision, Series, Skip
 from planner.rules import golden
 from planner.services import config, editing, google_sync, history, work_calendar, work_sync
@@ -27,7 +27,7 @@ Span = tuple[datetime, datetime]
 
 
 class FakeWork:
-    """A work calendar that only says when its events are. The first of `times` is always the same event, and so on."""
+    """A work calendar that only says when it is busy."""
 
     email = "babylon@project.iam.gserviceaccount.com"
 
@@ -36,15 +36,11 @@ class FakeWork:
         self.failure: GoogleError | None = None
         self.asked: list[Span] = []
 
-    def meetings(self, calendar: str, begin: datetime, end: datetime, tz: tzinfo) -> list[Meeting]:
+    def busy(self, calendar: str, begin: datetime, end: datetime, zone: str) -> list[Span]:
         self.asked.append((begin, end))
         if self.failure is not None:
             raise self.failure
-        return [
-            Meeting(f"m{n}", f"m{n}@google.com", start, stop, f"https://www.google.com/calendar/event?eid=m{n}")
-            for n, (start, stop) in enumerate(self.times)
-            if stop > begin and start < end
-        ]
+        return [(max(start, begin), min(stop, end)) for start, stop in self.times if stop > begin and start < end]
 
 
 @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_WORK_CALENDAR_ID=WORK)
@@ -118,43 +114,21 @@ class SyncTests(WorkCase):
         self.assertEqual(self.stored(), intervals("7 10:00-11:00, 8 15:00-16:00, 10 9:00-10:00"))
         self.assertEqual(BusyTime.objects.get(start=at(12, 7, 10)).pk, kept)
         self.assertFalse(self.sync().changed)
-        self.assertEqual(str(self.sync()), "Work calendar: 3 meetings ahead, nothing changed.")
+        self.assertEqual(str(self.sync()), "Work calendar: 3 busy times ahead, nothing changed.")
 
-    def test_meetings_that_overlap_are_kept_apart_and_take_their_time_once(self) -> None:
-        self.read("7 9:00-10:00, 7 10:00-11:00, 7 10:00-11:00, 7 10:30-11:30")
+    def test_a_meeting_cut_in_two_by_the_ranges_asked_for_is_one(self) -> None:
+        self.read("7 9:00-10:00, 7 10:00-11:00, 7 10:30-11:30")
 
-        self.assertEqual(self.stored(), intervals("7 9:00-10:00, 7 10:00-11:00, 7 10:00-11:00, 7 10:30-11:30"))
-        self.assertEqual(self.times(), intervals("7 9:00-11:30"))
-
-    def test_a_meeting_that_moves_stays_the_same_one(self) -> None:
-        self.read("7 10:00-11:00")
-        BusyTime.objects.update(title="Planning", location="Room 1")
-
-        self.read("8 14:00-15:00")
-
-        row = BusyTime.objects.get()
-        self.assertEqual((row.start, row.title, row.location), (at(12, 8, 14), "Planning", "Room 1"))
-
-    def test_times_from_before_events_were_told_apart_stay_until_a_read_works(self) -> None:
-        old = work_calendar.series().busy_times
-        old.create(start=at(12, 4, 9), end=at(12, 4, 12))
-        old.create(start=at(12, 7, 9), end=at(12, 7, 12))
-        self.fail_to_read()
-        self.assertEqual(len(self.stored()), 2)
-        self.google.failure = None
-
-        self.read("7 9:00-10:00, 7 11:00-12:00")
-
-        self.assertEqual(self.stored(), intervals("4 9:00-12:00, 7 9:00-10:00, 7 11:00-12:00"))
+        self.assertEqual(self.stored(), intervals("7 9:00-11:30"))
 
     def test_what_is_over_stays_as_it_was(self) -> None:
         self.read("7 10:00-11:00")
-        self.google.times.append((at(12, 7, 20), at(12, 12)))  # leave, from Monday evening on
+        self.google.times = [(at(12, 7, 20), at(12, 12))]  # leave, from Monday evening on
         self.sync()
 
         self.sync(at(12, 10, 9))  # reads from Wednesday on, when the leave had long begun
 
-        self.assertEqual(self.stored(), [(at(12, 7, 10), at(12, 7, 11)), (at(12, 7, 20), at(12, 12))])
+        self.assertEqual(self.stored(), [(at(12, 7, 20), at(12, 12))])
 
     def test_a_failure_keeps_everything_and_says_why(self) -> None:
         self.read("7 10:00-11:00")
@@ -613,7 +587,7 @@ class PageTests(WorkCase):
     def test_the_settings_say_what_is_read_and_with_which_access(self) -> None:
         page = self.page("settings")
 
-        for said in (WORK, self.google.email, "See only free/busy (hide details)", "1 ahead", "Mon 7 Dec, 07:00"):
+        for said in (WORK, self.google.email, "See only free/busy (hide details)", "1 time ahead", "Mon 7 Dec, 07:00"):
             self.assertIn(said, page)
         self.assertIn(reverse("planner:google_sync"), page)
 
@@ -642,7 +616,7 @@ class PageTests(WorkCase):
     def test_its_own_pages_open(self) -> None:
         pk = Series.objects.get().pk
 
-        self.assertIn("each meeting is shown in the week", self.page("series_detail", pk))
+        self.assertIn("free/busy says no more", self.page("series_detail", pk))
         self.assertIn('name="draining"', self.page("series_edit", pk))
         self.assertIn("Work calendar", self.page("series_list"))
         self.page("year")

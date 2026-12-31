@@ -34,7 +34,7 @@ SCHEDULES = (
     ),
     Schedule(
         sync_google_calendar,
-        "Import the events you invited the planner to, and read the times of your work calendar",
+        "Import the events you invited the planner to, and read when your work calendar is busy",
         title="Sync Google Calendar",
         every_minutes=5,
     ),

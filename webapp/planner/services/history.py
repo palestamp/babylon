@@ -16,7 +16,6 @@ from django.db.models import Model, Prefetch, QuerySet
 from ..models import (
     IMPORTED,
     DayBudget,
-    KeptFree,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -46,7 +45,6 @@ MODELS = (
     Setting,
     SeriesRetime,
     DayBudget,
-    KeptFree,
 )
 UNNAMED = ("Series", "Step", "StepPart", "Skip", "Setting", "SeriesRetime", "DayBudget")  # the lists of old revisions
 Records = dict[str, list[dict[str, Any]]]  # model name -> its rows, as Django serializes them
@@ -135,7 +133,6 @@ def restore(revision: Revision) -> None:
     with transaction.atomic():
         Setting.objects.all().delete()
         DayBudget.objects.all().delete()
-        KeptFree.objects.all().delete()
         # steps, parts and changed occurrences go with them; imported series are Google's (`google_sync`, `work_sync`)
         Series.objects.exclude(IMPORTED).delete()
         Label.objects.all().delete()

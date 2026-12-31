@@ -23,7 +23,6 @@ from django.utils import timezone
 
 from .. import solver
 from ..models import (
-    BusyTime,
     DayBudget,
     Label,
     LabelTime,
@@ -107,7 +106,6 @@ class Occurrence:
     pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why this part is where it is
     overlaps: tuple[tuple[datetime, datetime, str], ...] = ()  # partly under something of higher priority
-    meeting: BusyTime | None = None  # the one of the work calendar this shows (`meetings.shown`)
 
     @property
     def length_text(self) -> str:
@@ -128,11 +126,6 @@ class Occurrence:
     def assumed(self) -> bool:
         """No known meeting: working hours kept free of chains while the work calendar can't be read."""
         return self.series.kind == Series.Kind.BUSY and self.why == work_calendar.UNREAD
-
-    @property
-    def kept(self) -> bool:
-        """No meeting either: time you cleared of a project in your work calendar."""
-        return self.series.kind == Series.Kind.BUSY and self.why == work_calendar.KEPT
 
 
 @dataclass(frozen=True)
@@ -528,7 +521,7 @@ class _Changes:
 
 def _diff(snapshot: Snapshot, result: Plan) -> _Changes:
     """Compare the stored plan with a fresh one. Existing part rows are reused (the plan names them, so a
-    pin and its event in the work calendar stay with their part), extra parts are created and surplus unfinished ones deleted. Updates the loaded objects."""
+    pin and a calendar id stay with their part), extra parts are created and surplus unfinished ones deleted. Updates the loaded objects."""
     stored: dict[int, list[StepPart]] = defaultdict(list)
     for part in sorted(snapshot.parts, key=lambda p: p.index):
         stored[part.step_id].append(part)
