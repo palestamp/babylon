@@ -124,7 +124,8 @@ docker run -p 8921:8000 -v babylon-data:/var/opt/babylon \
 
 The image runs gunicorn as the non-root user `babylon`; the entrypoint starts as root only to `chown` `/var/opt/babylon` (bind mounts are usually root-owned) and then drops privileges. Static files are collected
 at build time and served by WhiteNoise. The entrypoint runs `migrate` and then starts gunicorn, so run a single
-replica per database. `GET /healthz` (no login, any host, no HTTPS redirect) returns 200 when the database
+replica per database. It also notes when a new version first starts, in `release.json` beside the database: the admin's
+overview shows the version and how long ago it was deployed. `GET /healthz` (no login, any host, no HTTPS redirect) returns 200 when the database
 answers; the image's `HEALTHCHECK` uses it.
 
 ## Google Calendar (planner)

@@ -2,6 +2,13 @@
 
 {% block bodyclass %}{{ block.super }} overview{% endblock %}
 
+{% block content_subtitle %}
+  {{ block.super }}
+  {% if release %}
+    <p class="panel-intro">Babylon {{ release.version }}{% if release.deployed_at %}, deployed <time datetime="{{ release.deployed_at|date:'c' }}" title="{{ release.deployed_at|date:'D j M Y H:i' }}">{{ release.deployed_ago }}</time>{% endif %}</p>
+  {% endif %}
+{% endblock %}
+
 {% block content %}
   <div id="content-main" class="panel-cards">
     {% for card in cards %}

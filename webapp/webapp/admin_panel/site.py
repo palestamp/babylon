@@ -12,6 +12,8 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.functional import Promise
 
+from webapp.release import current_release
+
 # the models with a section, in the order of the tabs; each one's admin is a `PanelAdmin`
 SECTIONS = (
     settings.AUTH_USER_MODEL,
@@ -112,7 +114,7 @@ class PanelSite(admin.AdminSite):
 
     def index(self, request: HttpRequest, extra_context: dict[str, Any] | None = None) -> TemplateResponse:
         cards = [{"title": section.tab, "url": url, "summary": section.summary()} for section, url in self.sections()]
-        return super().index(request, {"cards": cards, **(extra_context or {})})
+        return super().index(request, {"cards": cards, "release": current_release(), **(extra_context or {})})
 
     def app_index(
         self, request: HttpRequest, app_label: str, extra_context: dict[str, Any] | None = None
