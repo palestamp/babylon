@@ -5,7 +5,7 @@ from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
 
-from training.models import Exercise, PlannedExercise, Program, SetType, Workout
+from training.models import Exercise, Muscle, PlannedExercise, Program, SetType, Workout
 from training.services.muscles import set_muscles
 from training.views.planning import PLAN_CHANGED, PLAN_ORDER
 
@@ -266,7 +266,7 @@ class PlanningViewTests(TestCase):
     # ---- the catalogue ----
 
     def test_catalogue_actions(self) -> None:
-        self.post("exercise_new", name="Dips", kind="bodyweight")
+        self.post("exercise_new", name="Dips", load="added")
         dips = Exercise.objects.get(name="Dips")
         self.post("exercise_edit", dips.pk, name="Ring dips", kind="bodyweight")
         self.post("exercise_archive", dips.pk, archived="1")
@@ -279,15 +279,62 @@ class PlanningViewTests(TestCase):
         self.assertEqual(response["HX-Redirect"], reverse("training:exercises"))
         self.assertFalse(Exercise.objects.filter(pk=dips.pk).exists())
 
+    def test_a_new_exercise_says_what_its_kg_mean_and_returns_to_its_row(self) -> None:
+        for load, kind in (
+            ("total", "weighted"),
+            ("per_hand", "weighted"),
+            ("added", "bodyweight"),
+            ("assistance", "bodyweight"),
+        ):
+            with self.subTest(load=load):
+                response = self.post("exercise_new", name=f"Move {load}", load=load)
+                made = Exercise.objects.get(name=f"Move {load}")
+                self.assertRedirects(response, f"{reverse('training:exercises')}#exercise-{made.pk}")
+                self.assertEqual((made.load, made.kind), (load, kind))
+
+    def test_a_new_exercise_has_the_muscles_chosen_or_those_of_its_name(self) -> None:
+        untouched: dict[str, Any] = {f"muscle_{muscle}": "" for muscle in Muscle.values}
+        self.post("exercise_new", name="Leg press", load="total", **untouched)
+        self.post(
+            "exercise_new",
+            name="Hack squat",
+            load="total",
+            **untouched | {"muscle_quads": "primary", "muscle_abs": "x"},
+        )
+
+        self.assertEqual(Exercise.objects.get(name="Leg press").muscles.count(), 2)
+        hack = Exercise.objects.get(name="Hack squat")
+        self.assertEqual(list(hack.muscles.values_list("muscle", "role")), [("quads", "primary")])
+
+    def test_a_refused_new_exercise_keeps_what_was_entered(self) -> None:
+        Exercise.objects.create(name="Lunge", archived=True)
+        before = Exercise.objects.count()
+        for name, load, field, why in (
+            ("bench PRESS", "per_hand", "name", "already has Bench press."),
+            ("lunge", "per_hand", "name", "already has Lunge, archived."),
+            ("  ", "per_hand", "name", "required"),
+            ("x" * 101, "per_hand", "name", "at most 100"),
+            ("Curl", "", "load", "Choose what you log"),
+        ):
+            with self.subTest(name=name):
+                page = self.post("exercise_new", name=name, load=load, muscle_biceps="secondary")
+                self.assertContains(page, why, status_code=400)
+                self.assertEqual(list(page.context["form"].errors), [field])
+                self.assertEqual(page.context["roles"], {"biceps": "secondary"})
+                self.assertContains(page, f'value="{name}"' if name.strip() else 'name="name"', status_code=400)
+                self.assertContains(page, "required checked", count=1 if load else 0, status_code=400)
+        self.assertEqual(Exercise.objects.count(), before)
+
+    def test_an_empty_catalogue_shows_where_to_add(self) -> None:
+        self.assertEqual(self.post("exercise_new").status_code, 400)
+        Program.objects.all().delete()
+        Exercise.objects.all().delete()
+
+        self.assertContains(self.get("exercises"), "Add exercise")
+
     def test_catalogue_refusals_are_messages(self) -> None:
         train(None, day(0), {self.bench: [(5, "60")]})
 
-        self.assertContains(
-            self.post("exercise_new", name="Bench press", kind="weighted", follow=True), "already exists"
-        )
-        self.assertContains(
-            self.post("exercise_new", name="bench PRESS", kind="weighted", follow=True), "already has Bench press"
-        )
         self.assertContains(self.post("exercise_edit", self.row.pk, name="", kind="weighted", follow=True), "required")
         self.post("exercise_delete", self.bench.pk)
         self.assertContains(self.get("exercises"), "archive it instead")

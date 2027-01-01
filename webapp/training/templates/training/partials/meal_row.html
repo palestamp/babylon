@@ -1,4 +1,4 @@
-{# A meal of the day (`row`: views/meals.Row, and its `meal`): what it was, its numbers, its photo, a ⋯ menu, and the form that edits it. #}
+{# A meal of the day (`row`: views/meals.Row, and its `meal`): what it was, its numbers, its photo, a ⋯ menu, and the form that edits it. While that is open the menu and the buttons that act on the saved meal are away. At most one of them asks for an estimate. #}
 <li class="meal" id="meal-{{ meal.pk }}" x-data="{ open: false, editing: {{ row.opened|yesno:'true,false' }} }" :data-busy="open || editing ? '' : null">
   <div class="meal-row">
     <div class="training-row-main">
@@ -19,14 +19,14 @@
       <div class="meal-numbers"><strong>{{ meal.kcal }} kcal</strong> <span class="training-row-detail">{{ meal.protein }} g protein</span></div>
     {% endif %}
     {% if row.stale %}
-      <form class="meal-numbers" action="{% url 'training:meal_correct' meal.event %}" method="post">
+      <form class="meal-numbers" x-show="!editing" {% if row.opened %}x-cloak{% endif %} action="{% url 'training:meal_correct' meal.event %}" method="post">
         {% csrf_token %}
         <span class="training-row-detail"><s>{{ row.stale }}</s> not counted: the meal changed</span>
         <button type="submit" class="btn btn-default training-icon-btn" name="action" value="keep">keep these numbers</button>
         {% if ai and row.can_estimate %}<button type="submit" class="btn btn-default training-icon-btn" name="action" value="estimate">estimate again</button>{% endif %}
       </form>
     {% elif not row.counted and ai and row.can_estimate %}
-      <form class="meal-numbers" action="{% url 'training:meal_correct' meal.event %}" method="post">
+      <form class="meal-numbers" x-show="!editing" {% if row.opened %}x-cloak{% endif %} action="{% url 'training:meal_correct' meal.event %}" method="post">
         {% csrf_token %}
         <button type="submit" class="btn btn-default training-icon-btn" name="action" value="estimate">estimate with AI</button>
       </form>
@@ -34,16 +34,13 @@
     {% if row.has_photo %}
       <a class="meal-photo" href="{% url 'training:meal_photo' meal.event %}"><img src="{% url 'training:meal_photo' meal.event %}" alt="Photo of the meal" loading="lazy" /></a>
     {% endif %}
-    <div class="training-menu" @click.outside="open = false" @keydown.escape="open = false">
+    <div class="training-menu" x-show="!editing" {% if row.opened %}x-cloak{% endif %} @click.outside="open = false" @keydown.escape="open = false">
       <button type="button" class="btn btn-default training-icon-btn" aria-label="Actions for the meal of {{ meal.eaten|time:'H:i' }}" aria-haspopup="true" :aria-expanded="open" @click="open = !open">&#8943;</button>
       <div class="training-menu-items" x-show="open" x-cloak>
         <button type="button" @click="editing = true; open = false">edit</button>
-        <form action="{% url 'training:meals' %}" method="get">
-          <button type="submit" name="repeat" value="{{ meal.event }}">repeat today</button>
-        </form>
         <form action="{% url 'training:meal_correct' meal.event %}" method="post">
           {% csrf_token %}
-          {% if ai and row.can_estimate and meal.kcal is not None %}<button type="submit" name="action" value="estimate">estimate again with AI</button>{% endif %}
+          {% if ai and row.can_estimate and row.settled %}<button type="submit" name="action" value="estimate">estimate again with AI</button>{% endif %}
           <button type="submit" class="training-menu-danger" name="action" value="delete"
                   @click="if (!confirm('Delete this meal and its photo? This can\'t be undone.')) $event.preventDefault()">delete</button>
         </form>
@@ -53,25 +50,34 @@
 
   <form class="meal-edit" x-ref="form" x-show="editing" {% if not row.opened %}x-cloak{% endif %} action="{% url 'training:meal_correct' meal.event %}" method="post" enctype="multipart/form-data">
     {% csrf_token %}
-    {% for errors in row.edit.errors.values %}{% for error in errors %}<p class="training-set-error meal-edit-wide" role="alert">{{ error }}</p>{% endfor %}{% endfor %}
-    <div class="form-group meal-edit-wide">{{ row.edit.note.label_tag }}{{ row.edit.note }}</div>
-    <div class="form-group meal-edit-when">{{ row.edit.eaten.label_tag }}{{ row.edit.eaten }}</div>
-    <div class="form-group">{{ row.edit.kcal.label_tag }}{{ row.edit.kcal }}</div>
-    <div class="form-group">{{ row.edit.protein.label_tag }}{{ row.edit.protein }}</div>
-    <div class="form-group">{{ row.edit.carbs.label_tag }}{{ row.edit.carbs }}</div>
-    <div class="form-group">{{ row.edit.fat.label_tag }}{{ row.edit.fat }}</div>
+    {% include 'training/partials/meal_field.html' with field=row.edit.note class='meal-edit-wide' %}
+    {% include 'training/partials/meal_field.html' with field=row.edit.eaten class='meal-edit-when' %}
+    {% include 'training/partials/meal_field.html' with field=row.edit.kcal %}
+    {% include 'training/partials/meal_field.html' with field=row.edit.protein %}
+    {% include 'training/partials/meal_field.html' with field=row.edit.carbs %}
+    {% include 'training/partials/meal_field.html' with field=row.edit.fat %}
     <div class="training-choice meal-edit-wide">
       {% if row.has_photo %}
-        {% include 'training/partials/photo_field.html' with label='replace the photo' %}
-        <label><input type="checkbox" name="remove_photo" /> remove the photo</label>
+        {% include 'training/partials/photo_field.html' with form=row.edit label='replace the photo' %}
+        <label><input type="checkbox" name="remove_photo" {% if row.edit.remove_photo.value %}checked{% endif %} /> remove the photo</label>
       {% else %}
-        {% include 'training/partials/photo_field.html' with label='add a photo' %}
+        {% include 'training/partials/photo_field.html' with form=row.edit label='add a photo' %}
       {% endif %}
     </div>
+    {% if ai %}
+      <div class="meal-edit-wide">
+        <div class="training-choice"><label><input type="checkbox" name="estimate" aria-describedby="meal-{{ meal.pk }}-estimate-about" {% if row.edit.estimate.value %}checked{% endif %} /> Estimate with AI</label></div>
+        <p class="training-row-detail" id="meal-{{ meal.pk }}-estimate-about">Saves, then sends the note and the photo to the AI provider. Its kcal and protein replace those above; carbs and fat you typed stay.</p>
+      </div>
+    {% endif %}
     <div class="training-actions meal-edit-wide">
       <button type="submit" class="btn btn-primary">save</button>
-      {% if ai %}<button type="submit" class="btn btn-default" name="action" value="estimate">save and estimate with AI</button>{% endif %}
-      <button type="button" class="btn btn-default" @click="$refs.form.reset(); editing = false">cancel</button>
+      {% if row.edit.is_bound %}
+        {# a refused form: only the day itself still has what was saved #}
+        <a class="btn btn-default" href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}">cancel</a>
+      {% else %}
+        <button type="button" class="btn btn-default" @click="$refs.form.reset(); editing = false">cancel</button>
+      {% endif %}
     </div>
   </form>
 </li>

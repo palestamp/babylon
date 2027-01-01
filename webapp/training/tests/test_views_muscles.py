@@ -175,7 +175,7 @@ class MuscleViewTests(TestCase):
         self.assertEqual(bench.muscles.count(), 3)
 
     def test_filling_in_suggestions_from_the_catalogue(self) -> None:
-        self.post("exercise_new", name="Leg press", kind="weighted")  # gets its suggestion on creation
+        self.post("exercise_new", name="Leg press", load="total")  # gets its suggestion on creation
         squat = make_exercise("Back squat")  # made without one
 
         page = self.get("exercises")

@@ -34,7 +34,7 @@ class StatsTests(TestCase):
 
     def test_nothing_logged(self) -> None:
         self.assertEqual(
-            self.stats(), service.Stats([], [], [], [], [], [], [], [], [], ["Calories a day", "Protein a day, g"])
+            self.stats(), service.Stats([], [], [], [], [], [], [], [], [], [], ["Calories a day", "Protein a day, g"])
         )
         page = self.client.get(reverse("training:stats"))
         self.assertContains(page, "Nothing to add up yet")
@@ -101,6 +101,59 @@ class StatsTests(TestCase):
         self.assertEqual(found.weeks_table[0]["food"], ["2,500", "110", "150", "0"])
         self.eat(day(7), 0, 0, carbs=5, carbs_source=Meal.Source.STALE, fat=5)
         self.assertEqual(self.stats().food_columns, ["Calories a day", "Protein a day, g", "Fat a day, g"])
+
+    def test_each_day_of_food_adds_up_as_its_diary(self) -> None:
+        stale = {"carbs": 9, "carbs_source": Meal.Source.STALE}
+        self.eat(day(7), 1000, 50, carbs=32, fat=0)
+        self.eat(day(7), 500, 20, **stale)
+        self.eat(day(7), None, None, fat=7)
+        self.eat(day(8), 75, 6, source=Meal.Source.STALE)
+        self.eat(NOW + timedelta(minutes=4), 400, 30)  # today, logged a little ahead
+
+        today, yesterday, before = self.stats().food_days
+
+        total = service.Total
+        self.assertEqual((today.day, today.totals), (day(9).date(), [total(400, 1), total(30, 1), None, None]))
+        self.assertEqual((yesterday.meals, yesterday.totals), (1, [None] * 4))
+        self.assertEqual((before.meals, before.totals), (3, [total(1500, 2), total(70, 2), total(32, 1), total(7, 2)]))
+        diary = self.client.get(reverse("training:meals"), {"day": before.day.isoformat()})
+        self.assertEqual((diary.context["kcal"], diary.context["protein"]), (1500, 70))
+        self.assertEqual(diary.context["optional"], "32 g carbs (1 of 3 meals) · 7 g fat (2 of 3 meals)")
+
+    def test_days_of_food_turn_at_local_midnight_and_follow_the_period(self) -> None:
+        midnight = timezone.make_aware(datetime(2026, 12, 22))
+        self.eat(midnight - timedelta(seconds=1), 100)
+        self.eat(midnight, 200)
+        self.eat(midnight - timedelta(weeks=20), 300)
+        Meal.objects.create(user=lifter("her"), event=uuid4(), eaten=midnight, kcal=999, protein=1)
+        for weeks, expected in ((13, [200, 100]), (26, [200, 100, 300])):
+            with self.subTest(weeks=weeks):
+                totals = [one.totals[0] for one in self.stats(weeks).food_days]
+                self.assertEqual([total.amount for total in totals if total], expected)
+
+    def test_a_first_day_of_food_is_shown_the_day_itself(self) -> None:
+        train(None, timezone.now(), {self.squat: [(8, "80")]}, user=self.me)
+        self.eat(timezone.now(), 2131, 40)
+
+        page = self.client.get(reverse("training:stats"))
+
+        self.assertEqual(page.context["sections"], [("training", "Training"), ("macros", "Macros")])
+        self.assertContains(page, "so far</span>")
+        self.assertContains(page, "<td><span>2,131</span></td>", html=True)
+        self.assertEqual(page.context["stats"].food, [])
+        self.assertNotContains(page, "week's average")
+        self.assertNotContains(page, "Nothing to add up yet")
+
+    def test_older_days_of_food_are_folded_by_month(self) -> None:
+        for ago in range(40):
+            self.eat(timezone.localtime() - timedelta(days=ago), 100)
+
+        page = self.client.get(reverse("training:stats"))
+
+        months = page.context["older_food"]
+        self.assertEqual(len(page.context["food_days"]) + sum(len(days) for _, days in months), 40)
+        self.assertEqual(len({name for name, _ in months}), len(months))
+        self.assertContains(page, ">protein, g<", count=1 + len(months))
 
     def test_the_body_over_time(self) -> None:
         today = timezone.localtime(NOW).date()

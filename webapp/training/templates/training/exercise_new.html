@@ -1,0 +1,36 @@
+{% extends 'training/base.html' %}
+{% load static %}
+
+{% block title %}New exercise · Training{% endblock %}
+
+{% block jsscripts %}
+  {{ block.super }}
+  <script src="{% static 'webapp/js/submit-once.js' %}"></script>
+{% endblock %}
+
+{% block training_main %}
+  <section class="training-panel">
+    <h1 class="training-title">New exercise</h1>
+    {{ roles|json_script:'new-muscles' }}
+    <form class="training-panel training-new-exercise" method="post" action="{% url 'training:exercise_new' %}" x-data="muscleEditor('new-muscles')">
+      {% csrf_token %}
+      <div class="form-group training-name">{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
+      <fieldset {% if form.load.errors %}aria-describedby="id_load_error"{% endif %}>
+        <legend>What do you log with each set?</legend>
+        {{ form.load.errors }}
+        {% for value, label, example in form.loads %}
+          <label class="training-load"><input type="radio" name="load" value="{{ value }}" required {% if form.load.value == value %}checked{% endif %} /><span>{{ label|capfirst }}<span class="training-row-detail">{{ example }}</span></span></label>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="training-box">
+        <legend>Muscles, optional</legend>
+        <p class="training-row-detail">Choose none and it gets those its name suggests (“Bench press”: chest, and half front delts and triceps).</p>
+        {% include 'training/partials/muscle_chips.html' with label='Muscles' %}
+      </fieldset>
+      <div class="training-actions">
+        <button type="submit" class="btn btn-primary">save</button>
+        <a class="btn btn-default" href="{% url 'training:exercises' %}">cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

@@ -1,12 +1,15 @@
 from datetime import date, datetime, timedelta
+from io import BytesIO
 from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from training.models import Meal, MealEstimate
 from training.services.meals import request_estimate
@@ -120,7 +123,7 @@ class StaleEstimateTests(MealCase):
 
 
 class AddingTests(MealCase):
-    def add(self, day: date | None = None, **data: str) -> Any:
+    def add(self, day: date | None = None, **data: Any) -> Any:
         url = self.page if day is None else f"{self.page}?day={day}"
         return self.client.post(url, {"action": "add", "event": str(uuid4()), "note": "Soup", **data})
 
@@ -149,6 +152,52 @@ class AddingTests(MealCase):
                 self.assertContains(response, "Soup</textarea>")
         self.assertFalse(Meal.objects.exists())
 
+    def test_everything_wrong_is_said_at_its_field_together(self) -> None:
+        day = timezone.localdate() - timedelta(days=1)
+
+        form = self.add(day, note="", kcal="122", carbs="x").context["add"]
+
+        self.assertEqual(set(form.errors), {"note", "eaten", "protein", "carbs"})
+        self.assertIn('id="add-protein_error"', str(form["protein"].errors))
+        self.assertIn('aria-describedby="add-protein_error"', str(form["protein"]))
+        self.assertIn("autofocus", str(form["note"]))
+        self.assertNotIn("autofocus", str(form["protein"]))
+
+    def test_an_estimate_is_asked_for_only_when_ticked_and_useful(self) -> None:
+        cases: tuple[tuple[dict[str, Any], int], ...] = (
+            ({"estimate": "on"}, 1),
+            ({}, 0),
+            ({"estimate": "on", "kcal": "300", "protein": "10"}, 0),
+            ({"estimate": "on", "carbs": "30"}, 1),
+        )
+        for data, asked in cases:
+            with self.subTest(data):
+                MealEstimate.objects.all().delete()
+                self.add(**data)
+                self.assertEqual(MealEstimate.objects.count(), asked)
+        with override_settings(OPENAI_API_KEY=""):
+            self.assertNotContains(self.client.get(self.page), "add-estimate")
+            self.add(estimate="on")
+        self.assertEqual(MealEstimate.objects.count(), 1)
+
+    def test_a_refused_meal_remembers_whether_the_ai_was_wanted(self) -> None:
+        self.assertTrue(self.client.get(self.page).context["add"]["estimate"].value())
+        for ticked in (True, False):
+            with self.subTest(ticked=ticked):
+                data: dict[str, Any] = {"estimate": "on"} if ticked else {}
+                refused = self.add(kcal="1", **data)
+                self.assertEqual(bool(refused.context["add"]["estimate"].value()), ticked)
+
+    def test_a_lost_photo_is_asked_for_again_where_it_is_chosen(self) -> None:
+        picture = BytesIO()
+        Image.new("RGB", (8, 8)).save(picture, "JPEG")
+        photo = SimpleUploadedFile("meal.jpg", picture.getvalue(), "image/jpeg")
+
+        refused = self.client.post(self.page, {"action": "add", "note": "Soup", "kcal": "1", "photo": photo})
+
+        self.assertContains(refused, 'id="add-photo-again"')
+        self.assertNotContains(self.add(kcal="1"), "-again")
+
     def test_a_refused_edit_shows_the_day_with_the_form_open(self) -> None:
         meal = self.meal()
 
@@ -163,6 +212,62 @@ class AddingTests(MealCase):
 
         self.assertContains(self.client.get(self.page), f"&amp;edit={meal.pk}#meal-{meal.pk}")
         self.assertTrue(self.client.get(self.page, {"edit": meal.pk}).context["rows"][0].opened)
+
+
+class EditingTests(MealCase):
+    def test_saving_sends_nothing_unless_ticked(self) -> None:
+        meal = self.meal()
+
+        self.edit(meal, note="3 eggs")
+        self.assertFalse(MealEstimate.objects.exists())
+
+        self.edit(meal, note="4 eggs", estimate="on")
+        meal.refresh_from_db()
+        self.assertEqual((meal.note, meal.status), ("4 eggs", "pending"))
+        self.assertEqual(MealEstimate.objects.count(), 1)
+
+    def test_a_form_sent_twice_asks_once(self) -> None:
+        for changes in ({"note": "3 eggs"}, {"kcal": "200", "protein": "20"}, {"note": "", "kcal": "", "protein": ""}):
+            with self.subTest(changes):
+                MealEstimate.objects.all().delete()
+                meal = self.meal(kcal=100, protein=10, source=Meal.Source.HAND, jpeg=b"photo")
+                shown = {"note": "2 eggs", "kcal": "100", "protein": "10"}
+                sent = shown | {f"initial-{name}": value for name, value in shown.items()} | changes
+                for _ in range(2):
+                    url = reverse("training:meal_correct", args=[meal.event])
+                    self.assertEqual(self.client.post(url, {**sent, "estimate": "on"}).status_code, 302)
+                self.assertEqual(MealEstimate.objects.count(), 1)
+                meal.refresh_from_db()
+                self.assertEqual(meal.status, "pending")
+
+    def test_a_refused_edit_keeps_the_tick_and_cancels_to_the_saved_day(self) -> None:
+        meal = self.meal()
+
+        refused = self.edit(meal, kcal="1", estimate="on")
+
+        row = refused.context["rows"][0]
+        self.assertEqual(set(row.edit.errors), {"protein"})
+        self.assertTrue(row.edit["estimate"].value())
+        self.assertContains(refused, f'href="{self.page}?day={timezone.localdate()}">cancel', status_code=400)
+        self.assertFalse(MealEstimate.objects.exists())
+
+    def test_a_meal_offers_at_most_one_estimate(self) -> None:
+        numbers: dict[str, Any] = {"kcal": 100, "protein": 10}
+        hand, stale = Meal.Source.HAND, Meal.Source.STALE
+        for fields, offers in (
+            ({}, "estimate with AI"),
+            ({**numbers, "source": hand}, "estimate again with AI"),
+            ({**numbers, "source": stale}, "estimate again"),
+            ({**numbers, "source": hand, "carbs": 5, "carbs_source": stale}, "estimate again"),
+            ({"status": "pending", "asked": timezone.now()}, None),
+        ):
+            with self.subTest(fields):
+                Meal.objects.all().delete()
+                self.meal(**fields)
+                page = self.client.get(self.page)
+                self.assertContains(page, 'name="action" value="estimate"', count=1 if offers else 0)
+                if offers:
+                    self.assertContains(page, f'name="action" value="estimate">{offers}</button>')
 
 
 class DayBoundsTests(MealCase):

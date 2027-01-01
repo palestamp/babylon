@@ -26,6 +26,12 @@ def clock(seconds: int) -> str:
 
 
 @register.filter
+def number(count: int) -> str:
+    """2131 → "2,131"."""
+    return f"{count:,}"
+
+
+@register.filter
 def performed(done: SessionSet, load: str) -> str:
     """A done set in words, its kg meaning `load`: "20 kg per hand × 8"."""
     return loads.performed(done.reps, done.weight, load)

@@ -1,5 +1,5 @@
-"""The geometry of the stats page's charts: positions in percent of the plot, which the template draws as HTML and SVG
-(`training/partials/chart.html`). Pure: no queries, no Django."""
+"""The geometry of the stats page's charts: positions in percent of the plot, which the templates draw as HTML and SVG
+(`training/partials/bars.html`, `chart.html`). Pure: no queries, no Django."""
 
 import math
 from collections.abc import Callable, Collection, Sequence
@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 DOTS = 30  # with more points than this a line shows only its last
+NARROWEST = 19  # the narrowest plot of bars, in ems of the numbers above them (three side by side on a tablet)
+ROOM = 0.25  # em between two of those numbers
+MONTHS = (0.17, 0.87)  # how far apart the months' names are under such a plot, and where the last one may start
 
 
 @dataclass(frozen=True)
@@ -15,18 +18,18 @@ class Mark:
     y: str  # from the bottom: a bar's height, a point's place
     text: str  # what the chart says when it is pointed at
     current: bool = False  # the week that isn't over
+    number: str = ""  # written above a bar, when there is room
+    half: str = ""  # half of that number's width, in em, to keep it inside the plot
+    zero: bool = False  # a known zero, which is not the same as nothing known
 
 
 @dataclass(frozen=True)
 class Chart:
     key: str
     title: str
-    kind: str  # "bars" or "line"
     marks: list[Mark]
-    ticks: list[tuple[str, str]]  # (place from the bottom, label)
+    ticks: list[tuple[str, str]]  # (place from the bottom, label); none when the bars say their numbers
     months: list[tuple[str, str]]  # (place from the left, label)
-    bar: str = ""  # a bar's width
-    path: str = ""
 
     @property
     def pointed(self) -> list[dict[str, float | str]]:
@@ -36,6 +39,17 @@ class Chart:
     @property
     def latest(self) -> str:
         return self.marks[-1].text
+
+
+@dataclass(frozen=True)
+class Bars(Chart):
+    bar: str  # a bar's width
+    key_to_gaps: str  # what a week without a number means, when it isn't written
+
+
+@dataclass(frozen=True)
+class Line(Chart):
+    path: str
 
     @property
     def dots(self) -> list[Mark]:
@@ -65,12 +79,13 @@ def tick_label(number: float) -> str:
     return f"{number / 1000:g}k" if number >= 10_000 else label(number)
 
 
-def months(weeks: Sequence[date]) -> list[tuple[str, str]]:
-    """The months' names where they start, without those too near the next one kept (a phone's plot is 300 px wide)."""
+def months(weeks: Sequence[date], apart: float = 0.1, end: float = 0.94) -> list[tuple[str, str]]:
+    """The months' names where they start, without those nearer than `apart` to the next one kept or starting
+    after `end` (shares of the plot, which is 300 px wide on a phone)."""
     starts = [n for n, week in enumerate(weeks) if n == 0 or week.month != weeks[n - 1].month]
     kept: list[int] = []
     for n in reversed(starts):  # from now backwards: the latest matter most
-        if n / len(weeks) < 0.94 and (not kept or (kept[-1] - n) / len(weeks) >= 0.1):
+        if n / len(weeks) < end and (not kept or (kept[-1] - n) / len(weeks) >= apart):
             kept.append(n)
     return [(place(n / len(weeks)), f"{weeks[n]:%b}") for n in reversed(kept)]
 
@@ -83,6 +98,34 @@ def stretch(first: date, last: date) -> str:
     return f"{start}–{last.day} {last:%b}"
 
 
+def width(number: str) -> float:
+    """About how wide a number is, in em (Inter's digits; a comma is narrow)."""
+    return sum(0.3 if sign in ",." else 0.64 for sign in number)
+
+
+def fits(numbers: Sequence[str]) -> bool:
+    """Whether the numbers, one a week (empty: not written), have room beside each other in the narrowest plot. One at
+    an end is moved inside it, as the page does."""
+    end = -ROOM
+    for n, number in enumerate(numbers):
+        if not number:
+            continue
+        half = width(number) / 2
+        middle = min(max((n + 0.5) / len(numbers) * NARROWEST, half), NARROWEST - half)
+        if middle - half < end + ROOM:
+            return False
+        end = middle + half
+    return True
+
+
+def written(values: Sequence[float | None]) -> list[str]:
+    """What is written above the weeks: every number ("–" for an unknown one), or without the zeros and the unknown when
+    only so there is room, or nothing."""
+    every = ["–" if value is None else f"{value:,.0f}" for value in values]
+    some = [number if value else "" for number, value in zip(every, values, strict=True)]
+    return next((numbers for numbers in (every, some) if fits(numbers)), [""] * len(values))
+
+
 def bars(
     key: str,
     title: str,
@@ -92,10 +135,14 @@ def bars(
     *,
     so_far: date | None = None,
     incomplete: Collection[date] = (),
-) -> Chart:
-    """A bar a week. None is a week nothing is known of, which is not a zero; an `incomplete` one has something
+) -> Bars:
+    """A bar a week, each with its number above it where they all have room, else with a few ticks. None is a week nothing is known of, which is not a zero; an `incomplete` one has something
     logged, but no whole day. With `so_far` (the last day counted) the last week is the one that isn't over."""
-    ticks = scale(0, max((value or 0 for value in values), default=0) or 1, whole=True)
+    highest = max((value or 0 for value in values), default=0) or 1
+    numbers = written(values)
+    dense = any(values) and not any(numbers)
+    ticks = scale(0, highest, whole=True) if dense else []
+    top = ticks[-1] if ticks else highest
     marks = []
     for n, (week, value) in enumerate(zip(weeks, values, strict=True)):
         current = so_far is not None and n == len(weeks) - 1
@@ -105,15 +152,21 @@ def bars(
             name = f"week of {week.day} {week:%b}"
         unknown = "no complete day" if week in incomplete else "nothing logged"
         said = unknown if value is None else say(value)
-        x, y = place((n + 0.5) / len(weeks)), place((value or 0) / ticks[-1])
-        marks.append(Mark(x, y, f"{name}: {said}", current))
-    lines = [(place(tick / ticks[-1]), tick_label(tick)) for tick in ticks]
-    return Chart(key, title, "bars", marks, lines, months(weeks), bar=place(1 / len(weeks)))
+        x, y = place((n + 0.5) / len(weeks)), place((value or 0) / top)
+        half = f"{width(numbers[n]) / 2:.2f}"
+        marks.append(Mark(x, y, f"{name}: {said}", current, numbers[n], half, zero=value == 0))
+    lines = [(place(tick / top), tick_label(tick)) for tick in ticks]
+    silent = [value for value, number in zip(values, numbers, strict=True) if not number]
+    gaps = [
+        said for said, there in (("a thin line is a zero", 0 in silent), ("a gap is unknown", None in silent)) if there
+    ]
+    key_to_gaps = f"{'; '.join(gaps).capitalize()}." if gaps else ""
+    return Bars(key, title, marks, lines, months(weeks, *MONTHS), bar=place(1 / len(weeks)), key_to_gaps=key_to_gaps)
 
 
 def line(
     key: str, title: str, weeks: Sequence[date], points: Sequence[tuple[date, float]], say: Callable[[float], str]
-) -> Chart:
+) -> Line:
     """Points in time, oldest first, over the same stretch as the bars of `weeks`; its scale doesn't start at zero."""
     values = [value for _, value in points]
     ticks = scale(min(values), max(values))
@@ -127,7 +180,7 @@ def line(
         for day, value in points
     ]
     lines = [(place((tick - ticks[0]) / (ticks[-1] - ticks[0])), label(tick)) for tick in ticks]
-    return Chart(key, title, "line", marks, lines, months(weeks), path=path(marks))
+    return Line(key, title, marks, lines, months(weeks), path=path(marks))
 
 
 def path(marks: Sequence[Mark]) -> str:

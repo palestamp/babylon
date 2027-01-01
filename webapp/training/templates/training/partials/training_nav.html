@@ -4,6 +4,6 @@
     <a href="{% url 'training:home' %}" {% if name == 'home' or name == 'session' or name == 'sessions' or name == 'exercise_history' %}aria-current="page"{% endif %}>today</a>
     <a href="{% url 'training:plan' %}" {% if name == 'plan' or name == 'workout' %}aria-current="page"{% endif %}>plan</a>
     <a href="{% url 'training:muscles' %}" {% if name == 'muscles' %}aria-current="page"{% endif %}>training load</a>
-    <a href="{% url 'training:exercises' %}" {% if name == 'exercises' %}aria-current="page"{% endif %}>exercises</a>
+    <a href="{% url 'training:exercises' %}" {% if name == 'exercises' or name == 'exercise_new' %}aria-current="page"{% endif %}>exercises</a>
   </nav>
 {% endwith %}

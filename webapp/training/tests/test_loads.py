@@ -125,7 +125,7 @@ class CatalogueTests(LoadCase):
     def test_naming_a_new_exercise_chooses_its_load(self) -> None:
         self.post("planned_add", self.workout.pk, name="Dumbbell press", load="per_hand")
         self.post("exercise_new", name="Band chin-up", load="assistance")
-        self.post("exercise_new", name="Dip", kind="bodyweight")
+        self.post("exercise_new", name="Dip", load="added")
 
         found = {e.name: (e.kind, e.load) for e in Exercise.objects.all()}
         self.assertEqual(found["Dumbbell press"], ("weighted", "per_hand"))

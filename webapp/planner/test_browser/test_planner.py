@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import patch
 
@@ -18,6 +19,26 @@ def zone_at(hour: int) -> str:
     """A time zone where it is this hour of the day now."""
     offset = (hour - datetime.now(UTC).hour + 12) % 24 - 12
     return f"Etc/GMT{-offset:+d}"  # (the sign is the other way round in these names)
+
+
+# For each block: the sides of the triangle in its corner (0: none), whether it lies flush there in the colour of a solid
+# 7px bar, and the texts it touches.
+TRIANGLES = """blocks => blocks.map(block => {
+    const corner = getComputedStyle(block, '::after'), own = getComputedStyle(block);
+    const there = corner.clipPath.startsWith('polygon');
+    const size = there ? parseFloat(corner.width) : 0;
+    const flush = own.borderLeftStyle === 'solid' && own.borderLeftWidth === '7px' && (!there ||
+        (corner.width === corner.height && corner.top === '0px' && corner.right === '0px' &&
+         corner.backgroundColor === own.borderLeftColor && own.borderTopWidth === '0px' && own.borderRightWidth === '0px'));
+    const box = block.getBoundingClientRect(), range = document.createRange();
+    const touched = [...block.querySelectorAll('.week-title, .week-time, .week-mark, .week-context')].filter(part => {
+        range.selectNodeContents(part);
+        const seen = part.closest('.week-text').getBoundingClientRect();
+        return [...range.getClientRects()].some(line => line.top < Math.min(box.top + size, seen.bottom) &&
+            Math.min(line.right, part.getBoundingClientRect().right, seen.right) > box.right - size + 0.5);
+    });
+    return [size, flush, touched.map(part => part.textContent)];
+})"""
 
 
 # Unpinned work is planned from now on, and the week shows 06:00 to 24:00: at night it would lie out of sight, and there
@@ -246,6 +267,9 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(week)
         expect(column.locator(".week-event.google")).to_have_count(3)
         expect(column.locator(".week-event.assumed")).to_have_count(2)  # before the meeting, and after it
+        for event, sides in ((".google:not(.assumed)", [14]), (".assumed", [0, 0])):
+            found = column.locator(f".week-event{event}").evaluate_all(TRIANGLES)
+            self.assertEqual([size for size, _, _ in found], sides)
         column.locator(".week-event.assumed").first.click()
         dialog = self.page.locator(".week-detail:visible")
         expect(dialog).to_contain_text("Work calendar")
@@ -1246,49 +1270,55 @@ class TestPlanner(BrowserTestCase):
                     [[True, True, True]] * 6,
                 )
 
-    def test_marks_in_a_narrow_block_do_not_cover_its_text(self) -> None:
-        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
-        day = datetime.combine(monday + timedelta(days=2), time(), tzinfo=timezone.get_current_timezone())
-        Series.objects.create(
-            title="Work", kind=Series.Kind.SINGLE, priority=30, start=day + timedelta(hours=9), duration_minutes=480
-        )
-        for title, hour, minutes in (("Stas", 10, 30), ("Ceremonie naturalisatie", 14, 90)):
-            Series.objects.create(  # from Google Calendar, under Work: they share the column
-                title=title,
-                kind=Series.Kind.SINGLE,
-                priority=20,
-                start=day + timedelta(hours=hour),
-                duration_minutes=minutes,
-                google_event_id=title,
+    def test_synced_events_have_the_same_triangle_clear_of_their_text(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday() + 7)  # over: paler, in step
+        for weeks in (0, 2):  # a week that is over and one to come
+            day = datetime.combine(
+                monday + timedelta(days=2 + 7 * weeks), time(), tzinfo=timezone.get_current_timezone()
             )
+            for title, hour, minutes, synced in (
+                ("Work", 9, 480, False),
+                ("Stas", 10, 15, True),  # these two share the column with Work
+                ("Ceremonie naturalisatie", 14, 90, True),
+                ("A check-in with a long name for one line", 18, 15, True),
+                ("Long review", 19, 240, True),
+            ):
+                Series.objects.create(
+                    title=title,
+                    kind=Series.Kind.SINGLE,
+                    priority=20 if synced else 30,
+                    start=day + timedelta(hours=hour),
+                    duration_minutes=minutes,
+                    google_event_id=f"{title}-{weeks}" if synced else None,
+                )
         replan()
-        self.set_viewport("desktop")
-        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        for weeks, viewport, pattern in (
+            (0, "desktop", "grain"),
+            (2, "desktop", "none"),
+            (2, "desktop", "grain"),
+            (2, "mobile", "grain"),
+        ):
+            with self.subTest(weeks=weeks, viewport=viewport, pattern=pattern):
+                self.set_viewport(viewport)
+                start = monday + timedelta(weeks=weeks)
+                self.page.goto(self.url(reverse("planner:week") + f"?start={start.isoformat()}"))
+                expect(self.page.locator(".week-event.google")).to_have_count(4)
+                self.page.evaluate(
+                    "name => { document.querySelector('[data-pattern]').dataset.pattern = name; }", pattern
+                )
+                self.assertEqual(
+                    self.page.locator(".week-event").evaluate_all(TRIANGLES), [[0, True, []]] + [[14, True, []]] * 4
+                )
 
-        blocks = self.page.locator(".week-event.google")
-        expect(blocks).to_have_count(2)
-        covered = blocks.evaluate_all(
-            """buttons => buttons.flatMap(button => {
-                const marks = button.querySelector('.week-marks').getBoundingClientRect();
-                if (marks.width === 0) return [];  // cut off: no room left beside the text
-                const range = document.createRange();
-                return [...button.querySelectorAll('.week-time, .week-title')].flatMap(span => {
-                    range.selectNodeContents(span);
-                    return [...range.getClientRects()]
-                        .filter(line => line.left < marks.right && line.right > marks.left &&
-                                        line.top < marks.bottom && line.bottom > marks.top)
-                        .map(() => span.textContent);
-                });
-            })"""
-        )
-        self.assertEqual(covered, [])  # the text comes first: a short block cuts the g off, a tall one wraps around it
-        tall = blocks.nth(1)
-        whole = tall.bounding_box()
-        marks = tall.locator(".week-marks").bounding_box()
-        assert whole is not None and marks is not None
-        self.assertLess(whole["width"], 120)  # narrow, beside Work
-        self.assertGreater(marks["width"], 5)  # the g is there
-        self.assertAlmostEqual(marks["x"] + marks["width"], whole["x"] + whole["width"], delta=12)  # in the corner
+        block = self.page.locator(".week-event.google", has_text="Long review")
+        expect(block).to_have_accessible_name(re.compile("Long review.*from Google Calendar"))
+        block.focus()
+        self.page.keyboard.press("Shift+Tab")
+        self.page.keyboard.press("Tab")
+        expect(block).to_be_focused()
+        self.assertNotEqual(block.evaluate("one => getComputedStyle(one).outlineStyle"), "none")
+        self.assertEqual(block.evaluate_all(TRIANGLES), [[14, True, []]])
+        self.assert_no_js_errors()
 
     def test_the_series_and_settings_pages_fit_a_phone(self) -> None:
         chain = Series.objects.create(

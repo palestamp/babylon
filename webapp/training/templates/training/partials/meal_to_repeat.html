@@ -1,0 +1,7 @@
+{# A `meal` to start a new one from, on the day that is shown; `said` is when it was eaten. #}
+<li class="training-row">
+  <a class="training-row-main" href="{% url 'training:meals' %}?day={{ day|date:'Y-m-d' }}&amp;repeat={{ meal.event }}">
+    <span class="training-row-name">{{ name|truncatechars:100 }}</span>
+    <span class="training-row-detail">{{ said }}{% if meal.counted.kcal is not None %} · {{ meal.kcal }} kcal · {{ meal.protein }} g protein{% endif %}</span>
+  </a>
+</li>

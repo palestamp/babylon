@@ -1,6 +1,13 @@
-{# A photo to choose (`label`): a word like the other buttons, which becomes the file's name once one is chosen. #}
-<label class="btn btn-default meal-file" x-data="{ file: '' }">
-  <input type="file" name="photo" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
-         @change="file = $el.files.length ? $el.files[0].name : ''" />
-  <span x-text="file || '{{ label }}'">{{ label }}</span>
-</label>
+{# A photo to choose (`label`): a word like the other buttons, which becomes the file's name once one is chosen. `form` may be a refused one: then it says what was wrong with the photo, or that one has to be chosen again. #}
+{% with id=form.photo.id_for_label %}
+<div class="meal-photo-field">
+  <label class="btn btn-default meal-file" x-data="{ file: '' }">
+    <input type="file" name="photo" id="{{ id }}" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
+           {% if form.photo.errors %}aria-invalid="true" aria-describedby="{{ id }}_error" {% if form.photo.field.widget.attrs.autofocus %}autofocus{% endif %}{% elif form.errors and request.FILES %}aria-describedby="{{ id }}-again"{% endif %}
+           @change="file = $el.files.length ? $el.files[0].name : ''" />
+    <span x-text="file || '{{ label }}'">{{ label }}</span>
+  </label>
+  {{ form.photo.errors }}
+  {% if form.errors and request.FILES and not form.photo.errors %}<p class="training-set-error" id="{{ id }}-again">Choose the photo again: a page can't keep it.</p>{% endif %}
+</div>
+{% endwith %}

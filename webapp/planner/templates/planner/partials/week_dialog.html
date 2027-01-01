@@ -31,12 +31,12 @@
                 </span>
               </template>
               <template x-if="!item.step"><a :href="item.series_url" title="open series" x-text="item.series"></a></template>
+              <template x-if="item.imported">{% include './google.html' %}</template>
               <template x-if="item.why"><span class="modal-tip" tabindex="0" role="note" :data-tip="item.why" :aria-label="`why here: ${item.why}`">?</span></template>
             </h3>
             <template x-if="item.step && item.step.description"><p class="modal-description" x-text="item.step.description"></p></template>
-            <template x-if="item.pinned || item.late || item.overlap || item.imported || item.wait">
+            <template x-if="item.pinned || item.late || item.overlap || item.wait">
               <div class="chips modal-status">
-                <template x-if="item.imported"><span class="chip chip-google">{% include './google.html' %}</span></template>
                 <template x-if="item.pinned"><span class="chip" x-text="item.pinned"></span></template>
                 <template x-if="item.unpin">
                   <form method="post" :action="item.unpin" class="planner-inline">

@@ -17,6 +17,30 @@ from lexicon.tests.sources import DATABASE, write_sources
 from webapp.harness import BrowserTestCase, browser_test
 
 
+def assert_focus_is_an_underline(case: BrowserTestCase, dictionary: str) -> None:
+    """The lookup box shows its focus, however it came, as a thicker line under it: no frame, and nothing moves."""
+    page = case.page
+    page.goto(case.url(reverse("lexicon:home", args=[dictionary])))
+    box, button = page.locator("input[name=q]"), page.get_by_role("button", name="look up")
+    style = """box => { const own = getComputedStyle(box); return [own.borderBottomWidth, own.outlineStyle, box.offsetHeight,
+        box.clientHeight - parseFloat(own.paddingTop) - parseFloat(own.paddingBottom)]; }"""
+    for colours in ("none", "active"):
+        page.emulate_media(forced_colors=colours)
+        expect(box).to_be_focused()
+        on = box.evaluate(style)
+        page.keyboard.press("Tab")
+        expect(button).to_be_focused()
+        case.assertEqual(button.evaluate("one => getComputedStyle(one).outlineStyle"), "solid")
+        off = box.evaluate(style)
+        case.assertEqual((on[:2], off[0], on[2:]), (["3px", "none"], "1px", off[2:]))
+        box.click()
+        case.assertEqual(box.evaluate(style), on)
+        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
+        expect(box).to_be_focused()
+        case.assertEqual(box.evaluate(style), on)
+
+
 @browser_test
 class TestLexicon(BrowserTestCase):
     databases = {"default", DATABASE}
@@ -66,6 +90,9 @@ class TestLexicon(BrowserTestCase):
         expect(self.page.locator(".lexicon-volumes [aria-current=page]")).to_contain_text("Dutch 1")
         self.assert_fits_the_screen()
         self.assert_no_js_errors()
+
+    def test_focus_in_the_lookup_box(self) -> None:
+        assert_focus_is_an_underline(self, "dutch")
 
     def test_reviewing_the_words_due(self) -> None:
         self.set_viewport("mobile")
@@ -576,6 +603,16 @@ class TestEnglish(BrowserTestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         english.build(write_english_sources(Path(folder.name)), say=lambda _: None)
+
+    def test_focus_in_the_lookup_box(self) -> None:
+        assert_focus_is_an_underline(self, "english")
+        box = self.page.locator("input[name=q]")
+        box.press_sequentially("sanction")
+        expect(self.page.locator("#lexicon-results")).to_contain_text("sanction")
+        expect(box).to_be_focused()
+        box.press("Enter")
+        self.page.wait_for_url("**/?q=sanction")
+        expect(self.page.locator("#lexicon-results")).to_contain_text("sanction")
 
     def test_a_guessed_word_opens_with_its_quotations(self) -> None:
         self.set_viewport("mobile")
