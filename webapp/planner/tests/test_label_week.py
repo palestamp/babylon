@@ -6,8 +6,8 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
-from planner.models import Label, LabelTimeSkip
-from planner.services.label_week import LabelWeek, label_week
+from planner.models import Label, LabelTimeSkip, Series
+from planner.services.label_week import Covered, LabelWeek, covered, label_week
 from planner.services.scheduler import current
 
 from .helpers import NOW, at
@@ -52,6 +52,16 @@ class LabelWeekTests(LabelCase):
         self.assertEqual(week.hours, {trip.pk: [(2, 600, 720)], work.pk: [(0, 540, 1020)]})
         self.assertEqual(self.week(work).title, "This week")
 
+    def test_the_week_after_has_its_own_hours(self) -> None:
+        trip, work = make_label("Trip"), make_label("Work")
+        give(trip, at(12, 23, 10), 120, "")
+        given = give(work, at(12, 7, 9), 480, "FREQ=WEEKLY;BYDAY=MO")
+        LabelTimeSkip.objects.create(time=given, original_start=at(12, 14, 9))
+        times = current(NOW)[1].label_times
+
+        self.assertEqual(label_week(times, NOW, work.pk, later=1), LabelWeek("Next week"))
+        self.assertEqual(label_week(times, NOW, trip.pk, later=1).title, "Week of 28 December")
+
     def test_hours_that_are_over_leave_this_week_empty(self) -> None:
         past = make_label("Past")
         give(past, at(12, 7, 9) - timedelta(days=14), 60, "")
@@ -69,7 +79,46 @@ class LabelWeekTests(LabelCase):
             edit = self.client.get(reverse("planner:label_edit", args=[evenings.pk]))
             new = self.client.get(reverse("planner:label_new"))
 
-        self.assertEqual(edit.context["map"], {"title": "This week", "own": EVENINGS, "others": {work.pk: works}})
+        titles = ("This week", "Next week")
         self.assertEqual(
-            new.context["map"], {"title": "This week", "own": None, "others": {evenings.pk: EVENINGS, work.pk: works}}
+            edit.context["map"]["weeks"],
+            [{"title": title, "own": EVENINGS, "others": {work.pk: works}} for title in titles],
         )
+        self.assertEqual(
+            new.context["map"]["weeks"],
+            [{"title": title, "own": None, "others": {evenings.pk: EVENINGS, work.pk: works}} for title in titles],
+        )
+
+    def test_what_each_schedule_lets_a_project_use(self) -> None:
+        work, trip = make_label("Work"), make_label("Trip")
+        free, empty = Label.objects.create(name="Free", all_time=True), make_label("Empty")
+        free.outside.set([work])
+        give(work, at(12, 7, 9), 480, "FREQ=WEEKLY;BYDAY=MO")
+        give(trip, at(12, 23, 10), 120, "")
+
+        found = covered(Label.objects.all(), current(NOW)[1].label_times, NOW)
+
+        self.assertEqual(
+            found,
+            {
+                None: Covered("This week", True, []),
+                work.pk: Covered("This week", False, [(0, 540, 1020)]),
+                free.pk: Covered("This week", True, [(0, 540, 1020)]),
+                trip.pk: Covered("Week of 21 December", False, [(2, 600, 720)]),
+                empty.pk: Covered("This week", False, []),
+            },
+        )
+
+    def test_only_a_projects_form_has_the_map(self) -> None:
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+        work = make_label("Work")
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+
+        edit = self.client.get(reverse("planner:series_edit", args=[chain.pk]))
+        new = self.client.get(reverse("planner:series_new"), {"kind": "chain"})
+        event = self.client.get(reverse("planner:series_new"))
+
+        for page in (edit, new):
+            for week in page.context["map"]["weeks"]:
+                self.assertEqual(set(week["schedules"]), {"", str(work.pk)})
+        self.assertIsNone(event.context["map"])

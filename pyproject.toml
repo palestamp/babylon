@@ -88,6 +88,7 @@ module = [
     "planner.rules.*",
     "planner.mcp.*",
     "planner.management.*",
+    "planner.templatetags.*",
     "training.*",
     "lexicon.*",
     "herodotus.*",

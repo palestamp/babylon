@@ -1,4 +1,5 @@
 {% extends './base.html' %}
+{% load static %}
 
 {% block title %}
   Edit step {{ title }} - Planner
@@ -7,44 +8,22 @@
 {% block planner_main %}
   <div class="list-page planner-form">
     <a class="list-page-back" href="{% url 'planner:series_detail' step.series_id %}">&larr; {{ step.series.title }}</a>
-    <h3 class="list-section-title">Edit step “{{ title }}”</h3>
+    <h3 class="list-section-title">Edit step</h3>
 
     <form method="post"{% if recorded_unit %} data-recorded-unit="{{ recorded_unit }}"
           x-data="{ unit: $el.querySelector('[name=unit]').value }"
           @input="if ($event.target.name === 'unit') unit = $event.target.value"{% endif %}>
       {% csrf_token %}
-      {{ form.non_field_errors }}
-      {% include './partials/field.html' with field=form.title %}
-      {% include './partials/field.html' with field=form.description %}
-      {% include './partials/field.html' with field=form.duration_minutes %}
-      <div x-data="{ split: $el.querySelector('input[type=checkbox]').checked }" @change="if ($event.target.type === 'checkbox') split = $event.target.checked">
-      {% include './partials/field.html' with field=form.splittable %}
-      <div x-show="split" x-cloak>{% include './partials/field.html' with field=form.min_part_minutes %}</div>
-      </div>
-      <h4>Track progress in units (optional)</h4>
-      <div class="planner-form-row">
-        {% include './partials/field.html' with field=form.amount %}
-        {% include './partials/field.html' with field=form.unit %}
-      </div>
-      <p class="small text-muted">Log progress in pages, exercises or another unit. The planner uses the estimated duration to schedule the work.</p>
-      {% if recorded_unit %}
-        <p class="step-trouble" role="status" x-cloak x-show="unit.trim() !== $root.dataset.recordedUnit">Changing the unit will remove your recorded {{ recorded }}. Time already worked will be preserved.</p>
-      {% endif %}
-      <div x-data="{ start: '', look() { const [day, time] = [0, 1].map((n) => this.$root.querySelector(`[name=not_before_${n}]`).value); this.start = day ? `${day}T${time || '00:00'}` : '' } }" @input="look()">
-      <div class="planner-form-row">
-        {% include './partials/field.html' with field=form.not_before %}
-        {% include './partials/field.html' with field=form.deadline %}
-      </div>
-      {% for at, said in fixed %}
-        <p class="step-trouble" role="status" x-cloak x-show="'{{ at }}' < start">Saving will remove the fixed time of the block {{ said }}. The planner will reschedule it.</p>
-      {% endfor %}
-      </div>
-      <div class="step-form-end">
+      {% include './partials/step_fields.html' %}
+
+      <div class="planner-form-end">
         <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
-        <button type="button" class="btn btn-link btn-sm p-0 step-delete"
+        <a class="btn btn-link btn-sm p-0" href="{% url 'planner:series_detail' step.series_id %}#step-{{ step.pk }}">Cancel</a>
+        <button type="button" class="btn btn-link btn-sm p-0 planner-form-delete"
                 hx-post="{% url 'planner:step_delete' step.pk %}"
                 hx-confirm="Delete “{{ title }}”? This will also delete its scheduled blocks and recorded progress.">Delete step</button>
       </div>
     </form>
   </div>
+  <script src="{% static 'planner/js/step-duration.js' %}"></script>
 {% endblock %}

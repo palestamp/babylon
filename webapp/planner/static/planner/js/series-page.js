@@ -1,5 +1,5 @@
-/* A project's page: what you do to a step is saved in the background, which leaves the steps you opened open; and a
-   step is moved by its handle: drag it (a line shows where it will land) or press the up and down arrows. */
+/* A project's page: what you do to a step is saved in the background, which leaves the steps you opened open; a new one
+   is made in a dialog; and a step is moved by its handle: drag it (a line shows where it will land) or press the up and down arrows. */
 (() => {
   const page = () => document.querySelector(".series-page");
   const list = () => document.getElementById("steps");
@@ -39,7 +39,7 @@
   let saving = false;
   document.addEventListener("submit", async (event) => {
     const form = event.target;
-    if (!form.closest(".step-detail, #messages, #undo-form")) return;
+    if (!form.closest(".step-detail, .step-new, #messages, #undo-form")) return;
     event.preventDefault();
     if (saving) return;
     saving = true;
@@ -50,13 +50,41 @@
       const response = await fetch(form.action, { method: "POST", body: new FormData(form, event.submitter), headers, credentials: "same-origin" });
       if (editor && response.status === 422) Alpine.$data(form).refused(await response.json());
       else if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      else await show(response, focus);
+      else {
+        const added = Boolean(form.closest(".step-new"));
+        await show(response, focus);
+        if (added) document.getElementById("step-add")?.focus(); // to add the next
+      }
     } catch (error) {
       const sorry = "It could not be saved. Check the connection and try again.";
       if (editor) Alpine.$data(form).refused({ "": sorry });
       else document.getElementById("messages").innerHTML = `<div class="alert alert-warning" role="alert">${sorry}</div>`;
     } finally {
       saving = false;
+    }
+  });
+
+  // --- a new step
+
+  const dialog = () => document.getElementById("step-new");
+
+  function blank(form) {
+    form.reset();
+    for (const field of form.elements) { // what follows the fields (a hint, "Clear") is told
+      for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("#step-add")) {
+      if (window.PlannerEditors.held()) return; // (an unsaved draft is saved or cancelled first)
+      dialog().showModal();
+      dialog().querySelector("[name=title]").focus();
+    } else if (event.target.closest(".step-new-cancel")) {
+      blank(dialog().querySelector("form"));
+      dialog().close();
+    } else if (event.target.closest(".step-new .modal-close") || event.target.matches(".step-new")) { // (or beside it)
+      dialog().close();
     }
   });
 

@@ -243,7 +243,7 @@ class WindowPageTests(WindowCase):
 
     def test_a_window_in_trouble_says_so(self) -> None:
         for values, trouble in (
-            ({"deadline": at(12, 7, 9)}, "The planned finish is after the deadline."),
+            ({"deadline": at(12, 7, 9)}, "The projected finish is after the deadline."),
             ({"pinned_not_before": at(12, 9), "deadline": at(12, 8)}, "The earliest start is after the deadline."),
             ({}, None),
         ):
@@ -370,7 +370,7 @@ class PanelTests(WindowCase):
         (panel,) = step_panels(self.client.get(f"/planner/series/{self.chain.pk}/").content.decode())
         self.assertEqual(panel["progress"]["done"], "5 of 7 questions completed")
         self.assertEqual(["reopen" in entry for entry in panel["completed"]], [False, True])
-        self.assertTrue(panel["completed"][1]["said"].endswith("Block 2 · 2 questions"))
+        self.assertRegex(panel["completed"][1]["said"], r"^Block 2 · .+ · \d\d:\d\d–\d\d:\d\d.* · 2 questions$")
         refused = self.post("part_partly_done", self.parts()[2].pk, reached="9", resume="now")
         self.assertEqual(refused.status_code, 422)
 

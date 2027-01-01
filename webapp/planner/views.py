@@ -33,7 +33,6 @@ from .actions import (
 )
 from .dialogs import week_dialogs
 from .forms import (
-    STEP_TITLE_LENGTH,
     ImportedSeriesForm,
     LabelForm,
     LabelTimeForm,
@@ -46,6 +45,7 @@ from .forms import (
     with_defaults,
 )
 from .models import (
+    DEFAULT_MIN_PART_MINUTES,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -59,7 +59,7 @@ from .models import (
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.clouds import DEPTHS, SIZES, clouds
 from .services.editing import PlannerError
-from .services.label_week import label_week
+from .services.label_week import covered, label_week
 from .services.overview import (
     LabelRow,
     Standing,
@@ -68,7 +68,7 @@ from .services.overview import (
     label_rows,
     movable_from,
     repeats,
-    retime_said,
+    retime_rows,
     standings,
     times_of,
 )
@@ -78,6 +78,7 @@ from .services.windows import (
     at_said,
     day_said,
     deadline_said,
+    hours_said,
     last_day,
     lasting,
     on_day,
@@ -88,8 +89,9 @@ from .services.windows import (
     times_now,
 )
 from .services.yearview import build_year, month_of
-from .solver import NO_TIME_MATCHES, Placement, day_name, in_minutes
+from .solver import NO_TIME_MATCHES, Limits, Placement, day_name, in_minutes
 from .step_panel import NO_TIME, Panels, local_iso, misses
+from .templatetags.planner_colors import series_style
 
 UPCOMING_OCCURRENCES = 10
 COUNTED = {"pages", "chapters", "exercises", "questions", "lessons", "words", "videos"}
@@ -303,7 +305,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "series": series,
         "now": now,
         "step_form": StepForm(),
-        "step_title_length": STEP_TITLE_LENGTH,
+        "sizes": _block_sizes(result.limits),
         "draining_hint": Series._meta.get_field("draining").help_text,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
     }
@@ -371,7 +373,7 @@ def _chain_context(
 
 
 def _gap(deadline: datetime, finish: datetime, complete: bool) -> str:
-    """How far the planned finish is from the deadline, in whole days as the page shows both ("2 days late"); on the day
+    """How far the projected finish is from the deadline, in whole days as the page shows both ("2 days late"); on the day
     of the deadline itself, and within 24 hours of a deadline with a time of its own, hours. Time to spare only when the
     finish covers all of the work (`complete`)."""
     due, end = last_day(deadline), last_day(finish)
@@ -396,14 +398,16 @@ def _event_context(
     upcoming = [o for o in result.occurrences if o.series.pk == series.pk and o.end >= now]
     return {
         "occurrences": [
-            (o, span_said(o.start, o.end), on_day(o.moved_from) if o.moved_from not in (None, o.start) else "")
+            (o, hours_said(o.start, o.end), on_day(o.moved_from) if o.moved_from not in (None, o.start) else "")
             for o in upcoming[:UPCOMING_OCCURRENCES]
         ],
         "repeat": repeats(series),
         "skips": [
             s for s in snapshot.skips if s.series_id == series.pk and s.moved_to is None and s.original_start >= now
         ],
-        "retimes": [(r, retime_said(r)) for r in snapshot.retimes if r.series_id == series.pk],
+        "retimes": retime_rows(
+            (r for r in snapshot.retimes if r.series_id == series.pk), series.until, timezone.localdate(now)
+        ),
     }
 
 
@@ -442,7 +446,7 @@ def series_new(request: HttpRequest) -> HttpResponse:
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    context = {"form": form, "series": None, "home": reverse("planner:series_list")}
+    context = {"form": form, "series": None, "home": reverse("planner:series_list"), "map": _schedule_map(form)}
     return TemplateResponse(request, "planner/series_form.html", context)
 
 
@@ -466,14 +470,19 @@ def _asked_for(query: QueryDict) -> dict[str, object]:
 
 def _not_saved(form: SeriesForm | StepForm) -> HttpResponse:
     """What is wrong with a short form, shown in its dialog, which keeps what was typed."""
+    return HttpResponse(format_html_join("", "<p>{}</p>", ((said,) for said in _wrong(form))), status=422)
+
+
+def _wrong(form: SeriesForm | StepForm) -> list[str]:
+    """What is wrong with a form, each in a sentence that stands without its field."""
     wrong = []
     for name, errors in form.errors.as_data().items():
         label = form.fields[name].label or name.replace("_", " ").capitalize() if name in form.fields else ""
         for error in errors:
             said = " ".join(map(str, error.messages))
             ours = not label or error.code not in {"invalid", "min_value", "max_value", "max_length"}
-            wrong.append((said if ours else f"{label}: {said}",))
-    return HttpResponse(format_html_join("", "<p>{}</p>", wrong), status=422)
+            wrong.append(said if ours else f"{label}: {said}")
+    return wrong
 
 
 def _added(request: HttpRequest, series: Series, what: str) -> None:
@@ -526,7 +535,7 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    context = {"form": form, "series": series, "name": name, "home": detail_url(pk)}
+    context = {"form": form, "series": series, "name": name, "home": detail_url(pk), "map": _schedule_map(form)}
     return TemplateResponse(request, "planner/series_form.html", context | {"deleting": deleting_series(series, name)})
 
 
@@ -573,11 +582,38 @@ def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def _label_map(pk: int | None = None) -> dict[str, object]:
-    """The week beside a schedule's form: its own hours, and those it could exclude."""
+    """Two weeks beside a schedule's form: its own hours, and those it could exclude."""
     now = timezone.now()
-    week = label_week(scheduler.current(now)[1].label_times, now, pk)
-    own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
-    return {"title": week.title, "own": own, "others": week.hours}
+    times, weeks = scheduler.current(now)[1].label_times, []
+    for later in (0, 1):
+        week = label_week(times, now, pk, later)
+        own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
+        weeks.append({"title": week.title, "own": own, "others": week.hours})
+    return {"weeks": weeks}
+
+
+def _schedule_map(form: SeriesForm | ImportedSeriesForm) -> dict[str, object] | None:
+    """Two weeks beside a project's form: the hours of each schedule it can choose ("": none)."""
+    if "kind" not in form.fields or form["kind"].value() != Series.Kind.CHAIN:
+        return None
+    now = timezone.now()
+    times = scheduler.current(now)[1].label_times
+    labels = {label.pk: label for label in Label.objects.prefetch_related("outside")}
+    weeks = [
+        {
+            "schedules": {
+                "" if pk is None else str(pk): {
+                    "title": week.title,
+                    "all": week.all_time,
+                    "stretches": week.stretches,
+                    "style": "--series: var(--faint)" if pk is None else series_style(labels[pk].color),
+                }
+                for pk, week in covered(labels.values(), times, now, later).items()
+            }
+        }
+        for later in (0, 1)
+    ]
+    return {"weeks": weeks}
 
 
 @action("deleted a schedule")
@@ -600,7 +636,7 @@ def _time_form(request: HttpRequest, given: LabelTime) -> HttpResponse:
         ahead = given.skips.filter(moved_to=None, original_start__gte=timezone.now())
         context |= {
             "skips": ahead.order_by("original_start"),
-            "retimes": [(each, retime_said(each)) for each in given.retimes.all()],
+            "retimes": retime_rows(given.retimes.all(), given.until, timezone.localdate()),
         }
     return TemplateResponse(request, "planner/label_time_form.html", context)
 
@@ -669,15 +705,24 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     form = StepForm(request.POST)
     with refusals(request):
         if not form.is_valid():
-            if form.has_error("title", "too_long"):
-                raise PlannerError(" ".join(map(str, form.errors["title"])))
-            for name in ("amount", "unit"):
-                if name in form.errors:
-                    raise PlannerError(" ".join(map(str, form.errors[name])))
-            raise PlannerError("Enter a title and duration for this step.")
+            if any(form.has_error(name, "required") for name in ("title", "duration_minutes")):
+                raise PlannerError("Enter a title and duration for this step.")
+            raise PlannerError(" ".join(_wrong(form)))
         after = request.POST.get("after", "")
         editing.add_step(series, form, after=int(after) if after.isdecimal() else None)
     return back(request, pk)
+
+
+def _block_sizes(limits: Limits, step: Step | None = None) -> dict[str, object]:
+    """What the blocks of a step have to keep to, for the words beside its duration: the longest one (None: any), the
+    shortest when none is given, and the minutes that have a place already."""
+    held = [] if step is None else [part for part in step.parts.all() if part.pinned or part.done_at is not None]
+    return {
+        "max": in_minutes(limits.block) if limits.block is not None else None,
+        "min": DEFAULT_MIN_PART_MINUTES,
+        "held": in_minutes(sum((part.end - part.start for part in held), timedelta())),
+        "done": step is not None and step.done_at is not None,
+    }
 
 
 @action("edited a step", form=True)
@@ -694,6 +739,7 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
         "step": step,
         "title": title,
         "recorded_unit": recorded_unit,
+        "sizes": _block_sizes(scheduler.usual_limits(config.values()), step),
         # "pages" -> "page counts"; a unit of another kind isn't bent into a word
         "recorded": f"{recorded_unit[:-1]} counts" if recorded_unit in COUNTED else "quantities",
         # what a later earliest start would let go of
@@ -724,7 +770,7 @@ def step_about(request: HttpRequest, pk: int) -> HttpResponse:
             window = editing.set_window(step, start, deadline)
             if window.changed:
                 saved.append("dates")
-                details.append(f"Earliest start: {start_said(start) if start else 'any time'}")
+                details.append(f"Earliest start: {start_said(start) if start else 'none'}")
                 details.append(f"Deadline: {deadline_said(deadline) if deadline else 'none'}")
             if window.released:
                 details.append(f"Removed the fixed time {' and '.join(map(at_said, window.released))}")

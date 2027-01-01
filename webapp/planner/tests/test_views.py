@@ -1,5 +1,5 @@
 import re
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import Series, Skip, Step, StepPart
-from planner.services import editing, scheduler
+from planner.services import config, editing, scheduler
 from planner.services.scheduler import replan
 
 from .dialogs import dialogs, step_panels, week_steps
@@ -125,7 +125,7 @@ class PlannerViewTests(TestCase):
 
         page = self.get("planner:series_detail", chain.pk).content.decode()
 
-        working, finished = page.split('<details class="add-step">')  # the finished steps are below the add form
+        working, finished = page.split('<section class="steps-finished">')  # the finished steps are below the others
         self.assertEqual([part.count('<details class="step-more"') for part in (working, finished)], [2, 2])
         steps = [step for part in (finished, working) for step in part.split('<details class="step-more"')[1:]]
         self.assertFalse([step for step in steps if re.search(r"\sopen$", step.split(">")[0])])
@@ -145,12 +145,11 @@ class PlannerViewTests(TestCase):
         self.assertNotIn("priority", header)
         for gone in ("Set exact time", "Change time", "Schedule automatically"):  # those are in the week
             self.assertNotIn(gone, page)
-        self.assertIn('<details class="add-step">', page)  # the form is tucked away while there are steps
+        self.assertIn('id="step-add"', header)
 
-    def test_chain_page_opens_the_add_form_when_there_are_no_steps(self) -> None:
-        chain = make_chain(0)
-
-        self.assertContains(self.get("planner:series_detail", chain.pk), '<details class="add-step" open>')
+    def test_only_a_project_offers_a_new_step(self) -> None:
+        self.assertContains(self.get("planner:series_detail", make_chain(0).pk), 'id="step-add"')
+        self.assertNotContains(self.get("planner:series_detail", make_work().pk), 'id="step-')
 
     def test_chain_page_without_steps(self) -> None:
         chain = make_chain(0)
@@ -228,7 +227,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         series = make_work()
 
         page = self.client.get(reverse("planner:series_edit", args=[series.pk]))
-        self.assertContains(page, "Edit event “Work”")
+        self.assertContains(page, "Edit event</h3>")
+        self.assertContains(page, "&larr; Work</a>")
         response = self.post(
             "planner:series_edit",
             series.pk,
@@ -270,6 +270,38 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         response = self.post("planner:step_add", chain.pk, title="x" * 41, duration_minutes="45", follow=True)
         self.assertContains(response, "Use up to 40 characters.")
         self.assertFalse(chain.steps.filter(title="x" * 41).exists())
+
+    def test_the_step_form_knows_how_long_blocks_may_be(self) -> None:
+        chain = make_chain(2)
+        replan()
+        first, second = chain.steps.order_by("position")
+        part = first.parts.get()
+        part.done_at, first.done_at = timezone.now(), timezone.now()
+        part.save()
+        first.save()
+        config.save({"max_block_minutes": 45})
+
+        sizes = [
+            self.client.get(reverse("planner:step_edit", args=[step.pk])).context["sizes"] for step in (first, second)
+        ]
+        worked = int((part.end - part.start).total_seconds() // 60)
+        self.assertEqual(sizes[0], {"max": 45, "min": 30, "held": worked, "done": True})
+        self.assertEqual(sizes[1], {"max": 45, "min": 30, "held": 0, "done": False})
+        page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        self.assertEqual(page.context["sizes"], sizes[1])
+
+    def test_what_is_wrong_with_a_new_steps_dates_is_said_in_its_dialog(self) -> None:
+        chain = make_chain(0)
+        step = {"title": "Kant", "duration_minutes": "45", "not_before_0": "2099-01-05"}
+        url = reverse("planner:step_add", args=[chain.pk])
+
+        refused = self.client.post(url, {**step, "deadline_1": "10:00"}, headers={"X-Planner-Editor": "1"})
+        self.assertEqual((refused.status_code, refused.json()), (422, {"": "Enter a date as well."}))
+
+        self.client.post(url, {**step, "deadline_0": "2099-01-07"}, headers={"X-Planner-Editor": "1"})
+        added = chain.steps.get()
+        self.assertEqual(timezone.localtime(added.not_before).date(), date(2099, 1, 5))
+        self.assertIsNotNone(added.deadline)
 
     def test_steps_cannot_be_added_to_an_event(self) -> None:
         response = self.post("planner:step_add", make_work().pk, title="x", duration_minutes="5", follow=True)

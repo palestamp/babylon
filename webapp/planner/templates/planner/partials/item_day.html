@@ -1,0 +1,2 @@
+{% load planner_dates %}{# the date that leads a `.planner-item`, its parts under those of the lines above #}
+<span class="item-day">{% for part in day|day_parts %}<span>{{ part }}</span>{% if not forloop.last %} {% endif %}{% endfor %}</span>

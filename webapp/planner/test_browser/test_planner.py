@@ -162,10 +162,15 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
         for title in ("Signs", "Priority rules"):
-            if not self.page.locator("details.add-step[open]").count():
-                self.page.locator("details.add-step summary").click()  # tucked away once there are steps
-            self.page.fill("input[name=title]", title)
-            self.page.click("button:has-text('Add step')")
+            add = self.page.locator("#step-add")
+            add.click()
+            dialog = self.page.get_by_role("dialog", name="New step")
+            expect(dialog.get_by_label("Title")).to_be_focused()
+            dialog.get_by_label("Title").fill(title)
+            dialog.get_by_role("button", name="Add step").click()
+            expect(dialog).to_be_hidden()
+            expect(self.page.locator(".step", has_text=title)).to_have_count(1)
+            expect(add).to_be_focused()  # to add the next
         expect(self.page.locator(".step")).to_have_count(2)
         self.assertEqual(Step.objects.filter(series__title="Driving theory", start__isnull=False).count(), 2)
 
@@ -198,6 +203,54 @@ class TestPlanner(BrowserTestCase):
         self.page.wait_for_url(self.url(reverse("planner:series_list")))
         self.assertFalse(Series.objects.exists())
 
+    def test_a_new_step_is_kept_until_it_is_cancelled_or_saved(self) -> None:
+        chain = Series.objects.create(title="Ethics", kind=Series.Kind.CHAIN)
+        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        dialog, title = self.page.get_by_role("dialog", name="New step"), self.page.locator("#step-new [name=title]")
+        self.page.click("#step-add")
+        self.assert_accessible()
+        title.fill("x" * 41)
+        dialog.get_by_role("button", name="Add step").click()
+        expect(dialog.get_by_role("alert").last).to_contain_text("Use up to 40 characters.")
+
+        self.page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        self.page.click("#step-add")
+        expect(title).to_have_value("x" * 41)
+        dialog.get_by_role("button", name="Cancel").click()
+        self.page.click("#step-add")
+        expect(title).to_have_value("")
+        self.assertFalse(chain.steps.exists())
+
+    def test_a_duration_that_cannot_be_planned_is_said_while_it_is_typed(self) -> None:
+        config.save({"max_block_minutes": 60})
+        chain = Series.objects.create(title="Ethics", kind=Series.Kind.CHAIN)
+        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        self.page.click("#step-add")
+        dialog = self.page.locator("#step-new")
+        trouble = dialog.locator(".step-trouble")
+        expect(trouble).to_be_hidden()
+        for minutes, minimum, said in (
+            ("90", None, "longer than the maximum block duration of 60 minutes"),
+            ("90", "60", "Set the minimum to 45 or less."),
+            ("90", "45", None),
+            ("40", "45", "can't exceed the step duration"),
+        ):
+            with self.subTest(minutes=minutes, minimum=minimum):
+                dialog.locator("[name=duration_minutes]").fill(minutes)
+                dialog.locator("[name=splittable]").set_checked(minimum is not None)
+                if minimum is not None:
+                    dialog.locator("[name=min_part_minutes]").fill(minimum)
+                if said is None:
+                    expect(trouble).to_be_hidden()
+                else:
+                    expect(trouble).to_contain_text(said)
+        dialog.locator("[name=duration_minutes]").fill("50")
+        dialog.locator("[name=min_part_minutes]").fill("30")
+        expect(dialog).to_contain_text("This step stays one block of 50 minutes")
+        expect(trouble).to_be_hidden()
+        self.assert_no_js_errors()
+
     def test_a_split_step_shows_its_parts(self) -> None:
         # an hour free each evening: a two-hour step that may be split needs two evenings
         chain = Series.objects.create(
@@ -208,12 +261,13 @@ class TestPlanner(BrowserTestCase):
         )  # from tomorrow, so the test doesn't depend on the time of day
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
 
+        self.page.click("#step-add")
         expect(self.page.locator("input[name=min_part_minutes]")).to_be_hidden()
         self.page.fill("input[name=title]", "Full run")
         self.page.fill("input[name=duration_minutes]", "120")
         self.page.check("input[name=splittable]")
         expect(self.page.locator("input[name=min_part_minutes]")).to_be_visible()
-        self.page.click("button:has-text('Add step')")
+        self.page.click("#step-new button[type=submit]")
 
         step, parts = self.page.locator(".step"), self.page.locator(".step-upcoming")
         expect(step).to_have_count(1)
@@ -608,7 +662,7 @@ class TestPlanner(BrowserTestCase):
             return found
 
         self.page.goto(self.url(reverse("planner:label_new")))
-        title = self.page.locator(".label-map-title")
+        title = self.page.locator(".label-map-head [aria-pressed=true]")
         expect(title).to_have_text("This week")
         self.assertEqual(drawn(), [[]] * 7)
         self.page.fill("#id_name", "Nights")
@@ -639,6 +693,68 @@ class TestPlanner(BrowserTestCase):
         self.assert_accessible()
         self.assert_no_js_errors()
 
+    def test_hours_that_do_not_repeat_have_no_end_date(self) -> None:
+        work = Label.objects.create(name="Work")
+        self.page.goto(self.url(reverse("planner:label_time_new", args=[work.pk])))
+        end = self.page.locator("[name=last_day]")
+        self.page.fill("[name=time_start]", "08:00")
+        self.page.fill("[name=time_end]", "09:00")
+        end.fill("2020-01-01")
+        self.page.get_by_role("button", name="Clear end date").click()
+        expect(end).to_have_value("")
+        end.fill("2020-01-01")  # before the start date, but it won't count
+        for box in self.page.locator("[name=weekdays]").all():
+            box.uncheck()
+        expect(end).to_be_hidden()
+        self.assert_accessible()
+        self.page.get_by_role("button", name="Add hours").click()
+
+        expect(self.page.locator("#times")).to_contain_text("08:00–09:00")
+        given = work.times.get()
+        self.assertEqual((given.rrule, given.until), ("", None))
+        self.assert_no_js_errors()
+
+    def test_a_projects_form_shows_its_schedule_and_its_days_together(self) -> None:
+        evenings = Label.objects.create(name="Evenings")
+        start = timezone.localtime().replace(hour=18, minute=0, second=0, microsecond=0) - timedelta(days=7)
+        evenings.times.create(start=start, duration_minutes=180, rrule="FREQ=DAILY")
+        self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
+        week, blocks = self.page.locator(".label-map"), self.page.locator(".label-map-column i")
+        expect(week).to_have_class("label-map all")  # any time
+        expect(blocks).to_have_count(0)
+
+        self.page.select_option("#id_label", label="Evenings")
+        expect(week).to_have_class("label-map")
+        expect(blocks).to_have_count(7)
+        unused = self.page.locator(".label-map-day.unused")
+        expect(unused).to_have_count(0)
+        self.page.locator("[name=weekdays][value='6']").uncheck()
+        expect(unused).to_have_count(1)
+        expect(unused.locator("i")).to_have_count(1)  # still there, but pale
+        week.get_by_role("button", name="Next week").click()
+        names = week.locator(".label-map-head button")
+        expect(names).to_have_text(["This week", "Next week"])  # each keeps its place
+        expect(names.last).to_have_attribute("aria-pressed", "true")
+        expect(unused).to_have_count(1)
+        week.get_by_role("button", name="This week").click()
+        expect(names.first).to_have_attribute("aria-pressed", "true")
+        self.assert_accessible()
+        self.assert_no_js_errors()
+
+    def test_work_is_spread_only_until_a_deadline(self) -> None:
+        self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
+        self.page.fill("#id_title", "Ethics")
+        spread = self.page.get_by_label("Spread evenly")
+        expect(spread).to_be_hidden()
+        self.page.fill("#id_deadline_0", (timezone.localdate() + timedelta(days=9)).isoformat())
+        spread.check()
+        self.page.get_by_role("button", name="Clear deadline").click()
+        expect(spread).to_be_hidden()
+        self.page.get_by_role("button", name="Create project").click()  # what is hidden doesn't stand in the way
+        expect(self.page.locator(".series-title h2")).to_have_text("Ethics")
+        self.assertFalse(Series.objects.get(title="Ethics").spread)
+        self.assert_no_js_errors()
+
     def test_a_missed_deadline_is_flagged(self) -> None:
         chain = Series.objects.create(
             title="Thesis", kind=Series.Kind.CHAIN, deadline=timezone.now() + timedelta(hours=1)
@@ -662,7 +778,7 @@ class TestPlanner(BrowserTestCase):
             Series.objects.create(title=title, kind=Series.Kind.CHAIN)
         self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         self.page.fill("#id_title", "Practice")
-        self.page.get_by_text("More options").click()
+        self.page.locator("#depends-on summary").click()
         self.page.locator("#depends-on").get_by_label("Theory").check()
         self.page.locator("#depends-on").get_by_label("Reading").check()
         expect(self.page.locator("#depends-on input:checked")).to_have_count(2)

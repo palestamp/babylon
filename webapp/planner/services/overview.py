@@ -2,7 +2,9 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+
+from django.utils import timezone
 
 from ..models import Label, LabelTime, LabelTimeRetime, Series, SeriesRetime, Skip, Step
 from ..solver import quoted
@@ -141,6 +143,17 @@ def retime_said(retime: SeriesRetime | LabelTimeRetime) -> str:
     shift = retime.shift_minutes
     starts = f"starts {lasting(abs(shift))} {'later' if shift > 0 else 'earlier'}, " if shift else ""
     return f"{starts}lasts {lasting(retime.duration_minutes)}"
+
+
+def retime_rows[R: (SeriesRetime, LabelTimeRetime)](
+    retimes: Iterable[R], until: datetime | None, today: date
+) -> list[tuple[R, str, bool]]:
+    """The changes of a repeating time in words, and whether it is the one that holds today: the latest that has begun,
+    as each replaces those before it, and none once the repeating is over."""
+    rows = sorted(retimes, key=lambda each: each.effective_from)
+    over = until is not None and timezone.localdate(until) < today
+    begun = [] if over else [each for each in rows if timezone.localdate(each.effective_from) <= today]
+    return [(each, retime_said(each), each in begun[-1:]) for each in rows]
 
 
 def deleting(label: Label) -> str:

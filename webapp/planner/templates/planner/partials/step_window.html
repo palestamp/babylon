@@ -7,7 +7,7 @@
         <dt>Dates</dt>
         <dd>
           <span class="step-span" :class="{ 'has-start': step.window.begins, 'has-end': step.window.due }">
-            <span title="Earliest start"><span class="visually-hidden">Earliest start: </span><span :class="{ 'is-empty': !step.window.begins }" x-text="step.window.begins?.said || 'Any time'"></span> <span class="step-source" x-text="step.window.begins?.source"></span></span>
+            <span title="Earliest start"><span class="visually-hidden">Earliest start: </span><span :class="{ 'is-empty': !step.window.begins }" x-text="step.window.begins?.said || 'No start date'"></span> <span class="step-source" x-text="step.window.begins?.source"></span></span>
             <i aria-hidden="true"></i>
             <span title="Deadline"><span class="visually-hidden">Deadline: </span><span :class="{ 'is-empty': !step.window.due }" x-text="step.window.due?.said || 'No deadline'"></span> <span class="step-source" x-text="step.window.due?.source"></span></span>
           </span>
