@@ -28,7 +28,7 @@ def sync_google_calendar() -> str:
 SCHEDULES = (
     Schedule(
         purge_planner,
-        "Delete planner history older than the 'History kept' setting",
+        "Delete planner history older than the 'History kept' setting, and synced events that ended over a week ago",
         title="Delete old planner history",
         daily_at=time(3),
     ),

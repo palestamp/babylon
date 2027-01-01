@@ -4,6 +4,7 @@ from django.urls import reverse
 
 from planner.models import Series
 from planner.services import priorities
+from planner.templatetags.planner_colors import series_edge
 
 from .helpers import fresh, make_chain, make_work
 
@@ -82,30 +83,23 @@ class PriorityPageTests(TestCase):
         self.assertNotContains(page, 'id="settings"')
         self.assertNotContains(page, "level 1")
         self.assertContains(page, "highest")
-        self.assertContains(page, 'draggable="true"', count=2)
+        for item in (self.a, self.b):  # each with a bar of its colour, and moved only by dragging (or the keyboard)
+            bar = f'data-series="{item.pk}" style="--series: {series_edge(item.color)}"'
+            self.assertContains(page, bar)
+        self.assertNotContains(page, 'class="btn')
 
     def test_dropping_on_a_gap_makes_a_row_of_its_own(self) -> None:
         self.client.post(self.url, {"series": self.b.pk, "join": "", "gap": "0"})
 
         self.assertEqual(rows(), [["B"], ["A"]])
 
-    def test_the_arrow_buttons_join_the_adjacent_row(self) -> None:
+    def test_dropping_on_a_row_joins_it(self) -> None:
         self.client.post(self.url, {"series": self.b.pk, "join": "", "gap": "1"})  # B alone at the bottom
-        page = self.client.get(self.page_url)
-        self.client.post(self.url, {"series": self.b.pk, "join": "0"})  # ... and up again
+        self.assertEqual(rows(), [["A"], ["B"]])
 
-        self.assertContains(page, "move B up one level")
-        self.assertNotContains(page, "move B down one level")
+        self.client.post(self.url, {"series": self.b.pk, "join": "0", "gap": ""})
+
         self.assertEqual(rows(), [["A", "B"]])
-
-    def test_a_series_on_a_shared_row_can_take_a_level_of_its_own(self) -> None:
-        page = self.client.get(self.page_url)
-        self.assertContains(page, "own level", count=2)  # both A and B share the row
-
-        self.client.post(self.url, {"series": self.a.pk, "join": "", "gap": "1"})
-
-        self.assertEqual(rows(), [["B"], ["A"]])
-        self.assertNotContains(self.client.get(self.page_url), "own level")
 
     def test_nonsense_is_refused_politely(self) -> None:
         response = self.client.post(self.url, {"series": self.a.pk, "join": "x", "gap": ""}, follow=True)

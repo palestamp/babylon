@@ -10,10 +10,13 @@ Nothing past changes, so keeping it only makes every undo snapshot (`history.cap
 * the past days' own budgets (`DayBudget`), and when the work calendar was busy (`BusyTime`);
 * undo snapshots older than that (undoing them would bring the old rows back).
 
+What comes from Google Calendar goes sooner, `SYNCED` after it ended, whatever the setting says: Google keeps it, and
+here it is only in the way.
+
 Retimes stay: a "this and following" change still applies to the occurrences after the cutoff.
 Run daily by the background worker (`planner/tasks.py`), or by hand with `manage.py purge_planner`."""
 
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import datetime, timedelta
 from itertools import groupby
 
@@ -24,6 +27,8 @@ from ..models import BusyTime, DayBudget, LabelTime, LabelTimeSkip, Revision, Se
 from . import config
 from .scheduler import replan
 
+SYNCED = timedelta(days=7)  # how long an event from Google Calendar stays after it ended
+
 
 @dataclass(frozen=True)
 class Purged:
@@ -32,6 +37,13 @@ class Purged:
     label_times: int = 0
     revisions: int = 0
     days: int = 0
+
+    def __add__(self, other: Purged) -> Purged:
+        return Purged(*(mine + theirs for mine, theirs in zip(astuple(self), astuple(other), strict=True)))
+
+    @property
+    def changes_plan(self) -> bool:
+        return bool(self.series or self.occurrences or self.label_times)
 
     def __str__(self) -> str:
         return (
@@ -45,6 +57,12 @@ def cutoff(now: datetime | None = None) -> datetime | None:
     """The moment before which things are forgotten, or None when history is kept."""
     days = config.values()["history_days"]
     return None if days <= 0 else (now or timezone.now()) - timedelta(days=days)
+
+
+def synced_cutoff(now: datetime | None = None) -> datetime:
+    """The same for events from Google Calendar."""
+    now = now or timezone.now()
+    return max(now - SYNCED, cutoff(now) or now - SYNCED)
 
 
 def _ended(step: Step, parts: list[StepPart]) -> datetime | None:
@@ -100,25 +118,37 @@ def _old_changes(timed: Timed, before: datetime) -> list[int]:
 
 
 def purge(now: datetime | None = None) -> Purged:
-    """Delete what ended before the cutoff, then re-plan. Nothing happens when history is kept."""
+    """Delete what ended before the cutoff, then re-plan. When history is kept, only old events from Google go."""
     before = cutoff(now)
-    if before is None:
-        return Purged()
     with transaction.atomic():
-        events = Series.objects.exclude(kind=Series.Kind.CHAIN).prefetch_related("skips")
-        times = list(LabelTime.objects.prefetch_related("skips"))
-        series = _old_chains(before) + [event.pk for event in events if _is_over(event, before)]
-        old_times = [given.pk for given in times if _is_over(given, before)]
-        changes = [pk for event in events if event.pk not in series for pk in _old_changes(event, before)]
-        label_changes = [pk for given in times if given.pk not in old_times for pk in _old_changes(given, before)]
-        Series.objects.filter(pk__in=series).delete()  # their steps, parts and changes go with them
-        LabelTime.objects.filter(pk__in=old_times).delete()
-        Skip.objects.filter(pk__in=changes).delete()
-        LabelTimeSkip.objects.filter(pk__in=label_changes).delete()
-        days, _ = DayBudget.objects.filter(date__lt=timezone.localdate(before)).delete()
-        BusyTime.objects.filter(end__lt=before).delete()
-        revisions, _ = Revision.objects.filter(created__lt=before).delete()
-        purged = Purged(len(series), len(changes) + len(label_changes), len(old_times), revisions, days)
-        if series or changes or old_times or label_changes:
+        purged = _purge_synced(synced_cutoff(now))
+        if before is not None:
+            purged += _purge_own(before)
+        if purged.changes_plan:
             replan(now)
     return purged
+
+
+def _purge_synced(before: datetime) -> Purged:
+    events = Series.objects.filter(google_event_id__isnull=False).prefetch_related("skips")
+    over = [event.pk for event in events if _is_over(event, before)]
+    Series.objects.filter(pk__in=over).delete()
+    BusyTime.objects.filter(end__lt=before).delete()
+    return Purged(series=len(over))
+
+
+def _purge_own(before: datetime) -> Purged:
+    """What is older than the history kept; of the events from Google that go on, their old changed occurrences."""
+    events = Series.objects.exclude(kind=Series.Kind.CHAIN).prefetch_related("skips")
+    times = list(LabelTime.objects.prefetch_related("skips"))
+    series = _old_chains(before) + [event.pk for event in events if _is_over(event, before)]
+    old_times = [given.pk for given in times if _is_over(given, before)]
+    changes = [pk for event in events if event.pk not in series for pk in _old_changes(event, before)]
+    label_changes = [pk for given in times if given.pk not in old_times for pk in _old_changes(given, before)]
+    Series.objects.filter(pk__in=series).delete()  # their steps, parts and changes go with them
+    LabelTime.objects.filter(pk__in=old_times).delete()
+    Skip.objects.filter(pk__in=changes).delete()
+    LabelTimeSkip.objects.filter(pk__in=label_changes).delete()
+    days, _ = DayBudget.objects.filter(date__lt=timezone.localdate(before)).delete()
+    revisions, _ = Revision.objects.filter(created__lt=before).delete()
+    return Purged(len(series), len(changes) + len(label_changes), len(old_times), revisions, days)

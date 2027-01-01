@@ -170,3 +170,22 @@ class TestTouch(BrowserTestCase):
 
         expect(self.phone.locator(".week-event.pinned", has_text="Dentist")).to_contain_text("11:00")
         self.assert_no_js_errors()
+
+    def test_a_priority_is_dragged_after_a_hold_and_a_swipe_leaves_it(self) -> None:
+        Series.objects.create(title="French", kind=Series.Kind.CHAIN, priority=self.dentist.priority)
+        self.phone.goto(self.url(reverse("planner:series_list") + "?view=priorities"))
+        rows, french = self.phone.locator(".planner-level"), self.phone.locator(".planner-chip", has_text="French")
+        for hold, count in ((0, 1), (LONGER_THAN_THE_HOLD, 2)):
+            with self.subTest(hold=hold):
+                box, top = self._box(french), self._box(self.phone.locator(".planner-gap").first)
+                x, y = box["x"] + 20, box["y"] + box["height"] / 2
+                point = {"x": x, "y": y}
+                self.fingers.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+                self.phone.wait_for_timeout(hold)
+                for to in (y - 15, top["y"] + 6):
+                    point = {"x": x, "y": to}
+                    self.fingers.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [point]})
+                self.fingers.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                expect(rows).to_have_count(count)
+        expect(rows.first).to_contain_text("French")
+        self.assert_no_js_errors()

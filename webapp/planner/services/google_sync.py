@@ -30,7 +30,7 @@ from ..google import convert
 from ..google.client import Client, GoogleError, SyncTokenExpired, client
 from ..models import GoogleSync, Series, Skip
 from . import work_sync
-from .retention import cutoff
+from .retention import cutoff, synced_cutoff
 from .scheduler import replan
 from .work_sync import WorkResult
 
@@ -173,13 +173,13 @@ def _sync_skips(series: Series, changes: Iterable[convert.Change], forgotten: da
 
 def _store(groups: Groups, full: bool, now: datetime, result: SyncResult) -> None:
     tz = timezone.get_current_timezone()
-    forgotten = cutoff(now)
+    forgotten, over = cutoff(now), synced_cutoff(now)
     existing = {s.google_event_id: s for s in Series.objects.filter(google_event_id__isnull=False)}
     priority: int | None = None
     gone: list[int] = []
     for event_id, (master, exceptions) in groups.items():
         imported = convert.convert(master, exceptions, tz) if master is not None else None
-        if imported is not None and forgotten is not None and convert.ended_before(imported, forgotten):
+        if imported is not None and convert.ended_before(imported, over):
             imported = None
         series = existing.get(event_id)
         if imported is None:
