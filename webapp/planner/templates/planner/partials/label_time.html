@@ -1,10 +1,10 @@
 {% load planner_colors %}
-{# where a label lies in a day of the week: a tint with its name behind the blocks (empty time like any other), and a handle at the edge that is dragged like a block and opens its dialog. `block`, `occurrence` #}
-<div class="week-label-tint" aria-hidden="true" style="--series: {{ occurrence.label.color|series_edge }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%">{{ occurrence.label.name }}{% if occurrence.pinned %} *{% endif %}</div>
-<button type="button" class="week-event week-label{% if block.over %} done{% endif %}{% if occurrence.pinned %} pinned{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
+{# where a label lies in a day of the week: a tint with its name behind the blocks (empty time like any other), and a handle at the edge that opens its dialog and, when it is one time (`given`), is dragged like a block. `block`, `hours`, `given` #}
+<div class="week-label-tint" aria-hidden="true" style="--series: {{ hours.label.color|series_edge }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%">{{ hours.label.name }}{% if hours.pinned %} *{% endif %}</div>
+<button type="button" class="week-event week-label{% if block.over %} done{% endif %}{% if hours.pinned %} pinned{% endif %}{% if block.from_before %} cont-before{% endif %}{% if block.runs_on %} cont-after{% endif %}"
         data-block="{{ block.id }}" @click="open('{{ block.id }}')"
-        :class="{ selected: selected?.id === '{{ block.id }}' }"
-        {% if block.editable %}data-move="1" data-original="{{ occurrence.key|date:'c' }}"{% if occurrence.time.repeats %} data-recurring="1"{% endif %} data-start-local="{{ occurrence.start|date:'Y-m-d\TH:i' }}" data-kind="label" data-id="{{ occurrence.time.pk }}" data-minutes="{{ occurrence.minutes }}"{% endif %}
-        style="--series: {{ occurrence.label.color|series_edge }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; right: calc({{ block.lane }} * var(--label-strip) + var(--label-gap))"
-        title="{{ occurrence.label.name }} · {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.pinned %} · Moved{% endif %}"
-        aria-label="{{ occurrence.label.name }} schedule, {{ occurrence.start|date:'H:i' }}–{{ occurrence.end|date:'H:i' }}{% if occurrence.pinned %}, Moved{% endif %}"></button>
+        :class="{ selected: [selected?.id, selected?.within].includes('{{ block.id }}') }"
+        {% if given and block.editable %}data-move="1" data-original="{{ given.key|date:'c' }}"{% if given.time.repeats %} data-recurring="1"{% endif %} data-start-local="{{ given.start|date:'Y-m-d\TH:i' }}" data-kind="label" data-id="{{ given.time.pk }}" data-minutes="{{ given.minutes }}"{% endif %}
+        style="--series: {{ hours.label.color|series_edge }}; top: {{ block.top|stringformat:'.3f' }}%; height: {{ block.height|stringformat:'.3f' }}%; right: calc({{ block.lane }} * var(--label-strip) + var(--label-gap))"
+        title="{{ hours.label.name }} · {{ hours.start|date:'H:i' }}–{{ hours.end|date:'H:i' }}{% if hours.pinned %} · Moved{% endif %}"
+        aria-label="{{ hours.label.name }} schedule, {{ hours.start|date:'H:i' }}–{{ hours.end|date:'H:i' }}{% if hours.pinned %}, Moved{% endif %}"></button>

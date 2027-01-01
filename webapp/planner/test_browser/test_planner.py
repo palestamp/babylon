@@ -993,6 +993,31 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("#labels")).not_to_contain_text("Reading")
         self.assert_no_js_errors()
 
+    def test_hours_that_overlap_are_one_block_and_each_can_be_skipped(self) -> None:
+        reading = Label.objects.create(name="Reading")
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        for begins, minutes in ((time(17), 380), (time(21, 30), 150)):
+            start = datetime.combine(monday, begins, tzinfo=timezone.get_current_timezone())
+            reading.times.create(start=start, duration_minutes=minutes, rrule="FREQ=WEEKLY;BYDAY=MO")
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        strip, dialog = self.page.locator(".week-label"), self.page.locator(".week-modal:visible")
+        expect(strip).to_have_count(1)
+
+        strip.click()
+        expect(dialog).to_contain_text("17:00–00:00")
+        expect(dialog.get_by_role("button", name="Skip these hours")).to_have_count(0)
+        dialog.get_by_role("button", name="21:30–00:00").click()
+        expect(strip).to_have_class(re.compile("selected"))
+        self.page.keyboard.press("Escape")
+        expect(strip).to_be_focused()
+
+        strip.click()
+        dialog.get_by_role("button", name="21:30–00:00").click()
+        dialog.get_by_role("button", name="Skip these hours").click()
+        expect(strip).to_have_attribute("title", "Reading · 17:00–23:20")
+        expect(strip).to_have_attribute("data-move", "1")  # one time again, so it can be dragged
+        self.assert_no_js_errors()
+
     def _hold_beside_the_days(self) -> tuple[Series, date, float]:
         """Drag the dentist (Wednesday 10:00) past Sunday and hold until the next week shows."""
         tz = timezone.get_current_timezone()

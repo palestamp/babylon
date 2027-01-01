@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 from django.utils import timezone
 
 from ..models import Label
-from .scheduler import LabelOccurrence
+from .scheduler import LabelHours
 from .weekview import monday_of
 from .windows import full_day
 
@@ -21,9 +21,7 @@ class LabelWeek:
     hours: dict[int, list[Stretch]] = field(default_factory=dict)  # by the pk of the label
 
 
-def label_week(
-    times: Collection[LabelOccurrence], now: datetime, label: int | None = None, later: int = 0
-) -> LabelWeek:
+def label_week(times: Collection[LabelHours], now: datetime, label: int | None = None, later: int = 0) -> LabelWeek:
     """This week, or the first one to come that has hours of `label`, when this one has none; or so many weeks later."""
     this = monday = monday_of(timezone.localdate(now))
     own = [lies for lies in times if lies.label.pk == label and timezone.localdate(lies.end) >= this]
@@ -48,7 +46,7 @@ class Covered:
 
 
 def covered(
-    labels: Iterable[Label], times: Collection[LabelOccurrence], now: datetime, later: int = 0
+    labels: Iterable[Label], times: Collection[LabelHours], now: datetime, later: int = 0
 ) -> dict[int | None, Covered]:
     """Of each label, and of none (None): any time. In the week `label_week` picks, or so many weeks later."""
     this = label_week(times, now, later=later)
@@ -63,7 +61,7 @@ def covered(
     return found
 
 
-def _stretches(lies: LabelOccurrence, monday: date) -> list[Stretch]:
+def _stretches(lies: LabelHours, monday: date) -> list[Stretch]:
     """What of it falls on each day of the week."""
     start, end = (timezone.localtime(moment).replace(tzinfo=None) for moment in (lies.start, lies.end))
     found = []

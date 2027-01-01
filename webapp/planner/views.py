@@ -232,7 +232,7 @@ def week(request: HttpRequest) -> HttpResponse:
         timezone.get_current_timezone(),
         movable,
         result.limits,
-        result.label_times,
+        result.label_hours,
     )
     work_label = snapshot.work.hours if snapshot.work is not None else None
     today = next((day for day in grid.days if day.today), None)
@@ -584,7 +584,7 @@ def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
 def _label_map(pk: int | None = None) -> dict[str, object]:
     """Two weeks beside a schedule's form: its own hours, and those it could exclude."""
     now = timezone.now()
-    times, weeks = scheduler.current(now)[1].label_times, []
+    times, weeks = scheduler.current(now)[1].label_hours, []
     for later in (0, 1):
         week = label_week(times, now, pk, later)
         own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
@@ -597,7 +597,7 @@ def _schedule_map(form: SeriesForm | ImportedSeriesForm) -> dict[str, object] | 
     if "kind" not in form.fields or form["kind"].value() != Series.Kind.CHAIN:
         return None
     now = timezone.now()
-    times = scheduler.current(now)[1].label_times
+    times = scheduler.current(now)[1].label_hours
     labels = {label.pk: label for label in Label.objects.prefetch_related("outside")}
     weeks = [
         {

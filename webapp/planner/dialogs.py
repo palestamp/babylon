@@ -2,14 +2,15 @@
 block you open (`partials/week_dialog.html`). What a block doesn't have is left out, and the dialog shows it only
 when it is there."""
 
-from datetime import datetime
+from datetime import datetime, time
 
 from django.utils import timezone
 from django.utils.formats import date_format
 
 from .models import Series
-from .services.weekview import Block, LabelBlock, Week
-from .services.windows import on_day, span_said
+from .services.scheduler import LabelHours, LabelOccurrence
+from .services.weekview import Block, Week
+from .services.windows import hours_said, on_day, span_said
 from .solver import quoted
 from .step_panel import Data, Panels, present, url
 
@@ -103,16 +104,21 @@ def _item(block: Block, panels: Panels) -> Data:
     return present(data)
 
 
-def _label_item(block: LabelBlock, last_work_hours: bool) -> Data:
-    occurrence = block.occurrence
-    label, given = occurrence.label, occurrence.time
-    editable = block.editable
-    data: Data = {
-        "when": span_said(occurrence.start, occurrence.end),
-        "label": f"{label.name} hours, {span_said(occurrence.start, occurrence.end)}",
+def _label_head(lies: LabelHours | LabelOccurrence) -> Data:
+    label, when = lies.label, span_said(lies.start, lies.end)
+    return {
+        "of": "label",
+        "when": when,
+        "label": f"{label.name} hours, {when}",
         "name": label.name,
         "url": url("label_edit", label.pk),
         "edit": url("label_edit", label.pk),
+    }
+
+
+def _label_item(occurrence: LabelOccurrence, editable: bool, last_work_hours: bool) -> Data:
+    given = occurrence.time
+    data = _label_head(occurrence) | {
         "moved": f"Originally scheduled for {on_day(occurrence.moved_from)}."
         if occurrence.pinned and occurrence.moved_from
         else "",
@@ -133,11 +139,26 @@ def _label_item(block: LabelBlock, last_work_hours: bool) -> Data:
 def week_dialogs(week: Week, panels: Panels, work_label: int | None) -> dict[str, Data]:
     """By the id the page gives each block."""
     found: dict[str, Data] = {}
+    now = timezone.now()
     for day in week.days:
-        work = [hours for hours in day.label_times if hours.occurrence.label.pk == work_label]
-        for label_time in day.label_times:
-            last_work_hours = len(work) == 1 and label_time is work[0]
-            found[label_time.id] = _label_item(label_time, last_work_hours) | {"of": "label"}
+        midnight = timezone.make_aware(datetime.combine(day.date, time()))
+        here = [lies for block in day.label_hours for lies in block.hours.times if lies.end > midnight]
+        work = [lies for lies in here if lies.label.pk == work_label and timezone.localdate(lies.start) <= day.date]
+        for stretch in day.label_hours:
+            times = stretch.hours.times
+            items = [_label_item(lies, lies.end > now, work == [lies]) for lies in times]
+            if len(items) == 1:
+                found[stretch.id] = items[0]
+                continue
+            # several that overlap: it asks which one you mean, and each has a dialog of its own
+            ids = [f"{stretch.id}t{n}" for n in range(1, len(items) + 1)]
+            found |= {pk: item | {"within": stretch.id} for pk, item in zip(ids, items, strict=True)}
+            found[stretch.id] = _label_head(stretch.hours) | {
+                "times": [
+                    {"id": pk, "when": hours_said(lies.start, lies.end), "moved": lies.pinned}
+                    for pk, lies in zip(ids, times, strict=True)
+                ]
+            }
         for block in [*day.early, *day.blocks]:
             found[block.id] = _item(block, panels) | {"of": "item"}
     return found

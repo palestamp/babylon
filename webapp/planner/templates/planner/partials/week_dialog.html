@@ -54,6 +54,16 @@
         <template x-if="item.of === 'label'"><p class="modal-note">Projects using this schedule can be planned during these hours.</p></template>
       </header>
 
+      {# a label's times that overlap are one block; each opens as if it lay alone #}
+      <template x-if="item.times">
+        <section class="modal-group">
+          <p class="modal-times-head">Made of overlapping hours. Choose which to change:</p>
+          <template x-for="each in item.times" :key="each.id">
+            <div><button type="button" class="btn btn-link btn-sm p-0" @click="open(each.id)" x-text="each.when + (each.moved ? ' (moved)' : '')"></button></div>
+          </template>
+        </section>
+      </template>
+
       <template x-if="item.step"><div class="step-panel" x-data="stepPanel(item.step)">{% include './step_week.html' %}</div></template>
 
       <template x-if="item.move">
