@@ -502,7 +502,7 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual(Series.objects.get(title="Practice").depends_on.count(), 2)
         self.assert_no_js_errors()
 
-    def test_a_draining_series_is_marked_and_keeps_its_distance(self) -> None:
+    def test_a_draining_series_has_pinstripes_and_a_legend(self) -> None:
         self.page.goto(self.url(reverse("planner:series_new")))
 
         self.page.fill("#id_title", "Lecture")
@@ -512,9 +512,26 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("#id_duration_minutes", "60")
         self.page.click("button:has-text('create')")
 
-        expect(self.page.locator(".series-title h2 sup")).to_contain_text("draining")
-        self.page.goto(self.url(reverse("planner:series_list")))
-        expect(self.page.locator(".planner-tag")).to_have_count(0)  # no dots, the series page says so
+        expect(self.page.locator(".series-title h2 .draining-name")).to_have_text("Lecture")
+        expect(self.page.locator(".chips")).to_contain_text("draining")
+
+        Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        self.set_viewport("mobile")
+        for query in ("", "?view=priorities"):
+            with self.subTest(query=query):
+                self.page.goto(self.url(reverse("planner:series_list") + query))
+                legend = self.page.locator(".draining-legend .draining-name")
+                expect(legend).to_be_visible()
+                expect(legend).to_have_text("draining")
+                lecture = self.page.get_by_role("link", name="Lecture (draining)", exact=True)
+                expect(lecture).to_have_class("draining-name")
+                stripes = lecture.evaluate("link => getComputedStyle(link).backgroundImage")
+                self.assertIn("repeating-linear-gradient", stripes)
+                self.assertEqual(stripes, legend.evaluate("label => getComputedStyle(label).backgroundImage"))
+                reading = self.page.get_by_role("link", name="Reading", exact=True)
+                expect(reading).to_be_visible()
+                self.assertEqual(reading.evaluate("link => getComputedStyle(link).backgroundImage"), "none")
+                self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 0)
         self.assert_no_js_errors()
 
     def test_the_week_grid_sizes_blocks_in_proportion(self) -> None:

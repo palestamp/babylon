@@ -5,11 +5,12 @@
 {% endblock %}
 
 {% block planner_main %}
-  <div class="list-page">
+  <div class="list-page series-list-page">
     <nav class="plan-nav" aria-label="Plan">
       <a href="{% url 'planner:series_list' %}" {% if not view %}aria-current="page"{% endif %}>Overview</a>
       <a href="?view=availability" {% if view == 'availability' %}aria-current="page"{% endif %}>Availability</a>
       <a href="?view=priorities" {% if view == 'priorities' %}aria-current="page"{% endif %}>Priorities</a>
+      <span class="draining-legend"><span class="draining-name">draining</span></span>
     </nav>
     {% if view == 'availability' %}
     <section id="labels" class="settings-block">
