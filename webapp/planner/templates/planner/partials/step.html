@@ -1,68 +1,63 @@
-{# one step of a chain's page, a line that opens: `row` #}
+{# one step of a project's page, a line that opens: `row` for the line, `panels` (as data) for what it opens #}
 {% with step=row.step placement=row.placement %}
-  <li id="step-{{ step.pk }}" data-step="{{ step.pk }}" class="step{% if step.done_at %} is-done{% endif %}{% if not step.done_at %}{% if row.missed or placement.late %} is-late{% endif %}{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}"{% if row.movable %} data-reorder="{% url 'planner:step_reorder' step.pk %}"{% endif %}>
+  <li id="step-{{ step.pk }}" data-step="{{ step.pk }}" class="step{% if step.done_at %} is-done{% elif row.missed or placement.late %} is-late{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}"{% if row.movable %} data-reorder="{% url 'planner:step_reorder' step.pk %}"{% endif %}>
     {% if row.movable %}
       <button type="button" class="step-marker step-handle" title="drag to move this step, or press ↑ ↓" aria-label="move step {{ step.position }}: drag, or press the up and down arrows"><span class="step-grip" aria-hidden="true"></span>{{ step.position }}.</button>
     {% else %}
       <div class="step-marker">{{ step.position }}.</div>
     {% endif %}
-    <details class="step-more">
+    <details class="step-more" x-data="stepLine({{ step.pk }})" @toggle.self="opened = opened || $el.open">
       <summary class="step-row">
         <strong class="step-title">{{ step.title }}</strong>
         {% if step.done_at %}
           <span class="step-fact">finished {{ step.done_at|date:"D j M" }}</span>
         {% else %}
-          {% if placement.late and not row.due %}<span class="chip chip-late">late</span>{% endif %}
-          {% if placement.unplaceable %}<span class="chip chip-late">no free slot</span>{% endif %}
-          <span class="step-fact step-length">{{ row.length }}</span>
+          <span class="step-facts">
+            {% if placement.unplaceable %}<span class="chip chip-late">no free slot</span>{% elif row.no_room %}<span class="chip chip-late">no room</span>{% endif %}
+            <span class="step-fact step-length">{{ row.left }}{% if row.started %} left{% endif %}</span>
+            <span class="step-fact step-next">{% if row.next %}<span class="visually-hidden">next </span>{{ row.next }}{% endif %}</span>
+            <span class="step-fact step-due{% if row.missed %} is-missed{% endif %}">{% if row.due %}{% if row.missed %}<span class="visually-hidden">late: </span>{% endif %}by {{ row.due }}{% if row.due_for %}<span aria-hidden="true">*</span><span class="visually-hidden"> because of {{ row.due_for }}</span>{% endif %}{% endif %}</span>
+          </span>
           {% if placement.reason %}<span class="step-reason">{{ placement.reason }}</span>{% endif %}
         {% endif %}
       </summary>
 
-      <div class="step-detail">
-        <div class="step-about">
-          {% if step.amount %}<span class="step-amount">{{ step.amount }} {{ step.unit }}{% if row.left %}, {{ row.left.amount }} left{% endif %}</span>{% endif %}
-          {% if step.description %}<div class="step-description">{{ step.description }}</div>{% endif %}
-          <div class="step-tools">
-            <a href="{% url 'planner:step_edit' step.pk %}">edit</a>
-            <button type="button" class="btn btn-link btn-sm p-0 step-delete"
-                    hx-post="{% url 'planner:step_delete' step.pk %}"
-                    hx-confirm="Delete step {{ step.position }}, '{{ step.title }}'?">delete</button>
-            {% if row.can_reopen %}
-              {% include './done_button.html' with name='planner:step_done' pk=step.pk value=0 %}
-            {% endif %}
-          </div>
+      <template x-if="opened">
+        <div class="step-detail step-panel" x-data="stepPanel(panel)">
+          <template x-if="step.description"><p class="step-description" x-text="step.description"></p></template>
+          {% include './step_progress.html' %}
+          <template x-if="step.window"><p class="step-label" x-text="`Estimated at ${step.estimate}`"></p></template>
+          {% include './step_window.html' %}
+          <template x-if="step.window">
+            <section class="step-section">
+              <template x-for="(part, index) in step.upcoming" :key="index">
+                <div class="step-upcoming">
+                  <div class="step-label" x-text="part.label + (part.parts ? ` · Part ${part.part} of ${part.parts}` : '')"></div>
+                  <div class="step-planned">
+                    <strong x-text="part.said"></strong>
+                    <template x-if="part.late"><span class="chip chip-late">after the deadline</span></template>
+                    <template x-if="part.week"><a :href="part.week">Open in week</a></template>
+                  </div>
+                  <template x-if="index === 0"><div>{% include './step_actions.html' %}</div></template>
+                </div>
+              </template>
+              <template x-if="!step.upcoming.length"><div><p class="step-label">Not planned yet</p>{% include './step_actions.html' %}</div></template>
+            </section>
+          </template>
+          <template x-if="step.completed.length">
+            <details class="step-section step-completed">
+              <summary x-text="`Completed work (${step.completed.length})`"></summary>
+              <ol>
+                <template x-for="(entry, index) in step.completed" :key="index">
+                  <li class="step-planned"><span x-text="entry.said"></span><template x-if="entry.reopen">{% include './step_reopen.html' with url='entry.reopen.url' label='entry.reopen.label' %}</template></li>
+                </template>
+              </ol>
+            </details>
+          </template>
+          <template x-if="step.reopen">{% include './step_reopen.html' with url='step.reopen' label="'Reopen step'" %}</template>
         </div>
-
-        {% if not step.done_at %}
-          <div class="parts">
-            {% for part in placement.parts %}
-              <div class="part{% if part.done %} is-done{% endif %}">
-                {% if placement.parts|length > 1 %}<span class="part-index">{{ forloop.counter }}</span>{% endif %}
-                <div class="part-main">
-                  {% if part.pk %}<a class="part-when" href="{% url 'planner:week' %}?start={{ part.start|date:'Y-m-d' }}#part-{{ part.pk }}" title="{% if not part.no_room %}{{ part.start|date:'H:i' }}–{{ part.end|date:'H:i' }}, {% endif %}open in the week">{{ part.start|date:"D j M" }}</a>{% else %}<span class="part-when">{{ part.start|date:"D j M" }}</span>{% endif %}
-                  {% if part.done %}<span class="chip">done</span>{% elif part.no_room %}<span class="chip chip-late">no room</span>{% elif placement.parts|length > 1 and row.deadline and part.end > row.deadline %}<span class="chip chip-late">late</span>{% endif %}
-                </div>
-                {% if row.is_current and placement.parts|length < 2 %}
-                  {% include './done_button.html' with name='planner:step_done' pk=step.pk value=1 %}
-                {% elif part.pk and part.pk == row.next_part %}
-                  {% include './done_button.html' with name='planner:part_done' pk=part.pk value=1 %}
-                {% elif part.pk and part.pk == row.reopen_part %}
-                  {% include './done_button.html' with name='planner:part_done' pk=part.pk value=0 %}
-                {% endif %}
-              </div>
-            {% empty %}
-              {% if row.is_current or not placement.unplaceable %}
-                <div class="part">
-                  <div class="part-main text-muted">{% if not placement.unplaceable %}not placed yet{% endif %}</div>
-                  {% if row.is_current %}{% include './done_button.html' with name='planner:step_done' pk=step.pk value=1 %}{% endif %}
-                </div>
-              {% endif %}
-            {% endfor %}
-          </div>
-        {% endif %}
-      </div>
+      </template>
     </details>
-    {% if not step.done_at %}{% include './step_deadline.html' %}{% endif %}
+    <a class="step-edit" href="{% url 'planner:step_edit' step.pk %}" aria-label="Edit step {{ step.position }}">Edit step</a>
   </li>
 {% endwith %}

@@ -108,15 +108,17 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual(Step.objects.filter(series__title="Driving theory", start__isnull=False).count(), 2)
 
         self.page.locator(".step summary").first.click()  # the steps are closed at first
-        self.page.locator(".step").first.get_by_role("button", name="done", exact=True).click()
+        self.page.locator(".step").first.get_by_role("button", name="Finish step").click()
         expect(self.page.locator(".step.is-done")).to_have_count(1)
         finished = self.page.locator(".steps-finished .step")  # below the steps still to do
-        finished.locator("summary").click()
-        expect(finished.get_by_role("button", name="reopen")).to_be_visible()
+        expect(finished.get_by_role("button", name="Reopen step")).to_be_hidden()
+        finished.get_by_text("Completed work (1)").click()
+        expect(finished.get_by_role("button", name="Reopen step")).to_be_visible()
 
-        self.accept_dialogs()
         self.page.locator("#steps .step summary").click()
-        self.page.locator("#steps .step").get_by_role("button", name="delete").click()
+        self.page.locator("#steps .step").get_by_role("link", name="Edit step").click()
+        self.accept_dialogs()
+        self.page.get_by_role("button", name="Delete step…").click()
         expect(self.page.locator(".step")).to_have_count(1)
         self.assert_no_js_errors()
 
@@ -151,13 +153,17 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator("input[name=min_part_minutes]")).to_be_visible()
         self.page.click("button:has-text('add step')")
 
-        parts = self.page.locator(".part")
+        step, parts = self.page.locator(".step"), self.page.locator(".step-upcoming")
+        expect(step).to_have_count(1)
+        expect(parts).to_have_count(0)  # the steps are closed at first
+        step.locator(".step-row").click()
         expect(parts).to_have_count(2)
-        expect(parts.first).to_be_hidden()  # the steps are closed at first
-        self.page.locator(".step summary").click()
-        parts.first.get_by_role("button", name="done", exact=True).click()
-        expect(parts.first.get_by_role("button", name="reopen")).to_be_visible()  # what was open stays open
-        self.page.locator(".step summary").click()
+        expect(parts.first).to_contain_text("Part 1 of 2")
+        parts.first.get_by_role("button", name="Finish part").click()
+        expect(parts).to_have_count(1)  # what was open stays open
+        step.get_by_text("Completed work (1)").click()
+        expect(step.get_by_role("button", name="Reopen part 1")).to_be_visible()
+        step.locator(".step-row").click()
         expect(parts.first).to_be_hidden()
         self.assert_no_js_errors()
 
@@ -192,14 +198,16 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
 
         self.page.locator(".step summary").click()
-        self.page.locator(".part-when").click()
+        self.page.get_by_role("link", name="Open in week").click()
         dialog = self.page.locator(".week-modal:visible")
         expect(dialog).to_contain_text("Ch1")
         self.assertNotIn("#", self.page.url)  # a reload shows the week alone
-        dialog.get_by_role("button", name="Move to…").click()
-        dialog.get_by_label("start time").fill("17:30")
-        dialog.get_by_label("end time").fill("18:30")
-        dialog.get_by_role("button", name="Save").first.click()
+        dialog.get_by_role("button", name="Set exact time").click()
+        target = timezone.localtime(later).replace(hour=17, minute=30)
+        dialog.get_by_label("Date:").fill(f"{target:%Y-%m-%d}")
+        dialog.get_by_label("Start time:").fill("17:30")
+        expect(dialog).to_contain_text("Fixed for 1 h, ending at 18:30.")
+        dialog.get_by_role("button", name="Fix time").click()
 
         expect(self.page.locator(".week-event.pinned")).to_contain_text("17:30")
         expect(self.page.locator(".week-modal:visible")).to_have_count(0)
@@ -317,7 +325,7 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Done", exact=True).click()
+        dialog.get_by_role("button", name="Finish step").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.goto(self.url(reverse("planner:series_list")))
@@ -335,24 +343,27 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Partly done…").click()
-        amount = dialog.get_by_label("now at, of 100 pages")
+        dialog.get_by_role("button", name="Log progress…").click()
+        amount, said = dialog.get_by_label("pages completed in total:"), dialog.locator("form .step-said")
         expect(amount).to_be_focused()
-        for typed, worth in [("50", "≈ 30 min"), ("100", "finishes the step"), ("101", ""), ("1", "≈ 5 min")]:
+        for typed, preview in [("50", "50 more · 50 left"), ("100", "100 more · finishes this step"), ("101", "")]:
             amount.fill(typed)
-            expect(dialog.locator(".partly-done-worth")).to_have_text(worth)
+            expect(said).to_have_text(preview)
+        expect(dialog.get_by_text("Enter a total from 1 to 100.")).to_be_visible()
+        expect(dialog.get_by_role("button", name="Save progress")).to_be_disabled()
         amount.fill("50")
-        dialog.locator(".partly-done-form").get_by_role("button", name="Save").click()
+        dialog.get_by_role("button", name="Save progress").click()
 
         expect(self.page.get_by_text("50 pages (30 min) done; the rest")).to_be_visible()
         self.assertEqual(step.parts.get(done_at__isnull=False).amount, 50)
 
         self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
         self.page.locator(".week-event:not(.is-done)", has_text="Ch1").last.click()
-        dialog.get_by_role("button", name="Partly done…").click()
-        expect(dialog.locator(".partly-done-worth")).to_have_text("last time: 50")
+        expect(dialog.locator(".step-progress")).to_have_text("50 of 100 pages done · 30 min left")
+        dialog.get_by_role("button", name="Log progress…").click()
+        expect(amount).to_have_attribute("placeholder", "50 of 100 so far")
         amount.fill("75")
-        expect(dialog.locator(".partly-done-worth")).to_have_text("25 more, ≈ 15 min")
+        expect(said).to_have_text("25 more · 25 left")
         self.assert_no_js_errors()
 
     def test_finish_half_of_a_part_from_the_week_panel(self) -> None:
@@ -366,18 +377,18 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Partly done…").click()
-        self.page.keyboard.press("Escape")
-        self.page.locator(".week-event", has_text="Ch1").click()
-        whole = dialog.get_by_role("button", name="Done", exact=True).bounding_box()
-        some = dialog.get_by_role("button", name="Partly done…").bounding_box()
+        whole = dialog.get_by_role("button", name="Finish step").bounding_box()
+        some = dialog.get_by_role("button", name="Log progress…").bounding_box()
         assert whole is not None and some is not None
         self.assertAlmostEqual(whole["y"], some["y"], delta=0.1)  # on one line
         self.assertAlmostEqual(whole["height"], some["height"], delta=0.1)
-        expect(dialog.locator(".partly-done-form")).to_be_hidden()  # opened again, it asks again
-        dialog.get_by_role("button", name="Partly done…").click()
+        dialog.get_by_role("button", name="Log progress…").click()
         expect(dialog.locator("input[name=minutes]")).to_have_value("60")
-        dialog.locator(".partly-done-form").get_by_role("button", name="Save").click()
+        expect(dialog.locator("form .step-said")).to_have_text("1 h more · 1 h left")
+        self.page.keyboard.press("Escape")  # nothing typed: only the editor closes
+        expect(dialog.get_by_role("button", name="Log progress…")).to_be_focused()
+        dialog.get_by_role("button", name="Log progress…").click()
+        dialog.get_by_role("button", name="Save progress").click()
 
         expect(self.page.get_by_text("60 min done; the rest")).to_be_visible()
         self.assertEqual(step.parts.filter(done_at__isnull=False).count(), 1)
@@ -390,9 +401,10 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:week") + f"?start={shown.isoformat()}"))
         self.page.locator(".week-event.done", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Move to…").click()
+        expect(dialog).to_contain_text("Recorded time")
+        dialog.get_by_role("button", name="Correct time").click()
         dialog.locator("input[name=when_0]").fill(earlier.isoformat())
-        dialog.get_by_role("button", name="Save").click()
+        dialog.get_by_role("button", name="Save time").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # saved: the week was swapped in
         expect(self.page.locator(".page-head h2")).to_contain_text(f"{earlier_monday.day} ")
@@ -413,17 +425,15 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        finish = dialog.get_by_role("button", name="Done", exact=True)
-        expect(finish).to_be_enabled()
+        expect(dialog.get_by_role("button", name="Finish step")).to_be_enabled()
         target = monday + timedelta(days=8)
-        dialog.get_by_role("button", name="Move to…").click()
-        dialog.get_by_label("date", exact=True).fill(target.isoformat())
-        expect(finish).to_be_disabled()
-        expect(dialog.get_by_text("save the new time first")).to_be_visible()
-        dialog.get_by_label("date", exact=True).fill(monday.isoformat())  # as it was: nothing to lose
-        expect(finish).to_be_enabled()
-        dialog.get_by_label("date", exact=True).fill(target.isoformat())
-        dialog.get_by_role("button", name="Save").click()
+        dialog.get_by_role("button", name="Set exact time").click()
+        expect(dialog.get_by_role("button", name="Finish step")).to_have_count(0)  # one thing at a time
+        dialog.get_by_label("Date:").fill(target.isoformat())
+        self.page.keyboard.press("Escape")
+        dialog.locator(".modal-close").click()
+        expect(dialog.get_by_text("Save or cancel this edit first.")).to_be_visible()
+        dialog.get_by_role("button", name="Fix time").click()
 
         shown = monday + timedelta(days=7)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Ch1")).to_have_count(1)
@@ -607,6 +617,8 @@ class TestPlanner(BrowserTestCase):
                     self.assertLessEqual(box["x"] + box["width"], close["x"] + 1)
                     self.assertGreaterEqual(box["y"], 0)
                     self.assertLessEqual(box["y"] + box["height"], heading["y"])
+                    # its bottom edge is in line with the rule under the name
+                    self.assertAlmostEqual(box["y"] + box["height"], name["y"] + name["height"], delta=0.1)
 
     def test_a_week_block_can_be_dragged_to_another_day_and_time(self) -> None:
         tz = timezone.get_current_timezone()
@@ -766,31 +778,31 @@ class TestPlanner(BrowserTestCase):
         return step
 
     def test_a_whole_step_is_dragged_later_and_undone(self) -> None:
-        step = self._drag_a_part_to_the_next_day("Whole step from here")
+        step = self._drag_a_part_to_the_next_day("Set the step’s earliest start here")
 
         columns = self.page.locator(".week-col")
         expect(columns.nth(0).locator(".week-event", has_text="Essay")).to_have_count(0)
         expect(columns.nth(1).locator(".week-event", has_text="Essay")).not_to_have_count(0)
         step.refresh_from_db()
         first = step.parts.order_by("index").first()
-        assert step.pinned_not_before is not None and first is not None
-        self.assertEqual(timezone.localtime(step.pinned_not_before).time(), time(12))
-        self.assertGreaterEqual(first.start, step.pinned_not_before)
+        assert step.not_before is not None and first is not None
+        self.assertEqual(timezone.localtime(step.not_before).time(), time(12))
+        self.assertGreaterEqual(first.start, step.not_before)
         self.assertFalse(step.parts.filter(pinned=True).exists())
 
         self.page.locator("#messages").get_by_role("button", name="Undo").click()
 
         expect(columns.nth(0).locator(".week-event", has_text="Essay")).not_to_have_count(0)
         step.refresh_from_db()
-        self.assertIsNone(step.pinned_not_before)
+        self.assertIsNone(step.not_before)
         self.assert_no_js_errors()
 
     def test_only_one_part_of_a_step_is_dragged_and_pinned(self) -> None:
-        step = self._drag_a_part_to_the_next_day("Only this part")
+        step = self._drag_a_part_to_the_next_day("Fix this part here")
 
         expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Essay")).to_have_count(1)
         step.refresh_from_db()
-        self.assertIsNone(step.pinned_not_before)
+        self.assertIsNone(step.not_before)
         self.assertEqual(timezone.localtime(step.parts.get(pinned=True).start).time(), time(12))
         self.assert_no_js_errors()
 
@@ -799,7 +811,7 @@ class TestPlanner(BrowserTestCase):
 
         expect(self.page.locator(".week-col").nth(0).locator(".week-event", has_text="Essay")).not_to_have_count(0)
         step.refresh_from_db()
-        self.assertIsNone(step.pinned_not_before)
+        self.assertIsNone(step.not_before)
         self.assertFalse(step.parts.filter(pinned=True).exists())
         self.assert_no_js_errors()
 
@@ -807,26 +819,23 @@ class TestPlanner(BrowserTestCase):
         chain = Series.objects.create(title="Course", kind=Series.Kind.CHAIN)
         step = Step.objects.create(series=chain, position=1, title="Essay", duration_minutes=60)
         replan()
-        start = step.parts.get().start
-        monday = timezone.localdate(start) - timedelta(days=timezone.localdate(start).weekday())
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
         self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
         self.page.locator(".week-event", has_text="Essay").first.click()
         dialog = self.page.get_by_role("dialog")
-        date_field = dialog.get_by_label("start the step no earlier than this date")
-        expect(date_field).to_be_hidden()
 
-        dialog.get_by_role("button", name="Postpone…").click()
-        later = timezone.localdate(start) + timedelta(days=9)
-        date_field.fill(later.isoformat())
-        dialog.get_by_role("button", name="Save").click()
+        dialog.get_by_role("button", name="Edit window").click()
+        later = timezone.localdate() + timedelta(days=9)
+        dialog.get_by_label("Earliest start, date").fill(later.isoformat())
+        dialog.get_by_role("button", name="Save window").click()
 
-        expect(self.page.locator(".week-event", has_text="Essay")).to_have_count(1)
-        expect(self.page.locator(f'.week-col[data-date="{later.isoformat()}"]')).to_have_count(
-            1
-        )  # the week followed it
+        expect(dialog).to_have_count(0)
+        expect(self.page.locator("#messages")).to_contain_text("Window of Essay saved")
+        expect(self.page).to_have_url(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))  # it stays
         step.refresh_from_db()
-        assert step.pinned_not_before is not None
-        self.assertEqual(timezone.localdate(step.pinned_not_before), later)
+        assert step.not_before is not None and step.start is not None
+        self.assertEqual(timezone.localdate(step.not_before), later)
+        self.assertGreaterEqual(step.start, step.not_before)
         self.assert_no_js_errors()
 
     def _drag_recurring_block(self, name: str) -> Series:
@@ -956,10 +965,11 @@ class TestPlanner(BrowserTestCase):
             expect(block).to_be_focused()
 
         self.page.locator(".week-event", has_text="Novel").click()
-        dialog.get_by_role("button", name="Partly done…").click()
-        expect(dialog).to_contain_text("of 80 pages")
-        dialog.get_by_label("now at, of 80 pages").fill("20")
-        expect(dialog.locator(".partly-done-worth")).to_have_text("≈ 15 min")
+        expect(dialog).to_contain_text("0 of 80 pages done")
+        dialog.get_by_role("button", name="Log progress…").click()
+        dialog.get_by_label("pages completed in total:").fill("20")
+        expect(dialog.locator("form .step-said")).to_have_text("20 more · 60 left")
+        dialog.get_by_role("button", name="Cancel").click()
         dialog.locator(".modal-close").click()
 
         wrap = self.page.locator(".week-wrap")
@@ -1062,34 +1072,38 @@ class TestPlanner(BrowserTestCase):
         page = self.page
         page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
         page.evaluate("window.sameDocument = true")
+        # the columns line up, whatever the lengths
+        edges = page.locator("#steps .step-length").evaluate_all(
+            "cells => cells.map((cell) => Math.round(cell.getBoundingClientRect().right))"
+        )
+        self.assertEqual(len(set(edges)), 1, edges)
         second = page.locator("#steps .step").nth(1)
         second.locator("summary").click()
+        edit = second.get_by_role("button", name="Edit window")
+        deadline = second.get_by_label("Deadline, date")
 
         day = timezone.localdate() + timedelta(days=9)
-        second.get_by_role("button", name="set a deadline").click()
-        expect(second.get_by_role("dialog")).to_be_visible()
-        expect(second.locator("input[name=day]")).to_be_focused()
+        edit.click()
+        expect(second.get_by_label("Earliest start, date")).to_be_focused()
         page.keyboard.press("Escape")
-        expect(second.get_by_role("dialog")).to_be_hidden()
-        second.get_by_role("button", name="set a deadline").click()
-        second.locator("input[name=day]").fill(day.isoformat())
-        second.get_by_role("button", name="save").click()
+        expect(deadline).to_have_count(0)
+        expect(edit).to_be_focused()
+        edit.click()
+        deadline.fill(day.isoformat())
+        second.get_by_role("button", name="Save window").click()
 
-        shown = second.locator(".step-due-show")
-        expect(shown).to_have_text(f"by {day:%a} {day.day} {day:%b}")
-        expect(shown).to_be_focused()
-        expect(second.locator(".step-detail")).to_be_visible()  # what was open stays open
+        expect(second.locator(".step-window")).to_contain_text(f"{day:%a} {day.day} {day:%b}")
+        expect(edit).to_be_focused()  # what was open stays open
         expect(page.locator("#messages")).to_contain_text("Undo")
-        # the columns line up, whatever the lengths
-        for column, edge in ((".step-length", "right"), (".step-due", "left")):
-            edges = page.locator(f"#steps {column}").evaluate_all(
-                f"cells => cells.map((cell) => Math.round(cell.getBoundingClientRect().{edge}))"
-            )
-            self.assertEqual(len(set(edges)), 1, (column, edges))
+        second.locator("summary").first.click()
+        expect(second.locator(".step-due")).to_have_text(f"by {day:%a} {day.day} {day:%b}")
+        second.locator("summary").first.click()
 
-        shown.click()
-        second.get_by_role("button", name="remove").click()
-        expect(second.get_by_role("button", name="set a deadline")).to_be_visible()
+        edit.click()
+        second.get_by_role("button", name="Clear deadline").click()
+        expect(deadline).to_be_focused()
+        second.get_by_role("button", name="Save window").click()
+        expect(second.locator(".step-window")).to_contain_text("No deadline")
         self.assertIsNone(Step.objects.get(title="Two").deadline)
         self.assertTrue(page.evaluate("window.sameDocument"))
         page.locator(".step-handle").nth(1).press("ArrowUp")  # the swapped list still re-orders
@@ -1417,7 +1431,7 @@ class TestPlanner(BrowserTestCase):
             self.assertLess(heading["height"], 36)
             self.assertGreaterEqual(nav["y"], heading["y"] + heading["height"])
 
-    def test_mobile_deadline_stays_by_the_duration_when_expanded(self) -> None:
+    def test_a_line_on_a_phone_has_its_facts_under_the_title(self) -> None:
         project = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
         Step.objects.create(
             series=project,
@@ -1427,19 +1441,21 @@ class TestPlanner(BrowserTestCase):
             description="Review the answers and annotate the chapter.",
             deadline=timezone.now() + timedelta(days=2),
         )
+        replan()
         self.set_viewport("mobile")
         self.page.goto(self.url(reverse("planner:series_detail", args=[project.pk])))
         step = self.page.locator("#steps .step")
-        for expanded in (False, True):
-            if expanded:
-                step.locator("summary").click()
-            length = step.locator(".step-length").bounding_box()
-            due = step.locator(".step-due-show").bounding_box()
-            assert length and due
-            self.assertAlmostEqual(length["y"], due["y"], delta=1)
-        step.locator(".step-due-show").click()
-        expect(step.locator(".step-due-form")).to_be_visible()
-        expect(step.locator(".step-detail")).to_be_visible()
+        boxes = [step.locator(name).bounding_box() for name in (".step-length", ".step-next", ".step-due")]
+        title = step.locator(".step-title").bounding_box()
+        assert title is not None
+        for box in boxes:
+            assert box is not None and boxes[0] is not None
+            self.assertAlmostEqual(box["y"], boxes[0]["y"], delta=1)
+            self.assertGreaterEqual(box["y"], title["y"] + title["height"] - 1)
+        step.locator("summary").click()
+        description = step.locator(".step-description").bounding_box()
+        assert description is not None
+        self.assertGreater(description["width"], 200)  # room to wrap
 
     def test_palette_fits_a_narrow_phone(self) -> None:
         self.page.set_viewport_size({"width": 320, "height": 720})

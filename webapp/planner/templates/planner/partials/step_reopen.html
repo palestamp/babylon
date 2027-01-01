@@ -1,0 +1,5 @@
+{# take back finished work: `url` and `label` are Alpine expressions #}
+<form method="post" :action="{{ url }}">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+  <button type="submit" name="done" value="0" class="btn btn-link btn-sm p-0" x-text="{{ label }}"></button>
+</form>

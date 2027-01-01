@@ -1,5 +1,5 @@
 {% extends './base.html' %}
-{% load planner_colors %}
+{% load planner_colors static %}
 
 {% block title %}
   {{ series.title }} - Planner
@@ -82,108 +82,7 @@
       <form id="reorder-form" method="post" hidden>
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" /><input name="to" />
       </form>
-      <script>
-        /* Move a step by its handle: drag it (a line shows where it will land) or press the up and down arrows. */
-        (() => {
-          const list = document.getElementById("steps");
-          const form = document.getElementById("reorder-form");
-          const EDGE = 48; // px from the window's edge where a held step scrolls the page
-          let drag = null; // { step, y, target, after, frame }
-          const items = () => [...list.querySelectorAll(":scope > .step")];
-          const save = (step, index) => {
-            form.action = step.dataset.reorder;
-            form.to.value = Number(list.dataset.finished) + index + 1; // the finished steps come first in the chain
-            form.requestSubmit();
-          };
-          const clear = () => items().forEach((li) => li.classList.remove("drop-before", "drop-after", "dragging"));
-
-          const aim = () => {
-            const others = items().filter((li) => li.dataset.reorder && li !== drag.step);
-            const below = others.find((li) => {
-              const box = li.getBoundingClientRect();
-              return drag.y < box.top + box.height / 2;
-            });
-            drag.target = below || others.at(-1) || null;
-            drag.after = !below;
-            clear();
-            drag.step.classList.add("dragging");
-            if (drag.target) drag.target.classList.add(drag.after ? "drop-after" : "drop-before");
-          };
-          const scroll = () => {
-            if (!drag) return;
-            const by = drag.y < EDGE ? -8 : drag.y > window.innerHeight - EDGE ? 8 : 0;
-            if (by && drag.target) {
-              window.scrollBy(0, by);
-              aim();
-            }
-            drag.frame = requestAnimationFrame(scroll);
-          };
-          const escape = (event) => { if (event.key === "Escape") stop(); };
-          const stop = () => {
-            const ended = drag;
-            document.removeEventListener("keydown", escape);
-            cancelAnimationFrame(drag.frame);
-            drag = null;
-            clear();
-            return ended;
-          };
-
-          list.addEventListener("pointerdown", (event) => {
-            const handle = event.target.closest(".step-handle");
-            if (!handle || event.button !== 0 || drag) return;
-            handle.setPointerCapture(event.pointerId);
-            drag = { step: handle.closest(".step"), pointer: event.pointerId, from: event.clientY, y: event.clientY, target: null };
-            drag.frame = requestAnimationFrame(scroll);
-            document.addEventListener("keydown", escape);
-          });
-          list.addEventListener("pointermove", (event) => {
-            if (!drag || event.pointerId !== drag.pointer) return;
-            drag.y = event.clientY;
-            if (drag.target || Math.abs(drag.y - drag.from) > 4) aim(); // a click is not a drag
-          });
-          list.addEventListener("pointerup", (event) => {
-            if (!drag || event.pointerId !== drag.pointer) return;
-            const { step, target, after } = stop();
-            if (!target) return;
-            const before = items();
-            const order = before.filter((li) => li !== step);
-            order.splice(order.indexOf(target) + (after ? 1 : 0), 0, step);
-            if (order.indexOf(step) !== before.indexOf(step)) save(step, order.indexOf(step));
-          });
-          list.addEventListener("pointercancel", () => { if (drag) stop(); });
-
-          // deadlines and ticks are saved without a reload: the new list opens the same steps, and a date keeps the focus
-          const kept = window.plannerSteps;
-          delete window.plannerSteps;
-          if (kept) {
-            items().forEach((li) => { li.querySelector(".step-more").open = kept.open.includes(li.dataset.step); });
-            items().find((li) => kept.focus && li.dataset.step === kept.focus)?.querySelector(".step-due-show").focus();
-          } else if (/^#step-\d+$/.test(location.hash)) {
-            // a link to one step (a tick of the year page) opens it
-            document.querySelector(`${location.hash} .step-more`)?.setAttribute("open", "");
-          }
-          list.closest(".series-page").addEventListener("htmx:configRequest", (event) => {
-            const open = items().filter((li) => li.querySelector(".step-more").open).map((li) => li.dataset.step);
-            window.plannerSteps = { open, focus: event.target.closest(".step-due")?.closest(".step").dataset.step };
-          });
-
-          const FOCUS = "planner-moved-step"; // the page reloads: the handle keeps the focus, to press again
-          list.addEventListener("keydown", (event) => {
-            const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-            const step = event.target.closest(".step-handle")?.closest(".step");
-            if (!by || !step || drag) return;
-            event.preventDefault();
-            const order = items();
-            const place = order.indexOf(step) + by;
-            if (event.repeat || !order[place]?.dataset.reorder) return;
-            sessionStorage.setItem(FOCUS, step.dataset.reorder);
-            save(step, place);
-          });
-          const moved = sessionStorage.getItem(FOCUS);
-          sessionStorage.removeItem(FOCUS);
-          if (moved) items().find((li) => li.dataset.reorder === moved)?.querySelector(".step-handle").focus();
-        })();
-      </script>
+      {{ panels|json_script:"step-panels" }}
     {% else %}
       {% for occurrence in occurrences %}
         <div class="planner-item">
@@ -261,4 +160,8 @@
       {% endif %}
     {% endif %}
   </div>
+  {% if series.kind == 'chain' %}
+    <script src="{% static 'planner/js/step-panel.js' %}"></script>
+    <script src="{% static 'planner/js/series-page.js' %}"></script>
+  {% endif %}
 {% endblock %}

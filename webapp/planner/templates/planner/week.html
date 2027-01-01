@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block planner_main %}
-  <div class="list-page week-page{% if today_first %} today-view{% endif %}"{% include './partials/look.html' %} x-data="plannerWeek" :class="{ 'today-view': todayView }" data-today-first="{{ today_first|yesno:'1,' }}" data-week-url="{% url 'planner:week' %}" data-new-url="{% url 'planner:series_new' %}" @keydown.escape.window="close()">
+  <div class="list-page week-page{% if today_first %} today-view{% endif %}"{% include './partials/look.html' %} x-data="plannerWeek" :class="{ 'today-view': todayView }" data-today-first="{{ today_first|yesno:'1,' }}" data-week-url="{% url 'planner:week' %}" data-new-url="{% url 'planner:series_new' %}" @keydown.escape.window="PlannerEditors.open ? PlannerEditors.open.escape() : close()">
     <div class="week-tools">
       <div class="week-views" role="group" aria-label="view">
         <button type="button" class="btn btn-default btn-sm" :aria-pressed="todayView" @click="showToday()">Today</button>
@@ -109,6 +109,7 @@
     {% include './partials/week_add.html' %}
     </div>
   </div>
+  <script src="{% static 'planner/js/step-panel.js' %}"></script>
   <script src="{% static 'planner/js/week-view.js' %}"></script>
   <script src="{% static 'planner/js/week-save.js' %}"></script>
   <script src="{% static 'planner/js/week-drag.js' %}"></script>

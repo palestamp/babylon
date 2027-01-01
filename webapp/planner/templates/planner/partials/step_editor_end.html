@@ -1,0 +1,7 @@
+{# the end of every editor of a step: what the server refused, Save (called `save`, or by the expression `saved`; kept off by the expression `off`) and Cancel #}
+<p class="step-wrong" role="alert" x-show="errors['']" x-text="errors['']"></p>
+<div class="step-actions">
+  <button type="submit" class="btn btn-primary btn-sm" :disabled="Boolean({{ off|default:'false' }})"{% if saved %} x-text="{{ saved }}"{% endif %}>{{ save }}</button>
+  <button type="button" class="btn btn-link btn-sm p-0" @click="cancel()">Cancel</button>
+</div>
+<p class="step-wrong step-held" role="alert" x-show="held && dirty" x-text="held && dirty ? 'Save or cancel this edit first.' : ''"></p>

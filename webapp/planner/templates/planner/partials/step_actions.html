@@ -1,0 +1,40 @@
+{# finishing the next work of a step, all of it or some, or what has to be finished before; in a `stepPanel` #}
+<template x-if="step.blocked && !editor"><p class="step-blocked" x-text="step.blocked"></p></template>
+<template x-if="step.finish && !editor">
+  <div class="step-actions">
+    <template x-if="step.finish.log"><button type="button" class="btn btn-primary btn-sm" data-edit="log" @click="edit('log')">Log progress…</button></template>
+    <form method="post" :action="step.finish.url">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+      <button type="submit" name="done" value="1" class="btn btn-sm" :class="step.finish.log ? 'btn-default' : 'btn-primary'" x-text="step.finish.label"></button>
+    </form>
+  </div>
+</template>
+<template x-if="editor === 'log'">
+  <form method="post" :action="step.finish.log.url" class="step-section" data-editor="log" autocomplete="off" aria-label="Log progress" @input="typed()" @keydown.escape.stop="escape()">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+    <h4>Log progress</h4>
+    <div class="step-fields">
+      <template x-if="step.finish.log.unit">
+        <label><span x-text="`${step.finish.log.unit} completed in total:`" class="step-unit"></span>
+          <input type="number" name="reached" inputmode="numeric" x-model="draft.total" class="form-control form-control-sm" :min="step.finish.log.before + 1" :max="step.finish.log.total" :placeholder="`${step.finish.log.before} of ${step.finish.log.total} so far`" :aria-invalid="Boolean(amount.wrong)" required />
+        </label>
+      </template>
+      <template x-if="!step.finish.log.unit">
+        <label><span x-text="`Minutes worked, of ${step.finish.log.minutes}:`"></span>
+          <input type="number" name="minutes" inputmode="numeric" x-model="draft.minutes" class="form-control form-control-sm" min="5" :max="step.finish.log.minutes - 5" :aria-invalid="Boolean(amount.wrong)" required />
+        </label>
+      </template>
+      <label x-show="!amount.finishes">Continue the rest:
+        <select name="resume" x-model="draft.resume" class="form-control form-control-sm">
+          <option value="now">right away</option>
+          <option value="hour">in an hour or later</option>
+          <option value="two_hours">in two hours or later</option>
+          <option value="tomorrow">tomorrow or later</option>
+        </select>
+      </label>
+    </div>
+    <p class="step-said" role="status" x-text="amount.said"></p>
+    <p class="step-wrong" role="alert" x-show="amount.wrong" x-text="amount.wrong"></p>
+    {% include './step_editor_end.html' with save='Save progress' off='amount.wrong' %}
+  </form>
+</template>

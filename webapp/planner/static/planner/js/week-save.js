@@ -4,7 +4,21 @@
   const week = window.PlannerWeek;
 
   async function send(address, body, form) {
-    const response = await fetch(address, { method: "POST", body, credentials: "same-origin" });
+    const editor = form?.dataset.editor !== undefined; // of a step (`step-panel.js`): it stays open when it can't be saved
+    const headers = editor ? { "X-Planner-Editor": "1" } : {};
+    let response;
+    try {
+      response = await fetch(address, { method: "POST", body, headers, credentials: "same-origin" });
+      if (editor && response.status !== 422 && !response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      if (!editor) throw error;
+      Alpine.$data(form).refused({ "": "It could not be saved. Check the connection and try again." });
+      return;
+    }
+    if (editor && response.status === 422) {
+      Alpine.$data(form).refused(await response.json());
+      return;
+    }
     const errors = form?.querySelector(".add-errors");
     if (response.status === 422 && errors) {
       errors.innerHTML = await response.text(); // the dialog stays, with what was typed

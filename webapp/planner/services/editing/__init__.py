@@ -2,7 +2,7 @@
 `scheduler.replan`); what isn't allowed raises a `PlannerError`.
 
 * `series.py`: whole series;
-* `steps.py`: the steps of a chain and their order;
+* `steps.py`: the steps of a chain, their order and their windows;
 * `parts.py`: the parts of a step you place by hand;
 * `progress.py`: finishing steps and parts;
 * `occurrences.py`: single occurrences of an event, skipped or put back;
@@ -19,7 +19,7 @@ from .parts import place_part, unpin_part
 from .progress import RESUME, set_done, set_part_amount_done, set_part_done, set_part_partly_done
 from .retiming import SCOPES, place_occurrence, remove_retime
 from .series import add_event, delete_series, save_series
-from .steps import add_step, delete_step, move_step, move_step_to, save_step, set_deadline
+from .steps import add_step, delete_step, move_step, move_step_to, save_notes, save_step, set_window
 
 __all__ = [
     "IMPORTED",
@@ -41,14 +41,15 @@ __all__ = [
     "restore_occurrence",
     "save_label",
     "save_label_time",
+    "save_notes",
     "save_series",
     "save_step",
-    "set_deadline",
     "set_day_budget",
     "set_done",
     "set_part_amount_done",
     "set_part_done",
     "set_part_partly_done",
+    "set_window",
     "skip_occurrence",
     "unpin_part",
 ]

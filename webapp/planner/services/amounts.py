@@ -29,18 +29,28 @@ class Left:
         return min(_share(self.amount, minutes, self.minutes), self.amount - 1)
 
 
+def minutes_left(step: Step, parts: Iterable[StepPart]) -> int:
+    """The time an open step still takes after its finished `parts`. A pinned part can be longer than what its step has
+    left: then that is how long it takes."""
+    finished = longest = 0
+    for part in parts:
+        if part.done_at is None:
+            longest = max(longest, in_minutes(part.length))
+        else:
+            finished += in_minutes(part.length)
+    return max(step.duration_minutes - finished, longest, 1)
+
+
 def work_left(step: Step, parts: Iterable[StepPart]) -> Left | None:
     """What is left of an open step after its finished `parts` (None: it is counted in minutes only). So the minutes of
     some pages follow from what is left of both, also after you changed the step's length on the way. A part finished
     before the step had this unit counts by its time."""
     if step.amount is None:
         return None
-    finished = longest = amount = 0
-    for part in parts:
-        minutes = in_minutes(part.length)
-        if part.done_at is None:
-            longest = max(longest, minutes)  # a pinned part can be longer than what its step has left
-            continue
-        finished += minutes
-        amount += _share(step.amount, minutes, step.duration_minutes or 1) if part.amount is None else part.amount
-    return Left(max(step.amount - amount, 1), max(step.duration_minutes - finished, longest, 1), step.unit)
+    parts = list(parts)
+    amount = sum(
+        _share(step.amount, in_minutes(part.length), step.duration_minutes or 1) if part.amount is None else part.amount
+        for part in parts
+        if part.done_at is not None
+    )
+    return Left(max(step.amount - amount, 1), minutes_left(step, parts), step.unit)

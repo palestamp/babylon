@@ -1,0 +1,2 @@
+{# "3 of 7 questions done · 1 h 30 min left"; in a `stepPanel` #}
+<p class="step-progress"><template x-if="step.progress.done"><strong x-text="step.progress.done"></strong></template><template x-if="step.progress.done && step.progress.left"><span aria-hidden="true"> · </span></template><template x-if="step.progress.left"><span x-text="step.progress.left"></span></template></p>

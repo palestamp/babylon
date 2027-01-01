@@ -1,4 +1,4 @@
-from datetime import date, time, timedelta
+from datetime import time, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -12,6 +12,7 @@ from planner.models import Series, Step
 from planner.services.scheduler import replan
 from planner.views import _gap
 
+from .dialogs import step_panels
 from .helpers import NOW, PRESET, at, make_chain, make_plan, make_work
 
 
@@ -312,9 +313,9 @@ class DeadlinePageTests(TestCase):
 
         self.assertContains(response, "after Theory")
         self.assertContains(response, "Theory")
-        self.assertContains(response, "deadline ")
         self.assertContains(response, ">by Tue 8 Dec<")  # midnight: Tuesday is the last day there is time on
-        self.assertContains(response, 'title="deadline Wed 9 Dec 2026, 00:00"')
+        window = step_panels(response.content.decode())[0]["window"]
+        self.assertEqual((window["start"]["said"], window["deadline"]["said"]), ("Tue 8 Dec", "Tue 8 Dec"))
 
     def test_the_series_page_shows_a_deadline_only_where_there_is_one(self) -> None:
         chain = make_chain(0, title="Practice")
@@ -324,8 +325,8 @@ class DeadlinePageTests(TestCase):
         with patch("django.utils.timezone.now", return_value=NOW):  # the deadline still lies ahead
             response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertEqual([row["due"] for row in response.context["rows"]], [date(2026, 12, 9), None])
-        self.assertContains(response, 'title="deadline ', count=1)
+        self.assertEqual([row["due"] for row in response.context["rows"]], ["Wed 9 Dec", ""])
+        self.assertContains(response, ">by ", count=1)
 
     def test_a_step_shows_the_deadline_that_counts(self) -> None:
         chain = make_chain(0, deadline=at(12, 31))
@@ -339,21 +340,24 @@ class DeadlinePageTests(TestCase):
             page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
         self.assertEqual(
-            [(row["due"], row["due_for"]) for row in page.context["rows"]],
+            [row["due"] for row in page.context["rows"][1:]], ["Tue 8 Dec", "", "Sat 26 Dec", "Thu 24 Dec", ""]
+        )  # the lines show your own dates, as nothing is late
+        windows = [panel.get("window") for panel in step_panels(page.content.decode())]
+        self.assertIsNone(windows[0])
+        self.assertEqual(
             [
-                (None, ""),
-                (date(2026, 12, 8), ""),
-                (date(2026, 12, 24), "step 5"),
-                (date(2026, 12, 24), "step 5"),
-                (date(2026, 12, 24), ""),
-                (date(2026, 12, 30), "the chain"),
+                (w.get("deadline", {}).get("said"), w["inherited"]["said"] if w["inherited"].get("tighter") else "")
+                for w in windows
+                if w is not None
+            ],
+            [
+                ("Tue 8 Dec", ""),
+                (None, "Step 5 is due Thu 24 Dec"),
+                ("Sat 26 Dec", "Step 5 is due Thu 24 Dec"),  # your own date is kept beside the one that counts
+                ("Thu 24 Dec", ""),
+                (None, "The project is due Wed 30 Dec"),
             ],
         )
-        self.assertContains(page, "It has to be finished by Thu 24 Dec already, because of step 5.", count=2)
-        self.assertNotContains(page, ">by Thu 24 Dec*</button>")
-        self.assertContains(page, ">by Sat 26 Dec</button>")
-        self.assertContains(page, ">by Thu 24 Dec</button>", count=1)  # its own: no asterisk
-        self.assertContains(page, 'name="day" value="2026-12-26"')  # your own date is kept, and the form has it
 
     def test_a_step_that_holds_up_a_due_one_is_late(self) -> None:
         chain = make_chain(0, opens=time(18), closes=time(19))
@@ -364,26 +368,7 @@ class DeadlinePageTests(TestCase):
 
         self.assertEqual([row["missed"] for row in page.context["rows"]], [False, True, True])
 
-    def test_a_steps_deadline_is_set_changed_and_removed_from_the_chains_page(self) -> None:
-        chain = make_chain(0)
-        step = add_step(chain, not_before=at(12, 8))
-        url = reverse("planner:step_deadline", args=[step.pk])
-        for data, expected in (
-            ({"day": "2026-12-23"}, at(12, 24)),  # the whole day counts
-            ({"day": "2026-12-23", "time": "17:00"}, at(12, 23, 17)),
-            ({"day": ""}, at(12, 23, 17)),  # refused: nothing changes
-            ({"day": "2026-12-06"}, at(12, 23, 17)),  # refused: before its earliest start
-            ({"clear": "1", "day": "2026-12-23"}, None),
-        ):
-            with self.subTest(data=data):
-                response = self.client.post(url, data)
-                step.refresh_from_db()
-                self.assertEqual(step.deadline, expected)
-                self.assertRedirects(
-                    response, reverse("planner:series_detail", args=[chain.pk]), fetch_redirect_response=False
-                )
-
-    def test_the_deadline_form_opens_with_the_day_the_page_shows(self) -> None:
+    def test_the_window_opens_with_the_day_the_page_shows(self) -> None:
         chain = make_chain(0)
         add_step(chain, deadline=at(12, 24))
         add_step(chain, deadline=at(12, 24, 17))
@@ -391,13 +376,10 @@ class DeadlinePageTests(TestCase):
 
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk])).content.decode()
 
-        forms = page.split('class="step-due"')[1:]
-        self.assertEqual(['name="day" value="2026-12-23"' in form for form in forms], [True, False, False])
-        self.assertIn('name="time" value=""', forms[0])
-        self.assertIn('name="day" value="2026-12-24"', forms[1])
-        self.assertIn('name="time" value="17:00"', forms[1])
-        self.assertIn('name="day" value=""', forms[2])
-        self.assertEqual(['name="clear"' in form for form in forms], [True, True, False])
+        fields = [panel["window"].get("deadline") for panel in step_panels(page)]
+        self.assertEqual(
+            [f and (f["date"], f["time"]) for f in fields], [("2026-12-23", ""), ("2026-12-24", "17:00"), None]
+        )
 
     def test_the_step_page_has_the_new_fields(self) -> None:
         step = add_step(make_chain(0))
@@ -472,8 +454,8 @@ class DefaultTimeTests(TestCase):
         self.client.post(reverse("planner:step_move", args=[step.pk]), {"when_0": day, "when_1": ""})
 
         step.refresh_from_db()
-        assert step.pinned_not_before is not None
-        local = timezone.localtime(step.pinned_not_before)
+        assert step.not_before is not None
+        local = timezone.localtime(step.not_before)
         self.assertEqual((local.date().isoformat(), local.hour, local.minute), (day, 0, 0))
 
 
@@ -517,8 +499,10 @@ class LatePartTests(TestCase):
 
             detail = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
-        self.assertContains(detail, 'class="step-due-show is-missed"', count=1)  # the step's deadline itself is red
-        self.assertContains(detail, 'chip chip-late">late</span>', count=1)  # only the late part
+        self.assertContains(detail, "step-due is-missed", count=1)  # the step's deadline itself is red
+        (panel,) = step_panels(detail.content.decode())
+        self.assertEqual([part.get("late", False) for part in panel["upcoming"]], [False, True])
+        self.assertEqual(panel["window"]["trouble"], "Planned finish is after the deadline.")
 
     def test_the_chains_deadline_is_red_only_when_the_chain_misses_it(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
@@ -566,8 +550,11 @@ class LatePartTests(TestCase):
 
             page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
-        self.assertContains(page, ">by Mon 7 Dec*</button>")  # the date it misses
-        self.assertContains(page, "It has to be finished by Mon 7 Dec already, because of the chain.")
+        self.assertContains(page, '>by Mon 7 Dec<span aria-hidden="true">*</span>')  # the date it misses
+        window = step_panels(page.content.decode())[0]["window"]
+        self.assertEqual(window["deadline"]["said"], "Sat 19 Dec")  # its own, kept
+        self.assertEqual(window["inherited"]["said"], "The project is due Mon 7 Dec")
+        self.assertEqual(window["trouble"], "Planned finish is after the project's deadline.")
 
     def test_a_step_late_for_its_chains_deadline_shows_that_one_in_red(self) -> None:
         Step.objects.filter(pk=self.step.pk).update(deadline=None)
@@ -579,6 +566,6 @@ class LatePartTests(TestCase):
 
             page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk])).content.decode()
 
-        shown = page.split('class="step-due"')[1].split("</button>")[0]
+        shown = page.split("step-due")[1].split("</summary>")[0]
         self.assertIn("is-missed", shown)
-        self.assertIn("because of the chain", shown)
+        self.assertIn("because of the project", shown)

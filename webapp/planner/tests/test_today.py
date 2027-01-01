@@ -11,7 +11,7 @@ from planner.services import editing
 from planner.services.scheduler import Occurrence, replan
 from planner.services.weekview import agenda, build_week
 
-from .dialogs import dialogs
+from .dialogs import week_steps
 from .helpers import AMS, NOW, FrozenClockMixin, at, make_chain
 
 MONDAY = date(2026, 12, 7)  # NOW is 07:00 that day
@@ -80,4 +80,4 @@ class TodayPageTests(FrozenClockMixin, TestCase):
         page = self.page(start="2026-12-08")
 
         self.assertIn(f'class="week-early" title="before 06:00" data-part="{part.pk}"', page)
-        self.assertEqual([d["move"]["from"] for d in dialogs(page).values() if d["of"] == "item"], ["04:00"])
+        self.assertEqual([step["planned"]["fix"]["time"] for step in week_steps(page)], ["04:00"])

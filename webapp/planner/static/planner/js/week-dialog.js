@@ -60,50 +60,19 @@ document.addEventListener("alpine:init", () => {
         this.$nextTick(() => document.getElementById("week-add").focus({ preventScroll: true }));
         return;
       }
-      if (!this.selected) return;
+      if (!this.selected || window.PlannerEditors.held()) return; // (an unsaved draft is saved or cancelled first)
       this.selected = null;
       this.$nextTick(() => window.PlannerWeek.blockOf(this.opener)?.focus({ preventScroll: true }));
     },
 
     // Tab stays inside the dialog
     keepFocus(event, dialog) {
-      const reachable = [...dialog.querySelectorAll("a[href], button, input:not([type=hidden]), select, [tabindex]")]
+      const reachable = [...dialog.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, [tabindex]")]
         .filter((element) => !element.disabled && element.offsetParent !== null);
       const edge = event.shiftKey ? reachable[0] : reachable[reachable.length - 1];
       if (document.activeElement !== edge) return;
       event.preventDefault();
       reachable[event.shiftKey ? reachable.length - 1 : 0].focus();
-    },
-  }));
-
-  // "Partly done…": in minutes, or as where you are now in the step's own unit (page 80 of 310), worth its share of the minutes left (like `services/amounts.py`)
-  Alpine.data("partlyDone", (finish) => ({
-    open: false,
-    done: "",
-
-    get worth() {
-      const { left } = finish;
-      if (!left) return "";
-      if (this.done === "") return left.before ? `last time: ${left.before}` : "";
-      const n = Number(this.done) - left.before; // done since last time
-      if (!Number.isInteger(n) || n < 1 || n > left.amount) return "";
-      if (n === left.amount) return "finishes the step";
-      const since = left.before ? `${n} more, ` : "";
-      return `${since}≈ ${Math.max(5, Math.min(left.minutes - 5, Math.round((left.minutes * n) / left.amount)))} min`;
-    },
-
-    show() {
-      if (finish.left) {
-        this.done = "";
-        this.open = true;
-        this.$nextTick(() => this.$refs.reached.focus());
-        return;
-      }
-      const length = finish.minutes;
-      const half = Math.min(length - 5, Math.max(5, Math.round((length * 0.5) / 5) * 5));
-      const gone = Math.floor((Date.now() - Date.parse(finish.start)) / 60000);
-      this.done = gone >= 5 && gone <= length - 5 ? gone : half;
-      this.open = true;
     },
   }));
 });

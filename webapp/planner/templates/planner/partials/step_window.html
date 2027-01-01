@@ -1,0 +1,37 @@
+{# when the rest of a step may be worked on, and its editor in the same place; in a `stepPanel` #}
+<template x-if="step.window">
+  <section class="step-section" x-id="['step-bound']">
+    <div class="step-line">
+      <h4>Step window</h4>
+      <button type="button" class="btn btn-link btn-sm p-0" data-edit="window" x-show="editor !== 'window'" @click="edit('window')">Edit window</button>
+    </div>
+    <template x-if="editor !== 'window'">
+      <div>
+        <dl class="step-window">
+          <div>
+            <dt>Earliest start</dt>
+            <dd :class="{ 'is-empty': !step.window.start }" x-text="step.window.start?.said || 'Any time'"></dd>
+            <template x-if="step.window.project_start"><dd class="step-limit" x-text="step.window.project_start.said"></dd></template>
+          </div>
+          <div>
+            <dt>Deadline</dt>
+            <dd :class="{ 'is-empty': !step.window.deadline }" x-text="step.window.deadline?.said || 'No deadline'"></dd>
+            <template x-if="step.window.inherited?.tighter"><dd class="step-limit" x-text="step.window.inherited.said"></dd></template>
+          </div>
+        </dl>
+        <template x-if="step.window.trouble"><p class="step-trouble" x-text="step.window.trouble"></p></template>
+      </div>
+    </template>
+    <template x-if="editor === 'window'">
+      <form method="post" :action="step.window.url" data-editor="window" autocomplete="off" aria-label="Step window" @input="typed()" @keydown.escape.stop="escape()">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+        <div class="step-bounds">
+          {% include './step_bound.html' with name='start' label='Earliest start' date='from' time='at' hint='A date alone means 00:00, the start of that day.' %}
+          {% include './step_bound.html' with name='deadline' label='Deadline' date='due' time='by' hint='Leave the time blank to include the whole day.' %}
+        </div>
+        <p class="step-trouble" role="status" x-text="bounds.warnings.join(' ')"></p>
+        {% include './step_editor_end.html' with save='Save window' off='bounds.blocked' %}
+      </form>
+    </template>
+  </section>
+</template>

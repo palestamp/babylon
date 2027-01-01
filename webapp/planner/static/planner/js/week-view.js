@@ -41,7 +41,8 @@
     if (dialog) dialog.selected = dialog.adding = null; // before the swap: the new week must not show the old dialog
     swap(page, response.url, ["week-head", "week-body", "messages"]);
     root.querySelectorAll(":scope > .week-event").forEach((block) => block.remove());
-    if (opener) requestAnimationFrame(() => blockOf(opener)?.focus({ preventScroll: true }));
+    // back to the block; one that went to another week leaves the focus to the message, which says so
+    if (opener) requestAnimationFrame(() => (blockOf(opener) || document.querySelector("#messages .undo-form button"))?.focus({ preventScroll: true }));
   }
 
   /* Coming to a week: bring into view the linked part, else the day that was asked for, else today and the time it is

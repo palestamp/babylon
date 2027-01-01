@@ -1,15 +1,18 @@
-"""The steps of a chain: their order, and when they may start."""
+"""The steps of a chain: their order, and the window each may be worked on in."""
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from ...forms import StepForm
 from ...models import DEADLINE_TOO_EARLY, Series, Step, StepPart
-from ..local_time import local_clock
+from ..local_time import floor_minute, local_clock
 from ..overview import movable_from
 from ..scheduler import replan
+from ..windows import own_start
 from .common import PlannerError
 from .parts import pinned_in_order_check
 
@@ -86,38 +89,83 @@ def move_step_to(step: Step, place: int) -> None:
 
 def save_step(form: StepForm) -> Step:
     with transaction.atomic():
+        if "not_before" in form.changed_data:  # it is the whole of the earliest start, a wait you asked for included
+            form.instance.pinned_not_before = None
         step: Step = form.save()
         if "unit" in form.changed_data:
             step.parts.update(amount=None)  # they counted something else: their time says how much it was
+        if "not_before" in form.changed_data:
+            _release_before(step, step.not_before)
         replan()
     return step
 
 
-def set_deadline(step: Step, deadline: datetime | None) -> None:
-    """The step should be finished by `deadline`; None: it has none of its own."""
-    if step.done_at is not None:
-        raise PlannerError("A finished step needs no deadline.")
-    if deadline is not None and step.not_before is not None and deadline <= step.not_before:
-        raise PlannerError(DEADLINE_TOO_EARLY)
+def save_notes(step: Step, text: str) -> None:
+    """The description of a step. It says nothing about time, so the plan stays as it is."""
+    step.description = text
+    step.save(update_fields=["description"])
+
+
+def _release_before(step: Step, start: datetime | None) -> list[datetime]:
+    """Let go of what you pinned before the step's new earliest start. Returns where that was."""
+    if start is None:
+        return []
+    early = step.parts.filter(done_at__isnull=True, pinned=True, start__lt=start)
+    released = list(early.order_by("index").values_list("start", flat=True))
+    early.update(pinned=False)
+    return released
+
+
+@dataclass(frozen=True)
+class WindowSaved:
+    changed: bool
+    released: list[datetime]  # where the parts were that you had pinned before the new earliest start
+
+
+def _same_minute(one: datetime | None, other: datetime | None) -> bool:
+    """A form says no seconds."""
+    if one is None or other is None:
+        return one is other
+    return floor_minute(one) == floor_minute(other)
+
+
+def set_window(
+    step: Step, start: datetime | None, deadline: datetime | None, now: datetime | None = None
+) -> WindowSaved:
+    """When the rest of a step may be worked on: not before `start`, and finished by `deadline` (None: no such limit). Both
+    together are one change. What isn't another than it was stays as it is stored: a new deadline alone neither rewrites
+    the earliest start nor lets go of what you pinned. A new earliest start lets go of the pins before it, and only those."""
+    now = now or timezone.now()
     with transaction.atomic():
-        step.deadline = deadline
-        step.save(update_fields=["deadline"])
-        replan()
+        step = Step.objects.get(pk=step.pk)
+        if step.done_at is not None:
+            raise PlannerError("A finished step can't be moved, and needs no deadline.")
+        if start is not None and deadline is not None and deadline <= start:
+            raise PlannerError(DEADLINE_TOO_EARLY)
+        # (a wait that ran out while its form was open is still the start that form showed)
+        wait = step.pinned_not_before
+        waited = wait is not None and _same_minute(start, wait) and (step.not_before is None or step.not_before <= wait)
+        new_start = not waited and not _same_minute(start, own_start(step, now))
+        new_deadline = not _same_minute(deadline, step.deadline)
+        if not new_start and not new_deadline:
+            return WindowSaved(False, [])
+        released: list[datetime] = []
+        if new_start:
+            step.not_before, step.pinned_not_before = start, None
+            released = _release_before(step, start)
+        if new_deadline:
+            step.deadline = deadline
+        step.save(update_fields=["not_before", "pinned_not_before", "deadline"])
+        replan(now)
+    return WindowSaved(True, released)
+
+
+def move_step(step: Step, when: datetime | None) -> WindowSaved:
+    """Only its earliest start: the rest of the step not before `when`; the steps after it follow."""
+    return set_window(step, when, step.deadline)
 
 
 def delete_step(step: Step) -> None:
     with transaction.atomic():
         step.delete()
-        replan()
-
-
-def move_step(step: Step, when: datetime | None) -> None:
-    """Not before `when`; the steps after it follow. None only lifts that: what you pinned stays."""
-    if step.done_at is not None:
-        raise PlannerError("A finished step can't be moved.")
-    with transaction.atomic():
-        step.pinned_not_before = when
-        step.save(update_fields=["pinned_not_before"])
-        if when is not None:
-            step.parts.update(pinned=False)  # moving it unpins its parts
         replan()
