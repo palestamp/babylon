@@ -1,0 +1,23 @@
+{# A bar a week (`chart`: services/charts.Bars), each with its number where they have room, else over a few labelled lines. The note under it says the latest week, then what is pointed at or stepped to (`chart` in training.js). #}
+<figure class="stats-bars" x-data="chart('chart-{{ chart.key }}')">
+  <h3 class="stats-chart-title" id="chart-{{ chart.key }}-title">{{ chart.title }}</h3>
+  {% with id='chart-'|add:chart.key %}{{ chart.pointed|json_script:id }}{% endwith %}
+  <div class="stats-plot{% if chart.ticks %} stats-plot-scaled{% endif %}" x-ref="plot" tabindex="0" role="group" aria-labelledby="chart-{{ chart.key }}-title" aria-describedby="chart-{{ chart.key }}-keys"
+       @pointermove="point($event)" @pointerdown="point($event)" @pointerleave="leave($event)"
+       @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)" @blur="at = null">
+    <span class="sr-only" id="chart-{{ chart.key }}-keys">The arrow keys go from week to week.</span>
+    {% for y, label in chart.ticks %}<span class="stats-tick" style="bottom: {{ y }}%" aria-hidden="true"><span>{{ label }}</span></span>{% endfor %}
+    <span class="stats-cursor" x-show="at !== null" x-cloak :style="`left: ${x}%`"></span>
+    <ol>
+      {% for mark in chart.marks %}
+        <li>
+          <span class="sr-only">{{ mark.text }}</span>
+          <span class="stats-bar{% if mark.zero %} stats-bar-zero{% endif %}" style="left: {{ mark.x }}%; width: {{ chart.bar }}%; height: {{ mark.y }}%" aria-hidden="true"></span>
+          {% if mark.number %}<span class="stats-number" style="--half: {{ mark.half }}em; --x: {{ mark.x }}%; bottom: {{ mark.y }}%" aria-hidden="true">{{ mark.number }}</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+  <div class="stats-months{% if chart.ticks %} stats-plot-scaled{% endif %}" aria-hidden="true">{% for x, label in chart.months %}<span style="left: {{ x }}%">{{ label }}</span>{% endfor %}</div>
+  <figcaption class="stats-note"><span aria-live="polite" x-text="text">{{ chart.latest }}</span>{% if chart.key_to_gaps %}<br />{{ chart.key_to_gaps }}{% endif %}</figcaption>
+</figure>

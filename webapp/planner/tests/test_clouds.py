@@ -12,11 +12,12 @@ from planner.models import Series
 from planner.services import config
 from planner.services.clouds import DEPTHS, SIZES, clouds
 
-from .helpers import at
+from .helpers import FrozenClockMixin, at
 
 
-class CloudsTests(TestCase):
+class CloudsTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
+        super().setUp()
         self.client.force_login(get_user_model().objects.create_superuser("admin"))
 
     def test_a_week_keeps_its_map_and_shares_it_with_no_other(self) -> None:

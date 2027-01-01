@@ -1,6 +1,6 @@
 """The training tenant: her own plan and log, and she adds exercises but never changes the shared catalogue."""
 
-from django.contrib.auth.models import Group, User
+from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase
 from django.urls import reverse
 
@@ -24,12 +24,22 @@ class TenantTests(TestCase):
         )
 
     def test_she_opens_her_pages(self) -> None:
-        for name in ("home", "plan", "exercises", "muscles", "meals", "measurements", "measurements_new", "stats"):
+        for name in (
+            "home",
+            "plan",
+            "exercises",
+            "exercise_new",
+            "muscles",
+            "meals",
+            "measurements",
+            "measurements_new",
+            "stats",
+        ):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(f"training:{name}")).status_code, 200)
 
     def test_she_adds_exercises(self) -> None:
-        self.client.post(reverse("training:exercise_new"), {"name": "Deadlift", "kind": "weighted"})
+        self.client.post(reverse("training:exercise_new"), {"name": "Deadlift", "load": "total"})
         program = planning.create_program(self.tenant, "Mine")
         workout = planning.add_workout(program, "A")
         self.client.post(reverse("training:planned_add", args=[workout.pk]), {"name": "Pull-up", "kind": "bodyweight"})
@@ -81,6 +91,17 @@ class TenantTests(TestCase):
 
 
 class NoAddingTests(TestCase):
+    def test_without_adding_the_page_and_its_link_are_away(self) -> None:
+        user = User.objects.create_user("reader", password="pw")
+        user.user_permissions.add(Permission.objects.get(codename="open_training"))
+        self.client.force_login(user)
+        url = reverse("training:exercise_new")
+
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"name": "Lunge", "load": "total"}).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("training:exercises")), url)
+        self.assertFalse(Exercise.objects.exists())
+
     def test_without_adding_a_new_name_is_refused(self) -> None:
         from training.services.common import TrainingError
 

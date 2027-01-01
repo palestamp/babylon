@@ -105,8 +105,12 @@
   font-size: 1.35rem;
 }
 
+/* its focus is the line itself, thicker by what the padding gives up, so that nothing moves; a border, which forced
+   colours keep. The transparent outline they would draw is left out, or the box would be back there. */
 .lexicon-search input[type="search"]:focus {
-  border-bottom-color: var(--ink);
+  padding-bottom: calc(.25rem - 2px);
+  border-bottom: 3px solid var(--ink);
+  outline: none;
 }
 
 /* the idle page (the review, the words looked up lately) makes way for whatever is in the box */
@@ -162,7 +166,6 @@
 .lexicon summary:focus-visible,
 .lexicon .btn:focus-visible,
 .lexicon-table-wrap:focus-visible,
-.lexicon input[type="search"]:focus-visible,
 .lexicon textarea:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;

@@ -1,0 +1,11 @@
+{# The muscles of an exercise, a chip each that cycles none, primary, secondary (inside an Alpine `muscleEditor`, which holds that until the form is sent). `label` names the group. #}
+<span class="training-row-detail">Tap a muscle: primary, then secondary (counts half), then off.</span>
+<div class="training-muscle-chips" role="group" aria-label="{{ label }}">
+  {% for value, name in muscles %}
+    <input type="hidden" name="muscle_{{ value }}" :value="roles['{{ value }}'] || ''" />
+    <button type="button" class="training-muscle-chip" :class="`is-${roles['{{ value }}'] || 'off'}`"
+            @click="cycle('{{ value }}')" :aria-label="`{{ name }}: ${roles['{{ value }}'] || 'not worked'}`">
+      {{ name|capfirst }}<span x-show="roles['{{ value }}'] === 'secondary'" aria-hidden="true"> &frac12;</span>
+    </button>
+  {% endfor %}
+</div>

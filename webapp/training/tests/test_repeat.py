@@ -1,6 +1,6 @@
 """Repeating a recent meal: a draft of it to change and save as a meal of its own."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -64,7 +64,8 @@ class DraftTests(RepeatCase):
         )
         self.assertLess(timezone.localtime() - initial["eaten"], timedelta(minutes=2))
         self.assertContains(page, "Porridge</textarea>")
-        self.assertNotContains(page, 'name="estimate" value="1">log')
+        self.assertNotContains(page, "add-estimate")
+        self.assertContains(self.client.get(self.page), "add-estimate")
         self.assertEqual(Meal.objects.count(), 1)
 
     def test_an_earlier_day_gets_the_time_the_meal_had(self) -> None:
@@ -89,15 +90,32 @@ class DraftTests(RepeatCase):
 
     def test_the_list_has_each_of_my_meals_once_newest_first(self) -> None:
         now = timezone.now()
-        self.meal(note="porridge ", eaten=now - timedelta(hours=1))
+        self.meal(note="porridge ", eaten=now - timedelta(hours=20))
         self.meal(note="", jpeg=b"photo")  # nobody said what it was
         Meal.objects.create(user=lifter("her"), event=uuid4(), note="Her soup")
         for n in range(12):
             self.meal(note=f"Snack {n}", eaten=now - timedelta(days=1, hours=n))
 
-        names = [name for _, name in self.client.get(self.page).context["repeatable"]]
+        empty = (timezone.localdate() - timedelta(days=30)).isoformat()  # a day without meals: all are "recent"
+        names = [name for _, name in self.client.get(self.page, {"day": empty}).context["repeatable"]]
 
         self.assertEqual(names, ["porridge ", *(f"Snack {n}" for n in range(9))])
+
+    def test_the_picker_has_the_days_own_meals_however_old_and_not_twice(self) -> None:
+        noon = timezone.make_aware(datetime.combine(timezone.localdate() - timedelta(days=200), time(12)))
+        old = [self.meal(note="Old stew", eaten=noon), self.meal(note="Old stew", eaten=noon + timedelta(hours=1))]
+        photo = self.meal(note="", jpeg=b"photo", eaten=noon + timedelta(hours=2))
+        self.meal(note="old  STEW", eaten=noon + timedelta(days=100))  # the same by name, on another day
+        day = noon.date().isoformat()
+
+        page = self.client.get(self.page, {"day": day})
+
+        for meal in (*old, photo):
+            self.assertContains(page, f"?day={day}&amp;repeat={meal.event}", count=1)
+        self.assertEqual([name for _, name in page.context["repeatable"]], ["Porridge"])
+        self.assertNotContains(page, "repeat today")
+        self.assertContains(self.draft(day, photo), "eaten today, now")
+        self.assertNotContains(self.draft(), "eaten today, now")
 
     def test_someone_elses_meal_is_not_found(self) -> None:
         hers = Meal.objects.create(user=lifter("her"), event=uuid4(), note="Her soup")

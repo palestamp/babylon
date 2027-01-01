@@ -250,7 +250,7 @@ def add_exercise(
     `primary` and `secondary` when either is given, else the muscles its name suggests."""
     existing = exercise_named(name)
     if existing is not None:
-        raise TrainingError(f"The catalogue already has {existing.name}.")
+        raise TrainingError(f"The catalogue already has {existing.name}{', archived' if existing.archived else ''}.")
     kind, load = loading(kind, load)
     with transaction.atomic():
         exercise = Exercise.objects.create(name=_clean(name), kind=kind, load=load)

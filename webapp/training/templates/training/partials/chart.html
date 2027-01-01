@@ -1,4 +1,4 @@
-{# One series over time (`chart`: services/charts.Chart). The line beside the title says the latest, then what is pointed at (`chart` in training.js). #}
+{# A line over time (`chart`: services/charts.Line; weeks are bars.html). The line beside the title says the latest, then what is pointed at (`chart` in training.js). #}
 <figure class="stats-chart" x-data="chart('chart-{{ chart.key }}')">
   <figcaption>
     <span class="training-row-name">{{ chart.title }}</span>
@@ -10,12 +10,8 @@
        @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)" @blur="at = null">
     {% for y, label in chart.ticks %}<span class="stats-tick" style="bottom: {{ y }}%"><span>{{ label }}</span></span>{% endfor %}
     <span class="stats-cursor" x-show="at !== null" x-cloak :style="`left: ${x}%`"></span>
-    {% if chart.kind == 'bars' %}
-      {% for mark in chart.marks %}<span class="stats-bar{% if mark.current %} stats-bar-current{% endif %}" style="left: {{ mark.x }}%; width: {{ chart.bar }}%; height: {{ mark.y }}%"></span>{% endfor %}
-    {% else %}
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ chart.path }}" /></svg>
-      {% for mark in chart.dots %}<span class="stats-dot" style="left: {{ mark.x }}%; bottom: {{ mark.y }}%"></span>{% endfor %}
-    {% endif %}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ chart.path }}" /></svg>
+    {% for mark in chart.dots %}<span class="stats-dot" style="left: {{ mark.x }}%; bottom: {{ mark.y }}%"></span>{% endfor %}
   </div>
   <div class="stats-months" aria-hidden="true">{% for x, label in chart.months %}<span style="left: {{ x }}%">{{ label }}</span>{% endfor %}</div>
 </figure>

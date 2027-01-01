@@ -17,8 +17,8 @@
         </div>
       </div>
       <div class="chips">
-        {% if series.kind != 'chain' %}<span class="chip">{{ series.get_kind_display }}</span>{% endif %}
-        {% if series.imported %}<span class="chip" title="{% if series.kind == 'busy' %}When your work calendar is busy: free/busy says no more than that{% else %}Change it in Google Calendar; remove the planner's address from its guests to drop it{% endif %}">{% include './partials/google.html' %}</span>{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
+        {% if series.kind != 'chain' %}<span class="chip"{% if series.kind == 'busy' %} title="When your work calendar is busy: free/busy says no more than that"{% elif series.imported %} title="Change it in Google Calendar; remove the planner's address from its guests to drop it"{% endif %}>{{ series.get_kind_display }}</span>{% endif %}
+        {% if series.imported %}{% include './partials/google.html' %}{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
         {% if series.label %}<a class="chip" href="{% url 'planner:label_edit' series.label.pk %}" title="planned only in the time this label covers">in {{ series.label.name }}</a>{% endif %}
         {% if series.kind == 'chain' %}
           {% for other in waiting_for %}<a class="chip" href="{% url 'planner:series_detail' other.pk %}">after {{ other.title }}</a>{% endfor %}
@@ -28,7 +28,6 @@
       </div>
       {% if series.kind == 'chain' %}
         {% if series.deadline or progress.finish or progress.left %}
-          {% now "Y" as this_year %}
           <dl class="series-schedule">
             {% if series.deadline %}
               <dt>Deadline</dt>

@@ -1,0 +1,2 @@
+{# One field of a meal (`field`), with what is wrong with it right under it; `class` places it in the grid. #}
+<div class="form-group{% if class %} {{ class }}{% endif %}">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>

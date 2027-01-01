@@ -320,6 +320,7 @@ def _chain_context(series: Series, snapshot: scheduler.Snapshot, result: schedul
         "unfinished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is None],
         "finished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is not None],
         "progress": _progress(series, ordered, result),
+        "this_year": str(timezone.localdate().year),
     }
 
 

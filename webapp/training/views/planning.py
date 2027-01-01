@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from django_htmx.http import HttpResponseClientRedirect, reswap, retarget, trigger_client_event
 
 from ..access import ADD_EXERCISE, CHANGE_EXERCISE, DELETE_EXERCISE
-from ..forms import AddExerciseForm, ExerciseForm, ProgramForm, WorkoutForm, set_rows_from
+from ..forms import AddExerciseForm, ExerciseForm, NewExerciseForm, ProgramForm, WorkoutForm, set_rows_from
 from ..models import Exercise, ExerciseMuscle, Muscle, PlannedExercise, Program, SessionExercise, Workout
 from ..services import involvement, muscles, planning
 from ..services.profile import body_of
@@ -332,7 +332,6 @@ def exercises(request: HttpRequest) -> HttpResponse:
         {
             "active": [row for row in catalogue if not row["exercise"].archived],
             "archived": [row for row in catalogue if row["exercise"].archived],
-            "form": ExerciseForm(),
             "bare": len(bare),
             "suggestable": sum(bool(muscles.suggest(e.name)[0]) for e in bare),
         },
@@ -350,18 +349,37 @@ def _catalogue_row(exercise: Exercise) -> dict[str, Any]:
     }
 
 
-@require_http_methods(["POST"])
+def _at_exercise(pk: int) -> HttpResponseRedirect:
+    return HttpResponseRedirect(f"{reverse('training:exercises')}#exercise-{pk}")
+
+
+def _roles(request: HttpRequest) -> dict[str, str]:
+    """The muscles chosen with `partials/muscle_chips.html`, which posts a field for each, empty for the others."""
+    posted = {muscle: request.POST.get(f"muscle_{muscle}", "") for muscle in Muscle.values}
+    return {muscle: role for muscle, role in posted.items() if role in ExerciseMuscle.Role.values}
+
+
+def _with_role(roles: dict[str, str], role: ExerciseMuscle.Role) -> list[str]:
+    return [muscle for muscle, chosen in roles.items() if chosen == role]
+
+
+@require_http_methods(["GET", "POST"])
 @permission_required(ADD_EXERCISE, raise_exception=True)
 def exercise_new(request: HttpRequest) -> HttpResponse:
-    form = ExerciseForm(request.POST)
+    """A page of its own. Without a muscle chosen the exercise gets those its name suggests."""
+    form, roles = NewExerciseForm(request.POST if request.method == "POST" else None), _roles(request)
     if form.is_valid():
+        primary, secondary = (_with_role(roles, role) for role in ExerciseMuscle.Role) if roles else (None, None)
         try:
-            planning.add_exercise(form.cleaned_data["name"], form.cleaned_data["kind"], load=form.cleaned_data["load"])
+            exercise = planning.add_exercise(
+                form.cleaned_data["name"], "", primary, secondary, load=form.cleaned_data["load"]
+            )
         except TrainingError as error:
-            messages.warning(request, str(error))
-    else:
-        messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
-    return redirect("training:exercises")
+            form.add_error("name", str(error))
+        else:
+            return _at_exercise(exercise.pk)
+    context = {"form": form, "roles": roles, "muscles": Muscle.choices}
+    return render(request, "training/exercise_new.html", context, status=400 if form.errors else 200)
 
 
 @require_http_methods(["GET", "POST"])
@@ -381,7 +399,7 @@ def exercise_edit(request: HttpRequest, pk: int) -> HttpResponse:
             messages.warning(request, str(error))
     else:
         messages.warning(request, " ".join(str(m) for errors in form.errors.values() for m in errors))
-    return HttpResponseRedirect(f"{reverse('training:exercises')}#exercise-{pk}")
+    return _at_exercise(pk)
 
 
 @require_http_methods(["GET", "POST"])
@@ -393,16 +411,12 @@ def exercise_muscles(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "GET":
         context = {"row": _catalogue_row(exercise), "muscles": Muscle.choices}
         return render(request, "training/partials/muscle_editor.html", context)
-    roles = {m: request.POST.get(f"muscle_{m}", "") for m in Muscle.values}
+    roles, role = _roles(request), ExerciseMuscle.Role
     try:
-        muscles.set_muscles(
-            exercise,
-            [m for m, role in roles.items() if role == ExerciseMuscle.Role.PRIMARY],
-            [m for m, role in roles.items() if role == ExerciseMuscle.Role.SECONDARY],
-        )
+        muscles.set_muscles(exercise, _with_role(roles, role.PRIMARY), _with_role(roles, role.SECONDARY))
     except TrainingError as error:
         messages.warning(request, str(error))
-    return HttpResponseRedirect(f"{reverse('training:exercises')}#exercise-{exercise.pk}")
+    return _at_exercise(exercise.pk)
 
 
 @require_http_methods(["POST"])

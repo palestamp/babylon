@@ -54,14 +54,32 @@ class Comparison:
 
 
 @dataclass(frozen=True)
+class Total:
+    """What a day's meals add up to in one number: as the diary says it, and how many of them have it."""
+
+    amount: int
+    meals: int
+
+
+@dataclass(frozen=True)
+class FoodDay:
+    """A day with something logged, for the "By day" table."""
+
+    day: date
+    meals: int
+    totals: list[Total | None]  # in the order of `Numbers`; None: no meal has it, which is not a zero
+
+
+@dataclass(frozen=True)
 class Stats:
     tiles: list[Tile]
-    body: list[charts.Chart]
+    body: list[charts.Line]
     measures: list[Progress]
     photos: list[Comparison]
-    food: list[charts.Chart]
+    food: list[charts.Bars]
     food_left_out: list[date]  # days with a meal that has no numbers, newest first
-    training: list[charts.Chart]
+    food_days: list[FoodDay]  # each day with a meal, today too, newest first
+    training: list[charts.Bars]
     exercises: list[Progress]
     weeks_table: list[dict[str, Any]]  # the charts' numbers by week, latest first
     food_columns: list[str]  # the titles of each of its rows' `food`
@@ -170,6 +188,11 @@ def _whole_days(days: dict[date, list[Numbers]], name: str) -> dict[date, int]:
     return {day: sum(numbers) for day, numbers in eaten.items() if None not in numbers}
 
 
+def _food_day(day: date, meals: Sequence[Numbers]) -> FoodDay:
+    known = [[number for number in column if number is not None] for column in zip(*meals, strict=True)]
+    return FoodDay(day, len(meals), [Total(sum(numbers), len(numbers)) if numbers else None for numbers in known])
+
+
 def _a_day(unit: str) -> Callable[[float], str]:
     return lambda value: f"{value:,.0f} {unit} a day"
 
@@ -210,7 +233,9 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
             "session_exercise__exercise_id",
         )
     ]
-    meals = Meal.objects.of(user).filter(eaten__gte=since, eaten__lt=now)
+    # to the end of today, as the diary's day: a meal may be logged a few minutes ahead
+    tomorrow = timezone.make_aware(datetime.combine(today + timedelta(days=1), datetime.min.time()))
+    meals = Meal.objects.of(user).filter(eaten__gte=since, eaten__lt=tomorrow)
     days: dict[date, list[Numbers]] = defaultdict(list)
     for meal in meals.only("eaten", *Numbers._fields, "source", "carbs_source", "fat_source"):
         # out-of-date numbers don't count, so their day isn't whole
@@ -290,6 +315,7 @@ def stats(user: User, length: int, now: datetime | None = None) -> Stats:
             if totals[name]
         ],
         food_left_out=sorted((day for day in days if day != today and day not in whole), reverse=True),
+        food_days=[_food_day(day, days[day]) for day in sorted(days, reverse=True)],
         training=[
             charts.bars(
                 "visits",

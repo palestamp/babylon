@@ -119,10 +119,16 @@ class SeriesPageTests(PageCase):
         blocks = [chunk.split(">", 1)[0] for chunk in week.split('<button type="button" class="week-event')[1:]]
         standup = next(block for block in blocks if "Standup" in block)
         lunch = next(block for block in blocks if "Lunch" in block)
-        self.assertIn(" google", standup.split('"', 1)[0])  # a double bar
+        self.assertIn(" google", standup.split('"', 1)[0])  # the triangle in its corner
         self.assertIn("from Google Calendar", standup)
         self.assertNotIn("google", lunch.split('"', 1)[0])
-        self.assertEqual(week.count('aria-label="from Google Calendar">g</span>'), 1)  # one Standup this week
+        said = '<span class="visually-hidden">from Google Calendar</span>'
+        self.assertEqual(week.count(said), 2)  # one Standup this week, and the dialog's template
+        self.assertEqual(listing.count(said), 1)
+        page = self.client.get(reverse("planner:series_detail", args=(self.series.pk,))).content.decode()
+        self.assertEqual(page.count(said), 1)
+        for html in (week, listing, page):
+            self.assertNotIn(">g</span>", html)
         self.assertTrue(any(panel.get("imported") for panel in dialogs(week).values()))  # and its panel says so
         self.assertEqual(listing.count('<tr class="google">'), 1)
         mine, folded = listing.split('<details class="google-fold">')

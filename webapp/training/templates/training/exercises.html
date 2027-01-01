@@ -1,24 +1,14 @@
 {% extends 'training/base.html' %}
-{% load training_extras %}
 
 {% block title %}Exercises · Training{% endblock %}
 {% block training_class %}training-wide{% endblock %}
 
 {% block training_main %}
   <section class="training-panel">
-    <h1 class="training-title">Exercises</h1>
-
-    {% if perms.training.add_exercise %}
-    <form class="training-inline-form" method="post" action="{% url 'training:exercise_new' %}">
-      {% csrf_token %}
-      <input class="form-control" name="name" maxlength="100" placeholder="New exercise" aria-label="New exercise name" required />
-      {% load_choices as choices %}
-      <select class="form-control" name="load" aria-label="What you log">
-        {% for value, label in choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-      </select>
-      <button type="submit" class="btn btn-primary">add</button>
-    </form>
-    {% endif %}
+    <header class="training-box-head">
+      <h1 class="training-title">Exercises</h1>
+      {% if perms.training.add_exercise %}<a class="btn btn-default" href="{% url 'training:exercise_new' %}">Add exercise</a>{% endif %}
+    </header>
 
     {% if suggestable and perms.training.change_exercise %}
       <form class="training-notice" method="post" action="{% url 'training:exercise_muscles_fill' %}">
@@ -35,7 +25,7 @@
         {% endfor %}
       </ul>
     {% else %}
-      <p class="training-empty">No exercises yet: add them here, or as you build a workout.</p>
+      <p class="training-empty">No exercises yet{% if perms.training.add_exercise %}: add the first one above, or name new ones as you build a workout{% endif %}.</p>
     {% endif %}
 
     {% if archived %}

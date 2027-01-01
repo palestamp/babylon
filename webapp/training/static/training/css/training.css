@@ -871,10 +871,17 @@ a.training-row-name:hover {
   padding: 0;
 }
 
-.training-set-error {
+.training-set-error,
+.training .errorlist {
   margin: 0;
   color: var(--accent);
   font-size: var(--fs-small);
+}
+
+/* what is wrong with a field, right under it */
+.training .errorlist {
+  padding: .25rem 0 0;
+  list-style: none;
 }
 
 .training-swap {
@@ -917,6 +924,59 @@ a.training-row-name:hover {
 
 .training-muscle-editor {
   gap: .5rem;
+}
+
+/* a new exercise: what its kg mean, a choice a line with an example under it */
+.training-new-exercise fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.training-new-exercise legend,
+.training-new-exercise .training-name label {
+  margin: 0 0 .25rem;
+  padding: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.training-new-exercise .training-name {
+  max-width: 28rem;
+  margin: 0;
+}
+
+.training-load {
+  display: flex;
+  align-items: baseline;
+  gap: .6rem;
+  margin: 0;
+  padding: .6rem 0;
+  border-top: 1px solid var(--hair);
+  cursor: pointer;
+}
+
+.training-load:first-of-type {
+  border-top: 0;
+}
+
+.training .training-load input {
+  flex: none;
+  min-height: 0;
+}
+
+.training-load > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.training-catalogue-row {
+  scroll-margin-top: 1rem;
 }
 
 .training-muscle-chips {
@@ -1207,7 +1267,12 @@ a.training-row-name:hover {
 }
 
 .training-box-head:has(> .meal-days) {
+  flex-wrap: wrap;                   /* an earlier year's date takes a line of its own on a narrow phone */
   align-items: center;
+}
+
+.training-box-head:has(> .meal-days) > .training-title {
+  flex: 1 0 auto;
 }
 
 .training textarea.form-control {
@@ -1220,6 +1285,29 @@ a.training-row-name:hover {
 .training .meal-note {
   font-size: var(--fs-lead);
   line-height: 1.45;
+}
+
+.meal-what {
+  display: flex;
+  flex-direction: column;
+}
+
+.meal-photo-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* an earlier day's time; a repeat has its way to today beside it */
+.meal-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .25rem 1rem;
+}
+
+.meal-when .form-group {
+  flex: 0 1 15rem;
+  margin: 0;
 }
 
 /* a file field as a word: the input is there for the keyboard and screen readers, its label is what is seen */
@@ -1598,23 +1686,74 @@ a.training-row-name:hover {
   transform: translateY(-50%);
 }
 
+/* weeks as bars: a title over a rule, flat ink with its numbers, and a note that says a week in words */
+.stats-bars {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+.training .stats-chart-title {
+  margin: 0;
+  padding: 0 0 .25rem;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--serif);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.stats-bars .stats-plot {
+  margin-top: 1.75rem;                 /* the highest bar's number */
+  border-bottom: 1px solid var(--rule);
+}
+
+.stats-bars .stats-plot-scaled {
+  margin-left: 2.75rem;                /* the scale's numbers */
+}
+
+.stats-bars ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .stats-bar {
   position: absolute;
   bottom: 0;
-  max-width: 1rem;
+  max-width: 1.5rem;
   border: solid transparent;
   border-width: 0 1px;                 /* 2px between bars */
-  border-radius: 4px 4px 0 0;
-  background: var(--muted);
+  background: var(--ink);
   background-clip: padding-box;
   transform: translateX(-50%);
 }
 
-/* the week that isn't over: an outline, not the solid of a finished one */
-.stats-bar-current {
-  border: 1px solid var(--muted);
-  border-bottom: 0;
-  background: none;
+.stats-bar-zero {
+  min-height: 2px;
+}
+
+/* over its bar, but inside the plot */
+.stats-number {
+  position: absolute;
+  left: clamp(var(--half), var(--x), calc(100% - var(--half)));
+  padding-bottom: .2rem;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* two lines at least, so that nothing below moves as it says another week */
+.stats-note {
+  min-height: 2.8em;
+  margin: .25rem 0 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+  line-height: 1.4;
 }
 
 .stats-plot svg,
@@ -1682,13 +1821,47 @@ a.training-row-name:hover {
   border-top: 1px solid var(--hair);
 }
 
+/* a section: further from the one before it than anything inside it, its heading over a rule; a jump leaves it air */
+.stats-section,
+.stats-weeks {
+  margin-top: 2rem;
+  scroll-margin-top: 1rem;
+}
+
+.training .stats-heading {
+  margin: 0 0 .25rem;
+  padding-bottom: .3rem;
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--serif);
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* a part of a section: between its heading and the names of exercises */
 .training .stats-sub {
-  margin: 1rem 0 0;
+  margin: 1.25rem 0 .15rem;
   padding: 0;
   border: 0;
-  font-family: var(--ui);
-  font-size: var(--fs);
-  font-weight: 590;
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* a list ends where its section does, and one right under the heading has the heading's rule */
+.stats-section .training-rows {
+  border-bottom: 0;
+}
+
+.stats-heading + .training-rows {
+  border-top: 0;
+}
+
+/* the sections' numbers together: a line of its own across the page */
+.stats-weeks {
+  padding-top: .5rem;
+  border-top: 1px solid var(--hair);
 }
 
 .stats-sub + .training-row-detail {
@@ -1767,6 +1940,36 @@ a.training-row-name:hover {
   font-size: var(--fs-xs);
 }
 
+/* five columns on a phone: the words wrap, the numbers don't */
+.stats-days th,
+.stats-days td {
+  vertical-align: baseline;
+  white-space: normal;
+}
+
+.stats-days th:last-child,
+.stats-days td:last-child {
+  padding-right: 0;
+}
+
+.stats-days tbody a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--training-tap);
+  white-space: nowrap;
+}
+
+.stats-days td > span:first-child {
+  white-space: nowrap;
+}
+
+.stats-part {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.25;
+}
+
 @media (min-width: 768px) {
   .stats-tiles {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1774,6 +1977,10 @@ a.training-row-name:hover {
 
   .stats-charts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-charts-three {
+    column-gap: 1.5rem;
   }
 
   .stats-charts-three,
@@ -2069,6 +2276,11 @@ body:has(.training-rest-on) .training {
 
 /* ---------- Narrow phones ---------- */
 @media (max-width: 359.98px) {
+  .stats-row {
+    grid-template-columns: minmax(0, 1fr) 3rem 7rem;
+    gap: .75rem;
+  }
+
   .header-tabbed .nav-tabs {
     padding-left: 0;
   }

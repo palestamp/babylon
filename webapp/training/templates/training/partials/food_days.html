@@ -1,0 +1,13 @@
+{% load training_extras %}
+{# The totals of some days (`days`: services/stats.FoodDay), newest first; `label` names the table. #}
+<table class="stats-table stats-days" aria-label="{{ label }}">
+  <thead><tr><th scope="col">day</th><th scope="col">kcal</th><th scope="col">protein, g</th><th scope="col">carbs, g</th><th scope="col">fat, g</th></tr></thead>
+  <tbody>
+    {% for row in days %}
+      <tr>
+        <th scope="row"><a href="{% url 'training:meals' %}?day={{ row.day|date:'Y-m-d' }}">{{ row.day|date:'D j M' }}</a>{% if row.day == today %} <span class="stats-part">so far</span>{% endif %}</th>
+        {% for total in row.totals %}<td>{% if total %}<span>{{ total.amount|number }}</span>{% if total.meals < row.meals %} <span class="stats-part">{{ total.meals }} of {{ row.meals }} meals</span>{% endif %}{% else %}<span aria-hidden="true">–</span><span class="sr-only">unknown</span>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>

@@ -452,7 +452,7 @@ class EstimateTests(TestCase):
         refused.refresh_from_db()
         self.assertEqual((refused.status, refused.note), ("saved", "Two eggs"))
         request_estimate(Meal.objects.create(user=lifter("her"), event=uuid4(), note="egg"))  # her own limit
-        MealEstimate.objects.update(requested_at=timezone.now() - timedelta(days=1))
+        MealEstimate.objects.update(requested_at=timezone.localtime() - timedelta(days=1))
         request_estimate(refused)
 
     def test_the_shortcut_is_told_what_happened(self) -> None:
@@ -483,7 +483,7 @@ class EstimateTests(TestCase):
 
     def test_the_admin_shows_spending_by_day_and_by_meal(self) -> None:
         meal = self.meal(note="secret snack")
-        now = timezone.now()
+        now = timezone.localtime()  # local: a day before is a calendar day, also over a clock change
         for when, cost in ((now, "0.0025"), (now, "0.0015"), (now - timedelta(days=1), "0.01")):
             MealEstimate.objects.create(user=self.me, meal=meal, requested_at=when, cost=Decimal(cost))
         self.client.force_login(User.objects.create_superuser("owner"))

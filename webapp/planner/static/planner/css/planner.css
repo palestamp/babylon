@@ -121,7 +121,7 @@
   z-index: 30;
 }
 
-/* marks that stand for a word: draining is a dagger, as for a footnote; from Google Calendar is a blue g */
+/* a mark that stands for a word: draining is a dagger, as for a footnote */
 .draining-mark {
   color: var(--muted);
   font-family: var(--serif);
@@ -129,21 +129,6 @@
   font-style: normal;
   font-weight: 400;
   line-height: 1;
-}
-
-.google-mark {
-  color: #3f6aa8; /* the one blue in the planner: what comes from Google */
-  font-family: var(--ui);
-  font-size: 1em;
-  font-style: normal;
-  font-weight: 650;
-  line-height: 1;
-}
-
-.week-mark.google-mark {
-  color: #214369;
-  font-size: 11px;
-  font-weight: 650;
 }
 
 .visually-hidden {
@@ -1754,7 +1739,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   text-decoration: underline;
 }
 
-/* marks at the right end of a block's time line, bold red: ↓ from Google Calendar, * placed by hand, ! overlaps.
+/* marks at the right end of a block's time line, bold red: * placed by hand, ! overlaps.
    There they take no width from the name */
 .week-marks {
   display: flex;
@@ -1830,11 +1815,39 @@ button.week-event.done {
   border-left: 3px solid var(--series, transparent);
 }
 
-/* from Google Calendar (read-only here): the bar is a thin dashed line, in a neutral ink when there is no colour */
-button.week-event.google {
-  padding-left: calc(0.65rem + 6px); /* the width the bar gives up, so the text lines up with other events */
-  border-left-width: 1px;
-  border-left-style: dashed;
+/* synced from a calendar (read-only here): a triangle of the bar's colour in the top right corner, the same on every
+   card. Hours only assumed busy are striped instead. (The handle that has ::after on other blocks is not on these) */
+button.week-event.google:not(.assumed)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  background: var(--edge);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  forced-color-adjust: none;
+  pointer-events: none;
+}
+
+button.week-event.google.done::after {
+  background: color-mix(in srgb, var(--edge) 40%, transparent);
+}
+
+/* the first line ends before the triangle: the card's padding is the rest of its width */
+.week-event.google:not(.assumed) .week-title {
+  padding-right: calc(15px - 0.3rem);
+}
+
+/* on a card of one line that is where its time and marks are */
+@container (max-height: 1.99rem) {
+  .week-event.google:not(.assumed) .week-title {
+    padding-right: 0;
+  }
+
+  .week-event.google:not(.assumed) .week-text {
+    padding-right: calc(15px - 0.3rem);
+  }
 }
 
 /* working hours that are taken only because the work calendar can't be read: no meeting anybody knows of */

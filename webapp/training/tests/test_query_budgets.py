@@ -206,7 +206,7 @@ class StatsBudgets(QueryBudgetCase):
     def grow(self, count: int) -> None:
         for _ in range(count):
             self.n += 1
-            when = timezone.now() - timedelta(days=self.n)
+            when = timezone.localtime() - timedelta(days=self.n)  # local, or two fall on the day the clock goes back
             train(None, when, {make_exercise(f"Lift {self.n}"): [(8, "80")]}, user=lifter())
             Meal.objects.create(user=lifter(), event=uuid4(), eaten=when, kcal=500, protein=30)
             entry = CheckIn.objects.create(user=lifter(), day=timezone.localdate(when), weight=80)

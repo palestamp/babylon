@@ -51,6 +51,32 @@ class ExerciseForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-ar
         return data
 
 
+LOAD_EXAMPLES = {  # for each `Load`: when it is this one, and what to type
+    Load.TOTAL: "Barbell with its plates: 20 kg bar + 2 × 30 kg is 80. Also the number on a machine or a cable.",
+    Load.PER_HAND: "Two 20 kg dumbbells is 20, not 40.",
+    Load.ADDED: "Pull-ups or dips with 10 kg on a belt is 10. Your body alone: leave the kg empty.",
+    Load.ASSISTANCE: "An assisted pull-up machine set to 15 kg is 15: the help it gives you. Without help: leave the kg empty.",
+}
+
+
+class NewExerciseForm(BootstrapFormMixin, forms.Form):
+    """The page that adds an exercise to the catalogue: what its kg mean is always said, never a default."""
+
+    name = forms.CharField(max_length=100, widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    load = forms.ChoiceField(
+        choices=Load.choices,
+        error_messages={"required": "Choose what you log: the numbers only compare when it is right."},
+    )
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, label_suffix="", **kwargs)
+
+    @property
+    def loads(self) -> list[tuple[str, str, str]]:
+        """Each choice with its label and its example."""
+        return [(load.value, load.label, LOAD_EXAMPLES[load]) for load in Load]
+
+
 class AddExerciseForm(BootstrapFormMixin, forms.Form):
     """A catalogue exercise by name; a name not in the catalogue makes a new exercise of `kind`, or of the kind its `load` has."""
 
