@@ -27,7 +27,12 @@
         {% include './partials/field.html' with field=form.not_before %}
         {% include './partials/field.html' with field=form.deadline %}
       </div>
-      <button type="submit" class="btn btn-primary btn-sm">save</button>
+      <div class="step-form-end">
+        <button type="submit" class="btn btn-primary btn-sm">save</button>
+        <button type="button" class="btn btn-link btn-sm p-0 step-delete"
+                hx-post="{% url 'planner:step_delete' step.pk %}"
+                hx-confirm="Delete step {{ step.position }}, '{{ step.title }}', and the work recorded in it?">Delete step…</button>
+      </div>
     </form>
   </div>
 {% endblock %}

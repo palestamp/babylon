@@ -1,8 +1,8 @@
-{# The one dialog of the week, for the block that is `selected` (its data: `planner/dialogs.py`). It is built anew for every block that is opened, so nothing typed or chosen for one is there for the next. Its forms are saved in the background (`static/planner/js/week-save.js`). The time fields open with "change time" (dragging is the usual way), those for the whole step with "start step later". `edited`: the time fields hold a change that isn't saved, which finishing the part would lose. #}
+{# The one dialog of the week, for the block that is `selected` (its data: `planner/dialogs.py`). It is built anew for every block that is opened, so nothing typed or chosen for one is there for the next. Its forms are saved in the background (`static/planner/js/week-save.js`). A step has its own part of it (`step_week.html`); the time fields of events and labels open with "Move to…" (dragging is the usual way). #}
 <template x-for="item in (selected ? [selected] : [])" :key="item.id">
   <div class="week-modal" role="dialog" aria-modal="true" :aria-label="item.label" x-init="$nextTick(() => $el.querySelector('.modal-close').focus())" @keydown.tab="keepFocus($event, $el)">
     <div class="week-modal-backdrop" @click="close()"></div>
-    <div class="week-detail" x-data="{ edited: false, timing: false, later: false }">
+    <div class="week-detail" x-data="{ timing: false }">
       <button type="button" class="modal-close" @click="close()" aria-label="close">&times;</button>
 
       <header class="modal-head">
@@ -41,41 +41,27 @@
               <template x-if="item.imported">{% include './google.html' %}</template>
               <template x-if="item.why"><span class="modal-tip" tabindex="0" role="note" :aria-label="`why here: ${item.why}`">?</span></template>
             </h3>
-            <template x-if="item.step && item.step.description"><p class="modal-description" x-text="item.step.description"></p></template>
-            <template x-if="item.pinned || item.late || item.overlap || item.wait">
+            <template x-if="item.pinned || item.overlap">
               <div class="chips modal-status">
                 <template x-if="item.pinned"><span class="chip" x-text="item.pinned"></span></template>
-                <template x-if="item.unpin">
-                  <form method="post" :action="item.unpin" class="planner-inline">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" class="btn btn-link btn-sm p-0" title="let the planner place it again">Schedule automatically</button>
-                  </form>
-                </template>
                 <template x-if="item.restore">
                   <form method="post" :action="item.restore" class="planner-inline">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
                     <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">Restore original time</button>
                   </form>
                 </template>
-                <template x-if="item.late"><span class="chip chip-late" x-text="item.late"></span></template>
                 <template x-if="item.overlap"><span class="chip chip-late" title="shorten, move or skip it, or leave it" x-text="item.overlap"></span></template>
-                <template x-if="item.wait">
-                  <form method="post" :action="item.wait.url" class="chip-form">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <span class="chip" x-text="`not before ${item.wait.since}`"></span>
-                    <button type="submit" name="clear" value="1" class="btn btn-link btn-sm p-0" title="let the planner start it as soon as it fits">clear</button>
-                  </form>
-                </template>
               </div>
             </template>
           </div>
         </template>
       </header>
 
+      <template x-if="item.step"><div class="step-panel" x-data="stepPanel(item.step)">{% include './step_week.html' %}</div></template>
+
       <template x-if="item.move">
         <section class="modal-group" x-show="timing" x-cloak>
-          <form method="post" action="{% url 'planner:place' %}" class="modal-fields" autocomplete="off"
-                @input="edited = [...$el.querySelectorAll('input:not([type=hidden])')].some((field) => field.value !== field.defaultValue)">
+          <form method="post" action="{% url 'planner:place' %}" class="modal-fields" autocomplete="off">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
             <input type="hidden" name="kind" :value="item.move.kind" /><input type="hidden" name="id" :value="item.move.id" />
             <template x-if="item.move.start"><input type="hidden" name="start" :value="item.move.start" /></template>
@@ -86,81 +72,22 @@
                 <option value="all" x-text="item.of === 'label' ? 'all times' : 'all events'"></option>
               </select>
             </template>
-            {# (as defaults: `edited` compares with them) #}
-            <input type="date" name="when_0" x-init="$el.defaultValue = item.move.date" class="form-control form-control-sm" aria-label="date" required />
-            <input type="time" name="when_1" x-init="$el.defaultValue = item.move.from" class="form-control form-control-sm" aria-label="start time" required />
+            <input type="date" name="when_0" :value="item.move.date" class="form-control form-control-sm" aria-label="date" required />
+            <input type="time" name="when_1" :value="item.move.from" class="form-control form-control-sm" aria-label="start time" required />
             <span class="modal-dash" aria-hidden="true">–</span>
-            <input type="time" name="end" x-init="$el.defaultValue = item.move.to" class="form-control form-control-sm" aria-label="end time" required />
+            <input type="time" name="end" :value="item.move.to" class="form-control form-control-sm" aria-label="end time" required />
             <button type="submit" class="btn btn-primary btn-sm">Save</button>
           </form>
         </section>
       </template>
 
-      <template x-if="item.later">
-        <section class="modal-group modal-fields" x-show="later" x-cloak>
-          <span x-text="`start step ${item.later.position} no earlier than`"></span>
-          <template x-if="item.later.tomorrow">
-            <form method="post" :action="item.later.url" class="modal-fields">
-              {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-              <input type="hidden" name="when_0" :value="item.later.tomorrow" />
-              <button type="submit" class="btn btn-default btn-sm">tomorrow</button>
-            </form>
-          </template>
-          <form method="post" :action="item.later.url" class="modal-fields" autocomplete="off">
-            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-            <input type="date" name="when_0" class="form-control form-control-sm" aria-label="start the step no earlier than this date" required />
-            <input type="time" name="when_1" class="form-control form-control-sm" aria-label="and time (optional, default 00:00)" title="time (optional, default 00:00)" />
-            <button type="submit" class="btn btn-primary btn-sm">Save</button>
-          </form>
-        </section>
-      </template>
-
-      <template x-if="item.of === 'item' || item.editable">
+      <template x-if="!item.step && (item.skip || item.move || item.google_url)">
         <footer class="modal-foot">
           <div class="modal-primary">
             <template x-if="item.work"><small class="text-muted">Skipping the last working interval clears work busy times for this day. Invitations stay.</small></template>
-            <template x-if="item.finish">
-              <span class="partly-done" x-data="partlyDone(item.finish)">
-                <span class="finish-choice" x-show="!open || edited">
-                  <form method="post" :action="item.finish.done">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" name="done" value="1" class="btn btn-sm" :class="timing || later ? 'btn-default' : 'btn-primary'" :disabled="edited">Done</button>
-                  </form>
-                  <template x-if="item.finish.partly"><button type="button" class="btn btn-default btn-sm" :disabled="edited" @click="show()">Partly done…</button></template>
-                </span>
-                <template x-if="item.finish.partly">
-                  <form method="post" :action="item.finish.partly" class="partly-done-form" x-show="open && !edited" x-cloak autocomplete="off">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <template x-if="item.finish.left">
-                      <span class="partly-done-amount">
-                        <label>now at <input type="number" name="reached" x-ref="reached" x-model="done" class="form-control form-control-sm planner-minutes" :min="item.finish.left.before + 1" :max="item.finish.left.total" required :aria-label="`now at, of ${item.finish.left.total} ${item.finish.left.unit}`" />
-                          <span x-text="`of ${item.finish.left.total} ${item.finish.left.unit}`"></span></label>
-                        <span class="partly-done-worth" role="status" x-text="worth"></span>
-                      </span>
-                    </template>
-                    <template x-if="!item.finish.left">
-                      <label><input type="number" name="minutes" x-model="done" class="form-control form-control-sm planner-minutes" min="5" :max="item.finish.minutes - 5" required aria-label="minutes finished" />
-                        <span x-text="`of ${item.finish.minutes} min done`"></span></label>
-                    </template>
-                    <label>Resume
-                      <select name="resume" class="form-control form-control-sm" aria-label="when the rest may continue">
-                        <option value="now">right away</option>
-                        <option value="hour" selected>in an hour or later</option>
-                        <option value="two_hours">in two hours or later</option>
-                        <option value="tomorrow">tomorrow or later</option>
-                      </select>
-                    </label>
-                    <button type="submit" class="btn btn-primary btn-sm">Save</button>
-                    <button type="button" class="btn btn-link btn-sm p-0" @click="open = false">cancel</button>
-                  </form>
-                </template>
-              </span>
-            </template>
-            <template x-if="item.finish"><span class="modal-unsaved" role="status"><span x-show="edited" x-cloak>save the new time first</span></span></template>
           </div>
           <div class="modal-quiet">
             <template x-if="item.move"><button type="button" class="btn btn-default btn-sm" x-show="!timing" @click="timing = true">Move to…</button></template>
-            <template x-if="item.later"><button type="button" class="btn btn-default btn-sm" x-show="!later" @click="later = true" title="all of it that is left, also its other parts">Postpone…</button></template>
             <template x-if="item.google_url"><a :href="item.google_url" target="_blank" rel="noopener">open in Google Calendar</a></template>
             <template x-if="item.skip">
               <form method="post" :action="item.skip.url">

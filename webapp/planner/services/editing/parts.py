@@ -93,11 +93,14 @@ def _pin(part: StepPart, start: datetime) -> None:
     part.save(update_fields=["start", "end", "pinned"])
 
 
-def _lift_wait(step: Step, start: datetime) -> None:
-    """Work put earlier than its step's "not before" is your newer wish: unpinning must not send it back there."""
+def _open_window(step: Step, start: datetime) -> None:
+    """Work put earlier than its step's earliest start is your newer wish: the window then begins there, so that it never
+    contradicts what you pinned, and unpinning doesn't send the work back."""
     if step.pinned_not_before is not None and start < step.pinned_not_before:
         step.pinned_not_before = None
-        step.save(update_fields=["pinned_not_before"])
+    if step.not_before is not None and start < step.not_before:
+        step.not_before = start
+    step.save(update_fields=["pinned_not_before", "not_before"])
 
 
 def _set_length(part: StepPart, minutes: int) -> None:
@@ -118,12 +121,15 @@ def _set_length(part: StepPart, minutes: int) -> None:
     part.save(update_fields=["end"])  # whether it is held stays as it was
 
 
-def place_part(part: StepPart, start: datetime | None = None, minutes: int | None = None) -> list[str]:
+def place_part(
+    part: StepPart, start: datetime | None = None, minutes: int | None = None, *, fix: bool = False
+) -> list[str]:
     """Put any part at `start`, make it last `minutes`, or both as one change; then re-plan around it. Returns the
     titles of what it now overlaps (both stay: pinned time may overlap anything).
 
     A finished part is history being corrected (`_correct_finished`): nothing is pinned and no overlap is reported. For
-    unfinished ones: only a start you set pins it (one given together with a length has to be another than it has). Pinned and finished
+    unfinished ones: only a start you set pins it (one given together with a length has to be another than it has, or `fix` it).
+    Before the earliest start of its step, it takes that along (`_open_window`). Pinned and finished
     work stays in order; what isn't pinned makes way, or has no room. Another length changes the step's work by the
     difference, so its other parts and the steps after it re-plan."""
     if minutes is not None:
@@ -138,14 +144,14 @@ def place_part(part: StepPart, start: datetime | None = None, minutes: int | Non
         resized = length != in_minutes(part.length)
         if start is not None:
             start = floor_minute(start)
-            if minutes is not None and start == part.start and not part.no_room:
+            if minutes is not None and start == part.start and not part.no_room and not fix:
                 start = None  # (without room it has no time yet, only a place to be seen)
         if start is None and not resized:
             raise PlannerError("Nothing changed.")
         if start is not None:
             pinned_in_order_check(part, start, start + timedelta(minutes=length))
             _pin(part, start)
-            _lift_wait(part.step, start)
+            _open_window(part.step, start)
         if resized:
             _set_length(part, length)
         plan = settle().plan

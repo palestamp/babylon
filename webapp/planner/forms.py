@@ -11,9 +11,10 @@ from django.utils import timezone
 from webapp.forms import BootstrapFormMixin, DateInput
 
 from . import palette
-from .models import DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
+from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
 from .services import config, work_calendar
-from .services.local_time import on_wall, wall
+from .services.local_time import floor_minute, on_wall, wall
+from .services.windows import own_start
 
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
@@ -414,6 +415,9 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["min_part_minutes"].required = False
+        start = own_start(self.instance, timezone.now())
+        if start is not None:  # a wait you asked for elsewhere ("in an hour") is its earliest start too
+            self.initial["not_before"] = floor_minute(start)
 
     def clean_title(self) -> str:
         """Only a new or changed title has to be short, so a step named before the limit can still be edited."""
@@ -428,6 +432,25 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
 
     def clean_min_part_minutes(self) -> int:
         return int(self.cleaned_data["min_part_minutes"] or DEFAULT_MIN_PART_MINUTES)
+
+    def clean_not_before(self) -> datetime | None:
+        """Left as it was shown, it stays as it is stored: a wait keeps being one."""
+        start: datetime | None = self.cleaned_data["not_before"]
+        return start if "not_before" in self.changed_data else self.instance.not_before
+
+    def clean(self) -> dict[str, Any]:
+        """(The model compares the deadline with the earliest start it stores, which a wait can be later than.)"""
+        cleaned: dict[str, Any] = super().clean() or self.cleaned_data
+        deadline, shown = cleaned.get("deadline"), self.initial.get("not_before")
+        if (
+            deadline is not None
+            and shown is not None
+            and {"deadline"} == {"deadline", "not_before"} & {*self.changed_data}
+        ):
+            stored = self.instance.not_before
+            if deadline <= shown and (stored is None or deadline > stored):  # else the model says it
+                self.add_error("deadline", DEADLINE_TOO_EARLY)
+        return cleaned
 
     def clean_amount(self) -> int | None:
         """An open step has something left to do. (Counted in another unit, what was done says nothing: see `save_step`.)"""
@@ -461,14 +484,23 @@ class MoveStepForm(forms.Form):
     when = DateTimeField(required=False)
 
 
-class StepDeadlineForm(forms.Form):
-    """A step's deadline as its chain's page says it: the last day to work on it, or a time on that day."""
+class StepWindowForm(forms.Form):
+    """When the rest of a step may be worked on; an empty one is no limit."""
 
-    day = forms.DateField()
-    time = forms.TimeField(required=False)
+    start = DateTimeField(required=False)
+    deadline = DeadlineField(required=False)
 
-    def deadline(self) -> datetime:
-        return deadline_at(self.cleaned_data["day"], self.cleaned_data["time"])
+    def clean(self) -> dict[str, Any]:
+        start, deadline = self.cleaned_data.get("start"), self.cleaned_data.get("deadline")
+        if start is not None and deadline is not None and deadline <= start:
+            self.add_error("deadline", DEADLINE_TOO_EARLY)
+        return self.cleaned_data
+
+
+class StepNotesForm(forms.ModelForm):  # type: ignore[type-arg]
+    class Meta:
+        model = Step
+        fields = ["description"]
 
 
 class WorkHoursForm(BootstrapFormMixin, forms.Form):

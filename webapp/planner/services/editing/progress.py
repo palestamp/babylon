@@ -163,14 +163,16 @@ def _finish_some(
         held = step.parts.filter(Q(done_at__isnull=False) | Q(pinned=True))
         step.duration_minutes = max(step.duration_minutes, sum(in_minutes(p.length) for p in held) + rest)
     step.pinned_not_before = earliest and max(earliest, step.pinned_not_before or earliest)
-    step.save(update_fields=["duration_minutes", "pinned_not_before"])
+    if earliest is None and step.not_before is not None and step.not_before > now:
+        step.not_before = None  # right away: you began before the earliest start you once gave it
+    step.save(update_fields=["duration_minutes", "pinned_not_before", "not_before"])
     placement = settle(now).plan.placements[step.pk]
     return min((p.start for p in placement.parts if not (p.done or p.pinned or p.no_room)), default=None)
 
 
 def set_part_partly_done(part: StepPart, minutes: int, resume: str, now: datetime | None = None) -> datetime | None:
     """Finish only `minutes` of the next part: that much is history, and the rest of it is work to plan again, not
-    before `resume` (a key of `RESUME`; an existing later "not before" stays, but "now" lifts it). Returns where the rest now starts (None:
+    before `resume` (a key of `RESUME`; a later earliest start of the step stays, but "now" lifts it). Returns where the rest now starts (None:
     it has no time)."""
     now = now or timezone.now()
     earliest = resume_time(resume, now)

@@ -157,6 +157,7 @@
       day: block.closest(".week-col").dataset.date, moved: false, pointer: event.pointerId, from: location.href,
       resize: !block.classList.contains("cont-after") && event.clientY >= box.bottom - EDGE,
       minutes: Number(block.dataset.minutes), touch: event.pointerType === "touch",
+      step: JSON.parse(document.getElementById("week-dialogs").textContent)[block.dataset.block]?.step, // (another week's data may replace it)
     };
     // a block shows only what falls on its day from 06:00: the rest of its length is not to be drawn on it
     drag.hidden = drag.minutes - (parseFloat(block.style.height) / 100) * WEEK_SPAN;
@@ -215,13 +216,17 @@
 
   // what a drop is about, when that isn't clear; `null` is to cancel
   const EVENTS = [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]];
-  const PARTS = [["part", "Only this part"], ["step", "Whole step from here"], [null, "Cancel"]];
-  function ask(question, choices, x, y) {
+  function ask(question, choices, x, y, notes = []) {
     return new Promise((resolve) => {
       const box = document.createElement("div");
       box.className = "week-scope";
       box.setAttribute("role", "dialog");
       box.setAttribute("aria-label", question);
+      for (const text of notes) {
+        const note = document.createElement("p");
+        note.textContent = text;
+        box.appendChild(note);
+      }
       const done = (value) => { box.remove(); document.removeEventListener("keydown", onKey, true); resolve(value); };
       const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
       for (const [value, text] of choices) {
@@ -240,9 +245,28 @@
     });
   }
 
+  // A part of a step put at `start`: fix it there, or (one of several, put later) let the rest of its step begin there,
+  // or the rest would fill the time it leaves. What that does to the step's window is said first. Null: cancelled.
+  async function askPart(block, step, start, minutes, event) {
+    if (!step || step.planned?.fix?.done) return "part"; // (finished work has no window)
+    const { startLocal } = block.dataset, { conflicts } = window.PlannerEditors;
+    const { early, late } = conflicts(step, start, minutes);
+    const moves = start !== startLocal, rest = Boolean(block.dataset.stepMove) && start > startLocal;
+    const notes = [];
+    if (moves && early) notes.push(`This is before the earliest start, ${early.said}. That would move here too.`);
+    if (late && !conflicts(step, startLocal, Number(block.dataset.minutes)).late) {
+      notes.push(late.whose === "the deadline" ? `It would end after the deadline, ${late.said}.` : `It would end too late: ${late.said}.`);
+    }
+    if (!rest && !notes.length) return "part";
+    const choices = [["part", rest ? "Fix this part here" : moves ? "Fix it here anyway" : "Change it anyway"]];
+    const closes = step.window?.deadline?.at;
+    if (rest && !(closes && closes <= start)) choices.push(["step", "Set the step\u2019s earliest start here"]);
+    return ask("fix this part, or start the rest of the step here", [...choices, [null, "Cancel"]], event.clientX, event.clientY, notes);
+  }
+
   function finish(event, cancel) {
     if (!drag) return;
-    const { block, moved, resize, from, local } = drag;
+    const { block, moved, resize, from, local, step } = drag;
     clearTimeout(drag.timer);
     const to = drag.to;
     const where = moved && !cancel && !resize ? target(event) : null;
@@ -262,14 +286,10 @@
         if (!scope) { putBack(block, from); return; }
         values.scope = scope;
       }
-      // one of several parts put later: the rest would fill the time it leaves, unless the whole step waits
-      let address = null;
-      if (block.dataset.stepMove && change.when_0 && `${change.when_0}T${change.when_1}` > block.dataset.startLocal) {
-        const what = await ask("move only this part, or the whole step", PARTS, event.clientX, event.clientY);
-        if (!what) { putBack(block, from); return; }
-        if (what === "step") address = block.dataset.stepMove;
-      }
-      week.save(block, values, address);
+      const start = change.when_0 ? `${change.when_0}T${change.when_1}` : block.dataset.startLocal;
+      const what = await askPart(block, step, start, change.minutes || Number(block.dataset.minutes), event);
+      if (!what) { putBack(block, from); return; }
+      week.save(block, values, what === "step" ? block.dataset.stepMove : null);
     };
     if (resize && moved && !cancel && to && to !== Number(block.dataset.minutes)) {
       put({ minutes: to });

@@ -8,7 +8,7 @@ from functools import wraps
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Model, QuerySet
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -22,6 +22,15 @@ from .services.editing import PlannerError
 
 View = Callable[..., HttpResponse]
 _SAID = "planner_change"  # where a view leaves its own words for the message
+EDITOR = "X-Planner-Editor"  # sent by a form that stays open, with what was typed, when it can't be saved
+
+
+class Unsaved(Exception):
+    """Nothing was saved: what is wrong, by the name of the field ("" is the form as a whole)."""
+
+    def __init__(self, errors: dict[str, str]) -> None:
+        super().__init__(" ".join(errors.values()))
+        self.errors = errors
 
 
 def changing(request: HttpRequest, sentence: str) -> None:
@@ -66,10 +75,13 @@ def undoable(label: str) -> Callable[[View], View]:
         def wrapper(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
             if request.method != "POST":
                 return view(request, *args, **kwargs)
-            with history.recorded(label) as change:
-                before = changes.states()
-                response = view(request, *args, **kwargs)
-                rows = changes.compare(before, changes.states())
+            try:
+                with history.recorded(label) as change:
+                    before = changes.states()
+                    response = view(request, *args, **kwargs)
+                    rows = changes.compare(before, changes.states())
+            except Unsaved as unsaved:
+                return JsonResponse(unsaved.errors, status=422)
             _tell(request, response, label, change.revision, rows)
             return response
 
@@ -90,12 +102,20 @@ def action(label: str, *, form: bool = False) -> Callable[[View], View]:
 
 @contextmanager
 def refusals(request: HttpRequest) -> Iterator[None]:
-    """A change that isn't allowed is a warning on the page, not an error, and leaves nothing behind."""
+    """A change that isn't allowed is a warning on the page, not an error, and leaves nothing behind. A form that stays
+    open (`EDITOR`) says it itself."""
     try:
         with transaction.atomic():
             yield
     except PlannerError as error:
-        messages.warning(request, str(error))
+        refuse(request, {"": str(error)})
+
+
+def refuse(request: HttpRequest, errors: dict[str, str]) -> None:
+    """Say what is wrong with what was posted: beside the fields of a form that stays open, else on the page."""
+    if EDITOR in request.headers:
+        raise Unsaved(errors)
+    messages.warning(request, " ".join(errors.values()))
 
 
 def warn_overlaps(request: HttpRequest, titles: Sequence[str]) -> None:

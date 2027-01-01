@@ -9,7 +9,7 @@ from planner.models import Step, StepPart
 from planner.services import editing, scheduler
 from planner.services.scheduler import replan
 
-from .dialogs import dialogs
+from .dialogs import dialogs, week_steps
 from .helpers import NOW, FrozenClockMixin, at, make_chain, make_work
 
 
@@ -75,9 +75,9 @@ class PageActionTests(FrozenClockMixin, TestCase):
 
         page = self.client.get(reverse("planner:week"))
 
-        (pinned,) = [d for d in dialogs(page.content.decode()).values() if "unpin" in d]
+        (pinned,) = [s["planned"] for s in week_steps(page.content.decode()) if "unpin" in s["planned"]]
         self.assertEqual(pinned["unpin"], reverse("planner:part_unpin", args=[part.pk]))
-        self.assertTrue(pinned["pinned"].startswith("manually scheduled"))
+        self.assertEqual((pinned["label"], pinned["fix"]["offer"]), ("Fixed time", "Change time"))
 
     def test_the_week_opens_a_panel_with_the_same_actions(self) -> None:
         make_work()

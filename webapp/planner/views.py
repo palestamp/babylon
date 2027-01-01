@@ -27,6 +27,7 @@ from .actions import (
     posted_object,
     posted_occurrence,
     refusals,
+    refuse,
     reports_changes,
     warn_overlaps,
 )
@@ -39,8 +40,9 @@ from .forms import (
     MoveStepForm,
     SeriesForm,
     SettingsForm,
-    StepDeadlineForm,
     StepForm,
+    StepNotesForm,
+    StepWindowForm,
     WorkHoursForm,
     with_defaults,
 )
@@ -57,14 +59,15 @@ from .models import (
     StepPart,
 )
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
-from .services.amounts import Left, work_left
 from .services.clouds import DEPTHS, SIZES, clouds
 from .services.editing import PlannerError
 from .services.local_time import local_clock
 from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
 from .services.weekview import agenda, build_week, monday_of
+from .services.windows import day_said, deadline_said, last_day, own_start, start_said, timed
 from .services.yearview import build_year, month_of
-from .solver import Placement, in_minutes
+from .solver import in_minutes
+from .step_panel import Panels, misses
 
 UPCOMING_OCCURRENCES = 10
 PARTS = StepPart.objects.select_related("step__series")
@@ -178,7 +181,6 @@ def week(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
     movable = scheduler.movable_part_pks(snapshot)
-    actionable = set(scheduler.next_part_pks(snapshot).values())
     grid = build_week(
         result.occurrences,
         _shown_monday(request.GET, now),
@@ -187,9 +189,7 @@ def week(request: HttpRequest) -> HttpResponse:
         movable,
         result.limits,
         result.label_times,
-        _amounts_left(snapshot, actionable),
     )
-    tomorrow = timezone.localdate(now) + timedelta(days=1)
     work_label = snapshot.work.hours if snapshot.work is not None else None
     today = next((day for day in grid.days if day.today), None)
     return render(
@@ -207,7 +207,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "agenda": agenda(today, now) if today is not None else [],
             "today_first": "start" not in request.GET,  # a phone opens on Today, unless a week was asked for
             "this_week": monday_of(timezone.localdate(now)),
-            "dialogs": week_dialogs(grid, actionable, tomorrow, work_label),
+            "dialogs": week_dialogs(grid, Panels(snapshot, result, now), work_label),
             "rest_per_hour": result.limits.rest_per_hour,
             "rest_cap": in_minutes(result.limits.tiring),
             "warning": result.warning,
@@ -225,18 +225,6 @@ def week_clouds(request: HttpRequest, year: int, week: int, size: int, depth: in
         content_type="image/webp",
         headers={"Cache-Control": "private, max-age=2592000"},
     )
-
-
-def _amounts_left(snapshot: scheduler.Snapshot, actionable: set[int]) -> dict[int, Left]:
-    """What is left of the steps with a unit of their own, by the part of each that can be finished now."""
-    steps = {step.pk: step for step in snapshot.steps if step.amount is not None}
-    found = {}
-    for part in snapshot.parts:
-        if part.pk in actionable and part.step_id in steps:
-            left = work_left(steps[part.step_id], (p for p in snapshot.parts if p.step_id == part.step_id))
-            if left is not None:
-                found[part.pk] = left
-    return found
 
 
 def _shown_month(query: QueryDict, this_month: date) -> date:
@@ -277,105 +265,82 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
     }
     if series.kind == Series.Kind.CHAIN:
-        context |= _chain_context(series, snapshot, result)
+        context |= _chain_context(series, snapshot, result, now)
     else:
         context |= _event_context(series, snapshot, result, now)
     return render(request, "planner/series_detail.html", context)
 
 
-def _chain_context(series: Series, snapshot: scheduler.Snapshot, result: scheduler.Plan) -> dict[str, object]:
-    """The steps of a chain, with what you can do to each."""
-    ordered = sorted((s for s in snapshot.steps if s.series_id == series.pk), key=lambda s: s.position)
-    first_open = next((s for s in ordered if s.done_at is None), None)
-    next_part = scheduler.next_part_pks(snapshot).get(series.pk)  # the part that can be acted on
+def _chain_context(
+    series: Series, snapshot: scheduler.Snapshot, result: scheduler.Plan, now: datetime
+) -> dict[str, object]:
+    """The steps of a chain: a line each (`rows`), and what each shows once it is opened (`panels`, as data)."""
+    panels = Panels(snapshot, result, now)
+    ordered = panels.steps[series.pk]
     # steps before this index have work done: they keep their place and nothing goes in front of them
-    worked_on = {part.step_id for part in snapshot.parts if part.done_at is not None}
-    floor = movable_from(ordered, worked_on)
-    latest = next((s for s in reversed(ordered) if s.done_at is not None or s.pk in worked_on), None)
-    due = _effective_deadlines(series, ordered)
-    rows = [
-        {
-            "step": step,
-            "placement": result.placements[step.pk],
-            "is_current": step == first_open,
-            "next_part": next_part if step == first_open else None,
-            # only the latest finished work can be taken back: a whole step, or a part of the one under way
-            "can_reopen": step == latest and step.done_at is not None,
-            "reopen_part": _latest_done_part(step, snapshot) if step == latest and step.done_at is None else None,
-            "length": scheduler.hm(step.length),
-            "left": work_left(step, (p for p in snapshot.parts if p.step_id == step.pk))
-            if step.done_at is None and step.pk in worked_on
-            else None,
-            "deadline": due[step.pk][0] if step.pk in due else None,
-            "due": _last_day(due[step.pk][0]) if step.pk in due else None,
-            "due_for": due[step.pk][1] if step.pk in due else "",
-            "missed": step.pk in due and _misses(result.placements[step.pk], due[step.pk][0]),
-            "own_due": _last_day(step.deadline),
-            "movable": i >= floor,
-        }
-        for i, step in enumerate(ordered)
-    ]
+    floor = movable_from(ordered, {step.pk for step in ordered if panels.worked_on(step)})
+    # only the latest finished work can be taken back: a whole step, or a part of the one under way
+    latest = next((s for s in reversed(ordered) if s.done_at is not None or panels.worked_on(s)), None)
+    rows = []
+    for i, step in enumerate(ordered):
+        placement, due = result.placements[step.pk], panels.deadline(step)
+        upcoming = next((part for part in placement.parts if not (part.done or part.no_room)), None)
+        missed = due is not None and misses(placement, due.moment)
+        rows.append(
+            {
+                "step": step,
+                "placement": placement,
+                "left": scheduler.hm(timedelta(minutes=panels.minutes_left(step))),
+                "started": panels.worked_on(step),
+                "next": day_said(timezone.localdate(upcoming.start)) if upcoming is not None else "",
+                "no_room": any(part.no_room for part in placement.parts),
+                # its own deadline, or the one it misses; the star says that it is another's
+                "due": day_said(shown) if (shown := last_day(due.moment if due and missed else step.deadline)) else "",
+                "due_for": due.source if due is not None and missed else "",
+                "missed": missed,
+                "movable": i >= floor,
+            }
+        )
     return {
         "rows": rows,
         "unfinished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is None],
         "finished": [row for row, step in zip(rows, ordered, strict=True) if step.done_at is not None],
+        "panels": {
+            step.pk: panels.about(step)
+            | {
+                "estimate": scheduler.hm(step.length),
+                "edit_url": reverse("planner:step_edit", args=(step.pk,)),
+                "upcoming": panels.upcoming(step) if step.done_at is None else [],
+                "finish": panels.finish(step),
+                "completed": panels.completed(step, reopens=step == latest),
+                "reopen": reverse("planner:step_done", args=(step.pk,))
+                if step == latest and step.done_at is not None and not panels.parts[step.pk]
+                else None,
+            }
+            for step in ordered
+        },
         "progress": _progress(series, ordered, result),
         "this_year": str(timezone.localdate().year),
     }
-
-
-def _latest_done_part(step: Step, snapshot: scheduler.Snapshot) -> int | None:
-    done = [part for part in snapshot.parts if part.step_id == step.pk and part.done_at is not None]
-    return max(done, key=lambda part: part.index).pk if done else None
-
-
-def _effective_deadlines(series: Series, ordered: list[Step]) -> dict[int, tuple[datetime, str]]:
-    """When each open step really has to be finished, and what asks for it: "" for its own deadline, else the chain or a
-    later step that is due before that (steps are done in order, so what comes after can't wait for a later date)."""
-    found = {}
-    due, source = series.deadline, "the chain"
-    for step in reversed(ordered):
-        if step.done_at is not None:
-            continue
-        if step.deadline is not None and (due is None or step.deadline <= due):
-            due, source = step.deadline, f"step {step.position}"
-        if due is not None:
-            found[step.pk] = due, "" if due == step.deadline else source
-    return found
-
-
-def _misses(placement: Placement, deadline: datetime) -> bool:
-    """The step ends after its effective deadline, or is late for want of room."""
-    return placement.late or (placement.end is not None and placement.end > deadline)
-
-
-def _last_day(moment: datetime | None) -> date | None:
-    """The last day there is time on before a moment: one at midnight means the end of the day before."""
-    return timezone.localdate(moment - timedelta(microseconds=1)) if moment else None
-
-
-def _timed(deadline: datetime) -> bool:
-    """A deadline with a time of its own; one at midnight means the whole day before."""
-    return timezone.localtime(deadline).time() != time()
 
 
 def _gap(deadline: datetime, finish: datetime, complete: bool) -> str:
     """How far the planned finish is from the deadline, in whole days as the page shows both ("2 days late"); on the day
     of the deadline itself, and within 24 hours of a deadline with a time of its own, hours. Time to spare only when the
     finish covers all of the work (`complete`)."""
-    due, end = _last_day(deadline), _last_day(finish)
+    due, end = last_day(deadline), last_day(finish)
     assert due is not None and end is not None
     days = (end - due).days
     count = f"{abs(days)} day{'' if abs(days) == 1 else 's'}"
     apart = abs(finish - deadline)
-    hours = not days or (_timed(deadline) and apart < timedelta(days=1))
+    hours = not days or (timed(deadline) and apart < timedelta(days=1))
     if finish > deadline:
         return f"{scheduler.hm(apart) if hours else count} late"
     if not complete:
         return ""
     if not hours:
         return f"{count} to spare"
-    return f"{scheduler.hm(apart)} to spare" if _timed(deadline) and apart else "just in time"
+    return f"{scheduler.hm(apart)} to spare" if timed(deadline) and apart else "just in time"
 
 
 def _event_context(
@@ -412,10 +377,10 @@ def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> di
     return {
         "left": scheduler.hm(left) if left else "",
         "finish": finish,
-        "end": _last_day(finish),
-        "due": _last_day(series.deadline),
+        "end": last_day(finish),
+        "due": last_day(series.deadline),
         "missed": finish is not None and series.deadline is not None and finish > series.deadline,
-        "timed": series.deadline is not None and _timed(series.deadline),
+        "timed": series.deadline is not None and timed(series.deadline),
         "complete": complete,
         "gap": _gap(series.deadline, finish, complete) if series.deadline and finish else "",
     }
@@ -660,27 +625,39 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form = StepForm(request.POST or None, instance=step)
     if request.method == "POST" and form.is_valid():
         editing.save_step(form)
-        return back(request, step.series_id)
+        return HttpResponseRedirect(next_url(request) or f"{detail_url(step.series_id)}#step-{step.pk}")
     return TemplateResponse(request, "planner/step_form.html", {"form": form, "step": step})
 
 
-def _deadline_said(deadline: datetime | None) -> str:
-    return "none" if deadline is None else local_clock(deadline)
-
-
-@action("changed a deadline")
-def step_deadline(request: HttpRequest, pk: int) -> HttpResponse:
+@action("edited the notes of a step")
+def step_notes(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
-    was = _deadline_said(step.deadline)
-    form = StepDeadlineForm(request.POST)
+    form = StepNotesForm(request.POST, instance=step)
     with refusals(request):
-        if "clear" in request.POST:
-            editing.set_deadline(step, None)
-        elif form.is_valid():
-            editing.set_deadline(step, form.deadline())
-        else:
-            raise PlannerError("Pick a day for the deadline.")
-        changing(request, f"Deadline of {step.title} changed from {was} to {_deadline_said(step.deadline)}")
+        if not form.is_valid():
+            raise PlannerError(" ".join(str(error) for errors in form.errors.values() for error in errors))
+        editing.save_notes(step, form.cleaned_data["description"])
+        changing(request, f"Notes of {step.title} saved")
+    return back(request, step.series_id)
+
+
+@action("changed a step's window")
+def step_window(request: HttpRequest, pk: int) -> HttpResponse:
+    """Both limits of a step together, as one change."""
+    step = get_object_or_404(Step, pk=pk)
+    form = StepWindowForm(request.POST)
+    with refusals(request):
+        if not form.is_valid():
+            refuse(request, {name: " ".join(map(str, errors)) for name, errors in form.errors.items()})
+            return back(request, step.series_id)
+        start, deadline = form.cleaned_data["start"], form.cleaned_data["deadline"]
+        saved = editing.set_window(step, start, deadline)
+        if saved.changed:
+            window = f"{start_said(start) if start else 'any time'} → {deadline_said(deadline) if deadline else 'no deadline'}"
+            released = (
+                f"; released the fixed time {', '.join(map(start_said, saved.released))}" if saved.released else ""
+            )
+            changing(request, f"Window of {step.title} saved: {window}{released}")
     return back(request, step.series_id)
 
 
@@ -708,17 +685,17 @@ def step_reorder(request: HttpRequest, pk: int) -> HttpResponse:
 
 @action("moved a step")
 def step_move(request: HttpRequest, pk: int) -> HttpResponse:
+    """The rest of a step from where one of its parts was dropped in the week: that is its earliest start now."""
     step = get_object_or_404(Step, pk=pk)
     form = MoveStepForm(request.POST)
     with refusals(request):
-        if not form.is_valid():
-            raise PlannerError("That is not a valid date and time.")
-        when = None if "clear" in request.POST else form.cleaned_data["when"]
-        if when is None and "clear" not in request.POST:
+        when: datetime | None = form.cleaned_data["when"] if form.is_valid() else None
+        if when is None:
             raise PlannerError("Pick a date and time to move the step to.")
         editing.move_step(step, when)
+        changing(request, f"The rest of {step.title} starts {start_said(when)} or later")
         first = step.parts.filter(done_at__isnull=True).order_by("index").first()
-        if when is not None and first is not None:
+        if first is not None:
             return _follow(request, detail_url(step.series_id), first.start, in_minutes(first.length))
     return back(request, step.series_id)
 
@@ -733,11 +710,19 @@ def step_done(request: HttpRequest, pk: int) -> HttpResponse:
     return back(request, step.series_id)
 
 
+def _part_said(part: StepPart) -> str:
+    """A step of one part is called by its name alone."""
+    parts = list(part.step.parts.order_by("index").values_list("pk", flat=True))
+    return f"part {parts.index(part.pk) + 1} of {part.step.title}" if len(parts) > 1 else part.step.title
+
+
 @action("finished a part")
 def part_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
     with refusals(request):
-        editing.set_part_done(part, done=request.POST.get("done") == "1")
+        done = request.POST.get("done") == "1"
+        editing.set_part_done(part, done=done)
+        changing(request, f"{'Finished' if done else 'Reopened'} {_part_said(part)}")
     return back(request, part.step.series_id)
 
 
@@ -760,6 +745,28 @@ def part_partly_done(request: HttpRequest, pk: int) -> HttpResponse:
         when = "has no time now" if start is None else f"continues {local_clock(start)}"
         messages.info(request, f"{said}; the rest {when}.")
     return back(request, part.step.series_id)
+
+
+@action("fixed a time")
+def part_fix(request: HttpRequest, pk: int) -> HttpResponse:
+    """Put one part at an exact time (`when_0`, `when_1`). It keeps its length, unless another is asked for (`minutes`)."""
+    part = get_object_or_404(PARTS, pk=pk)
+    step, form = part.step, MoveStepForm(request.POST)
+    with refusals(request):
+        start: datetime | None = form.cleaned_data["when"] if form.is_valid() else None
+        if start is None or not request.POST.get("when_1"):
+            raise PlannerError("Pick a date and a time.")
+        minutes = (
+            posted_int(request, "minutes", "Give the length in whole minutes.") if "minutes" in request.POST else None
+        )
+        opens = own_start(step, timezone.now())
+        if part.done_at is None and opens is not None and start < opens:
+            raise PlannerError("This is before the earliest start. Edit the step window first.")
+        warn_overlaps(request, editing.place_part(part, start, minutes, fix=True))
+        what = "recorded" if part.done_at is not None else "fixed"
+        changing(request, f"{step.title} {what} at {local_clock(start)}")
+        return _follow(request, detail_url(step.series_id), start, minutes or in_minutes(part.length))
+    return back(request, step.series_id)
 
 
 @action("unpinned a part")

@@ -397,13 +397,6 @@
   font-weight: 400;
 }
 
-.planner .chip-form {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  margin: 0;
-}
-
 /* ---- callouts: a hairline box with a bold label ---- */
 .add-step {
   margin: 1.2em 0;
@@ -1593,12 +1586,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-weight: 400;
 }
 
-.modal-description {
-  margin-top: 0.3rem;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
 .modal-status {
   margin-top: 0.3rem;
 }
@@ -1639,46 +1626,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   gap: 0.5rem 1.1rem;
 }
 
-.finish-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.finish-choice form {
-  display: flex; /* no line box around its button, which would push it off the row */
-}
-
-.partly-done-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.8rem;
-}
-
-.partly-done-form label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0;
-}
-
-.partly-done-amount {
-  display: contents;
-}
-
-.partly-done-worth {
-  color: var(--muted);
-}
-
-.partly-done-form select.form-control {
-  width: auto;
-}
-
-.planner .finish-choice > .btn-primary {
-  border-color: var(--hair);
-}
-
 .week-budget-form form {
   display: grid;
   gap: .35rem;
@@ -1687,12 +1634,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 .week-budget-form form + form {
   border-top: 1px solid var(--hair);
   padding-top: .35rem;
-}
-
-.modal-unsaved {
-  color: var(--muted);
-  font-size: var(--fs-small);
-  font-style: italic;
 }
 
 .modal-quiet a {
@@ -1805,8 +1746,9 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 }
 
 /* over the title, in the free space between the series' name and the ×; a longer one pushes the unseen copy of the name
-   together, and so covers the name. Fixed, or the dialog (it scrolls) would cut off what sticks out of it; without
-   offsets it starts where the title does */
+   together, and so covers the name. Its bottom edge is in line with the rule under the name.
+   Fixed, or the dialog (it scrolls) would cut off what sticks out of it; without offsets it starts where the title
+   does */
 .modal-reason {
   --aside: 4.8rem; /* the dialog's padding, and the room of the × */
   position: fixed;
@@ -1815,7 +1757,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   width: calc(min(34rem, 100vw - 2rem) - var(--aside));
   font-size: var(--fs-small);
   pointer-events: none;
-  transform: translateY(calc(-100% - 0.2rem));
+  transform: translateY(calc(-100% - 1.4px));
 }
 
 .modal-head:has(.modal-tip:is(:hover, :focus)) .modal-reason {
@@ -2107,111 +2049,51 @@ button.week-event.assumed {
 
 /* a deadline that is missed: the date itself says so */
 .series-schedule .is-missed,
-.step-due-show.is-missed {
+.step-due.is-missed {
   color: var(--accent);
   font-weight: 700;
 }
 
-/* the columns at the right of every line: the length, then the deadline (its own button, laid over the line's end) */
-.step {
-  --due: 6.2rem;
-}
-
-.step:not(.is-done) .step-row {
-  padding-right: calc(var(--due) + 1.6rem);
-}
-
-@media (min-width: 768px) {
-  .step:not(.is-done) .step-row {
-    padding-right: calc(var(--due) + 4rem);
-  }
+/* the columns at the right of every line: what is left, when it goes on, the deadline. An open line says all that below */
+.step-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 1.1rem;
 }
 
 .step-length {
-  min-width: 5rem;
+  min-width: 6.5rem;
   text-align: right;
 }
 
+.step-next,
 .step-due {
-  position: absolute;
-  top: 0.3rem;
-  right: 0.5rem;
-  width: var(--due);
-  font-size: var(--fs-small);
+  min-width: 5.2rem;
 }
 
-.step-due-show {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  line-height: calc(var(--fs-lead) * 1.5); /* on the title's line */
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.step-due-show:hover,
-.step-due-show:focus-visible,
-.step-due-show[aria-expanded="true"] {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* not set on this step: a later step or the chain asks for it */
-.step-due-show.is-inherited {
-  color: var(--faint);
-}
-
-.step-due-show.is-empty {
-  color: var(--faint);
-}
-
-/* a dash until you point at the line */
-.step-due-set,
-.step:hover .step-due-none,
-.step-due-show:focus-visible .step-due-none,
-.step-due-show[aria-expanded="true"] .step-due-none {
+.step-more[open] .step-facts,
+.step-more[open] .step-reason {
   display: none;
 }
 
-.step:hover .step-due-set,
-.step-due-show:focus-visible .step-due-set,
-.step-due-show[aria-expanded="true"] .step-due-set {
-  display: inline;
-}
-
-.step-due-form {
+/* beside the title of an open step; not inside its line, which is itself a button */
+.step-edit {
   position: absolute;
-  z-index: 3;
-  top: calc(100% + 0.3rem);
-  right: 0;
-  width: 14rem;
-  margin: 0;
-  padding: 0.7rem 0.9rem;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  top: 0.35rem;
+  right: 0.5rem;
+  display: none;
+  font-size: var(--fs-small);
+  line-height: calc(var(--fs-lead) * 1.5);
 }
 
-.step-due-form label {
+.step:has(.step-more[open]) .step-edit {
   display: block;
-  margin: 0 0 0.6rem;
 }
 
-.step-due-form p {
-  margin: 0 0 0.6rem;
-  color: var(--muted);
-}
-
-.step-due-actions {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 1rem;
+.step-more[open] > .step-row {
+  padding-right: 5rem;
 }
 
 .step-reason {
@@ -2224,36 +2106,230 @@ button.week-event.assumed {
   font-size: var(--fs-small);
 }
 
-/* what the step is, and at the right, like every button here, what you can do to it */
-.step-about {
-  display: flex;
-  align-items: baseline;
-  gap: 0.2rem 1.5rem;
-}
-
-.step-amount {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-
 .step-description {
-  flex: 1 1 auto;
-  min-width: 0;
+  margin: 0;
   color: var(--muted);
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
-.step-tools {
-  display: flex;
-  flex: none;
-  align-items: baseline;
-  gap: 1rem;
-  margin-left: auto;
+.step-completed > summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
 }
 
-.step-tools form,
-.part-action {
+.step-completed ol {
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- what you do to a step: in the week's dialog and under its line on the project's page ---- */
+.planner .step-panel h4 {
   margin: 0;
+  font-family: var(--ui);
+  font-size: var(--fs);
+  font-weight: 650;
+}
+
+.step-panel p,
+.step-panel form,
+.step-panel dl,
+.step-panel dd {
+  margin: 0;
+}
+
+.step-panel .step-section {
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--hair);
+}
+
+.step-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.step-progress {
+  padding-top: 0.5rem;
+}
+
+.step-label,
+.step-window dt,
+.step-limit,
+.step-blocked,
+.step-said {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.step-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 2rem;
+  padding-top: 0.3rem;
+}
+
+/* the arrow belongs to the value's own line, raised to the middle of its capitals and figures (the font draws it lower) */
+.step-window > div + div > dd:first-of-type {
+  position: relative;
+}
+
+.step-window > div + div > dd:first-of-type::before {
+  content: "→" / "";
+  position: absolute;
+  top: 0;
+  left: -1.5rem;
+  color: var(--muted);
+  font-style: normal;
+  transform: translateY(-0.045em); /* (`top` would be rounded to a whole pixel) */
+}
+
+.step-window dt {
+  font-weight: 400;
+}
+
+.step-window dd,
+.step-planned {
+  font-variant-numeric: tabular-nums;
+}
+
+.step-window .is-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.step-planned {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 1rem;
+}
+
+.step-upcoming + .step-upcoming {
+  margin-top: 0.7rem;
+}
+
+.planner .step-trouble,
+.planner .step-wrong {
+  padding-top: 0.35rem;
+  color: var(--accent);
+  font-size: var(--fs-small);
+}
+
+.planner .step-wrong {
+  font-weight: 650; /* this keeps it from being saved; a warning doesn't */
+}
+
+.planner .step-trouble:empty,
+.planner .step-said:empty {
+  display: none;
+}
+
+.step-blocked {
+  padding-top: 0.7rem;
+}
+
+.step-said {
+  padding-top: 0.35rem;
+}
+
+.step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  padding-top: 0.8rem;
+}
+
+/* the editors: the fields of the "Edit step" form */
+.step-panel label,
+.step-bound legend {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: italic;
+}
+
+.step-panel label > .form-control {
+  display: block;
+  font-style: normal;
+}
+
+.step-panel .form-control {
+  width: 100%;
+  min-width: 0;
+}
+
+.step-panel select.form-control {
+  min-height: 0;
+  padding-block: 0.1rem;
+  padding-left: 0.25rem;
+}
+
+.step-panel .form-control[aria-invalid="true"] {
+  border-bottom-color: var(--accent);
+}
+
+.step-unit::first-letter {
+  text-transform: uppercase;
+}
+
+.step-unit {
+  display: inline-block; /* or it has no first letter */
+}
+
+.step-notes {
+  padding-top: 0.3rem;
+}
+
+.step-panel textarea {
+  resize: vertical;
+}
+
+.step-fields,
+.step-bounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.4rem;
+  padding-top: 0.4rem;
+}
+
+.step-fields > label {
+  flex: 1 1 8rem;
+  align-self: flex-end;
+}
+
+.step-bound {
+  flex: 1 1 10rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.step-bound legend {
+  width: 100%;
+  padding: 0;
+}
+
+.step-bound legend .btn {
+  font-style: normal;
+}
+
+.step-bound small {
+  display: block;
+  padding-top: 0.2rem;
+}
+
+.step-form-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .planner .step-delete:hover,
@@ -2261,38 +2337,42 @@ button.week-event.assumed {
   color: var(--accent);
 }
 
-.parts {
-  margin-top: 0.9rem;
+@media (max-width: 767.98px) {
+  /* as high as a finger needs, without moving the lines apart */
+  .planner .step-panel .btn-link {
+    min-width: 0;
+    min-height: 40px;
+    margin-block: -10px;
+  }
 }
 
-.part {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  padding: 0.2rem 0;
-}
+/* fingers: room to hit, and fields large enough that a phone doesn't zoom in on them */
+@media (pointer: coarse) {
+  .step-panel .btn,
+  .step-panel .step-planned > a,
+  .step-completed > summary,
+  .step-edit {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
 
-.part-index {
-  min-width: 1rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
+  .step-panel .btn[style*="display: none"] {
+    display: none;
+  }
 
-.part-main {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.1rem 0.7rem;
-  min-width: 0;
-}
+  .step:not(:has(.step-more[open])) .step-edit {
+    display: none;
+  }
 
-.part-when {
-  font-variant-numeric: tabular-nums;
-}
+  .step-edit {
+    top: 0;
+  }
 
-.planner .part.is-done .part-when {
-  color: var(--muted);
+  .planner .step-panel .form-control.form-control {
+    min-height: 40px;
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 767.98px) {
@@ -2306,53 +2386,22 @@ button.week-event.assumed {
     overflow-wrap: anywhere;
   }
 
-  .step-length {
+  /* under the title, one after the other */
+  .step-facts {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    gap: 0 0.9rem;
+  }
+
+  .step-length,
+  .step-next,
+  .step-due {
     min-width: 0;
   }
 
-  /* Share the summary row so the deadline stays beside the duration when details expand. */
-  @supports (grid-template-rows: subgrid) and selector(details::details-content) {
-    .step:not(.is-done) .step-more {
-      display: grid;
-      grid-area: 1 / 2 / 3 / 3;
-      grid-template-rows: subgrid;
-    }
-
-    .step:not(.is-done) .step-row {
-      padding: 0.45rem 0.25rem 0.45rem 0.65rem;
-    }
-
-    .step-marker {
-      padding-top: 0.45rem;
-    }
-
-    .step-length {
-      order: 3;
-      flex-basis: 100%;
-      padding-right: var(--due);
-      text-align: left;
-    }
-
-    .step-due {
-      position: relative;
-      grid-area: 1 / 2;
-      place-self: end;
-      inset: auto;
-      margin-bottom: 0.45rem;
-    }
-
-    .step-due-show {
-      text-align: right;
-      line-height: 1.5;
-    }
-  }
-
-  .step-row .chip {
-    order: 1;
-  }
-
-  .step-reason {
-    order: 2;
+  .step-next:empty,
+  .step-due:empty {
+    display: none;
   }
 }
 
@@ -2404,6 +2453,12 @@ button.week-event.assumed {
 }
 
 /* the choice after a drop: which events of a recurring series, or a part or its whole step */
+.week-scope p {
+  max-width: 15rem;
+  margin: 0 0.25rem 0.25rem;
+  font-size: var(--fs-small);
+}
+
 .week-scope {
   position: fixed;
   z-index: 40;
