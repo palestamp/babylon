@@ -111,6 +111,8 @@ class WebsterImportTests(EnglishCase):
         usage = "Sanction, Trull. Sanction is not the other."
         self.assertEqual(self.notes("sanction", "noun", "usage"), [usage])
         self.assertEqual(self.notes("trull", "noun", "usage"), [usage])  # on each word it tells apart
+        # "bone" is no adjective here, as "fuliginous" is: the word gets the note all the same
+        self.assertEqual(self.notes("bone", "noun", "usage"), ["Fuliginous, Bone. One is black."])
 
     def test_a_word_only_webster_has_gets_an_entry(self) -> None:
         self.assertEqual(entry("fuliginous", "adj").sources, "webster")

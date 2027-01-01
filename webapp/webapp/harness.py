@@ -1,8 +1,8 @@
 """Test harness shared by every app: a Playwright browser case and the query-budget case.
 
 Browser tests are skipped unless ``BROWSER_TESTS=1``; run them with
-``BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test library.test_browser planner.test_browser tasks.test_browser training.test_browser webapp.test_browser``.
-Set ``BROWSER_HEADED=1`` to watch the browser.
+``BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test --parallel 4 library.test_browser planner.test_browser tasks.test_browser training.test_browser webapp.test_browser``.
+Set ``BROWSER_HEADED=1`` to watch the browser (without ``--parallel``).
 
 A browser test can also show a change: ``snap`` saves a screenshot and ``recording`` a video, into ``CAPTURE_DIR``
 (``.claude-run/media`` in the repository by default). The Claude workflow puts them on its pull requests; it writes
@@ -20,11 +20,12 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.db import connection
 from django.http.response import HttpResponseBase
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django_tasks_db.management.commands.db_worker import Worker
@@ -190,6 +191,13 @@ class BrowserTestCase(StaticLiveServerTestCase):
         return f"{self.live_server_url}{path}"
 
     def login(self) -> None:
+        """Sign `user` in with a session cookie, without opening a page (`login_with_form` goes through the form)."""
+        client = Client()
+        client.force_login(self.user)
+        name = settings.SESSION_COOKIE_NAME
+        self.page.context.add_cookies([{"name": name, "value": client.cookies[name].value, "url": self.url()}])
+
+    def login_with_form(self) -> None:
         self.page.goto(self.url("/accounts/login/"))
         self.page.fill("input[name=username]", self.username)
         self.page.fill("input[name=password]", self.password)

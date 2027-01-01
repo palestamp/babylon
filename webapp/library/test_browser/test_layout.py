@@ -191,7 +191,7 @@ class TestLayout(BrowserTestCase):
             for name, path in paths.items():
                 with self.subTest(width=width, page=name):
                     self.page.goto(self.url(path))
-                    self.page.wait_for_load_state("networkidle")
+                    self.wait_until_drawn()
                     overflow = self.page.evaluate(
                         "document.documentElement.scrollWidth - document.documentElement.clientWidth"
                     )
@@ -451,7 +451,7 @@ class TestMobileLayout(BrowserTestCase):
         for path in paths:
             with self.subTest(path=path):
                 self.page.goto(self.url(path))
-                self.page.wait_for_load_state("networkidle")
+                self.wait_until_drawn()
                 widths = self.page.evaluate(
                     "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
                 )

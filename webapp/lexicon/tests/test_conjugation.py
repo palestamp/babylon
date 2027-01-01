@@ -81,6 +81,7 @@ class GeneratedTests(SimpleTestCase):
         self.check("bellen", "bel", "belde", "gebeld")
         self.check("leven", "leef", "leefde", "geleefd")  # the v counts for 't kofschip, not the f
         self.check("reizen", "reis", "reisde", "gereisd")
+        self.check("azen", "aas", "aasde", "geaasd")  # a stem of two letters
         self.check("praten", "praat", "praatte", "gepraat")
         self.check("betalen", "betaal", "betaalde", "betaald")  # unstressed prefix: no ge-
         self.check("beven", "beef", "beefde", "gebeefd")  # be- here is no prefix

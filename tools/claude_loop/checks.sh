@@ -47,9 +47,9 @@ check "tool tests" uv run python -m unittest discover -s tools -t .
 check "migrations" in_webapp uv run python manage.py makemigrations --check --dry-run
 # the labels are words: left unquoted on purpose
 # shellcheck disable=SC2086
-[ -z "$tests" ] || BROWSER_TESTS=0 check "unit tests" in_webapp uv run python manage.py test $tests
+[ -z "$tests" ] || BROWSER_TESTS=0 check "unit tests" in_webapp uv run python manage.py test --parallel 4 $tests
 # shellcheck disable=SC2086
-[ -z "$browser" ] || BROWSER_TESTS=1 check "browser tests" in_webapp uv run python manage.py test $browser
+[ -z "$browser" ] || BROWSER_TESTS=1 check "browser tests" in_webapp uv run python manage.py test --parallel 4 $browser
 
 printf '%s' "$failed" | jq -R . | jq -s '{failed: .}' > "$out"
 cat "$out"

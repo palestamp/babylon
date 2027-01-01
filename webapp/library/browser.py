@@ -43,6 +43,14 @@ class BrowserTestCase(BaseBrowserTestCase):
             lambda r: r.fulfill(status=200, content_type="image/png", body=BLANK_PNG),
         )
 
+    def wait_until_drawn(self) -> None:
+        """Wait until the page has its fonts and every chart on it is drawn (or says that it has no data)."""
+        self.page.wait_for_load_state("load")
+        self.page.evaluate("() => document.fonts.ready.then(() => null)")
+        self.page.wait_for_function(
+            "() => [...document.querySelectorAll('.chart-box')].every(box => box.querySelector('svg, p'))"
+        )
+
     def make_book(self, **kwargs: Any) -> Book:
         kwargs.setdefault("title", "Test Book")
         book = Book(**kwargs)

@@ -263,6 +263,15 @@ class TestGraphQLQueries(TestCase):
             )
         self.assertEqual(resp.status_code, 403)
 
+    def test_graphiql_posts_without_a_csrf_token_in_development(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(get_user_model().objects.get(username="u"))
+        with override_settings(DEBUG=True):
+            resp = client.post(
+                reverse("library:graphql"), '{"query": "{ lists { slug } }"}', content_type="application/json"
+            )
+        self.assertEqual(resp.status_code, 200)
+
     def test_token_post_skips_csrf(self):
         _, key = ApiToken.issue(get_user_model().objects.get(username="u"))
         with override_settings(DEBUG=False):

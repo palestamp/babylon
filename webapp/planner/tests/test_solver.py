@@ -9,7 +9,9 @@ from unittest import TestCase
 
 from planner import solver
 from planner.solver import Kind, Limits, OccurrenceChange, PartSpec, SeriesSpec, StepSpec, solve
+from planner.solver.grid import Piece, clash
 
+from .calendars import student_problem
 from .helpers import AMS, asked, at, hours
 
 SOLVER = Path(solver.__file__).parent
@@ -96,6 +98,29 @@ class SolveTests(TestCase):
         self.assertEqual(hike.overlaps, ((at(12, 12, 12), at(12, 12, 13), "Call"),))
         self.assertEqual(next(e for e in plan.events if e.series_id == picnic.id).why, "overlaps Hike 14:00-15:00")
         self.assertEqual(plan.placements[50].start, at(12, 12, 17))  # not in the hike's morning
+
+    def test_a_chain_is_served_again_once_the_others_have_their_places(self) -> None:
+        """Three chains want the same mornings: with one round, step 2 would end only on Thursday evening."""
+        step_2 = solve(student_problem(191)).placements[2]
+
+        self.assertEqual([part.start for part in step_2.parts], [at(12, 9, 7), at(12, 10, 7)])
+        self.assertEqual(step_2.end, at(12, 10, 8, 25))
+
+    def test_pieces_clash_when_they_overlap_or_leave_too_little_rest(self) -> None:
+        def piece(start: int, end: int, draining: bool) -> Piece:
+            return Piece(1, 1, start, end, draining, rest=15 if draining else 0)
+
+        for start, first_drains, second_drains, clashes in (
+            (50, False, False, True),
+            (60, False, False, False),  # one right after the other
+            (60, True, False, False),  # what doesn't drain can be done while you rest
+            (60, False, True, False),
+            (60, True, True, True),
+            (75, True, True, False),  # rested
+        ):
+            first, second = piece(0, 60, first_drains), piece(start, start + 60, second_drains)
+            with self.subTest(start=start, first=first_drains, second=second_drains):
+                self.assertEqual((clash(first, second), clash(second, first)), (clashes, clashes))
 
     def test_chain_steps_follow_each_other_in_the_window(self) -> None:
         chain = evening_chain(2, "Theory", 10)

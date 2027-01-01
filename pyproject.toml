@@ -109,6 +109,9 @@ django_settings_module = "webapp.settings"
 
 [tool.coverage.run]
 branch = true
+# each process of `test --parallel` writes its own file: `coverage combine` before the report
+concurrency = ["multiprocessing"]
+parallel = true
 source = ["herodotus", "lexicon", "library", "planner", "tasks", "training"]
 omit = ["*/migrations/*", "*/tests/*", "*/test_browser/*", "*/browser.py", "*/harness.py"]
 
