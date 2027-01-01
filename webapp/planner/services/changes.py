@@ -52,7 +52,7 @@ def _where(state: State) -> str:
         return _when(state.start)
     if state.unplaceable:
         return "no free time"
-    return "no room before pinned work" if state.late else "no time"
+    return "no room before a fixed time" if state.late else "no time"
 
 
 def compare(before: Mapping[int, State], after: Mapping[int, State]) -> list[Row]:

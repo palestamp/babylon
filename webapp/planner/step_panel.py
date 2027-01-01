@@ -169,11 +169,11 @@ class Panels:
         if start is not None and due is not None and start >= due.moment:
             return f"The earliest start is after {due.whose}."
         if placement.unplaceable:
-            return f"There is no free slot for it{f': {placement.reason}' if placement.reason else ''}."
+            return f"There is no free time for it{f': {placement.reason}' if placement.reason else ''}."
         if any(part.no_room for part in placement.parts):
-            return f"Some of it has no room{f': {placement.reason}' if placement.reason else ''}."
+            return f"It doesn't all fit.{f' {placement.reason}.' if placement.reason else ''}"
         if due is not None and placement.end is not None and placement.end > due.moment:
-            return f"Planned finish is after {due.whose}."
+            return f"The planned finish is after {due.whose}."
         return ""
 
     # --- what you can do

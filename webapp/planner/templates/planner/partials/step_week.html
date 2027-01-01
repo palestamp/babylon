@@ -21,7 +21,7 @@
     <template x-if="step.planned.unpin && editor !== 'fix'">
       <form method="post" :action="step.planned.unpin">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-        <button type="submit" class="btn btn-link btn-sm p-0" title="let the planner place it again">Schedule automatically</button>
+        <button type="submit" class="btn btn-link btn-sm p-0">Schedule automatically</button>
       </form>
     </template>
   </div>

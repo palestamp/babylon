@@ -178,12 +178,12 @@ class DependencyTests(TestCase):
 
         theory.filter(position=1).update(done_at=now, start=now, end=now)
         replan()
-        self.assertContains(self.client.get(pages[0]), "after Theory")  # a step is still open
+        self.assertContains(self.client.get(pages[0]), "waits for Theory")  # a step is still open
         self.assertContains(self.client.get(pages[1]), '<td class="plan-waits">Theory</td>')
 
         theory.update(done_at=now, start=now, end=now)
         replan()
-        self.assertNotContains(self.client.get(pages[0]), "after Theory")
+        self.assertNotContains(self.client.get(pages[0]), "waits for Theory")
         self.assertNotContains(self.client.get(pages[1]), '<td class="plan-waits">Theory</td>')
         self.assertEqual(list(self.second.depends_on.all()), [self.first])  # reopen it, and it is waited for again
 
@@ -311,7 +311,7 @@ class DeadlinePageTests(TestCase):
         with patch("django.utils.timezone.now", return_value=NOW):  # the deadline still lies ahead
             response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(response, "after Theory")
+        self.assertContains(response, "waits for Theory")
         self.assertContains(response, "Theory")
         self.assertContains(response, ">by Tue 8 Dec<")  # midnight: Tuesday is the last day there is time on
         window = step_panels(response.content.decode())[0]["window"]
@@ -408,9 +408,9 @@ class DefaultTimeTests(TestCase):
         step = StepForm()
 
         for field in (series["start"], series["until"], series["not_before"], step["not_before"]):
-            self.assertIn("A date alone means 00:00, the start of that day.", field.help_text)
+            self.assertIn("A date without a time means 00:00.", field.help_text)
         for field in (series["deadline"], step["deadline"]):
-            self.assertIn("include the whole day", field.help_text)
+            self.assertIn("includes the whole day", field.help_text)
 
     def test_deadlines_include_the_day_and_midnight_round_trips(self) -> None:
         for form in (SeriesForm(), StepForm()):
@@ -502,7 +502,7 @@ class LatePartTests(TestCase):
         self.assertContains(detail, "step-due is-missed", count=1)  # the step's deadline itself is red
         (panel,) = step_panels(detail.content.decode())
         self.assertEqual([part.get("late", False) for part in panel["upcoming"]], [False, True])
-        self.assertEqual(panel["window"]["trouble"], "Planned finish is after the deadline.")
+        self.assertEqual(panel["window"]["trouble"], "The planned finish is after the deadline.")
 
     def test_the_chains_deadline_is_red_only_when_the_chain_misses_it(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
@@ -518,7 +518,7 @@ class LatePartTests(TestCase):
                     above = page.split('class="series-head"')[1].split('<ol class="steps"')[0]
                     head = above.split("</header>")[0]
                     self.assertEqual('class="is-missed"' in head, missed)
-                    self.assertIn(">2 h left<", head)
+                    self.assertIn(">2 h<", head)
                     self.assertNotIn("steps done", above)
                     self.assertIn(">Mon 7 Dec<" if missed else ">Wed 30 Dec<", head)
                     self.assertIn(">Tue 8 Dec ", head)
@@ -554,7 +554,7 @@ class LatePartTests(TestCase):
         window = step_panels(page.content.decode())[0]["window"]
         self.assertEqual(window["deadline"]["said"], "Sat 19 Dec")  # its own, kept
         self.assertEqual(window["inherited"]["said"], "The project is due Mon 7 Dec")
-        self.assertEqual(window["trouble"], "Planned finish is after the project's deadline.")
+        self.assertEqual(window["trouble"], "The planned finish is after the project's deadline.")
 
     def test_a_step_late_for_its_chains_deadline_shows_that_one_in_red(self) -> None:
         Step.objects.filter(pk=self.step.pk).update(deadline=None)

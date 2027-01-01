@@ -20,9 +20,9 @@ EVENING = {"opens": time(18), "closes": time(22)}
 # what is busy on Monday from 8:00 on, the chain's fields, why its one-hour step is where it is
 REASONS: list[tuple[str, dict[str, Any], str]] = [
     ("", {}, "the first free time from now"),
-    ("", {"not_before": at(12, 8, 9)}, "the chain starts Tue 8 Dec 09:00"),
+    ("", {"not_before": at(12, 8, 9)}, "it can't start before Tue 8 Dec 09:00"),
     ("", EVENING, 'the next "18:00-22:00" starts Mon 7 Dec 18:00'),
-    ("", {"allowed_weekdays": "1"}, "Monday is not one of this chain's days"),
+    ("", {"allowed_weekdays": "1"}, "it isn't planned on Mondays"),
     ("7 8:00-9:00", {}, "Busy until 09:00"),
     ("7 8:30-9:00", {}, "the first free stretch of 60 min"),  # 08:00-08:30 is only half an hour
 ]
@@ -62,8 +62,8 @@ class BindingBoundTests(TestCase):
 
         result = run(at(12, 7, 8))
 
-        self.assertEqual(why(result, moved), "you moved it: not before Wed 9 Dec 09:00")
-        self.assertEqual(why(result, dated), "the step is not before Thu 10 Dec 09:00")
+        self.assertEqual(why(result, moved), "you asked for Wed 9 Dec 09:00 or later")
+        self.assertEqual(why(result, dated), "this step can't start before Thu 10 Dec 09:00")
         self.assertEqual(why(result, after), "it waits for Theory")
 
 
@@ -128,7 +128,7 @@ class HeldTests(TestCase):
         during = run(at(12, 7, 9, 30))
         frozen = run(at(12, 7, 9, 30), Limits(freeze=timedelta(hours=12)))
 
-        self.assertIn("pinned: it stays where you put it", why(before, first))
-        self.assertIn("pinned: it stays where you put it", why(during, first))
-        self.assertIn("frozen: it is within the next 12 h", why(frozen, second))
+        self.assertIn("this time was chosen by hand", why(before, first))
+        self.assertIn("this time was chosen by hand", why(during, first))
+        self.assertIn("frozen: it starts within 12 h", why(frozen, second))
         self.assertNotIn("frozen", why(during, third))

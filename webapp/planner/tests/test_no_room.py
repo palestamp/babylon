@@ -117,7 +117,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         placement = make_plan(NOW).placements[self.steps[1].pk]
         self.assertEqual(shown(self.steps[0]), [(at(12, 7, 18), at(12, 7, 19), "")])
         self.assertTrue(squeezed.no_room and placement.late and not placement.unplaceable)
-        self.assertEqual(placement.reason, "60 min: no room before what you pinned at Mon 7 Dec 19:00")
+        self.assertEqual(placement.reason, "60 min: no room before the work you fixed at Mon 7 Dec 19:00")
         self.assertEqual(replan(NOW), [])
 
     def test_unpinning_resolves_it(self) -> None:
@@ -170,7 +170,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         editing.place_part(self.steps[1].parts.get(), at(12, 8, 18))
         editing.place_part(self.steps[2].parts.get(), at(12, 9, 18))
 
-        with self.assertRaisesMessage(PlannerError, "It is pinned at Wed 9 Dec 18:00, which is out of order there"):
+        with self.assertRaisesMessage(PlannerError, "It is fixed at Wed 9 Dec 18:00, which is out of order there"):
             editing.move_step_to(self.steps[2], 2)
 
         self.assertEqual(Step.objects.get(pk=self.steps[2].pk).position, 3)  # nothing changed
@@ -207,7 +207,7 @@ class PagesTests(FrozenClockMixin, TestCase):
         editing.place_part(self.second.parts.get(), at(12, 7, 18))  # where the first one was
 
     def test_every_page_says_so(self) -> None:
-        reason = escape("no room before what you pinned at Mon 7 Dec 18:00")
+        reason = escape("no room before the work you fixed at Mon 7 Dec 18:00")
         week = reverse("planner:week") + "?start=2026-12-07"
         for url in (week, reverse("planner:series_detail", args=[self.chain.pk]), reverse("planner:series_list")):
             self.assertContains(self.client.get(url), reason)

@@ -1,4 +1,5 @@
-"""The sentences a plan carries: why a part is where it is, and why a chain ends after its deadline."""
+"""The sentences a plan carries: why a part is where it is, and why a chain ends after its deadline. The pages and the
+assistant's tools both show them, and call a chain and a pin by different names: so these use neither."""
 
 import math
 from datetime import datetime, timedelta, tzinfo
@@ -6,7 +7,7 @@ from datetime import datetime, timedelta, tzinfo
 from .problem import Limits, PartSpec
 
 MINUTE = timedelta(minutes=1)
-PINNED = "pinned: it stays where you put it until you unpin it"
+PINNED = "this time was chosen by hand, so the planner doesn't move it"
 
 
 def in_minutes(span: timedelta) -> int:
@@ -33,7 +34,7 @@ def clock(moment: datetime, tz: tzinfo) -> str:
 
 def no_room_before(pin: datetime, tz: tzinfo) -> str:
     """Why work has no time: it belongs before something you pinned, and doesn't fit there."""
-    return f"no room before what you pinned at {clock(pin, tz)}"
+    return f"no room before the work you fixed at {clock(pin, tz)}"
 
 
 def over_block_limit(block: timedelta) -> str:
@@ -45,7 +46,7 @@ def why_held(part: PartSpec, limits: Limits) -> str:
         return ""
     if part.pinned:
         return PINNED
-    return f"frozen: it is within the next {minutes_up(limits.freeze) // 60} h, so it stays put"
+    return f"frozen: it starts within {minutes_up(limits.freeze) // 60} h, so it keeps its time"
 
 
 def order_note(step: int, ends: datetime, tz: tzinfo) -> str:

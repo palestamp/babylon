@@ -358,7 +358,7 @@ class ReadOnlyTests(GoogleCase):
         form = SeriesForm(data, instance=self.series)
         self.assertTrue(form.is_valid(), form.errors)
 
-        with self.assertRaisesMessage(PlannerError, "Only its priority, draining and colour are yours"):
+        with self.assertRaisesMessage(PlannerError, "Here you can't change its time or title"):
             editing.save_series(form)
 
     def test_the_week_does_not_let_you_drag_it(self) -> None:

@@ -44,7 +44,7 @@ class CompareTests(TestCase):
         self.assertEqual(self.said(ON_TIME, nowhere), [("Mon 7 Dec, 18:00", "no free time", "newly without a place")])
         self.assertEqual(self.said(nowhere, ON_TIME), [("no free time", "Mon 7 Dec, 18:00", "")])
         self.assertEqual(
-            self.said(ON_TIME, pinned_out), [("Mon 7 Dec, 18:00", "no room before pinned work", "newly late")]
+            self.said(ON_TIME, pinned_out), [("Mon 7 Dec, 18:00", "no room before a fixed time", "newly late")]
         )
 
     def test_a_new_step_has_not_moved_but_its_trouble_is_said(self) -> None:

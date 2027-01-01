@@ -72,7 +72,7 @@ def _item(block: Block, panels: Panels) -> Data:
     if step is not None:
         return present(data | {"step": _part(block, panels)})
     if occurrence.pinned:
-        pinned = "moved in Google Calendar" if series.imported else "manually scheduled"
+        pinned = "moved in Google Calendar" if series.imported else "moved"
         if occurrence.moved_from and occurrence.moved_from != occurrence.start:
             pinned += f" from {_when(occurrence.moved_from)}"
         data["pinned"] = pinned

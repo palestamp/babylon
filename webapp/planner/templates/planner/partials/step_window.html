@@ -26,8 +26,8 @@
       <form method="post" :action="step.window.url" data-editor="window" autocomplete="off" aria-label="Step window" @input="typed()" @keydown.escape.stop="escape()">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
         <div class="step-bounds">
-          {% include './step_bound.html' with name='start' label='Earliest start' date='from' time='at' hint='A date alone means 00:00, the start of that day.' %}
-          {% include './step_bound.html' with name='deadline' label='Deadline' date='due' time='by' hint='Leave the time blank to include the whole day.' %}
+          {% include './step_bound.html' with name='start' label='Earliest start' date='from' time='at' hint='A date without a time means 00:00.' %}
+          {% include './step_bound.html' with name='deadline' label='Deadline' date='due' time='by' hint='A date without a time includes the whole day.' %}
         </div>
         <p class="step-trouble" role="status" x-text="bounds.warnings.join(' ')"></p>
         {% include './step_editor_end.html' with save='Save window' off='bounds.blocked' %}

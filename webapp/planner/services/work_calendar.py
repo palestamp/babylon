@@ -140,8 +140,8 @@ class WorkCalendar:
         if not self.is_overdue(now):
             assert self.read_at is not None
             until = local_clock(self.read_at + TRUSTED)
-            return f"{said} The plan goes by what it said then; from {until} on, all your working hours are taken."
-        said += " Until it can be read, all your working hours are taken, besides the meetings known before."
+            return f"{said} The plan uses what it said then. From {until} on, all your working hours count as busy."
+        said += " Until it can be read, all your working hours count as busy, and so do the meetings known before."
         if self.hours is None:
             said += f' No label says when you work, so these are {USUAL_HOURS}: pick one under "Working hours".'
         return said

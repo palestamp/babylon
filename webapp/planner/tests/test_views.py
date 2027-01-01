@@ -91,7 +91,7 @@ class PlannerViewTests(TestCase):
 
         response = self.get("planner:series_list")
 
-        self.assertContains(response, "can't place")
+        self.assertContains(response, "no free time")
         self.assertContains(response, 'class="chip chip-late" title="Step 1')
 
     def test_a_series_without_trouble_has_no_status(self) -> None:
@@ -166,7 +166,7 @@ class PlannerViewTests(TestCase):
         past = timezone.now() - timedelta(days=3)
         series = Series.objects.create(title="Old", kind=Series.Kind.SINGLE, start=past, duration_minutes=30)
 
-        self.assertContains(self.get("planner:series_detail", series.pk), "No upcoming occurrences")
+        self.assertContains(self.get("planner:series_detail", series.pk), "No upcoming dates")
 
     def test_unknown_series_is_404(self) -> None:
         self.assertEqual(self.get("planner:series_detail", 999).status_code, 404)
@@ -272,7 +272,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
     def test_steps_cannot_be_added_to_an_event(self) -> None:
         response = self.post("planner:step_add", make_work().pk, title="x", duration_minutes="5", follow=True)
 
-        self.assertContains(response, "Only a chain has steps")
+        self.assertContains(response, "An event has no steps")
 
     def test_done_in_order_and_reopen(self) -> None:
         chain = make_chain(2)
@@ -669,7 +669,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
             reverse("planner:step_edit", args=[self.step.pk]), {"title": "Practice", "duration_minutes": "30"}
         )
 
-        self.assertContains(response, "shorter than the time already done")
+        self.assertContains(response, "shorter than the work you already finished")
 
     def test_editing_shows_the_split_fields(self) -> None:
         page = self.client.get(reverse("planner:step_edit", args=[self.step.pk]))

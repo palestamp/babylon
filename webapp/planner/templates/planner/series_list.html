@@ -20,8 +20,8 @@
         <a class="btn btn-default btn-sm ml-auto" href="{% url 'planner:label_new' %}">new label</a>
       </div>
       <p class="text-muted">
-        A label says where the projects assigned to it may go. Labels take no time and may lie over each other; a project
-        without one has the label <em>default</em>, which is all time. Assign a project on its edit page.
+        A label says when its projects can be planned. Labels can overlap, and take no time themselves. You choose a
+        project's label on its edit page; without one it can be planned at any time.
       </p>
       {% if labels %}
         <table class="table planner-facts planner-labels">
@@ -32,7 +32,7 @@
                 <td><strong>{{ row.label.name }}</strong></td>
                 <td class="label-times">
                   {% if row.label.all_time %}{{ row.covers }}{% else %}
-                    {% for given, when in row.times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted">nothing yet</div>{% endfor %}
+                    {% for given, when in row.times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted">no times yet</div>{% endfor %}
                     <a class="planner-label-add" href="{% url 'planner:label_time_new' row.label.pk %}">add time</a>
                   {% endif %}
                 </td>
@@ -85,7 +85,7 @@
       </details>
     {% endif %}
     {% if past %}
-      <p class="text-muted"><small>{{ past }} past event{{ past|pluralize }} not listed: see the <a href="{% url 'planner:week' %}">week</a>, until the nightly clean-up deletes {{ past|pluralize:"it,them" }}.</small></p>
+      <p class="text-muted"><small>{{ past }} past event{{ past|pluralize }} not listed: you can still find {{ past|pluralize:"it,them" }} in the <a href="{% url 'planner:week' %}">week</a>.</small></p>
     {% endif %}
     {% endif %}
   </div>

@@ -36,9 +36,9 @@ class ManualPartTests(FrozenClockMixin, TestCase):
     def test_pins_of_a_chain_stay_in_order(self) -> None:
         editing.place_part(self.second.parts.get(), at(12, 8, 19))
 
-        with self.assertRaisesMessage(PlannerError, "Step 2 is pinned until Tue 8 Dec 20:00"):
+        with self.assertRaisesMessage(PlannerError, "Step 2 has a fixed time until Tue 8 Dec 20:00"):
             editing.place_part(self.third.parts.get(), at(12, 8, 19, 30))
-        with self.assertRaisesMessage(PlannerError, "Step 2 comes after it and is pinned at Tue 8 Dec 19:00"):
+        with self.assertRaisesMessage(PlannerError, "Step 2 comes after it and is fixed at Tue 8 Dec 19:00"):
             editing.place_part(self.first.parts.get(), at(12, 8, 18, 30))
 
     def test_unpinning_gives_it_back_to_the_planner(self) -> None:
@@ -209,7 +209,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
             follow=True,
         )
 
-        self.assertContains(response, "Step 1 is pinned until")
+        self.assertContains(response, "Step 1 has a fixed time until")
         self.assertEqual(second.parts.get().start, at(12, 7, 19))
 
 
@@ -464,7 +464,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         assert second is not None
         part = second.parts.get()
 
-        with self.assertRaisesMessage(PlannerError, "Step 1 is pinned until"):
+        with self.assertRaisesMessage(PlannerError, "Step 1 has a fixed time until"):
             editing.place_part(part, at(12, 7, 17), 180)
         with self.assertRaisesMessage(PlannerError, "shorter than"):
             editing.place_part(part, at(12, 9, 19), 2)

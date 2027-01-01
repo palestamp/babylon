@@ -22,7 +22,7 @@ class Definition:
     key: str
     label: str
     unit: str
-    help: str
+    help: str  # "" when the page is clear without it
     default: int
     minimum: int = 0
     options: tuple[tuple[str, str], ...] = ()  # of a choice: its name in the page's CSS, and what you read
@@ -44,7 +44,7 @@ LOOKS = (
         "event_pattern",
         "Pattern",
         "",
-        "What is drawn over the colour of an event.",
+        "",
         1,
         options=(("none", "None"), ("grain", "Grain"), ("whisper", "Whisper"), ("lines", "Thin lines")),
     ),
@@ -52,7 +52,7 @@ LOOKS = (
         "event_shape",
         "Where",
         "",
-        "Clouds run on from one event into the next, and are different every week.",
+        "Clouds continue from one event into the next, and change every week.",
         0,
         options=(
             ("clouds", "Clouds"),
@@ -65,7 +65,7 @@ LOOKS = (
         "event_size",
         "Size of the clouds",
         f"of {SIZES}",
-        "Many small clouds, or a few that reach over days.",
+        "From many small clouds to a few that span days.",
         4,
         minimum=1,
         maximum=SIZES,
@@ -75,7 +75,7 @@ LOOKS = (
         "event_depth",
         "Depth of the clouds",
         f"of {len(DEPTHS)}",
-        "How far the noise goes from clear to dense: a soft haze, or clouds with dark peaks.",
+        "From a soft haze to clouds with dark peaks.",
         4,
         minimum=1,
         maximum=len(DEPTHS),
@@ -85,7 +85,7 @@ LOOKS = (
         "event_hues",
         "Colours",
         "",
-        "The colour of the event with two others beside it, or alone.",
+        "",
         0,
         options=(("three", "Three hues"), ("one", "One colour")),
     ),
@@ -93,7 +93,7 @@ LOOKS = (
         "event_strength",
         "Strength",
         "",
-        "How much of it shows.",
+        "",
         0,
         options=(("strong", "Strong"), ("medium", "Medium"), ("faint", "Faint")),
     ),
@@ -116,28 +116,28 @@ def definitions() -> list[Definition]:
             "max_block_minutes",
             "Longest block",
             "minutes",
-            "The longest a single part may be, in any chain. 0 turns it off.",
+            "The longest that one part of a step can be. 0 means no limit.",
             settings.PLANNER_MAX_BLOCK_MINUTES,
         ),
         Definition(
             "max_daily_minutes",
             "Daily budget",
             "minutes",
-            "The most draining chain work in one day. Work and other fixed events don't use it. 0 turns it off.",
+            "The most draining project work in one day, shown as Energy in the week. Events don't count. 0 means no limit.",
             settings.PLANNER_MAX_DAILY_MINUTES,
         ),
         Definition(
             "rest_minutes_per_hour",
             "Rest per hour",
             "minutes",
-            "Rest a draining block earns before the next draining one, per hour of the block. 0 turns it off.",
+            "The rest between two draining blocks, for each hour of the first. 0 means no rest.",
             settings.PLANNER_REST_MINUTES_PER_HOUR,
         ),
         Definition(
             "full_block_minutes",
             "Rest cap",
             "minutes",
-            "A block earns rest for at most this much of its length, and for no more than the longest block.",
+            "Only this much of a block counts for its rest, or the longest block if that is shorter.",
             120,
             minimum=5,
         ),
@@ -145,17 +145,16 @@ def definitions() -> list[Definition]:
             "freeze_hours",
             "Freeze horizon",
             "hours",
-            "Parts that start within this many hours keep their time (unless missed, or something of higher priority "
-            "now sits there), so the near plan stays put. 0 turns it off.",
+            "Work that starts within this many hours keeps its time, unless you missed it or something of higher "
+            "priority takes it. 0 means nothing is kept.",
             0,
         ),
         Definition(
             "history_days",
             "History kept",
             "days",
-            "What ended longer ago than this is deleted every night: completed chains, past events, old undo "
-            "snapshots. A chain in progress is never deleted. 0 keeps everything. Events from Google Calendar go a week "
-            "after they ended.",
+            "Finished projects, past events and old changes to undo are deleted after this. 0 keeps them forever. "
+            "Events from Google Calendar stay a week at most.",
             30,
         ),
         *LOOKS,

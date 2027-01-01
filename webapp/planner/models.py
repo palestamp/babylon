@@ -45,7 +45,7 @@ class Label(models.Model):
     name = models.CharField(max_length=60, unique=True)
     color = models.CharField(max_length=7, default=palette.DEFAULT, validators=[COLOR])
     all_time = models.BooleanField(
-        "all time", default=False, help_text="It covers all time, except that of the labels you leave out."
+        "all time", default=False, help_text="It covers all time, except the time of the labels you pick."
     )
     outside = models.ManyToManyField(
         "self",
@@ -86,12 +86,9 @@ class Series(CheckedInClean):
     priority = models.IntegerField(default=0, help_text="Higher wins: it gets its time first.")
     draining = models.BooleanField(
         default=False,
-        help_text="Mentally draining: subject to the energy limits (block length, daily budget, rest after a block).",
+        help_text="Mentally tiring: rest follows it, and project work counts towards the daily budget.",
     )
-    show_on_year = models.BooleanField(
-        default=False,
-        help_text="Show it on the year view, like a chain (single and recurring events; chains are always there).",
-    )
+    show_on_year = models.BooleanField(default=False, help_text="Include this event in the year view.")
     color = models.CharField(max_length=7, default=palette.DEFAULT, validators=[COLOR])
 
     # chain: where it may go (empty: anywhere)
@@ -101,25 +98,23 @@ class Series(CheckedInClean):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="chains",
-        help_text="The chain is planned only in the time this label covers.",
+        help_text="The project is planned only in the time this label covers.",
     )
 
     # single and recurring: the first occurrence and how long each lasts
     start = models.DateTimeField(null=True, blank=True)
     duration_minutes = models.PositiveIntegerField(null=True, blank=True)
-    rrule = models.CharField(
-        max_length=500,
-        blank=True,
-        help_text="RFC 5545 rule, e.g. FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR (recurring only).",
+    rrule = models.CharField(max_length=500, blank=True, help_text="An RFC 5545 rule, like FREQ=WEEKLY;BYDAY=MO,WE.")
+    until = models.DateTimeField(
+        null=True, blank=True, help_text="The last moment it can start. Leave it empty to repeat forever."
     )
-    until = models.DateTimeField(null=True, blank=True, help_text="Last start of a bound stream; empty is unbound.")
 
     # chain: where its steps may be placed
-    not_before = models.DateTimeField(null=True, blank=True, help_text="The chain does not start before this.")
-    deadline = models.DateTimeField(null=True, blank=True, help_text="The chain should be finished by this.")
+    not_before = models.DateTimeField(null=True, blank=True)
+    deadline = models.DateTimeField(null=True, blank=True)
     spread = models.BooleanField(
         default=False,
-        help_text="Spread the steps evenly from the earliest start to the deadline (needs a deadline).",
+        help_text="Divide the steps evenly over the time until the deadline, instead of as early as possible.",
     )
     depends_on = models.ManyToManyField(
         "self",
@@ -127,7 +122,6 @@ class Series(CheckedInClean):
         related_name="followers",
         blank=True,
         limit_choices_to={"kind": "chain"},
-        help_text="The chain starts after these chains are finished (as planned).",
     )
     allowed_weekdays = models.CharField(
         max_length=7,
@@ -178,17 +172,17 @@ class Series(CheckedInClean):
     def clean(self) -> None:
         by_rule = self.kind in (self.Kind.SINGLE, self.Kind.RECURRING)
         if by_rule and (self.start is None or self.duration_minutes is None):
-            raise ValidationError("A single or recurring event needs a start and a duration.")
+            raise ValidationError("An event needs a start and a length.")
         if self.kind == self.Kind.RECURRING:
             if not self.rrule:
-                raise ValidationError("A recurring event needs an rrule, such as FREQ=WEEKLY;BYDAY=MO,WE.")
+                raise ValidationError("A recurring event needs a rule, like FREQ=WEEKLY;BYDAY=MO,WE.")
             check_rule(self.rrule)
         if self.kind != self.Kind.CHAIN and self.label_id is not None:
-            raise ValidationError({"label": "Only a chain has a label."})
+            raise ValidationError({"label": "An event has no label."})
         if self.deadline and self.not_before and self.deadline <= self.not_before:
             raise ValidationError(DEADLINE_TOO_EARLY)
         if self.spread and (self.kind != self.Kind.CHAIN or self.deadline is None):
-            raise ValidationError("Spreading steps evenly needs a chain with a deadline.")
+            raise ValidationError("Spreading the steps evenly needs a deadline.")
 
 
 class Step(CheckedInClean):
@@ -204,23 +198,21 @@ class Step(CheckedInClean):
     pinned_not_before = models.DateTimeField(
         null=True, blank=True, help_text="Not before this time (set it to move the step and its tail later)."
     )
-    not_before = models.DateTimeField(null=True, blank=True, help_text="The step is placed no earlier than this.")
-    deadline = models.DateTimeField(null=True, blank=True, help_text="The step should be finished by this.")
+    not_before = models.DateTimeField(null=True, blank=True)
+    deadline = models.DateTimeField(null=True, blank=True)
     done_at = models.DateTimeField(null=True, blank=True)
-    splittable = models.BooleanField(default=False, help_text="May be cut into parts that fill several gaps.")
-    min_part_minutes = models.PositiveIntegerField(
-        default=DEFAULT_MIN_PART_MINUTES, validators=[MinValueValidator(5)], help_text="Shortest part of a split step."
-    )
+    splittable = models.BooleanField(default=False, help_text="The planner may divide it over several free gaps.")
+    min_part_minutes = models.PositiveIntegerField(default=DEFAULT_MIN_PART_MINUTES, validators=[MinValueValidator(5)])
     amount = models.PositiveIntegerField(
         null=True,
         blank=True,
         validators=[MinValueValidator(1)],
-        help_text="How much the whole step is in its own unit, like 100 (pages).",
+        help_text="Optional: how much the whole step is, like 100 pages.",
     )
     unit = models.CharField(
         max_length=20,
         blank=True,
-        help_text='What it is counted in, like "pages": you say how many you did, not minutes.',
+        help_text="Optional: the unit, like pages. You then log progress in it instead of in minutes.",
     )
 
     # computed by the scheduler: the span of its parts (see StepPart) and whether it fits anywhere
@@ -248,7 +240,7 @@ class Step(CheckedInClean):
 
     def clean(self) -> None:
         if self.series_id and self.series.kind != Series.Kind.CHAIN:
-            raise ValidationError("Steps belong to a chain.")
+            raise ValidationError("An event has no steps.")
         if self.deadline and self.not_before and self.deadline <= self.not_before:
             raise ValidationError(DEADLINE_TOO_EARLY)
         if self.splittable and self.min_part_minutes > self.duration_minutes:
@@ -260,7 +252,7 @@ class Step(CheckedInClean):
         if self.pk:
             done = sum((p.end - p.start for p in self.parts.filter(done_at__isnull=False)), timedelta())
             if self.length < done:
-                raise ValidationError("The step is shorter than the time already done.")
+                raise ValidationError("The step can't be shorter than the work you already finished.")
 
 
 class StepPart(models.Model):
@@ -369,8 +361,8 @@ class LabelTime(models.Model):
     )
     start = models.DateTimeField()
     duration_minutes = models.PositiveIntegerField()
-    rrule = models.CharField(max_length=500, blank=True, help_text="RFC 5545 rule; empty: once.")
-    until = models.DateTimeField(null=True, blank=True, help_text="The last start; empty is unbound.")
+    rrule = models.CharField(max_length=500, blank=True, help_text="An RFC 5545 rule. Without one it happens once.")
+    until = models.DateTimeField(null=True, blank=True, help_text="The last start. Without one it repeats forever.")
 
     class Meta:
         ordering = ["label_id", "start", "pk"]

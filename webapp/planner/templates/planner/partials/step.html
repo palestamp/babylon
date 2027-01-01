@@ -2,7 +2,7 @@
 {% with step=row.step placement=row.placement %}
   <li id="step-{{ step.pk }}" data-step="{{ step.pk }}" class="step{% if step.done_at %} is-done{% elif row.missed or placement.late %} is-late{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}"{% if row.movable %} data-reorder="{% url 'planner:step_reorder' step.pk %}"{% endif %}>
     {% if row.movable %}
-      <button type="button" class="step-marker step-handle" title="drag to move this step, or press ↑ ↓" aria-label="move step {{ step.position }}: drag, or press the up and down arrows"><span class="step-grip" aria-hidden="true"></span>{{ step.position }}.</button>
+      <button type="button" class="step-marker step-handle" title="Drag to move this step, or press ↑ or ↓" aria-label="move step {{ step.position }}: drag, or press the up and down arrows"><span class="step-grip" aria-hidden="true"></span>{{ step.position }}.</button>
     {% else %}
       <div class="step-marker">{{ step.position }}.</div>
     {% endif %}
@@ -13,7 +13,7 @@
           <span class="step-fact">finished {{ step.done_at|date:"D j M" }}</span>
         {% else %}
           <span class="step-facts">
-            {% if placement.unplaceable %}<span class="chip chip-late">no free slot</span>{% elif row.no_room %}<span class="chip chip-late">no room</span>{% endif %}
+            {% if placement.unplaceable %}<span class="chip chip-late">no free time</span>{% elif row.no_room %}<span class="chip chip-late">no room</span>{% endif %}
             <span class="step-fact step-length">{{ row.left }}{% if row.started %} left{% endif %}</span>
             <span class="step-fact step-next">{% if row.next %}<span class="visually-hidden">next </span>{{ row.next }}{% endif %}</span>
             <span class="step-fact step-due{% if row.missed %} is-missed{% endif %}">{% if row.due %}{% if row.missed %}<span class="visually-hidden">late: </span>{% endif %}by {{ row.due }}{% if row.due_for %}<span aria-hidden="true">*</span><span class="visually-hidden"> because of {{ row.due_for }}</span>{% endif %}{% endif %}</span>

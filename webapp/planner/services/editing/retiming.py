@@ -58,7 +58,7 @@ def place_occurrence(
     if scope not in SCOPES:
         raise PlannerError("Change this event, this and the following ones, or all of them.")
     if isinstance(timed, Series) and timed.kind == Series.Kind.CHAIN:
-        raise PlannerError("The parts of a chain are moved one by one.")
+        raise PlannerError("The parts of a step are moved one by one.")
     if minutes is not None:
         check_length(minutes)
     shown = find_occurrence(timed, key)

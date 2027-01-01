@@ -2,7 +2,7 @@
 <details class="week-budget{% if day.own_budget %} own{% endif %}{% if day.energy_over %} over{% endif %}">
   <summary>
     <span class="energy-text">Energy <span class="energy-value">{{ day.energy }}</span></span>
-    {% if day.own_budget %}<span class="energy-own">this day’s own</span>{% endif %}
+    {% if day.own_budget %}<span class="energy-own">own budget</span>{% endif %}
     {% if day.energy_over %}<span class="energy-over">{{ day.energy_over }}</span>{% endif %}
     {% if day.energy_fill is not None %}<span class="energy-meter" aria-hidden="true"><span style="width: {{ day.energy_fill }}%"></span></span>{% endif %}
   </summary>
@@ -27,7 +27,7 @@
       <input type="hidden" name="next" value="{{ request.get_full_path }}" />
       <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}" />
       <button type="submit" class="btn btn-default btn-sm">Take day off</button>
-      <small>Skip all working hours and work busy times. Invitations stay.</small>
+      <small>Clears your working hours and the work calendar from this day. Invitations stay.</small>
     </form>
   {% endif %}
   </div>

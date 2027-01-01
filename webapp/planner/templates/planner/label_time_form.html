@@ -53,7 +53,7 @@
       {% endfor %}
     {% endif %}
     {% if skips %}
-      <h5 class="mt-4">Left out</h5>
+      <h5 class="mt-4">Skipped</h5>
       {% for skip in skips %}
         <div class="planner-item skipped">
           <span class="when">{{ skip.original_start|date:"D j M, H:i" }}</span>
