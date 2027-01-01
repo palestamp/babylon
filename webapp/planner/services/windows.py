@@ -159,8 +159,13 @@ def lasting(minutes: int) -> str:
     return " ".join(filter(None, said))
 
 
-def span_said(start: datetime, end: datetime) -> str:
-    """ "Sat 2 Jan · 10:00–11:30", or "… 23:30–00:30 next day"."""
+def hours_said(start: datetime, end: datetime) -> str:
+    """ "10:00–11:30", or "23:30–00:30 next day"."""
     begins, ends = timezone.localtime(start), timezone.localtime(end)
     later = " next day" if last_day(end) != begins.date() and end > start else ""
-    return f"{day_said(begins.date())} · {begins:%H:%M}–{ends:%H:%M}{later}"
+    return f"{begins:%H:%M}–{ends:%H:%M}{later}"
+
+
+def span_said(start: datetime, end: datetime) -> str:
+    """ "Sat 2 Jan · 10:00–11:30"."""
+    return f"{day_said(timezone.localdate(start))} · {hours_said(start, end)}"

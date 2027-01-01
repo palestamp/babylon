@@ -7,21 +7,14 @@
 {% block planner_main %}
   <div class="list-page planner-form">
     <a class="list-page-back" href="{% url 'planner:label_edit' label.pk %}">&larr; {{ label.name }}</a>
-    <div class="series-title">
-      <h3 class="list-section-title">{% if given.pk %}Edit hours for {{ label.name }}{% else %}Add hours to {{ label.name }}{% endif %}</h3>
-      <div class="series-tools">
-        {% if given.pk %}
-          <button class="btn btn-outline-danger btn-sm" hx-post="{% url 'planner:label_time_delete' given.pk %}" hx-confirm="Delete these hours from “{{ label.name }}”?">Delete hours</button>
-        {% endif %}
-      </div>
-    </div>
+    <h3 class="list-section-title">{% if given.pk %}Edit hours{% else %}Add hours{% endif %}</h3>
 
     <form method="post" x-data="{ repeats: true, look() { this.repeats = Boolean(this.$root.querySelector('[name=weekdays]:checked')) } }" x-init="look()" @change="look()">
       {% csrf_token %}
       {{ form.non_field_errors }}
       <div class="form-group">
         {{ form.weekdays.errors }}
-        <label>Repeat on</label>
+        <label>{{ form.weekdays.label }}:</label>
         {{ form.weekdays }}
         <small class="text-muted">{{ form.weekdays.help_text }}</small>
       </div>
@@ -29,41 +22,60 @@
         {% include './partials/field.html' with field=form.time_start %}
         {% include './partials/field.html' with field=form.time_end %}
       </div>
-      <div class="planner-form-row">
-        <div class="form-group">
-          {{ form.first_day.errors }}
-          {{ form.first_day.label_tag }}
-          {{ form.first_day }}
-          <small class="text-muted" id="{{ form.first_day.auto_id }}_helptext" x-show="repeats">{{ form.first_day.help_text }}</small>
+
+      <section class="planner-form-section">
+        <h4>Timeline</h4>
+        <div class="planner-form-row">
+          <div class="form-group">
+            {{ form.first_day.errors }}
+            {{ form.first_day.label_tag }}
+            <div class="field-when">{{ form.first_day }}</div>
+            <small class="text-muted" id="{{ form.first_day.auto_id }}_helptext" x-show="repeats">{{ form.first_day.help_text }}</small>
+          </div>
+          {# hours that don't repeat have no end date: while it is hidden it isn't posted either #}
+          <fieldset class="form-group" x-show="repeats" :disabled="!repeats">{% include './partials/field_when.html' with field=form.last_day %}</fieldset>
         </div>
-        <div x-show="repeats" class="planner-form-more">{% include './partials/field.html' with field=form.last_day %}</div>
+        {% if retimes %}<p class="text-muted small">Changing the days, hours or start date replaces previous changes to the repeating schedule.</p>{% endif %}
+      </section>
+
+      <div class="planner-form-end">
+        <button type="submit" class="btn btn-primary btn-sm">{% if given.pk %}Save changes{% else %}Add hours{% endif %}</button>
+        <a class="btn btn-link btn-sm p-0" href="{% url 'planner:label_edit' label.pk %}">Cancel</a>
+        {% if given.pk %}
+          <button type="button" class="btn btn-link btn-sm p-0 planner-form-delete"
+                  hx-post="{% url 'planner:label_time_delete' given.pk %}"
+                  hx-confirm="Delete these hours from “{{ label.name }}”?">Delete hours</button>
+        {% endif %}
       </div>
-      {% if retimes %}<p class="text-muted small">Changing the days, hours or start date replaces previous changes to the repeating schedule.</p>{% endif %}
-      <button type="submit" class="btn btn-primary btn-sm">{% if given.pk %}Save changes{% else %}Add hours{% endif %}</button>
     </form>
 
     {% if retimes %}
-      <h5 class="mt-4">Changes to repeating hours</h5>
-      {% for retime, said in retimes %}
-        <div class="planner-item">
-          <span class="when">From {{ retime.effective_from|date:"D j M Y" }}</span>
-          <span class="note">{{ said }}</span>
-          <form method="post" action="{% url 'planner:label_retime_remove' retime.pk %}" class="planner-actions">
-            {% csrf_token %}<button type="submit" class="btn btn-link btn-sm p-0">Remove change</button>
-          </form>
-        </div>
-      {% endfor %}
+      <section class="planner-form-section">
+        <h4>Changes to repeating hours</h4>
+        {% for retime, said, current in retimes %}
+          <div class="planner-item{% if current %} current{% endif %}">
+            {% include './partials/item_day.html' with day=retime.effective_from %}
+            <span class="note">{% if current %}In effect now{% else %}From this date{% endif %}: {{ said }}</span>
+            <form method="post" action="{% url 'planner:label_retime_remove' retime.pk %}" class="planner-actions">
+              {% csrf_token %}<button type="submit" class="btn btn-link btn-sm p-0">Remove change</button>
+            </form>
+          </div>
+        {% endfor %}
+      </section>
     {% endif %}
     {% if skips %}
-      <h5 class="mt-4">Skipped dates</h5>
-      {% for skip in skips %}
-        <div class="planner-item skipped">
-          <span class="when">{{ skip.original_start|date:"D j M, H:i" }}</span>
-          <form method="post" action="{% url 'planner:label_skip_restore' skip.pk %}" class="planner-actions">
-            {% csrf_token %}<button type="submit" class="btn btn-link btn-sm p-0">Restore</button>
-          </form>
-        </div>
-      {% endfor %}
+      <section class="planner-form-section">
+        <h4>Skipped dates</h4>
+        {% for skip in skips %}
+          <div class="planner-item skipped">
+            {% include './partials/item_day.html' with day=skip.original_start %}
+            <span class="when">{{ skip.original_start|date:"H:i" }}</span>
+            <form method="post" action="{% url 'planner:label_skip_restore' skip.pk %}" class="planner-actions">
+              {% csrf_token %}<button type="submit" class="btn btn-link btn-sm p-0">Restore</button>
+            </form>
+          </div>
+        {% endfor %}
+      </section>
     {% endif %}
   </div>
 {% endblock %}

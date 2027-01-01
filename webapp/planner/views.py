@@ -68,7 +68,7 @@ from .services.overview import (
     label_rows,
     movable_from,
     repeats,
-    retime_said,
+    retime_rows,
     standings,
     times_of,
 )
@@ -78,6 +78,7 @@ from .services.windows import (
     at_said,
     day_said,
     deadline_said,
+    hours_said,
     last_day,
     lasting,
     on_day,
@@ -397,14 +398,16 @@ def _event_context(
     upcoming = [o for o in result.occurrences if o.series.pk == series.pk and o.end >= now]
     return {
         "occurrences": [
-            (o, span_said(o.start, o.end), on_day(o.moved_from) if o.moved_from not in (None, o.start) else "")
+            (o, hours_said(o.start, o.end), on_day(o.moved_from) if o.moved_from not in (None, o.start) else "")
             for o in upcoming[:UPCOMING_OCCURRENCES]
         ],
         "repeat": repeats(series),
         "skips": [
             s for s in snapshot.skips if s.series_id == series.pk and s.moved_to is None and s.original_start >= now
         ],
-        "retimes": [(r, retime_said(r)) for r in snapshot.retimes if r.series_id == series.pk],
+        "retimes": retime_rows(
+            (r for r in snapshot.retimes if r.series_id == series.pk), series.until, timezone.localdate(now)
+        ),
     }
 
 
@@ -633,7 +636,7 @@ def _time_form(request: HttpRequest, given: LabelTime) -> HttpResponse:
         ahead = given.skips.filter(moved_to=None, original_start__gte=timezone.now())
         context |= {
             "skips": ahead.order_by("original_start"),
-            "retimes": [(each, retime_said(each)) for each in given.retimes.all()],
+            "retimes": retime_rows(given.retimes.all(), given.until, timezone.localdate()),
         }
     return TemplateResponse(request, "planner/label_time_form.html", context)
 

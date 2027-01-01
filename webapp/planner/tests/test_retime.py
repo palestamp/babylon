@@ -5,6 +5,7 @@ from django.urls import reverse
 from planner.models import Series, SeriesRetime, Skip
 from planner.services import editing, history
 from planner.services.editing import PlannerError
+from planner.services.overview import retime_rows
 from planner.services.scheduler import replan
 
 from .helpers import AMS, NOW, FrozenClockMixin, at, fresh, make_plan, make_work
@@ -268,6 +269,22 @@ class RetimeViewTests(FrozenClockMixin, TestCase):
 
         self.assertFalse(Skip.objects.exists())
         self.assertEqual(Series.objects.get(pk=self.series.pk).start, at(12, 7, 9))
+
+    def test_the_change_that_holds_today_is_marked(self) -> None:
+        changes = [
+            SeriesRetime(series=self.series, effective_from=at(12, day, 9), duration_minutes=60) for day in (16, 9)
+        ]
+        for today, until, holds in (
+            (8, None, [False, False]),
+            (9, None, [True, False]),
+            (15, None, [True, False]),
+            (16, None, [False, True]),
+            (18, at(12, 18, 9), [False, True]),
+            (19, at(12, 18, 9), [False, False]),
+        ):
+            with self.subTest(today=today, until=until):
+                rows = retime_rows(changes, until, at(12, today).date())
+                self.assertEqual([current for _, _, current in rows], holds)
 
     def test_a_change_can_be_removed_from_the_series_page(self) -> None:
         editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 10), 60, "following")

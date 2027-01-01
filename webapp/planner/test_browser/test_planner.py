@@ -693,6 +693,27 @@ class TestPlanner(BrowserTestCase):
         self.assert_accessible()
         self.assert_no_js_errors()
 
+    def test_hours_that_do_not_repeat_have_no_end_date(self) -> None:
+        work = Label.objects.create(name="Work")
+        self.page.goto(self.url(reverse("planner:label_time_new", args=[work.pk])))
+        end = self.page.locator("[name=last_day]")
+        self.page.fill("[name=time_start]", "08:00")
+        self.page.fill("[name=time_end]", "09:00")
+        end.fill("2020-01-01")
+        self.page.get_by_role("button", name="Clear end date").click()
+        expect(end).to_have_value("")
+        end.fill("2020-01-01")  # before the start date, but it won't count
+        for box in self.page.locator("[name=weekdays]").all():
+            box.uncheck()
+        expect(end).to_be_hidden()
+        self.assert_accessible()
+        self.page.get_by_role("button", name="Add hours").click()
+
+        expect(self.page.locator("#times")).to_contain_text("08:00–09:00")
+        given = work.times.get()
+        self.assertEqual((given.rrule, given.until), ("", None))
+        self.assert_no_js_errors()
+
     def test_a_projects_form_shows_its_schedule_and_its_days_together(self) -> None:
         evenings = Label.objects.create(name="Evenings")
         start = timezone.localtime().replace(hour=18, minute=0, second=0, microsecond=0) - timedelta(days=7)

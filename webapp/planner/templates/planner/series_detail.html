@@ -101,9 +101,10 @@
         </div>
       </dialog>
     {% else %}
-      {% for occurrence, said, moved_from in occurrences %}
+      {% for occurrence, hours, moved_from in occurrences %}
         <div class="planner-item">
-          <span class="when">{{ said }}</span>
+          {% include './partials/item_day.html' with day=occurrence.start %}
+          <span class="when">{{ hours }}</span>
           {% if occurrence.overlaps %}<span class="note overlaps">{{ occurrence.why }}</span>{% endif %}
           {% if moved_from %}<span class="note">Originally scheduled for {{ moved_from }}.</span>{% endif %}
           {% if not series.imported %}
@@ -146,10 +147,10 @@
 
       {% if retimes %}
         <h3 class="series-changes">Changed times</h3>
-        {% for retime, said in retimes %}
-          <div class="planner-item">
-            <span class="when">From {{ retime.effective_from|date:"D j M Y" }}</span>
-            <span class="note">{{ said }}</span>
+        {% for retime, said, current in retimes %}
+          <div class="planner-item{% if current %} current{% endif %}">
+            {% include './partials/item_day.html' with day=retime.effective_from %}
+            <span class="note">{% if current %}In effect now{% else %}From this date{% endif %}: {{ said }}</span>
             {% if not series.imported %}
               <form method="post" action="{% url 'planner:retime_remove' retime.pk %}" class="planner-actions">
                 {% csrf_token %}
@@ -164,7 +165,8 @@
         <h3 class="series-changes">{% if series.imported %}Cancelled in Google Calendar{% else %}Skipped dates{% endif %}</h3>
         {% for skip in skips %}
           <div class="planner-item skipped">
-            <span class="when">{{ skip.original_start|date:"D j M, H:i" }}</span>
+            {% include './partials/item_day.html' with day=skip.original_start %}
+            <span class="when">{{ skip.original_start|date:"H:i" }}</span>
             {% if not series.imported %}
               <form method="post" action="{% url 'planner:occurrence_restore' skip.pk %}" class="planner-actions">
                 {% csrf_token %}

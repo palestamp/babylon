@@ -273,6 +273,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
 
     def test_the_step_form_knows_how_long_blocks_may_be(self) -> None:
         chain = make_chain(2)
+        replan()
         first, second = chain.steps.order_by("position")
         part = first.parts.get()
         part.done_at, first.done_at = timezone.now(), timezone.now()

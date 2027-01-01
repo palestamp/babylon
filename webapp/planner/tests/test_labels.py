@@ -360,7 +360,7 @@ class PageTests(LabelCase):
             self.client.get(reverse("planner:label_edit", args=[work.pk])), "All its hours will be deleted"
         )
         edit = {"name": "default"}
-        self.assertContains(self.client.post(reverse("planner:label_edit", args=[work.pk]), edit), "Edit Work")
+        self.assertContains(self.client.post(reverse("planner:label_edit", args=[work.pk]), edit), "Edit schedule Work")
 
         chain = anywhere(1, label=work)
         for url in (reverse("planner:series_list"), reverse("planner:series_detail", args=[chain.pk])):
@@ -370,7 +370,7 @@ class PageTests(LabelCase):
         self.client.post(reverse("planner:label_time_skip", args=[monday.pk]), {"start": at(12, 14, 9).isoformat()})
         self.client.post(reverse("planner:label_time_skip", args=[monday.pk]), skipped)
         shown = self.client.get(reverse("planner:label_time_edit", args=[monday.pk]))
-        self.assertContains(shown, "Mon 14 Dec, 09:00")
+        self.assertContains(shown, "<span>Mon</span> <span>14</span> <span>Dec</span>")
         self.client.post(reverse("planner:label_skip_restore", args=[monday.skips.earliest("original_start").pk]))
         self.assertEqual(monday.skips.count(), 1)
         moved = {"kind": "label", "id": monday.pk, "scope": "following", "minutes": "60"}

@@ -546,8 +546,6 @@
   top: 4px;
   bottom: 4px;
   left: 0;
-  width: 5px;
-  border-top: 1px solid var(--edge);
   border-left: 1px solid var(--edge);
 }
 
@@ -564,6 +562,21 @@
   color: var(--faint);
 }
 
+/* the change of times that holds today */
+.planner-item.current {
+  --edge: var(--ink);
+}
+
+.planner-item.current .item-day,
+.planner-item.current .note {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.planner-item.current::before {
+  border-left-width: 3px;
+}
+
 .planner-item.skipped::before {
   border-left-style: dotted;
 }
@@ -572,8 +585,22 @@
   color: var(--accent);
 }
 
+/* "Sat", "16" and "Jan 2027", each under those of the line above */
+.item-day {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: 1.8rem 1.1rem 4rem;
+  column-gap: 0.35rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.item-day > :nth-child(2) {
+  text-align: right;
+}
+
 .planner-item .when {
-  flex: 0 0 15rem; /* "Sat 16 Jan · 20:00–02:40 next day" on one line */
+  flex: 0 0 9.5rem; /* "20:00–02:40 next day" on one line */
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1333,14 +1360,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-family: var(--ui);
   font-size: var(--fs);
   font-weight: 650;
-}
-
-.planner .form-hint {
-  display: block;
-}
-
-.planner-form-more {
-  flex: 1 1 10rem;
 }
 
 /* "Every 2 weeks / On Mon, Thu": a line reads as a sentence */
