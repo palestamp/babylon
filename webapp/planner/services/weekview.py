@@ -10,7 +10,7 @@ from ..models import Series
 from ..solver import in_minutes
 from ..solver.explain import hm
 from ..solver.grid import Clock
-from .scheduler import NO_LIMITS, LabelOccurrence, Limits, Occurrence
+from .scheduler import NO_LIMITS, LabelHours, Limits, Occurrence
 
 DAY_START = 6 * 60  # the grid starts at 06:00 ...
 DAY_END = 24 * 60  # ... and ends at midnight; minutes since local midnight
@@ -58,7 +58,7 @@ class Span:
 class LabelBlock(Span):
     """Where a label lies on this day."""
 
-    occurrence: LabelOccurrence
+    hours: LabelHours
 
 
 @dataclass(kw_only=True)
@@ -135,7 +135,7 @@ class Day:
     date: date
     blocks: list[Block] = field(default_factory=list)  # by start
     early: list[Block] = field(default_factory=list)  # over by 06:00, so not on the grid: named in the day's head
-    label_times: list[LabelBlock] = field(default_factory=list)  # where your labels lie: under the blocks, in own lanes
+    label_hours: list[LabelBlock] = field(default_factory=list)  # where your labels lie: under the blocks, in own lanes
     today: bool = False
     now_top: float | None = None  # where the "now" line goes, in percent, on today's column
     budget: int | None = None  # the most draining activity this day, in minutes (None: no limit)
@@ -146,7 +146,7 @@ class Day:
     @property
     def label_lanes(self) -> int:
         """How many labels lie next to each other at most."""
-        return max((block.lanes for block in self.label_times), default=0)
+        return max((block.lanes for block in self.label_hours), default=0)
 
     @property
     def energy(self) -> str:
@@ -285,7 +285,7 @@ def build_week(
     tz: tzinfo,
     movable: Collection[int] = (),
     limits: Limits = NO_LIMITS,
-    label_times: Iterable[LabelOccurrence] = (),
+    label_hours: Iterable[LabelHours] = (),
 ) -> Week:
     """The week starting on `monday` (local dates), with `now` marking today's column. `movable` holds the pks
     of the stored parts you can move."""
@@ -294,7 +294,7 @@ def build_week(
     now_minutes = local_now.hour * 60 + local_now.minute
     days: list[Day] = []
     placed = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in occurrences]
-    labelled = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in label_times]
+    labelled = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in label_hours]
     open_parts = Counter(o.step.pk for o, _, _ in placed if o.step is not None and not o.done)
     clock = Clock(datetime.combine(monday, time.min, tz), timedelta(days=7), tz)
     draining = [
@@ -341,9 +341,9 @@ def build_week(
             if shown is not None:
                 begin, finish, before, on = shown
                 over = lies.end <= now
-                column.label_times.append(
+                column.label_hours.append(
                     LabelBlock(
-                        occurrence=lies,
+                        hours=lies,
                         begin=begin,
                         finish=finish,
                         from_before=before,
@@ -353,11 +353,11 @@ def build_week(
                     )
                 )
         column.blocks.sort(key=lambda block: block.begin)
-        column.label_times.sort(key=lambda block: block.begin)
+        column.label_hours.sort(key=lambda block: block.begin)
         column.early.sort(key=lambda block: block.occurrence.start)
         for n, early_block in enumerate(column.early, start=1):
             early_block.id = f"d{offset + 1}e{n}"
-        kinds: list[tuple[str, Sequence[Span]]] = [("b", column.blocks), ("l", column.label_times)]
+        kinds: list[tuple[str, Sequence[Span]]] = [("b", column.blocks), ("l", column.label_hours)]
         for kind, blocks in kinds:
             _lanes(blocks)
             for n, block in enumerate(blocks, start=1):

@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from functools import cached_property
 
 from django.db import transaction
 from django.db.models import F
@@ -43,6 +44,7 @@ __all__ = [
     "DEFAULT_HORIZON",
     "NO_LIMITS",
     "Limits",
+    "LabelHours",
     "LabelOccurrence",
     "Moved",
     "Occurrence",
@@ -153,6 +155,41 @@ class LabelOccurrence:
         return in_minutes(self.end - self.start)
 
 
+@dataclass(frozen=True)
+class LabelHours:
+    """Where a label lies in one stretch, as pages draw it. Times of a label that overlap are one; each can still be
+    moved or skipped by itself."""
+
+    label: Label
+    start: datetime
+    end: datetime
+    times: tuple[LabelOccurrence, ...]  # what it is made of, by start
+
+    @property
+    def only(self) -> LabelOccurrence | None:
+        """The time it is, unless it is made of several."""
+        return self.times[0] if len(self.times) == 1 else None
+
+    @property
+    def pinned(self) -> bool:
+        return any(lies.pinned for lies in self.times)
+
+
+def label_hours(times: Iterable[LabelOccurrence]) -> list[LabelHours]:
+    """By start. Times that only touch stay apart, or a label that lies all day, every day would be one without end."""
+    found: list[LabelHours] = []
+    last: dict[int, int] = {}  # label -> its last stretch
+    for lies in sorted(times, key=lambda lies: (lies.start, lies.end)):
+        index = last.get(lies.label.pk)
+        if index is not None and lies.start < found[index].end:
+            before = found[index]
+            found[index] = replace(before, end=max(before.end, lies.end), times=(*before.times, lies))
+        else:
+            last[lies.label.pk] = len(found)
+            found.append(LabelHours(lies.label, lies.start, lies.end, (lies,)))
+    return found
+
+
 @dataclass
 class Plan:
     """A `solver.Plan` for pages: occurrences and steps as models."""
@@ -166,6 +203,11 @@ class Plan:
     limits: Limits = NO_LIMITS  # what the plan was made with (the pages show the daily budget)
     notes: dict[int, list[str]] = field(default_factory=dict)  # chain -> why it is late, and what was tried
     warning: str = ""  # what the plan doesn't know: the work calendar can't be read
+
+    @cached_property
+    def label_hours(self) -> list[LabelHours]:
+        """Where your labels lie, for what shows them."""
+        return label_hours(self.label_times)
 
 
 # --- rows -> problem

@@ -18,7 +18,7 @@ EVENINGS = [(day, 21 * 60 + 30, 24 * 60) for day in range(7)]
 
 class LabelWeekTests(LabelCase):
     def week(self, label: Label) -> LabelWeek:
-        return label_week(current(NOW)[1].label_times, NOW, label.pk)
+        return label_week(current(NOW)[1].label_hours, NOW, label.pk)
 
     def test_hours_lie_on_their_days_and_run_into_the_next(self) -> None:
         evenings, sleep = make_label("Evenings"), make_label("Sleep")
@@ -52,12 +52,19 @@ class LabelWeekTests(LabelCase):
         self.assertEqual(week.hours, {trip.pk: [(2, 600, 720)], work.pk: [(0, 540, 1020)]})
         self.assertEqual(self.week(work).title, "This week")
 
+    def test_hours_that_overlap_are_one(self) -> None:
+        reading = make_label("Reading")
+        give(reading, at(12, 7, 17), 380, "FREQ=WEEKLY;BYDAY=MO")
+        give(reading, at(12, 7, 21, 30), 150, "FREQ=WEEKLY;BYDAY=MO")
+
+        self.assertEqual(self.week(reading).hours[reading.pk], [(0, 17 * 60, 24 * 60)])
+
     def test_the_week_after_has_its_own_hours(self) -> None:
         trip, work = make_label("Trip"), make_label("Work")
         give(trip, at(12, 23, 10), 120, "")
         given = give(work, at(12, 7, 9), 480, "FREQ=WEEKLY;BYDAY=MO")
         LabelTimeSkip.objects.create(time=given, original_start=at(12, 14, 9))
-        times = current(NOW)[1].label_times
+        times = current(NOW)[1].label_hours
 
         self.assertEqual(label_week(times, NOW, work.pk, later=1), LabelWeek("Next week"))
         self.assertEqual(label_week(times, NOW, trip.pk, later=1).title, "Week of 28 December")
@@ -96,7 +103,7 @@ class LabelWeekTests(LabelCase):
         give(work, at(12, 7, 9), 480, "FREQ=WEEKLY;BYDAY=MO")
         give(trip, at(12, 23, 10), 120, "")
 
-        found = covered(Label.objects.all(), current(NOW)[1].label_times, NOW)
+        found = covered(Label.objects.all(), current(NOW)[1].label_hours, NOW)
 
         self.assertEqual(
             found,

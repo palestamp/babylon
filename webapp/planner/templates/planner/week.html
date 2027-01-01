@@ -68,8 +68,8 @@
         </div>
         {% for day in week.days %}
           <div class="week-col{% if day.today %} today{% endif %}" data-date="{{ day.date|date:'Y-m-d' }}"{% if day.label_lanes %} style="--labels: calc({{ day.label_lanes }} * var(--label-strip) + var(--label-gap))"{% endif %}>
-            {% for block in day.label_times %}
-              {% include './partials/label_time.html' with occurrence=block.occurrence %}
+            {% for block in day.label_hours %}
+              {% include './partials/label_time.html' with hours=block.hours given=block.hours.only %}
             {% endfor %}
             {% for block in day.blocks %}
               {% with occurrence=block.occurrence %}

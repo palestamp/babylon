@@ -394,6 +394,39 @@ class PageTests(LabelCase):
         self.assertContains(self.client.post(url, ends_first), "The end date can&#x27;t be before the start date.")
         self.assertFalse(work.times.exists())
 
+    def test_only_hours_of_one_label_that_overlap_become_one(self) -> None:
+        reading, work = make_label("Reading"), make_label("Work")
+        for start, minutes in ((at(12, 7, 17), 380), (at(12, 7, 21, 30), 150), (at(12, 7, 18), 60)):
+            give(reading, start, minutes, "")
+        give(reading, at(12, 8), 60, "")  # from midnight, where the others end
+        give(work, at(12, 7, 16), 120, "")
+
+        hours = make_plan(NOW).label_hours
+
+        self.assertEqual(
+            [(each.label.name, each.start, each.end, len(each.times)) for each in hours],
+            [
+                ("Work", at(12, 7, 16), at(12, 7, 18), 1),
+                ("Reading", at(12, 7, 17), at(12, 8), 3),
+                ("Reading", at(12, 8), at(12, 8, 1), 1),
+            ],
+        )
+
+    def test_hours_that_overlap_are_one_block_that_offers_each(self) -> None:
+        reading = make_label("Reading")
+        give(reading, at(12, 7, 17), 380, "FREQ=WEEKLY;BYDAY=MO")
+        give(reading, at(12, 7, 21, 30), 150, "FREQ=WEEKLY;BYDAY=MO")
+
+        page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"})
+
+        self.assertContains(page, "week-label-tint", count=1)
+        self.assertNotContains(page, 'data-kind="label"')  # which one would be dragged?
+        dialogs = page.context["dialogs"]
+        self.assertEqual([each["when"] for each in dialogs["d1l1"]["times"]], ["17:00–23:20", "21:30–00:00"])
+        for each in dialogs["d1l1"]["times"]:
+            self.assertEqual(dialogs[each["id"]]["within"], "d1l1")
+            self.assertTrue(dialogs[each["id"]]["skip"])
+
     def test_the_week_draws_labels_under_the_blocks(self) -> None:
         for name in ("Work", "Reading"):
             give(make_label(name), at(12, 7, 9), 120, "")
@@ -401,9 +434,9 @@ class PageTests(LabelCase):
         replan(NOW)
         plan = make_plan(NOW)
 
-        day = build_week(plan.occurrences, at(12, 7).date(), NOW, AMS, label_times=plan.label_times).days[0]
+        day = build_week(plan.occurrences, at(12, 7).date(), NOW, AMS, label_hours=plan.label_hours).days[0]
 
-        self.assertEqual([(b.id, b.lane, b.lanes) for b in day.label_times], [("d1l1", 0, 2), ("d1l2", 1, 2)])
+        self.assertEqual([(b.id, b.lane, b.lanes) for b in day.label_hours], [("d1l1", 0, 2), ("d1l2", 1, 2)])
         self.assertEqual([(b.id, b.lanes) for b in day.blocks], [("d1b1", 1)])
         page = self.client.get(reverse("planner:week"))
         self.assertContains(page, "week-label-tint", count=2)

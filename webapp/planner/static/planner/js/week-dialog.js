@@ -70,7 +70,7 @@ document.addEventListener("alpine:init", () => {
       if (this.selected?.id === id) return this.close();
       const stored = JSON.parse(document.getElementById("week-dialogs").textContent)[id];
       if (!stored) return;
-      this.opener = id;
+      this.opener = stored.within ?? id; // (one of several hours has no block of its own)
       this.selected = { ...stored, id };
     },
 

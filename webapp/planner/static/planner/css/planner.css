@@ -2198,6 +2198,11 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-size: var(--fs-small);
 }
 
+.modal-times-head {
+  margin: 0 0 0.3rem;
+  font-size: var(--fs-small);
+}
+
 .modal-dash {
   color: var(--muted);
 }
