@@ -646,7 +646,8 @@ class TestPlanner(BrowserTestCase):
         dialog = self.page.locator(".week-detail")
         tip = dialog.locator(".modal-reason-text")
         expect(tip).to_be_hidden()
-        short = tip.text_content() or ""
+        # not the planner's own reason: on the narrowest phone that one fits or not by a few pixels, as the system draws text
+        short = "right after step 1"
 
         for width in (1200, 375, 320):
             self.page.set_viewport_size({"width": width, "height": 800})
