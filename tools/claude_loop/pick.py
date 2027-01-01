@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .context import Api, gh_api
-from .marks import BRANCH_PREFIX, OPUS, OPUS_LABEL, REPORT_MARKER, SONNET, TRIGGER_LABELS
+from .marks import ACTIONS_BOT, BRANCH_PREFIX, OPUS, OPUS_LABEL, REPORT_MARKER, SONNET, TRIGGER_LABELS
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,17 @@ def labelled(api: Api, repo: str, owner: str, event: dict[str, Any]) -> tuple[in
     return issue["number"], open_pull_request(api, repo, issue["number"])
 
 
+def dispatched(api: Api, repo: str, owner: str, event: dict[str, Any]) -> tuple[int, int | None] | None:
+    """(issue, its open pull request) for a card moved on the board (`board.watch`), or a run started by hand."""
+    number = str((event.get("inputs") or {}).get("issue") or "")
+    if not number.isdecimal():
+        return None
+    issue = api(f"repos/{repo}/issues/{number}", False)
+    if not issue or "pull_request" in issue or issue["user"]["login"] != owner or issue["state"] != "open":
+        return None
+    return issue["number"], open_pull_request(api, repo, issue["number"])
+
+
 def commented(api: Api, repo: str, owner: str, event: dict[str, Any]) -> tuple[int, int | None] | None:
     """(issue, pull request) for an `@claude` comment by the owner on a pull request of ours."""
     issue, comment = event["issue"], event["comment"]
@@ -56,9 +67,12 @@ def commented(api: Api, repo: str, owner: str, event: dict[str, Any]) -> tuple[i
 
 
 def pick(api: Api, repo: str, owner: str, event_name: str, event: dict[str, Any]) -> Job | None:
-    if event["sender"]["login"] != owner:
+    sender = event["sender"]["login"]
+    if sender != owner and not (event_name == "workflow_dispatch" and sender == ACTIONS_BOT):
         return None
-    if event_name == "issues" and event["action"] == "labeled":
+    if event_name == "workflow_dispatch":
+        found = dispatched(api, repo, owner, event)
+    elif event_name == "issues" and event["action"] == "labeled":
         found = labelled(api, repo, owner, event)
     elif event_name == "issue_comment" and event["action"] == "created":
         found = commented(api, repo, owner, event)

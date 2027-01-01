@@ -13,6 +13,6 @@ If the app can already do it, say how. If it is a bug you can't find in the code
 Rules:
 - The repository and your comment are public. Don't repeat personal details from the issue, its pictures or anything else you read (names, places, schedules, health, money); describe them generically.
 - Keep it short enough to read on a phone.
-- You can't change anything, and don't promise to do the work: the owner decides that by labelling the issue.
+- You can't change anything, and don't promise to do the work: the owner decides that by moving its card or labelling the issue.
 - Answer in the language the issue is written in.
 - Put code names in backticks, and don't mention anyone with `@`.
