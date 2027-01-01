@@ -26,7 +26,7 @@ def zone_at(hour: int) -> str:
 # 7px bar, and the texts it touches.
 TRIANGLES = """blocks => blocks.map(block => {
     const corner = getComputedStyle(block, '::after'), own = getComputedStyle(block);
-    const there = corner.clipPath.startsWith('polygon');
+    const there = corner.clipPath.startsWith('polygon') && corner.pointerEvents === 'none'; // (not the handles)
     const size = there ? parseFloat(corner.width) : 0;
     const flush = own.borderLeftStyle === 'solid' && own.borderLeftWidth === '7px' && (!there ||
         (corner.width === corner.height && corner.top === '0px' && corner.right === '0px' &&
@@ -1478,6 +1478,72 @@ class TestPlanner(BrowserTestCase):
         self.assertTrue(self.page.evaluate("window.__loaded === true"))
         self.assert_no_js_errors()
 
+    def test_a_block_can_be_resized_from_its_top_edge(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        ten = datetime.combine(monday + timedelta(days=2), time(10), tzinfo=tz)
+        dentist = Series.objects.create(title="Dentist", kind=Series.Kind.SINGLE, start=ten, duration_minutes=60)
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        block = self.page.locator(".week-event", has_text="Dentist")
+        block.scroll_into_view_if_needed()
+        before, column = block.bounding_box(), self.page.locator(".week-col").nth(2).bounding_box()
+        assert before is not None and column is not None
+        x, top, hour = before["x"] + before["width"] / 2, before["y"] + 3, column["height"] / 18
+        bottom = before["y"] + before["height"]
+
+        for by, drop in ((-hour, False), (3 * hour, False), (-hour, True)):  # the second: past its end
+            with self.subTest(by=by, drop=drop):
+                self.page.mouse.move(x, top)
+                self.page.mouse.down()
+                self.page.mouse.move(x, top + by, steps=8)
+                dragged = block.bounding_box()
+                assert dragged is not None
+                self.assertAlmostEqual(dragged["y"] + dragged["height"], bottom, delta=1.5)  # its end stays
+                if not drop:
+                    self.page.keyboard.press("Escape")
+                    self.assertEqual(block.bounding_box(), before)
+                else:
+                    expect(self.page.locator(".week-drag-time")).to_have_text("From 09:00 · 2 h")
+                self.page.mouse.up()
+
+        expect(block).to_have_attribute("data-minutes", "120")  # saved
+        expect(block).to_contain_text("09:00–11:00")
+        skip = Skip.objects.get(series=dentist)
+        self.assertEqual((skip.moved_to, skip.duration_minutes), (ten - timedelta(hours=1), 120))
+        self.assert_no_js_errors()
+
+    def test_the_top_edge_of_a_steps_block_fixes_its_new_start(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        ten = datetime.combine(monday + timedelta(days=1), time(10), tzinfo=timezone.get_current_timezone())
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        step = Step.objects.create(
+            series=chain, position=1, title="Ch1", duration_minutes=240, splittable=True, min_part_minutes=30
+        )
+        replan()
+        first = step.parts.order_by("start").first()
+        assert first is not None
+        editing.place_part(first, ten, 60)
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        block = self.page.locator(".week-col").nth(1).locator(f".week-event[data-id='{first.pk}']")
+        block.scroll_into_view_if_needed()
+        box, column = block.bounding_box(), self.page.locator(".week-col").nth(1).bounding_box()
+        assert box is not None and column is not None
+        x, top = box["x"] + box["width"] / 2, box["y"] + 3
+
+        self.page.mouse.move(x, top)
+        self.page.mouse.down()
+        self.page.mouse.move(x, top + column["height"] / 36, steps=8)  # half an hour later
+        self.page.mouse.up()
+
+        # not "Start remaining work here?", which a move to later asks
+        expect(block).to_contain_text("10:30–11:00")
+        expect(self.page.locator(".week-scope")).to_have_count(0)
+        first.refresh_from_db()
+        self.assertEqual(
+            (first.start, first.end, first.pinned), (ten + timedelta(minutes=30), ten + timedelta(hours=1), True)
+        )
+        self.assert_no_js_errors()
+
     def test_resizing_a_block_that_began_the_day_before_keeps_its_edge_under_the_pointer(self) -> None:
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
@@ -1506,6 +1572,18 @@ class TestPlanner(BrowserTestCase):
 
         expect(block).to_have_attribute("data-minutes", "610")  # saved: the whole length, an hour more
         self.assertEqual(Skip.objects.get(series=sleep).duration_minutes, 610)
+
+        # the evening it begins on: the other way round, the part after midnight stays
+        evening = self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Sleep")
+        evening.scroll_into_view_if_needed()
+        shown = evening.bounding_box()
+        assert shown is not None
+        self.page.mouse.move(shown["x"] + shown["width"] / 2, shown["y"] + 3)
+        self.page.mouse.down()
+        self.page.mouse.move(shown["x"] + shown["width"] / 2, shown["y"] + 3 - hour, steps=8)
+        self.page.mouse.up()
+        expect(evening).to_have_attribute("data-minutes", "670")
+        expect(evening).to_contain_text("22:30")
         self.assert_no_js_errors()
 
     def test_a_refused_drop_explains_itself_and_puts_the_block_back(self) -> None:

@@ -49,7 +49,7 @@
       block.classList.remove("saving");
       if (block.parentElement === week.root) block.remove();
       block.style.transform = "";
-      block.style.height = block.dataset.height;
+      Object.assign(block.style, { top: block.dataset.top, height: block.dataset.height });
       failed();
     } finally {
       week.saving = false;

@@ -354,6 +354,31 @@ class ResizeTests(FrozenClockMixin, TestCase):
         self.assertContains(refused, "must be at least")
         self.assertContains(garbage, "Enter the duration in minutes.")
 
+    def test_the_view_moves_the_start_and_keeps_the_end(self) -> None:
+        make_chain(1)
+        gym = make_work(title="Gym", start=at(12, 7, 19), duration_minutes=60)
+        replan(NOW)
+        part = StepPart.objects.get()
+        start, end = at(12, 9, 9), at(12, 9, 11)
+        editing.place_part(part, start, 120)
+        url, next_page = reverse("planner:place"), "/planner/"
+
+        earlier = {"minutes": "150", "when_0": "2026-12-09", "when_1": "08:30", "next": next_page}
+        self.client.post(url, {"kind": "part", "id": part.pk, **earlier})
+        part = StepPart.objects.get()
+        self.assertEqual((part.start, part.end, part.pinned), (at(12, 9, 8, 30), end, True))
+        self.assertEqual(part.step.duration_minutes, 150)
+
+        later = {"minutes": "45", "when_0": "2026-12-08", "when_1": "19:15", "next": next_page}
+        occurrence = {"kind": "occurrence", "id": gym.pk, "start": at(12, 8, 19).isoformat()}
+        said = self.client.post(url, occurrence | later, follow=True)
+        self.assertContains(said, "to 19:15–20:00.")
+        change = Skip.objects.get(series=gym, original_start=at(12, 8, 19))
+        self.assertEqual((change.moved_to, change.duration_minutes), (at(12, 8, 19, 15), 45))
+
+        refused = self.client.post(url, occurrence | later | {"when_1": "late"}, follow=True)
+        self.assertContains(refused, "Enter a date and a start time.")
+
     def test_only_blocks_you_can_move_get_a_resize_handle(self) -> None:
         make_chain(1)
         replan(NOW)
