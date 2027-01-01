@@ -19,6 +19,7 @@ from .models import Revision
 from .services import changes, history
 from .services.changes import Row
 from .services.editing import PlannerError
+from .solver import quoted
 
 View = Callable[..., HttpResponse]
 _SAID = "planner_change"  # where a view leaves its own words for the message
@@ -33,20 +34,20 @@ class Unsaved(Exception):
         self.errors = errors
 
 
-def changing(request: HttpRequest, sentence: str) -> None:
-    """Say what the change is, in place of the action's label."""
-    setattr(request, _SAID, sentence)
+def changing(request: HttpRequest, sentence: str, *details: str) -> None:
+    """Say what the change is, in place of the action's label, and what else is known of it."""
+    setattr(request, _SAID, (sentence, *details))
 
 
 def _tell(request: HttpRequest, response: HttpResponse, label: str, revision: Revision | None, rows: list[Row]) -> None:
     """One message: the change, what it did to the plan, and Undo. Nothing to take back and nothing moved: silence."""
-    said: str = getattr(request, _SAID, "")
+    said: tuple[str, ...] = getattr(request, _SAID, ())
     if revision is None and not rows and not said:
         return
-    first = said or (label[:1].upper() + label[1:] if revision is not None else "Plan updated")
+    first, *details = said or (label[:1].upper() + label[1:] if revision is not None else "Plan updated",)
     where = response.get("Location", "")
     context = {
-        "said": [first.rstrip("."), *changes.headline(rows)],
+        "said": [f"{first.rstrip('.')}.", *details, *changes.headline(rows)],
         "revision": revision,
         "next": where if where.startswith("/planner/") else "",
         "rows": rows,
@@ -120,7 +121,7 @@ def refuse(request: HttpRequest, errors: dict[str, str]) -> None:
 
 def warn_overlaps(request: HttpRequest, titles: Sequence[str]) -> None:
     if titles:
-        messages.warning(request, f"It overlaps {', '.join(titles)} there.")
+        messages.warning(request, f"Overlaps with {quoted(titles)}.")
 
 
 # --- where to go next
@@ -161,7 +162,7 @@ def posted_occurrence(request: HttpRequest) -> datetime:
     except ValueError:
         original = None
     if original is None or original.tzinfo is None:
-        raise PlannerError("No such occurrence.")
+        raise PlannerError("This event is no longer scheduled at that time.")
     return original
 
 

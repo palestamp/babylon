@@ -53,7 +53,7 @@ late / unplaceable
     (and so are the steps after it, and the chains that wait for it).
 """
 
-from .explain import clock, hm, in_minutes
+from .explain import NO_TIME_MATCHES, Times, clock, counted, day_name, hm, in_minutes, quoted
 from .pipeline import events_of, solve
 from .problem import (
     DEFAULT_HORIZON,
@@ -76,6 +76,7 @@ __all__ = [
     "DEFAULT_HORIZON",
     "LOOKBACK",
     "NO_LIMITS",
+    "NO_TIME_MATCHES",
     "Event",
     "Kind",
     "Label",
@@ -90,9 +91,13 @@ __all__ = [
     "SeriesSpec",
     "StepSpec",
     "Stretch",
+    "Times",
     "clock",
+    "counted",
+    "day_name",
     "events_of",
     "hm",
     "in_minutes",
+    "quoted",
     "solve",
 ]

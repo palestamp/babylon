@@ -8,9 +8,9 @@ Target English copy for [issue #471](https://github.com/palestamp/babylon/issues
 
 ## Navigation
 
-- Main tabs — **Week**, **Year**, **Plan**, **Settings**.
+- Main tabs — **week**, **year**, **plan**, **settings**, in lowercase as in the other apps.
 - Plan tabs — **Overview**, **Availability**, **Priorities**.
-- Week — **Today**, **Week**, **Add**. Use **Previous**, **This week**, **Next** for navigation. In Year, use **This year**.
+- Week — **Today**, **Week**, **Add**. Use **previous**, **this week**, **next** for navigation, also in lowercase. In Year, use **this year**.
 - Use **Open project**, **Open step**, **Open event** and **Open schedule** for link titles when the destination needs clarification. Use **Close** for dismiss controls.
 
 ## Plan · Overview

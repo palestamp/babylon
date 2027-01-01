@@ -1,21 +1,17 @@
 {% extends './base.html' %}
 
 {% block title %}
-  {% if series %}{{ series.title }}{% else %}{% if form.kind.value == 'chain' %}New project{% else %}New event{% endif %}{% endif %} - Planner
+  {% if series %}{% if series.kind == 'chain' %}Edit project{% else %}Edit event{% endif %} {{ name }}{% elif form.kind.value == 'chain' %}New project{% else %}New event{% endif %} - Planner
 {% endblock %}
 
 {% block planner_main %}
   <div class="list-page planner-form" x-data="{ kind: '{{ form.kind.value|default:'single' }}' }">
-    <a class="list-page-back" href="{% if series %}{% url 'planner:series_detail' series.pk %}{% else %}{% url 'planner:series_list' %}{% endif %}">&larr; back</a>
+    <a class="list-page-back" href="{{ home }}">&larr; {% if series %}{{ name }}{% else %}Plan{% endif %}</a>
     <div class="series-title">
-      <h3 class="list-section-title">{% if series %}Edit {{ series.title }}{% else %}{% if form.kind.value == 'chain' %}New project{% else %}New event{% endif %}{% endif %}</h3>
+      <h3 class="list-section-title">{% if series %}{% if series.kind == 'chain' %}Edit project{% else %}Edit event{% endif %} “{{ name }}”{% elif form.kind.value == 'chain' %}New project{% else %}New event{% endif %}</h3>
       <div class="series-tools">
         {% if series and not series.imported %}
-          <button class="btn btn-outline-danger btn-sm"
-                  hx-post="{% url 'planner:series_delete' series.pk %}"
-                  hx-confirm="Delete '{{ series.title }}'{% if series.kind == 'chain' %} and all its steps{% endif %}?">
-            delete
-          </button>
+          <button class="btn btn-outline-danger btn-sm" hx-post="{% url 'planner:series_delete' series.pk %}" hx-confirm="{{ deleting }}">{% if series.kind == 'chain' %}Delete project{% else %}Delete event{% endif %}</button>
         {% endif %}
       </div>
     </div>
@@ -25,7 +21,8 @@
       {{ form.non_field_errors }}
 
       {% if series.imported %}
-        <p class="text-muted small">This comes from Google Calendar: change its time and title there{% if series.google_url %} (<a href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>){% endif %}.</p>
+        <h4>Synced from Google Calendar</h4>
+        <p class="text-muted small">{% if series.kind == 'busy' %}Changes you make here only affect the planner.{% else %}Change the title, time or repetition in Google Calendar. Changes you make here only affect the planner.{% endif %}{% if series.google_url %} <a href="{{ series.google_url }}" target="_blank" rel="noopener">Open in Google Calendar</a>{% endif %}</p>
         <div class="planner-form-row">
           {% include './partials/field.html' with field=form.draining %}
           {% include './partials/field.html' with field=form.color %}
@@ -42,8 +39,13 @@
         {% include './partials/field.html' with field=form.color %}
       </div>
       <div x-show="kind === 'chain'" x-cloak>
-        {% include './partials/field.html' with field=form.label %}
-        <a class="small availability-link" href="{% url 'planner:series_list' %}?view=availability" target="_blank" rel="noopener">See what each label covers ↗</a>
+        <div class="form-group" x-data="{ schedule: '' }" x-init="schedule = $el.querySelector('select').value" @change="schedule = $event.target.value">
+          {{ form.label.errors }}
+          {{ form.label.label_tag }}
+          {{ form.label }}
+          <small class="text-muted" id="{{ form.label.auto_id }}_helptext"><span x-show="!schedule">The planner can use any free time.</span><span x-show="schedule" x-cloak>{{ form.label.help_text }}</span></small>
+        </div>
+        <a class="small availability-link" href="{% url 'planner:series_list' %}?view=availability" target="_blank" rel="noopener">View schedules ↗</a>
       </div>
       {% include './partials/field.html' with field=form.description %}
 
@@ -67,7 +69,7 @@
             <option value="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR">Weekdays</option>
             <option value="FREQ=WEEKLY;INTERVAL=2">Every two weeks</option>
             <option value="FREQ=MONTHLY">Monthly</option>
-            <option value="custom">Custom rule</option>
+            <option value="custom">Custom</option>
           </select>
         {% endif %}
         <div x-show="repeat">
@@ -96,21 +98,26 @@
               <span class="text-muted small">No other projects yet.</span>
             {% endfor %}
           </div>
+          {% if form.depends_on.field.queryset.exists %}<small class="text-muted">{{ form.depends_on.help_text }}</small>{% endif %}
         </div>
         <div class="form-group">
           {{ form.weekdays.errors }}
-          <label>Days to plan steps on</label>
+          <label>{{ form.weekdays.label }}</label>
           <div>
             {% for checkbox in form.weekdays %}
               <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
             {% endfor %}
           </div>
+          <small class="text-muted">{{ form.weekdays.help_text }}</small>
         </div>
         </details>
       </div>
       {% endif %}
 
-      <button type="submit" class="btn btn-primary btn-sm">{% if series %}save{% else %}create{% endif %}</button>
+      <div class="planner-form-end">
+        <button type="submit" class="btn btn-primary btn-sm">{% if series %}Save changes{% elif form.kind.value == 'chain' %}Create project{% else %}Create event{% endif %}</button>
+        <a class="btn btn-link btn-sm p-0" href="{{ home }}">Cancel</a>
+      </div>
     </form>
   </div>
 {% endblock %}

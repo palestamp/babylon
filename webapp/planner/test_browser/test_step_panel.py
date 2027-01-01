@@ -10,12 +10,13 @@ from playwright.sync_api import Locator, expect
 from planner.models import Revision, Series, Step, StepPart
 from planner.services import editing
 from planner.services.scheduler import replan
-from planner.services.windows import deadline_said, start_said
+from planner.services.windows import at_said, deadline_said, due_on, start_said
 from planner.test_browser.test_planner import zone_at
 from webapp.harness import BrowserTestCase, browser_test
 
 VIEWS = ("week", "series")
 NARROW = {"width": 320, "height": 800}
+FIX = "form[data-editor=fix] button[type=submit]"
 
 
 @override_settings(TIME_ZONE=zone_at(13))
@@ -64,6 +65,10 @@ class TestStepPanel(BrowserTestCase):
     def press(self, panel: Locator, name: str) -> None:
         panel.get_by_role("button", name=name, exact=True).click()
 
+    def fix(self, panel: Locator) -> None:
+        """Save the exact time: the button that opens its editor has the same name, and goes only a moment later."""
+        panel.locator(FIX).click()
+
     def saved(self, text: str) -> None:
         expect(self.page.locator("#messages")).to_contain_text(text)
 
@@ -92,12 +97,12 @@ class TestStepPanel(BrowserTestCase):
                 panel = self.show(view)
                 expect(panel.locator(".step-window")).to_contain_text("Any time")
                 expect(panel.locator(".step-window")).to_contain_text("No deadline")
-                self.press(panel, "Edit window")
+                self.press(panel, "Edit dates")
                 panel.get_by_label("Earliest start, date").fill(self.day(2).isoformat())
                 panel.get_by_label("Earliest start, time (optional)").fill("15:00")
                 panel.get_by_label("Deadline, date").fill(self.day(5).isoformat())
-                self.press(panel, "Save window")
-                self.saved("Window of Kant saved")
+                self.press(panel, "Save changes")
+                self.saved("Dates saved for “Kant”.")
 
                 step = self.stored()
                 self.assertEqual((step.not_before, step.deadline), (self.at(2, 15), self.at(6, 0)))
@@ -107,18 +112,18 @@ class TestStepPanel(BrowserTestCase):
                 expect(there.locator(".step-window")).to_contain_text(deadline_said(self.at(6, 0)))
 
                 # each end is cleared by itself, and cancelling brings it back
-                self.press(there, "Edit window")
+                self.press(there, "Edit dates")
                 self.press(there, "Clear earliest start")
                 expect(there.get_by_label("Earliest start, date")).to_have_value("")
                 expect(there.get_by_label("Deadline, date")).to_have_value(self.day(5).isoformat())
                 self.press(there, "Cancel")
                 expect(there.locator(".step-window")).to_contain_text(start_said(self.at(2, 15)))
-                expect(there.get_by_role("button", name="Edit window")).to_be_focused()
-                self.press(there, "Edit window")
+                expect(there.get_by_role("button", name="Edit dates")).to_be_focused()
+                self.press(there, "Edit dates")
                 self.press(there, "Clear earliest start")
                 self.press(there, "Clear deadline")
-                self.press(there, "Save window")
-                self.saved("any time → no deadline")
+                self.press(there, "Save changes")
+                self.saved("Earliest start: any time · Deadline: none")
                 self.assertEqual((self.stored().not_before, self.stored().deadline), (None, None))
 
                 self.page.locator("#messages").get_by_role("button", name="Undo").click()
@@ -134,16 +139,16 @@ class TestStepPanel(BrowserTestCase):
         for view in VIEWS:
             with self.subTest(view):
                 panel = self.show(view)
-                self.press(panel, "Edit window")
+                self.press(panel, "Edit dates")
                 start, hour = (
                     panel.get_by_label("Earliest start, date"),
                     panel.get_by_label("Earliest start, time (optional)"),
                 )
                 due, by = panel.get_by_label("Deadline, date"), panel.get_by_label("Deadline, time (optional)")
-                save, warned = panel.get_by_role("button", name="Save window"), panel.locator("form .step-trouble")
+                save, warned = panel.get_by_role("button", name="Save changes"), panel.locator("form .step-trouble")
 
                 hour.fill("15:00")
-                expect(panel.get_by_text("Add a date for the time you entered.")).to_have_count(1)
+                expect(panel.get_by_text("Enter a date as well.")).to_have_count(1)
                 expect(save).to_be_disabled()
                 start.fill(self.day(3).isoformat())
                 expect(save).to_be_enabled()
@@ -152,15 +157,17 @@ class TestStepPanel(BrowserTestCase):
                 expect(panel.get_by_text("The deadline must be after the earliest start.")).to_be_visible()
                 expect(save).to_be_disabled()
                 by.fill("16:00")
-                expect(warned).to_contain_text("The window is shorter than the 1 h 45 min left.")
+                expect(warned).to_contain_text(
+                    "There is only 1 hour between these dates. This step requires 1 hour 45 minutes."
+                )
                 expect(save).to_be_enabled()
                 self.press(panel, "Clear earliest start")
                 due.fill(self.day(0).isoformat())
                 by.fill("13:00")
-                expect(warned).to_contain_text("The current plan finishes after this deadline.")
+                expect(warned).to_contain_text("The planned finish is after this deadline.")
                 expect(save).to_be_enabled()
                 save.click()
-                self.saved("Window of Kant saved")
+                self.saved("Dates saved for “Kant”.")
                 self.assertEqual(self.stored().deadline, self.at(0, 13))
                 expect(self.show(view).locator(".step-trouble")).to_contain_text(
                     "The planned finish is after the deadline."
@@ -172,11 +179,11 @@ class TestStepPanel(BrowserTestCase):
         for view in VIEWS:
             with self.subTest(view):
                 panel = self.show(view)
-                self.press(panel, "Edit window")
+                self.press(panel, "Edit dates")
                 panel.get_by_label("Deadline, date").fill(self.day(5).isoformat())
                 editing.set_done(self.step, True)  # meanwhile, on another device
-                self.press(panel, "Save window")
-                expect(panel.get_by_text("A finished step can't be moved")).to_be_visible()
+                self.press(panel, "Save changes")
+                expect(panel.get_by_text("The dates of a completed step can't be changed.")).to_be_visible()
                 expect(panel.get_by_label("Deadline, date")).to_have_value(self.day(5).isoformat())
                 self.press(panel, "Cancel")
                 editing.set_done(self.step, False)
@@ -191,37 +198,39 @@ class TestStepPanel(BrowserTestCase):
             with self.subTest(view):
                 window = self.show(view).locator(".step-window")
                 expect(window).to_contain_text(deadline_said(self.at(5, 0)))
-                expect(window).to_contain_text(f"Step 2 is due {deadline_said(self.at(4, 0))}")
+                expect(window).to_contain_text(
+                    f"This step must be completed before “Hume”, which is due on {due_on(self.at(4, 0))}."
+                )
                 expect(self.show(view, self.later).locator(".step-window")).not_to_contain_text("is due")
         panel = self.show("series")
-        self.press(panel, "Edit window")
+        self.press(panel, "Edit dates")
         self.press(panel, "Clear deadline")
-        expect(panel.locator("form")).to_contain_text("Step 2 is due")  # it stays
-        self.press(panel, "Save window")
-        self.saved("Window of Kant saved")
+        expect(panel.locator("form")).to_contain_text("before “Hume”, which is due on")  # it stays
+        self.press(panel, "Save changes")
+        self.saved("Dates saved for “Kant”.")
         expect(panel.locator(".step-window")).to_contain_text("No deadline")
-        expect(panel.locator(".step-window")).to_contain_text("Step 2 is due")
+        expect(panel.locator(".step-window")).to_contain_text("before “Hume”, which is due on")
         self.assert_no_js_errors()
 
     def test_a_new_start_says_that_it_releases_a_fixed_time_and_a_deadline_leaves_it(self) -> None:
         editing.place_part(self.next_part(), self.at(1, 10))
         panel = self.show("week")
         expect(panel).to_contain_text("Fixed time")
-        self.press(panel, "Edit window")
+        self.press(panel, "Edit dates")
         panel.get_by_label("Deadline, date").fill(self.day(5).isoformat())
         expect(panel.locator("form .step-trouble")).to_be_hidden()
-        self.press(panel, "Save window")
-        self.saved("Window of Kant saved")
+        self.press(panel, "Save changes")
+        self.saved("Dates saved for “Kant”.")
         self.assertTrue(self.next_part().pinned)
 
         panel = self.show("series")
-        self.press(panel, "Edit window")
+        self.press(panel, "Edit dates")
         panel.get_by_label("Earliest start, date").fill(self.day(2).isoformat())
         expect(panel.locator("form .step-trouble")).to_contain_text(
-            f"Saving releases the fixed time {start_said(self.at(1, 10))}."
+            f"Saving will remove the fixed time of the block {at_said(self.at(1, 10))}."
         )
-        self.press(panel, "Save window")
-        self.saved("released the fixed time")
+        self.press(panel, "Save changes")
+        self.saved(f"Removed the fixed time {at_said(self.at(1, 10))}")
         self.assertFalse(self.next_part().pinned)
         self.assertGreaterEqual(self.next_part().start, self.at(2, 0))
         self.assert_no_js_errors()
@@ -233,14 +242,14 @@ class TestStepPanel(BrowserTestCase):
             with self.subTest(view):
                 panel = self.show(view)
                 expect(
-                    panel.locator(".step-planned, .step-trouble, .step-facts").filter(has_text="no room")
+                    panel.locator(".step-planned, .step-trouble, .step-blocks").filter(has_text="Unscheduled")
                 ).not_to_have_count(0)
-                expect(panel.get_by_role("button", name="Edit window")).to_be_visible()
+                expect(panel.get_by_role("button", name="Edit dates")).to_be_visible()
         panel = self.show("week")
-        self.press(panel, "Set exact time")
-        panel.get_by_label("Date:").fill(self.day(0).isoformat())
-        panel.get_by_label("Start time:").fill("07:00")
-        expect(panel.locator("form .step-trouble")).to_contain_text("The project starts")
+        self.press(panel, "Set fixed time")
+        panel.get_by_label("Date", exact=True).fill(self.day(0).isoformat())
+        panel.get_by_label("Start time", exact=True).fill("07:00")
+        expect(panel.locator("form .step-trouble")).to_contain_text("This project starts on")
         self.press(panel, "Cancel")
         editing.unpin_part(self.next_part(self.later))
 
@@ -249,13 +258,13 @@ class TestStepPanel(BrowserTestCase):
         replan()
         self.assertFalse(self.step.parts.exists())
         panel = self.show("series")
-        expect(panel).to_contain_text("no free time")
-        expect(panel).to_contain_text("Not planned yet")
+        expect(panel.locator(".step-window ~ .step-trouble")).to_contain_text("longer than the maximum block duration")
+        expect(panel.get_by_text("Unscheduled")).not_to_have_count(0)
         expect(panel.get_by_role("link", name="Open in week")).to_have_count(0)
-        self.press(panel, "Edit window")
+        self.press(panel, "Edit dates")
         panel.get_by_label("Earliest start, date").fill(self.day(1).isoformat())
-        self.press(panel, "Save window")
-        self.saved("Window of Kant saved")
+        self.press(panel, "Save changes")
+        self.saved("Dates saved for “Kant”.")
         self.assertEqual(self.stored().not_before, self.at(1, 0))
         self.assert_no_js_errors()
 
@@ -265,23 +274,23 @@ class TestStepPanel(BrowserTestCase):
         editing.place_part(self.next_part(), self.at(1, 9), 60)
         panel = self.show("week")
         self.press(panel, "Change time")
-        clock, said = panel.get_by_label("Start time:"), panel.locator("form .step-said")
+        clock, said = panel.get_by_label("Start time", exact=True), panel.locator("form .step-said")
         clock.fill("23:30")
-        expect(said).to_contain_text("Fixed for 1 h, ending at 00:30 the next day.")
+        expect(said).to_contain_text(f"Ends on {self.day(2):%A} {self.day(2).day} {self.day(2):%B} at 00:30.")
         clock.fill("11:00")
-        expect(said).to_contain_text("Fixed for 1 h, ending at 12:00.")
-        self.press(panel, "Fix time")
-        self.saved("Kant fixed at")
+        expect(said).to_contain_text("Ends at 12:00.")
+        self.fix(panel)
+        self.saved("Fixed “Kant” on")
         part = self.next_part()
         self.assertEqual((part.start, part.end), (self.at(1, 11), self.at(1, 12)))
 
         panel = self.show("week")
         self.press(panel, "Change time")
-        self.press(panel, "Change length")
-        panel.get_by_label("Length, minutes:").fill("90")
-        expect(said).to_contain_text("The step’s estimate changes from 1 h to 1 h 30 min.")
-        self.press(panel, "Fix time")
-        self.saved("Kant fixed at")
+        self.press(panel, "Change duration")
+        panel.get_by_label("Duration (min)").fill("90")
+        expect(said).to_contain_text("The estimated duration of this step will increase from 1 h to 1 h 30 min.")
+        self.fix(panel)
+        self.saved("Fixed “Kant” on")
         self.assertEqual((self.next_part().end, self.stored().duration_minutes), (self.at(1, 12, 30), 90))
 
         self.press(self.show("week"), "Schedule automatically")
@@ -292,26 +301,50 @@ class TestStepPanel(BrowserTestCase):
     def test_an_exact_time_outside_the_window_is_said_before_it_is_changed(self) -> None:
         editing.set_window(self.step, self.at(1, 9), self.at(3, 12))
         panel = self.show("week")
-        self.press(panel, "Set exact time")
-        panel.get_by_label("Date:").fill(self.day(0).isoformat())
-        expect(panel.get_by_text("This is before the earliest start. Edit the step window first.")).to_be_visible()
-        expect(panel.get_by_role("button", name="Fix time")).to_be_disabled()
-        panel.get_by_label("Date:").fill(self.day(3).isoformat())
-        panel.get_by_label("Start time:").fill("11:00")
-        expect(panel.locator("form .step-trouble")).to_contain_text("It would finish after the deadline.")
-        expect(panel.get_by_role("button", name="Fix time")).to_be_enabled()
+        self.press(panel, "Set fixed time")
+        panel.get_by_label("Date", exact=True).fill(self.day(0).isoformat())
+        expect(panel.get_by_text("This is before the earliest start. Edit the step's dates first.")).to_be_visible()
+        expect(panel.locator(FIX)).to_be_disabled()
+        panel.get_by_label("Date", exact=True).fill(self.day(3).isoformat())
+        panel.get_by_label("Start time", exact=True).fill("11:00")
+        expect(panel.locator("form .step-trouble")).to_contain_text(
+            "This block will finish 45 minutes after the deadline."
+        )
+        expect(panel.locator(FIX)).to_be_enabled()
         self.assert_no_js_errors()
 
     def test_an_exact_time_on_something_else_says_what_it_overlaps(self) -> None:
         Series.objects.create(title="Dentist", kind=Series.Kind.SINGLE, start=self.at(1, 10), duration_minutes=60)
         replan()
         panel = self.show("week")
-        self.press(panel, "Set exact time")
-        panel.get_by_label("Date:").fill(self.day(1).isoformat())
-        panel.get_by_label("Start time:").fill("10:00")
-        self.press(panel, "Fix time")
-        self.saved("It overlaps Dentist there.")
+        self.press(panel, "Set fixed time")
+        panel.get_by_label("Date", exact=True).fill(self.day(1).isoformat())
+        panel.get_by_label("Start time", exact=True).fill("10:00")
+        self.fix(panel)
+        self.saved("Overlaps with “Dentist”.")
         self.assertEqual(self.next_part().start, self.at(1, 10))
+        self.assert_no_js_errors()
+
+    def test_an_exact_time_says_what_it_would_overlap_before_it_is_saved(self) -> None:
+        Series.objects.create(title="Dentist", kind=Series.Kind.SINGLE, start=self.at(1, 10), duration_minutes=60)
+        replan()
+        stood = self.next_part().start
+        panel = self.show("week")
+        self.press(panel, "Set fixed time")
+        warned = panel.locator("form .step-trouble")
+        panel.get_by_label("Date", exact=True).fill(self.day(1).isoformat())
+        panel.get_by_label("Start time", exact=True).fill("10:00")
+        expect(warned).to_contain_text("This block will overlap “Dentist” by 1 hour.")
+        expect(panel.locator(FIX)).to_be_enabled()  # a warning, not a refusal
+        self.assert_accessible()
+        panel.get_by_label("Start time", exact=True).fill("09:00")
+        expect(warned).to_contain_text("This block will overlap “Dentist” by 45 minutes.")
+        panel.get_by_label("Start time", exact=True).fill("12:00")  # free: the warning goes
+        expect(warned).not_to_contain_text("overlap")
+
+        self.press(panel, "Cancel")
+        self.assertEqual((self.next_part().start, self.next_part().pinned), (stood, False))
+        self.assertFalse(Revision.objects.exists())  # asking saves nothing
         self.assert_no_js_errors()
 
     def _drop(self, day: int, hour: int) -> None:
@@ -329,16 +362,18 @@ class TestStepPanel(BrowserTestCase):
 
     def test_a_drop_outside_the_window_asks_first(self) -> None:
         editing.set_window(self.step, self.at(1, 10), self.at(2, 14))
-        asked = self.page.locator(".week-scope")
+        asked, monday = self.page.locator(".week-scope"), self.day(0)
 
         self._drop(0, 10)
-        expect(asked).to_contain_text(f"This is before the earliest start, {start_said(self.at(1, 10))}.")
+        expect(asked).to_contain_text(
+            f"This will also change the step's earliest start to {monday:%A} {monday.day} {monday:%B} at 10:00."
+        )
         asked.get_by_role("button", name="Cancel").click()
         expect(asked).to_have_count(0)
         self.assertEqual(self.stored().not_before, self.at(1, 10))
 
         self._drop(2, 13)
-        expect(asked).to_contain_text("It would end after the deadline")
+        expect(asked).to_contain_text("This block will finish 45 minutes after the deadline.")
         asked.get_by_role("button", name="Fix it here anyway").click()
         self.saved("Kant")
         self.assertEqual(self.next_part().start, self.at(2, 13))
@@ -356,36 +391,38 @@ class TestStepPanel(BrowserTestCase):
         for view, other in (VIEWS, VIEWS[::-1]):
             with self.subTest(view):
                 before = self.show(view)
-                expect(before.locator(".step-progress")).to_have_text("0 of 7 questions done · 1 h 45 min left")
-                self.press(before, "Log progress…")
+                expect(before.locator(".step-progress")).to_have_text(
+                    "0 of 7 questions completed · 1 h 45 min remaining"
+                )
+                self.press(before, "Log progress")
                 before.locator("input[name=reached]").fill("3")
                 before.locator("select[name=resume]").select_option("two_hours")
                 self.press(before, "Save progress")
-                self.saved("the rest continues")
+                self.saved("Work resumes")
 
                 panel = self.show(other)
-                expect(panel.locator(".step-progress")).to_contain_text("3 of 7 questions done")
+                expect(panel.locator(".step-progress")).to_contain_text("3 of 7 questions completed")
                 expect(panel.locator(".step-window")).not_to_contain_text("Any time")  # when it goes on shows there
-                self.press(panel, "Log progress…")
+                self.press(panel, "Log progress")
                 total, said = panel.locator("input[name=reached]"), panel.locator("form .step-said")
                 total.fill("3")
                 expect(panel.get_by_text("Enter a total from 4 to 7.")).to_be_visible()
                 expect(panel.get_by_role("button", name="Save progress")).to_be_disabled()
                 total.fill("5")
-                expect(said).to_have_text("2 more · 2 left")
+                expect(said).to_have_text("2 more questions · 2 remaining")
                 self.press(panel, "Save progress")
-                self.saved("the rest continues")
+                self.saved("Work resumes")
                 done = self.step.parts.filter(done_at__isnull=False).order_by("index")
                 self.assertEqual([part.amount for part in done], [3, 2])
 
                 panel = self.show(view)
-                self.press(panel, "Log progress…")
+                self.press(panel, "Log progress")
                 total = panel.locator("input[name=reached]")
                 total.fill("7")
-                expect(panel.locator("form .step-said")).to_have_text("2 more · finishes this step")
+                expect(panel.locator("form .step-said")).to_have_text("2 more questions · Step completed")
                 expect(panel.locator("select[name=resume]")).to_be_hidden()
                 self.press(panel, "Save progress")
-                self.saved("the step is finished")
+                self.saved("Step completed")
                 self.assertIsNotNone(self.stored().done_at)
 
                 for _ in range(3):  # back to the beginning
@@ -401,15 +438,15 @@ class TestStepPanel(BrowserTestCase):
             with self.subTest(view):
                 panel = self.show(view)
                 left = panel.locator(".step-progress")
-                expect(left).to_contain_text("left")
-                expect(left).not_to_contain_text("done")
-                self.press(panel, "Log progress…")
+                expect(left).to_contain_text("remaining")
+                expect(left).not_to_contain_text("completed")
+                self.press(panel, "Log progress")
                 panel.locator("input[name=minutes]").fill("2")
                 expect(panel.get_by_role("button", name="Save progress")).to_be_disabled()
                 panel.locator("input[name=minutes]").fill("20")
-                expect(panel.locator("form .step-said")).to_contain_text("20 min more")
+                expect(panel.locator("form .step-said")).to_contain_text("20 min worked · ")
                 self.press(panel, "Save progress")
-                self.saved("20 min done; the rest continues")
+                self.saved("20 minutes completed · Work resumes")
         self.assertEqual(self.step.parts.filter(done_at__isnull=False).count(), 2)
         self.assert_no_js_errors()
 
@@ -429,22 +466,22 @@ class TestStepPanel(BrowserTestCase):
         assert last is not None
         self.page.goto(self.url(f"{reverse('planner:week')}?start={self.monday}#part-{last.pk}"))
         dialog = self.page.locator(".week-detail")
-        expect(dialog.locator(".modal-part")).to_have_text("2/2")
-        expect(dialog).to_contain_text("Finish part 1 first.")
-        expect(dialog.get_by_role("button", name="Log progress…")).to_have_count(0)
-        expect(self.show("week", self.later)).to_contain_text("Finish step 1, Kant, first.")
+        expect(dialog.locator(".modal-part")).to_have_text("Block 2 of 2")
+        expect(dialog).to_contain_text("Complete block 1 first.")
+        expect(dialog.get_by_role("button", name="Log progress")).to_have_count(0)
+        expect(self.show("week", self.later)).to_contain_text("Complete “Kant” first.")
 
         panel = self.show("series")
         expect(panel.locator(".step-upcoming")).to_have_count(2)
-        expect(panel.get_by_role("button", name="Log progress…")).to_have_count(1)  # beside the next one only
-        self.press(panel, "Finish part")
+        expect(panel.get_by_role("button", name="Log progress")).to_have_count(1)  # for the next one only
+        self.press(panel, "Complete block")
         expect(panel.locator(".step-upcoming")).to_have_count(1)
-        expect(panel.get_by_role("button", name="Finish step")).to_be_visible()
+        expect(panel.get_by_role("button", name="Complete step")).to_be_visible()
         recorded = panel.locator(".step-completed")
         expect(recorded.locator("li")).to_be_hidden()
         recorded.locator("summary").click()
-        expect(recorded.locator("li")).to_contain_text("Part 1 · 1 h 10 min")
-        self.press(panel, "Reopen part 1")
+        expect(recorded.locator("li")).to_contain_text("Block 1 · 1 h 10 min")
+        self.press(panel, "Reopen block 1")
         expect(panel.locator(".step-upcoming")).to_have_count(2)
         self.assert_no_js_errors()
 
@@ -452,16 +489,16 @@ class TestStepPanel(BrowserTestCase):
 
     def test_notes_are_written_in_the_week_and_read_on_both_pages(self) -> None:
         dialog = self.show("week")
-        self.press(dialog, "Add notes")
-        notes = dialog.get_by_label("Notes:")
+        self.press(dialog, "Add description")
+        notes = dialog.get_by_label("Description", exact=True)
         expect(notes).to_be_focused()
         notes.fill("Section I\nand the preface")
-        self.press(dialog, "Save notes")
-        self.saved("Notes of Kant saved")
+        self.press(dialog, "Save description")
+        self.saved("Description saved for “Kant”.")
         expect(self.show("series").locator(".step-description")).to_have_text("Section I\nand the preface")
         dialog = self.show("week")
         expect(dialog.locator(".step-description")).to_have_text("Section I\nand the preface")
-        self.press(dialog, "Edit notes")
+        self.press(dialog, "Edit description")
         notes.fill("Something else")
         self.press(dialog, "Cancel")
         expect(dialog.locator(".step-description")).to_have_text("Section I\nand the preface")
@@ -475,7 +512,7 @@ class TestStepPanel(BrowserTestCase):
         expect(self.page.locator(".week-detail h3")).to_contain_text("1. Kant")
         self.show("series").get_by_role("link", name="Edit step").click()
         self.page.fill("#id_title", "Kant I")
-        self.page.get_by_role("button", name="save").click()
+        self.page.get_by_role("button", name="Save changes").click()
         expect(panel.locator(".step-progress")).to_be_visible()  # back to the step, open
         expect(panel.locator(".step-title")).to_have_text("Kant I")
         self.assert_no_js_errors()
@@ -485,15 +522,15 @@ class TestStepPanel(BrowserTestCase):
     def test_a_draft_is_never_thrown_away_by_something_else(self) -> None:
         held = "Save or cancel this edit first."
         dialog = self.show("week")
-        self.press(dialog, "Edit window")
-        self.press(dialog, "Set exact time")  # nothing typed: the other one opens instead
+        self.press(dialog, "Edit dates")
+        self.press(dialog, "Set fixed time")  # nothing typed: the other one opens instead
         expect(dialog.locator("form[data-editor]")).to_have_count(1)
         self.press(dialog, "Cancel")
-        self.press(dialog, "Edit window")
+        self.press(dialog, "Edit dates")
         due = dialog.get_by_label("Deadline, date")
         due.fill(self.day(5).isoformat())
         tries = {
-            "another editor": lambda: self.press(dialog, "Set exact time"),
+            "another editor": lambda: self.press(dialog, "Set fixed time"),
             "the cross": lambda: dialog.locator(".modal-close").click(),
             "Escape": lambda: due.press("Escape"),
             "the backdrop": lambda: self.page.mouse.click(5, 5),
@@ -510,9 +547,9 @@ class TestStepPanel(BrowserTestCase):
 
         panel, other = self.show("series"), self.page.locator(f"#step-{self.later.pk}")
         other.locator("summary").click()
-        self.press(panel, "Edit window")
+        self.press(panel, "Edit dates")
         panel.get_by_label("Deadline, date").fill(self.day(5).isoformat())
-        for name in ("Edit window",):
+        for name in ("Edit dates",):
             self.press(other, name)
             expect(panel.get_by_text(held)).to_be_visible()
             expect(other.locator("form[data-editor]")).to_have_count(0)
@@ -520,24 +557,24 @@ class TestStepPanel(BrowserTestCase):
         panel.locator("summary").first.click()
         expect(panel.get_by_label("Deadline, date")).to_have_value(self.day(5).isoformat())
         self.press(panel, "Cancel")
-        self.press(other, "Edit window")
+        self.press(other, "Edit dates")
         expect(other.locator("form[data-editor]")).to_have_count(1)
         self.assertFalse(Revision.objects.exists())
         self.assert_no_js_errors()
 
     def test_it_is_worked_by_keyboard_alone(self) -> None:
         dialog = self.show("week")
-        dialog.get_by_role("button", name="Edit window").focus()
+        dialog.get_by_role("button", name="Edit dates").focus()
         self.page.keyboard.press("Enter")
         expect(dialog.get_by_label("Earliest start, date")).to_be_focused()
         dialog.get_by_label("Deadline, date").fill(self.day(5).isoformat())
         dialog.get_by_label("Deadline, date").press("Enter")
-        self.saved("Window of Kant saved")
+        self.saved("Dates saved for “Kant”.")
         expect(self.page.locator(".week-event", has_text="Kant")).to_be_focused()
         self.assertEqual(self.stored().deadline, self.at(6, 0))
         # Tab stays inside the dialog, also from a text field
         dialog = self.show("week")
-        self.press(dialog, "Add notes")
+        self.press(dialog, "Add description")
         for _ in range(12):
             self.page.keyboard.press("Tab")
             self.assertTrue(self.page.evaluate("document.activeElement.closest('.week-detail') !== null"))
@@ -550,8 +587,8 @@ class TestStepPanel(BrowserTestCase):
         Series.objects.filter(pk=self.chain.pk).update(deadline=self.at(6, 12))
         replan()
         editors = {
-            "week": ["Edit window", "Set exact time", "Log progress…", "Edit notes"],
-            "series": ["Edit window", "Log progress…"],
+            "week": ["Edit dates", "Set fixed time", "Log progress", "Edit description"],
+            "series": ["Edit dates", "Log progress"],
         }
         for size in (NARROW, {"width": 1280, "height": 900}):
             self.page.set_viewport_size(size)  # type: ignore[arg-type]  # a plain dict of the two
@@ -567,7 +604,7 @@ class TestStepPanel(BrowserTestCase):
                         self.press(panel, "Cancel")
         self.page.set_viewport_size(NARROW)  # type: ignore[arg-type]
         panel = self.show("week")
-        self.press(panel, "Edit window")
+        self.press(panel, "Edit dates")
         boxes = [panel.locator("fieldset").nth(n).bounding_box() for n in (0, 1)]
         assert boxes[0] is not None and boxes[1] is not None
         self.assertGreaterEqual(boxes[1]["y"], boxes[0]["y"] + boxes[0]["height"])  # one group under the other
@@ -584,14 +621,14 @@ class TestStepPanel(BrowserTestCase):
         for view in VIEWS:
             with self.subTest(view):
                 panel = self.show(view)
-                panel.get_by_role("button", name="Edit window").tap()
+                panel.get_by_role("button", name="Edit dates").tap()
                 sizes = panel.locator("form input:not([type=hidden])").evaluate_all(
                     "fields => fields.map((field) => parseFloat(getComputedStyle(field).fontSize))"
                 )
                 self.assertEqual(sizes, [16] * 4)  # smaller, and an iPhone zooms in on them
                 panel.get_by_label("Deadline, date").fill(self.day(5).isoformat())
-                panel.get_by_role("button", name="Save window").tap()
-                self.saved("Window of Kant saved")
+                panel.get_by_role("button", name="Save changes").tap()
+                self.saved("Dates saved for “Kant”.")
                 self.assertEqual(self.stored().deadline, self.at(6, 0))
                 editing.set_window(self.step, None, None)
         self.assert_no_js_errors()

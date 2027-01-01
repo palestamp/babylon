@@ -182,14 +182,18 @@ def labelled(problem: Problem, seed: int) -> Problem:
 
 def student_problem(seed: int) -> Problem:
     """A calmer calendar, for which a right plan exists: you sleep, work and perhaps do sports, and one to three chains
-    ask for hours. Nothing is planned yet."""
+    ask for hours. Nothing is planned yet.
+
+    In one calendar of five Work is draining and the days have energy for it and for three hours more; in the others it
+    takes none."""
     rng = random.Random(seed)
+    tiring_work = seed % 5 == 2
     now, hour = at(12, 7, 7), timedelta(hours=1)
     daily, weekdays = "FREQ=DAILY", "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
     series = [
         SeriesSpec(1, "Sleep", Kind.RECURRING, 9, start=at(12, 6, 23), duration_minutes=480, rrule=daily),
         SeriesSpec(
-            2, "Work", Kind.RECURRING, 9, draining=True, start=at(12, 7, 9), duration_minutes=540, rrule=weekdays
+            2, "Work", Kind.RECURRING, 9, draining=tiring_work, start=at(12, 7, 9), duration_minutes=540, rrule=weekdays
         ),
     ]
     if rng.random() < 0.6:
@@ -223,5 +227,5 @@ def student_problem(seed: int) -> Problem:
             )
             for position in range(1, rng.randint(2, 4))
         ]
-    limits = Limits(2 * hour, 5 * hour, 15)
+    limits = Limits(2 * hour, (12 if tiring_work else 5) * hour, 15)
     return Problem(now, AMS, series, steps, limits=limits, horizon=timedelta(days=60))

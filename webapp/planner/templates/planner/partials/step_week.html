@@ -21,10 +21,11 @@
     <template x-if="step.planned.unpin && editor !== 'fix'">
       <form method="post" :action="step.planned.unpin">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-        <button type="submit" class="btn btn-link btn-sm p-0" title="The planner will choose a new time for this block if necessary.">Schedule automatically</button>
+        <button type="submit" class="btn btn-link btn-sm p-0">Schedule automatically</button>
       </form>
     </template>
   </div>
+  <template x-if="step.planned.unpin && editor !== 'fix'"><small class="text-muted">If you schedule it automatically, the planner will choose a new time for this block if necessary.</small></template>
   <template x-if="editor === 'fix'">
     <form method="post" :action="step.planned.fix.url" data-editor="fix" autocomplete="off" :aria-label="step.planned.fix.offer" @input="typed()" @keydown.escape.stop="escape()">
       {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
@@ -36,7 +37,7 @@
       <p class="step-wrong" role="alert" x-show="exact.wrong" x-text="exact.wrong"></p>
       <p class="step-said" role="status"><span x-text="exact.said"></span> <button type="button" class="btn btn-link btn-sm p-0" x-show="!draft.resize" @click="draft.resize = true; $nextTick(() => form().querySelector('input[type=number]').focus())">Change duration</button></p>
       <small class="text-muted" x-show="!step.planned.fix.done">The planner will keep this block at the selected time, even if your plan changes.</small>
-      <p class="step-trouble" role="status"><template x-for="warning in exact.warnings" :key="warning"><span x-text="`${warning} `"></span></template></p>
+      <p class="step-trouble" role="status"><template x-for="warning in [...exact.warnings, ...previews]" :key="warning"><span x-text="`${warning} `"></span></template></p>
       {% include './step_editor_end.html' with saved="step.planned.fix.done ? 'Save time' : 'Set fixed time'" off='exact.wrong' %}
     </form>
   </template>

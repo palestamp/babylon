@@ -7,7 +7,7 @@ from django.http import HttpResponseBase
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from planner.models import DayBudget, Step, StepPart
+from planner.models import DayBudget, Series, Step, StepPart
 from planner.services import history
 from planner.services.editing import PlannerError, set_day_budget
 from planner.services.retention import purge
@@ -120,6 +120,36 @@ class DayBudgetPageTests(FrozenClockMixin, TestCase):
         self.post(date="2026-12-07", minutes="60", usual="1")
 
         self.assertFalse(DayBudget.objects.exists())
+
+    def test_a_day_without_a_limit(self) -> None:
+        draining_chain(4, 90)  # six hours
+
+        self.post(date="2026-12-07", unlimited="1")
+
+        self.assertIsNone(DayBudget.objects.get().minutes)
+        page = self.client.get(reverse("planner:week"), HTTP_HOST="127.0.0.1")
+        monday = page.context["week"].days[0]
+        self.assertEqual(
+            (monday.budget, monday.own_budget, monday.energy_fill, monday.energy_over), (None, True, None, "")
+        )
+        self.assertContains(page, " · Unlimited")
+        self.assertContains(page, "Monday&#x27;s energy budget changed to Unlimited.")
+
+    def test_a_draining_event_over_the_budget_says_by_how_much(self) -> None:
+        for start, minutes in ((10, 300), (12, 240)):  # 10:00-15:00 and 12:00-16:00: six hours on the clock
+            Series.objects.create(
+                title="Course",
+                kind="single",
+                start=at(12, 7, start),
+                duration_minutes=minutes,
+                draining=True,
+                priority=1,
+            )
+
+        page = self.client.get(reverse("planner:week"), HTTP_HOST="127.0.0.1")
+
+        self.assertContains(page, ">6 h / 5 h<")
+        self.assertContains(page, "· 1 h over")
 
     def test_nonsense_is_a_warning_not_an_error(self) -> None:
         for data in ({"date": "someday", "minutes": "60"}, {"date": "2026-12-07", "minutes": "lots"}):

@@ -1,24 +1,27 @@
-{# A day's draining chain work against its daily budget, in the week's day head; opens to give the day a budget of its own. #}
+{# A day's draining activities against its energy budget, in the week's day head; opens to give the day a budget of its own. #}
+{% with id=day.date|date:'Ymd' %}
 <details class="week-budget{% if day.own_budget %} own{% endif %}{% if day.energy_over %} over{% endif %}">
   <summary>
-    <span class="energy-text">Energy <span class="energy-value">{{ day.energy }}</span></span>
-    {% if day.own_budget %}<span class="energy-own">own budget</span>{% endif %}
-    {% if day.energy_over %}<span class="energy-over">{{ day.energy_over }}</span>{% endif %}
+    <span class="energy-text">Energy · <span class="energy-value">{{ day.energy }}</span></span>
+    {% if day.energy_over %}<span class="energy-over">· {{ day.energy_over }}</span>{% endif %}
+    {% if day.own_budget %}<span class="energy-own">· Custom</span>{% endif %}
     {% if day.energy_fill is not None %}<span class="energy-meter" aria-hidden="true"><span style="width: {{ day.energy_fill }}%"></span></span>{% endif %}
   </summary>
   <div class="week-budget-form">
-  <form method="post" action="{% url 'planner:day_budget' %}">
+  <form method="post" action="{% url 'planner:day_budget' %}" aria-labelledby="budget-head-{{ id }}"
+        x-data="dayBudget({{ day.fixed_drained }})" data-minutes="{{ day.budget|default_if_none:'' }}">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}" />
     <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}" />
-    <label for="budget-{{ day.date|date:'Ymd' }}">Budget for {{ day.date|date:"D j M" }}</label>
+    <p id="budget-head-{{ id }}"><strong>Energy budget</strong> · {{ day.date|date:"l j F" }}</p>
+    <label for="budget-{{ id }}">Budget (min)</label>
+    <input id="budget-{{ id }}" class="form-control form-control-sm" type="number" name="minutes" min="0" max="1440" required x-model="minutes" :disabled="unlimited" aria-describedby="budget-hint-{{ id }}" />
+    <label class="week-budget-switch"><input type="checkbox" name="unlimited" value="1" x-model="unlimited" /> Unlimited</label>
+    <small id="budget-hint-{{ id }}">Draining activities count towards this budget. Overlapping time counts only once.</small>
+    <p class="week-budget-said" role="status" x-text="said"></p>
     <div class="week-budget-row">
-      <input id="budget-{{ day.date|date:'Ymd' }}" class="form-control form-control-sm" type="number" name="minutes" min="0" max="1440" step="5" required value="{{ day.budget|default_if_none:'' }}" />
-      <span>min</span>
-    </div>
-    <div class="week-budget-row">
-      <button type="submit" class="btn btn-default btn-sm">Save</button>
-      {% if day.own_budget %}<button type="submit" name="usual" value="1" class="btn btn-link btn-sm" formnovalidate>Usual budget</button>{% endif %}
+      <button type="submit" class="btn btn-default btn-sm">Save changes</button>
+      {% if day.own_budget %}<button type="submit" name="usual" value="1" class="btn btn-link btn-sm" formnovalidate>Restore default</button>{% endif %}
     </div>
   </form>
   {% if day.date in work_days %}
@@ -27,8 +30,9 @@
       <input type="hidden" name="next" value="{{ request.get_full_path }}" />
       <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}" />
       <button type="submit" class="btn btn-default btn-sm">Take day off</button>
-      <small>Clears your working hours and the work calendar from this day. Invitations stay.</small>
+      <small>The planner will ignore your working hours and work calendar for this day. Invitations will remain.</small>
     </form>
   {% endif %}
   </div>
 </details>
+{% endwith %}

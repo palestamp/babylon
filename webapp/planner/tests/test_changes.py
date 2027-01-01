@@ -27,7 +27,7 @@ class CompareTests(TestCase):
         late = replace(ON_TIME, end=at(12, 9, 10), late=True)
 
         self.assertEqual(
-            self.said(ON_TIME, late), [("Mon 7 Dec, 18:00", "Mon 7 Dec, 18:00, ends Wed 9 Dec, 10:00", "newly late")]
+            self.said(ON_TIME, late), [("Mon 7 Dec, 18:00", "Mon 7 Dec, 18:00, ends Wed 9 Dec, 10:00", "now late")]
         )
 
     def test_already_late_and_moving_again_is_only_a_move(self) -> None:
@@ -41,15 +41,13 @@ class CompareTests(TestCase):
         nowhere = replace(ON_TIME, start=None, end=None, unplaceable=True)
         pinned_out = replace(ON_TIME, start=None, end=None, late=True)
 
-        self.assertEqual(self.said(ON_TIME, nowhere), [("Mon 7 Dec, 18:00", "no free time", "newly without a place")])
-        self.assertEqual(self.said(nowhere, ON_TIME), [("no free time", "Mon 7 Dec, 18:00", "")])
-        self.assertEqual(
-            self.said(ON_TIME, pinned_out), [("Mon 7 Dec, 18:00", "no room before a fixed time", "newly late")]
-        )
+        self.assertEqual(self.said(ON_TIME, nowhere), [("Mon 7 Dec, 18:00", "Unscheduled", "now unscheduled")])
+        self.assertEqual(self.said(nowhere, ON_TIME), [("Unscheduled", "Mon 7 Dec, 18:00", "")])
+        self.assertEqual(self.said(ON_TIME, pinned_out), [("Mon 7 Dec, 18:00", "Unscheduled", "now late")])
 
     def test_a_new_step_has_not_moved_but_its_trouble_is_said(self) -> None:
         self.assertEqual(self.said(None, ON_TIME), [])
-        self.assertEqual(self.said(None, replace(ON_TIME, late=True))[0][::2], ("new", "newly late"))
+        self.assertEqual(self.said(None, replace(ON_TIME, late=True))[0][::2], ("New", "now late"))
 
     def test_the_step_just_ticked_off_is_left_out(self) -> None:
         self.assertEqual(self.said(ON_TIME, replace(ON_TIME, start=at(12, 7, 7), done=True)), [])
@@ -62,7 +60,7 @@ class CompareTests(TestCase):
         rows = compare(before, after)
 
         self.assertEqual([row.step for row in rows], [f"{n}. S" for n in range(1, 8)])
-        self.assertEqual(headline(rows), ["7 steps moved", "1 newly late"])
+        self.assertEqual(headline(rows), ["7 steps rescheduled", "1 step now late"])
         self.assertEqual(headline([]), [])
 
 
@@ -83,14 +81,16 @@ class MessageTests(FrozenClockMixin, TestCase):
 
         page = self.budget(0)
 
-        self.assertRegex(page, r"Monday’s budget changed from 300 to 0 min · [12] steps? moved\.")
+        self.assertRegex(
+            page, r"Monday&#x27;s energy budget changed to 0 minutes\. · [12] steps? (rescheduled|now unscheduled)"
+        )
         self.assertIn('<th scope="row">Reading – 1. Step 1</th>', page)
         self.assertEqual(page.count('class="undo-form"'), 1)
 
     def test_nothing_moved_leaves_the_confirmation_and_undo(self) -> None:
         page = self.budget(60)
 
-        self.assertIn("Monday’s budget changed from 300 to 60 min.", page)
+        self.assertIn("Monday&#x27;s energy budget changed to 1 hour.", page)
         self.assertNotIn("View changes", page)
         self.assertEqual(Revision.objects.count(), 1)
 

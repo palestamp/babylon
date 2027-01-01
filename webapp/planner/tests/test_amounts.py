@@ -118,7 +118,7 @@ class AmountTests(FrozenClockMixin, TestCase):
 
         self.assertEqual((done.amount, self.left().amount), (10, 40))
         for reached in (0, 60, 101):
-            with self.subTest(reached), self.assertRaisesMessage(PlannerError, "You were at 60 of 100 pages"):
+            with self.subTest(reached), self.assertRaisesMessage(PlannerError, "Enter a total from 61 to 100."):
                 editing.set_part_amount_done(self.next(), reached, "now", at(12, 7, 8, 30), reached=True)
 
     def test_what_is_refused(self) -> None:
@@ -126,7 +126,7 @@ class AmountTests(FrozenClockMixin, TestCase):
             with self.subTest(amount), self.assertRaisesMessage(PlannerError, "from 1 to 100"):
                 editing.set_part_amount_done(self.next(), amount, "hour", NOW)
         self.change(duration_minutes=8)
-        with self.assertRaisesMessage(PlannerError, "too little time"):
+        with self.assertRaisesMessage(PlannerError, "Too little time"):
             editing.set_part_amount_done(self.next(), 50, "hour", NOW)
         self.change(amount=None, unit="")
         with self.assertRaisesMessage(PlannerError, "in minutes only"):
@@ -147,7 +147,7 @@ class AmountTests(FrozenClockMixin, TestCase):
     def test_changing_what_a_step_under_way_is_counted_in(self) -> None:
         editing.set_part_amount_done(self.next(), 50, "now", at(12, 7, 7, 30))
 
-        self.assertIn("50 pages are already done", str(self.form(amount=50).errors))
+        self.assertIn("already completed 50 pages. Enter a total greater than 50.", str(self.form(amount=50).errors))
         form = self.form(amount=10, unit="chapters")
         self.assertTrue(form.is_valid(), form.errors)
         editing.save_step(form)

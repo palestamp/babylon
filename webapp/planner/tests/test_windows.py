@@ -126,7 +126,7 @@ class SetWindowTests(WindowCase):
             with self.assertRaisesMessage(PlannerError, "must be after the earliest start"):
                 editing.set_window(self.step, start, deadline)
         editing.set_done(self.step, True)
-        with self.assertRaisesMessage(PlannerError, "finished step"):
+        with self.assertRaisesMessage(PlannerError, "The dates of a completed step can't be changed."):
             editing.set_window(self.step, None, at(12, 20))
 
     def test_a_part_fixed_before_the_earliest_start_takes_it_along(self) -> None:
@@ -149,7 +149,7 @@ class InheritedTests(WindowCase):
         add_step(self.chain, deadline=at(12, 15))
         add_step(self.chain)
         steps = list(self.chain.steps.order_by("position"))
-        for deadline, expected in ((None, ["step 2", None, None]), (at(12, 12), ["the project"] * 3)):
+        for deadline, expected in ((None, ["“Step 2”", None, None]), (at(12, 12), ["the project"] * 3)):
             with self.subTest(deadline=deadline):
                 self.chain.deadline = deadline
                 found = inherited_deadlines(self.chain, steps)
@@ -166,7 +166,9 @@ class InheritedTests(WindowCase):
         self.assertEqual(before["deadline"]["said"], "Mon 14 Dec")
         self.assertNotIn("tighter", {k for k, v in before["inherited"].items() if v})
         self.assertNotIn("deadline", after)
-        self.assertEqual(after["inherited"]["said"], "The project is due Sat 19 Dec")
+        self.assertEqual(
+            after["inherited"]["said"], "The project is due on 19 December, so this step must be completed by then."
+        )
         self.assertTrue(after["inherited"]["tighter"])
 
 
@@ -186,9 +188,7 @@ class WindowPageTests(WindowCase):
                 self.assertRedirects(response, page, fetch_redirect_response=False)
                 step = self.stored()
                 self.assertEqual((step.not_before, step.deadline), (at(12, 9, 15), at(12, 21)))
-                self.assertContains(
-                    self.client.get(page), "Window of Kant saved: Wed 9 Dec · 15:00 → Sun 20 Dec", count=1
-                )
+                self.assertContains(self.client.get(page), "Dates saved for “Kant”.", count=1)
                 self.assertEqual(Revision.objects.count(), 1)
                 self.client.post(reverse("planner:undo"))
                 step = self.stored()
@@ -196,8 +196,8 @@ class WindowPageTests(WindowCase):
 
     def test_errors_go_beside_their_fields_and_nothing_is_saved(self) -> None:
         for data, errors in (
-            ({"start_1": "15:00"}, {"start": "Pick a date as well."}),
-            ({"deadline_1": "15:00"}, {"deadline": "Pick a date as well."}),
+            ({"start_1": "15:00"}, {"start": "Enter a date as well."}),
+            ({"deadline_1": "15:00"}, {"deadline": "Enter a date as well."}),
             (
                 {"start_0": "2026-12-09", "deadline_0": "2026-12-08"},
                 {"deadline": "The deadline must be after the earliest start."},
@@ -209,17 +209,17 @@ class WindowPageTests(WindowCase):
         self.assertFalse(Revision.objects.exists())
         self.assertIsNone(self.stored().not_before)
         plain = self.client.post(reverse("planner:step_window", args=[self.step.pk]), {"start_1": "15:00"})
-        self.assertContains(self.client.get(plain["Location"]), "Pick a date as well.")
+        self.assertContains(self.client.get(plain["Location"]), "Enter a date as well.")
 
     def test_it_says_what_it_released(self) -> None:
         editing.place_part(self.parts()[0], at(12, 8, 10))
         page = f"/planner/series/{self.chain.pk}/"
         window = step_panels(self.client.get(page).content.decode())[0]["window"]
-        self.assertEqual(window["pins"], [{"at": "2026-12-08T10:00", "said": "Tue 8 Dec · 10:00"}])
+        self.assertEqual(window["pins"], [{"at": "2026-12-08T10:00", "said": "on Tuesday at 10:00"}])
 
         self.post("step_window", self.step.pk, start_0="2026-12-09", next=page)
 
-        self.assertContains(self.client.get(page), "released the fixed time Tue 8 Dec · 10:00")
+        self.assertContains(self.client.get(page), "on Tuesday at 10:00")
 
     def test_a_window_in_trouble_says_so(self) -> None:
         for values, trouble in (
@@ -294,8 +294,8 @@ class PanelTests(WindowCase):
 
     def test_minutes_and_amounts(self) -> None:
         for values, progress in (
-            ({}, {"left": "4 h left"}),
-            ({"amount": 7, "unit": "questions"}, {"done": "0 of 7 questions done", "left": "4 h left"}),
+            ({}, {"left": "4 h remaining"}),
+            ({"amount": 7, "unit": "questions"}, {"done": "0 of 7 questions completed", "left": "4 h remaining"}),
         ):
             with fresh(self, str(values)):
                 Step.objects.filter(pk=self.step.pk).update(**values)
@@ -312,9 +312,9 @@ class PanelTests(WindowCase):
 
         self.assertEqual([part.amount for part in self.parts() if part.done_at], [3, 2])
         (panel,) = step_panels(self.client.get(f"/planner/series/{self.chain.pk}/").content.decode())
-        self.assertEqual(panel["progress"]["done"], "5 of 7 questions done")
+        self.assertEqual(panel["progress"]["done"], "5 of 7 questions completed")
         self.assertEqual(["reopen" in entry for entry in panel["completed"]], [False, True])
-        self.assertTrue(panel["completed"][1]["said"].endswith("Part 2 · 2 questions"))
+        self.assertTrue(panel["completed"][1]["said"].endswith("Block 2 · 2 questions"))
         refused = self.post("part_partly_done", self.parts()[2].pk, reached="9", resume="now")
         self.assertEqual(refused.status_code, 422)
 
@@ -326,9 +326,9 @@ class PanelTests(WindowCase):
         steps += week_steps(self.client.get("/planner/?start=2026-12-14").content.decode())
 
         self.assertEqual(len(self.parts()), 2)
-        self.assertEqual(steps[0]["finish"]["label"], "Finish part")
+        self.assertEqual(steps[0]["finish"]["label"], "Complete block")
         self.assertEqual(
-            [step.get("blocked") for step in steps[1:]], ["Finish part 1 first.", "Finish step 1, Kant, first."]
+            [step.get("blocked") for step in steps[1:]], ["Complete block 1 first.", "Complete “Kant” first."]
         )
 
     def test_a_short_part_is_only_finished(self) -> None:

@@ -45,7 +45,7 @@ class QuickAddTests(FrozenClockMixin, TestCase):
 
         _status, _where, said = self.event()
 
-        self.assertIn("It overlaps Work there.", said)
+        self.assertIn("Overlaps with “Work”.", said)
 
     def test_what_is_wrong_is_said_and_nothing_is_saved(self) -> None:
         for wrong in ({"title": ""}, {"date": "someday"}, {"minutes": "soon"}, {"date": "", "time": ""}):

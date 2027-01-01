@@ -20,18 +20,18 @@ from datetime import date, datetime, time, timedelta
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
+from django.utils import timezone
 
 from .. import palette
 from ..models import BusyTime, GoogleSync, Series
-from ..solver import Kind, Problem, SeriesSpec, Stretch, events_of
+from ..solver import Kind, Problem, SeriesSpec, Stretch, Times, events_of
 from . import config
-from .local_time import local_clock
 
 TITLE = "Work calendar"
 COLOR = palette.PRESS["Graphite"].color
 TRUSTED = timedelta(hours=1)  # how long the plan goes by a read before it blocks your working hours
 USUAL_HOURS = "Monday to Friday, 08:00–18:00"  # when no label says when you work
-UNREAD = "taken to be safe: the work calendar can't be read"
+UNREAD = "Working hours are treated as busy until the work calendar syncs."
 
 type Span = tuple[datetime, datetime]
 
@@ -130,18 +130,18 @@ class WorkCalendar:
 
     def warning(self, now: datetime) -> str:
         """What to tell you when it can't be read ("" when all is well)."""
+        times = Times(now, now, timezone.get_current_timezone())
         if self.read_at is None:
             said = "The work calendar hasn't synced yet. All working hours are treated as busy."
         elif self.is_overdue(now):
             said = (
                 "The work calendar hasn't synced for over an hour. All working hours are treated as busy until "
-                f"syncing resumes. The last successful sync was at {local_clock(self.read_at)}."
+                f"syncing resumes. The last successful sync was {times.at(self.read_at)}."
             )
         elif self.error:
-            until = local_clock(self.read_at + TRUSTED)
             said = (
-                f"The last successful sync was at {local_clock(self.read_at)}. "
-                f"The planner will use that information until {until}, then treat all working hours as busy."
+                f"The last successful sync was {times.at(self.read_at)}. "
+                f"The planner will use that information until {times.until(self.read_at + TRUSTED)}."
             )
         else:
             return ""

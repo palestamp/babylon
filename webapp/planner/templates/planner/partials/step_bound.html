@@ -6,6 +6,6 @@
   <div :id="$id('step-bound', '{{ name }}')">
     <small class="text-muted">{{ hint }}</small>
     <p class="step-wrong" role="alert" x-show="bounds.{{ name }}" x-text="bounds.{{ name }}"></p>
-    {% if name == 'deadline' %}<small class="text-muted" x-show="bounds.inherited" x-text="bounds.inherited ? `${bounds.inherited.said}.` : ''"></small>{% else %}<small class="text-muted" x-show="step.window.project_start" x-text="step.window.project_start ? `${step.window.project_start.said}.` : ''"></small>{% endif %}
+    {% if name == 'deadline' %}<small class="text-muted" x-show="bounds.inherited" x-text="bounds.inherited?.said || ''"></small>{% else %}<small class="text-muted" x-show="step.window.project_start" x-text="step.window.project_start?.said || ''"></small>{% endif %}
   </div>
 </fieldset>

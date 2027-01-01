@@ -12,7 +12,7 @@ from planner.models import DayBudget, Series, Step, StepPart
 from planner.services import scheduler as sch
 from planner.services.scheduler import Limits, replan
 
-from .helpers import NOW, at, make_chain, make_work, plan
+from .helpers import NOW, at, fresh, make_chain, make_work, plan
 
 LIMITS = Limits(block=timedelta(hours=2), daily=timedelta(hours=5), rest_per_hour=15)
 
@@ -75,7 +75,7 @@ class BlockLimitTests(TestCase):
 
         placement = result.placements[step.pk]
         self.assertTrue(placement.unplaceable)
-        self.assertIn("120-minute limit", placement.reason)
+        self.assertIn("maximum block duration of 120 minutes", placement.reason)
         self.assertTrue(result.placements[after.pk].unplaceable)  # nothing runs ahead of it
         self.assertEqual(result.placements[after.pk].reason, "")
 
@@ -133,18 +133,22 @@ class DailyLimitTests(TestCase):
         self.assertEqual(daily_totals(result, chain)[date(2026, 12, 7)], timedelta(hours=5))
         self.assertEqual(parts_of(result, steps[3])[0][0], at(12, 8, 8))  # the last hour waits for Tuesday
 
-    def test_work_does_not_use_up_the_budget(self) -> None:
-        make_work(draining=True)  # 09:00-18:00, draining, fixed
-        chain = learning(opens=time(18))
-        step = add_step(chain, 120)
+    def test_a_draining_event_uses_up_the_budget(self) -> None:
+        for draining, starts in ((True, at(12, 12, 18)), (False, at(12, 7, 18))):  # Saturday has no work
+            with fresh(self, f"{draining=}"):
+                make_work(draining=draining)  # 09:00-18:00
+                step = add_step(learning(opens=time(18), title=f"{draining}"), 120)
 
-        self.assertEqual(
-            parts_of(
-                run(limits=Limits(block=timedelta(hours=2), daily=timedelta(hours=2), rest_per_hour=15)),
-                step,
-            )[0][0],
-            at(12, 7, 18, 30),
-        )
+                self.assertEqual(parts_of(run(), step)[0][0], starts)
+
+    def test_time_under_two_draining_events_counts_once(self) -> None:
+        for title, hour in (("Lecture", 9), ("Lab", 10)):  # 09:00-12:00 together
+            Series.objects.create(
+                title=title, kind=Series.Kind.SINGLE, start=at(12, 7, hour), duration_minutes=120, draining=True
+            )
+        step = add_step(learning(opens=time(18), deadline=at(12, 8)), 120)
+
+        self.assertEqual(parts_of(run(), step)[0][0], at(12, 7, 18))  # 3 h + 2 h are just the 5 h of the day
 
     def test_finished_work_counts_towards_the_day(self) -> None:
         chain = learning()
@@ -191,7 +195,8 @@ class DayBudgetTests(TestCase):
         self.assertEqual(daily_totals(result, chain)[date(2026, 12, 7)], timedelta(hours=2))
         self.assertEqual(parts_of(result, steps[2])[0][0], at(12, 8, 8))
         self.assertEqual(
-            str(result.placements[steps[2].pk].parts[0].why), "Mon has no room left in the 120 min daily budget"
+            str(result.placements[steps[2].pk].parts[0].why),
+            "Monday's remaining energy budget is too small for this block.",
         )
 
     def test_a_bigger_budget_lets_the_day_take_more(self) -> None:
@@ -284,8 +289,8 @@ class LimitPageTests(TestCase):
         overview = self.client.get(reverse("planner:series_list"))
         detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(overview, "no free time")
-        self.assertContains(overview, "120-minute limit")  # the reason, in the chip's tooltip
-        self.assertContains(detail, "120-minute limit")
+        self.assertContains(overview, "Unscheduled")
+        self.assertContains(overview, "maximum block duration of 120 minutes")  # the reason, in the chip's tooltip
+        self.assertContains(detail, "maximum block duration of 120 minutes")
         step.refresh_from_db()
         self.assertTrue(step.unplaceable)

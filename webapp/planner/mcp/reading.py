@@ -13,6 +13,7 @@ from ..services import scheduler
 from ..services.amounts import work_left
 from ..services.overview import Standing, label_rows, standings
 from ..solver import in_minutes
+from ..step_panel import NO_TIME
 from .forms import WEEKDAYS, Data
 from .text import day_name, flags, footer, step_label, when
 
@@ -70,7 +71,7 @@ def _problems(snapshot: scheduler.Snapshot, result: scheduler.Plan, series: Seri
     lines = _unread(result)
     for step in result.unplaceable:
         if step.series_id in titles:
-            reason = result.placements[step.pk].reason or "no free time within the horizon"
+            reason = result.placements[step.pk].reason or NO_TIME
             lines.append(f"cannot place: t{step.pk} {titles[step.series_id]} – {step_label(step)}: {reason}")
     for step in result.late:
         if step.series_id in titles:

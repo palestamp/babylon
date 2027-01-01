@@ -156,8 +156,8 @@ class WeekFrameTests(TestCase):
 
         week = week_of(entry, whole)
 
-        self.assertEqual(week.days[0].blocks[0].label, "Driving theory – 3. Ch8 (1/2)")
-        self.assertEqual(week.days[1].blocks[0].label, "Driving theory – 3. Ch8")
+        self.assertEqual(week.days[0].blocks[0].label, "Driving theory · Ch8 · Block 1 of 2")
+        self.assertEqual(week.days[1].blocks[0].label, "Driving theory · Ch8")
 
 
 def monday_of_step(chain: Series) -> date:
@@ -224,12 +224,12 @@ class WeekPageTests(TestCase):
         page = self.get(start=monday.isoformat()).content.decode()
         detail = self.client.get(reverse("planner:series_detail", args=[yoga.pk])).content.decode()
 
-        self.assertIn('aria-label="overlaps Big 10:00-11:00">!</span>', page)
+        self.assertIn('aria-label="Overlaps with “Big”, 10:00–11:00.">!</span>', page)
         marked = page[page.index("week-event fixed overlaps") :].split(">", 1)[0]
         self.assertIn('data-kind="occurrence"', marked)  # it can be dragged and opened (#188)
         self.assertIn(reverse("planner:occurrence_skip", args=[yoga.pk]), page)
-        noted = detail[detail.index("overlaps Big 10:00-11:00") :]
-        self.assertIn("move to", noted.split("planner-item", 1)[0])
+        noted = detail[detail.index("Overlaps with “Big”, 10:00–11:00.") :]
+        self.assertIn("Skip this event", noted.split("planner-item", 1)[0])
 
     def test_blocks_partly_under_a_higher_priority_are_marked_and_say_where(self) -> None:
         monday = monday_of(timezone.localdate())
@@ -242,7 +242,7 @@ class WeekPageTests(TestCase):
         page = self.get(start=monday.isoformat()).content.decode()
 
         self.assertEqual(page.count("week-event fixed overlaps"), 1)
-        self.assertIn('aria-label="overlaps Big 10:30-11:00">!</span>', page)
+        self.assertIn('aria-label="Overlaps with “Big”, 10:30–11:00.">!</span>', page)
 
     def test_late_blocks_get_the_late_style(self) -> None:
         chain = make_chain(1, deadline=timezone.now() - timedelta(days=30), opens=time(9), closes=time(11))
@@ -251,7 +251,7 @@ class WeekPageTests(TestCase):
         page = self.get(start=monday_of_step(chain).isoformat()).content.decode()
 
         self.assertIn("week-event late", page)
-        self.assertIn("after its deadline", page)
+        self.assertIn("The planned finish is after the project", page)
 
     def test_finished_parts_are_dimmed(self) -> None:
         chain = make_chain(1, opens=time(9), closes=time(11))
@@ -321,7 +321,7 @@ class RestStripPageTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:week"), {"start": "2026-12-07"}).content.decode()
 
         self.assertEqual(page.count('class="week-rest"'), 1)
-        self.assertIn("rest 15 min", page)
+        self.assertIn("15 min of rest before the next draining activity.", page)
         self.assertIn('data-rest-per-hour="15"', page)
         self.assertIn('data-draining="1"', page)
 

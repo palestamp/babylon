@@ -235,6 +235,11 @@
   padding-bottom: 0;
 }
 
+.planner .planner-form-end a.btn-link {
+  margin-top: 0;
+  font-size: var(--fs); /* as the button beside it (site.css makes links larger) */
+}
+
 .planner .btn-primary.btn-sm {
   padding: 0.1rem 0.8rem;
 }
@@ -527,7 +532,7 @@
 }
 
 .planner-item .when {
-  flex: 0 0 7.2rem;
+  flex: 0 0 15rem; /* "Sat 16 Jan · 20:00–02:40 next day" on one line */
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -656,10 +661,6 @@
   white-space: nowrap;
 }
 
-.energy-own {
-  text-decoration: underline dotted;
-}
-
 .energy-over {
   color: var(--accent);
   font-weight: 650;
@@ -691,22 +692,54 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  width: 11rem;
-  padding: 0.5rem;
+  width: 15rem;
+  padding: 0.6rem;
   color: var(--ui-ink);
   background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
-.week-budget-row {
+/* under the first days it opens to the right, or the edge of the week would cut it off (the corner is the first child) */
+.week > :nth-child(-n + 4) .week-budget-form {
+  right: auto;
+  left: 0;
+}
+
+.week-budget-form p {
+  margin: 0;
+}
+
+.week-budget-form small {
+  color: var(--muted);
+}
+
+.week-budget-form label {
+  margin: 0;
+}
+
+.week-budget-form .week-budget-said {
+  color: var(--accent);
+}
+
+.week-budget-form .week-budget-said:empty {
+  display: none;
+}
+
+.week-budget-form input:disabled {
+  opacity: 0.45;
+}
+
+.week-budget-switch {
   display: flex;
   align-items: center;
   gap: 0.35rem;
 }
 
-.week-budget-row input {
-  width: 5.5rem;
+.week-budget-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .week-hours,
@@ -1204,6 +1237,55 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   flex: 3 1 16rem;
 }
 
+.add-step-fields label {
+  margin: 0;
+}
+
+.add-step-fields fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.add-step-fields legend {
+  margin: 0;
+  font-size: inherit;
+}
+
+.planner .series-changes {
+  margin: 1.5rem 0 0.5rem;
+  font-family: var(--ui);
+  font-size: var(--fs);
+  font-weight: 650;
+}
+
+.planner .form-hint {
+  display: block;
+}
+
+.planner-form-more {
+  flex: 1 1 10rem;
+}
+
+.planner-form-end {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* a project's status that says more when it is opened */
+.plan-why[open] > summary {
+  margin-bottom: 0.2rem;
+}
+
+.plan-why {
+  font-size: var(--fs-small);
+}
+
 /* ---- priorities, settings and forms ---- */
 .planner-levels {
   margin: 1rem 0;
@@ -1321,7 +1403,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 }
 
 /* only clouds have a size and a depth */
-.look:not(:has([name="event_shape"][value="clouds"]:checked)) .look-slider {
+.look:not(:has([name="event_shape"][value="clouds"]:checked)) :is(.look-slider, .look-hint) {
   display: none;
 }
 
@@ -1386,11 +1468,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   border-left: 6px solid var(--edge);
 }
 
-.planner-settings input[type="number"] {
-  display: inline-block;
-  width: 6rem;
-}
-
 .planner-form {
   max-width: 52rem;
 }
@@ -1438,15 +1515,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 .planner h5 {
   padding: 0;
   border: 0;
-}
-
-.planner-settings td:first-child,
-.planner-settings td:nth-child(2) {
-  white-space: nowrap;
-}
-
-.planner-settings td small {
-  margin-left: 0.3rem;
 }
 
 /* a name and its value, which may be long (the service account's address) */
@@ -1681,10 +1749,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
     margin-right: 2rem;
   }
 
-  .modal-head .modal-reason {
-    --aside: 3.9rem;
-  }
-
   .modal-quiet {
     flex-wrap: wrap;
   }
@@ -1742,64 +1806,23 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   line-height: inherit;
 }
 
-/* the reason a block is where it is: a small ? beside the name, with the text in a tip */
-.modal-tip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-left: 0.2rem;
-  border: 1.5px solid var(--muted);
-  border-radius: 50%;
-  color: var(--muted);
-  cursor: help;
-  font-family: var(--ui);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1;
-  vertical-align: 0.15em; /* its middle at the middle of the title's capitals */
-}
-
-/* over the title, in the free space between the series' name and the ×; a longer one pushes the unseen copy of the name
-   together, and so covers the name. Its bottom edge is in line with the rule under the name.
-   Fixed, or the dialog (it scrolls) would cut off what sticks out of it; without offsets it starts where the title
-   does */
-.modal-reason {
-  --aside: 4.8rem; /* the dialog's padding, and the room of the × */
-  position: fixed;
-  z-index: 3;
-  display: none;
-  width: calc(min(34rem, 100vw - 2rem) - var(--aside));
+/* why a block is where it is, a line that opens */
+.modal-why {
+  margin-top: 0.35rem;
   font-size: var(--fs-small);
-  pointer-events: none;
-  transform: translateY(calc(-100% - 1.4px));
 }
 
-.modal-head:has(.modal-tip:is(:hover, :focus)) .modal-reason {
-  display: flex;
+.modal-why > summary {
+  width: fit-content;
+  color: var(--muted);
+  text-decoration: underline dotted;
+  cursor: pointer;
 }
 
-.modal-reason-clear {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  visibility: hidden;
-  white-space: nowrap;
-}
-
-.modal-reason-clear::after {
-  content: "";
-  padding-left: 0.8rem;
-}
-
-.modal-reason-text {
-  flex: none;
-  max-width: 100%;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  line-height: 1.25;
+.modal-head .modal-note {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
 }
 
 .modal-dash {
@@ -1904,6 +1927,72 @@ button.week-event.assumed {
   margin-top: 2.5rem;
 }
 
+/* a setting: its name, its field, and what its value does */
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0.3rem 1.5rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.setting-name label {
+  display: block;
+  margin: 0;
+  font-weight: 590;
+}
+
+.setting-field,
+.setting-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.setting-switch {
+  margin-top: 0.3rem;
+}
+
+.setting-value input[type="number"] {
+  width: 7rem;
+}
+
+.setting-value input:disabled {
+  opacity: 0.45;
+}
+
+.setting-hint {
+  font-size: var(--fs-small);
+}
+
+.planner .setting-warning,
+.planner .series-trouble {
+  margin: 0.35rem 0 0;
+  color: var(--accent);
+  font-size: var(--fs-small);
+}
+
+.settings-more {
+  margin: 0.6rem 0;
+  font-size: var(--fs-small);
+}
+
+.settings-more > summary,
+.plan-why > summary {
+  cursor: pointer;
+  white-space: nowrap; /* the mark stays beside its word */
+}
+
+.connection {
+  margin: 0.4rem 0 0;
+}
+
+.connection dd {
+  margin: 0 0 0.3rem;
+  overflow-wrap: anywhere;
+}
+
 /* the second calendar within the Google block */
 .planner .planner-subtitle {
   margin: 1.75rem 0 0.5rem;
@@ -1938,6 +2027,32 @@ button.week-event.assumed {
 /* below the add form, so the page starts with the next step to work on */
 .steps-finished {
   margin-top: 2rem;
+}
+
+/* the heads of the columns at the right of every step's line */
+.steps-head {
+  display: flex;
+  gap: 0 1.1rem;
+  margin-top: 1.5rem;
+  padding: 0 0.5rem 0 4rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.steps-head-title {
+  flex: 1;
+}
+
+.steps-head + .steps {
+  margin-top: 0.2rem;
+}
+
+.step-name {
+  position: absolute; /* the columns have heads: only for a screen reader */
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .planner .steps-finished h3 {
@@ -2086,7 +2201,7 @@ button.week-event.assumed {
 
 .step-next,
 .step-due {
-  min-width: 5.2rem;
+  min-width: 6.5rem;
 }
 
 .step-more[open] .step-facts,
@@ -2225,8 +2340,70 @@ button.week-event.assumed {
   gap: 0.1rem 1rem;
 }
 
-.step-upcoming + .step-upcoming {
-  margin-top: 0.7rem;
+/* the blocks still to do, as a table like the others of the page */
+.planner .step-blocks {
+  width: 100%;
+  margin: 0.3rem 0 0;
+}
+
+.step-blocks .step-when {
+  font-weight: 590;
+}
+
+.step-blocks .chip {
+  margin-left: 0.6rem;
+}
+
+.planner .step-blocks .step-open {
+  padding-right: 0;
+  text-align: right;
+}
+
+@media (max-width: 767.98px) {
+  /* when and the link, and under them which block it is */
+  .planner table.step-blocks,
+  .planner .step-blocks tbody {
+    display: block;
+  }
+
+  .planner .step-blocks thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .planner .step-blocks tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0 0.5rem;
+    padding: 0.35rem 0;
+  }
+
+  .planner .step-blocks td {
+    grid-area: 2 / 2 / 3 / 4;
+    padding: 0;
+    color: var(--muted);
+  }
+
+  .planner .step-blocks td:first-child {
+    grid-area: 2 / 1;
+  }
+
+  .planner .step-blocks td:first-child::before {
+    content: "Block ";
+  }
+
+  .planner .step-blocks .step-when {
+    grid-area: 1 / 1 / 2 / 3;
+    color: var(--ink);
+  }
+
+  .planner .step-blocks .step-open {
+    grid-area: 1 / 3;
+    white-space: nowrap;
+  }
 }
 
 .planner .step-trouble,
@@ -2366,6 +2543,7 @@ button.week-event.assumed {
 @media (pointer: coarse) {
   .step-panel .btn,
   .step-panel .step-planned > a,
+  .step-blocks a,
   .step-completed > summary,
   .step-edit {
     display: inline-flex;
@@ -2416,8 +2594,16 @@ button.week-event.assumed {
   }
 
   .step-next:empty,
-  .step-due:empty {
+  .step-due:empty,
+  .steps-head {
     display: none;
+  }
+
+  .step-name {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
   }
 }
 
@@ -2444,8 +2630,8 @@ button.week-event.assumed {
     white-space: nowrap;
   }
 
-  .planner .series-table tr > :first-child { width: 33%; }
-  .planner .series-table tr > :last-child { width: 12%; }
+  .planner .series-table tr > :first-child { width: 28%; }
+  .planner .series-table tr > :last-child { width: 18%; }
 }
 
 .google-fold {
@@ -2469,7 +2655,7 @@ button.week-event.assumed {
 }
 
 /* the choice after a drop: which events of a recurring series, or a part or its whole step */
-.week-scope p {
+.week-scope :is(p, small, strong) {
   max-width: 15rem;
   margin: 0 0.25rem 0.25rem;
   font-size: var(--fs-small);
@@ -2478,6 +2664,8 @@ button.week-event.assumed {
 .week-scope {
   position: fixed;
   z-index: 40;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -2825,15 +3013,11 @@ button.week-event.assumed {
 
   .planner .series-table,
   .planner .series-table tbody,
-  .planner .series-table td,
-  .planner .planner-settings,
-  .planner .planner-settings tbody,
-  .planner .planner-settings td {
+  .planner .series-table td {
     display: block;
   }
 
-  .planner .series-table thead,
-  .planner .planner-settings thead {
+  .planner .series-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2841,8 +3025,7 @@ button.week-event.assumed {
     clip: rect(0 0 0 0);
   }
 
-  .planner .series-table tr,
-  .planner .planner-settings tr {
+  .planner .series-table tr {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -2851,13 +3034,11 @@ button.week-event.assumed {
     border-top: 1px solid var(--hair);
   }
 
-  .planner .series-table tr:first-child,
-  .planner .planner-settings tr:first-child {
+  .planner .series-table tr:first-child {
     border-top: 0;
   }
 
-  .planner .series-table td,
-  .planner .planner-settings td {
+  .planner .series-table td {
     padding: 0;
     border: 0;
   }
@@ -2866,9 +3047,7 @@ button.week-event.assumed {
     display: none;
   }
 
-  .planner .series-table td:first-child,
-  .planner .planner-settings td:first-child,
-  .planner .planner-settings td:last-child {
+  .planner .series-table td:first-child {
     flex-basis: 100%;
   }
 
@@ -2889,17 +3068,16 @@ button.week-event.assumed {
     content: "Depends on ";
   }
 
-  .planner .planner-settings td:nth-child(3)::before {
-    content: "default ";
-  }
-
   .planner .series-table td::before,
-  .planner .series-table td::after,
-  .planner .planner-settings td::before {
+  .planner .series-table td::after {
     color: var(--muted);
   }
 
-  .planner-settings input[type="number"] {
+  .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setting-value input[type="number"] {
     font-size: 16px; /* smaller makes iOS zoom in on focus */
   }
 
@@ -3293,6 +3471,15 @@ button.week-event.assumed {
   .planner .series-table td.plan-status {
     order: 0;
     flex: none;
+  }
+
+  .planner .series-table td.plan-status:has([open]) {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .planner .series-table .plan-repeat::before {
+    content: "Repeat ";
   }
 }
 

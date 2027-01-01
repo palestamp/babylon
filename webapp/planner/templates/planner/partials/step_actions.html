@@ -13,14 +13,15 @@
   <form method="post" :action="step.finish.log.url" class="step-section" data-editor="log" autocomplete="off" aria-label="Log progress" @input="typed()" @keydown.escape.stop="escape()">
     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
     <h4>Log progress</h4>
+    <template x-if="step.finish.log.before"><p class="step-label" x-text="`Previously completed · ${step.finish.log.before} ${step.finish.log.unit}`"></p></template>
     <div class="step-fields">
       <template x-if="step.finish.log.unit">
         <label><span x-text="`Total ${step.finish.log.unit} completed`" class="step-unit"></span>
-          <input type="number" name="reached" inputmode="numeric" x-model="draft.total" class="form-control form-control-sm" :min="step.finish.log.before + 1" :max="step.finish.log.total" :placeholder="`${step.finish.log.before} of ${step.finish.log.total} so far`" :aria-invalid="Boolean(amount.wrong)" required />
+          <input type="number" name="reached" inputmode="numeric" x-model="draft.total" class="form-control form-control-sm" :min="step.finish.log.before + 1" :max="step.finish.log.total" :aria-invalid="Boolean(amount.wrong)" required />
         </label>
       </template>
       <template x-if="!step.finish.log.unit">
-        <label><span x-text="`Minutes worked in this block (${step.finish.log.minutes} min)`"></span>
+        <label><span>Minutes worked in this block</span>
           <input type="number" name="minutes" inputmode="numeric" x-model="draft.minutes" class="form-control form-control-sm" min="5" :max="step.finish.log.minutes - 5" :aria-invalid="Boolean(amount.wrong)" required />
         </label>
       </template>

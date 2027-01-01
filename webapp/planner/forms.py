@@ -15,6 +15,7 @@ from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, Label, LabelTi
 from .services import config, work_calendar
 from .services.local_time import floor_minute, on_wall, wall
 from .services.windows import own_start
+from .solver import quoted
 
 WEEKDAYS = [("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun")]
 
@@ -49,6 +50,7 @@ DATE_HINT = "Leave the time blank to start from midnight."
 DEADLINE_HINT = "Leave the time blank to include the whole day."
 NEXT_DAY_HINT = "If the end time is the same as or earlier than the start, the hours end the next day."
 LENGTH = "Duration (min)"
+TITLE_REQUIRED = {"required": "Enter a title."}
 EARLIEST = "Earliest start"
 
 
@@ -136,7 +138,7 @@ class ColorForm(BootstrapFormMixin):
         color = palette.current(row.color)
         self.initial["color"] = _offered_color if row.pk is None else color
         if row.pk is not None and color not in dict(choices):
-            choices.append((color, "As it is"))
+            choices.append((color, "Current colour"))
         self.fields["color"] = forms.ChoiceField(choices=choices, widget=Swatches(), label="Colour")
 
 
@@ -147,7 +149,13 @@ def _offered_color() -> str:
 
 
 class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
-    weekdays = forms.MultipleChoiceField(choices=WEEKDAYS, required=False, widget=forms.CheckboxSelectMultiple)
+    weekdays = forms.MultipleChoiceField(
+        choices=WEEKDAYS,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label="Available days",
+        help_text="Only these days will be used, even if your schedule allows others.",
+    )
 
     class Meta:
         model = Series
@@ -190,6 +198,8 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
             "spread": "Spread evenly",
             "depends_on": "Depends on",
         }
+        help_texts = {"depends_on": "Work on this project begins after the selected projects are complete."}
+        error_messages = {"title": TITLE_REQUIRED}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -304,13 +314,14 @@ class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
                 self.add_error("time_start", "Enter both a start and an end time.")
             if all(moment is not None for moment in times) and not cleaned.get("weekdays"):
                 self.add_error("weekdays", "Select at least one day.")
-        elif any(moment is not None for moment in times):
-            self.add_error("all_time", "Clear the hours before selecting “Available at all times”.")
-        elif self.instance.pk and self.instance.times.exists():
+        elif any(moment is not None for moment in times) or self.instance.pk and self.instance.times.exists():
             self.add_error("all_time", "Remove the existing hours before selecting “Available at all times”.")
         elif self.instance.pk and self.instance.left_out_by.exists():
-            names = ", ".join(f'"{label}"' for label in self.instance.left_out_by.all())
-            self.add_error("all_time", f"Remove this schedule from the exclusions in {names} first.")
+            names = [label.name for label in self.instance.left_out_by.all()]
+            those = "excludes these hours. Remove that exclusion first."
+            if len(names) > 1:
+                those = "exclude these hours. Remove those exclusions first."
+            self.add_error("all_time", f"{quoted(names)} {those}")
         return cleaned
 
     def first_time(self) -> LabelTime | None:
@@ -343,7 +354,7 @@ class LabelTimeForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-a
         required=False,
         initial=[day for day, _ in WEEKDAYS],
         widget=forms.CheckboxSelectMultiple,
-        label="Days",
+        label="Repeat on",
         help_text="Leave all days unchecked to apply these hours once.",
     )
     time_start = forms.TimeField(widget=TimeInput(), label="From")
@@ -438,7 +449,8 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
             "amount": "Total",
             "not_before": EARLIEST,
         }
-        help_texts = {"title": STEP_TITLE_HINT}
+        help_texts = {"title": STEP_TITLE_HINT, "amount": "", "unit": ""}  # (the page says it once, above both)
+        error_messages = {"title": TITLE_REQUIRED, "duration_minutes": {"required": "Enter the step duration."}}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

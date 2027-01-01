@@ -7,8 +7,10 @@ from datetime import datetime
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from .models import Series
 from .services.weekview import Block, LabelBlock, Week
-from .services.windows import span_said
+from .services.windows import on_day, span_said
+from .solver import quoted
 from .step_panel import Data, Panels, present, url
 
 
@@ -18,10 +20,6 @@ def _day(moment: datetime) -> str:
 
 def _clock(moment: datetime) -> str:
     return date_format(timezone.localtime(moment), "H:i")
-
-
-def _when(moment: datetime) -> str:
-    return date_format(timezone.localtime(moment), "D j M, H:i")
 
 
 def _move(kind: str, pk: int, start: datetime, end: datetime, key: datetime | None) -> Data:
@@ -56,17 +54,31 @@ def _part(block: Block, panels: Panels) -> Data:
     return present(data)
 
 
+def _both_stay(block: Block, panels: Panels) -> str:
+    """Under an event of yours that repeats, as it does: what you can do with either."""
+    mine = {s.title for s in panels.series.values() if s.kind == Series.Kind.RECURRING and not s.imported}
+    others = {title for _, _, title in block.occurrence.overlaps}
+    if not (block.editable and block.occurrence.series.title in mine and others <= mine):
+        return ""
+    if len(others) > 1:
+        return "All events will remain scheduled. You can move, shorten or skip any of them."
+    return "Both events will remain scheduled. You can move, shorten or skip either event."
+
+
 def _item(block: Block, panels: Panels) -> Data:
     occurrence = block.occurrence
     series, step = occurrence.series, occurrence.step
     editable = block.editable
     data: Data = {
-        "label": f"{series.title}, {_when(occurrence.start)}–{_clock(occurrence.end)}",
+        "label": f"{series.title}, {span_said(occurrence.start, occurrence.end)}",
         "series": series.title,
         "series_url": url("series_detail", series.pk),
         "why": occurrence.why if not block.overlapping and not occurrence.no_room else "",
         "imported": series.imported,
-        "overlap": occurrence.why if block.overlapping else "",
+        "overlap": f"Overlaps with {quoted(dict.fromkeys(title for _, _, title in occurrence.overlaps))}."
+        if block.overlapping
+        else "",
+        "both": _both_stay(block, panels) if block.overlapping else "",
         "editable": editable,
         "google_url": series.google_url,
     }
@@ -76,10 +88,12 @@ def _item(block: Block, panels: Panels) -> Data:
     if occurrence.pinned:
         pinned = "Moved in Google Calendar" if series.imported else "Moved"
         if occurrence.moved_from and occurrence.moved_from != occurrence.start:
-            pinned += f" · Originally scheduled for {_when(occurrence.moved_from)}."
-        data["pinned"] = pinned
+            pinned += f" · Originally scheduled for {on_day(occurrence.moved_from)}."
+        data |= {"pinned": pinned, "why": ""}  # (it only says that again)
         if editable and occurrence.skip_pk is not None:
             data["restore"] = url("occurrence_restore", occurrence.skip_pk)
+    if not series.imported:
+        data["edit"] = url("series_edit", series.pk)
     if editable:
         move = _move("occurrence", series.pk, occurrence.start, occurrence.end, occurrence.key)
         data["move"] = move
@@ -95,10 +109,11 @@ def _label_item(block: LabelBlock, last_work_hours: bool) -> Data:
     editable = block.editable
     data: Data = {
         "when": span_said(occurrence.start, occurrence.end),
-        "label": f"{label.name} hours, {_when(occurrence.start)}–{_clock(occurrence.end)}",
+        "label": f"{label.name} hours, {span_said(occurrence.start, occurrence.end)}",
         "name": label.name,
         "url": url("label_edit", label.pk),
-        "moved": f"Originally scheduled for {_when(occurrence.moved_from)}."
+        "edit": url("label_edit", label.pk),
+        "moved": f"Originally scheduled for {on_day(occurrence.moved_from)}."
         if occurrence.pinned and occurrence.moved_from
         else "",
         "editable": editable,

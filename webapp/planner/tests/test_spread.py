@@ -181,7 +181,7 @@ class SpreadFormTests(TestCase):
         form = SeriesForm(self.data(spread="on", deadline_0=""))
 
         self.assertFalse(form.is_valid())
-        self.assertIn("needs a deadline", str(form.errors))
+        self.assertIn("Set a deadline to spread work evenly.", str(form.errors))
 
     def test_the_flag_is_saved_for_a_chain(self) -> None:
         form = SeriesForm(self.data(spread="on"))
@@ -217,4 +217,4 @@ class SpreadFormTests(TestCase):
 
         page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(page, "spread evenly")
+        self.assertContains(page, "Spread evenly")

@@ -19,14 +19,14 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         self.first, self.second, self.third = Step.objects.filter(series=self.chain).order_by("position")
 
     def test_steps_are_finished_in_order(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "earlier steps"):
+        with self.assertRaisesMessage(PlannerError, "Complete “Step 1” first."):
             editing.set_done(self.second, True, NOW)
 
         editing.set_done(self.first, True, at(12, 7, 18, 30))
         editing.set_done(self.second, True, at(12, 7, 19, 30))
 
         self.assertEqual(Step.objects.filter(done_at__isnull=False).count(), 2)
-        with self.assertRaisesMessage(PlannerError, "earlier steps"):
+        with self.assertRaisesMessage(PlannerError, "Complete “Step 3” first."):
             editing.set_done(self.first, True, NOW)  # already finished
 
     def test_finishing_early_pulls_the_tail_forward(self) -> None:
@@ -126,14 +126,14 @@ class StepEditingTests(FrozenClockMixin, TestCase):
 
     def test_a_time_keeps_the_chain_in_order_and_follows_finished_work(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 8))
-        with self.assertRaisesMessage(PlannerError, "Step 1 was finished"):
+        with self.assertRaisesMessage(PlannerError, "“Step 1” has recorded work until"):
             editing.place_part(self.second.parts.get(), at(12, 7, 7, 30))
 
         series = make_chain(0, title="Split", opens=None, closes=None)
         step = Step.objects.create(series=series, position=1, title="Long", duration_minutes=120, splittable=True)
         StepPart.objects.create(step=step, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 7, 14), end=at(12, 7, 15))
-        with self.assertRaisesMessage(PlannerError, "Part 1 of this step was finished"):
+        with self.assertRaisesMessage(PlannerError, "Block 1 of this step has recorded work until"):
             editing.place_part(two, at(12, 7, 9, 30))
 
     def test_a_step_that_was_never_placed_ends_when_ticked(self) -> None:
@@ -171,14 +171,14 @@ class StepEditingTests(FrozenClockMixin, TestCase):
         editing.set_done(self.second, True, at(12, 7, 19, 30))
         StepPart.objects.filter(step=self.third).update(done_at=at(12, 7, 21))  # the third was started
 
-        with self.assertRaisesMessage(PlannerError, "latest finished"):
+        with self.assertRaisesMessage(PlannerError, "Only the most recently completed step can be reopened."):
             editing.set_done(self.second, False)
 
     def test_only_the_latest_finished_step_can_be_reopened(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 19))
         editing.set_done(self.second, True, at(12, 7, 20))
 
-        with self.assertRaisesMessage(PlannerError, "latest finished"):
+        with self.assertRaisesMessage(PlannerError, "Only the most recently completed step can be reopened."):
             editing.set_done(self.first, False)
         editing.set_done(self.second, False)
 
@@ -199,7 +199,7 @@ class StepEditingTests(FrozenClockMixin, TestCase):
     def test_a_finished_step_cannot_be_moved(self) -> None:
         editing.set_done(self.first, True, at(12, 7, 19))
 
-        with self.assertRaisesMessage(PlannerError, "can't be moved"):
+        with self.assertRaisesMessage(PlannerError, "The dates of a completed step can't be changed."):
             editing.move_step(self.first, at(12, 9, 18))
 
     def test_added_steps_go_to_the_end_and_are_placed(self) -> None:
@@ -254,7 +254,7 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
         self.assertEqual((overlaps, change.moved_to), ([], at(12, 11, 12)))
         editing.restore_occurrence(change)
         self.assertFalse(Skip.objects.exists())
-        with self.assertRaisesMessage(PlannerError, "No such occurrence"):
+        with self.assertRaisesMessage(PlannerError, "This event is no longer scheduled at that time."):
             editing.place_occurrence(therapy, at(12, 9, 17), at(12, 11, 11))
         with self.assertRaisesMessage(PlannerError, "Nothing changed"):
             editing.place_occurrence(therapy, at(12, 8, 17), at(12, 8, 17))
@@ -289,7 +289,7 @@ class SeriesEditingTests(FrozenClockMixin, TestCase):
     def test_skipping_something_that_is_not_an_occurrence_is_refused(self) -> None:
         work = make_work()
 
-        with self.assertRaisesMessage(PlannerError, "No such occurrence"):
+        with self.assertRaisesMessage(PlannerError, "This event is no longer scheduled at that time."):
             editing.skip_occurrence(work, at(12, 8, 10))  # work starts at 09:00
 
     def test_the_form_clears_what_the_kind_does_not_use(self) -> None:

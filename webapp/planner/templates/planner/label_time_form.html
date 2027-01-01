@@ -1,7 +1,7 @@
 {% extends './base.html' %}
 
 {% block title %}
-  Edit hours for {{ label.name }} - Planner
+  {% if given.pk %}Edit hours for{% else %}Add hours to{% endif %} {{ label.name }} - Planner
 {% endblock %}
 
 {% block planner_main %}
@@ -16,7 +16,7 @@
       </div>
     </div>
 
-    <form method="post">
+    <form method="post" x-data="{ repeats: true, look() { this.repeats = Boolean(this.$root.querySelector('[name=weekdays]:checked')) } }" x-init="look()" @change="look()">
       {% csrf_token %}
       {{ form.non_field_errors }}
       <div class="form-group">
@@ -34,8 +34,13 @@
         {% include './partials/field.html' with field=form.time_end %}
       </div>
       <div class="planner-form-row">
-        {% include './partials/field.html' with field=form.first_day %}
-        {% include './partials/field.html' with field=form.last_day %}
+        <div class="form-group">
+          {{ form.first_day.errors }}
+          {{ form.first_day.label_tag }}
+          {{ form.first_day }}
+          <small class="text-muted" id="{{ form.first_day.auto_id }}_helptext" x-show="repeats">{{ form.first_day.help_text }}</small>
+        </div>
+        <div x-show="repeats" class="planner-form-more">{% include './partials/field.html' with field=form.last_day %}</div>
       </div>
       {% if retimes %}<p class="text-muted small">Changing the days, hours or start date replaces previous changes to the repeating schedule.</p>{% endif %}
       <button type="submit" class="btn btn-primary btn-sm">{% if given.pk %}Save changes{% else %}Add hours{% endif %}</button>
@@ -43,10 +48,10 @@
 
     {% if retimes %}
       <h5 class="mt-4">Changes to repeating hours</h5>
-      {% for retime in retimes %}
+      {% for retime, said in retimes %}
         <div class="planner-item">
-          <span class="when">from {{ retime.effective_from|date:"D j M Y" }}</span>
-          <span class="note">moved {{ retime.shift_minutes|stringformat:'+d' }} min, {{ retime.duration_minutes }} min long</span>
+          <span class="when">From {{ retime.effective_from|date:"D j M Y" }}</span>
+          <span class="note">{{ said }}</span>
           <form method="post" action="{% url 'planner:label_retime_remove' retime.pk %}" class="planner-actions">
             {% csrf_token %}<button type="submit" class="btn btn-default btn-sm">Remove change</button>
           </form>

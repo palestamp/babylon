@@ -14,6 +14,7 @@ from .services.amounts import Left, minutes_left, work_left
 from .services.editing.common import MIN_LENGTH
 from .services.windows import (
     Limit,
+    at_said,
     deadline_said,
     effective_deadline,
     inherited_deadlines,
@@ -21,11 +22,13 @@ from .services.windows import (
     own_start,
     span_said,
     start_said,
+    starts_on,
     timed,
 )
 from .solver import PartPlan, Placement, in_minutes
 
 Data = dict[str, object]
+NO_TIME = "No time is available for this step."
 
 
 def present(data: Data) -> Data:
@@ -147,19 +150,18 @@ class Panels:
             },
             "project_start": series.not_before
             and starts_later
-            and {"at": local_iso(series.not_before), "said": f"This project starts on {start_said(series.not_before)}"},
+            and {"at": local_iso(series.not_before), "said": f"This project starts on {starts_on(series.not_before)}."},
             "inherited": inherited
             and {
                 "at": local_iso(inherited.moment),
-                "said": f"{inherited.source[:1].upper()}{inherited.source[1:]} is due on {deadline_said(inherited.moment)}",
+                "said": inherited.said,
                 "whose": inherited.whose,
                 "tighter": due == inherited,
             },
             "now": local_iso(self.now),
             "left": self.minutes_left(step),
-            "left_said": _hm(self.minutes_left(step)),
             "finish": local_iso(placement.end) if placement.end is not None else "",
-            "pins": [{"at": local_iso(part.start), "said": start_said(part.start)} for part in pinned],
+            "pins": [{"at": local_iso(part.start), "said": at_said(part.start)} for part in pinned],
             "trouble": self.trouble(step),
         }
         return present(data)
@@ -171,10 +173,7 @@ class Panels:
         if start is not None and due is not None and start >= due.moment:
             return f"The earliest start is after {due.whose}."
         if placement.unplaceable or any(part.no_room for part in placement.parts):
-            reason = placement.reason
-            return (
-                f"{reason[:1].upper()}{reason[1:].rstrip('.')}." if reason else "No time is available for this block."
-            )
+            return placement.reason or NO_TIME
         if due is not None and placement.end is not None and placement.end > due.moment:
             return f"The planned finish is after {due.whose}."
         return ""
@@ -227,6 +226,7 @@ class Panels:
         if editable and pk is not None:
             data["fix"] = {
                 "url": url("part_fix", pk),
+                "preview": url("part_preview", pk) if not part.done else "",
                 "offer": "Correct time" if part.done else "Change time" if pinned else "Set fixed time",
                 "date": f"{timezone.localdate(part.start)}",
                 "time": f"{timezone.localtime(part.start):%H:%M}",

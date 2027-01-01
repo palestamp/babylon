@@ -1,4 +1,4 @@
-{# The one dialog of the week, for the block that is `selected` (its data: `planner/dialogs.py`). It is built anew for every block that is opened, so nothing typed or chosen for one is there for the next. Its forms are saved in the background (`static/planner/js/week-save.js`). A step has its own part of it (`step_week.html`); the time fields of events and labels open with "Move" (dragging is the usual way). #}
+{# The one dialog of the week, for the block that is `selected` (its data: `planner/dialogs.py`). It is built anew for every block that is opened, so nothing typed or chosen for one is there for the next. Its forms are saved in the background (`static/planner/js/week-save.js`). A step has its own part of it (`step_week.html`); the time fields of events and labels open with "Move" / "Change hours" (dragging is the usual way). #}
 <template x-for="item in (selected ? [selected] : [])" :key="item.id">
   <div class="week-modal" role="dialog" aria-modal="true" :aria-label="item.label" x-init="$nextTick(() => $el.querySelector('.modal-close').focus())" @keydown.tab="keepFocus($event, $el)">
     <div class="week-modal-backdrop" @click="close()"></div>
@@ -10,12 +10,11 @@
           <div>
             <h3><a :href="item.url" title="Open schedule" x-text="item.name"></a></h3>
             <div class="chips modal-status">
-              <span class="chip" title="Projects using this schedule can be planned during these hours.">Schedule</span>
               <template x-if="item.moved"><span class="chip" x-text="item.moved"></span></template>
               <template x-if="item.restore">
                 <form method="post" :action="item.restore" class="planner-inline">
                   {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                  <button type="submit" class="btn btn-link btn-sm p-0" title="This will restore the original start time and duration.">Restore original time</button>
+                  <button type="submit" class="btn btn-link btn-sm p-0">Restore original time</button>
                 </form>
               </template>
             </div>
@@ -24,13 +23,6 @@
         <template x-if="item.of === 'item'">
           <div>
             <template x-if="item.step"><p class="modal-series"><a :href="item.series_url" title="Open project" x-text="item.series"></a></p></template>
-            {# the text of the ?: beside the series' name, of which it has an unseen copy to keep clear of #}
-            <template x-if="item.why">
-              <div class="modal-reason" aria-hidden="true">
-                <template x-if="item.step"><span class="modal-reason-clear" x-text="item.series"></span></template>
-                <span class="modal-reason-text" x-text="item.why"></span>
-              </div>
-            </template>
             <h3>
               <template x-if="item.step">
                 <span><a :href="item.step.url" title="Open step" x-text="`${item.step.position}. ${item.step.title || ''}`"></a>
@@ -39,7 +31,6 @@
               </template>
               <template x-if="!item.step"><a :href="item.series_url" title="Open event" x-text="item.series"></a></template>
               <template x-if="item.imported">{% include './google.html' %}</template>
-              <template x-if="item.why"><span class="modal-tip" tabindex="0" role="note" :aria-label="`Why this time? ${item.why}`">?</span></template>
             </h3>
             <template x-if="item.pinned || item.overlap">
               <div class="chips modal-status">
@@ -47,15 +38,19 @@
                 <template x-if="item.restore">
                   <form method="post" :action="item.restore" class="planner-inline">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" class="btn btn-link btn-sm p-0" title="This will restore the original start time and duration.">Restore original time</button>
+                    <button type="submit" class="btn btn-link btn-sm p-0">Restore original time</button>
                   </form>
                 </template>
-                <template x-if="item.overlap"><span class="chip chip-late" title="Both events will remain scheduled." x-text="item.overlap"></span></template>
+                <template x-if="item.overlap"><span class="chip chip-late" x-text="item.overlap"></span></template>
               </div>
             </template>
           </div>
         </template>
         <template x-if="item.when"><p class="step-label" x-text="item.when"></p></template>
+        <template x-if="item.why"><details class="modal-why"><summary>Why this time?</summary><p x-text="item.why"></p></details></template>
+        <template x-if="item.both"><p class="modal-note" x-text="item.both"></p></template>
+        <template x-if="item.restore"><p class="modal-note">Restore original time: this will restore the original start time and duration.</p></template>
+        <template x-if="item.of === 'label'"><p class="modal-note">Projects using this schedule can be planned during these hours.</p></template>
       </header>
 
       <template x-if="item.step"><div class="step-panel" x-data="stepPanel(item.step)">{% include './step_week.html' %}</div></template>
@@ -73,28 +68,29 @@
                 <option value="all" x-text="item.of === 'label' ? 'All repeating hours' : 'All events'"></option>
               </select>
             </template>
-            <input type="date" name="when_0" :value="item.move.date" class="form-control form-control-sm" aria-label="date" required />
-            <input type="time" name="when_1" :value="item.move.from" class="form-control form-control-sm" aria-label="start time" required />
+            <input type="date" name="when_0" :value="item.move.date" class="form-control form-control-sm" aria-label="Date" required />
+            <input type="time" name="when_1" :value="item.move.from" class="form-control form-control-sm" aria-label="Start time" required />
             <span class="modal-dash" aria-hidden="true">–</span>
-            <input type="time" name="end" :value="item.move.to" class="form-control form-control-sm" aria-label="end time" required />
-            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            <input type="time" name="end" :value="item.move.to" class="form-control form-control-sm" aria-label="End time" required />
+            <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
           </form>
         </section>
       </template>
 
-      <template x-if="!item.step && (item.skip || item.move || item.google_url)">
+      <template x-if="!item.step && (item.skip || item.move || item.edit || item.google_url)">
         <footer class="modal-foot">
           <div class="modal-primary">
             <template x-if="item.work"><small class="text-muted">Skipping these hours will also remove work calendar restrictions for this day. Invitations will remain.</small></template>
           </div>
           <div class="modal-quiet">
             <template x-if="item.move"><button type="button" class="btn btn-default btn-sm" x-show="!timing" @click="timing = true" x-text="item.of === 'label' ? 'Change hours' : 'Move'"></button></template>
+            <template x-if="item.edit"><a :href="item.edit" x-text="item.of === 'label' ? 'Edit schedule' : 'Edit event'"></a></template>
             <template x-if="item.google_url"><a :href="item.google_url" target="_blank" rel="noopener">Open in Google Calendar</a></template>
             <template x-if="item.skip">
               <form method="post" :action="item.skip.url">
                 {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
                 <input type="hidden" name="start" :value="item.skip.start" />
-                <button type="submit" class="btn btn-outline-danger btn-sm" x-text="item.of === 'label' ? 'Skip these hours' : 'Skip this event'"</button>
+                <button type="submit" class="btn btn-outline-danger btn-sm" x-text="item.of === 'label' ? 'Skip these hours' : 'Skip this event'"></button>
               </form>
             </template>
           </div>

@@ -42,10 +42,10 @@ class TestAdd(BrowserTestCase):
 
         self.page.mouse.click(*self.at(3, 14, 15))
         dialog = self.page.locator(".week-new .week-detail")
-        expect(dialog.get_by_label("start time")).to_have_value("14:15")
-        expect(dialog.get_by_label("duration in minutes")).to_have_value("60")
+        expect(dialog.get_by_label("Start time")).to_have_value("14:15")
+        expect(dialog.get_by_label("Duration (min)")).to_have_value("60")
         dialog.get_by_label("Title").fill("Dentist")
-        dialog.get_by_role("button", name="Save").click()
+        dialog.get_by_role("button", name="Create event").click()
 
         expect(self.page.locator(".week-event", has_text="Dentist")).to_have_count(1)
         event = Series.objects.get()
@@ -65,8 +65,8 @@ class TestAdd(BrowserTestCase):
                 self.page.mouse.move(*self.at(3, *to), steps=5)
                 expect(self.page.locator(".week-select")).to_be_visible()
                 self.page.mouse.up()
-                expect(dialog.get_by_label("start time")).to_have_value("14:15")
-                expect(dialog.get_by_label("duration in minutes")).to_have_value("45")
+                expect(dialog.get_by_label("Start time")).to_have_value("14:15")
+                expect(dialog.get_by_label("Duration (min)")).to_have_value("45")
                 self.page.keyboard.press("Escape")
                 expect(dialog).to_have_count(0)
 
@@ -96,7 +96,7 @@ class TestAdd(BrowserTestCase):
 
     def test_a_project_and_a_step_are_added_by_keyboard_on_a_phone(self) -> None:
         self.open(375, 800)
-        add = self.page.get_by_role("button", name="Add")
+        add = self.page.get_by_role("button", name="Add", exact=True)
         dialog = self.page.locator(".week-new .week-detail")
 
         add.focus()
@@ -111,22 +111,22 @@ class TestAdd(BrowserTestCase):
         add.click()
         self.page.get_by_role("button", name="Step", exact=True).click()
         dialog.get_by_label("Title").fill("Chapter 1")
-        dialog.get_by_label("duration in minutes").fill("30")
-        dialog.get_by_role("button", name="Save").click()
+        dialog.get_by_label("Duration (min)").fill("30")
+        dialog.get_by_role("button", name="Add step").click()
         expect(self.page.locator("#messages")).to_contain_text("Added Chapter 1 to Reading")
         self.assertEqual(Step.objects.get().duration_minutes, 30)
         self.assert_no_js_errors()
 
     def test_a_refusal_keeps_what_was_typed(self) -> None:
         self.open()
-        self.page.get_by_role("button", name="Add").click()
+        self.page.get_by_role("button", name="Add", exact=True).click()
         self.page.get_by_role("button", name="Event", exact=True).click()
         dialog = self.page.locator(".week-new .week-detail")
         dialog.get_by_label("Title").fill("   ")  # the browser lets it through, the form doesn't
 
-        dialog.get_by_role("button", name="Save").click()
+        dialog.get_by_role("button", name="Create event").click()
 
-        expect(dialog.locator(".add-errors")).to_contain_text("required")
+        expect(dialog.locator(".add-errors")).to_contain_text("Enter a title.")
         expect(dialog.get_by_label("Title")).to_have_value("   ")
         dialog.get_by_role("button", name="Cancel").click()
         expect(dialog).to_have_count(0)
@@ -144,5 +144,5 @@ class TestAdd(BrowserTestCase):
         column: Any = page.locator(".week-col").nth(0).bounding_box()
         page.touchscreen.tap(column["x"] + 30, column["y"] + column["height"] * 3 / 18)
 
-        expect(page.locator(".week-new").get_by_label("start time")).to_have_value("09:00")
+        expect(page.locator(".week-new").get_by_label("Start time")).to_have_value("09:00")
         expect(page.locator(".week-new .week-detail")).to_be_visible()  # the tap didn't go on to close it

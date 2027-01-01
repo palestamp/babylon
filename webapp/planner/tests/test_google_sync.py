@@ -330,7 +330,7 @@ class ReadOnlyTests(GoogleCase):
             ),
         }
         for name, change in changes.items():
-            with self.subTest(name), self.assertRaisesMessage(PlannerError, "comes from Google Calendar"):
+            with self.subTest(name), self.assertRaisesMessage(PlannerError, "is synced from Google Calendar"):
                 change()
         self.assertTrue(Series.objects.filter(pk=self.series.pk).exists())
 

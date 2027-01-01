@@ -7,6 +7,7 @@ from django.conf import settings
 from django.db import transaction
 
 from ..models import Label, Setting
+from ..solver import counted
 from .clouds import DEPTHS, SIZES
 
 UNLIMITED = -1  # only for the global daily budget, including a legacy environment default of 0
@@ -20,13 +21,28 @@ class Definition:
     key: str
     label: str
     unit: str
-    help: str  # "" when the page is clear without it
+    help: str  # "" when the page is clear without it; {value} is the value in words
     default: int
     minimum: int = 0
     options: tuple[tuple[str, str], ...] = ()  # of a choice: its name in the page's CSS, and what you read
     maximum: int | None = None  # of a slider
     ends: tuple[str, str] = ("", "")  # of a slider: what its least and its most mean
     unbounded: int | None = None
+    help_zero: str | None = None  # instead of `help`: when it is 0...
+    help_unbounded: str | None = None  # ...or has no bound
+
+    @property
+    def unit_name(self) -> str:
+        """One of what it is counted in."""
+        return {"min": "minute", "hours": "hour", "days": "day"}.get(self.unit, "")
+
+    def hint(self, value: int) -> str:
+        """What a value does (the page follows what you type with the same texts, `settings.js`)."""
+        if value == self.unbounded and self.help_unbounded is not None:
+            return self.help_unbounded
+        if value == 0 and self.help_zero is not None:
+            return self.help_zero
+        return self.help.replace("{value}", counted(value, self.unit_name))
 
     @property
     def switch_label(self) -> str:
@@ -132,8 +148,10 @@ def definitions() -> list[Definition]:
             "freeze_hours",
             "Avoid rescheduling within",
             "hours",
-            "The planner can reschedule upcoming work at any time.",
+            "The planner tries to keep blocks starting within the next {value} in place. "
+            "Missed blocks and higher-priority work can still change the plan.",
             0,
+            help_zero="The planner can reschedule upcoming work at any time.",
         ),
         Definition(
             "max_daily_minutes",
@@ -143,18 +161,21 @@ def definitions() -> list[Definition]:
             "Fixed activities can exceed the budget.",
             settings.PLANNER_MAX_DAILY_MINUTES or UNLIMITED,
             unbounded=UNLIMITED,
+            help_zero="The planner won't schedule draining work automatically. Fixed activities will remain.",
         ),
         Definition(
             "rest_minutes_per_hour",
             "Rest per hour",
             "min",
-            "Rest is rounded up to the nearest 5 minutes.",
+            "Allow {value} of rest after each hour of draining activity. Rest is rounded up to the nearest 5 minutes.",
             settings.PLANNER_REST_MINUTES_PER_HOUR,
+            help_zero="Draining activities can be scheduled directly after one another.",
         ),
         Definition(
             "full_block_minutes",
             "Rest calculation limit",
             "min",
+            "Rest accumulates for up to {value} of draining activity. "
             "Longer activities still count in full towards your energy budget.",
             120,
             minimum=5,
@@ -168,6 +189,7 @@ def definitions() -> list[Definition]:
             30,
             minimum=1,
             unbounded=0,
+            help_unbounded="",
         ),
         *LOOKS,
     ]
@@ -180,9 +202,10 @@ def values() -> dict[str, int]:
     return found | {d.key: d.default for d in LOOKS if not d.allows(found[d.key])}
 
 
-def look() -> dict[str, str]:
-    """How events look (one query): the name of what is picked, or the step of a slider, by `pattern`, `shape`, ..."""
-    stored = values()
+def look(stored: dict[str, int] | None = None) -> dict[str, str]:
+    """How events look (one query, unless the values are at hand): the name of what is picked, or the step of a slider,
+    by `pattern`, `shape`, ..."""
+    stored = stored or values()
     return {d.key.removeprefix(LOOK): d.options[stored[d.key]][0] if d.options else str(stored[d.key]) for d in LOOKS}
 
 

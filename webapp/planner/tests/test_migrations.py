@@ -1,7 +1,7 @@
 """Migrations that change what you entered."""
 
 import json
-from datetime import time
+from datetime import date, time
 from typing import Any
 
 from django.core import serializers
@@ -10,7 +10,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
-from planner.models import Label, LabelTime, Revision, Series
+from planner.models import DayBudget, Label, LabelTime, Revision, Series, Setting
 from planner.services import history
 from planner.services.local_time import wall
 
@@ -86,3 +86,47 @@ class ChainHoursTests(TransactionTestCase):
             self.assertEqual(hours, {"Kept": time(20), "Gone": time(8)})
         self.assertEqual(LabelTime.objects.count(), 2)
         self.assertEqual(Series.objects.get(title="Kept").pk, kept.pk)
+
+
+class EnergyLimitTests(TransactionTestCase):
+    """0 was "no limit" for every day; now it is none, and no limit is a value of its own."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.addCleanup(self.migrate, None)
+        self.old = self.migrate("0031_plain_hints")
+
+    def migrate(self, name: str | None) -> Any:
+        executor = MigrationExecutor(connection)
+        target = [("planner", name)] if name else executor.loader.graph.leaf_nodes()
+        executor.migrate(target)
+        return executor.loader.project_state(target).apps
+
+    def snapshot(self, value: int) -> str:
+        fields = {"key": "max_daily_minutes", "value": value}
+        return json.dumps({"Setting": [{"model": "planner.setting", "pk": 1, "fields": fields}]})
+
+    def test_no_limit_stays_no_limit_also_in_what_undo_restores(self) -> None:
+        self.old.get_model("planner", "Setting").objects.create(key="max_daily_minutes", value=0)
+        self.old.get_model("planner", "Setting").objects.create(key="max_block_minutes", value=0)
+        self.old.get_model("planner", "DayBudget").objects.create(date=date(2026, 12, 7), minutes=0)
+        self.old.get_model("planner", "Revision").objects.create(label="older", data=self.snapshot(0))
+
+        self.migrate(None)
+
+        self.assertEqual(
+            dict(Setting.objects.values_list("key", "value")), {"max_daily_minutes": -1, "max_block_minutes": 0}
+        )
+        self.assertEqual(DayBudget.objects.get().minutes, 0)  # of one day it always was none
+        self.assertEqual(Revision.objects.get().data, self.snapshot(-1))
+
+    def test_it_can_be_taken_back(self) -> None:
+        self.migrate(None)
+        Setting.objects.create(key="max_daily_minutes", value=-1)
+        DayBudget.objects.create(date=date(2026, 12, 7), minutes=None)
+        DayBudget.objects.create(date=date(2026, 12, 8), minutes=60)
+
+        old = self.migrate("0031_plain_hints")
+
+        self.assertEqual(old.get_model("planner", "Setting").objects.get().value, 0)
+        self.assertEqual(old.get_model("planner", "DayBudget").objects.get().minutes, 60)

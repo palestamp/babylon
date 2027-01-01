@@ -91,7 +91,7 @@ class Block(Span):
         """What its card leads with: the step for a chain (its cards would all start the same), else the event."""
         occurrence = self.occurrence
         if occurrence.assumed:
-            return "Calendar not read"  # no meeting, so not to be taken for one
+            return "Working hours"  # no known meeting, so not to be taken for one
         return occurrence.series.title if occurrence.step is None else occurrence.step.title
 
     @property
@@ -108,11 +108,26 @@ class Block(Span):
 
     @property
     def label(self) -> str:
+        """All of its name: "Learn Dutch · Read chapter 4 · Block 2 of 3"."""
         occurrence = self.occurrence
         if occurrence.step is None:
             return occurrence.series.title
-        label = f"{occurrence.series.title} – {occurrence.step.position}. {occurrence.step.title}"
-        return f"{label} ({occurrence.part}/{occurrence.parts})" if occurrence.parts > 1 else label
+        label = f"{occurrence.series.title} · {occurrence.step.title}"
+        return f"{label} · Block {occurrence.part} of {occurrence.parts}" if occurrence.parts > 1 else label
+
+    @property
+    def states(self) -> list[str]:
+        """What its marks and colours say, in words."""
+        occurrence = self.occurrence
+        moved = "Fixed" if occurrence.step is not None else "Moved"
+        said = {
+            "Completed": occurrence.done,
+            "Unscheduled": occurrence.no_room,
+            "Late": occurrence.late and not occurrence.done and not occurrence.no_room,
+            moved: occurrence.pinned and not occurrence.done,
+            "Synced from Google Calendar": occurrence.series.imported,
+        }
+        return [state for state, holds in said.items() if holds]
 
 
 @dataclass

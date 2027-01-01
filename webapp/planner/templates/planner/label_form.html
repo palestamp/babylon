@@ -31,7 +31,6 @@
 
       <div class="form-group" x-show="all" x-cloak>
         {{ form.outside.errors }}
-        <small class="text-muted d-block">Projects can be scheduled at any time outside the selected hours.</small>
         <label>Exclude schedules</label>
         <div>
           {% for checkbox in form.outside %}
@@ -40,6 +39,7 @@
             <span class="text-muted small">No other schedules with hours yet.</span>
           {% endfor %}
         </div>
+        {% if form.outside.field.queryset.exists %}<small class="text-muted form-hint">Projects can be scheduled at any time outside the selected hours.</small>{% endif %}
       </div>
 
       <div x-show="!all" x-cloak>

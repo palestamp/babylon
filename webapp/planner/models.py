@@ -8,6 +8,7 @@ from django.db import models
 from django.db.models import F, Q
 
 from . import palette
+from .solver import counted
 
 DEFAULT_MIN_PART_MINUTES = 30
 DEADLINE_TOO_EARLY = "The deadline must be after the earliest start."
@@ -244,7 +245,7 @@ class Step(CheckedInClean):
 
     def clean(self) -> None:
         if self.series_id and self.series.kind != Series.Kind.CHAIN:
-            raise ValidationError("An event has no steps.")
+            raise ValidationError("Only projects have steps.")
         if self.deadline and self.not_before and self.deadline <= self.not_before:
             raise ValidationError(DEADLINE_TOO_EARLY)
         if self.splittable and self.min_part_minutes > self.duration_minutes:
@@ -259,7 +260,8 @@ class Step(CheckedInClean):
                 minutes = int(done.total_seconds() // 60)
                 raise ValidationError(
                     {
-                        "duration_minutes": f"You've already completed {minutes} min of work. The duration must be at least {minutes} min."
+                        "duration_minutes": f"You've already completed {counted(minutes, 'minute')} of work. "
+                        f"The duration must be at least {counted(minutes, 'minute')}."
                     }
                 )
 

@@ -1,13 +1,13 @@
 {% extends './base.html' %}
 
 {% block title %}
-  {{ step.title }} - Planner
+  Edit step {{ title }} - Planner
 {% endblock %}
 
 {% block planner_main %}
   <div class="list-page planner-form">
     <a class="list-page-back" href="{% url 'planner:series_detail' step.series_id %}">&larr; {{ step.series.title }}</a>
-    <h3 class="list-section-title">Edit step {{ step.position }}</h3>
+    <h3 class="list-section-title">Edit step “{{ title }}”</h3>
 
     <form method="post"{% if recorded_unit %} data-recorded-unit="{{ recorded_unit }}"
           x-data="{ unit: $el.querySelector('[name=unit]').value }"
@@ -28,7 +28,7 @@
       </div>
       <p class="small text-muted">Log progress in pages, exercises or another unit. The planner uses the estimated duration to schedule the work.</p>
       {% if recorded_unit %}
-        <p class="step-trouble" role="status" x-cloak x-show="unit.trim() !== $root.dataset.recordedUnit">Changing the unit will remove your recorded quantities. Time already worked will be preserved.</p>
+        <p class="step-trouble" role="status" x-cloak x-show="unit.trim() !== $root.dataset.recordedUnit">Changing the unit will remove your recorded {{ recorded }}. Time already worked will be preserved.</p>
       {% endif %}
       <div class="planner-form-row">
         {% include './partials/field.html' with field=form.not_before %}
@@ -38,7 +38,7 @@
         <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
         <button type="button" class="btn btn-link btn-sm p-0 step-delete"
                 hx-post="{% url 'planner:step_delete' step.pk %}"
-                hx-confirm="Delete “{{ step.title }}”? This will also delete its scheduled blocks and recorded progress.">Delete step</button>
+                hx-confirm="Delete “{{ title }}”? This will also delete its scheduled blocks and recorded progress.">Delete step</button>
       </div>
     </form>
   </div>

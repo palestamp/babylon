@@ -31,7 +31,7 @@ from typing import NamedTuple
 from .explain import minutes_up, why_held
 from .grid import NEVER, Busy, Calendar, Clock, Piece, Span, clash, on_grid
 from .layout import Bounds, Days, Laid, Layout, Task
-from .problem import Inputs, StepSpec
+from .problem import Inputs, PartSpec, StepSpec
 from .result import Event, PartPlan
 
 logger = logging.getLogger(__name__)
@@ -124,11 +124,14 @@ class Server:
                 parts = [PartPlan(step.start, step.end, done=True)]
         else:
             parts = [
-                PartPlan(p.start, p.end, p.done_at is not None, p.id, p.pinned, why_held(p, self.inputs.limits))
+                PartPlan(p.start, p.end, p.done_at is not None, p.id, p.pinned, self._why_held(p))
                 for p in own
                 if p.done_at is not None or p.pinned
             ]
         return [self._hold(step, part) for part in parts]
+
+    def _why_held(self, part: PartSpec) -> str:
+        return why_held(part, self.inputs.limits, self.inputs.now, self.inputs.tz)
 
     def _hold(self, step: StepSpec, part: PartPlan) -> Piece:
         at, drains = self.clock, self.inputs.series[step.series_id].draining
@@ -151,7 +154,7 @@ class Server:
             for part in self.inputs.parts.get(task.step.id, []):
                 if part.done_at is not None or part.pinned:
                     continue
-                piece = self._hold(task.step, PartPlan(part.start, part.end, pk=part.id, why=why_held(part, limits)))
+                piece = self._hold(task.step, PartPlan(part.start, part.end, pk=part.id, why=self._why_held(part)))
                 near = part.end > now and part.start < now + limits.freeze and not part.no_room
                 if not near or piece.start < follows or piece.end > min(task.ends, task.due):
                     break

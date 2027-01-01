@@ -155,9 +155,9 @@ class SyncTests(WorkCase):
     def test_another_calendar_counts_as_not_read_until_it_is(self) -> None:
         self.read("7 10:00-11:00")
         with override_settings(GOOGLE_WORK_CALENDAR_ID="new@work.example.com"):
-            self.assertIn("has not been read yet", current(NOW)[1].warning)
+            self.assertIn("hasn't synced yet", current(NOW)[1].warning)
             self.fail_to_read()
-            self.assertIn("has not been read yet (Google is down)", current(NOW)[1].warning)
+            self.assertRegex(current(NOW)[1].warning, "hasn't synced yet.*Google is down")
 
     def test_the_two_syncs_fail_apart(self) -> None:
         self.google.times = intervals("7 10:00-11:00")
@@ -248,10 +248,10 @@ class PlanTests(WorkCase):
 
         self.assertEqual(self.times(), intervals("7 10:00-11:00"))
         shown = next(o for o in current(NOW)[1].occurrences if o.series == lunch)
-        self.assertEqual(shown.why, "overlaps Work calendar 10:30-11:00")
+        self.assertEqual(shown.why, "Overlaps with “Work calendar”, 10:30–11:00.")
 
     def test_draining_is_a_choice(self) -> None:
-        chain = make_chain(1, opens=time(9), closes=time(17), draining=True)
+        chain = make_chain(1, opens=time(9), closes=time(17), draining=True, deadline=at(12, 8))
         self.read("7 9:00-10:00")
         self.assertEqual(step_starts(chain), [at(12, 7, 10)])
 
@@ -287,8 +287,9 @@ class UnreadTests(WorkCase):
         warning = current(now)[1].warning
 
         self.assertEqual(self.times(now=now), intervals("7 10:00-11:00, 7 19:00-19:30"))
-        self.assertIn("can't be read (Google is down). The last time it could was Mon 7 Dec 07:00.", warning)
-        self.assertIn("From Mon 7 Dec 08:00 on, all your working hours count as busy", warning)
+        self.assertIn("The last successful sync was at 07:00.", warning)
+        self.assertIn("The planner will use that information until 08:00.", warning)
+        self.assertIn("Google is down.", warning)
 
     def test_then_the_working_hours_are_taken_around_the_known_meetings(self) -> None:
         now = NOW + timedelta(minutes=61)  # no failure is stored: the background worker stopped
@@ -308,9 +309,7 @@ class UnreadTests(WorkCase):
         self.assertEqual(step_starts(self.chain), [at(12, 7, 18)])
         self.assertEqual(self.times(12, now), [])  # a Saturday
         self.assertEqual(len(self.times(23, now)), 1)  # also further ahead: a new meeting can be anywhere
-        self.assertIn(
-            "No label says when you work, so these are Monday to Friday, 08:00-18:00", current(now)[1].warning
-        )
+        self.assertIn("Using default working hours, Monday to Friday, 08:00–18:00.", current(now)[1].warning)
 
     def test_they_are_those_of_the_label_you_picked(self) -> None:
         now = NOW + timedelta(hours=2)
@@ -364,7 +363,7 @@ class UnreadTests(WorkCase):
         shown = self.shown()
 
         self.assertEqual([(o.start, o.end) for o in shown], intervals("7 8:00-18:00"))
-        self.assertIn("has not been read yet.", current(NOW)[1].warning)
+        self.assertIn("hasn't synced yet.", current(NOW)[1].warning)
         self.assertEqual(Series.objects.filter(kind=Series.Kind.BUSY).count(), 1)
 
 
@@ -487,7 +486,7 @@ class YoursAndGooglesTests(WorkCase):
             "skip": lambda: editing.skip_occurrence(self.series, key),
             "move": lambda: editing.place_occurrence(self.series, key, at(12, 7, 12)),
         }.items():
-            with self.subTest(name), self.assertRaisesMessage(PlannerError, "comes from Google Calendar"):
+            with self.subTest(name), self.assertRaisesMessage(PlannerError, "is synced from Google Calendar"):
                 change()
 
     def test_its_priority_draining_and_colour_are_yours(self) -> None:
@@ -581,13 +580,19 @@ class PageTests(WorkCase):
                 page = self.page(name)
                 self.assertIn("planner-unread", page)
                 self.assertIn("Google is down", page)
-                self.assertIn("Mon 7 Dec 02:00", page)
-        self.assertIn("Calendar not read", self.page("week"))
+                self.assertIn("The last successful sync was at 02:00.", page)
+        self.assertIn("Working hours are treated as busy until the work calendar syncs.", self.page("week"))
 
     def test_the_settings_say_what_is_read_and_with_which_access(self) -> None:
         page = self.page("settings")
 
-        for said in (WORK, self.google.email, "See only free/busy (hide details)", "1 time ahead", "Mon 7 Dec, 07:00"):
+        for said in (
+            WORK,
+            self.google.email,
+            "See only free/busy (hide details)",
+            "<td>Upcoming busy periods</td><td>1</td>",
+            "Mon 7 Dec, 07:00",
+        ):
             self.assertIn(said, page)
         self.assertIn(reverse("planner:google_sync"), page)
 
@@ -616,7 +621,7 @@ class PageTests(WorkCase):
     def test_its_own_pages_open(self) -> None:
         pk = Series.objects.get().pk
 
-        self.assertIn("shares only when you are busy", self.page("series_detail", pk))
+        self.assertIn("Event titles and descriptions remain private.", self.page("series_detail", pk))
         self.assertIn('name="draining"', self.page("series_edit", pk))
         self.assertIn("Work calendar", self.page("series_list"))
         self.page("year")
@@ -648,7 +653,9 @@ class ToolTests(FrozenClockMixin, McpCase):
 
         for name, arguments in calls.items():
             with self.subTest(name, old=True):
-                self.assertIn("warning: The work calendar can't be read (Google is down)", self.text(name, **arguments))
+                self.assertIn(
+                    "warning: The work calendar hasn't synced for over an hour.", self.text(name, **arguments)
+                )
         self.assertIn("2026-12-07 07:00\t2026-12-07 08:00", self.text("planner_free_time"))
 
     def test_a_what_if_without_it_is_a_what_if(self) -> None:

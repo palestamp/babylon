@@ -1,14 +1,14 @@
 {% load planner_colors %}
-{# One series in the list: its own row, or one folded under "from Google Calendar". #}
+{# One series in the list: its own row, or one folded under "Synced events". #}
 <tr{% if item.series.imported %} class="google"{% endif %}>
   <td class="plan-name" style="--series: {{ item.series.color|series_edge }}"><a{% if item.series.draining %} class="draining-name"{% endif %} href="{% url 'planner:series_detail' item.series.pk %}">{{ item.series.title }}{% if item.series.draining %}<span class="visually-hidden"> (draining)</span>{% endif %}</a>{% if item.series.imported %} {% include './google.html' %}{% endif %}</td>
   {% if item.series.kind == 'chain' %}
     <td>{{ item.series.label.name|default:"Any time" }}</td>
-    <td class="plan-done">{% if item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>
+    <td class="plan-done">{% if item.steps %}{{ item.done }} of {{ item.steps }}{% else %}No steps{% endif %}</td>
   {% else %}
-    <td>{% if item.series.kind == "single" %}Never{% elif item.series.kind == "recurring" %}{{ item.repeat }}{% else %}Busy{% endif %}</td>
+    <td class="plan-repeat">{{ item.repeat }}</td>
   {% endif %}
   <td class="plan-next">{% if item.next %}{{ item.next|date:"D j M H:i" }}{% else %}–{% endif %}</td>
-  {% if item.series.kind == 'chain' %}<td class="plan-waits">{{ item.waiting_for|join:", " }}</td>{% endif %}
-  <td class="plan-status">{% if item.status %}<span class="{% if item.attention %}chip chip-late{% else %}text-muted{% endif %}"{% if item.cannot or item.late_notes %} tabindex="0" title="{{ item.cannot|default:'' }} {{ item.late_notes }}" aria-label="{{ item.status }}. {{ item.cannot|default:'' }} {{ item.late_notes }}"{% endif %}>{{ item.status }}</span>{% endif %}</td>
+  {% if item.series.kind == 'chain' %}<td class="plan-waits">{{ item.waiting_for|join:", "|default:"–" }}</td>{% endif %}
+  <td class="plan-status">{% if item.details %}<details class="plan-why"><summary class="{% if item.attention %}chip-late{% endif %}">{{ item.status }}</summary>{{ item.details }}</details>{% elif item.status %}<span class="{% if item.attention %}chip chip-late{% else %}text-muted{% endif %}">{{ item.status }}</span>{% endif %}</td>
 </tr>

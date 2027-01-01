@@ -87,7 +87,7 @@ class ReadTests(PlannerToolCase):
 
         dentist = next(row for row in table if row[6] == "Dentist")
         self.assertEqual(dentist[1:3], ["2026-12-07 17:30", "2026-12-07 18:30"])
-        self.assertEqual((dentist[10], dentist[11]), ("overlaps", "overlaps Work 17:30-18:00"))
+        self.assertEqual((dentist[10], dentist[11]), ("overlaps", "Overlaps with “Work”, 17:30–18:00."))
         reading = next(row for row in table if row[6] == "Reading")
         self.assertEqual(reading[1], "2026-12-07 18:30")  # the rest of the dentist stays taken
 
@@ -170,7 +170,7 @@ class WriteTests(PlannerToolCase):
 
     def test_a_series_that_does_not_make_sense_is_refused(self) -> None:
         attempts: list[tuple[dict[str, Any], str]] = [
-            ({"kind": "single", "start": "2026-12-09 14:00"}, "needs a start and a length"),
+            ({"kind": "single", "start": "2026-12-09 14:00"}, "Enter the event duration."),
             (
                 {"kind": "recurring", "start": "2026-12-09 14:00", "minutes": 30, "rrule": "FREQ=SOMETIMES"},
                 "is not valid",
@@ -190,7 +190,7 @@ class WriteTests(PlannerToolCase):
             "planner_add_series", title="Spread", kind="chain", spread=True, steps=[{"title": "A", "minutes": 30}]
         )
         self.assertTrue(is_error)
-        self.assertIn("needs a deadline", text)  # the page's own checks apply
+        self.assertIn("Set a deadline to spread work evenly.", text)  # the page's own checks apply
         text, is_error = self.call(
             "planner_add_series",
             title="Bad",
@@ -216,7 +216,7 @@ class WriteTests(PlannerToolCase):
         chain, long_title = f"s{self.chain.pk}", "GMM Preface (Ak 4:387-392, guide pp. 18-19)"
         text, is_error = self.call("planner_add_step", series=chain, title=long_title, minutes=30)
         self.assertTrue(is_error)
-        self.assertIn("sources in the description", text)
+        self.assertIn("Put additional details in the description.", text)
         self.assertFalse(Step.objects.filter(title=long_title).exists())
 
         self.text(
@@ -237,7 +237,7 @@ class WriteTests(PlannerToolCase):
     def test_tick_off_steps_and_parts_in_order(self) -> None:
         text, is_error = self.call("planner_set_done", id=f"t{self.second.pk}")
         self.assertTrue(is_error)  # the first one comes first
-        self.assertIn("Finish the earlier steps first", text)
+        self.assertIn("Complete “Step 1” first.", text)
 
         self.text("planner_set_done", id=f"p{self.part(self.first).pk}")
         self.assertIsNotNone(Step.objects.get(pk=self.first.pk).done_at)
@@ -252,7 +252,7 @@ class WriteTests(PlannerToolCase):
             ({"id": f"t{self.first.pk}", "minutes": 20}, "give a part"),
             ({"id": f"p{part.pk}", "minutes": 20, "done": False}, "give a part"),
             ({"id": f"p{part.pk}", "resume": "hour"}, 'goes with "minutes"'),
-            ({"id": f"p{part.pk}", "minutes": 60}, "mark it as finished"),
+            ({"id": f"p{part.pk}", "minutes": 60}, "Enter a number from 5 to 55 minutes."),
         ]
         for arguments, message in refused:
             with self.subTest(arguments=arguments):
@@ -275,7 +275,7 @@ class WriteTests(PlannerToolCase):
         refused: list[tuple[dict[str, Any], str]] = [
             ({"id": step, "amount": 20}, "give a part"),
             ({"id": part, "amount": 20, "minutes": 20}, "not both"),
-            ({"id": f"p{self.part(self.second).pk}", "amount": 20}, "earlier steps"),
+            ({"id": f"p{self.part(self.second).pk}", "amount": 20}, "Complete “Step 1” first."),
         ]
         for arguments, message in refused:
             with self.subTest(arguments=arguments):
@@ -341,7 +341,7 @@ class WriteTests(PlannerToolCase):
             (
                 "planner_move_occurrence",
                 {"series": f"s{self.work.pk}", "occurrence": "2026-12-08 09:30", "start": "2026-12-08 10:00"},
-                "No such occurrence",
+                "This event is no longer scheduled at that time.",
             ),
             (
                 "planner_move_occurrence",
@@ -420,8 +420,8 @@ class WriteTests(PlannerToolCase):
             ({"series": f"s{self.chain.pk}"}, "at least one field"),
             ({"series": f"s{self.chain.pk}", "kind": "single"}, '"kind" cannot be changed'),
             ({"series": f"s{self.chain.pk}", "steps": []}, '"steps" cannot be changed'),
-            ({"series": f"s{self.chain.pk}", "spread": True}, "needs a deadline"),
-            ({"series": f"s{self.work.pk}", "rrule": None}, "needs a rule"),
+            ({"series": f"s{self.chain.pk}", "spread": True}, "Set a deadline to spread work evenly."),
+            ({"series": f"s{self.work.pk}", "rrule": None}, "Enter a recurrence rule or select another repeat option."),
         ]
         for arguments, message in attempts:
             with self.subTest(arguments):
@@ -457,7 +457,7 @@ class WhatIfTests(PlannerToolCase):
             add=[{"title": "Lunch", "kind": "single", "priority": 90, "start": "2026-12-07 17:00", "minutes": 90}],
         )
 
-        self.assertIn("  Work 2026-12-07 09:00: now overlaps (overlaps Lunch 17:00-18:00)", text)
+        self.assertIn("  Work 2026-12-07 09:00: Overlaps with “Lunch”, 17:00–18:00.", text)
 
     def test_a_new_chain_and_a_removed_series(self) -> None:
         text = self.text(
@@ -483,7 +483,7 @@ class WhatIfTests(PlannerToolCase):
             ({}, 'Give "add"'),
             ({"add": ["Concert"]}, '"add": Give a list of objects'),
             ({"remove": ["s999"]}, "There is no series s999"),
-            ({"add": [{"title": "X", "kind": "single"}]}, "needs a start"),
+            ({"add": [{"title": "X", "kind": "single"}]}, "Enter the event start date."),
         ]
         for arguments, message in attempts:
             with self.subTest(arguments):
@@ -494,7 +494,7 @@ class WhatIfTests(PlannerToolCase):
     def test_what_would_be_refused_is_refused_here_too(self) -> None:
         """A draft goes through the same form as a series that is saved."""
         attempts: list[tuple[dict[str, Any], str]] = [
-            ({"title": "X", "kind": "chain", "spread": True}, "needs a deadline"),
+            ({"title": "X", "kind": "chain", "spread": True}, "Set a deadline to spread work evenly."),
             ({"title": "X", "kind": "chain", "depends_on": [f"s{self.work.pk}"]}, "depends_on"),
             (
                 {

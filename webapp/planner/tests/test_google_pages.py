@@ -77,7 +77,7 @@ class SeriesPageTests(PageCase):
             follow=True,
         )
 
-        self.assertContains(response, "comes from Google Calendar")
+        self.assertContains(response, "is synced from Google Calendar")
         self.assertFalse(self.series.skips.exists())
 
     def test_deleting_it_or_restoring_what_google_changed_is_refused_politely(self) -> None:
@@ -88,13 +88,13 @@ class SeriesPageTests(PageCase):
 
         deleted = self.client.post(reverse("planner:series_delete", args=(self.series.pk,)))
         self.assertEqual((deleted.status_code, deleted["HX-Redirect"]), (200, detail))
-        self.assertContains(self.client.get(detail), "comes from Google Calendar")
+        self.assertContains(self.client.get(detail), "is synced from Google Calendar")
         for url in (
             reverse("planner:occurrence_restore", args=(skip.pk,)),
             reverse("planner:retime_remove", args=(retime.pk,)),
         ):
             with self.subTest(url):
-                self.assertContains(self.client.post(url, follow=True), "comes from Google Calendar")
+                self.assertContains(self.client.post(url, follow=True), "is synced from Google Calendar")
         self.assertTrue(Series.objects.filter(pk=self.series.pk).exists())
         self.assertEqual((self.series.skips.count(), self.series.retimes.count()), (1, 1))
 
@@ -126,7 +126,7 @@ class SeriesPageTests(PageCase):
         self.assertEqual(week.count(said), 2)  # one Standup this week, and the dialog's template
         self.assertEqual(listing.count(said), 1)
         page = self.client.get(reverse("planner:series_detail", args=(self.series.pk,))).content.decode()
-        self.assertEqual(page.count(said), 1)
+        self.assertEqual(page.count(">Synced from Google Calendar</span>"), 1)
         for html in (week, listing, page):
             self.assertNotIn(">g</span>", html)
         self.assertTrue(any(panel.get("imported") for panel in dialogs(week).values()))  # and its panel says so
@@ -135,7 +135,7 @@ class SeriesPageTests(PageCase):
         self.assertIn("Lunch", mine)
         self.assertNotIn("Standup", mine)  # Google's events are folded away, closed
         self.assertIn("Standup", folded)
-        self.assertIn("<summary>Synced events</summary>", folded)
+        self.assertIn("<summary>Synced events (1)</summary>", folded)
 
 
 class SettingsBlockTests(PageCase):
@@ -154,7 +154,7 @@ class SettingsBlockTests(PageCase):
         self.assertIn(CALENDAR, page)
         self.assertIn(SERVICE_ACCOUNT, page)
         self.assertIn("The calendar isn&#x27;t shared.", page)
-        self.assertIn("1 event", page)
+        self.assertIn("<td>Imported events</td><td>1</td>", page)
         self.assertIn(reverse("planner:google_sync"), page)
 
     @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID=CALENDAR)
@@ -164,7 +164,7 @@ class SettingsBlockTests(PageCase):
 
         sync.assert_called_once_with()
         self.assertRedirects(response, reverse("planner:settings") + "#google")
-        self.assertContains(response, "Google Calendar: 2 new, 0 changed, 0 removed.")
+        self.assertContains(response, "Calendars synced at 07:00.")
 
     @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID=CALENDAR)
     def test_sync_now_reports_a_failure(self) -> None:
@@ -220,4 +220,4 @@ class ImportedToolTests(FrozenClockMixin, McpCase):
                     name, series=f"s{self.series.pk}", occurrence="2026-12-14 10:00", **arguments
                 )
                 self.assertTrue(is_error)
-                self.assertIn("comes from Google Calendar", text)
+                self.assertIn("is synced from Google Calendar", text)

@@ -60,14 +60,13 @@ def _serve(problem: Problem, hours: Hours, chain: Chain) -> None:
 
 def _days(world: World, chain: Chain, work: list[Step], holds: dict[date, int]) -> list[date]:
     """A day for every hour of work, the most urgent first: as light as possible, then as early as possible."""
-    tired = Counter(part.day for part in world.parts if part.draining)
     chosen: Counter[date] = Counter()
     first = world.day(max(world.now, chain.min_start))
     every = [first + DAY * n for n in range((world.day(world.horizon) - first).days)]
     for until in sorted(min(due(later) for later in work[n:]) for n in range(len(work))):
         open_days = [day for day in every if chosen[day] < holds.get(day, 99)]
         in_time = [day for day in open_days if world.at(day, time.min) < until]
-        weight = {day: tired[day] + chosen[day] if chain.draining else 0 for day in open_days}
+        weight = {day: world.energy_used(day) + chosen[day] * HOUR if chain.draining else DAY * 0 for day in open_days}
         chosen[min(in_time, key=lambda day: (weight[day], day)) if in_time else min(open_days)] += 1  # late: at once
     return list(chosen.elements())
 

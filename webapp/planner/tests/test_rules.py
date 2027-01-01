@@ -41,6 +41,8 @@ from .rule_cases import (
 
 HALF = timedelta(minutes=30)
 DRAINING = chain(draining=True)
+DRAINING_TODAY = chain(draining=True, deadline=at(12, 8))  # or it waits for a day without WORK
+REST = Limits(rest_per_hour=15)
 LONG = [StepSpec(10, 1, 1, duration_minutes=120)]
 WAITING = ask(chain(1), chain(2, priority=9), dependencies=[(2, 1)])
 DONE = PartSpec(1, 10, 0, at(12, 6, 10), at(12, 6, 11), done_at=at(12, 6, 11))
@@ -103,9 +105,9 @@ BREAKS: dict[str, Callable[[], Case]] = {
     "energy_of_a_day": lambda: made_for(
         ask(DRAINING, steps=LONG), ask(DRAINING, steps=LONG, limits=Limits(daily=HOUR))
     ),
-    "rest": lambda: with_part(replace(two_steps(), series=[DRAINING]), 11, at(12, 7, 8)),
-    "rest_is_capped": lambda: with_part(ask(DRAINING, WORK), 10, at(12, 7, 10, 45)),
-    "rest_is_free_for_the_rest": lambda: with_part(ask(chain(), WORK), 10, at(12, 7, 10, 30)),
+    "rest": lambda: with_part(replace(two_steps(limits=REST), series=[DRAINING]), 11, at(12, 7, 8)),
+    "rest_is_capped": lambda: with_part(ask(DRAINING_TODAY, WORK, limits=REST), 10, at(12, 7, 10, 45)),
+    "rest_is_free_for_the_rest": lambda: with_part(ask(chain(), WORK, limits=REST), 10, at(12, 7, 10, 30)),
     "your_intervals_stay": lambda: with_event(ask(event(2, at(12, 7, 9))), 2, start=at(12, 7, 8)),
     "your_parts_stay": lambda: with_part(ask(chain(), parts=[pinned(10, at(12, 7, 9))]), 10, at(12, 7, 8)),
     "rest_of_started_work": lambda: made_for(ask(chain(), parts=[DONE]), ask(chain(), steps=LONG, parts=[DONE])),
@@ -148,15 +150,15 @@ class RightPlanTests(JudgedPlans):
     def test_without_a_deadline_an_hour_a_day(self) -> None:
         problem = student_week(DRAINING, steps=[course(10, 1, 2), course(11, 2, 3)])
         self.assert_right(problem, {10: mornings(7, 8), 11: mornings(9, 11)})
-        evening = at(12, 7, 18, 30)
+        evening = at(12, 7, 18)
         self.assert_breaks("days_are_light", problem, {10: [at(12, 7, 7), evening], 11: mornings(8, 10)})
         self.assert_breaks("as_soon_as_possible", problem, {10: mornings(7, 8), 11: mornings(10, 12)})
 
     def test_a_deadline_makes_days_heavier_and_no_heavier_than_it_must(self) -> None:
         problem = student_week(chain(draining=True, deadline=at(12, 9, 23)), steps=[course(10, 1, 5)])
-        monday, tuesday = [at(12, 7, 7), at(12, 7, 18, 30)], [at(12, 8, 7), at(12, 8, 18, 30)]
+        monday, tuesday = [at(12, 7, 7), at(12, 7, 18)], [at(12, 8, 7), at(12, 8, 18)]
         self.assert_right(problem, {10: [*monday, *tuesday, at(12, 9, 7)]})
-        self.assert_breaks("days_are_light", problem, {10: [*monday, at(12, 7, 19, 45), *tuesday]})
+        self.assert_breaks("days_are_light", problem, {10: [*monday, at(12, 7, 19, 15), *tuesday]})
         self.assert_breaks("deadlines_are_met", problem, {10: mornings(7, 11)})
 
     def test_the_chain_with_the_deadline_goes_first_whatever_its_priority(self) -> None:
@@ -224,14 +226,14 @@ class RightPlanTests(JudgedPlans):
     def test_late_work_is_done_as_soon_as_possible(self) -> None:
         overdue = course(11, 2, 2, deadline=at(12, 7, 7))
         problem = student_week(DRAINING, steps=[course(10, 1, 1), overdue])
-        self.assert_right(problem, {10: [at(12, 7, 7)], 11: [at(12, 7, 18, 30), at(12, 7, 19, 45)]})
+        self.assert_right(problem, {10: [at(12, 7, 7)], 11: [at(12, 7, 18), at(12, 7, 19, 15)]})
         self.assert_breaks("late_work_hurries", problem, {10: [at(12, 7, 7)], 11: mornings(8, 9)})
 
     def test_the_steps_before_late_work_hurry_too(self) -> None:
         overdue = course(11, 2, 1, deadline=at(12, 7, 7))
         problem = student_week(DRAINING, steps=[course(10, 1, 2), overdue])
-        self.assert_right(problem, {10: [at(12, 7, 7), at(12, 7, 18, 30)], 11: [at(12, 7, 19, 45)]})
-        self.assert_breaks("late_work_hurries", problem, {10: mornings(7, 8), 11: [at(12, 8, 18, 30)]})
+        self.assert_right(problem, {10: [at(12, 7, 7), at(12, 7, 18)], 11: [at(12, 7, 19, 15)]})
+        self.assert_breaks("late_work_hurries", problem, {10: mornings(7, 8), 11: [at(12, 8, 18)]})
 
     def test_what_is_late_anyway_makes_way_for_what_can_be_on_time(self) -> None:
         overdue, possible = chain(1, deadline=at(12, 7, 7, 30)), chain(2, deadline=at(12, 7, 8))

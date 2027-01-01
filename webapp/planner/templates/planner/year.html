@@ -39,7 +39,7 @@
                 <div class="year-track{% if not entry.chain %} year-event{% endif %}{% if entry.finished %} finished{% endif %}"
                    data-series="{{ entry.series.pk }}"
                    style="--series: {{ entry.series.color|series_edge }}"
-                   title="{{ entry.series.title }}: {{ entry.first|date:'j M Y' }} – {{ entry.last|date:'j M Y' }}{% if entry.chain %}, {{ entry.times }} block{{ entry.times|pluralize }}{% if entry.finished %}, Completed{% elif entry.late %}, late{% endif %}{% endif %}">
+                   title="{{ entry.series.title }} · {{ entry.days }}{% if entry.chain %} · {{ entry.times }} block{{ entry.times|pluralize }}{% if entry.finished %} · Completed{% elif entry.late %} · Late{% endif %}{% endif %}">
                   <a class="track-label" href="{% url 'planner:series_detail' entry.series.pk %}">
                     <span class="track-title">{{ entry.series.title }}</span>
                     {% if entry.finished %}<span class="visually-hidden">Completed</span>{% endif %}
@@ -47,7 +47,7 @@
                   <span class="track-scale">
                     {% for bar in track.bars %}
                       <span class="track-span" style="left: {{ bar.left|stringformat:'.3f' }}%; width: {{ bar.width|stringformat:'.3f' }}%">
-                        {% for mark in bar.marks %}<a class="year-mark{% if mark.occurrence.done %} done{% endif %}" href="{% url 'planner:series_detail' entry.series.pk %}{% if mark.occurrence.step %}#step-{{ mark.occurrence.step.pk }}{% endif %}" tabindex="-1" aria-label="{{ mark.label }}, {{ mark.occurrence.start|date:'j F' }}" style="left: min({{ mark.left|stringformat:'.3f' }}%, 100% - 3px); width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – Completed{% endif %}"></a>{% endfor %}
+                        {% for mark in bar.marks %}<a class="year-mark{% if mark.occurrence.done %} done{% endif %}" href="{% url 'planner:series_detail' entry.series.pk %}{% if mark.occurrence.step %}#step-{{ mark.occurrence.step.pk }}{% endif %}" tabindex="-1" aria-label="{{ mark.label }} · {% if entry.chain %}{{ mark.occurrence.start|date:'l j F, H:i' }}{% else %}{{ mark.days }}{% endif %}{% if mark.occurrence.done %} · Completed{% endif %}" style="left: min({{ mark.left|stringformat:'.3f' }}%, 100% - 3px); width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} · {% if entry.chain %}{{ mark.occurrence.start|date:'l j F, H:i' }}{% else %}{{ mark.days }}{% endif %}{% if mark.occurrence.done %} · Completed{% endif %}"></a>{% endfor %}
                       </span>
                     {% endfor %}
                   </span>

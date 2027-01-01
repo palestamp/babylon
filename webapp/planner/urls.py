@@ -47,6 +47,7 @@ urlpatterns = [
     path("days/budget/", views.day_budget, name="day_budget"),
     path("undo/", views.undo, name="undo"),
     path("parts/<int:pk>/fix/", views.part_fix, name="part_fix"),
+    path("parts/<int:pk>/preview/", views.part_preview, name="part_preview"),
     path("parts/<int:pk>/unpin/", views.part_unpin, name="part_unpin"),
     path("steps/<int:pk>/move/", views.step_move, name="step_move"),
     path("steps/<int:pk>/reorder/", views.step_reorder, name="step_reorder"),

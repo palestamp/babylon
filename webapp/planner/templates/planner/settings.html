@@ -27,33 +27,41 @@
         {% elif row.definition.key == "history_days" %}
           <h4 class="planner-subtitle">History</h4>
         {% endif %}
-        <div class="setting-row" data-setting="{{ row.definition.key }}" data-default="{{ row.definition.default }}" data-saved="{{ row.value }}">
-          <div>
-            <label for="{{ row.field.id_for_label }}">{{ row.definition.label }}</label>
+        {% with d=row.definition %}
+        <div class="setting-row" data-setting="{{ d.key }}" data-default="{{ d.default }}" data-saved="{{ row.value }}" data-unit="{{ d.unit_name }}"{% if d.unbounded is not None %} data-unbounded="{{ d.unbounded }}"{% endif %}
+             data-help="{{ d.help }}"{% if d.help_zero is not None %} data-help-zero="{{ d.help_zero }}"{% endif %}{% if d.help_unbounded is not None %} data-help-unbounded="{{ d.help_unbounded }}"{% endif %}>
+          <div class="setting-name">
+            <label for="{{ row.field.id_for_label }}">{{ d.label }}</label>
             <small class="text-muted">Default · {{ row.default }}{% if row.changed %} · <strong>Custom</strong>{% endif %}</small>
           </div>
           <div class="setting-value">
             {{ row.field.errors }}
-            {{ row.field }}
-            <span>{% if row.definition.unit == "min" %}Duration (min){% else %}{{ row.definition.unit|capfirst }}{% endif %}</span>
-            {% if row.switch %}<label>{{ row.switch }} {{ row.switch.label }}</label>{% endif %}
+            <span class="setting-field">{{ row.field }} <span aria-hidden="true">{{ d.unit }}</span></span>
+            {% if row.switch %}<label class="setting-switch">{{ row.switch }} {{ row.switch.label }}</label>{% endif %}
           </div>
-          <div class="text-muted" id="{{ row.field.id_for_label }}_helptext">
-            <span data-hint>{{ row.definition.help }}</span>
-            {% if row.definition.key == "history_days" %}
+          <div class="setting-hint text-muted" id="{{ row.field.id_for_label }}_helptext">
+            <span data-hint>{{ row.hint }}</span>
+            {% if d.key == "history_days" %}
               <span>Events imported from Google Calendar are kept for up to 7 days after they end.</span>
-              <p class="text-danger" id="history-warning" role="status" hidden>Older history will be deleted during the next daily cleanup. Deleted history cannot be restored through Undo.</p>
+              <p class="setting-warning" id="history-warning" role="status" hidden>Older history will be deleted during the next daily cleanup. Deleted history cannot be restored through Undo.</p>
             {% endif %}
           </div>
         </div>
+        {% endwith %}
+        {% if row.definition.key == "history_days" %}
+          <details class="settings-more">
+            <summary>What gets deleted?</summary>
+            <p class="text-muted">Completed projects, past events and undo history, and with them expired schedule hours, past daily budgets and old calendar changes.</p>
+          </details>
+        {% endif %}
         {% if row.definition.key == "full_block_minutes" %}
-          <details class="energy-example">
+          <details class="settings-more energy-example">
             <summary>Example</summary>
             <table class="table">
               <thead><tr><th>Draining activity</th><th>Energy used</th><th>Rest required</th></tr></thead>
               <tbody>
-                {% for minutes, duration in examples %}
-                  <tr data-minutes="{{ minutes }}"><td>{{ duration }}</td><td>{{ duration }}</td><td data-rest></td></tr>
+                {% for minutes, duration, rest in examples %}
+                  <tr data-minutes="{{ minutes }}"><td>{{ duration }}</td><td>{{ duration }}</td><td data-rest>{{ rest }}</td></tr>
                 {% endfor %}
               </tbody>
             </table>
@@ -93,14 +101,13 @@
                 {% for radio in choice.field %}
                   <label>{{ radio.tag }} {{ radio.choice_label }}</label>
                 {% endfor %}
-                {% if choice.field.help_text %}<small class="text-muted">{{ choice.field.help_text }}</small>{% endif %}
+                {% if choice.field.help_text %}<small class="text-muted look-hint">{{ choice.field.help_text }}</small>{% endif %}
               </fieldset>
             {% else %}
               <div class="look-slider" data-look="{{ choice.name }}">
                 <label for="{{ choice.field.id_for_label }}">{{ choice.field.label }}</label>
                 {{ choice.field.errors }}
                 <span>{{ choice.definition.ends.0 }} {{ choice.field }} {{ choice.definition.ends.1 }}</span>
-
               </div>
             {% endif %}
           {% endfor %}
@@ -118,7 +125,7 @@
       </details>
 
       <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
-      <button type="submit" name="reset" value="1" formnovalidate class="btn btn-default btn-sm">Restore defaults</button>
+      <button type="submit" name="reset" value="1" formnovalidate class="btn btn-default btn-sm" data-confirm="Restore default settings?&#10;&#10;Scheduling, energy, history and appearance settings will return to their defaults. The planner will recalculate your plan.">Restore defaults</button>
     </form>
     </section>
 
@@ -130,45 +137,49 @@
       {% if not google.configured %}
         <p class="text-muted">Not configured</p>
         <details><summary>Setup instructions</summary>
-          To import events by invitation, set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and
-          <code>GOOGLE_CALENDAR_ID</code> (see the README).
+          <p class="text-muted">Set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and <code>GOOGLE_CALENDAR_ID</code>.
+            Give the service account “See all event details” access.</p>
         </details>
       {% else %}
         <p class="text-muted">
-          Invite <strong>{{ google.calendar }}</strong> to an event to add it to your plan.
-          Edit the event in Google Calendar or remove the planner from its guests to remove it from your plan.
+          Invite <strong>{{ google.calendar }}</strong> to an event to add it to your plan.</p>
+        <p class="text-muted">Edit the event in Google Calendar or remove the planner from its guests to remove it from your plan.
           All-day invitations are excluded.
         </p>
         <table class="table planner-facts">
           <tbody>
-            <tr><td>Access</td><td><details><summary>Connection details</summary>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See all event details” on that calendar){% else %}the service account key can't be read{% endif %}</details></td></tr>
             <tr><td>Imported events</td><td>{{ google.imported }}</td></tr>
             <tr><td>Last successful sync</td><td>{% if google.state.synced_at %}{{ google.state.synced_at|date:"D j M, H:i" }}{% else %}Never{% endif %}</td></tr>
             {% if google.state.error %}
-              <tr><td>Last attempt</td><td class="text-danger">{{ google.state.tried_at|date:"D j M, H:i" }}: {{ google.state.error }}</td></tr>
+              <tr><td>Last attempt</td><td class="text-danger">{{ google.state.tried_at|date:"D j M, H:i" }} · {{ google.state.error }}</td></tr>
             {% endif %}
           </tbody>
         </table>
+        <details class="settings-more">
+          <summary>Connection details</summary>
+          <dl class="connection">
+            <dt>Service account</dt><dd>{% if google.service_account %}<code>{{ google.service_account }}</code>{% else %}The service account key can't be read.{% endif %}</dd>
+            <dt>Required access</dt><dd>See all event details</dd>
+          </dl>
+        </details>
       {% endif %}
 
       <h4 class="planner-subtitle">Work calendar</h4>
       {% if not work.configured %}
         <p class="text-muted">Not configured</p>
         <details><summary>Setup instructions</summary>
-          To plan around the busy times of a calendar shared as “See only free/busy (hide details)”, set
-          <code>GOOGLE_WORK_CALENDAR_ID</code> and <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> (see the README).
+          <p class="text-muted">Set <code>GOOGLE_WORK_CALENDAR_ID</code> and use the same service account key.
+            Share the calendar with “See only free/busy (hide details)” access.</p>
         </details>
       {% else %}
         {% if work.warning %}<p class="alert alert-warning planner-unread" role="alert">{{ work.warning }}</p>{% endif %}
         <p class="text-muted">
-          The planner schedules projects around busy periods in your work calendar. Event titles and descriptions remain private.
-          All-day events reserve the entire day. Meetings also imported by invitation count only once.
+          The planner schedules projects around busy periods in your work calendar. Event titles and descriptions remain private.</p>
+        <p class="text-muted">All-day events reserve the entire day. Meetings also imported by invitation count only once.
         </p>
         <table class="table planner-facts">
           <tbody>
-            <tr><td>Access</td><td><details><summary>Connection details</summary>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See only free/busy (hide details)” on that calendar, no more){% else %}the service account key can't be read{% endif %}</details></td></tr>
-            <tr><td>Calendar</td><td>{{ work.calendar }}</td></tr>
-            <tr><td>Shown as</td><td><a href="{% url 'planner:series_detail' work.series.pk %}">{{ work.series.title }}</a>, {{ work.series.draining|yesno:"draining,not draining" }} (<a href="{% url 'planner:series_edit' work.series.pk %}">change</a>)</td></tr>
+            <tr><td>Shown as</td><td><a href="{% url 'planner:series_detail' work.series.pk %}" title="Open event">{{ work.series.title }}</a>{% if work.series.draining %} · Draining{% endif %} · <a href="{% url 'planner:series_edit' work.series.pk %}">Edit event</a></td></tr>
             <tr><td>Upcoming busy periods</td><td>{{ work.ahead }}</td></tr>
             <tr><td>Last successful sync</td><td>{% if work.read_at %}{{ work.read_at|date:"D j M, H:i" }}{% else %}Never{% endif %}</td></tr>
             {% if work.state.error %}
@@ -183,6 +194,14 @@
             </td></tr>
           </tbody>
         </table>
+        <details class="settings-more">
+          <summary>Connection details</summary>
+          <dl class="connection">
+            <dt>Calendar</dt><dd>{{ work.calendar }}</dd>
+            <dt>Service account</dt><dd>{% if google.service_account %}<code>{{ google.service_account }}</code>{% else %}The service account key can't be read.{% endif %}</dd>
+            <dt>Required access</dt><dd>See only free/busy (hide details)</dd>
+          </dl>
+        </details>
       {% endif %}
 
       {% if google.configured or work.configured %}

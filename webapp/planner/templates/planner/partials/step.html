@@ -2,7 +2,7 @@
 {% with step=row.step placement=row.placement %}
   <li id="step-{{ step.pk }}" data-step="{{ step.pk }}" class="step{% if step.done_at %} is-done{% elif row.missed or placement.late %} is-late{% endif %}{% if placement.unplaceable %} is-stuck{% endif %}"{% if row.movable %} data-reorder="{% url 'planner:step_reorder' step.pk %}"{% endif %}>
     {% if row.movable %}
-      <button type="button" class="step-marker step-handle" title="Drag to move this step, or press ↑ or ↓" aria-label="move step {{ step.position }}: drag, or press the up and down arrows"><span class="step-grip" aria-hidden="true"></span>{{ step.position }}.</button>
+      <button type="button" class="step-marker step-handle" title="Drag to move this step, or press ↑ or ↓." aria-label="Step {{ step.position }}. Drag to move this step, or press the up or down arrow."><span class="step-grip" aria-hidden="true"></span>{{ step.position }}.</button>
     {% else %}
       <div class="step-marker">{{ step.position }}.</div>
     {% endif %}
@@ -14,9 +14,9 @@
         {% else %}
           <span class="step-facts">
             {% if placement.unplaceable or row.no_room %}<span class="chip chip-late">{% if row.next %}Partially scheduled{% else %}Unscheduled{% endif %}</span>{% endif %}
-            <span class="step-fact step-length">{{ row.left }}{% if row.started %} remaining{% endif %}</span>
-            <span class="step-fact step-next">{% if row.next %}<span class="visually-hidden">Next block </span>{{ row.next }}{% endif %}</span>
-            <span class="step-fact step-due{% if row.missed %} is-missed{% endif %}">{% if row.due %}{% if row.missed %}<span class="visually-hidden">late: </span>{% endif %}by {{ row.due }}{% if row.due_for %}<span aria-hidden="true">*</span><span class="visually-hidden"> because of {{ row.due_for }}</span>{% endif %}{% endif %}</span>
+            <span class="step-fact step-length"><span class="step-name">Remaining</span> {{ row.left }}</span>
+            <span class="step-fact step-next">{% if row.next %}<span class="step-name">Next block</span> {{ row.next }}{% endif %}</span>
+            <span class="step-fact step-due{% if row.missed %} is-missed{% endif %}">{% if row.due %}{% if row.missed %}<span class="visually-hidden">Late, </span>{% endif %}<span class="step-name">Deadline</span> {{ row.due }}{% if row.due_for %}<span aria-hidden="true" title="Due to {{ row.due_for }}.">*</span><span class="visually-hidden"> (due to {{ row.due_for }})</span>{% endif %}{% endif %}</span>
           </span>
           {% if placement.reason %}<span class="step-reason">{{ placement.reason }}</span>{% endif %}
         {% endif %}
@@ -31,18 +31,23 @@
           <template x-if="step.window">
             <section class="step-section">
               <h4>Scheduled work</h4>
-              <template x-for="(part, index) in step.upcoming" :key="index">
-                <div class="step-upcoming">
-                  <div class="step-label" x-text="part.label + (part.parts ? ` · Block ${part.part} of ${part.parts}` : '')"></div>
-                  <div class="step-planned">
-                    <strong x-text="part.said"></strong>
-                    <template x-if="part.late"><span class="chip chip-late">Late</span></template>
-                    <template x-if="part.week"><a :href="part.week">Open in week</a></template>
-                  </div>
-                  <template x-if="index === 0"><div>{% include './step_actions.html' %}</div></template>
-                </div>
+              <template x-if="step.upcoming.length">
+                <table class="table step-blocks">
+                  <thead><tr><th scope="col">Block</th><th scope="col">Time</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Week</span></th></tr></thead>
+                  <tbody>
+                    <template x-for="(part, index) in step.upcoming" :key="index">
+                      <tr class="step-upcoming">
+                        <td x-text="part.parts ? `${part.part} of ${part.parts}` : '1 of 1'"></td>
+                        <td class="step-when" x-text="part.said"></td>
+                        <td><span x-text="part.label"></span><template x-if="part.late"><span class="chip chip-late">Late</span></template></td>
+                        <td class="step-open"><template x-if="part.week"><a :href="part.week">Open in week</a></template></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
               </template>
-              <template x-if="!step.upcoming.length"><div><p class="step-label">Unscheduled</p>{% include './step_actions.html' %}</div></template>
+              <template x-if="!step.upcoming.length"><p class="step-label">Unscheduled</p></template>
+              {% include './step_actions.html' %}
             </section>
           </template>
           <template x-if="step.completed.length">
