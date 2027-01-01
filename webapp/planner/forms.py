@@ -462,14 +462,19 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         field_classes = {"not_before": DateTimeField, "deadline": DeadlineField}
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
         labels = {
-            "duration_minutes": LENGTH,
+            "duration_minutes": "Estimated duration (min)",
             "splittable": "Allow splitting",
             "min_part_minutes": "Minimum block duration (min)",
             "unit": "Unit",
             "amount": "Total",
             "not_before": EARLIEST,
         }
-        help_texts = {"title": STEP_TITLE_HINT, "amount": "", "unit": ""}  # (the page says it once, above both)
+        help_texts = {
+            "title": STEP_TITLE_HINT,
+            "duration_minutes": "The planner uses this to schedule the work.",
+            "amount": "",  # (the page says it once, under both)
+            "unit": "",
+        }
         error_messages = {"title": TITLE_REQUIRED, "duration_minutes": {"required": "Enter the step duration."}}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

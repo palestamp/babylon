@@ -228,7 +228,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         series = make_work()
 
         page = self.client.get(reverse("planner:series_edit", args=[series.pk]))
-        self.assertContains(page, "Edit event “Work”")
+        self.assertContains(page, "Edit event</h3>")
+        self.assertContains(page, "&larr; Work</a>")
         response = self.post(
             "planner:series_edit",
             series.pk,

@@ -59,7 +59,7 @@ from .models import (
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.clouds import DEPTHS, SIZES, clouds
 from .services.editing import PlannerError
-from .services.label_week import label_week
+from .services.label_week import covered, label_week
 from .services.overview import (
     LabelRow,
     Standing,
@@ -90,6 +90,7 @@ from .services.windows import (
 from .services.yearview import build_year, month_of
 from .solver import NO_TIME_MATCHES, Placement, day_name, in_minutes
 from .step_panel import NO_TIME, Panels, local_iso, misses
+from .templatetags.planner_colors import series_style
 
 UPCOMING_OCCURRENCES = 10
 COUNTED = {"pages", "chapters", "exercises", "questions", "lessons", "words", "videos"}
@@ -442,7 +443,7 @@ def series_new(request: HttpRequest) -> HttpResponse:
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    context = {"form": form, "series": None, "home": reverse("planner:series_list")}
+    context = {"form": form, "series": None, "home": reverse("planner:series_list"), "map": _schedule_map(form)}
     return TemplateResponse(request, "planner/series_form.html", context)
 
 
@@ -526,7 +527,7 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    context = {"form": form, "series": series, "name": name, "home": detail_url(pk)}
+    context = {"form": form, "series": series, "name": name, "home": detail_url(pk), "map": _schedule_map(form)}
     return TemplateResponse(request, "planner/series_form.html", context | {"deleting": deleting_series(series, name)})
 
 
@@ -578,6 +579,25 @@ def _label_map(pk: int | None = None) -> dict[str, object]:
     week = label_week(scheduler.current(now)[1].label_times, now, pk)
     own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
     return {"title": week.title, "own": own, "others": week.hours}
+
+
+def _schedule_map(form: SeriesForm | ImportedSeriesForm) -> dict[str, object] | None:
+    """The week beside a project's form: the hours of each schedule it can choose ("": none)."""
+    if "kind" not in form.fields or form["kind"].value() != Series.Kind.CHAIN:
+        return None
+    now = timezone.now()
+    labels = {label.pk: label for label in Label.objects.prefetch_related("outside")}
+    weeks = covered(labels.values(), scheduler.current(now)[1].label_times, now)
+    schedules = {
+        "" if pk is None else str(pk): {
+            "title": week.title,
+            "all": week.all_time,
+            "stretches": week.stretches,
+            "style": "--series: var(--faint)" if pk is None else series_style(labels[pk].color),
+        }
+        for pk, week in weeks.items()
+    }
+    return {"title": weeks[None].title, "schedules": schedules}
 
 
 @action("deleted a schedule")

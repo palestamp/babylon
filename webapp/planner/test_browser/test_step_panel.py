@@ -1,5 +1,6 @@
 """What you do to a step, in the week's dialog and on its project's page: its window, its notes, exact times, progress."""
 
+import re
 from datetime import date, datetime, time, timedelta
 
 from django.test import override_settings
@@ -224,10 +225,35 @@ class TestStepPanel(BrowserTestCase):
         expect(self.page.get_by_text(released)).to_be_hidden()
         self.page.fill("#id_not_before_0", self.day(2).isoformat())
         expect(self.page.get_by_text(released)).to_be_visible()
+        self.page.get_by_role("button", name="Clear earliest start").click()
+        expect(self.page.get_by_text(released)).to_be_hidden()
+        self.page.fill("#id_not_before_0", self.day(2).isoformat())
         self.page.get_by_role("button", name="Save changes").click()
         expect(self.page.locator(f"#step-{self.step.pk} .step-window")).to_contain_text(date_said(self.at(2, 0)))
         self.assertFalse(self.next_part().pinned)
         self.assertGreaterEqual(self.next_part().start, self.at(2, 0))
+        self.assert_no_js_errors()
+
+    def test_the_forms_clear_each_date_with_its_time(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(not_before=self.at(2, 15), deadline=self.at(6, 12))
+        Series.objects.filter(pk=self.chain.pk).update(deadline=self.at(6, 12))
+        for item, url in (
+            (self.step, reverse("planner:step_edit", args=[self.step.pk])),
+            (self.chain, reverse("planner:series_edit", args=[self.chain.pk])),
+        ):
+            with self.subTest(url):
+                self.page.goto(self.url(url))
+                clear = self.page.get_by_role("button", name="Clear earliest start")
+                clear.click()
+                expect(clear).to_be_hidden()  # nothing is left to clear
+                for name in ("#id_not_before_0", "#id_not_before_1"):
+                    expect(self.page.locator(name)).to_have_value("")
+                expect(self.page.locator("#id_deadline_1")).to_have_value("12:00")  # the other stays
+                self.page.get_by_role("button", name="Clear deadline").click()
+                self.page.get_by_role("button", name="Save changes").click()
+                self.page.wait_for_url(f"**/series/{self.chain.pk}/**")
+                item.refresh_from_db()
+                self.assertEqual((item.not_before, item.deadline), (None, None))
         self.assert_no_js_errors()
 
     def test_work_without_a_slot_says_so_and_can_be_given_one(self) -> None:
@@ -469,7 +495,7 @@ class TestStepPanel(BrowserTestCase):
         recorded = panel.locator(".step-completed")
         expect(recorded.locator("li")).to_be_hidden()
         recorded.locator("summary").click()
-        expect(recorded.locator("li")).to_contain_text("Block 1 · 1 h 10 min")
+        expect(recorded.locator("li")).to_contain_text(re.compile(r"Block 1 · .+ · 1 h 10 min"))
         self.press(panel, "Reopen block 1")
         expect(panel.locator(".step-upcoming")).to_have_count(2)
         self.assert_no_js_errors()

@@ -1,0 +1,22 @@
+{# a field of a form that holds a date and a time, side by side; "Clear" empties both, unless the field is `needed` (the week's editor has its own, `step_bound.html`) #}
+<div class="form-group"
+     x-data="{
+       filled: false,
+       inputs() { return [...this.$root.querySelectorAll('input')] },
+       check() { this.filled = this.inputs().some((input) => input.value) },
+       clear() {
+         const inputs = this.inputs();
+         inputs.forEach((input) => { input.value = '' });
+         inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+         inputs[0].focus();
+       },
+     }"
+     x-init="check()" @input="check()">
+  {{ field.errors }}
+  <div class="step-line">
+    {{ field.label_tag }}
+    {% if not needed %}<button type="button" class="btn btn-link btn-sm p-0 field-clear" aria-label="Clear {{ field.label|lower }}" x-show="filled" x-cloak @click="clear()">Clear</button>{% endif %}
+  </div>
+  <div class="field-when">{{ field }}</div>
+  {% if field.help_text %}<small class="text-muted" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
+</div>

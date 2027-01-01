@@ -137,6 +137,12 @@ class PlannerQueryBudgets(PlannerData):
         # the week beside the form takes the same loads as the week itself
         self.assert_budget(lambda: self.client.get(reverse("planner:label_edit", args=(label.pk,))), 23)
 
+    def test_a_projects_form(self) -> None:
+        self.grow(1)
+        chain = Series.objects.get(title="Chain 1")
+        # the week beside it, with the hours of every schedule it can choose, takes the same loads as the week itself
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_edit", args=(chain.pk,))), 23)
+
     @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID="planner@example.com")
     def test_settings(self) -> None:
         self.imported = True

@@ -1,0 +1,9 @@
+{# a small week with a schedule's hours, drawn by `label-map.js` from `map` as the form beside it stands; the form says the same in words #}
+<div class="label-map" id="label-map" aria-hidden="true">
+  <div class="label-map-title">{{ map.title }}</div>
+  <div class="label-map-week">
+    <div class="label-map-hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+    {% for name in "MTWTFSS" %}<div class="label-map-day"><span>{{ name }}</span><div class="label-map-column"></div></div>{% endfor %}
+  </div>
+</div>
+{{ map|json_script:"label-map-data" }}

@@ -639,6 +639,26 @@ class TestPlanner(BrowserTestCase):
         self.assert_accessible()
         self.assert_no_js_errors()
 
+    def test_a_projects_form_shows_its_schedule_and_its_days_together(self) -> None:
+        evenings = Label.objects.create(name="Evenings")
+        start = timezone.localtime().replace(hour=18, minute=0, second=0, microsecond=0) - timedelta(days=7)
+        evenings.times.create(start=start, duration_minutes=180, rrule="FREQ=DAILY")
+        self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
+        week, blocks = self.page.locator(".label-map"), self.page.locator(".label-map-column i")
+        expect(week).to_have_class("label-map all")  # any time
+        expect(blocks).to_have_count(0)
+
+        self.page.select_option("#id_label", label="Evenings")
+        expect(week).to_have_class("label-map")
+        expect(blocks).to_have_count(7)
+        unused = self.page.locator(".label-map-day.unused")
+        expect(unused).to_have_count(0)
+        self.page.locator("[name=weekdays][value='6']").uncheck()
+        expect(unused).to_have_count(1)
+        expect(unused.locator("i")).to_have_count(1)  # still there, but pale
+        self.assert_accessible()
+        self.assert_no_js_errors()
+
     def test_a_missed_deadline_is_flagged(self) -> None:
         chain = Series.objects.create(
             title="Thesis", kind=Series.Kind.CHAIN, deadline=timezone.now() + timedelta(hours=1)
@@ -662,7 +682,7 @@ class TestPlanner(BrowserTestCase):
             Series.objects.create(title=title, kind=Series.Kind.CHAIN)
         self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         self.page.fill("#id_title", "Practice")
-        self.page.get_by_text("More options").click()
+        self.page.locator("#depends-on summary").click()
         self.page.locator("#depends-on").get_by_label("Theory").check()
         self.page.locator("#depends-on").get_by_label("Reading").check()
         expect(self.page.locator("#depends-on input:checked")).to_have_count(2)

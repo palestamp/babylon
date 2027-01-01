@@ -6,8 +6,8 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
-from planner.models import Label, LabelTimeSkip
-from planner.services.label_week import LabelWeek, label_week
+from planner.models import Label, LabelTimeSkip, Series
+from planner.services.label_week import Covered, LabelWeek, covered, label_week
 from planner.services.scheduler import current
 
 from .helpers import NOW, at
@@ -73,3 +73,36 @@ class LabelWeekTests(LabelCase):
         self.assertEqual(
             new.context["map"], {"title": "This week", "own": None, "others": {evenings.pk: EVENINGS, work.pk: works}}
         )
+
+    def test_what_each_schedule_lets_a_project_use(self) -> None:
+        work, trip = make_label("Work"), make_label("Trip")
+        free, empty = Label.objects.create(name="Free", all_time=True), make_label("Empty")
+        free.outside.set([work])
+        give(work, at(12, 7, 9), 480, "FREQ=WEEKLY;BYDAY=MO")
+        give(trip, at(12, 23, 10), 120, "")
+
+        found = covered(Label.objects.all(), current(NOW)[1].label_times, NOW)
+
+        self.assertEqual(
+            found,
+            {
+                None: Covered("This week", True, []),
+                work.pk: Covered("This week", False, [(0, 540, 1020)]),
+                free.pk: Covered("This week", True, [(0, 540, 1020)]),
+                trip.pk: Covered("Week of 21 December", False, [(2, 600, 720)]),
+                empty.pk: Covered("This week", False, []),
+            },
+        )
+
+    def test_only_a_projects_form_has_the_map(self) -> None:
+        self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
+        work = make_label("Work")
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+
+        edit = self.client.get(reverse("planner:series_edit", args=[chain.pk]))
+        new = self.client.get(reverse("planner:series_new"), {"kind": "chain"})
+        event = self.client.get(reverse("planner:series_new"))
+
+        for page in (edit, new):
+            self.assertEqual(set(page.context["map"]["schedules"]), {"", str(work.pk)})
+        self.assertIsNone(event.context["map"])

@@ -1,11 +1,12 @@
-"""The hours of the schedules in one week, for the small map on a schedule's page (drawn by `label-map.js`)."""
+"""The hours of the schedules in one week, for the small map on a schedule's and a project's form (`label-map.js`)."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
 from django.utils import timezone
 
+from ..models import Label
 from .scheduler import LabelOccurrence
 from .weekview import monday_of
 from .windows import full_day
@@ -30,6 +31,29 @@ def label_week(times: Collection[LabelOccurrence], now: datetime, label: int | N
     for lies in times:
         if stretches := _stretches(lies, monday):
             found.hours.setdefault(lies.label.pk, []).extend(stretches)
+    return found
+
+
+@dataclass(frozen=True)
+class Covered:
+    """What a schedule lets a project use in a week."""
+
+    title: str
+    all_time: bool  # then `stretches` are the hours it leaves out
+    stretches: list[Stretch]
+
+
+def covered(labels: Iterable[Label], times: Collection[LabelOccurrence], now: datetime) -> dict[int | None, Covered]:
+    """Of each label, and of none (None): any time."""
+    this = label_week(times, now)
+    found: dict[int | None, Covered] = {None: Covered(this.title, True, [])}
+    for label in labels:
+        if label.all_time:
+            outside = [stretch for other in label.outside.all() for stretch in this.hours.get(other.pk, [])]
+            found[label.pk] = Covered(this.title, True, outside)
+        else:
+            week = label_week(times, now, label.pk)
+            found[label.pk] = Covered(week.title, False, week.hours.get(label.pk, []))
     return found
 
 

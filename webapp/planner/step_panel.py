@@ -281,9 +281,8 @@ class Panels:
         several = len(self.parts[step.pk]) > 1
         found: list[Data] = []
         for number, part in enumerate(done, start=1):
-            said = [span_said(part.start, part.end)]
-            if several:
-                said.append(f"Block {number}")
+            said = [f"Block {number}"] if several else []
+            said.append(span_said(part.start, part.end))
             said.append(f"{part.amount} {step.unit}" if part.amount is not None else scheduler.hm(part.length))
             found.append({"said": " · ".join(said)})
         if reopens and found:

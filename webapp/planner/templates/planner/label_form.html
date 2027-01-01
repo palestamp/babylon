@@ -67,19 +67,11 @@
           </div>
 
         </div>
-        {# the hours in words are in the form: this only shows them #}
-        <div class="label-map" id="label-map" aria-hidden="true">
-          <div class="label-map-title">{{ map.title }}</div>
-          <div class="label-map-week">
-            <div class="label-map-hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-            {% for name in "MTWTFSS" %}<div class="label-map-day"><span>{{ name }}</span><div class="label-map-column"></div></div>{% endfor %}
-          </div>
-        </div>
+        {% include './partials/label_map.html' %}
       </div>
 
       <button type="submit" class="btn btn-primary btn-sm">{% if label %}Save changes{% else %}Create schedule{% endif %}</button>
     </form>
   </div>
-  {{ map|json_script:"label-map-data" }}
   <script src="{% static 'planner/js/label-map.js' %}"></script>
 {% endblock %}
