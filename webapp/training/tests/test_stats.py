@@ -54,6 +54,10 @@ class StatsTests(TestCase):
         self.assertEqual(found.weeks_table[1]["lifted"], f"{8 * 80 + 6 * 80 + 8 * 80:,}")
         self.assertEqual(self.tile("gym visits"), service.Tile("gym visits", "3", "2.1 a week, 60 min each"))
 
+    def test_visits_from_before_the_weeks_shown_are_not_counted(self) -> None:
+        train(None, day(-7 * 20), {self.squat: [(8, "80")]}, user=self.me)
+        self.assertNotIn("gym visits", [tile.label for tile in self.stats().tiles])
+
     def test_an_exercise_goes_by_the_heaviest_set_of_each_visit(self) -> None:
         Done = dict[Exercise, list[tuple[int, str | None]]]
         first: Done = {self.squat: [(8, "80"), (5, "90")], self.dip: [(8, None)]}

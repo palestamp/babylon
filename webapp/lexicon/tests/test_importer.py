@@ -10,10 +10,10 @@ from lexicon.importer import molex
 from lexicon.importer.base import term_keys
 from lexicon.importer.dutch import build
 from lexicon.importer.wikdict import clean
-from lexicon.importer.wiktionary import auxiliaries, gender_article
+from lexicon.importer.wiktionary import RussianTranslated, auxiliaries, gender_article, read_dutch, read_russian
 from lexicon.models import Entry, Example, Form, Gloss, Language, Term
 
-from .sources import DATABASE, MOLEX, WIKDICT, DutchCase, write_molex, write_wikdict
+from .sources import DATABASE, MOLEX, WIKDICT, DutchCase, write_jsonl, write_molex, write_wikdict
 
 
 def write_wikdict_again(path: Path, rows: list[tuple[str | None, str, str, float, int]]) -> None:
@@ -52,6 +52,22 @@ class RulesTests(SimpleTestCase):
         self.assertEqual(term_keys("to run, go fast (on foot)"), ["run", "go fast"])
         self.assertEqual(term_keys("a house, home; residence"), ["house", "home", "residence"])
         self.assertEqual(term_keys("the slot in the frame that accepts the axle"), [])  # a definition
+
+    def test_translations_are_told_apart_by_their_language(self) -> None:
+        def item(word: str, lang: str, **translations: str) -> dict[str, object]:
+            found = [{"lang_code": code, "word": text} for code, text in translations.items()]
+            senses = [{"glosses": ["a building"]}]
+            return {"word": word, "lang_code": lang, "pos": "noun", "senses": senses, "translations": found}
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "words.jsonl.gz"
+            write_jsonl(path, [item("huis", "nl", ru="дом", en="house", de="Haus")])
+            [huis] = read_dutch(path)
+            path.unlink()
+            write_jsonl(path, [item("дом", "ru", nl="huis", en="house", de="Haus")])
+            russian = list(read_russian(path, "nl"))
+        self.assertEqual((huis.russian, huis.english), (["дом"], ["house"]))
+        self.assertEqual(russian, [RussianTranslated("дом", "noun", ["huis"])])
 
     def test_wikdict_text_is_cleaned(self) -> None:
         self.assertEqual(clean("[[купленный|ку́пленная]] вещь"), "купленная вещь")

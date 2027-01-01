@@ -163,6 +163,7 @@ WEBSTER = "".join(
         paragraph(
             '<ent>Fuliginous</ent><br/\n<hw>Fu*lig"i*nous</hw> <pos>a.</pos> <def>Pertaining to soot; d<ae/mon<eacute/.</def>'
             " <q>Fuliginous clouds of white.</q> <rj><qau>Shak.</qau></rj>"
+            "<usage> -- <er>Fuliginous</er>, <er>Bone</er>. One is black.</usage>"
         ),
         paragraph("<ent>Sanctioned</ent><br/\n<pos>p. p.</pos> <def>of Sanction.</def>"),
     ]
