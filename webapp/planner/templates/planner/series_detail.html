@@ -11,12 +11,13 @@
 
     <header class="series-head">
       <div class="series-title" style="--series: {{ series.color|series_edge }}">
-        <h2>{{ series.title }}{% if series.draining %}<sup>{% include './partials/draining.html' %}</sup>{% endif %}</h2>
+        <h2>{% if series.draining %}<span class="draining-name">{{ series.title }}</span>{% else %}{{ series.title }}{% endif %}</h2>
         <div class="series-tools">
           <a class="btn btn-default btn-sm" href="{% url 'planner:series_edit' series.pk %}">edit</a>
         </div>
       </div>
       <div class="chips">
+        {% if series.draining %}<span class="chip" title="Subject to energy limits and rest between draining blocks">draining</span>{% endif %}
         {% if series.kind != 'chain' %}<span class="chip"{% if series.kind == 'busy' %} title="When your work calendar is busy: free/busy says no more than that"{% elif series.imported %} title="Change it in Google Calendar; remove the planner's address from its guests to drop it"{% endif %}>{{ series.get_kind_display }}</span>{% endif %}
         {% if series.imported %}{% include './partials/google.html' %}{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">open in Google Calendar</a>{% endif %}{% endif %}
         {% if series.label %}<a class="chip" href="{% url 'planner:label_edit' series.label.pk %}" title="planned only in the time this label covers">in {{ series.label.name }}</a>{% endif %}
