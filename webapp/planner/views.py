@@ -339,7 +339,7 @@ def _chain_context(
                 "started": panels.worked_on(step),
                 "next": day_said(timezone.localdate(upcoming.start)) if upcoming is not None else "",
                 "no_room": any(part.no_room for part in placement.parts),
-                # its own deadline, or the one it misses; the star says that it is another's
+                # its own deadline, or the one it misses; `due_for` says whose, if another's
                 "due": day_said(shown) if (shown := last_day(due.moment if due and missed else step.deadline)) else "",
                 "due_for": due.whose if due is not None and missed else "",
                 "missed": missed,

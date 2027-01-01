@@ -2322,7 +2322,7 @@ button.week-event.assumed {
 }
 
 .step-marker {
-  padding: 0.3rem 0;
+  padding: 0.4rem 0;
   color: var(--muted);
   font-size: var(--fs);
   font-variant-numeric: tabular-nums;
@@ -2379,7 +2379,7 @@ button.week-event.assumed {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.1rem 1.1rem;
-  padding: 0.3rem 0.5rem 0.3rem 0.9rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
   font-size: var(--fs-small);
   list-style: none;
   cursor: pointer;
@@ -2445,7 +2445,7 @@ button.week-event.assumed {
 /* beside the title of an open step; not inside its line, which is itself a button */
 .step-edit {
   position: absolute;
-  top: 0.35rem;
+  top: 0.45rem;
   right: 0.5rem;
   display: none;
   font-size: var(--fs-small);
@@ -2458,6 +2458,16 @@ button.week-event.assumed {
 
 .step-more[open] > .step-row {
   padding-right: 5rem;
+}
+
+/* an open step is one sheet, its number included, with air around it: what it holds ends where the sheet does */
+.step:has(> .step-more[open]) {
+  margin-block: 1.1rem;
+  background: color-mix(in srgb, var(--hair) 32%, var(--paper));
+}
+
+.step-more[open] > .step-row:hover {
+  background: none;
 }
 
 .step-reason {

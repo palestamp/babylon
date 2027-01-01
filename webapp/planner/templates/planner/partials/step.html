@@ -16,7 +16,7 @@
             {% if placement.unplaceable or row.no_room %}<span class="chip chip-late">{% if row.next %}Partially scheduled{% else %}Unscheduled{% endif %}</span>{% endif %}
             <span class="step-fact step-length"><span class="step-name">Remaining</span> {{ row.left }}</span>
             <span class="step-fact step-next">{% if row.next %}<span class="step-name">Next block</span> {{ row.next }}{% endif %}</span>
-            <span class="step-fact step-due{% if row.missed %} is-missed{% endif %}">{% if row.due %}{% if row.missed %}<span class="visually-hidden">Late, </span>{% endif %}<span class="step-name">Deadline</span> {{ row.due }}{% if row.due_for %}<span aria-hidden="true" title="Due to {{ row.due_for }}.">*</span><span class="visually-hidden"> (due to {{ row.due_for }})</span>{% endif %}{% endif %}</span>
+            <span class="step-fact step-due{% if row.missed %} is-missed{% endif %}"{% if row.due_for %} title="Due to {{ row.due_for }}."{% endif %}>{% if row.due %}{% if row.missed %}<span class="visually-hidden">Late, </span>{% endif %}<span class="step-name">Deadline</span> {{ row.due }}{% if row.due_for %}<span class="visually-hidden"> (due to {{ row.due_for }})</span>{% endif %}{% endif %}</span>
           </span>
           {% if placement.reason %}<span class="step-reason">{{ placement.reason }}</span>{% endif %}
         {% endif %}
