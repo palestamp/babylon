@@ -85,6 +85,12 @@ class QuickAddTests(FrozenClockMixin, TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(Step.objects.count(), 1)
 
+    def test_a_new_series_is_of_the_kind_asked_for(self) -> None:
+        for query, kind in (({"kind": "chain"}, "chain"), ({}, "single")):
+            with self.subTest(query=query):
+                form = self.client.get(reverse("planner:series_new"), query).context["form"]
+                self.assertEqual(form["kind"].value(), kind)
+
     def test_more_options_keeps_what_was_typed(self) -> None:
         query = {"title": "Dentist", "start": "2026-12-10T14:15", "minutes": "45"}
 

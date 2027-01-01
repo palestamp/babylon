@@ -3,7 +3,7 @@
 Reads changed paths (relative to the repository root, one per line) on stdin and prints `GITHUB_OUTPUT` lines:
 
     tests=planner webapp                         labels for `manage.py test`; empty: no unit tests needed
-    coverage=planner                             `coverage run --source` for those tests
+    coverage=planner                             the apps `coverage report` counts
     browser=planner.test_browser webapp.test_browser   empty: no browser tests needed
     client=herodotus                             pages built with npm (`clients/<app>`) to check; empty: none
     docker=true                                  empty: the image's inputs (`DOCKER_INPUTS`) did not change

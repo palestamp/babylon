@@ -15,6 +15,7 @@ from django.test import SimpleTestCase, TestCase
 import planner
 from planner.models import Series
 from planner.rules import Rulebook, golden, must
+from planner.rules.golden import clash, piece
 from planner.rules.rulebook import Checks
 from planner.rules.world import Label, Part, Step, World
 from planner.solver import Label as MadeLabel
@@ -447,6 +448,22 @@ class RulebookTests(SimpleTestCase):
                 "(Chain 2, step 1, Mon 7 Dec 09:00-10:00)"
             ],
         )
+
+    def test_draining_parts_clash_without_rest_between_them_whichever_is_first(self) -> None:
+        for minute, clashes in ((10, True), (15, False)):
+            places = [pinned(10, at(12, 7, 9)), pinned(20, at(12, 7, 10, minute))]
+            problem = ask(DRAINING, chain(2, draining=True), parts=places)
+            a, b = World(problem, solve(problem)).parts
+            with self.subTest(minute=minute):
+                self.assertEqual((clash(a, b), clash(b, a)), (clashes, clashes))
+
+    def test_a_part_of_twice_the_smallest_can_be_divided(self) -> None:
+        for minutes, least in ((120, 60), (115, 115)):  # 55 minutes would be a crumb
+            step = StepSpec(10, 1, 1, duration_minutes=minutes, splittable=True, min_part_minutes=60)
+            problem = ask(chain(), steps=[step])
+            [part] = World(problem, solve(problem)).parts
+            with self.subTest(minutes=minutes):
+                self.assertEqual(piece(part), timedelta(minutes=least))
 
     def test_a_rule_has_a_name_of_its_own_and_a_guard_is_about_parts(self) -> None:
         book = Rulebook()

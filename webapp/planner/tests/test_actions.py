@@ -116,5 +116,14 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
         self.assertIn("Your 18:00-22:00 schedule begins at 18:00.", reasons)
         self.assertIn("“Step 1” must be completed first.", reasons)
 
+    def test_an_event_under_another_says_what_it_overlaps_and_no_reason(self) -> None:
+        make_work(priority=90)
+        make_work(title="Dentist", kind="single", rrule="", priority=5, start=at(12, 8, 10), duration_minutes=60)
+
+        shown = dialogs(self.client.get(reverse("planner:week")).content.decode()).values()
+
+        [dentist] = [item for item in shown if item.get("series") == "Dentist"]
+        self.assertEqual((dentist.get("overlap"), dentist.get("why")), ("overlaps Work 10:00-11:00", None))
+
     def test_the_series_page_leaves_the_reasons_to_the_week(self) -> None:
         self.assertNotContains(self.client.get(reverse("planner:series_detail", args=[self.chain.pk])), "why here")

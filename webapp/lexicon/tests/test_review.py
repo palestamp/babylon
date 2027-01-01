@@ -76,7 +76,7 @@ class ScheduleTests(ReviewCase):
     def test_a_word_saved_today_comes_up_tomorrow(self) -> None:
         self.client.post(reverse("lexicon:save", args=["dutch", "huis", "noun"]), {"intent": "save"})
         turn = review.turn(DUTCH, self.user)
-        self.assertIsNone(turn.card)
+        self.assertEqual((turn.card, turn.left), (None, 0))
         self.assertEqual(turn.next_on, timezone.localdate() + timedelta(days=1))
         self.now += timedelta(days=1)
         self.assertEqual(self.top(), "huis")

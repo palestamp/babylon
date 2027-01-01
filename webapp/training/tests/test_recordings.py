@@ -46,6 +46,7 @@ class AudioKindTests(SimpleTestCase):
             (b"\x1a\x45\xdf\xa3", "webm"),
             (b"\xff\xf1\x50\x80", None),  # bare AAC, which the provider doesn't read
             (b"caff\x00\x01", None),
+            (b"\xff", None),  # cut off
             (b"", None),
         ):
             with self.subTest(data=data):

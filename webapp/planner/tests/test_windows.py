@@ -247,6 +247,11 @@ class FixTests(WindowCase):
         part.refresh_from_db()
         self.assertEqual((part.start, part.end, part.pinned), (at(12, 8, 11), at(12, 8, 13), True))
 
+    def test_the_week_follows_it_to_where_it_is_now(self) -> None:
+        response = self.fix(at(12, 16, 11))  # the length isn't said
+
+        self.assertRedirects(response, "/planner/?start=2026-12-14", fetch_redirect_response=False)
+
     def test_another_length_is_asked_for_and_changes_the_estimate(self) -> None:
         part = self.parts()[0]
 

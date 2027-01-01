@@ -169,6 +169,15 @@ class TestCheckMany(McpCase):
         self.assertEqual(data[0][6], "owned")
         self.assertIn("3 items · 1 matched · 1 ambiguous · 1 none", text)
 
+    def test_a_work_inside_a_volume_says_where_it_is(self):
+        volume = make_book("Мёртвые души", "Nikolai Gogol", purchase_date=date(2025, 2, 1), language_code="ru")
+        Work.objects.create(book=volume, title="Шинель", position=1)
+        text = self.text("check_many", items=[{"author": "Gogol", "title": "Шинель"}])
+        header, found = rows(text)[:2]
+        row = dict(zip(header, found, strict=True))
+        self.assertEqual(row["title"], "Шинель")
+        self.assertIn(f"b{volume.pk}", row["note"])
+
     def test_fifty_items_in_one_call(self):
         items = [{"author": "Thomas Bernhard", "title": "Concrete"}] * 50
         text = self.text("check_many", items=items)
