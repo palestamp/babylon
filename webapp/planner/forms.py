@@ -545,9 +545,10 @@ class MoveStepForm(forms.Form):
     when = DateTimeField(required=False)
 
 
-class StepWindowForm(forms.Form):
-    """When the rest of a step may be worked on; an empty one is no limit."""
+class StepAboutForm(forms.Form):
+    """What a step is about and when the rest of it may be worked on; an empty date is no limit."""
 
+    description = forms.CharField(required=False)
     start = DateTimeField(required=False)
     deadline = DeadlineField(required=False)
 
@@ -557,11 +558,13 @@ class StepWindowForm(forms.Form):
             self.add_error("deadline", DEADLINE_TOO_EARLY)
         return self.cleaned_data
 
-
-class StepNotesForm(forms.ModelForm):  # type: ignore[type-arg]
-    class Meta:
-        model = Step
-        fields = ["description"]
+    def given(self) -> dict[str, Any]:
+        """Only what was posted: a completed step has no dates to edit."""
+        return {
+            name: value
+            for name, value in self.cleaned_data.items()
+            if not self.fields[name].widget.value_omitted_from_data(self.data, self.files, self.add_prefix(name))
+        }
 
 
 class WorkHoursForm(BootstrapFormMixin, forms.Form):

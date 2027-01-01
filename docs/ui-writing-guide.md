@@ -57,7 +57,7 @@ Use the distinction between intended, planned and recorded values consistently. 
 | Depends on | Projects that must finish before this work can begin. |
 | Dates · Earliest start · Deadline | The date controls for a step and the two limits they set. |
 | Planned time · Fixed time · Recorded time | The planner’s choice, a time set by hand and the time actually worked. **Schedule automatically** releases a fixed time. |
-| Description | The same text in the editor and Week. Use **Edit description** in both places. |
+| Description | The same text on the step form and in Week, where **Edit** opens it together with the dates. |
 | Log progress · Resume · Completed | Record partial work, choose when the rest may start and identify work already done. Use **Complete block** or **Complete step** for the action. |
 | Energy · Energy budget · Draining · Rest | Draining activities use energy and require rest before further draining activity. Week shows scheduled time against the daily budget, as in **Energy · 3 h / 5 h**. |
 | On track | All remaining project work is scheduled within its deadlines. Use a quiet, visible status. A project without steps has a separate **No steps** state. |

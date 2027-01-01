@@ -553,9 +553,7 @@ class LatePartTests(TestCase):
 
             page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
-        self.assertContains(
-            page, '<span class="step-name">Deadline</span> Mon 7 Dec<span aria-hidden="true"'
-        )  # the date it misses
+        self.assertContains(page, '<span class="step-name">Deadline</span> Mon 7 Dec')  # the date it misses
         window = step_panels(page.content.decode())[0]["window"]
         self.assertEqual(window["deadline"]["said"], "Sat 19 Dec")  # its own, kept
         self.assertEqual(

@@ -1,22 +1,8 @@
-{# what the week's dialog shows of a step: its notes, how far it is, its window, the time of this part and what to do with it; in a `stepPanel` #}
-<div class="step-notes">
-  <template x-if="editor !== 'notes'">
-    <p class="step-planned"><template x-if="step.description"><span class="step-description" x-text="step.description"></span></template><button type="button" class="btn btn-link btn-sm p-0" data-edit="notes" @click="edit('notes')" x-text="step.description ? 'Edit description' : 'Add description'"></button></p>
-  </template>
-  <template x-if="editor === 'notes'">
-    <form method="post" :action="step.notes_url" data-editor="notes" autocomplete="off" aria-label="Step description" @input="typed()" @keydown.escape.stop="escape()">
-      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-      <label>Description<textarea name="description" rows="4" x-model="draft.notes" class="form-control form-control-sm"></textarea></label>
-      {% include './step_editor_end.html' with save='Save description' %}
-    </form>
-  </template>
-</div>
-{% include './step_progress.html' %}
-{% include './step_window.html' %}
-<section class="step-section">
-  <div class="step-label" x-text="step.planned.label"></div>
+{# what the week's dialog shows of a step: first the block that was opened, its time; then what holds for the whole step, a line each (its notes, how far it is, its window); last what to do. In a `stepPanel`, with the dialog's `item` #}
+<section class="step-time">
   <div class="step-planned">
     <strong x-text="step.planned.said"></strong>
+    <span class="step-label" x-text="step.planned.label"></span>
     <template x-if="step.planned.fix"><button type="button" class="btn btn-link btn-sm p-0" data-edit="fix" x-show="editor !== 'fix'" @click="edit('fix')" x-text="step.planned.fix.offer"></button></template>
     <template x-if="step.planned.unpin && editor !== 'fix'">
       <form method="post" :action="step.planned.unpin">
@@ -39,6 +25,36 @@
       <small class="text-muted" x-show="!step.planned.fix.done">The planner will keep this block at the selected time, even if your plan changes.</small>
       <p class="step-trouble" role="status"><template x-for="warning in [...exact.warnings, ...previews]" :key="warning"><span x-text="`${warning} `"></span></template></p>
       {% include './step_editor_end.html' with saved="step.planned.fix.done ? 'Save time' : 'Set fixed time'" off='exact.wrong' %}
+    </form>
+  </template>
+  <template x-if="item.why"><details class="modal-why"><summary>Why this time?</summary><p x-text="item.why"></p></details></template>
+</section>
+<section class="step-section">
+  <template x-if="editor !== 'about'">
+    <div class="step-about">
+      <div>
+        <dl><dt>Description</dt><dd><span :class="step.description ? 'step-description' : 'is-empty'" x-text="step.description || 'No description'"></span></dd></dl>
+        <dl><dt>Progress</dt><dd>{% include './step_progress.html' %}</dd></dl>
+        {% include './step_window.html' %}
+      </div>
+      <button type="button" class="btn btn-link btn-sm p-0" data-edit="about" @click="edit('about')" :aria-label="step.window ? 'Edit description and dates' : 'Edit description'">Edit</button>
+    </div>
+  </template>
+  <template x-if="editor === 'about'">
+    <form method="post" :action="step.edit_url" data-editor="about" autocomplete="off" :aria-label="step.window ? 'Description and dates' : 'Description'" x-id="['step-bound']" @input="typed()" @keydown.escape.stop="escape()">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+      <label>Description<textarea name="description" rows="3" x-model="draft.notes" class="form-control form-control-sm"></textarea></label>
+      <p class="step-wrong" role="alert" x-show="errors.description" x-text="errors.description"></p>
+      <template x-if="step.window">
+        <div>
+          <div class="step-bounds">
+            {% include './step_bound.html' with name='start' label='Earliest start' date='from' time='at' hint='Leave the time blank to start from midnight.' %}
+            {% include './step_bound.html' with name='deadline' label='Deadline' date='due' time='by' hint='Leave the time blank to include the whole day.' %}
+          </div>
+          <p class="step-trouble" role="status" x-text="bounds.warnings.join(' ')"></p>
+        </div>
+      </template>
+      {% include './step_editor_end.html' with save='Save changes' off='step.window && bounds.blocked' %}
     </form>
   </template>
 </section>

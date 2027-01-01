@@ -1832,7 +1832,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 
 .week-detail {
   position: relative;
-  width: min(34rem, 100%);
+  width: min(36rem, 100%);
   max-height: calc(100vh - 2rem);
   padding: 1.4rem 1.6rem 1.1rem;
   overflow-y: auto;
@@ -1872,9 +1872,23 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-size: 1.25rem;
 }
 
-.modal-series {
-  color: var(--muted);
+/* project / step / block: a path in plain text, all of it alike */
+.modal-path {
+  font-family: var(--ui);
   font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.modal-step::before,
+.modal-part::before {
+  content: "/" / "";
+  display: inline-block; /* or the link's line would run under it */
+  margin: 0 0.35rem 0 0.1rem;
+  color: var(--faint);
+}
+
+.modal-path .modal-part {
+  color: var(--muted);
 }
 
 .modal-head p {
@@ -1882,11 +1896,8 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 }
 
 .modal-part {
-  color: var(--muted);
-  font-family: var(--ui);
-  font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
-  font-weight: 400;
+  white-space: nowrap;
 }
 
 .modal-status {
@@ -1962,10 +1973,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   .modal-close {
     top: 0.25rem;
     right: 0.25rem;
-  }
-
-  .modal-series {
-    margin-right: 2rem;
   }
 
   .modal-quiet {
@@ -2466,8 +2473,8 @@ button.week-event.assumed {
   background: color-mix(in srgb, var(--hair) 32%, var(--paper));
 }
 
-.step-more[open] > .step-row:hover {
-  background: none;
+.step .step-more[open] > .step-row {
+  background: none; /* also under the pointer, or when a link led to it */
 }
 
 .step-reason {
@@ -2533,36 +2540,149 @@ button.week-event.assumed {
 
 .step-label,
 .step-window dt,
-.step-limit,
 .step-blocked,
 .step-said {
   color: var(--muted);
   font-size: var(--fs-small);
 }
 
+/* what holds, a line each, as at the top of the project's page */
 .step-window {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 2rem;
-  padding-top: 0.3rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.1rem 0.9rem;
+  padding-top: 0.2rem;
 }
 
-/* the arrow belongs to the value's own line, raised to the middle of its capitals and figures (the font draws it lower) */
-.step-window > div + div > dd:first-of-type {
-  position: relative;
+.step-window > div {
+  display: contents;
 }
 
-.step-window > div + div > dd:first-of-type::before {
-  content: "→" / "";
-  position: absolute;
-  top: 0;
-  left: -1.5rem;
+/* the week's dialog: the block's time leads, then the step's facts in two columns, what edits each at the right */
+.step-time {
+  padding-top: 0.5rem;
+}
+
+.step-time .step-planned > strong {
+  font-size: var(--fs-lead);
+}
+
+.step-about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+
+.step-about > div {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.step-about dl {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  gap: 0 0.9rem;
+  padding: 0;
+}
+
+.step-about dl,
+.step-about dd p {
+  font-size: var(--fs-small);
+}
+
+.step-about dt {
   color: var(--muted);
-  font-style: normal;
-  transform: translateY(-0.045em); /* (`top` would be rounded to a whole pixel) */
+  font-weight: 400;
+}
+
+.step-about .step-description {
+  color: inherit;
+}
+
+.step-about .step-progress {
+  padding: 0;
+}
+
+.step-about ~ .step-actions {
+  padding-top: 1.1rem;
+}
+
+.step-about .step-progress strong {
+  font-weight: inherit;
+}
+
+.step-source {
+  color: var(--muted);
+}
+
+.step-source:empty {
+  display: none;
+}
+
+/* the dates as an interval, Wed 30 Dec ├──┤ Fri 8 Jan: a mark at an end that is set, dots when one is open */
+.step-span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.55rem;
+}
+
+/* each date and whose it is wrap on their own, so a narrow line keeps the two dates together */
+.step-span > span {
+  display: contents;
+}
+
+.step-span .step-source:empty {
+  display: none;
+}
+
+.step-span > i {
+  flex: none;
+  align-self: center;
+  width: 2.75rem;
+  height: 7px;
+  border: 0 solid var(--ink);
+  background: repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 4px) center / 100% 1px no-repeat;
+}
+
+.step-span.has-start.has-end > i {
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 1px no-repeat;
+}
+
+.step-span.has-start > i {
+  border-left-width: 1px;
+}
+
+.step-span.has-end > i {
+  border-right-width: 1px;
+}
+
+@media (max-width: 767.98px) {
+  .step-more .step-window {
+    grid-template-columns: 3.8rem minmax(0, 1fr); /* "Estimated duration" in two lines leaves room for both dates */
+    column-gap: 0.6rem;
+  }
+
+  .step-span {
+    gap: 0 0.4rem;
+  }
+
+  .step-span > i {
+    width: 1.2rem;
+  }
+}
+
+/* (the button goes under the dates when there is no room beside them) */
+.step-window dd:has(> .step-span) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
 }
 
 .step-window dt {
+  font-size: inherit;
   font-weight: 400;
 }
 
@@ -2743,10 +2863,6 @@ button.week-event.assumed {
 
 .step-unit {
   display: inline-block; /* or it has no first letter */
-}
-
-.step-notes {
-  padding-top: 0.3rem;
 }
 
 .step-panel textarea {

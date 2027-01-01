@@ -301,7 +301,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         moved = step.start
         assert step.start is not None
         week = self.client.get(reverse("planner:week"), {"start": timezone.localdate(step.start).isoformat()})
-        self.post("planner:step_window", step.pk, start_0="", start_1="", deadline_0="", deadline_1="")
+        self.post("planner:step_about", step.pk, start_0="", start_1="", deadline_0="", deadline_1="")
         step.refresh_from_db()
 
         assert moved is not None and step.start is not None
@@ -589,7 +589,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
                 self.assertEqual(["start" in step["window"] for step in steps], [shown] * len(steps))
 
         Step.objects.filter(pk=self.step.pk).update(pinned_not_before=wait)
-        back = self.client.post(reverse("planner:step_window", args=[self.step.pk]), {"next": series})
+        back = self.client.post(reverse("planner:step_about", args=[self.step.pk]), {"start_0": "", "next": series})
 
         self.assertRedirects(back, series)
         self.step.refresh_from_db()

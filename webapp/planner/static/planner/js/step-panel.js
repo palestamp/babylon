@@ -78,7 +78,7 @@
     let root = null; // ($root is lost to a button that is taken away by its own click)
     return {
       step,
-      editor: "", // "notes", "window", "fix" or "log"
+      editor: "", // "about", "fix" or "log"
       draft: {},
       untouched: "", // the draft as it was when the editor opened
       errors: {}, // what the server said, by field
@@ -104,10 +104,10 @@
       },
 
       drafts: {
-        notes: () => ({ notes: step.description || "" }),
-        window: () => ({
-          from: step.window.start?.date || "", at: step.window.start?.time || "",
-          due: step.window.deadline?.date || "", by: step.window.deadline?.time || "",
+        about: () => ({ // (a completed step has no window)
+          notes: step.description || "",
+          from: step.window?.start?.date || "", at: step.window?.start?.time || "",
+          due: step.window?.deadline?.date || "", by: step.window?.deadline?.time || "",
         }),
         fix: () => ({ date: step.planned.fix.date, time: step.planned.fix.time, minutes: step.planned.fix.minutes, resize: Boolean(step.planned.fix.done) }),
         log: () => ({ total: "", minutes: worked(step.finish.log), resume: "hour" }),

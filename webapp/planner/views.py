@@ -40,9 +40,8 @@ from .forms import (
     MoveStepForm,
     SeriesForm,
     SettingsForm,
+    StepAboutForm,
     StepForm,
-    StepNotesForm,
-    StepWindowForm,
     WorkHoursForm,
     with_defaults,
 )
@@ -90,7 +89,7 @@ from .services.windows import (
 )
 from .services.yearview import build_year, month_of
 from .solver import NO_TIME_MATCHES, Placement, day_name, in_minutes
-from .step_panel import NO_TIME, Panels, misses
+from .step_panel import NO_TIME, Panels, local_iso, misses
 
 UPCOMING_OCCURRENCES = 10
 COUNTED = {"pages", "chapters", "exercises", "questions", "lessons", "words", "videos"}
@@ -697,39 +696,40 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
         "recorded_unit": recorded_unit,
         # "pages" -> "page counts"; a unit of another kind isn't bent into a word
         "recorded": f"{recorded_unit[:-1]} counts" if recorded_unit in COUNTED else "quantities",
+        # what a later earliest start would let go of
+        "fixed": [
+            (local_iso(part.start), at_said(part.start))
+            for part in step.parts.filter(pinned=True, done_at__isnull=True)
+        ],
     }
     return TemplateResponse(request, "planner/step_form.html", context)
 
 
-@action("edited a step description")
-def step_notes(request: HttpRequest, pk: int) -> HttpResponse:
+@action("edited a step")
+def step_about(request: HttpRequest, pk: int) -> HttpResponse:
+    """A step's description and both its limits, together as one change; what isn't posted stays as it is."""
     step = get_object_or_404(Step, pk=pk)
-    form = StepNotesForm(request.POST, instance=step)
-    with refusals(request):
-        if not form.is_valid():
-            raise PlannerError(" ".join(str(error) for errors in form.errors.values() for error in errors))
-        editing.save_notes(step, form.cleaned_data["description"])
-        changing(request, f"Description saved for “{step.title}”.")
-    return back(request, step.series_id)
-
-
-@action("changed a step's dates")
-def step_window(request: HttpRequest, pk: int) -> HttpResponse:
-    """Both limits of a step together, as one change."""
-    step = get_object_or_404(Step, pk=pk)
-    form = StepWindowForm(request.POST)
+    form = StepAboutForm(request.POST)
     with refusals(request):
         if not form.is_valid():
             refuse(request, {name: " ".join(map(str, errors)) for name, errors in form.errors.items()})
             return back(request, step.series_id)
-        start, deadline = form.cleaned_data["start"], form.cleaned_data["deadline"]
-        saved = editing.set_window(step, start, deadline)
-        if saved.changed:
-            details = [f"Earliest start: {start_said(start) if start else 'any time'}"]
-            details.append(f"Deadline: {deadline_said(deadline) if deadline else 'none'}")
-            if saved.released:
-                details.append(f"Removed the fixed time {' and '.join(map(at_said, saved.released))}")
-            changing(request, f"Dates saved for “{step.title}”.", *details)
+        given, saved = form.given(), []
+        details: list[str] = []
+        if "description" in given and editing.save_notes(step, given["description"]):
+            saved.append("description")
+        if "start" in given or "deadline" in given:
+            start = given.get("start", own_start(step, timezone.now()))
+            deadline = given.get("deadline", step.deadline)
+            window = editing.set_window(step, start, deadline)
+            if window.changed:
+                saved.append("dates")
+                details.append(f"Earliest start: {start_said(start) if start else 'any time'}")
+                details.append(f"Deadline: {deadline_said(deadline) if deadline else 'none'}")
+            if window.released:
+                details.append(f"Removed the fixed time {' and '.join(map(at_said, window.released))}")
+        if saved:
+            changing(request, f"{' and '.join(saved).capitalize()} saved for “{step.title}”.", *details)
     return back(request, step.series_id)
 
 

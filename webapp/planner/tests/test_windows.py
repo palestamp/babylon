@@ -13,7 +13,7 @@ from planner.forms import StepForm
 from planner.models import Revision, Series, Step, StepPart
 from planner.services import editing, scheduler
 from planner.services.editing import PlannerError
-from planner.services.windows import deadline_said, inherited_deadlines, own_start, span_said, start_said
+from planner.services.windows import date_said, deadline_said, inherited_deadlines, own_start, span_said, start_said
 
 from .dialogs import step_panels, week_steps
 from .helpers import NOW, FrozenClockMixin, at, fresh, make_chain
@@ -43,6 +43,23 @@ class WordsTests(TestCase):
         ):
             with self.subTest(expected):
                 self.assertEqual(said.replace(f" {2026} ", " ").removesuffix(" 2026"), expected)
+
+
+class DateWordsTests(FrozenClockMixin, TestCase):
+    def test_a_date_is_as_short_as_it_can_be(self) -> None:
+        year = NOW.year
+        for said, expected in (
+            (date_said(at(12, 8)), "Tue 8 Dec"),
+            (date_said(at(12, 8, 15)), "Tue 8 Dec · 15:00"),
+            (date_said(at(12, 9), ends=True), "Tue 8 Dec"),  # the whole of Tuesday
+            (date_said(at(12, 8, 23, 59), ends=True), "Tue 8 Dec"),  # as good as the whole of it
+            (date_said(at(12, 8, 23, 59)), "Tue 8 Dec · 23:59"),  # a start at that time is no whole day
+            (date_said(at(12, 8, 17), ends=True), "Tue 8 Dec · 17:00"),
+            (date_said(at(1, 2, year=year + 1)), "Sat 2 Jan"),  # the next year, but near
+            (date_said(at(12, 8, year=year + 1)), f"Wed 8 Dec {year + 1}"),
+        ):
+            with self.subTest(expected):
+                self.assertEqual(said, expected)
 
 
 class WindowCase(FrozenClockMixin, TestCase):
@@ -160,7 +177,7 @@ class InheritedTests(WindowCase):
         editing.set_window(self.step, None, at(12, 15))
         url = reverse("planner:series_detail", args=[self.chain.pk])
         before = step_panels(self.client.get(url).content.decode())[0]["window"]
-        self.post("step_window", self.step.pk)
+        self.post("step_about", self.step.pk, deadline_0="", deadline_1="")
         after = step_panels(self.client.get(url).content.decode())[0]["window"]
 
         self.assertEqual(before["deadline"]["said"], "Mon 14 Dec")
@@ -170,6 +187,9 @@ class InheritedTests(WindowCase):
             after["inherited"]["said"], "The project is due on 19 December, so this step must be completed by then."
         )
         self.assertTrue(after["inherited"]["tighter"])
+        # what the pages show: the date that holds, and whose it is when it isn't the step's own
+        self.assertEqual(before["due"], {"said": "Mon 14 Dec"})
+        self.assertEqual(after["due"], {"said": "Sat 19 Dec", "source": "from the project"})
 
 
 class WindowPageTests(WindowCase):
@@ -177,7 +197,7 @@ class WindowPageTests(WindowCase):
         for page in ("/planner/?start=2026-12-07", f"/planner/series/{self.chain.pk}/"):
             with fresh(self, page):
                 response = self.post(
-                    "step_window",
+                    "step_about",
                     self.step.pk,
                     start_0="2026-12-09",
                     start_1="15:00",
@@ -204,11 +224,11 @@ class WindowPageTests(WindowCase):
             ),
         ):
             with self.subTest(data=data):
-                response = self.post("step_window", self.step.pk, **data)
+                response = self.post("step_about", self.step.pk, **data)
                 self.assertEqual((response.status_code, response.json()), (422, errors))
         self.assertFalse(Revision.objects.exists())
         self.assertIsNone(self.stored().not_before)
-        plain = self.client.post(reverse("planner:step_window", args=[self.step.pk]), {"start_1": "15:00"})
+        plain = self.client.post(reverse("planner:step_about", args=[self.step.pk]), {"start_1": "15:00"})
         self.assertContains(self.client.get(plain["Location"]), "Enter a date as well.")
 
     def test_it_says_what_it_released(self) -> None:
@@ -217,7 +237,7 @@ class WindowPageTests(WindowCase):
         window = step_panels(self.client.get(page).content.decode())[0]["window"]
         self.assertEqual(window["pins"], [{"at": "2026-12-08T10:00", "said": "on Tuesday at 10:00"}])
 
-        self.post("step_window", self.step.pk, start_0="2026-12-09", next=page)
+        self.post("step_about", self.step.pk, start_0="2026-12-09", next=page)
 
         self.assertContains(self.client.get(page), "on Tuesday at 10:00")
 
@@ -284,7 +304,7 @@ class NotesTests(WindowCase):
         before = [(part.pk, part.start) for part in self.parts()]
         scheduler.forget_plan()
 
-        self.post("step_notes", self.step.pk, description="Read\nsection I", next="/planner/")
+        self.post("step_about", self.step.pk, description="Read\nsection I", next="/planner/")
 
         week = week_steps(self.client.get("/planner/").content.decode())
         series = step_panels(self.client.get(f"/planner/series/{self.chain.pk}/").content.decode())
@@ -292,6 +312,37 @@ class NotesTests(WindowCase):
         self.assertEqual([(part.pk, part.start) for part in self.parts()], before)
         self.client.post(reverse("planner:undo"))
         self.assertEqual(self.stored().description, "")
+
+    def test_notes_and_dates_are_one_change(self) -> None:
+        data = {"description": "Section I", "start_0": "2026-12-09", "deadline_0": "2026-12-20"}
+        for sent, said in (
+            (data, "Description and dates saved for “Kant”."),
+            ({"description": "Section I"}, "Description saved for “Kant”."),
+            ({"start_0": "2026-12-09"}, "Dates saved for “Kant”."),
+        ):
+            with fresh(self, said):
+                self.post("step_about", self.step.pk, **sent, next="/planner/")
+                self.assertContains(self.client.get("/planner/"), said, count=1)
+                self.assertEqual(Revision.objects.count(), 1)
+                self.client.post(reverse("planner:undo"))
+                step = self.stored()
+                self.assertEqual((step.description, step.not_before, step.deadline), ("", None, None))
+
+    def test_what_is_not_sent_or_not_changed_stays(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(description="Two\nlines", deadline=at(12, 21))
+        self.post("step_about", self.step.pk, description="Two\r\nlines", deadline_0="2026-12-20", next="/planner/")
+        self.assertFalse(Revision.objects.exists())
+        self.post("step_about", self.step.pk, start_0="2026-12-09")
+        step = self.stored()
+        self.assertEqual((step.description, step.not_before, step.deadline), ("Two\nlines", at(12, 9), at(12, 21)))
+
+    def test_a_completed_step_keeps_its_dates_and_nothing_is_half_saved(self) -> None:
+        editing.set_done(self.step, True)
+        response = self.post("step_about", self.step.pk, description="Section I", start_0="", deadline_0="2026-12-20")
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.stored().description, "")
+        self.post("step_about", self.step.pk, description="Section I")
+        self.assertEqual(self.stored().description, "Section I")
 
 
 class PanelTests(WindowCase):

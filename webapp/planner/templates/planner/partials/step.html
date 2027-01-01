@@ -26,7 +26,6 @@
         <div class="step-detail step-panel" x-data="stepPanel(panel)">
           <template x-if="step.description"><p class="step-description" x-text="step.description"></p></template>
           {% include './step_progress.html' %}
-          <template x-if="step.window"><p class="step-label" x-text="`Estimated duration · ${step.estimate}`"></p></template>
           {% include './step_window.html' %}
           <template x-if="step.window">
             <section class="step-section">

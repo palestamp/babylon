@@ -30,9 +30,14 @@
       {% if recorded_unit %}
         <p class="step-trouble" role="status" x-cloak x-show="unit.trim() !== $root.dataset.recordedUnit">Changing the unit will remove your recorded {{ recorded }}. Time already worked will be preserved.</p>
       {% endif %}
+      <div x-data="{ start: '', look() { const [day, time] = [0, 1].map((n) => this.$root.querySelector(`[name=not_before_${n}]`).value); this.start = day ? `${day}T${time || '00:00'}` : '' } }" @input="look()">
       <div class="planner-form-row">
         {% include './partials/field.html' with field=form.not_before %}
         {% include './partials/field.html' with field=form.deadline %}
+      </div>
+      {% for at, said in fixed %}
+        <p class="step-trouble" role="status" x-cloak x-show="'{{ at }}' < start">Saving will remove the fixed time of the block {{ said }}. The planner will reschedule it.</p>
+      {% endfor %}
       </div>
       <div class="step-form-end">
         <button type="submit" class="btn btn-primary btn-sm">Save changes</button>

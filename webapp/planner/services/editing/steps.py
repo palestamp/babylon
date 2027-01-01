@@ -101,10 +101,14 @@ def save_step(form: StepForm) -> Step:
     return step
 
 
-def save_notes(step: Step, text: str) -> None:
-    """The description of a step. It says nothing about time, so the plan stays as it is."""
+def save_notes(step: Step, text: str) -> bool:
+    """The description of a step. It says nothing about time, so the plan stays as it is. Whether it is another one."""
+    text = text.replace("\r\n", "\n")  # as a form posts it
+    if text == step.description.replace("\r\n", "\n"):
+        return False
     step.description = text
     step.save(update_fields=["description"])
+    return True
 
 
 def _release_before(step: Step, start: datetime | None) -> list[datetime]:

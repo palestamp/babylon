@@ -22,10 +22,11 @@
         </template>
         <template x-if="item.of === 'item'">
           <div>
-            <template x-if="item.step"><p class="modal-series"><a :href="item.series_url" title="Open project" x-text="item.series"></a></p></template>
             <h3>
               <template x-if="item.step">
-                <span><a :href="item.step.url" title="Open step" x-text="`${item.step.position}. ${item.step.title || ''}`"></a>
+                <span class="modal-path">
+                  <a class="modal-series" :href="item.series_url" title="Open project" x-text="item.series"></a>
+                  <a class="modal-step" :href="item.step.url" title="Open step" x-text="item.step.title || `Step ${item.step.position}`"></a>
                   <template x-if="item.step.parts"><span class="modal-part" x-text="`Block ${item.step.part} of ${item.step.parts}`"></span></template>
                 </span>
               </template>
@@ -47,7 +48,7 @@
           </div>
         </template>
         <template x-if="item.when"><p class="step-label" x-text="item.when"></p></template>
-        <template x-if="item.why"><details class="modal-why"><summary>Why this time?</summary><p x-text="item.why"></p></details></template>
+        <template x-if="item.why && !item.step"><details class="modal-why"><summary>Why this time?</summary><p x-text="item.why"></p></details></template>
         <template x-if="item.both"><p class="modal-note" x-text="item.both"></p></template>
         <template x-if="item.restore"><p class="modal-note">Restore original time: this will restore the original start time and duration.</p></template>
         <template x-if="item.of === 'label'"><p class="modal-note">Projects using this schedule can be planned during these hours.</p></template>

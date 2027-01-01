@@ -98,6 +98,16 @@ def deadline_said(moment: datetime) -> str:
     return f"{day_said(day)} · {timezone.localtime(moment):%H:%M}" if timed(moment) else day_said(day)
 
 
+def date_said(moment: datetime, ends: bool = False) -> str:
+    """One end of a step's dates, as short as it can be: "Fri 8 Jan", "Fri 8 Jan · 18:00". The year only when it is more
+    than half a year away; a deadline (`ends`) at 23:59 is its whole day."""
+    clock = timezone.localtime(moment).time()
+    day = (last_day(moment) if ends else None) or timezone.localdate(moment)
+    year = f" {day.year}" if abs(day - timezone.localdate()) > timedelta(days=182) else ""
+    whole = not timed(moment) or (ends and (clock.hour, clock.minute) == (23, 59))
+    return f"{day:%a} {day.day} {day:%b}{year}" + ("" if whole else f" · {clock:%H:%M}")
+
+
 def full_day(day: date) -> str:
     """ "15 January", with the year when it is another one than now."""
     return f"{day.day} {day:%B}" + (f" {day.year}" if day.year != timezone.localdate().year else "")

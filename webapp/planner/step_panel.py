@@ -15,6 +15,7 @@ from .services.editing.common import MIN_LENGTH
 from .services.windows import (
     Limit,
     at_said,
+    date_said,
     deadline_said,
     effective_deadline,
     inherited_deadlines,
@@ -106,7 +107,7 @@ class Panels:
                 "position": step.position,
                 "title": step.title,
                 "description": step.description,
-                "notes_url": url("step_notes", step.pk),
+                "edit_url": url("step_about", step.pk),
                 "url": f"{url('series_detail', step.series_id)}#step-{step.pk}",  # opens it there
                 "progress": self._progress(step),
                 "window": self._window(step) if step.done_at is None else None,
@@ -126,14 +127,22 @@ class Panels:
         )
 
     def _window(self, step: Step) -> Data:
-        """The step's own limits, as fields and in words, and beside them what its project or a later step asks for."""
+        """The step's own limits, for their editor, what its project or a later step asks for, and the two that hold: the
+        start it `begins` from and when it is `due`, each with who set it if that isn't the step."""
         series = self.series[step.series_id]
         start, inherited, due = own_start(step, self.now), self.inherited(step), self.deadline(step)
         starts_later = series.not_before is not None and (start is None or series.not_before > start)
         placement = self.plan.placements[step.pk]
         pinned = [part for part in self.open_parts(step) if part.pinned]
+        begins = start
+        if starts_later and series.not_before is not None and series.not_before > self.now:
+            begins = series.not_before
+        whose = ["from the project" if begins != start else "", f"from {due.source}" if due and due.source else ""]
+        if whose[0] == whose[1]:
+            whose[0] = ""  # both are the project's: said once, after the two
         data: Data = {
-            "url": url("step_window", step.pk),
+            "begins": begins and present({"said": date_said(begins), "source": whose[0]}),
+            "due": due and present({"said": date_said(due.moment, ends=True), "source": whose[1]}),
             "start": start
             and {
                 "at": local_iso(start),

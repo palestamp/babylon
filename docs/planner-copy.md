@@ -199,9 +199,13 @@ When changing a unit with saved quantities, warn before saving. “Changing the 
 
 > **40 of 100 pages completed** · 1 h 12 min remaining
 >
-> Estimated duration · 2 h
+> Estimated duration 2 h
+>
+> Dates Wed 6 Jan ├──┤ Fri 15 Jan from the project
 
-Use **Dates**, **Edit dates**, **Earliest start**, **Deadline**, **Clear**, **Save changes**, **Cancel**. Use **Any time** and **No deadline** for unset values. Show any tighter restriction next to the relevant field. Warnings explain what saving will change. Errors block invalid input.
+Show the dates that hold for the step as an interval, with a mark at an end that is set and dots when one is open. Keep the dates short: leave out the year within half a year, and the time of a deadline at 23:59, which is the whole day. Name the ends **Earliest start** and **Deadline** in tooltips and for screen readers. Add “from the project” or “from “Review vocabulary”” after the dates when a limit isn't the step's own. Use **Any time** and **No deadline** for unset ones. In Week, **Edit** opens the description and the dates in place. In project details, **Edit step** has the same fields.
+
+The editor uses **Dates**, **Earliest start**, **Deadline**, **Clear**, **Save changes**, **Cancel** and shows any tighter restriction in full next to the relevant field. Warnings explain what saving will change, also on the step form. Errors block invalid input.
 
 | Condition | Example |
 | --- | --- |
@@ -259,7 +263,7 @@ Use brief calendar labels. Explain a choice in the editor or at the point of act
 
 ### Opening a block
 
-Use the project name, step title and **Block 2 of 3**. Reuse **Dates** and **Log progress**. Use **Add description**, **Edit description** and **Save description** for the same text as on the step form.
+Head the window with the path to the block — **Learn Dutch / Read chapter 4 / Block 2 of 3**, where the project and the step are links. Leave the block out when the step has only one. Lead with the block's own time and its status. Then show what holds for the whole step, a line each: **Description**, **Progress**, **Dates**. Put the actions last. Reuse **Dates** and **Log progress**. One **Edit** beside these lines (“Edit description and dates” to screen readers) opens the description and both dates together, with **Save changes** and **Cancel**. Say **No description** when there is none.
 
 | State | Heading | Actions |
 | --- | --- | --- |

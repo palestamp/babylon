@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
+from planner.forms import deadline_at
 from planner.models import DayBudget, GoogleSync, Label, Revision, Series, Skip, Step, StepPart
 from planner.palette import PRESETS
 from planner.services import config, editing, work_calendar
@@ -741,7 +742,7 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:week") + f"?start={day.isoformat()}"))
 
         self.page.locator(".week-event", has_text="Essay").click()
-        self.page.locator(".week-detail").get_by_role("link", name="2. Essay").click()
+        self.page.locator(".week-detail").get_by_role("link", name="Essay", exact=True).click()
 
         expect(self.page).to_have_url(self.url(reverse("planner:series_detail", args=[chain.pk]) + f"#step-{essay.pk}"))
         expect(self.page.locator(f"#step-{essay.pk} .step-detail")).to_be_visible()
@@ -996,7 +997,7 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".week-event", has_text="Essay").first.click()
         dialog = self.page.get_by_role("dialog")
 
-        dialog.get_by_role("button", name="Edit dates").click()
+        dialog.get_by_role("button", name="Edit description and dates").click()
         later = timezone.localdate() + timedelta(days=9)
         dialog.get_by_label("Earliest start, date").fill(later.isoformat())
         dialog.get_by_role("button", name="Save changes").click()
@@ -1236,11 +1237,12 @@ class TestPlanner(BrowserTestCase):
         expect(steps).to_have_text(["Three", "One", "Two"])
         self.assert_no_js_errors()
 
-    def test_a_deadline_is_set_and_removed_from_the_chains_page_without_a_reload(self) -> None:
+    def test_the_chains_page_shows_a_steps_dates_and_saves_without_a_reload(self) -> None:
+        day = timezone.localdate() + timedelta(days=9)
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
         for position, title in enumerate(("One, with a longer name", "Two"), start=1):
             Step.objects.create(series=chain, position=position, title=title, duration_minutes=30 * position * position)
-        replan()
+        editing.set_window(Step.objects.get(title="Two"), None, deadline_at(day, None))
         page = self.page
         page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
         page.evaluate("window.sameDocument = true")
@@ -1249,34 +1251,22 @@ class TestPlanner(BrowserTestCase):
             "cells => cells.map((cell) => Math.round(cell.getBoundingClientRect().right))"
         )
         self.assertEqual(len(set(edges)), 1, edges)
-        second = page.locator("#steps .step").nth(1)
+        first, second = page.locator("#steps .step").nth(0), page.locator("#steps .step").nth(1)
+        said = f"{day:%a} {day.day} {day:%b}"
+        expect(second.locator(".step-due")).to_have_text(f"Deadline {said}")
         second.locator("summary").click()
-        edit = second.get_by_role("button", name="Edit dates")
-        deadline = second.get_by_label("Deadline, date")
+        expect(second.locator(".step-window")).to_contain_text(said)
+        expect(second.get_by_role("button", name="Edit description and dates")).to_have_count(0)  # "Edit step" has them
+        first.locator("summary").click()
+        expect(first.locator(".step-window")).to_contain_text("from “Two”")
+        first.get_by_role("button", name="Log progress").click()
+        first.get_by_label("Minutes worked").fill("10")
+        first.get_by_role("button", name="Save progress").click()
 
-        day = timezone.localdate() + timedelta(days=9)
-        edit.click()
-        expect(second.get_by_label("Earliest start, date")).to_be_focused()
-        page.keyboard.press("Escape")
-        expect(deadline).to_have_count(0)
-        expect(edit).to_be_focused()
-        edit.click()
-        deadline.fill(day.isoformat())
-        second.get_by_role("button", name="Save changes").click()
-
-        expect(second.locator(".step-window")).to_contain_text(f"{day:%a} {day.day} {day:%b}")
-        expect(edit).to_be_focused()  # what was open stays open
         expect(page.locator("#messages")).to_contain_text("Undo")
-        second.locator("summary").first.click()
-        expect(second.locator(".step-due")).to_have_text(f"Deadline {day:%a} {day.day} {day:%b}")
-        second.locator("summary").first.click()
-
-        edit.click()
-        second.get_by_role("button", name="Clear deadline").click()
-        expect(deadline).to_be_focused()
-        second.get_by_role("button", name="Save changes").click()
-        expect(second.locator(".step-window")).to_contain_text("No deadline")
-        self.assertIsNone(Step.objects.get(title="Two").deadline)
+        expect(second.locator(".step-window")).to_contain_text(said)  # what was open stays open
+        page.locator("#messages").get_by_role("button", name="Undo").click()
+        expect(page.locator("#messages")).to_contain_text("Undid")
         self.assertTrue(page.evaluate("window.sameDocument"))
         page.locator(".step-handle").nth(1).press("ArrowUp")  # the swapped list still re-orders
         expect(page.locator("#steps .step-title")).to_have_text(["Two", "One, with a longer name"])
