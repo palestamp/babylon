@@ -25,7 +25,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.db import connection
 from django.http.response import HttpResponseBase
-from django.test import Client, TestCase, override_settings
+from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django_tasks_db.management.commands.db_worker import Worker
@@ -71,8 +71,6 @@ def run_tasks() -> None:
     ).run()
 
 
-# every test makes its user: the real hasher is slow on purpose
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
 class BrowserTestCase(StaticLiveServerTestCase):
     """Live server on 127.0.0.1 plus a logged-in Playwright ``page`` per test."""
 
