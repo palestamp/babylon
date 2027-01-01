@@ -10,12 +10,12 @@
           <div>
             <h3><a :href="item.url" title="open label" x-text="item.name"></a></h3>
             <div class="chips modal-status">
-              <span class="chip" title="projects with this label may go here; it takes no time itself">label</span>
+              <span class="chip" title="Projects with this label can be planned here">label</span>
               <template x-if="item.moved"><span class="chip" x-text="item.moved"></span></template>
               <template x-if="item.restore">
                 <form method="post" :action="item.restore" class="planner-inline">
                   {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                  <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">Restore original time</button>
+                  <button type="submit" class="btn btn-link btn-sm p-0" title="Also restores its length">Restore original time</button>
                 </form>
               </template>
             </div>
@@ -23,7 +23,7 @@
         </template>
         <template x-if="item.of === 'item'">
           <div>
-            <template x-if="item.step"><p class="modal-series"><a :href="item.series_url" title="open series" x-text="item.series"></a></p></template>
+            <template x-if="item.step"><p class="modal-series"><a :href="item.series_url" title="open project" x-text="item.series"></a></p></template>
             {# the text of the ?: beside the series' name, of which it has an unseen copy to keep clear of #}
             <template x-if="item.why">
               <div class="modal-reason" aria-hidden="true">
@@ -37,7 +37,7 @@
                   <template x-if="item.step.parts"><span class="modal-part" :title="`part ${item.step.part} of ${item.step.parts}`" x-text="`${item.step.part}/${item.step.parts}`"></span></template>
                 </span>
               </template>
-              <template x-if="!item.step"><a :href="item.series_url" title="open series" x-text="item.series"></a></template>
+              <template x-if="!item.step"><a :href="item.series_url" title="open event" x-text="item.series"></a></template>
               <template x-if="item.imported">{% include './google.html' %}</template>
               <template x-if="item.why"><span class="modal-tip" tabindex="0" role="note" :aria-label="`why here: ${item.why}`">?</span></template>
             </h3>
@@ -47,10 +47,10 @@
                 <template x-if="item.restore">
                   <form method="post" :action="item.restore" class="planner-inline">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" class="btn btn-link btn-sm p-0" title="back to its own time and length">Restore original time</button>
+                    <button type="submit" class="btn btn-link btn-sm p-0" title="Also restores its length">Restore original time</button>
                   </form>
                 </template>
-                <template x-if="item.overlap"><span class="chip chip-late" title="shorten, move or skip it, or leave it" x-text="item.overlap"></span></template>
+                <template x-if="item.overlap"><span class="chip chip-late" title="You can move, shorten or skip it, or leave it as it is" x-text="item.overlap"></span></template>
               </div>
             </template>
           </div>
@@ -84,7 +84,7 @@
       <template x-if="!item.step && (item.skip || item.move || item.google_url)">
         <footer class="modal-foot">
           <div class="modal-primary">
-            <template x-if="item.work"><small class="text-muted">Skipping the last working interval clears work busy times for this day. Invitations stay.</small></template>
+            <template x-if="item.work"><small class="text-muted">Skip all working hours of a day to clear the work calendar from it too. Invitations stay.</small></template>
           </div>
           <div class="modal-quiet">
             <template x-if="item.move"><button type="button" class="btn btn-default btn-sm" x-show="!timing" @click="timing = true">Move to…</button></template>

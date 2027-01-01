@@ -1,9 +1,12 @@
 {# the priority levels: one row per level, series dragged between them (`priorities.js`); `levels`, `levels_end` #}
 {% load planner_colors %}
   <p class="text-muted">
-    Earlier project deadlines come first. For equal deadlines, higher rows win. The older project wins a tie within a row. Event priority resolves overlaps.
-    Drag a project or event onto a row to put it there, or between two rows to give it a row of its own (with a finger:
-    hold it first; with the keyboard: <kbd>Alt</kbd> and <kbd>↑</kbd> or <kbd>↓</kbd> on its name). Rows are kept without gaps.
+    The project with the earliest deadline is planned first. Between equal deadlines the higher row wins, and within a
+    row the older project. When events overlap, the lower one is marked.
+  </p>
+  <p class="text-muted">
+    Drag a name onto a row, or between two rows to give it its own. With a finger, hold it first. With the keyboard,
+    press <kbd>Alt</kbd> and <kbd>↑</kbd> or <kbd>↓</kbd> on it.
   </p>
 
   <div class="planner-levels" id="priority-levels">
@@ -13,7 +16,7 @@
     </form>
 
     {% for row in levels %}
-      <div class="planner-gap" data-gap="{{ row.index }}"><span>new level here</span></div>
+      <div class="planner-gap" data-gap="{{ row.index }}"><span>new row here</span></div>
       <div class="planner-level" data-join="{{ row.index }}">
         <div class="planner-level-name">
           {% if forloop.first %}<small class="text-muted">highest</small>{% endif %}
@@ -31,6 +34,6 @@
       <p class="text-muted">No projects or events yet.</p>
     {% endfor %}
     {% if levels %}
-      <div class="planner-gap" data-gap="{{ levels_end }}"><span>new level here</span></div>
+      <div class="planner-gap" data-gap="{{ levels_end }}"><span>new row here</span></div>
     {% endif %}
   </div>

@@ -45,11 +45,11 @@
         {% if label %}
           <div class="form-group" id="times">
             <label>Its times</label>
-            {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">Nothing yet, so its chains have nowhere to go.</div>{% endfor %}
+            {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">No times yet, so its projects can't be planned.</div>{% endfor %}
             <a class="planner-label-add" href="{% url 'planner:label_time_new' label.pk %}">add time</a>
           </div>
         {% else %}
-          <p class="text-muted small">Its weekly time. Leave the hours empty to add time later.</p>
+          <p class="text-muted small">When does it apply each week? Leave the hours empty to add times later.</p>
           <div class="form-group">
             {{ form.weekdays.errors }}
             <label>Days</label>

@@ -3,35 +3,35 @@ occ | Work |  | 1/1 | Mon 07 Dec 09:00 | Mon 07 Dec 18:00 |  |  |  | - | Mon 07 
 occ | Theory | Step 1 | 1/1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  | D |  | - | - | 0 |  | part |
 occ | Gym |  | 1/1 | Mon 07 Dec 19:00 | Mon 07 Dec 20:00 |  |  |  | - | Mon 07 Dec 19:00 | 60 |  |  |
 occ | Work |  | 1/1 | Tue 08 Dec 09:00 | Tue 08 Dec 18:00 |  |  |  | - | Tue 08 Dec 09:00 | 540 |  |  |
-occ | Theory | Step 2 | 1/1 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | - | - | 0 |  | part | frozen: it is within the next 2 h, so it stays put
+occ | Theory | Step 2 | 1/1 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | - | - | 0 |  | part | frozen: it starts within 2 h, so it keeps its time
 occ | Urgent | Step 1 | 1/1 | Tue 08 Dec 19:30 | Tue 08 Dec 21:30 |  |  |  | - | - | 0 |  |  | Theory until 19:30
 occ | Essay | Draft | 1/7 | Tue 08 Dec 21:30 | Tue 08 Dec 22:00 |  |  |  | - | - | 0 |  |  | Theory until 19:30, then 15 min rest
-occ | Essay | Draft | 2/7 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  | - | - | 0 |  |  | Tue is tiring enough already
+occ | Essay | Draft | 2/7 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  | - | - | 0 |  |  | Tue has enough draining work already
 occ | Work |  | 1/1 | Wed 09 Dec 09:00 | Wed 09 Dec 18:00 |  |  |  | - | Wed 09 Dec 09:00 | 540 |  |  |
 occ | Essay | Draft | 3/7 | Wed 09 Dec 18:00 | Wed 09 Dec 18:30 |  |  |  | - | - | 0 |  |  |
-occ | Urgent | Step 2 | 1/1 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  | - | - | 0 |  |  | you moved it: not before Wed 9 Dec 20:00
-occ | Essay | Draft | 4/7 | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  | - | - | 0 |  |  | Wed is tiring enough already
+occ | Urgent | Step 2 | 1/1 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  | - | - | 0 |  |  | you asked for Wed 9 Dec 20:00 or later
+occ | Essay | Draft | 4/7 | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  | - | - | 0 |  |  | Wed has enough draining work already
 occ | Work |  | 1/1 | Thu 10 Dec 09:00 | Thu 10 Dec 18:00 |  |  |  | - | Thu 10 Dec 09:00 | 540 |  |  |
 occ | Essay | Draft | 5/7 | Thu 10 Dec 18:00 | Thu 10 Dec 18:30 |  |  |  | - | - | 0 |  |  |
 occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  | - | Thu 10 Dec 20:00 | 120 |  |  |
-occ | Essay | Draft | 6/7 | Fri 11 Dec 08:00 | Fri 11 Dec 09:00 |  |  |  | - | - | 0 |  |  | Thu is tiring enough already
+occ | Essay | Draft | 6/7 | Fri 11 Dec 08:00 | Fri 11 Dec 09:00 |  |  |  | - | - | 0 |  |  | Thu has enough draining work already
 occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
-occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  | C | - | - | 0 |  | part | pinned: it stays where you put it until you unpin it
+occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  | C | - | - | 0 |  | part | this time was chosen by hand, so the planner doesn't move it
 occ | Urgent | Step 3 | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 | L |  |  | - | - | 0 |  |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
 occ | Essay | Draft | 7/7 | Fri 11 Dec 21:00 | Fri 11 Dec 21:30 |  |  |  | - | - | 0 |  |  |
-occ | Essay | Edit | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 09:30 |  |  |  | - | - | 0 |  |  | Fri is tiring enough already
+occ | Essay | Edit | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 09:30 |  |  |  | - | - | 0 |  |  | Fri has enough draining work already
 occ | Committed | Step 2 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 19:00 |  |  |  | - | - | 0 |  |  | Urgent until 21:00
-occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  | C | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | pinned: it stays where you put it until you unpin it
-occ | Theory | Step 3 | 1/1 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  | - | - | 0 |  |  | Tue is tiring enough already
+occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  | C | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | this time was chosen by hand, so the planner doesn't move it
+occ | Theory | Step 3 | 1/1 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  | - | - | 0 |  |  | Tue has enough draining work already
 occ | Work |  | 1/1 | Mon 14 Dec 09:00 | Mon 14 Dec 18:00 |  |  |  | - | Mon 14 Dec 09:00 | 540 |  |  |
-occ | Theory | Step 4 | 1/1 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  | - | - | 0 |  |  | Sun is tiring enough already
+occ | Theory | Step 4 | 1/1 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  | - | - | 0 |  |  | Sun has enough draining work already
 occ | Work |  | 1/1 | Tue 15 Dec 09:00 | Tue 15 Dec 18:00 |  |  |  | - | Tue 15 Dec 09:00 | 540 |  |  |
 occ | Work |  | 1/1 | Wed 16 Dec 09:00 | Wed 16 Dec 18:00 |  |  |  | - | Wed 16 Dec 09:00 | 540 |  |  |
 occ | Gym |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:30 |  |  |  | - | Wed 16 Dec 19:00 | 60 | skip |  |
 occ | Dinner |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:00 |  |  |  | - | Wed 16 Dec 19:00 | 60 |  |  | overlaps Gym 19:00-20:00
 occ | Work |  | 1/1 | Thu 17 Dec 09:00 | Thu 17 Dec 18:00 |  |  |  | - | Thu 17 Dec 09:00 | 540 |  |  |
 occ | Work |  | 1/1 | Fri 18 Dec 09:00 | Fri 18 Dec 18:00 |  |  |  | - | Fri 18 Dec 09:00 | 540 |  |  |
-occ | Revision | Step 1 | 1/1 | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  | - | - | 0 |  |  | Monday is not one of this chain's days
+occ | Revision | Step 1 | 1/1 | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  | - | - | 0 |  |  | it isn't planned on Mondays
 occ | Revision | Step 2 | 1/1 | Sat 19 Dec 18:45 | Sat 19 Dec 19:30 |  |  |  | - | - | 0 |  |  | right after step 1
 occ | Work |  | 1/1 | Mon 21 Dec 09:00 | Mon 21 Dec 18:00 |  |  |  | - | Mon 21 Dec 09:00 | 540 |  |  |
 occ | Gym |  | 1/1 | Mon 21 Dec 19:30 | Mon 21 Dec 20:15 |  |  |  | - | Mon 21 Dec 19:00 | 45 |  |  |
@@ -387,39 +387,39 @@ occ | Work |  | 1/1 | Mon 06 Dec 09:00 | Mon 06 Dec 18:00 |  |  |  | - | Mon 06 
 occ | Gym |  | 1/1 | Mon 06 Dec 19:30 | Mon 06 Dec 20:15 |  |  |  | - | Mon 06 Dec 19:00 | 45 |  |  |
 occ | Work |  | 1/1 | Tue 07 Dec 09:00 | Tue 07 Dec 18:00 |  |  |  | - | Tue 07 Dec 09:00 | 540 |  |  |
 occ | Work |  | 1/1 | Wed 08 Dec 09:00 | Wed 08 Dec 18:00 |  |  |  | - | Wed 08 Dec 09:00 | 540 |  |  |
-step | After essay | Step 1 | - | - | U |  | no room in "18:00-22:00"
+step | After essay | Step 1 | - | - | U |  | not enough time in "18:00-22:00"
 step | After essay | Step 2 | - | - | U |  |
 step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
-  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | pinned: it stays where you put it until you unpin it
+  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | this time was chosen by hand, so the planner doesn't move it
 step | Committed | Step 2 | Sat 12 Dec 18:00 | Sat 12 Dec 19:00 |  |  |
   part | Sat 12 Dec 18:00 | Sat 12 Dec 19:00 |  |  |  |  | Urgent until 21:00
 step | Essay | Draft | Tue 08 Dec 21:30 | Fri 11 Dec 21:30 |  |  |
   part | Tue 08 Dec 21:30 | Tue 08 Dec 22:00 |  |  |  |  | Theory until 19:30, then 15 min rest
-  part | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | Tue is tiring enough already
+  part | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | Tue has enough draining work already
   part | Wed 09 Dec 18:00 | Wed 09 Dec 18:30 |  |  |  |  |
-  part | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  |  | Wed is tiring enough already
+  part | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  |  | Wed has enough draining work already
   part | Thu 10 Dec 18:00 | Thu 10 Dec 18:30 |  |  |  |  |
-  part | Fri 11 Dec 08:00 | Fri 11 Dec 09:00 |  |  |  |  | Thu is tiring enough already
+  part | Fri 11 Dec 08:00 | Fri 11 Dec 09:00 |  |  |  |  | Thu has enough draining work already
   part | Fri 11 Dec 21:00 | Fri 11 Dec 21:30 |  |  |  |  |
 step | Essay | Edit | Sat 12 Dec 08:00 | Sat 12 Dec 09:30 |  |  |
-  part | Sat 12 Dec 08:00 | Sat 12 Dec 09:30 |  |  |  |  | Fri is tiring enough already
+  part | Sat 12 Dec 08:00 | Sat 12 Dec 09:30 |  |  |  |  | Fri has enough draining work already
 step | Essay | Too long | - | - | U |  | longer than the 120-minute limit for one block: allow splitting or shorten it
 step | Revision | Step 1 | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |
-  part | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  |  | Monday is not one of this chain's days
+  part | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  |  | it isn't planned on Mondays
 step | Revision | Step 2 | Sat 19 Dec 18:45 | Sat 19 Dec 19:30 |  |  |
   part | Sat 19 Dec 18:45 | Sat 19 Dec 19:30 |  |  |  |  | right after step 1
 step | Theory | Step 1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  |
   part | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 | D |  |  | stored |
 step | Theory | Step 2 | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |
-  part | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | stored | frozen: it is within the next 2 h, so it stays put
+  part | Tue 08 Dec 18:30 | Tue 08 Dec 19:30 |  |  |  | stored | frozen: it starts within 2 h, so it keeps its time
 step | Theory | Step 3 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |
-  part | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  |  | Tue is tiring enough already
+  part | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  |  | Tue has enough draining work already
 step | Theory | Step 4 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |
-  part | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  |  | Sun is tiring enough already
+  part | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  |  | Sun has enough draining work already
 step | Urgent | Step 1 | Tue 08 Dec 19:30 | Tue 08 Dec 21:30 |  |  |
   part | Tue 08 Dec 19:30 | Tue 08 Dec 21:30 |  |  |  |  | Theory until 19:30
 step | Urgent | Step 2 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |
-  part | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  |  | you moved it: not before Wed 9 Dec 20:00
+  part | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  |  | you asked for Wed 9 Dec 20:00 or later
 step | Urgent | Step 3 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  | L |
   part | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  |  | L |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
 unplaceable | Step 1@After essay, Step 2@After essay, Too long@Essay
@@ -434,34 +434,34 @@ occ | Gym |  | 1/1 | Mon 07 Dec 19:00 | Mon 07 Dec 20:00 |  |  |  | - | Mon 07 D
 occ | Work |  | 1/1 | Tue 08 Dec 09:00 | Tue 08 Dec 18:00 |  |  |  | - | Tue 08 Dec 09:00 | 540 |  |  |
 occ | Urgent | Step 1 | 1/1 | Tue 08 Dec 19:10 | Tue 08 Dec 21:10 |  |  |  | - | - | 0 |  |  | the first free time from now
 occ | Essay | Draft | 1/5 | Tue 08 Dec 21:10 | Tue 08 Dec 21:40 |  |  |  | - | - | 0 |  |  | Urgent until 21:10
-occ | Essay | Draft | 2/5 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  | - | - | 0 |  |  | Tue is tiring enough already
+occ | Essay | Draft | 2/5 | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  | - | - | 0 |  |  | Tue has enough draining work already
 occ | Work |  | 1/1 | Wed 09 Dec 09:00 | Wed 09 Dec 18:00 |  |  |  | - | Wed 09 Dec 09:00 | 540 |  |  |
 occ | Essay | Draft | 3/5 | Wed 09 Dec 18:00 | Wed 09 Dec 20:00 |  |  |  | - | - | 0 |  |  |
-occ | Urgent | Step 2 | 1/1 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  | - | - | 0 |  |  | you moved it: not before Wed 9 Dec 20:00
-occ | Essay | Draft | 4/5 | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  | - | - | 0 |  |  | Wed is tiring enough already
+occ | Urgent | Step 2 | 1/1 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  | - | - | 0 |  |  | you asked for Wed 9 Dec 20:00 or later
+occ | Essay | Draft | 4/5 | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  | - | - | 0 |  |  | Wed has enough draining work already
 occ | Work |  | 1/1 | Thu 10 Dec 09:00 | Thu 10 Dec 18:00 |  |  |  | - | Thu 10 Dec 09:00 | 540 |  |  |
 occ | Essay | Draft | 5/5 | Thu 10 Dec 18:00 | Thu 10 Dec 18:30 |  |  |  | - | - | 0 |  |  |
 occ | Essay | Edit | 1/1 | Thu 10 Dec 18:30 | Thu 10 Dec 20:00 |  |  |  | - | - | 0 |  |  | right after step 1
 occ | Concert |  | 1/1 | Thu 10 Dec 20:00 | Thu 10 Dec 22:00 |  |  |  | - | Thu 10 Dec 20:00 | 120 |  |  |
 occ | Work |  | 1/1 | Fri 11 Dec 09:00 | Fri 11 Dec 18:00 |  |  |  | - | Fri 11 Dec 09:00 | 540 |  |  |
-occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  | C | - | - | 0 |  | part | pinned: it stays where you put it until you unpin it
+occ | Committed | Step 1 | 1/1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  | C | - | - | 0 |  | part | this time was chosen by hand, so the planner doesn't move it
 occ | Urgent | Step 3 | 1/1 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 | L |  |  | - | - | 0 |  |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
-occ | Theory | Step 2 | 1/1 | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |  | - | - | 0 |  | part | Tue is tiring enough already
-occ | Essay | Too long | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  | - | - | 0 |  |  | Thu is tiring enough already
+occ | Theory | Step 2 | 1/1 | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |  | - | - | 0 |  | part | Tue has enough draining work already
+occ | Essay | Too long | 1/1 | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  | - | - | 0 |  |  | Thu has enough draining work already
 occ | After essay | Step 1 | 1/1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:30 | L |  |  | - | - | 0 |  |  | the next "18:00-22:00" starts Sat 12 Dec 18:00
 occ | After essay | Step 2 | 1/1 | Sat 12 Dec 18:30 | Sat 12 Dec 19:00 | L |  |  | - | - | 0 |  |  | right after step 1
 occ | Committed | Step 2 | 1/1 | Sat 12 Dec 19:00 | Sat 12 Dec 20:00 |  |  |  | - | - | 0 |  |  | Urgent until 21:00
-occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  | C | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | pinned: it stays where you put it until you unpin it
+occ | Gym |  | 1/1 | Sun 13 Dec 10:00 | Sun 13 Dec 11:00 |  |  | C | Mon 14 Dec 19:00 | Mon 14 Dec 19:00 | 60 | skip |  | this time was chosen by hand, so the planner doesn't move it
 occ | Theory | Step 3 | 1/1 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  | - | - | 0 |  |  | the next "18:00-22:00" starts Sat 12 Dec 18:00
 occ | Work |  | 1/1 | Mon 14 Dec 09:00 | Mon 14 Dec 18:00 |  |  |  | - | Mon 14 Dec 09:00 | 540 |  |  |
-occ | Theory | Step 4 | 1/1 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  | - | - | 0 |  |  | Sun is tiring enough already
+occ | Theory | Step 4 | 1/1 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  | - | - | 0 |  |  | Sun has enough draining work already
 occ | Work |  | 1/1 | Tue 15 Dec 09:00 | Tue 15 Dec 18:00 |  |  |  | - | Tue 15 Dec 09:00 | 540 |  |  |
 occ | Work |  | 1/1 | Wed 16 Dec 09:00 | Wed 16 Dec 18:00 |  |  |  | - | Wed 16 Dec 09:00 | 540 |  |  |
 occ | Gym |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:30 |  |  |  | - | Wed 16 Dec 19:00 | 60 | skip |  |
 occ | Dinner |  | 1/1 | Wed 16 Dec 19:00 | Wed 16 Dec 20:00 |  |  |  | - | Wed 16 Dec 19:00 | 60 |  |  | overlaps Gym 19:00-20:00
 occ | Work |  | 1/1 | Thu 17 Dec 09:00 | Thu 17 Dec 18:00 |  |  |  | - | Thu 17 Dec 09:00 | 540 |  |  |
 occ | Work |  | 1/1 | Fri 18 Dec 09:00 | Fri 18 Dec 18:00 |  |  |  | - | Fri 18 Dec 09:00 | 540 |  |  |
-occ | Revision | Step 1 | 1/1 | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  | - | - | 0 |  |  | Monday is not one of this chain's days
+occ | Revision | Step 1 | 1/1 | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  | - | - | 0 |  |  | it isn't planned on Mondays
 occ | Revision | Step 2 | 1/1 | Sat 19 Dec 18:45 | Sat 19 Dec 19:30 |  |  |  | - | - | 0 |  |  | right after step 1
 occ | Work |  | 1/1 | Mon 21 Dec 09:00 | Mon 21 Dec 18:00 |  |  |  | - | Mon 21 Dec 09:00 | 540 |  |  |
 occ | Gym |  | 1/1 | Mon 21 Dec 19:30 | Mon 21 Dec 20:15 |  |  |  | - | Mon 21 Dec 19:00 | 45 |  |  |
@@ -822,35 +822,35 @@ step | After essay | Step 1 | Sat 12 Dec 18:00 | Sat 12 Dec 18:30 |  | L |
 step | After essay | Step 2 | Sat 12 Dec 18:30 | Sat 12 Dec 19:00 |  | L |
   part | Sat 12 Dec 18:30 | Sat 12 Dec 19:00 |  |  | L |  | right after step 1
 step | Committed | Step 1 | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  |  |
-  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | pinned: it stays where you put it until you unpin it
+  part | Fri 11 Dec 18:00 | Fri 11 Dec 19:00 |  | C |  | stored | this time was chosen by hand, so the planner doesn't move it
 step | Committed | Step 2 | Sat 12 Dec 19:00 | Sat 12 Dec 20:00 |  |  |
   part | Sat 12 Dec 19:00 | Sat 12 Dec 20:00 |  |  |  |  | Urgent until 21:00
 step | Essay | Draft | Tue 08 Dec 21:10 | Thu 10 Dec 18:30 |  |  |
   part | Tue 08 Dec 21:10 | Tue 08 Dec 21:40 |  |  |  |  | Urgent until 21:10
-  part | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | Tue is tiring enough already
+  part | Wed 09 Dec 08:00 | Wed 09 Dec 09:00 |  |  |  |  | Tue has enough draining work already
   part | Wed 09 Dec 18:00 | Wed 09 Dec 20:00 |  |  |  |  |
-  part | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  |  | Wed is tiring enough already
+  part | Thu 10 Dec 08:00 | Thu 10 Dec 09:00 |  |  |  |  | Wed has enough draining work already
   part | Thu 10 Dec 18:00 | Thu 10 Dec 18:30 |  |  |  |  |
 step | Essay | Edit | Thu 10 Dec 18:30 | Thu 10 Dec 20:00 |  |  |
   part | Thu 10 Dec 18:30 | Thu 10 Dec 20:00 |  |  |  |  | right after step 1
 step | Essay | Too long | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |
-  part | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  |  | Thu is tiring enough already
+  part | Sat 12 Dec 08:00 | Sat 12 Dec 11:00 |  |  |  |  | Thu has enough draining work already
 step | Revision | Step 1 | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |
-  part | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  |  | Monday is not one of this chain's days
+  part | Sat 19 Dec 18:00 | Sat 19 Dec 18:45 |  |  |  |  | it isn't planned on Mondays
 step | Revision | Step 2 | Sat 19 Dec 18:45 | Sat 19 Dec 19:30 |  |  |
   part | Sat 19 Dec 18:45 | Sat 19 Dec 19:30 |  |  |  |  | right after step 1
 step | Theory | Step 1 | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 |  |  |
   part | Mon 07 Dec 18:00 | Mon 07 Dec 19:00 | D |  |  | stored |
 step | Theory | Step 2 | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |
-  part | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |  | stored | Tue is tiring enough already
+  part | Fri 11 Dec 21:00 | Fri 11 Dec 22:00 |  |  |  | stored | Tue has enough draining work already
 step | Theory | Step 3 | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |
   part | Sun 13 Dec 18:00 | Sun 13 Dec 19:00 |  |  |  |  | the next "18:00-22:00" starts Sat 12 Dec 18:00
 step | Theory | Step 4 | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |
-  part | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  |  | Sun is tiring enough already
+  part | Mon 14 Dec 18:00 | Mon 14 Dec 19:00 |  |  |  |  | Sun has enough draining work already
 step | Urgent | Step 1 | Tue 08 Dec 19:10 | Tue 08 Dec 21:10 |  |  |
   part | Tue 08 Dec 19:10 | Tue 08 Dec 21:10 |  |  |  |  | the first free time from now
 step | Urgent | Step 2 | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |
-  part | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  |  | you moved it: not before Wed 9 Dec 20:00
+  part | Wed 09 Dec 20:00 | Wed 09 Dec 22:00 |  |  |  |  | you asked for Wed 9 Dec 20:00 or later
 step | Urgent | Step 3 | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  | L |
   part | Fri 11 Dec 19:00 | Fri 11 Dec 21:00 |  |  | L |  | the next "19:00-22:00" starts Thu 10 Dec 19:00
 unplaceable |

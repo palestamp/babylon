@@ -163,7 +163,7 @@ class TestStepPanel(BrowserTestCase):
                 self.saved("Window of Kant saved")
                 self.assertEqual(self.stored().deadline, self.at(0, 13))
                 expect(self.show(view).locator(".step-trouble")).to_contain_text(
-                    "Planned finish is after the deadline."
+                    "The planned finish is after the deadline."
                 )
                 editing.set_window(self.step, None, None)
         self.assert_no_js_errors()
@@ -249,7 +249,7 @@ class TestStepPanel(BrowserTestCase):
         replan()
         self.assertFalse(self.step.parts.exists())
         panel = self.show("series")
-        expect(panel).to_contain_text("no free slot")
+        expect(panel).to_contain_text("no free time")
         expect(panel).to_contain_text("Not planned yet")
         expect(panel.get_by_role("link", name="Open in week")).to_have_count(0)
         self.press(panel, "Edit window")

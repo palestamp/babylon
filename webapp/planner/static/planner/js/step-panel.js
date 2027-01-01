@@ -191,7 +191,7 @@
           return { said: `${total - given.before} more · ${finishes ? "finishes this step" : `${given.total - total} left`}`, wrong: "", finishes };
         }
         const minutes = whole(this.draft.minutes);
-        if (!(minutes >= 5 && minutes <= given.minutes - 5)) return { said: "", wrong: `Enter from 5 to ${given.minutes - 5} minutes.`, finishes: false };
+        if (!(minutes >= 5 && minutes <= given.minutes - 5)) return { said: "", wrong: `Enter a number from 5 to ${given.minutes - 5}.`, finishes: false };
         return { said: `${hm(minutes)} more · ${hm(given.left - minutes)} left`, wrong: "", finishes: false };
       },
     };

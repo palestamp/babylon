@@ -288,7 +288,7 @@ class UnreadTests(WorkCase):
 
         self.assertEqual(self.times(now=now), intervals("7 10:00-11:00, 7 19:00-19:30"))
         self.assertIn("can't be read (Google is down). The last time it could was Mon 7 Dec 07:00.", warning)
-        self.assertIn("from Mon 7 Dec 08:00 on, all your working hours are taken", warning)
+        self.assertIn("From Mon 7 Dec 08:00 on, all your working hours count as busy", warning)
 
     def test_then_the_working_hours_are_taken_around_the_known_meetings(self) -> None:
         now = NOW + timedelta(minutes=61)  # no failure is stored: the background worker stopped
@@ -616,7 +616,7 @@ class PageTests(WorkCase):
     def test_its_own_pages_open(self) -> None:
         pk = Series.objects.get().pk
 
-        self.assertIn("free/busy says no more", self.page("series_detail", pk))
+        self.assertIn("shares only when you are busy", self.page("series_detail", pk))
         self.assertIn('name="draining"', self.page("series_edit", pk))
         self.assertIn("Work calendar", self.page("series_list"))
         self.page("year")

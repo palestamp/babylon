@@ -284,7 +284,7 @@ class LimitPageTests(TestCase):
         overview = self.client.get(reverse("planner:series_list"))
         detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(overview, "can't place")
+        self.assertContains(overview, "no free time")
         self.assertContains(overview, "120-minute limit")  # the reason, in the chip's tooltip
         self.assertContains(detail, "120-minute limit")
         step.refresh_from_db()

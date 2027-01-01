@@ -170,7 +170,7 @@ class WriteTests(PlannerToolCase):
 
     def test_a_series_that_does_not_make_sense_is_refused(self) -> None:
         attempts: list[tuple[dict[str, Any], str]] = [
-            ({"kind": "single", "start": "2026-12-09 14:00"}, "needs a start and a duration"),
+            ({"kind": "single", "start": "2026-12-09 14:00"}, "needs a start and a length"),
             (
                 {"kind": "recurring", "start": "2026-12-09 14:00", "minutes": 30, "rrule": "FREQ=SOMETIMES"},
                 "is not valid",
@@ -190,7 +190,7 @@ class WriteTests(PlannerToolCase):
             "planner_add_series", title="Spread", kind="chain", spread=True, steps=[{"title": "A", "minutes": 30}]
         )
         self.assertTrue(is_error)
-        self.assertIn("needs a chain with a deadline", text)  # the page's own checks apply
+        self.assertIn("needs a deadline", text)  # the page's own checks apply
         text, is_error = self.call(
             "planner_add_series",
             title="Bad",
@@ -216,7 +216,7 @@ class WriteTests(PlannerToolCase):
         chain, long_title = f"s{self.chain.pk}", "GMM Preface (Ak 4:387-392, guide pp. 18-19)"
         text, is_error = self.call("planner_add_step", series=chain, title=long_title, minutes=30)
         self.assertTrue(is_error)
-        self.assertIn("go in the description", text)
+        self.assertIn("sources in the description", text)
         self.assertFalse(Step.objects.filter(title=long_title).exists())
 
         self.text(
@@ -420,8 +420,8 @@ class WriteTests(PlannerToolCase):
             ({"series": f"s{self.chain.pk}"}, "at least one field"),
             ({"series": f"s{self.chain.pk}", "kind": "single"}, '"kind" cannot be changed'),
             ({"series": f"s{self.chain.pk}", "steps": []}, '"steps" cannot be changed'),
-            ({"series": f"s{self.chain.pk}", "spread": True}, "needs a chain with a deadline"),
-            ({"series": f"s{self.work.pk}", "rrule": None}, "needs an"),
+            ({"series": f"s{self.chain.pk}", "spread": True}, "needs a deadline"),
+            ({"series": f"s{self.work.pk}", "rrule": None}, "needs a rule"),
         ]
         for arguments, message in attempts:
             with self.subTest(arguments):
@@ -494,7 +494,7 @@ class WhatIfTests(PlannerToolCase):
     def test_what_would_be_refused_is_refused_here_too(self) -> None:
         """A draft goes through the same form as a series that is saved."""
         attempts: list[tuple[dict[str, Any], str]] = [
-            ({"title": "X", "kind": "chain", "spread": True}, "needs a chain with a deadline"),
+            ({"title": "X", "kind": "chain", "spread": True}, "needs a deadline"),
             ({"title": "X", "kind": "chain", "depends_on": [f"s{self.work.pk}"]}, "depends_on"),
             (
                 {

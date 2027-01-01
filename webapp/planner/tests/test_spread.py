@@ -181,7 +181,7 @@ class SpreadFormTests(TestCase):
         form = SeriesForm(self.data(spread="on", deadline_0=""))
 
         self.assertFalse(form.is_valid())
-        self.assertIn("needs a chain with a deadline", str(form.errors))
+        self.assertIn("needs a deadline", str(form.errors))
 
     def test_the_flag_is_saved_for_a_chain(self) -> None:
         form = SeriesForm(self.data(spread="on"))

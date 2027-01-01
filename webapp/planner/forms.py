@@ -45,17 +45,22 @@ class SplitDateTimeInput(forms.MultiWidget):
         return [value.date(), value.time()]
 
 
-DATE_HINT = "A date alone means 00:00, the start of that day."
+DATE_HINT = "A date without a time means 00:00."
+DEADLINE_HINT = "A date without a time includes the whole day."
+NEXT_DAY_HINT = "At or before the start means the next day."
+LENGTH = "Length, minutes"
+EARLIEST = "Earliest start"
 
 
 class DateTimeField(forms.SplitDateTimeField):
     """A date with an optional time of day: a date alone means 00:00 (local time)."""
 
     widget = SplitDateTimeInput
+    hint = DATE_HINT
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.help_text = f"{self.help_text} {DATE_HINT}".strip()
+        self.help_text = f"{self.help_text} {self.hint}".strip()
 
     def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
         if not data_list or all(value in self.empty_values for value in data_list):
@@ -81,10 +86,7 @@ def deadline_at(day: date, clock: time | None) -> datetime:
 
 class DeadlineField(DateTimeField):
     widget = DeadlineInput
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.help_text = self.help_text.replace(DATE_HINT, "Leave the time blank to include the whole day.")
+    hint = DEADLINE_HINT
 
     def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
         if data_list and data_list[0]:
@@ -159,7 +161,15 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
             "kind": forms.Select(attrs={"x-model": "kind"}),
             "description": forms.Textarea(attrs={"rows": 2}),
             "depends_on": forms.CheckboxSelectMultiple(),
-            "rrule": forms.TextInput(attrs={"x-ref": "rule", "placeholder": "FREQ=WEEKLY;BYDAY=MO,WE"}),
+            "rrule": forms.TextInput(attrs={"x-ref": "rule"}),
+        }
+        labels = {
+            "label": "Availability label",
+            "duration_minutes": LENGTH,
+            "rrule": "Rule",
+            "not_before": EARLIEST,
+            "spread": "Spread evenly",
+            "depends_on": "Waits for",
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -170,12 +180,6 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         self.fields["kind"].initial = Series.Kind.SINGLE
         label = self.fields["label"]
         assert isinstance(label, forms.ModelChoiceField)
-        label.label = "Availability"
-        label.help_text = "The planner can use any free time within these hours."
-        self.fields["not_before"].help_text = f"Earliest project start. {DATE_HINT}"
-        self.fields["deadline"].help_text = "Leave the time blank to include the whole day."
-        self.fields["depends_on"].help_text = "Wait for these projects to finish."
-        self.fields["show_on_year"].help_text = "Include this event in the year view."
         label.empty_label = "Any time"
         self.fields["weekdays"].initial = list(self.instance.allowed_weekdays)
         self.fields["weekdays"].widget.attrs["class"] = "form-check-input"
@@ -199,7 +203,7 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         if kind != Series.Kind.CHAIN:
             cleaned["depends_on"] = Series.objects.none()
         elif self.instance.pk and self._would_wait_for_itself(cleaned.get("depends_on")):
-            self.add_error("depends_on", "That would make the chains wait for each other.")
+            self.add_error("depends_on", "That would make the projects wait for each other.")
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
@@ -238,15 +242,10 @@ class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
         required=False,
         initial=[day for day, _ in WEEKDAYS],
         widget=forms.CheckboxSelectMultiple,
-        label="days",
+        label="Days",
     )
-    time_start = forms.TimeField(required=False, widget=TimeInput(), label="from")
-    time_end = forms.TimeField(
-        required=False,
-        widget=TimeInput(),
-        label="until",
-        help_text="Earlier than the start: it ends the next day.",
-    )
+    time_start = forms.TimeField(required=False, widget=TimeInput(), label="From")
+    time_end = forms.TimeField(required=False, widget=TimeInput(), label="Until", help_text=NEXT_DAY_HINT)
 
     class Meta:
         model = Label
@@ -271,7 +270,7 @@ class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     def clean_name(self) -> str:
         name = str(self.cleaned_data["name"])
         if name.casefold() == Label.DEFAULT:
-            raise ValidationError(f'All time has the label "{Label.DEFAULT}" already: pick another name.')
+            raise ValidationError(f'"{Label.DEFAULT}" already stands for all time: pick another name.')
         if Label.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
             raise ValidationError(f'There is a label "{name}" already.')
         return name
@@ -324,15 +323,13 @@ class LabelTimeForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-a
         required=False,
         initial=[day for day, _ in WEEKDAYS],
         widget=forms.CheckboxSelectMultiple,
-        label="days",
-        help_text="None: only once, on the first day.",
+        label="Days",
+        help_text="With no days picked, it happens once, on the first day.",
     )
-    time_start = forms.TimeField(widget=TimeInput(), label="from")
-    time_end = forms.TimeField(
-        widget=TimeInput(), label="until", help_text="Not after the start: it ends the next day."
-    )
-    first_day = forms.DateField(widget=DateInput(), help_text="It starts on this day or the first one picked after it.")
-    last_day = forms.DateField(required=False, widget=DateInput(), help_text="Empty: it goes on.")
+    time_start = forms.TimeField(widget=TimeInput(), label="From")
+    time_end = forms.TimeField(widget=TimeInput(), label="Until", help_text=NEXT_DAY_HINT)
+    first_day = forms.DateField(widget=DateInput(), help_text="It starts on the first picked day from here on.")
+    last_day = forms.DateField(required=False, widget=DateInput(), help_text="Leave it empty to repeat forever.")
 
     class Meta:
         model = LabelTime
@@ -388,9 +385,7 @@ def _hours_now(given: LabelTime) -> dict[str, Any]:
 
 
 STEP_TITLE_LENGTH = 40  # what two lines of a card on the week hold
-STEP_TITLE_HINT = (
-    f"A short name, at most {STEP_TITLE_LENGTH} characters; chapters, pages and sources go in the description."
-)
+STEP_TITLE_HINT = f"At most {STEP_TITLE_LENGTH} characters. Put chapters, pages and sources in the description."
 
 
 class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
@@ -409,7 +404,13 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         ]
         field_classes = {"not_before": DateTimeField, "deadline": DeadlineField}
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
-        labels = {"unit": "Counted in"}
+        labels = {
+            "duration_minutes": LENGTH,
+            "splittable": "Can be split",
+            "min_part_minutes": "Shortest part, minutes",
+            "unit": "Counted in",
+            "not_before": EARLIEST,
+        }
         help_texts = {"title": STEP_TITLE_HINT}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -424,8 +425,8 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         title = str(self.cleaned_data["title"])
         if len(title) > STEP_TITLE_LENGTH and title != self.initial.get("title"):
             raise ValidationError(
-                f"Keep the title to {STEP_TITLE_LENGTH} characters (this one has {len(title)}): "
-                "chapters, pages and sources go in the description.",
+                f"Keep the title to {STEP_TITLE_LENGTH} characters (this one has {len(title)}). "
+                "Put chapters, pages and sources in the description.",
                 code="too_long",
             )
         return title
@@ -509,7 +510,7 @@ class WorkHoursForm(BootstrapFormMixin, forms.Form):
     label = forms.ModelChoiceField(
         Label.objects.filter(all_time=False),
         required=False,
-        empty_label=f"no label: {work_calendar.USUAL_HOURS}",
+        empty_label=f"No label: {work_calendar.USUAL_HOURS}",
         label="Working hours",
     )
 

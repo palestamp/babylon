@@ -389,7 +389,7 @@ def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> di
 # --- series
 
 
-@action("added a series", form=True)
+@action("added a project or event", form=True)
 def series_new(request: HttpRequest) -> HttpResponse:
     kind = Series.Kind.CHAIN if request.GET.get("kind") == "chain" else Series.Kind.SINGLE
     form = SeriesForm(request.POST or None, initial={"kind": kind} | _asked_for(request.GET))
@@ -433,7 +433,7 @@ def _added(request: HttpRequest, series: Series, what: str) -> None:
     messages.success(request, format_html('Added <a href="{}">{}</a>.', detail_url(series.pk), what))
 
 
-@action("added a series")
+@action("added a project or event")
 def quick_series(request: HttpRequest) -> HttpResponse:
     """A one-off event, or a project with the usual settings, from the week."""
     title = request.POST.get("title", "")
@@ -471,7 +471,7 @@ def quick_step(request: HttpRequest) -> HttpResponse:
     return back(request)
 
 
-@action("edited a series", form=True)
+@action("edited a project or event", form=True)
 def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     form = (ImportedSeriesForm if series.imported else SeriesForm)(request.POST or None, instance=series)
@@ -481,7 +481,7 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     return TemplateResponse(request, "planner/series_form.html", {"form": form, "series": series})
 
 
-@action("deleted a series")
+@action("deleted a project or event")
 def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
     where = detail_url(pk)
     with refusals(request):
@@ -561,7 +561,7 @@ def label_time_delete(request: HttpRequest, pk: int) -> HttpResponse:
     return HttpResponseClientRedirect(_label_url(given.label_id))
 
 
-@action("left out a label's time once")
+@action("skipped a label's time")
 def label_time_skip(request: HttpRequest, pk: int) -> HttpResponse:
     given = get_object_or_404(LabelTime, pk=pk)
     with refusals(request):
@@ -613,7 +613,7 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
             for name in ("amount", "unit"):
                 if name in form.errors:
                     raise PlannerError(" ".join(map(str, form.errors[name])))
-            raise PlannerError("A step needs a title and a duration.")
+            raise PlannerError("A step needs a title and a length.")
         after = request.POST.get("after", "")
         editing.add_step(series, form, after=int(after) if after.isdecimal() else None)
     return back(request, pk)
@@ -769,7 +769,7 @@ def part_fix(request: HttpRequest, pk: int) -> HttpResponse:
     return back(request, step.series_id)
 
 
-@action("unpinned a part")
+@action("released a fixed time")
 def part_unpin(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
     editing.unpin_part(part)
@@ -779,7 +779,7 @@ def part_unpin(request: HttpRequest, pk: int) -> HttpResponse:
 # --- occurrences of an event
 
 
-@action("skipped an occurrence")
+@action("skipped an event")
 def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
     with refusals(request):
@@ -789,7 +789,7 @@ def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     return back(request, pk)
 
 
-@action("put an occurrence back")
+@action("put an event back")
 def occurrence_restore(request: HttpRequest, pk: int) -> HttpResponse:
     skip = get_object_or_404(Skip.objects.select_related("series"), pk=pk)
     with refusals(request):
@@ -914,7 +914,9 @@ def day_off(request: HttpRequest) -> HttpResponse:
     with transaction.atomic():
         hours = _working_intervals(*scheduler.current()).get(day, [])
         if not hours or any(timezone.localdate(item.moved_from or item.start) != day for item in hours):
-            messages.warning(request, "Check the working hours for this day before taking it off.")
+            messages.warning(
+                request, "This day can't be taken off: its working hours were moved or are skipped already."
+            )
         else:
             for item in hours:
                 LabelTimeSkip.objects.update_or_create(

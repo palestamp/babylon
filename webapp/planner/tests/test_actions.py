@@ -87,7 +87,7 @@ class PageActionTests(FrozenClockMixin, TestCase):
         self.assertContains(page, "week-detail")
         self.assertContains(page, "Move to…")
         self.assertContains(page, 'name="end"')  # start and end time
-        self.assertContains(page, "open series")
+        self.assertContains(page, "open project")
         self.assertNotContains(page, "start now")  # parts are pinned only by moving them
         self.assertContains(page, 'name="next" value="/planner/"')
 

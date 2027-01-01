@@ -40,6 +40,8 @@ INSTRUCTIONS = (
     "Planner: the user's calendar planner. A series is a single event, a recurring event (an RFC 5545 rule) or a "
     "chain: ordered steps the planner places itself into free time, by priority (higher first), within the "
     "time of its label and its weekdays, before its deadline. Events stay at their time; chains move around them.\n"
+    "The app's pages, and some messages here, call a chain a project, and a pin of a part its fixed time (unpinning: "
+    "scheduling it automatically).\n"
     "Ids: s<n> is a series, t<n> a step of a chain, p<n> a part of a step (a step may be split into parts). "
     "An occurrence of an event is named by its series and its 'occurrence' time from planner_plan.\n"
     "Times are local wall-clock 'YYYY-MM-DD HH:MM' in the planner's time zone (given in each answer); a date alone "

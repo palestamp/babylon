@@ -13,7 +13,7 @@
       <h3 class="list-section-title mb-0">Planner settings</h3>
     </div>
     <p class="text-muted">
-      These apply to the whole planner. A number you leave empty uses its default. Saving re-plans everything.
+      Leave a number empty to use its default. Saving plans everything again.
     </p>
 
     <form method="post">
@@ -72,7 +72,7 @@
                 {% for radio in choice.field %}
                   <label>{{ radio.tag }} {{ radio.choice_label }}</label>
                 {% endfor %}
-                <small class="text-muted">{{ choice.field.help_text }}</small>
+                {% if choice.field.help_text %}<small class="text-muted">{{ choice.field.help_text }}</small>{% endif %}
               </fieldset>
             {% else %}
               <div class="look-slider" data-look="{{ choice.name }}">
@@ -108,13 +108,13 @@
       {% if work.warning %}<p class="alert alert-warning planner-unread" role="alert">{{ work.warning }}</p>{% endif %}
       {% if not google.configured %}
         <p class="text-muted">
-          Off. Set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and <code>GOOGLE_CALENDAR_ID</code> to import the events
-          you invite that Google account to (see the README).
+          Off. To import the events you invite a Google account to, set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and
+          <code>GOOGLE_CALENDAR_ID</code> (see the README).
         </p>
       {% else %}
         <p class="text-muted">
-          Events you invite <strong>{{ google.calendar }}</strong> to are imported read-only: change them in Google
-          Calendar, or remove that guest to drop one. All-day events are left out.
+          Invite <strong>{{ google.calendar }}</strong> to an event and it shows up here. Change it in Google Calendar, or
+          remove that guest to drop it. All-day events are left out.
         </p>
         <table class="table planner-facts">
           <tbody>
@@ -131,13 +131,13 @@
       <h4 class="planner-subtitle">Work calendar</h4>
       {% if not work.configured %}
         <p class="text-muted">
-          Off. Set <code>GOOGLE_WORK_CALENDAR_ID</code> (it needs the same key file) to plan around the time a calendar shared as
-          “See only free/busy (hide details)” is busy (see the README).
+          Off. To plan around the busy times of a calendar shared as “See only free/busy (hide details)”, set
+          <code>GOOGLE_WORK_CALENDAR_ID</code>. It needs the same key file (see the README).
         </p>
       {% else %}
         <p class="text-muted">
-          Projects stay out of the time <strong>{{ work.calendar }}</strong> is busy and may use the gaps. A meeting you
-          also invited the planner to counts once, by its invitation. Whole-day entries take the whole day.
+          Projects are planned around the times <strong>{{ work.calendar }}</strong> is busy. A meeting you also invited
+          the planner to counts only once. All-day entries take the whole day.
         </p>
         <table class="table planner-facts">
           <tbody>
@@ -150,7 +150,7 @@
                 {% csrf_token %}{{ work.hours.label }}
                 <button type="submit" class="btn btn-default btn-sm">save</button>
               </form>
-              <small class="text-muted">The label whose time is taken when the calendar can't be read for more than an hour. Take a day off from the day header in Week. Imported invitations stay.</small>
+              <small class="text-muted">The label that covers your working hours. All of its time counts as busy when the calendar can't be read for over an hour. To take a day off, open that day's Energy in the week.</small>
             </td></tr>
           </tbody>
         </table>

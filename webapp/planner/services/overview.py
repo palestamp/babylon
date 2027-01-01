@@ -79,7 +79,7 @@ def deleting(label: Label) -> str:
     times = label.times.count()
     growing = ", ".join(other.name for other in label.left_out_by.all())
     said = [
-        f"{chains} chain{'s go' if chains != 1 else ' goes'} to the label {Label.DEFAULT}." if chains else "",
+        f"{chains} project{'s' if chains != 1 else ''} can then be planned at any time." if chains else "",
         f"Its {f'{times} times are' if times != 1 else 'time is'} deleted with it." if times else "",
         f"{growing} will cover that time too." if growing else "",
     ]

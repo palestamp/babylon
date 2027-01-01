@@ -87,7 +87,7 @@ class ChainWriter:
         """Said of the first step without a place: the later ones only wait for it."""
         first = next(s.id for s in self.chains.steps[self.pk] if s.id in self.laid.unplaced)
         label = self.series.label
-        return f'no room in "{label.name}"' if label is not None and step.id == first else ""
+        return f'not enough time in "{label.name}"' if label is not None and step.id == first else ""
 
     def _place(self, step: StepSpec, parts: list[PartPlan]) -> None:
         stored = self.chains.inputs.parts.get(step.id, [])
@@ -134,18 +134,21 @@ class ChainWriter:
         bounds = [(chains.now, "the first free time from now")]
         if series.not_before:
             bounds.append(
-                (self.at.minute_after(series.not_before), f"the chain starts {clock(series.not_before, self.tz)}")
+                (self.at.minute_after(series.not_before), f"it can't start before {clock(series.not_before, self.tz)}")
             )
         if step.not_before:
             bounds.append(
-                (self.at.minute_after(step.not_before), f"the step is not before {clock(step.not_before, self.tz)}")
+                (
+                    self.at.minute_after(step.not_before),
+                    f"this step can't start before {clock(step.not_before, self.tz)}",
+                )
             )
         if step.pinned_not_before:
             moved = step.pinned_not_before
-            bounds.append((self.at.minute_after(moved), f"you moved it: not before {clock(moved, self.tz)}"))
+            bounds.append((self.at.minute_after(moved), f"you asked for {clock(moved, self.tz)} or later"))
         needs = chains.inputs.waits[self.pk]
         if needs:
-            titles = sorted(chains.inputs.title(need) or "another chain" for need in needs)
+            titles = sorted(chains.inputs.title(need) or "other work" for need in needs)
             bounds.append((max(chains.end_of(need) for need in needs), f"it waits for {', '.join(titles)}"))
         if ends:
             bounds.append((ends, f"right after step {before}"))
@@ -154,7 +157,7 @@ class ChainWriter:
             if step.pinned_not_before:
                 wait = self.at.minute_after(step.pinned_not_before)
                 if ended < wait <= piece.start < wait + GRID:
-                    return f"you asked for it not before {clock(step.pinned_not_before, self.tz)}"
+                    return f"you asked for {clock(step.pinned_not_before, self.tz)} or later"
             last = self.at.day(ended)
             return self._tiring(step, last, piece) if self.at.day(piece.start) != last else ""
         earliest, reason = max(bounds, key=lambda bound: bound[0])
@@ -167,7 +170,7 @@ class ChainWriter:
         day = at.day(earliest)
         date = at.days[day]
         if str(date.weekday()) not in series.allowed_weekdays:
-            yield f"{date:%A} is not one of this chain's days"
+            yield f"it isn't planned on {date:%A}s"
         yield self._label_closed(earliest)
         if at.day(piece.start) != day:  # pushed to another day: how tiring that day is comes first
             yield self._tiring(step, day, piece)
@@ -183,7 +186,7 @@ class ChainWriter:
             for other in label.outside:
                 until = next((end for start, end in calendar.times(other) if start <= minute < end), None)
                 if until is not None:
-                    return f'"{other.name}" until {self._time(until)}, and "{label.name}" leaves that out'
+                    return f'"{label.name}" leaves out "{other.name}", until {self._time(until)}'
             return ""
         ahead = next(((start, end) for start, end in calendar.times(label) if end > minute), None)
         if ahead is None or ahead[0] <= minute:
@@ -199,7 +202,7 @@ class ChainWriter:
         if chains.hurries(piece, self.tasks):
             return ""  # no day is too tiring for it
         if self.series.draining and load:
-            return f"{name} is tiring enough already"
+            return f"{name} has enough draining work already"
         if chains.is_spread(self.pk) and any(self.at.day(p.start) == day for p in self.laid.pieces):
             return f"spread evenly: {name} already has its share"
         return ""

@@ -12,7 +12,7 @@ from .common import IMPORTED, LOCAL_FIELDS, PlannerError, local_only, overlappin
 
 def save_series(form: SeriesForm | ImportedSeriesForm) -> Series:
     if form.instance.pk is not None and form.instance.imported and set(form.changed_data) - LOCAL_FIELDS:
-        raise PlannerError(f"{IMPORTED} Only its priority, draining and colour are yours.")
+        raise PlannerError(f"{IMPORTED} Here you can't change its time or title.")
     with transaction.atomic():
         series: Series = form.save()
         if series.kind == Series.Kind.SINGLE and "start" in form.changed_data:

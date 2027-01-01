@@ -226,7 +226,7 @@ class TestPlanner(BrowserTestCase):
 
         self.page.get_by_role("button", name="move to").first.click()
         self.page.fill(
-            "input[aria-label='move this occurrence to date'] >> nth=0",
+            "input[aria-label='move this event to date'] >> nth=0",
             (timezone.localdate() + timedelta(days=4)).isoformat(),
         )
         self.page.get_by_role("button", name="move", exact=True).first.click()
@@ -548,13 +548,13 @@ class TestPlanner(BrowserTestCase):
             Series.objects.create(title=title, kind=Series.Kind.CHAIN)
         self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         self.page.fill("#id_title", "Practice")
-        self.page.get_by_text("Additional restrictions and pacing").click()
+        self.page.get_by_text("More options").click()
         self.page.locator("#depends-on").get_by_label("Theory").check()
         self.page.locator("#depends-on").get_by_label("Reading").check()
         expect(self.page.locator("#depends-on input:checked")).to_have_count(2)
         self.page.click("button:has-text('create')")
 
-        expect(self.page.locator(".chips")).to_contain_text("after ")
+        expect(self.page.locator(".chips")).to_contain_text("waits for ")
         expect(self.page.locator(".chips")).to_contain_text("Theory")
         expect(self.page.locator(".chips")).to_contain_text("Reading")
         self.assertEqual(Series.objects.get(title="Practice").depends_on.count(), 2)
@@ -614,7 +614,7 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.locator(".week-event", has_text="Short").click()
         expect(self.page.locator(".week-detail:visible")).to_have_count(1)  # a panel opens instead of leaving the page
-        self.page.locator(".week-detail:visible").get_by_title("open series").click()
+        self.page.locator(".week-detail:visible").get_by_title("open event").click()
         self.assertRegex(self.page.url, r"/planner/series/\d+/")
 
     def test_the_title_of_a_step_in_the_dialog_opens_the_step(self) -> None:
@@ -1286,7 +1286,7 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.move(early["x"] + early["width"] / 2, early["y"] + 4, steps=8)
         self.page.mouse.up()
 
-        expect(self.page.locator("#messages")).to_contain_text("Step 1 is pinned until")
+        expect(self.page.locator("#messages")).to_contain_text("Step 1 has a fixed time until")
         expect(self.page.locator("#messages .alert")).to_be_in_viewport()
         self.assertTrue(self.page.evaluate("window.__loaded === true"))
         second.refresh_from_db()

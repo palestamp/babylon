@@ -36,14 +36,14 @@ def _renumber(steps: list[Step]) -> None:
 def add_step(series: Series, form: StepForm, after: int | None = None) -> Step:
     """Add a step at the end, or right after the step `after` (never in front of work already started)."""
     if series.kind != Series.Kind.CHAIN:
-        raise PlannerError("Only a chain has steps.")
+        raise PlannerError("An event has no steps.")
     with transaction.atomic():
         steps = list(series.steps.order_by("position"))
         index = len(steps)
         if after is not None:
             earlier = next((i for i, step in enumerate(steps) if step.pk == after), None)
             if earlier is None:
-                raise PlannerError("That step is not in this series.")
+                raise PlannerError("That step belongs to other work.")
             index = earlier + 1
             if index < _movable_from(steps):
                 raise PlannerError("That is before work you already started: choose a later place.")
@@ -82,7 +82,8 @@ def move_step_to(step: Step, place: int) -> None:
                 pinned_in_order_check(part, part.start, part.end)
             except PlannerError as error:
                 raise PlannerError(
-                    f"It is pinned at {local_clock(part.start)}, which is out of order there: unpin it first."
+                    f"It is fixed at {local_clock(part.start)}, which is out of order there. "
+                    "Let it be scheduled automatically first."
                 ) from error
         replan()
 

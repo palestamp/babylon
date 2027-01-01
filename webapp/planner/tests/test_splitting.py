@@ -280,7 +280,7 @@ class PartlyDoneTests(FrozenClockMixin, TestCase):
 
         rest = make_plan(at(12, 7, 8)).placements[self.step.pk].parts[1]
 
-        self.assertEqual(rest.why, "you asked for it not before Mon 7 Dec 09:00")
+        self.assertEqual(rest.why, "you asked for Mon 7 Dec 09:00 or later")
 
     def test_putting_the_rest_before_its_wait_lifts_the_wait(self) -> None:
         for name, start, kept in [("earlier", at(12, 7, 8, 30), False), ("later", at(12, 7, 12), True)]:

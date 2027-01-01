@@ -30,12 +30,12 @@ def pinned_in_order_check(part: StepPart, start: datetime, end: datetime) -> Non
         finished = other.done_at is not None or other.step.done_at is not None
         if (other.step.position, other.index) < (step.position, part.index):
             if start < other.end:
-                how = "was finished" if finished else "is pinned until"
-                raise PlannerError(f"{what.capitalize()} {how} {local_clock(other.end)}. Move it there or later.")
+                how = "was finished" if finished else "has a fixed time until"
+                raise PlannerError(f"{what.capitalize()} {how} {local_clock(other.end)}. Choose that time or later.")
         elif end > other.start:
             raise PlannerError(
-                f"{what.capitalize()} comes after it and is pinned at {local_clock(other.start)}. "
-                "End before that, or unpin it."
+                f"{what.capitalize()} comes after it and is fixed at {local_clock(other.start)}. "
+                "End before that, or let that one be scheduled automatically."
             )
 
 

@@ -148,7 +148,7 @@ class PlacingTests(LabelCase):
                 replan(NOW)
                 placement = make_plan(NOW).placements[chain.steps.get().pk]
                 self.assertTrue(placement.unplaceable)
-                self.assertEqual(placement.reason, f'no room in "{name}"')
+                self.assertEqual(placement.reason, f'not enough time in "{name}"')
 
     def test_moving_a_labels_time_moves_its_chain(self) -> None:
         reading = make_label()
@@ -184,7 +184,7 @@ class PlacingTests(LabelCase):
         why = {o.series.pk: o.why for o in make_plan(NOW).occurrences if o.step is not None}
 
         self.assertIn('the next "Reading" starts Mon 7 Dec 21:00', why[book.pk])
-        self.assertIn('"Work" until', why[essay.pk])
+        self.assertIn('"Free" leaves out "Work", until 18:00', why[essay.pk])
 
     def test_hours_are_the_clocks_when_it_changes(self) -> None:
         reading = make_label()
@@ -263,7 +263,7 @@ class EditingTests(LabelCase):
         form = SeriesForm({**event, "color": PRESET, "label": work.pk})
         self.assertTrue(form.is_valid(), form.errors)
         self.assertIsNone(editing.save_series(form).label)
-        with self.assertRaisesMessage(ValidationError, "Only a chain has a label"):
+        with self.assertRaisesMessage(ValidationError, "An event has no label"):
             Series(title="B", kind="single", start=NOW, duration_minutes=5, label=work).clean()
         with self.assertRaises(IntegrityError), transaction.atomic():
             Series.objects.create(title="B", kind="single", start=NOW, duration_minutes=5, label=work)
@@ -277,7 +277,7 @@ class EditingTests(LabelCase):
         project = anywhere(1, label=work, title="Project")
         self.assertEqual(
             deleting(work),
-            "1 chain goes to the label default. Its time is deleted with it. Free will cover that time too.",
+            "1 project can then be planned at any time. Its time is deleted with it. Free will cover that time too.",
         )
 
         editing.delete_label(work)
