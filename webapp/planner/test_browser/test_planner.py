@@ -646,11 +646,11 @@ class TestPlanner(BrowserTestCase):
         dialog = self.page.locator(".week-detail")
         tip = dialog.locator(".modal-reason-text")
         expect(tip).to_be_hidden()
-        short = tip.text_content() or ""
+        self.assertTrue(tip.text_content())
 
         for width in (1200, 375, 320):
             self.page.set_viewport_size({"width": width, "height": 800})
-            for reason, covers in ((short, False), ("a long reason " * 12, True)):
+            for reason, covers in (("a short reason", False), ("a long reason " * 12, True)):
                 with self.subTest(width=width, covers=covers):
                     tip.evaluate("(el, text) => { el.textContent = text; }", reason)
                     dialog.locator(".modal-tip").hover()
