@@ -52,6 +52,16 @@ class LabelWeekTests(LabelCase):
         self.assertEqual(week.hours, {trip.pk: [(2, 600, 720)], work.pk: [(0, 540, 1020)]})
         self.assertEqual(self.week(work).title, "This week")
 
+    def test_the_week_after_has_its_own_hours(self) -> None:
+        trip, work = make_label("Trip"), make_label("Work")
+        give(trip, at(12, 23, 10), 120, "")
+        given = give(work, at(12, 7, 9), 480, "FREQ=WEEKLY;BYDAY=MO")
+        LabelTimeSkip.objects.create(time=given, original_start=at(12, 14, 9))
+        times = current(NOW)[1].label_times
+
+        self.assertEqual(label_week(times, NOW, work.pk, later=1), LabelWeek("Next week"))
+        self.assertEqual(label_week(times, NOW, trip.pk, later=1).title, "Week of 28 December")
+
     def test_hours_that_are_over_leave_this_week_empty(self) -> None:
         past = make_label("Past")
         give(past, at(12, 7, 9) - timedelta(days=14), 60, "")
@@ -69,9 +79,14 @@ class LabelWeekTests(LabelCase):
             edit = self.client.get(reverse("planner:label_edit", args=[evenings.pk]))
             new = self.client.get(reverse("planner:label_new"))
 
-        self.assertEqual(edit.context["map"], {"title": "This week", "own": EVENINGS, "others": {work.pk: works}})
+        titles = ("This week", "Next week")
         self.assertEqual(
-            new.context["map"], {"title": "This week", "own": None, "others": {evenings.pk: EVENINGS, work.pk: works}}
+            edit.context["map"]["weeks"],
+            [{"title": title, "own": EVENINGS, "others": {work.pk: works}} for title in titles],
+        )
+        self.assertEqual(
+            new.context["map"]["weeks"],
+            [{"title": title, "own": None, "others": {evenings.pk: EVENINGS, work.pk: works}} for title in titles],
         )
 
     def test_what_each_schedule_lets_a_project_use(self) -> None:
@@ -104,5 +119,6 @@ class LabelWeekTests(LabelCase):
         event = self.client.get(reverse("planner:series_new"))
 
         for page in (edit, new):
-            self.assertEqual(set(page.context["map"]["schedules"]), {"", str(work.pk)})
+            for week in page.context["map"]["weeks"]:
+                self.assertEqual(set(week["schedules"]), {"", str(work.pk)})
         self.assertIsNone(event.context["map"])

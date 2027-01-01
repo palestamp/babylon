@@ -128,7 +128,7 @@ class TestStepPanel(BrowserTestCase):
         self.press(panel, "Clear earliest start")
         self.press(panel, "Clear deadline")
         self.press(panel, "Save changes")
-        self.saved("Earliest start: any time · Deadline: none")
+        self.saved("Earliest start: none · Deadline: none")
         self.assertEqual((self.stored().not_before, self.stored().deadline), (None, None))
 
         self.page.locator("#messages").get_by_role("button", name="Undo").click()
@@ -163,7 +163,7 @@ class TestStepPanel(BrowserTestCase):
         self.press(panel, "Clear earliest start")
         due.fill(self.day(0).isoformat())
         by.fill("13:00")
-        expect(warned).to_contain_text("The planned finish is after this deadline.")
+        expect(warned).to_contain_text("The projected finish is after this deadline.")
         expect(save).to_be_enabled()
         save.click()
         self.saved("Dates saved for “Kant”.")
@@ -171,7 +171,7 @@ class TestStepPanel(BrowserTestCase):
         for view in VIEWS:
             with self.subTest(view):
                 expect(self.show(view).locator(".step-trouble")).to_contain_text(
-                    "The planned finish is after the deadline."
+                    "The projected finish is after the deadline."
                 )
         self.assert_no_js_errors()
 
@@ -417,7 +417,8 @@ class TestStepPanel(BrowserTestCase):
 
                 panel = self.show(other)
                 expect(panel.locator(".step-progress")).to_contain_text("3 of 7 questions completed")
-                expect(panel.locator(".step-window")).not_to_contain_text("Any time")  # when it goes on shows there
+                # when it goes on shows there
+                expect(panel.locator(".step-window")).not_to_contain_text("No start date")
                 self.press(panel, "Log progress")
                 total, said = panel.locator("input[name=reached]"), panel.locator("form .step-said")
                 total.fill("3")

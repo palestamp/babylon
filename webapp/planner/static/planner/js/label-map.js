@@ -1,12 +1,15 @@
 /* The small week beside a form, as the form stands now. On a schedule's: its hours; those of this schedule and of those it
    can exclude come from the server (`services/label_week.py`), those of a new one are the days and times you type. On a
-   project's: the hours of the schedule you choose, pale on the days the project leaves out. */
+   project's: the hours of the schedule you choose, pale on the days the project leaves out. There are two weeks, each with its name above: the
+   other one is a link. */
 (() => {
-  const { title, own, others, schedules } = JSON.parse(document.getElementById("label-map-data").textContent);
+  const { weeks } = JSON.parse(document.getElementById("label-map-data").textContent);
   const map = document.getElementById("label-map"), form = map.closest("form");
   const columns = map.querySelectorAll(".label-map-column");
   const days = map.querySelectorAll(".label-map-day");
+  const names = map.querySelectorAll(".label-map-head button");
   const DAY = 24 * 60;
+  let shown = 0; // which of the weeks
 
   const checked = (name) => [...form.querySelectorAll(`[name=${name}]:checked`)].map((box) => box.value);
   function minutes(name) {
@@ -24,7 +27,7 @@
   }
 
   // `all`: any time, and the stretches are what is left out of it
-  function edited() {
+  function edited({ title, own, others }) {
     const all = form.elements.all_time.checked;
     const given = own ?? typed();
     return {
@@ -35,14 +38,22 @@
     };
   }
 
-  const chosen = () => schedules[form.elements.label.value] ?? schedules[""];
+  const chosen = ({ schedules }) => schedules[form.elements.label.value] ?? schedules[""];
 
   function draw() {
-    const { all, stretches, style, title } = schedules ? chosen() : edited();
+    const project = Boolean(weeks[0].schedules), read = project ? chosen : edited;
+    const titles = weeks.map((week) => read(week).title);
+    const same = titles[0] === titles[1]; // every week
+    if (same) shown = 0;
+    names.forEach((name, week) => {
+      name.textContent = titles[week];
+      name.hidden = same && week > 0;
+      name.setAttribute("aria-pressed", String(week === shown));
+    });
+    const { all, stretches, style } = read(weeks[shown]);
     map.classList.toggle("all", all);
     map.style.cssText = style;
-    map.querySelector(".label-map-title").textContent = title;
-    if (schedules) {
+    if (project) {
       const used = checked("weekdays");
       days.forEach((day, index) => day.classList.toggle("unused", !used.includes(String(index))));
     }
@@ -54,6 +65,10 @@
     })));
   }
 
+  names.forEach((name, week) => name.addEventListener("click", () => {
+    shown = week;
+    draw();
+  }));
   form.addEventListener("input", draw);
   form.addEventListener("change", draw);
   draw();

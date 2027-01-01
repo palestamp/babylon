@@ -206,6 +206,11 @@
   transform: none;
 }
 
+/* a click leaves no ring (site.css draws one), the keyboard does */
+.planner .btn:focus:not(:focus-visible) {
+  outline: 0;
+}
+
 .planner .btn:focus-visible {
   outline: 1px solid var(--ink);
   outline-offset: 2px;
@@ -443,18 +448,6 @@
   color: var(--faint);
   font-style: normal;
   font-weight: 400;
-}
-
-/* ---- callouts: a hairline box with a bold label ---- */
-.add-step {
-  margin: 1.2em 0;
-  padding: 0.7em 1em 0.6em;
-  border: 1px solid var(--ink);
-  background: transparent;
-}
-
-.add-step {
-  font-size: var(--fs-small);
 }
 
 /* ---- booktabs tables ---- */
@@ -1335,41 +1328,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   margin: 0.5rem 0 0;
 }
 
-.add-step-fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.9rem;
-  margin-top: 0.5rem;
-}
-
-.add-title {
-  flex: 2 1 14rem;
-}
-
-.add-description {
-  flex: 3 1 16rem;
-}
-
-.add-step-fields label {
-  margin: 0;
-}
-
-.add-step-fields fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.9rem;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.add-step-fields legend {
-  margin: 0;
-  font-size: inherit;
-}
-
 .planner .series-changes {
   margin: 1.5rem 0 0.5rem;
   font-family: var(--ui);
@@ -1622,12 +1580,10 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   max-width: 52rem;
 }
 
+/* one question each; padding, as margins would fall together with those of what is above */
 .planner-form-section {
-  margin-top: 1.6rem;
-}
-
-.planner-form-section + .planner-form-section {
-  margin-top: 0.7rem; /* a row above it keeps its own margin */
+  display: flow-root;
+  padding-top: 1.7rem;
 }
 
 .planner .planner-form-section > h4 {
@@ -1655,7 +1611,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   width: 10rem;
 }
 
-.planner-form .step-line, /* "Clear" ends where the field does */
+.planner-form .step-line:has(+ .field-when), /* "Clear" ends where the field does */
 .field-when {
   max-width: 25rem;
 }
@@ -1699,6 +1655,13 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   width: 4.5rem;
 }
 
+.planner-form fieldset.form-group {
+  min-width: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
 .planner-form details > summary {
   cursor: pointer;
   font-size: var(--fs-small);
@@ -1726,11 +1689,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   min-width: 0;
 }
 
-.planner-form .availability-link {
-  display: block;
-  width: fit-content;
-}
-
 /* a schedule's form, or what a project chooses of one, and beside it a small week with its hours (`label-map.js`): a whole
    day high, unlike the week, so that the night is there too */
 .label-page {
@@ -1747,9 +1705,19 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-size: 11px;
 }
 
-.label-map-title {
+.label-map-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
   margin-bottom: 0.5rem;
-  font-size: var(--fs-small);
+}
+
+/* the week that is shown */
+.planner .label-map-head .btn[aria-pressed="true"] {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
 }
 
 .label-map-week {
@@ -1821,6 +1789,10 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 @media (max-width: 767.98px) {
   .label-page {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planner-form-section .label-page {
+    row-gap: 0.9rem;
   }
 }
 
@@ -1948,6 +1920,38 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   background: var(--paper);
 }
 
+/* a new step, on its project's page */
+.step-new {
+  width: min(44rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0; /* or a click on it would be one beside it */
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.step-new::backdrop {
+  background: rgba(26, 26, 24, 0.38);
+}
+
+.step-new-body {
+  position: relative;
+  padding: 1.4rem 1.6rem 0;
+}
+
+/* always in sight: a title is enough to add a step */
+.step-new .modal-foot {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: 1.1rem;
+  background: var(--paper);
+}
+
+.step-new .modal-head {
+  margin-bottom: 0.8rem;
+}
+
 .modal-close {
   position: absolute;
   top: 0.5rem;
@@ -2073,7 +2077,21 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
     padding: 1.1rem 1rem 0.9rem;
   }
 
+  .step-new-body {
+    padding: 1.1rem 1rem 0;
+  }
+
+  /* a project has two buttons: under its name, which needs the width */
+  .series-title:has(#step-add) {
+    flex-wrap: wrap;
+  }
+
+  .series-title:has(#step-add) .series-tools {
+    flex-basis: 100%;
+  }
+
   .planner .week-modal .btn,
+  .planner .step-new .modal-foot .btn,
   .modal-close {
     min-height: 40px;
     min-width: 40px;
@@ -3002,7 +3020,8 @@ button.week-event.assumed {
 
 @media (pointer: coarse) {
   /* as high as a finger needs, without moving the field down */
-  .planner .field-clear {
+  .planner .field-clear,
+  .planner .label-map-head .btn {
     min-height: 40px;
     margin-block: -10px;
   }
@@ -3090,15 +3109,6 @@ button.week-event.assumed {
     height: auto;
     clip-path: none;
   }
-}
-
-.add-step > summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.add-step:not([open]) {
-  padding-bottom: 0.4em;
 }
 
 @media (min-width: 768px) {

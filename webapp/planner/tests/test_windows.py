@@ -243,7 +243,7 @@ class WindowPageTests(WindowCase):
 
     def test_a_window_in_trouble_says_so(self) -> None:
         for values, trouble in (
-            ({"deadline": at(12, 7, 9)}, "The planned finish is after the deadline."),
+            ({"deadline": at(12, 7, 9)}, "The projected finish is after the deadline."),
             ({"pinned_not_before": at(12, 9), "deadline": at(12, 8)}, "The earliest start is after the deadline."),
             ({}, None),
         ):

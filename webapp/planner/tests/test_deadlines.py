@@ -505,7 +505,7 @@ class LatePartTests(TestCase):
         self.assertContains(detail, "step-due is-missed", count=1)  # the step's deadline itself is red
         (panel,) = step_panels(detail.content.decode())
         self.assertEqual([part.get("late", False) for part in panel["upcoming"]], [False, True])
-        self.assertEqual(panel["window"]["trouble"], "The planned finish is after the deadline.")
+        self.assertEqual(panel["window"]["trouble"], "The projected finish is after the deadline.")
 
     def test_the_chains_deadline_is_red_only_when_the_chain_misses_it(self) -> None:
         self.client.defaults["HTTP_HOST"] = "127.0.0.1"
@@ -559,7 +559,7 @@ class LatePartTests(TestCase):
         self.assertEqual(
             window["inherited"]["said"], "The project is due on 7 December, so this step must be completed by then."
         )
-        self.assertEqual(window["trouble"], "The planned finish is after the project's deadline.")
+        self.assertEqual(window["trouble"], "The projected finish is after the project's deadline.")
 
     def test_a_step_late_for_its_chains_deadline_shows_that_one_in_red(self) -> None:
         Step.objects.filter(pk=self.step.pk).update(deadline=None)

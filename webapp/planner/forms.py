@@ -169,8 +169,7 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         choices=WEEKDAYS,
         required=False,
         widget=Days,
-        label="Available days",
-        help_text="Only these days will be used, even if your schedule allows others.",
+        label="Days",
     )
     rule_days = tuple(RULE_DAYS.items())  # what the repeat fields write in a rule
 
@@ -211,14 +210,18 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
             "rrule": forms.HiddenInput(attrs={"x-ref": "rule"}),  # the fields that write it: `repeat.js`
         }
         labels = {
-            "label": "Availability",
+            "label": "Schedule",
             "duration_minutes": LENGTH,
             "until": "Repeat until",
             "not_before": EARLIEST,
             "spread": "Spread evenly",
             "depends_on": "Depends on",
         }
-        help_texts = {"depends_on": "Work on this project begins after the selected projects are complete."}
+        help_texts = {
+            "label": "Work is planned in the schedule's hours, on the days you select.",
+            "spread": "Distribute work across the available time until the deadline.",
+            "depends_on": "Work on this project begins after the selected projects are complete.",
+        }
         error_messages = {"title": TITLE_REQUIRED}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

@@ -184,7 +184,7 @@ class Panels:
         if placement.unplaceable or any(part.no_room for part in placement.parts):
             return placement.reason or NO_TIME
         if due is not None and placement.end is not None and placement.end > due.moment:
-            return f"The planned finish is after {due.whose}."
+            return f"The projected finish is after {due.whose}."
         return ""
 
     # --- what you can do

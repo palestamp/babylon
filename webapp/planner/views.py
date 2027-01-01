@@ -33,7 +33,6 @@ from .actions import (
 )
 from .dialogs import week_dialogs
 from .forms import (
-    STEP_TITLE_LENGTH,
     ImportedSeriesForm,
     LabelForm,
     LabelTimeForm,
@@ -304,7 +303,6 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "series": series,
         "now": now,
         "step_form": StepForm(),
-        "step_title_length": STEP_TITLE_LENGTH,
         "draining_hint": Series._meta.get_field("draining").help_text,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
     }
@@ -372,7 +370,7 @@ def _chain_context(
 
 
 def _gap(deadline: datetime, finish: datetime, complete: bool) -> str:
-    """How far the planned finish is from the deadline, in whole days as the page shows both ("2 days late"); on the day
+    """How far the projected finish is from the deadline, in whole days as the page shows both ("2 days late"); on the day
     of the deadline itself, and within 24 hours of a deadline with a time of its own, hours. Time to spare only when the
     finish covers all of the work (`complete`)."""
     due, end = last_day(deadline), last_day(finish)
@@ -467,14 +465,19 @@ def _asked_for(query: QueryDict) -> dict[str, object]:
 
 def _not_saved(form: SeriesForm | StepForm) -> HttpResponse:
     """What is wrong with a short form, shown in its dialog, which keeps what was typed."""
+    return HttpResponse(format_html_join("", "<p>{}</p>", ((said,) for said in _wrong(form))), status=422)
+
+
+def _wrong(form: SeriesForm | StepForm) -> list[str]:
+    """What is wrong with a form, each in a sentence that stands without its field."""
     wrong = []
     for name, errors in form.errors.as_data().items():
         label = form.fields[name].label or name.replace("_", " ").capitalize() if name in form.fields else ""
         for error in errors:
             said = " ".join(map(str, error.messages))
             ours = not label or error.code not in {"invalid", "min_value", "max_value", "max_length"}
-            wrong.append((said if ours else f"{label}: {said}",))
-    return HttpResponse(format_html_join("", "<p>{}</p>", wrong), status=422)
+            wrong.append(said if ours else f"{label}: {said}")
+    return wrong
 
 
 def _added(request: HttpRequest, series: Series, what: str) -> None:
@@ -574,30 +577,38 @@ def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def _label_map(pk: int | None = None) -> dict[str, object]:
-    """The week beside a schedule's form: its own hours, and those it could exclude."""
+    """Two weeks beside a schedule's form: its own hours, and those it could exclude."""
     now = timezone.now()
-    week = label_week(scheduler.current(now)[1].label_times, now, pk)
-    own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
-    return {"title": week.title, "own": own, "others": week.hours}
+    times, weeks = scheduler.current(now)[1].label_times, []
+    for later in (0, 1):
+        week = label_week(times, now, pk, later)
+        own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
+        weeks.append({"title": week.title, "own": own, "others": week.hours})
+    return {"weeks": weeks}
 
 
 def _schedule_map(form: SeriesForm | ImportedSeriesForm) -> dict[str, object] | None:
-    """The week beside a project's form: the hours of each schedule it can choose ("": none)."""
+    """Two weeks beside a project's form: the hours of each schedule it can choose ("": none)."""
     if "kind" not in form.fields or form["kind"].value() != Series.Kind.CHAIN:
         return None
     now = timezone.now()
+    times = scheduler.current(now)[1].label_times
     labels = {label.pk: label for label in Label.objects.prefetch_related("outside")}
-    weeks = covered(labels.values(), scheduler.current(now)[1].label_times, now)
-    schedules = {
-        "" if pk is None else str(pk): {
-            "title": week.title,
-            "all": week.all_time,
-            "stretches": week.stretches,
-            "style": "--series: var(--faint)" if pk is None else series_style(labels[pk].color),
+    weeks = [
+        {
+            "schedules": {
+                "" if pk is None else str(pk): {
+                    "title": week.title,
+                    "all": week.all_time,
+                    "stretches": week.stretches,
+                    "style": "--series: var(--faint)" if pk is None else series_style(labels[pk].color),
+                }
+                for pk, week in covered(labels.values(), times, now, later).items()
+            }
         }
-        for pk, week in weeks.items()
-    }
-    return {"title": weeks[None].title, "schedules": schedules}
+        for later in (0, 1)
+    ]
+    return {"weeks": weeks}
 
 
 @action("deleted a schedule")
@@ -689,12 +700,9 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     form = StepForm(request.POST)
     with refusals(request):
         if not form.is_valid():
-            if form.has_error("title", "too_long"):
-                raise PlannerError(" ".join(map(str, form.errors["title"])))
-            for name in ("amount", "unit"):
-                if name in form.errors:
-                    raise PlannerError(" ".join(map(str, form.errors[name])))
-            raise PlannerError("Enter a title and duration for this step.")
+            if any(form.has_error(name, "required") for name in ("title", "duration_minutes")):
+                raise PlannerError("Enter a title and duration for this step.")
+            raise PlannerError(" ".join(_wrong(form)))
         after = request.POST.get("after", "")
         editing.add_step(series, form, after=int(after) if after.isdecimal() else None)
     return back(request, pk)
@@ -744,7 +752,7 @@ def step_about(request: HttpRequest, pk: int) -> HttpResponse:
             window = editing.set_window(step, start, deadline)
             if window.changed:
                 saved.append("dates")
-                details.append(f"Earliest start: {start_said(start) if start else 'any time'}")
+                details.append(f"Earliest start: {start_said(start) if start else 'none'}")
                 details.append(f"Deadline: {deadline_said(deadline) if deadline else 'none'}")
             if window.released:
                 details.append(f"Removed the fixed time {' and '.join(map(at_said, window.released))}")

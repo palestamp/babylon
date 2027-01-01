@@ -251,7 +251,7 @@ class WeekPageTests(TestCase):
         page = self.get(start=monday_of_step(chain).isoformat()).content.decode()
 
         self.assertIn("week-event late", page)
-        self.assertIn("The planned finish is after the project", page)
+        self.assertIn("The projected finish is after the project", page)
 
     def test_finished_parts_are_dimmed(self) -> None:
         chain = make_chain(1, opens=time(9), closes=time(11))

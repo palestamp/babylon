@@ -202,7 +202,7 @@
           else if (closes && between(opens, closes) < limits.left) {
             const room = between(opens, closes), there = `${room === 1 || room === 60 ? "is" : "are"} only ${lasting(room)}`;
             warnings.push(`There ${there} ${opens === limits.now ? `left before ${whose}` : "between these dates"}. This step requires ${lasting(limits.left)}.`);
-          } else if (closes && limits.finish > closes) warnings.push(`The planned finish is after ${whose}.`);
+          } else if (closes && limits.finish > closes) warnings.push(`The projected finish is after ${whose}.`);
           const released = start && start !== limits.start?.at ? (limits.pins || []).filter((pin) => pin.at < start) : [];
           const times = released.map((pin) => pin.said).join(" and ");
           if (released.length === 1) warnings.push(`Saving will remove the fixed time of the block ${times}. The planner will reschedule it.`);

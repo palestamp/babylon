@@ -33,14 +33,14 @@
       {% include './partials/field.html' with field=form.draining %}
       <div x-show="kind !== 'chain'" x-cloak>{% include './partials/field.html' with field=form.show_on_year %}</div>
 
-      <section class="planner-form-section">
+      <section class="planner-form-section" x-show="kind !== 'chain'" x-cloak>
         <h4>Schedule</h4>
-        <div x-show="kind !== 'chain'" x-cloak class="planner-form-row">
+        <div class="planner-form-row">
           {% include './partials/field_when.html' with field=form.start needed=True %}
           {% include './partials/field.html' with field=form.duration_minutes %}
         </div>
 
-        <div x-show="kind !== 'chain'" x-cloak x-data="repeatPicker">
+        <div x-data="repeatPicker">
           {{ form.rrule.errors }}
           {{ form.rrule }}
           {% if not series or series.kind == 'recurring' %}
@@ -94,45 +94,58 @@
             {% include './partials/field_when.html' with field=form.until %}
           </div>
         </div>
+      </section>
 
-        <div x-show="kind === 'chain'" x-cloak>
-          {# which hours, then which days of them: the map shows both at once #}
-          <div class="label-page">
-            <div>
-              <div class="form-group" x-data="{ schedule: '' }" x-init="schedule = $el.querySelector('select').value" @change="schedule = $event.target.value">
-                {{ form.label.errors }}
+      {# which hours and which days of them: the map shows both at once #}
+      <section class="planner-form-section" x-show="kind === 'chain'" x-cloak>
+        <h4>Availability</h4>
+        <div class="label-page">
+          <div>
+            <div class="form-group">
+              {{ form.label.errors }}
+              <div class="step-line">
                 {{ form.label.label_tag }}
-                {{ form.label }}
-                <small class="text-muted" id="{{ form.label.auto_id }}_helptext"><span x-show="!schedule">The planner can use any free time.</span><span x-show="schedule" x-cloak>{{ form.label.help_text }}</span></small>
-                <a class="small availability-link" href="{% url 'planner:series_list' %}?view=availability" target="_blank" rel="noopener">View schedules ↗</a>
+                <a class="small" href="{% url 'planner:series_list' %}?view=availability" target="_blank" rel="noopener">View schedules ↗</a>
               </div>
-              <div class="form-group">
-                {{ form.weekdays.errors }}
-                <label>{{ form.weekdays.label }}</label>
-                {{ form.weekdays }}
-                <small class="text-muted">{{ form.weekdays.help_text }}</small>
-              </div>
+              {{ form.label }}
             </div>
-            {% if map %}{% include './partials/label_map.html' %}{% endif %}
-          </div>
-          <div class="planner-form-row">
-            {% include './partials/field_when.html' with field=form.not_before %}
-            {% include './partials/field_when.html' with field=form.deadline %}
-          </div>
-          {% include './partials/field.html' with field=form.spread %}
-          <details class="form-group" id="depends-on"{% if form.depends_on.errors or form.depends_on.value %} open{% endif %}>
-            <summary>{{ form.depends_on.label }}</summary>
-            {{ form.depends_on.errors }}
-            <div>
-              {% for checkbox in form.depends_on %}
-                <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
-              {% empty %}
-                <span class="text-muted small">No other projects yet.</span>
-              {% endfor %}
+            <div class="form-group">
+              {{ form.weekdays.errors }}
+              <label>{{ form.weekdays.label }}:</label>
+              {{ form.weekdays }}
             </div>
-            {% if form.depends_on.field.queryset.exists %}<small class="text-muted">{{ form.depends_on.help_text }}</small>{% endif %}
-          </details>
+            <small class="text-muted" id="{{ form.label.auto_id }}_helptext">{{ form.label.help_text }}</small>
+          </div>
+          {% if map %}{% include './partials/label_map.html' %}{% endif %}
         </div>
+      </section>
+
+      <section class="planner-form-section" x-show="kind === 'chain'" x-cloak
+               x-data="{ due: false, look() { this.due = Boolean(this.$root.querySelector('[name=deadline_0]').value) } }"
+               x-init="look()" @input="look()">
+        <h4>Timeline</h4>
+        <div class="planner-form-row">
+          {% include './partials/field_when.html' with field=form.not_before %}
+          {% include './partials/field_when.html' with field=form.deadline %}
+        </div>
+        {{ form.spread.errors }}
+        {# only with a deadline; while it is hidden it isn't posted either, but remembers what was chosen #}
+        <fieldset class="form-group" x-show="due" x-cloak :disabled="!due">
+          <div class="split-line"><label>{{ form.spread }} {{ form.spread.label }}</label></div>
+          <small class="text-muted" id="{{ form.spread.auto_id }}_helptext">{{ form.spread.help_text }}</small>
+        </fieldset>
+        <details class="form-group" id="depends-on"{% if form.depends_on.errors or form.depends_on.value %} open{% endif %}>
+          <summary>{{ form.depends_on.label }}</summary>
+          {{ form.depends_on.errors }}
+          <div>
+            {% for checkbox in form.depends_on %}
+              <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+            {% empty %}
+              <span class="text-muted small">No other projects yet.</span>
+            {% endfor %}
+          </div>
+          {% if form.depends_on.field.queryset.exists %}<small class="text-muted">{{ form.depends_on.help_text }}</small>{% endif %}
+        </details>
       </section>
       {% endif %}
 

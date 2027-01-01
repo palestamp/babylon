@@ -1,0 +1,43 @@
+{# what a step is made of (`form`): on its edit page, and in the dialog of a new one #}
+{{ form.non_field_errors }}
+{% include './field.html' with field=form.title %}
+{% include './field.html' with field=form.description %}
+
+<section class="planner-form-section">
+  <h4>Duration</h4>
+  {% include './field.html' with field=form.duration_minutes %}
+  <div class="form-group" x-data="{ split: $el.querySelector('input[type=checkbox]').checked }">
+    {{ form.splittable.errors }}
+    {{ form.min_part_minutes.errors }}
+    <div class="split-line" @change="if ($event.target.type === 'checkbox') split = $event.target.checked">
+      <label>{{ form.splittable }} {{ form.splittable.label }}</label>
+      <span x-show="split" x-cloak><label for="{{ form.min_part_minutes.id_for_label }}">into blocks of at least</label> {{ form.min_part_minutes }} min</span>
+    </div>
+    <small class="text-muted" id="{{ form.splittable.auto_id }}_helptext">{{ form.splittable.help_text }}</small>
+  </div>
+</section>
+
+<section class="planner-form-section">
+  <h4>Timeline</h4>
+  <div x-data="{ start: '', look() { const [day, time] = [0, 1].map((n) => this.$root.querySelector(`[name=not_before_${n}]`).value); this.start = day ? `${day}T${time || '00:00'}` : '' } }" @input="look()">
+    <div class="planner-form-row">
+      {% include './field_when.html' with field=form.not_before %}
+      {% include './field_when.html' with field=form.deadline %}
+    </div>
+    {% for at, said in fixed %}
+      <p class="step-trouble" role="status" x-cloak x-show="'{{ at }}' < start">Saving will remove the fixed time of the block {{ said }}. The planner will reschedule it.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="planner-form-section">
+  <h4>Progress units (optional)</h4>
+  <div class="planner-form-row planner-form-short">
+    {% include './field.html' with field=form.amount %}
+    {% include './field.html' with field=form.unit %}
+  </div>
+  <p class="small text-muted">Log progress in pages, exercises or another unit.</p>
+  {% if recorded_unit %}
+    <p class="step-trouble" role="status" x-cloak x-show="unit.trim() !== $root.dataset.recordedUnit">Changing the unit will remove your recorded {{ recorded }}. Time already worked will be preserved.</p>
+  {% endif %}
+</section>
