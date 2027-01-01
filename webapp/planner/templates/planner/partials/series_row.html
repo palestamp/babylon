@@ -6,9 +6,9 @@
     <td>{{ item.series.label.name|default:"Any time" }}</td>
     <td class="plan-done">{% if item.steps %}{{ item.done }} of {{ item.steps }}{% endif %}</td>
   {% else %}
-    <td>{{ item.series.get_kind_display }}</td>
+    <td>{% if item.series.kind == "single" %}Never{% elif item.series.kind == "recurring" %}{{ item.repeat }}{% else %}Busy{% endif %}</td>
   {% endif %}
   <td class="plan-next">{% if item.next %}{{ item.next|date:"D j M H:i" }}{% else %}–{% endif %}</td>
   {% if item.series.kind == 'chain' %}<td class="plan-waits">{{ item.waiting_for|join:", " }}</td>{% endif %}
-  <td class="plan-status">{% if item.late or item.gap %}<span class="chip chip-late"{% if item.late_notes %} title="{{ item.late_notes }}"{% endif %}>{% if item.gap %}{{ item.gap }}{% elif item.series.kind == 'chain' %}step late{% else %}late{% endif %}</span>{% endif %}{% if item.cannot is not None %} <span class="chip chip-late" title="{{ item.cannot }}">no free time</span>{% endif %}</td>
+  <td class="plan-status">{% if item.status %}<span class="{% if item.attention %}chip chip-late{% else %}text-muted{% endif %}"{% if item.cannot or item.late_notes %} tabindex="0" title="{{ item.cannot|default:'' }} {{ item.late_notes }}" aria-label="{{ item.status }}. {{ item.cannot|default:'' }} {{ item.late_notes }}"{% endif %}>{{ item.status }}</span>{% endif %}</td>
 </tr>

@@ -1,5 +1,5 @@
 {% extends './base.html' %}
-{% load planner_colors %}
+{% load planner_colors static %}
 
 {% block title %}
   Settings - Planner
@@ -12,33 +12,54 @@
     <div class="list-toolbar">
       <h3 class="list-section-title mb-0">Planner settings</h3>
     </div>
-    <p class="text-muted">
-      Leave a number empty to use its default. Saving plans everything again.
-    </p>
+    <p class="text-muted">Changes apply to the entire planner. Saving recalculates your plan.
+      Leave a field blank to use its default.</p>
 
-    <form method="post">
+    <form method="post" id="planner-settings">
       {% csrf_token %}
       {{ form.non_field_errors }}
-      <table class="table planner-settings">
-        <thead>
-          <tr><th>Setting</th><th>Value</th><th>Default</th><th>What it does</th></tr>
-        </thead>
-        <tbody>
-          {% for row in rows %}
-            <tr>
-              <td><label for="{{ row.field.id_for_label }}">{{ row.definition.label }}</label></td>
-              <td>
-                {{ row.field.errors }}
-                {{ row.field }}
-                <small class="text-muted">{{ row.definition.unit }}</small>
-                {% if row.changed %}<span class="note">changed</span>{% endif %}
-              </td>
-              <td>{{ row.definition.default }}</td>
-              <td class="text-muted">{{ row.definition.help }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      {% for row in rows %}
+        {% if row.definition.key == "max_block_minutes" %}
+          <h4 class="planner-subtitle">Scheduling</h4>
+        {% elif row.definition.key == "max_daily_minutes" %}
+          <h4 class="planner-subtitle">Energy and rest</h4>
+          <p>Draining projects and events use energy and require rest. Other activities can be scheduled during rest.</p>
+        {% elif row.definition.key == "history_days" %}
+          <h4 class="planner-subtitle">History</h4>
+        {% endif %}
+        <div class="setting-row" data-setting="{{ row.definition.key }}" data-default="{{ row.definition.default }}" data-saved="{{ row.value }}">
+          <div>
+            <label for="{{ row.field.id_for_label }}">{{ row.definition.label }}</label>
+            <small class="text-muted">Default · {{ row.default }}{% if row.changed %} · <strong>Custom</strong>{% endif %}</small>
+          </div>
+          <div class="setting-value">
+            {{ row.field.errors }}
+            {{ row.field }}
+            <span>{% if row.definition.unit == "min" %}Duration (min){% else %}{{ row.definition.unit|capfirst }}{% endif %}</span>
+            {% if row.switch %}<label>{{ row.switch }} {{ row.switch.label }}</label>{% endif %}
+          </div>
+          <div class="text-muted" id="{{ row.field.id_for_label }}_helptext">
+            <span data-hint>{{ row.definition.help }}</span>
+            {% if row.definition.key == "history_days" %}
+              <span>Events imported from Google Calendar are kept for up to 7 days after they end.</span>
+              <p class="text-danger" id="history-warning" role="status" hidden>Older history will be deleted during the next daily cleanup. Deleted history cannot be restored through Undo.</p>
+            {% endif %}
+          </div>
+        </div>
+        {% if row.definition.key == "full_block_minutes" %}
+          <details class="energy-example">
+            <summary>Example</summary>
+            <table class="table">
+              <thead><tr><th>Draining activity</th><th>Energy used</th><th>Rest required</th></tr></thead>
+              <tbody>
+                {% for minutes, duration in examples %}
+                  <tr data-minutes="{{ minutes }}"><td>{{ duration }}</td><td>{{ duration }}</td><td data-rest></td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </details>
+        {% endif %}
+      {% endfor %}
 
       <details class="look" id="look"{% if form.errors %} open{% endif %} x-data="{
           pick(preset) {
@@ -56,8 +77,8 @@
           dataset[$event.target.closest('[data-look]').dataset.look] = $event.target.value;
           style.setProperty('--clouds', `url(${dataset.week}/${dataset.size}/${dataset.depth}.webp)`);
         ">
-        <summary>Look of events in the week</summary>
-        <div class="look-presets" role="group" aria-label="Looks to start from">
+        <summary>Week appearance</summary>
+        <div class="look-presets" role="group" aria-label="Presets">
           {% for name, preset in presets %}
             <button type="button" class="btn btn-default btn-sm" data-preset="{% for key, value in preset.items %}{{ key }}={{ value }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}"
                     @click="pick(Object.fromEntries(new URLSearchParams($el.dataset.preset)))">{{ name }}</button>
@@ -79,7 +100,7 @@
                 <label for="{{ choice.field.id_for_label }}">{{ choice.field.label }}</label>
                 {{ choice.field.errors }}
                 <span>{{ choice.definition.ends.0 }} {{ choice.field }} {{ choice.definition.ends.1 }}</span>
-                <small class="text-muted" id="{{ choice.field.id_for_label }}_helptext">{{ choice.field.help_text }}</small>
+
               </div>
             {% endif %}
           {% endfor %}
@@ -96,8 +117,8 @@
         </div>
       </details>
 
-      <button type="submit" class="btn btn-primary btn-sm">save</button>
-      <button type="submit" name="reset" value="1" class="btn btn-default btn-sm">reset all to defaults</button>
+      <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
+      <button type="submit" name="reset" value="1" formnovalidate class="btn btn-default btn-sm">Restore defaults</button>
     </form>
     </section>
 
@@ -105,24 +126,26 @@
       <div class="list-toolbar">
         <h3 class="list-section-title mb-0">Google Calendar</h3>
       </div>
-      {% if work.warning %}<p class="alert alert-warning planner-unread" role="alert">{{ work.warning }}</p>{% endif %}
+      <h4 class="planner-subtitle">Event invitations</h4>
       {% if not google.configured %}
-        <p class="text-muted">
-          Off. To import the events you invite a Google account to, set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and
+        <p class="text-muted">Not configured</p>
+        <details><summary>Setup instructions</summary>
+          To import events by invitation, set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> and
           <code>GOOGLE_CALENDAR_ID</code> (see the README).
-        </p>
+        </details>
       {% else %}
         <p class="text-muted">
-          Invite <strong>{{ google.calendar }}</strong> to an event and it shows up here. Change it in Google Calendar, or
-          remove that guest to drop it. All-day events are left out.
+          Invite <strong>{{ google.calendar }}</strong> to an event to add it to your plan.
+          Edit the event in Google Calendar or remove the planner from its guests to remove it from your plan.
+          All-day invitations are excluded.
         </p>
         <table class="table planner-facts">
           <tbody>
             <tr><td>Access</td><td><details><summary>Connection details</summary>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See all event details” on that calendar){% else %}the service account key can't be read{% endif %}</details></td></tr>
-            <tr><td>Imported</td><td>{{ google.imported }} event{{ google.imported|pluralize }}</td></tr>
-            <tr><td>Last sync</td><td>{% if google.state.synced_at %}{{ google.state.synced_at|date:"D j M, H:i" }}{% else %}never{% endif %}</td></tr>
+            <tr><td>Imported events</td><td>{{ google.imported }}</td></tr>
+            <tr><td>Last successful sync</td><td>{% if google.state.synced_at %}{{ google.state.synced_at|date:"D j M, H:i" }}{% else %}Never{% endif %}</td></tr>
             {% if google.state.error %}
-              <tr><td>Last try</td><td class="text-danger">{{ google.state.tried_at|date:"D j M, H:i" }}: {{ google.state.error }}</td></tr>
+              <tr><td>Last attempt</td><td class="text-danger">{{ google.state.tried_at|date:"D j M, H:i" }}: {{ google.state.error }}</td></tr>
             {% endif %}
           </tbody>
         </table>
@@ -130,27 +153,33 @@
 
       <h4 class="planner-subtitle">Work calendar</h4>
       {% if not work.configured %}
-        <p class="text-muted">
-          Off. To plan around the busy times of a calendar shared as “See only free/busy (hide details)”, set
-          <code>GOOGLE_WORK_CALENDAR_ID</code>. It needs the same key file (see the README).
-        </p>
+        <p class="text-muted">Not configured</p>
+        <details><summary>Setup instructions</summary>
+          To plan around the busy times of a calendar shared as “See only free/busy (hide details)”, set
+          <code>GOOGLE_WORK_CALENDAR_ID</code> and <code>GOOGLE_SERVICE_ACCOUNT_FILE</code> (see the README).
+        </details>
       {% else %}
+        {% if work.warning %}<p class="alert alert-warning planner-unread" role="alert">{{ work.warning }}</p>{% endif %}
         <p class="text-muted">
-          Projects are planned around the times <strong>{{ work.calendar }}</strong> is busy. A meeting you also invited
-          the planner to counts only once. All-day entries take the whole day.
+          The planner schedules projects around busy periods in your work calendar. Event titles and descriptions remain private.
+          All-day events reserve the entire day. Meetings also imported by invitation count only once.
         </p>
         <table class="table planner-facts">
           <tbody>
             <tr><td>Access</td><td><details><summary>Connection details</summary>{% if google.service_account %}<code>{{ google.service_account }}</code> (needs “See only free/busy (hide details)” on that calendar, no more){% else %}the service account key can't be read{% endif %}</details></td></tr>
+            <tr><td>Calendar</td><td>{{ work.calendar }}</td></tr>
             <tr><td>Shown as</td><td><a href="{% url 'planner:series_detail' work.series.pk %}">{{ work.series.title }}</a>, {{ work.series.draining|yesno:"draining,not draining" }} (<a href="{% url 'planner:series_edit' work.series.pk %}">change</a>)</td></tr>
-            <tr><td>Busy</td><td>{{ work.ahead }} time{{ work.ahead|pluralize }} ahead</td></tr>
-            <tr><td>Last read</td><td>{% if work.read_at %}{{ work.read_at|date:"D j M, H:i" }}{% else %}never{% endif %}</td></tr>
+            <tr><td>Upcoming busy periods</td><td>{{ work.ahead }}</td></tr>
+            <tr><td>Last successful sync</td><td>{% if work.read_at %}{{ work.read_at|date:"D j M, H:i" }}{% else %}Never{% endif %}</td></tr>
+            {% if work.state.error %}
+              <tr><td>Last attempt</td><td class="text-danger">{{ work.state.tried_at|date:"D j M, H:i" }} · {{ work.state.error }}</td></tr>
+            {% endif %}
             <tr><td><label for="{{ work.hours.label.id_for_label }}">Working hours</label></td><td>
               <form method="post" action="{% url 'planner:work_hours' %}" class="planner-hours">
                 {% csrf_token %}{{ work.hours.label }}
-                <button type="submit" class="btn btn-default btn-sm">save</button>
+                <button type="submit" class="btn btn-default btn-sm">Save changes</button>
               </form>
-              <small class="text-muted">The label that covers your working hours. All of its time counts as busy when the calendar can't be read for over an hour. To take a day off, open that day's Energy in the week.</small>
+              <small class="text-muted">If the work calendar hasn't synced for more than an hour, the planner treats all working hours as busy.</small>
             </td></tr>
           </tbody>
         </table>
@@ -159,10 +188,11 @@
       {% if google.configured or work.configured %}
         <form method="post" action="{% url 'planner:google_sync' %}">
           {% csrf_token %}
-          <button type="submit" class="btn btn-default btn-sm">sync now</button>
+          <button type="submit" class="btn btn-default btn-sm">Sync now</button>
         </form>
       {% endif %}
     </section>
 
   </div>
+  <script src="{% static 'planner/js/settings.js' %}"></script>
 {% endblock %}

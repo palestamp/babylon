@@ -327,13 +327,27 @@ class RestStripPageTests(FrozenClockMixin, TestCase):
 
 
 class EnergyTests(SimpleTestCase):
+    def test_energy_merges_events_pins_and_completed_work_before_splitting_at_midnight(self) -> None:
+        event = Series(title="Workshop", pk=1, kind=Series.Kind.SINGLE, draining=True)
+        project = Series(title="Reading", pk=2, kind=Series.Kind.CHAIN, draining=True)
+        step = Step(pk=3, series=project)
+        week = week_of(
+            Occurrence(event, at(12, 7, 22), at(12, 8, 1)),
+            Occurrence(event, at(12, 7, 23), at(12, 8, 0, 30)),
+            Occurrence(project, at(12, 7, 21, 30), at(12, 7, 22, 30), step, done=True),
+            Occurrence(project, at(12, 7, 23, 45), at(12, 8, 1, 15), step, pinned=True),
+            Occurrence(project, at(12, 8, 10), at(12, 8, 11), step),
+            Occurrence(project, at(12, 8, 11), at(12, 8, 12), step, no_room=True),
+        )
+        self.assertEqual([(day.drained, day.fixed_drained) for day in week.days[:2]], [(150, 150), (135, 75)])
+
     def test_what_the_day_says_about_its_energy(self) -> None:
         for drained, budget, text, fill, over in (
             (270, 300, "4 h 30 min / 5 h", 90, ""),
-            (0, 0, "0 min · none allowed", None, ""),
-            (60, 0, "1 h · none allowed", None, "1 h over"),
+            (0, 0, "0 h / 0 h", None, ""),
+            (60, 0, "1 h / 0 h", None, "1 h over"),
             (330, 300, "5 h 30 min / 5 h", 100, "30 min over"),
-            (45, None, "45 min · no limit", None, ""),
+            (45, None, "45 min · Unlimited", None, ""),
         ):
             with self.subTest(drained=drained, budget=budget):
                 day = Day(date(2026, 12, 7), drained=drained, budget=budget)

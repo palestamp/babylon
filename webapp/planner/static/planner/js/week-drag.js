@@ -25,7 +25,7 @@
     const box = block.getBoundingClientRect();
     const column = grid().querySelector(".week-col").getBoundingClientRect().height;
     ghost.style.setProperty("--series", getComputedStyle(block).getPropertyValue("--edge"));
-    ghost.title = `rest ${rest} min: no other draining block can start here`;
+    ghost.title = `Rest for ${rest} min before the next draining activity.`;
     Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.bottom}px`, width: `${box.width}px`, height: `${(rest / WEEK_SPAN) * column}px` });
   }
   const hideRest = () => { root.classList.remove("busy"); root.querySelector(".week-rest.ghost")?.remove(); };
@@ -216,6 +216,7 @@
 
   // what a drop is about, when that isn't clear; `null` is to cancel
   const EVENTS = [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]];
+  const HOURS = [["one", "These hours only"], ["following", "These and following hours"], ["all", "All repeating hours"], [null, "Cancel"]];
   function ask(question, choices, x, y, notes = []) {
     return new Promise((resolve) => {
       const box = document.createElement("div");
@@ -253,15 +254,18 @@
     const { early, late } = conflicts(step, start, minutes);
     const moves = start !== startLocal, rest = Boolean(block.dataset.stepMove) && start > startLocal;
     const notes = [];
-    if (moves && early) notes.push(`This is before the earliest start, ${early.said}. That would move here too.`);
+    if (moves && early) notes.push(`This will also change the step’s earliest start from ${early.said} to ${start.replace("T", " at ")}.`);
     if (late && !conflicts(step, startLocal, Number(block.dataset.minutes)).late) {
-      notes.push(late.whose === "the deadline" ? `It would end after the deadline, ${late.said}.` : `It would end too late: ${late.said}.`);
+      notes.push(late.whose === "the deadline" ? `This block will finish after the deadline, ${late.said}.` : `This block will finish too late. ${late.said}.`);
     }
     if (!rest && !notes.length) return "part";
-    const choices = [["part", rest ? "Fix this part here" : moves ? "Fix it here anyway" : "Change it anyway"]];
+    const choices = [["part", rest ? "Fix this block here" : moves ? "Fix it here anyway" : "Change it anyway"]];
     const closes = step.window?.deadline?.at;
-    if (rest && !(closes && closes <= start)) choices.push(["step", "Set the step\u2019s earliest start here"]);
-    return ask("fix this part, or start the rest of the step here", [...choices, [null, "Cancel"]], event.clientX, event.clientY, notes);
+    if (rest && !(closes && closes <= start)) {
+      choices.push(["step", "Start remaining work here"]);
+      notes.push("Fixing this block leaves other blocks free to start earlier. Moving the remaining work sets the earliest start for the whole step.");
+    }
+    return ask("What would you like to move?", [...choices, [null, "Cancel"]], event.clientX, event.clientY, notes);
   }
 
   function finish(event, cancel) {
@@ -282,7 +286,7 @@
     const put = async (change) => {
       const values = { kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", ...change };
       if (block.dataset.recurring) {
-        const scope = await ask("change which events", EVENTS, event.clientX, event.clientY);
+        const scope = await ask("Apply changes to", block.dataset.kind === "label" ? HOURS : EVENTS, event.clientX, event.clientY);
         if (!scope) { putBack(block, from); return; }
         values.scope = scope;
       }

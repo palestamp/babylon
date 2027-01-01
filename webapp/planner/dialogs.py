@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from .services.weekview import Block, LabelBlock, Week
+from .services.windows import span_said
 from .step_panel import Data, Panels, present, url
 
 
@@ -24,7 +25,7 @@ def _when(moment: datetime) -> str:
 
 
 def _move(kind: str, pk: int, start: datetime, end: datetime, key: datetime | None) -> Data:
-    """The fields of "Move to…"."""
+    """The fields of "Move"."""
     return present(
         {
             "kind": kind,
@@ -71,10 +72,11 @@ def _item(block: Block, panels: Panels) -> Data:
     }
     if step is not None:
         return present(data | {"step": _part(block, panels)})
+    data["when"] = span_said(occurrence.start, occurrence.end)
     if occurrence.pinned:
-        pinned = "moved in Google Calendar" if series.imported else "moved"
+        pinned = "Moved in Google Calendar" if series.imported else "Moved"
         if occurrence.moved_from and occurrence.moved_from != occurrence.start:
-            pinned += f" from {_when(occurrence.moved_from)}"
+            pinned += f" · Originally scheduled for {_when(occurrence.moved_from)}."
         data["pinned"] = pinned
         if editable and occurrence.skip_pk is not None:
             data["restore"] = url("occurrence_restore", occurrence.skip_pk)
@@ -87,15 +89,18 @@ def _item(block: Block, panels: Panels) -> Data:
     return present(data)
 
 
-def _label_item(block: LabelBlock, work_label: int | None) -> Data:
+def _label_item(block: LabelBlock, last_work_hours: bool) -> Data:
     occurrence = block.occurrence
     label, given = occurrence.label, occurrence.time
     editable = block.editable
     data: Data = {
-        "label": f"time of {label.name}, {_when(occurrence.start)}–{_clock(occurrence.end)}",
+        "when": span_said(occurrence.start, occurrence.end),
+        "label": f"{label.name} hours, {_when(occurrence.start)}–{_clock(occurrence.end)}",
         "name": label.name,
         "url": url("label_edit", label.pk),
-        "moved": f"moved from {_when(occurrence.moved_from)}" if occurrence.pinned and occurrence.moved_from else "",
+        "moved": f"Originally scheduled for {_when(occurrence.moved_from)}."
+        if occurrence.pinned and occurrence.moved_from
+        else "",
         "editable": editable,
     }
     if editable:
@@ -105,7 +110,7 @@ def _label_item(block: LabelBlock, work_label: int | None) -> Data:
             data["restore"] = url("label_skip_restore", occurrence.skip_pk)
         if given.repeats:
             move["scope"] = True
-            data["work"] = label.pk == work_label
+            data["work"] = last_work_hours
             data["skip"] = {"url": url("label_time_skip", given.pk), "start": move.get("start", "")}
     return present(data)
 
@@ -114,8 +119,10 @@ def week_dialogs(week: Week, panels: Panels, work_label: int | None) -> dict[str
     """By the id the page gives each block."""
     found: dict[str, Data] = {}
     for day in week.days:
+        work = [hours for hours in day.label_times if hours.occurrence.label.pk == work_label]
         for label_time in day.label_times:
-            found[label_time.id] = _label_item(label_time, work_label) | {"of": "label"}
+            last_work_hours = len(work) == 1 and label_time is work[0]
+            found[label_time.id] = _label_item(label_time, last_work_hours) | {"of": "label"}
         for block in [*day.early, *day.blocks]:
             found[block.id] = _item(block, panels) | {"of": "item"}
     return found

@@ -111,14 +111,16 @@ class Panels:
         )
 
     def _progress(self, step: Step) -> Data:
-        """ "3 of 7 questions done", "1 h 30 min left"."""
+        """ "3 of 7 questions completed", "1 h 30 min remaining"."""
         left = self.amount_left(step)
         done = ""
         if step.amount is not None:
-            done = f"{step.amount - (left.amount if left is not None else 0)} of {step.amount} {step.unit} done"
+            done = f"{step.amount - (left.amount if left is not None else 0)} of {step.amount} {step.unit} completed"
         elif step.done_at is not None:
-            done = "Finished"
-        return present({"done": done, "left": f"{_hm(self.minutes_left(step))} left" if step.done_at is None else ""})
+            done = "Completed"
+        return present(
+            {"done": done, "left": f"{_hm(self.minutes_left(step))} remaining" if step.done_at is None else ""}
+        )
 
     def _window(self, step: Step) -> Data:
         """The step's own limits, as fields and in words, and beside them what its project or a later step asks for."""
@@ -145,11 +147,11 @@ class Panels:
             },
             "project_start": series.not_before
             and starts_later
-            and {"at": local_iso(series.not_before), "said": f"The project starts {start_said(series.not_before)}"},
+            and {"at": local_iso(series.not_before), "said": f"This project starts on {start_said(series.not_before)}"},
             "inherited": inherited
             and {
                 "at": local_iso(inherited.moment),
-                "said": f"{inherited.source[:1].upper()}{inherited.source[1:]} is due {deadline_said(inherited.moment)}",
+                "said": f"{inherited.source[:1].upper()}{inherited.source[1:]} is due on {deadline_said(inherited.moment)}",
                 "whose": inherited.whose,
                 "tighter": due == inherited,
             },
@@ -168,10 +170,11 @@ class Panels:
         start = own_start(step, self.now)
         if start is not None and due is not None and start >= due.moment:
             return f"The earliest start is after {due.whose}."
-        if placement.unplaceable:
-            return f"There is no free time for it{f': {placement.reason}' if placement.reason else ''}."
-        if any(part.no_room for part in placement.parts):
-            return f"It doesn't all fit.{f' {placement.reason}.' if placement.reason else ''}"
+        if placement.unplaceable or any(part.no_room for part in placement.parts):
+            reason = placement.reason
+            return (
+                f"{reason[:1].upper()}{reason[1:].rstrip('.')}." if reason else "No time is available for this block."
+            )
         if due is not None and placement.end is not None and placement.end > due.moment:
             return f"The planned finish is after {due.whose}."
         return ""
@@ -182,11 +185,11 @@ class Panels:
         """What has to be finished before a part that isn't the next one."""
         first = self.first_open(self.series[step.series_id])
         if first is not None and first != step:
-            return f"Finish step {first.position}, {first.title}, first."
+            return f"Complete “{first.title}” first."
         before = [p for p in self.open_parts(step) if p.index < part.index]
         if not before:
             return ""
-        return f"Finish part {self.parts[step.pk].index(before[0]) + 1} first."
+        return f"Complete block {self.parts[step.pk].index(before[0]) + 1} first."
 
     def finish(self, step: Step) -> Data | None:
         """Finishing the next work of the chain, all of it or only some; None when that isn't in this step."""
@@ -195,8 +198,8 @@ class Panels:
         pk = self.next_parts.get(step.series_id)
         remaining = self.open_parts(step)
         if pk is None or not remaining:  # it has no place in the plan, but may be finished all the same
-            return {"url": url("step_done", step.pk), "label": "Finish step"}
-        label = "Finish part" if len(remaining) > 1 else "Finish step"
+            return {"url": url("step_done", step.pk), "label": "Complete step"}
+        label = "Complete block" if len(remaining) > 1 else "Complete step"
         return present({"url": url("part_done", pk), "label": label, "log": self._log(step, remaining[0])})
 
     def _log(self, step: Step, part: StepPart) -> Data | None:
@@ -218,13 +221,13 @@ class Panels:
         label = "Recorded time" if part.done else "Fixed time" if pinned else "Planned time"
         data: Data = {
             "label": label,
-            "said": "No time yet" if part.no_room else span_said(part.start, part.end),
+            "said": "Unscheduled" if part.no_room else span_said(part.start, part.end),
             "no_room": part.no_room,
         }
         if editable and pk is not None:
             data["fix"] = {
                 "url": url("part_fix", pk),
-                "offer": "Correct time" if part.done else "Change time" if pinned else "Set exact time",
+                "offer": "Correct time" if part.done else "Change time" if pinned else "Set fixed time",
                 "date": f"{timezone.localdate(part.start)}",
                 "time": f"{timezone.localtime(part.start):%H:%M}",
                 "minutes": in_minutes(part.end - part.start),
@@ -267,13 +270,13 @@ class Panels:
         for number, part in enumerate(done, start=1):
             said = [span_said(part.start, part.end)]
             if several:
-                said.append(f"Part {number}")
+                said.append(f"Block {number}")
             said.append(f"{part.amount} {step.unit}" if part.amount is not None else scheduler.hm(part.length))
             found.append({"said": " · ".join(said)})
         if reopens and found:
             whole = step.done_at is not None
             found[-1]["reopen"] = {
                 "url": url("step_done", step.pk) if whole else url("part_done", done[-1].pk),
-                "label": f"Reopen part {len(done)}" if several else "Reopen step",
+                "label": f"Reopen block {len(done)}" if several else "Reopen step",
             }
         return found

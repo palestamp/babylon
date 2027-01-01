@@ -1,8 +1,5 @@
-"""The planner's global settings: a table you can edit on the settings page.
-
-Each setting has a default (the environment variable where there is one) and an optional stored value that
-wins over it. Everything here is a whole number; 0 turns the energy limits off, and a choice is the place of
-what you picked among its options."""
+"""Global settings with optional overrides. Stored zero still means no block or retention
+limit. A daily energy budget can now be literally zero, so that limit has its own sentinel."""
 
 from dataclasses import dataclass
 
@@ -12,6 +9,7 @@ from django.db import transaction
 from ..models import Label, Setting
 from .clouds import DEPTHS, SIZES
 
+UNLIMITED = -1  # only for the global daily budget, including a legacy environment default of 0
 WORK_HOURS = "work_hours_label"  # the label that covers your working hours, by its pk: picked, not typed as a number
 
 LOOK = "event_"  # the settings of how events look in the week: a choice or a slider each, see `look`
@@ -28,8 +26,17 @@ class Definition:
     options: tuple[tuple[str, str], ...] = ()  # of a choice: its name in the page's CSS, and what you read
     maximum: int | None = None  # of a slider
     ends: tuple[str, str] = ("", "")  # of a slider: what its least and its most mean
+    unbounded: int | None = None
+
+    @property
+    def switch_label(self) -> str:
+        return "Keep indefinitely" if self.key == "history_days" else "Unlimited"
 
     def shown(self, value: int) -> str:
+        if value == self.unbounded:
+            return self.switch_label
+        if value == 1 and self.unit in ("hours", "days"):
+            return f"1 {self.unit[:-1]}"
         return self.options[value][1].lower() if self.options else f"{value} {self.unit}"
 
     def allows(self, value: int) -> bool:
@@ -50,36 +57,36 @@ LOOKS = (
     ),
     Definition(
         "event_shape",
-        "Where",
+        "Pattern placement",
         "",
-        "Clouds continue from one event into the next, and change every week.",
+        "Clouds extend across neighbouring blocks and change each week.",
         0,
         options=(
             ("clouds", "Clouds"),
-            ("bottom", "From the bottom"),
-            ("corner", "From the corner"),
-            ("even", "All over"),
+            ("bottom", "Bottom"),
+            ("corner", "Corner"),
+            ("even", "Uniform"),
         ),
     ),
     Definition(
         "event_size",
-        "Size of the clouds",
+        "Cloud size",
         f"of {SIZES}",
-        "From many small clouds to a few that span days.",
+        "",
         4,
         minimum=1,
         maximum=SIZES,
-        ends=("small", "large"),
+        ends=("Small", "Large"),
     ),
     Definition(
         "event_depth",
-        "Depth of the clouds",
+        "Cloud depth",
         f"of {len(DEPTHS)}",
-        "From a soft haze to clouds with dark peaks.",
+        "",
         4,
         minimum=1,
         maximum=len(DEPTHS),
-        ends=("shallow", "deep"),
+        ends=("Subtle", "Deep"),
     ),
     Definition(
         "event_hues",
@@ -87,11 +94,11 @@ LOOKS = (
         "",
         "",
         0,
-        options=(("three", "Three hues"), ("one", "One colour")),
+        options=(("three", "Three colours"), ("one", "Single colour")),
     ),
     Definition(
         "event_strength",
-        "Strength",
+        "Intensity",
         "",
         "",
         0,
@@ -114,48 +121,53 @@ def definitions() -> list[Definition]:
     return [
         Definition(
             "max_block_minutes",
-            "Longest block",
-            "minutes",
-            "The longest that one part of a step can be. 0 means no limit.",
+            "Maximum block duration",
+            "min",
+            "The longest continuous block of project work the planner can schedule.",
             settings.PLANNER_MAX_BLOCK_MINUTES,
+            minimum=1,
+            unbounded=0,
+        ),
+        Definition(
+            "freeze_hours",
+            "Avoid rescheduling within",
+            "hours",
+            "The planner can reschedule upcoming work at any time.",
+            0,
         ),
         Definition(
             "max_daily_minutes",
-            "Daily budget",
-            "minutes",
-            "The most draining project work in one day, shown as Energy in the week. Events don't count. 0 means no limit.",
-            settings.PLANNER_MAX_DAILY_MINUTES,
+            "Daily energy budget",
+            "min",
+            "The maximum time you want to spend on draining activities each day. Overlapping time counts only once. "
+            "Fixed activities can exceed the budget.",
+            settings.PLANNER_MAX_DAILY_MINUTES or UNLIMITED,
+            unbounded=UNLIMITED,
         ),
         Definition(
             "rest_minutes_per_hour",
             "Rest per hour",
-            "minutes",
-            "The rest between two draining blocks, for each hour of the first. 0 means no rest.",
+            "min",
+            "Rest is rounded up to the nearest 5 minutes.",
             settings.PLANNER_REST_MINUTES_PER_HOUR,
         ),
         Definition(
             "full_block_minutes",
-            "Rest cap",
-            "minutes",
-            "Only this much of a block counts for its rest, or the longest block if that is shorter.",
+            "Rest calculation limit",
+            "min",
+            "Longer activities still count in full towards your energy budget.",
             120,
             minimum=5,
         ),
         Definition(
-            "freeze_hours",
-            "Freeze horizon",
-            "hours",
-            "Work that starts within this many hours keeps its time, unless you missed it or something of higher "
-            "priority takes it. 0 means nothing is kept.",
-            0,
-        ),
-        Definition(
             "history_days",
-            "History kept",
+            "Keep history for",
             "days",
-            "Finished projects, past events and old changes to undo are deleted after this. 0 keeps them forever. "
-            "Events from Google Calendar stay a week at most.",
+            "Completed projects, past events and undo history are deleted automatically after this period. "
+            "Projects in progress are always preserved.",
             30,
+            minimum=1,
+            unbounded=0,
         ),
         *LOOKS,
     ]

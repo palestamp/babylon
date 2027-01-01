@@ -1,20 +1,20 @@
 {% extends './base.html' %}
 
 {% block title %}
-  {% if label %}{{ name }}{% else %}New label{% endif %} - Planner
+  {% if label %}{{ name }}{% else %}New schedule{% endif %} - Planner
 {% endblock %}
 
 {% block planner_main %}
   <div class="list-page planner-form" x-data="{ all: {{ form.all_time.value|yesno:'true,false' }} }">
-    <a class="list-page-back" href="{% url 'planner:series_list' %}?view=availability">&larr; back</a>
+    <a class="list-page-back" href="{% url 'planner:series_list' %}?view=availability">&larr; Availability</a>
     <div class="series-title">
-      <h3 class="list-section-title">{% if label %}Edit {{ name }}{% else %}New label{% endif %}</h3>
+      <h3 class="list-section-title">{% if label %}Edit {{ name }}{% else %}New schedule{% endif %}</h3>
       <div class="series-tools">
         {% if label %}
           <button class="btn btn-outline-danger btn-sm"
                   hx-post="{% url 'planner:label_delete' label.pk %}"
-                  hx-confirm="Delete the label '{{ name }}'? {{ deleting }}">
-            delete
+                  hx-confirm="Delete “{{ name }}”? {{ deleting }}">
+            Delete schedule
           </button>
         {% endif %}
       </div>
@@ -31,12 +31,13 @@
 
       <div class="form-group" x-show="all" x-cloak>
         {{ form.outside.errors }}
-        <label>Except the time of</label>
+        <small class="text-muted d-block">Projects can be scheduled at any time outside the selected hours.</small>
+        <label>Exclude schedules</label>
         <div>
           {% for checkbox in form.outside %}
             <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
           {% empty %}
-            <span class="text-muted small">No other labels with times yet.</span>
+            <span class="text-muted small">No other schedules with hours yet.</span>
           {% endfor %}
         </div>
       </div>
@@ -44,12 +45,12 @@
       <div x-show="!all" x-cloak>
         {% if label %}
           <div class="form-group" id="times">
-            <label>Its times</label>
-            {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">No times yet, so its projects can't be planned.</div>{% endfor %}
-            <a class="planner-label-add" href="{% url 'planner:label_time_new' label.pk %}">add time</a>
+            <label>Hours</label>
+            {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">Projects using this schedule can't be planned until you add hours.</div>{% endfor %}
+            <a class="planner-label-add" href="{% url 'planner:label_time_new' label.pk %}">Add hours</a>
           </div>
         {% else %}
-          <p class="text-muted small">When does it apply each week? Leave the hours empty to add times later.</p>
+          <p class="text-muted small">Leave both times blank to add hours later.</p>
           <div class="form-group">
             {{ form.weekdays.errors }}
             <label>Days</label>
@@ -66,7 +67,7 @@
         {% endif %}
       </div>
 
-      <button type="submit" class="btn btn-primary btn-sm">{% if label %}save{% else %}create{% endif %}</button>
+      <button type="submit" class="btn btn-primary btn-sm">{% if label %}Save changes{% else %}Create schedule{% endif %}</button>
     </form>
   </div>
 {% endblock %}

@@ -57,10 +57,12 @@ class Server:
         limits = inputs.limits
         self.bounds = Bounds(
             max_part=minutes_up(limits.block) if limits.block else NEVER,
-            daily=minutes_up(limits.daily) if limits.daily else NEVER,
+            daily=minutes_up(limits.daily) if limits.daily is not None else NEVER,
             horizon=self.clock.minute(inputs.hi),
             days={
-                n: minutes_up(own) for n, day in enumerate(self.clock.days) if (own := limits.days.get(day)) is not None
+                n: minutes_up(own) if (own := limits.days[day]) is not None else NEVER
+                for n, day in enumerate(self.clock.days)
+                if day in limits.days
             },
         )
         self.calendar = Calendar(
@@ -72,9 +74,7 @@ class Server:
         self.steps = {pk: sorted(inputs.steps[pk], key=lambda s: s.position) for pk in inputs.chains}
         self.deadlines = {s.id: self.due(s) for steps in self.steps.values() for s in steps}
         self.held = {step.id: self._held(step) for steps in self.steps.values() for step in steps}
-        for pieces in self.held.values():
-            for piece in pieces:
-                self.calendar.add(piece)
+        self.calendar.reserve(piece for pieces in self.held.values() for piece in pieces)
         self.rank = {pk: self._rank(pk) for pk in inputs.chains}
         self.order = self.competition()
         self.laid = {pk: Laid() for pk in self.order}

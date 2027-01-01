@@ -142,8 +142,8 @@
         const { from, at, due, by } = this.draft, limits = step.window;
         const start = starts(from, at), deadline = ends(due, by);
         const wrong = { start: "", deadline: "" }, warnings = [];
-        if (at && !from) wrong.start = "Add a date for the time you entered.";
-        if (by && !due) wrong.deadline = "Add a date for the time you entered.";
+        if (at && !from) wrong.start = "Enter a date as well.";
+        if (by && !due) wrong.deadline = "Enter a date as well.";
         else if (start && deadline && deadline <= start) wrong.deadline = "The deadline must be after the earliest start.";
         const inherited = limits.inherited && (!deadline || limits.inherited.at < deadline) ? limits.inherited : null;
         if (!wrong.start && !wrong.deadline) {
@@ -151,10 +151,10 @@
           const opens = latest(start, limits.project_start?.at, limits.now);
           if (closes && closes <= limits.now) warnings.push("This deadline has passed.");
           else if (closes && closes <= opens) warnings.push(`${inherited ? `${inherited.said}, before` : "The deadline is before"} the work can start.`);
-          else if (closes && between(opens, closes) < limits.left) warnings.push(`The window is shorter than the ${limits.left_said} left.`);
+          else if (closes && between(opens, closes) < limits.left) warnings.push(`Only ${hm(between(opens, closes))} available. This step requires ${limits.left_said}.`);
           else if (closes && limits.finish > closes) warnings.push(`The current plan finishes after ${inherited ? inherited.whose : "this deadline"}.`);
           const released = start && start !== limits.start?.at ? (limits.pins || []).filter((pin) => pin.at < start) : [];
-          if (released.length) warnings.push(`Saving releases the fixed time ${released.map((pin) => pin.said).join(", ")}.`);
+          if (released.length) warnings.push(`Saving will remove the fixed ${released.length === 1 ? "time" : "times"} at ${released.map((pin) => pin.said).join(", ")}. The planner will reschedule this work.`);
         }
         return { start: wrong.start || this.errors.start || "", deadline: wrong.deadline || this.errors.deadline || "", blocked: Boolean(wrong.start || wrong.deadline), inherited, warnings };
       },
@@ -166,17 +166,17 @@
         const start = `${date}T${time}`, end = later(start, minutes);
         const days = Math.round(between(`${date}T00:00`, `${end.slice(0, 10)}T00:00`) / (24 * 60));
         const day = days > 1 ? ` ${days} days later` : days ? " the next day" : "";
-        const said = [`${given.done ? "Recorded" : "Fixed"} for ${hm(minutes)}, ending at ${end.slice(11)}${day}.`];
+        const said = [`Ends at ${end.slice(11)}${day}.`];
         const more = minutes - given.minutes;
-        if (more && !given.done) said.push(`The step’s estimate changes from ${hm(given.estimate)} to ${hm(Math.max(given.estimate + more, 1))}.`);
-        if (more && given.done && given.open) said.push(`The rest of the step gets ${hm(Math.abs(more))} ${more > 0 ? "shorter" : "longer"}.`);
+        if (more && !given.done) said.push(`The estimated duration of this step will change from ${hm(given.estimate)} to ${hm(Math.max(given.estimate + more, 1))}.`);
+        if (more && given.done && given.open) said.push(`The remaining work will ${more > 0 ? "decrease" : "increase"} by ${hm(Math.abs(more))}.`);
         const warnings = [];
         let wrong = "";
         if (!given.done) {
           const { early, project, late } = conflicts(step, start, minutes);
-          if (early) wrong = "This is before the earliest start. Edit the step window first.";
+          if (early) wrong = "This is before the earliest start. Edit the step's dates first.";
           else if (project) warnings.push(`${project.said}.`);
-          if (late) warnings.push(`It would finish after ${late.whose}.`);
+          if (late) warnings.push(`This block will finish ${hm(between(late.at, end))} after ${late.whose}.`);
         }
         return { said: said.join(" "), wrong, warnings, resized: more !== 0 };
       },
@@ -188,11 +188,11 @@
           const total = whole(this.draft.total);
           if (!(total > given.before && total <= given.total)) return { said: "", wrong: `Enter a total from ${given.before + 1} to ${given.total}.`, finishes: false };
           const finishes = total === given.total;
-          return { said: `${total - given.before} more · ${finishes ? "finishes this step" : `${given.total - total} left`}`, wrong: "", finishes };
+          return { said: `${total - given.before} more ${given.unit} · ${finishes ? "Step completed" : `${given.total - total} remaining`}`, wrong: "", finishes };
         }
         const minutes = whole(this.draft.minutes);
-        if (!(minutes >= 5 && minutes <= given.minutes - 5)) return { said: "", wrong: `Enter a number from 5 to ${given.minutes - 5}.`, finishes: false };
-        return { said: `${hm(minutes)} more · ${hm(given.left - minutes)} left`, wrong: "", finishes: false };
+        if (!(minutes >= 5 && minutes <= given.minutes - 5)) return { said: "", wrong: `Enter a number from 5 to ${given.minutes - 5} minutes.`, finishes: false };
+        return { said: `${hm(minutes)} worked · ${hm(given.left - minutes)} remaining`, wrong: "", finishes: false };
       },
     };
   };

@@ -274,7 +274,9 @@ class World:
         self.now = _utc(problem.now)
         self.horizon = self.now + problem.horizon
         self.limits = Limits(
-            problem.limits.block or ENDLESS, problem.limits.daily or ENDLESS, dict(problem.limits.days)
+            problem.limits.block or ENDLESS,
+            problem.limits.daily if problem.limits.daily is not None else ENDLESS,
+            {day: value if value is not None else ENDLESS for day, value in problem.limits.days.items()},
         )
         self.chains = self._read_chains()
         self._read_steps()
@@ -433,6 +435,22 @@ class World:
         """How much of a block falls on a local day."""
         midnight, next_midnight = self.at(day, time.min), self.at(day + timedelta(days=1), time.min)
         return max(timedelta(), min(block.end, next_midnight) - max(block.start, midnight))
+
+    def energy_used(self, day: date, extra: Part | None = None, without: frozenset[Part] = frozenset()) -> timedelta:
+        """Union of draining time on one local day. A trial replaces its original part."""
+        start, end = self.at(day, time.min), self.at(day + timedelta(days=1), time.min)
+        blocks = self.around(start, end)
+        if extra is not None:
+            blocks = [b for b in blocks if b is not extra and b is not extra.tried_for]
+            blocks.append(extra)
+            blocks.sort(key=lambda b: b.start)
+        total = timedelta()
+        cursor = start
+        for b in blocks:
+            if b.draining and b not in without:
+                total += max(timedelta(), min(end, b.end) - max(cursor, b.start))
+                cursor = max(cursor, b.end)
+        return total
 
     def say(self, moment: datetime) -> str:
         return clock(moment, self.tz)

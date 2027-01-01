@@ -39,15 +39,15 @@
                 <div class="year-track{% if not entry.chain %} year-event{% endif %}{% if entry.finished %} finished{% endif %}"
                    data-series="{{ entry.series.pk }}"
                    style="--series: {{ entry.series.color|series_edge }}"
-                   title="{{ entry.series.title }}: {{ entry.first|date:'j M Y' }} – {{ entry.last|date:'j M Y' }}{% if entry.chain %}, {{ entry.times }} part{{ entry.times|pluralize }}{% if entry.finished %}, finished{% elif entry.late %}, late{% endif %}{% endif %}">
+                   title="{{ entry.series.title }}: {{ entry.first|date:'j M Y' }} – {{ entry.last|date:'j M Y' }}{% if entry.chain %}, {{ entry.times }} block{{ entry.times|pluralize }}{% if entry.finished %}, Completed{% elif entry.late %}, late{% endif %}{% endif %}">
                   <a class="track-label" href="{% url 'planner:series_detail' entry.series.pk %}">
                     <span class="track-title">{{ entry.series.title }}</span>
-                    {% if entry.finished %}<span class="visually-hidden">finished</span>{% endif %}
+                    {% if entry.finished %}<span class="visually-hidden">Completed</span>{% endif %}
                   </a>
                   <span class="track-scale">
                     {% for bar in track.bars %}
                       <span class="track-span" style="left: {{ bar.left|stringformat:'.3f' }}%; width: {{ bar.width|stringformat:'.3f' }}%">
-                        {% for mark in bar.marks %}<a class="year-mark{% if mark.occurrence.done %} done{% endif %}" href="{% url 'planner:series_detail' entry.series.pk %}{% if mark.occurrence.step %}#step-{{ mark.occurrence.step.pk }}{% endif %}" tabindex="-1" aria-label="{{ mark.label }}, {{ mark.occurrence.start|date:'j F' }}" style="left: min({{ mark.left|stringformat:'.3f' }}%, 100% - 3px); width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – done{% endif %}"></a>{% endfor %}
+                        {% for mark in bar.marks %}<a class="year-mark{% if mark.occurrence.done %} done{% endif %}" href="{% url 'planner:series_detail' entry.series.pk %}{% if mark.occurrence.step %}#step-{{ mark.occurrence.step.pk }}{% endif %}" tabindex="-1" aria-label="{{ mark.label }}, {{ mark.occurrence.start|date:'j F' }}" style="left: min({{ mark.left|stringformat:'.3f' }}%, 100% - 3px); width: {{ mark.width|stringformat:'.3f' }}%" title="{{ mark.label }} – {{ mark.occurrence.start|date:'D j M H:i' }}{% if not entry.chain %} – {{ mark.end|date:'D j M H:i' }}{% endif %}{% if mark.occurrence.done %} – Completed{% endif %}"></a>{% endfor %}
                       </span>
                     {% endfor %}
                   </span>
@@ -61,9 +61,9 @@
           </section>
         {% endfor %}
       </div>
-      <p class="note track-note">Ticks are project work, solid bars are events.</p>
+      <p class="note track-note">Ticks represent project blocks. Solid bars represent events.</p>
     {% else %}
-      <p class="text-muted year-empty">Nothing in these months. The year shows every project, and the events you marked “Show on year”.</p>
+      <p class="text-muted year-empty">No scheduled work or events to display for this period. To include an event, select “Show in year view” when editing it.</p>
     {% endif %}
   </div>
 {% endblock %}

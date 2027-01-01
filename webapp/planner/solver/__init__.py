@@ -28,8 +28,8 @@ label
 part
     A piece of a step, done in one go. No part is longer than `Limits.block`, in any chain.
 draining
-    Tiring work (`Limits`): chain parts take at most `daily` per local day (or that day's own budget,
-    `Limits.days`), and every draining block, events included, earns rest before the next one.
+    Draining events and parts share a daily budget (`Limits.daily` or `Limits.days`). Overlaps count once.
+    Fixed commitments may exceed the budget. Every draining activity earns rest before the next one.
 light days
     Draining work is put on the least tiring days that still meet the deadlines. A day with one smallest part is light.
     A step that is late all the same, and the steps before it, go as soon as possible instead.

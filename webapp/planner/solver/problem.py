@@ -24,24 +24,26 @@ class Kind(StrEnum):
 
 @dataclass(frozen=True)
 class Limits:
-    """How long one part may be (of any chain), how much draining chain work a day holds (`daily`, or a day's own
+    """How long one part may be (of any chain), how much draining activity a day holds (`daily`, or a day's own
     budget in `days`), and the rest a draining block earns before the next one."""
 
     block: timedelta | None = None  # the longest single part
     daily: timedelta | None = None  # the most in one local day
     rest_per_hour: int = 0  # minutes of rest earned per hour of effort
-    full_block: timedelta = FULL_BLOCK  # the most effort that earns rest (less when `block` is shorter)
+    full_block: timedelta = FULL_BLOCK  # the effort that earns the maximum rest
     freeze: timedelta = timedelta()  # parts starting within this of now keep their time (0: off)
-    days: Mapping[date, timedelta] = field(default_factory=dict, hash=False)  # local days with a budget of their own
+    days: Mapping[date, timedelta | None] = field(
+        default_factory=dict, hash=False
+    )  # local days with a budget of their own
 
     def daily_on(self, day: date) -> timedelta | None:
-        """The most draining chain work on one local day (None: no limit)."""
+        """The most draining activity on one local day (None: no limit)."""
         return self.days.get(day, self.daily)
 
     @property
     def tiring(self) -> timedelta:
-        """The most effort that counts for rest: a full block, or the longest block when that is shorter."""
-        return min(self.full_block, self.block or self.full_block)
+        """The rest calculation limit applies independently of the project block limit."""
+        return self.full_block
 
     def rest_for(self, length: timedelta) -> timedelta:
         """Rest after a draining block of `length`. Nothing drains more than a full block, so a long fixed event

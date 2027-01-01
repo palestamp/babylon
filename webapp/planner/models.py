@@ -45,7 +45,7 @@ class Label(models.Model):
     name = models.CharField(max_length=60, unique=True)
     color = models.CharField(max_length=7, default=palette.DEFAULT, validators=[COLOR])
     all_time = models.BooleanField(
-        "all time", default=False, help_text="It covers all time, except the time of the labels you pick."
+        "all time", default=False, help_text="You can exclude hours covered by other schedules."
     )
     outside = models.ManyToManyField(
         "self",
@@ -86,9 +86,9 @@ class Series(CheckedInClean):
     priority = models.IntegerField(default=0, help_text="Higher wins: it gets its time first.")
     draining = models.BooleanField(
         default=False,
-        help_text="Mentally tiring: rest follows it, and project work counts towards the daily budget.",
+        help_text="Counts towards your daily energy budget and requires rest before the next draining activity.",
     )
-    show_on_year = models.BooleanField(default=False, help_text="Include this event in the year view.")
+    show_on_year = models.BooleanField("Show in year view", default=False)
     color = models.CharField(max_length=7, default=palette.DEFAULT, validators=[COLOR])
 
     # chain: where it may go (empty: anywhere)
@@ -98,23 +98,25 @@ class Series(CheckedInClean):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="chains",
-        help_text="The project is planned only in the time this label covers.",
+        help_text="The planner can only schedule this project's steps during these hours.",
     )
 
     # single and recurring: the first occurrence and how long each lasts
     start = models.DateTimeField(null=True, blank=True)
     duration_minutes = models.PositiveIntegerField(null=True, blank=True)
-    rrule = models.CharField(max_length=500, blank=True, help_text="An RFC 5545 rule, like FREQ=WEEKLY;BYDAY=MO,WE.")
-    until = models.DateTimeField(
-        null=True, blank=True, help_text="The last moment it can start. Leave it empty to repeat forever."
+    rrule = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text="Use an RFC 5545 rule. For example, FREQ=WEEKLY;BYDAY=MO,WE repeats every Monday and Wednesday.",
     )
+    until = models.DateTimeField(null=True, blank=True, help_text="Leave blank to repeat indefinitely.")
 
     # chain: where its steps may be placed
     not_before = models.DateTimeField(null=True, blank=True)
     deadline = models.DateTimeField(null=True, blank=True)
     spread = models.BooleanField(
         default=False,
-        help_text="Divide the steps evenly over the time until the deadline, instead of as early as possible.",
+        help_text="Distribute work across the available time until the deadline. Requires a deadline.",
     )
     depends_on = models.ManyToManyField(
         "self",
@@ -172,17 +174,17 @@ class Series(CheckedInClean):
     def clean(self) -> None:
         by_rule = self.kind in (self.Kind.SINGLE, self.Kind.RECURRING)
         if by_rule and (self.start is None or self.duration_minutes is None):
-            raise ValidationError("An event needs a start and a length.")
+            raise ValidationError("Enter the event duration." if self.start else "Enter the event start date.")
         if self.kind == self.Kind.RECURRING:
             if not self.rrule:
-                raise ValidationError("A recurring event needs a rule, like FREQ=WEEKLY;BYDAY=MO,WE.")
+                raise ValidationError("Enter a recurrence rule or select another repeat option.")
             check_rule(self.rrule)
         if self.kind != self.Kind.CHAIN and self.label_id is not None:
-            raise ValidationError({"label": "An event has no label."})
+            raise ValidationError({"label": "Only projects use availability schedules."})
         if self.deadline and self.not_before and self.deadline <= self.not_before:
             raise ValidationError(DEADLINE_TOO_EARLY)
         if self.spread and (self.kind != self.Kind.CHAIN or self.deadline is None):
-            raise ValidationError("Spreading the steps evenly needs a deadline.")
+            raise ValidationError("Set a deadline to spread work evenly.")
 
 
 class Step(CheckedInClean):
@@ -201,18 +203,20 @@ class Step(CheckedInClean):
     not_before = models.DateTimeField(null=True, blank=True)
     deadline = models.DateTimeField(null=True, blank=True)
     done_at = models.DateTimeField(null=True, blank=True)
-    splittable = models.BooleanField(default=False, help_text="The planner may divide it over several free gaps.")
+    splittable = models.BooleanField(
+        default=False, help_text="The planner can divide this step into shorter blocks to fit the available time."
+    )
     min_part_minutes = models.PositiveIntegerField(default=DEFAULT_MIN_PART_MINUTES, validators=[MinValueValidator(5)])
     amount = models.PositiveIntegerField(
         null=True,
         blank=True,
         validators=[MinValueValidator(1)],
-        help_text="Optional: how much the whole step is, like 100 pages.",
+        help_text="Enter the total for this step, such as 100 pages.",
     )
     unit = models.CharField(
         max_length=20,
         blank=True,
-        help_text="Optional: the unit, like pages. You then log progress in it instead of in minutes.",
+        help_text="Log progress in pages, exercises or another unit. The planner uses the estimated duration to schedule the work.",
     )
 
     # computed by the scheduler: the span of its parts (see StepPart) and whether it fits anywhere
@@ -244,15 +248,20 @@ class Step(CheckedInClean):
         if self.deadline and self.not_before and self.deadline <= self.not_before:
             raise ValidationError(DEADLINE_TOO_EARLY)
         if self.splittable and self.min_part_minutes > self.duration_minutes:
-            raise ValidationError("The shortest part can't be longer than the step.")
+            raise ValidationError("The minimum block duration can't exceed the step duration.")
         if self.amount is None and self.unit:
-            raise ValidationError({"amount": f"Say how many {self.unit} the step has."})
+            raise ValidationError({"amount": "Enter the total number of units."})
         if self.amount is not None and not self.unit:
-            raise ValidationError({"unit": "Say what the amount counts, like pages."})
+            raise ValidationError({"unit": "Enter a unit, such as pages or exercises."})
         if self.pk:
             done = sum((p.end - p.start for p in self.parts.filter(done_at__isnull=False)), timedelta())
             if self.length < done:
-                raise ValidationError("The step can't be shorter than the work you already finished.")
+                minutes = int(done.total_seconds() // 60)
+                raise ValidationError(
+                    {
+                        "duration_minutes": f"You've already completed {minutes} min of work. The duration must be at least {minutes} min."
+                    }
+                )
 
 
 class StepPart(models.Model):
@@ -416,7 +425,7 @@ class Setting(models.Model):
     """One global planner setting you changed (see `services/config.py`); no row means the default."""
 
     key = models.CharField(max_length=60, unique=True)
-    value = models.IntegerField(validators=[MinValueValidator(0)])
+    value = models.IntegerField(validators=[MinValueValidator(-1)])  # -1 is an unlimited daily budget
 
     def __str__(self) -> str:
         return f"{self.key} = {self.value}"
@@ -424,16 +433,17 @@ class Setting(models.Model):
 
 class DayBudget(models.Model):
     """One local day whose daily budget (`max_daily_minutes`) is its own, more or less than usual; no row means the
-    usual budget. 0 means no draining chain work that day."""
+    usual budget. NULL is unlimited. Zero allows no automatic draining work."""
 
     date = models.DateField(unique=True)
-    minutes = models.PositiveIntegerField()
+    minutes = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["date"]
 
     def __str__(self) -> str:
-        return f"{self.date:%Y-%m-%d}: {self.minutes} min"
+        amount = "Unlimited" if self.minutes is None else f"{self.minutes} min"
+        return f"{self.date:%Y-%m-%d}: {amount}"
 
 
 class GoogleSync(models.Model):

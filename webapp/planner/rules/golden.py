@@ -17,8 +17,6 @@ golden = Rulebook()
 place = golden.place
 
 HOUR = timedelta(hours=1)
-REST_PER_HOUR = timedelta(minutes=15)
-MOST_REST = timedelta(minutes=30)
 FIVE_MINUTES = timedelta(minutes=5)
 NOTHING = timedelta()
 
@@ -103,7 +101,7 @@ def could_be_cut(world: World, own: list[Part], work: timedelta, until: datetime
         today = 1  # what can be done today by the start that is looked at...
         coming: dict[datetime, int] = defaultdict(int)  # ...and what only counts from a later one
         for x in places:
-            if x.end > until or (x.draining and world.day(x.start - MOST_REST) != day):
+            if x.end > until or (x.draining and world.day(x.start - most_rest(world)) != day):
                 continue  # (right after midnight it may need rest from the day before)
             for moment in [moment for moment in coming if moment <= x.start]:
                 today |= coming.pop(moment)
@@ -164,14 +162,13 @@ def work_on(parts: list[Part], day: date) -> timedelta:
 
 
 def load(p: Part, without: frozenset[Part] = frozenset()) -> timedelta:
-    """How tiring the day of a part is: all draining chain work on it, this part included."""
-    return (p.length if p.draining else NOTHING) + work_on([q for q in p.others if q not in without], p.day)
+    """The trial part replaces the original, excluding any work making way for it."""
+    return p.world.energy_used(p.day, extra=p, without=without | p.gone)
 
 
 def day_load(p: Part) -> timedelta:
     """How tiring that day is as the plan has it, whoever might go there or leave."""
-    near = p.world.around(p.start - timedelta(days=1), p.end + timedelta(days=1))
-    return work_on([q for q in near if isinstance(q, Part)], p.day)
+    return p.world.energy_used(p.day)
 
 
 def is_late(step: Step) -> bool:
@@ -202,11 +199,20 @@ def sooner(world: World, p: Part) -> Part | None:
 
 def uncapped_rest(b: Block) -> timedelta:
     """The rest a draining block earns, rounded up to 5 minutes."""
-    return -(-(b.length * (REST_PER_HOUR / HOUR)) // FIVE_MINUTES) * FIVE_MINUTES
+    return rounded_rest(b.world, b.length)
+
+
+def rounded_rest(world: World, length: timedelta) -> timedelta:
+    per_hour = timedelta(minutes=world.problem.limits.rest_per_hour)
+    return -(-(length * (per_hour / HOUR)) // FIVE_MINUTES) * FIVE_MINUTES
+
+
+def most_rest(world: World) -> timedelta:
+    return rounded_rest(world, world.problem.limits.full_block)
 
 
 def rest_after(b: Block) -> timedelta:
-    return min(uncapped_rest(b), MOST_REST)
+    return min(uncapped_rest(b), most_rest(b.world))
 
 
 def clash(a: Part, b: Part) -> bool:
@@ -506,9 +512,9 @@ def draining_is_marked(_: World, label: Label) -> Checks:
 
 
 @golden.guard(
-    "Each day has a finite energy: the most minutes of Chain work marked as draining in one day.",
-    "Events don't use it, they only cause rest.",
-    "A day can be given an energy of its own, more or less than usual.",
+    "A day's energy budget covers draining project blocks and events.",
+    "Count overlapping time once and split it at local midnight.",
+    "A day can have its own budget.",
 )
 def energy_of_a_day(world: World, p: Part) -> Checks:
     if p.planned and p.draining:
@@ -516,8 +522,8 @@ def energy_of_a_day(world: World, p: Part) -> Checks:
 
 
 @golden.guard(
-    "After a draining block, the next draining block can only start once the rest is over.",
-    "Rest is 15 minutes per hour of the block, rounded up to 5 minutes.",
+    "The planner leaves rest between draining activities.",
+    "Apply the configured rest per hour and round the result up to a multiple of five minutes.",
 )
 def rest(_: World, p: Part) -> Checks:
     if p.planned and p.draining:
@@ -527,16 +533,16 @@ def rest(_: World, p: Part) -> Checks:
                 yield must(rested, "leaves too little rest", b)
 
 
-@golden.rule("A block never earns more than 30 minutes of rest, however long it is.")
+@golden.rule("Only the rest calculation limit caps the duration used to calculate rest.")
 def rest_is_capped(world: World, p: Part) -> Checks:
     if p.planned and p.draining:
         for b in p.around:
-            if b.draining and p.start > b.end + MOST_REST:
+            if b.draining and p.start > b.end + most_rest(world):
                 x = place(
-                    world, p, max(earliest(p), b.end + MOST_REST), min(p.start, b.end + uncapped_rest(b)), p.length,
+                    world, p, max(earliest(p), b.end + most_rest(world)), min(p.start, b.end + uncapped_rest(b)), p.length,
                     where=lambda x: as_light(x, p),
                 )  # fmt: skip
-                yield must(x is None, "rests for more than 30 minutes", b, *found(x))
+                yield must(x is None, "rests beyond the rest calculation limit", b, *found(x))
 
 
 @golden.rule("Anything that isn't draining may happen during rest.")

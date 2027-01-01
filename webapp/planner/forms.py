@@ -45,10 +45,10 @@ class SplitDateTimeInput(forms.MultiWidget):
         return [value.date(), value.time()]
 
 
-DATE_HINT = "A date without a time means 00:00."
-DEADLINE_HINT = "A date without a time includes the whole day."
-NEXT_DAY_HINT = "At or before the start means the next day."
-LENGTH = "Length, minutes"
+DATE_HINT = "Leave the time blank to start from midnight."
+DEADLINE_HINT = "Leave the time blank to include the whole day."
+NEXT_DAY_HINT = "If the end time is the same as or earlier than the start, the hours end the next day."
+LENGTH = "Duration (min)"
 EARLIEST = "Earliest start"
 
 
@@ -66,7 +66,7 @@ class DateTimeField(forms.SplitDateTimeField):
         if not data_list or all(value in self.empty_values for value in data_list):
             return None
         if data_list[0] in self.empty_values:
-            raise ValidationError("Pick a date as well.", code="invalid_date")
+            raise ValidationError("Enter a date as well.", code="invalid_date")
         return from_current_timezone(datetime.combine(data_list[0], data_list[1] or time.min))
 
 
@@ -91,6 +91,24 @@ class DeadlineField(DateTimeField):
     def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
         if data_list and data_list[0]:
             return deadline_at(data_list[0], data_list[1])
+        return super().compress(data_list)
+
+
+class RepeatUntilInput(SplitDateTimeInput):
+    def decompress(self, value: datetime | None) -> list[Any]:
+        day, clock = super().decompress(value)
+        return [day, None if clock == time.max else clock]
+
+
+class RepeatUntilField(DateTimeField):
+    """Recurrence uses an inclusive last start, unlike a deadline's finish boundary."""
+
+    widget = RepeatUntilInput
+    hint = DEADLINE_HINT
+
+    def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
+        if data_list and data_list[0] and data_list[1] is None:
+            return from_current_timezone(datetime.combine(data_list[0], time.max))
         return super().compress(data_list)
 
 
@@ -153,7 +171,7 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         ]
         field_classes = {
             "start": DateTimeField,
-            "until": DateTimeField,
+            "until": RepeatUntilField,
             "not_before": DateTimeField,
             "deadline": DeadlineField,
         }
@@ -164,12 +182,13 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
             "rrule": forms.TextInput(attrs={"x-ref": "rule"}),
         }
         labels = {
-            "label": "Availability label",
+            "label": "Availability",
             "duration_minutes": LENGTH,
-            "rrule": "Rule",
+            "rrule": "Recurrence rule",
+            "until": "Repeat until",
             "not_before": EARLIEST,
             "spread": "Spread evenly",
-            "depends_on": "Waits for",
+            "depends_on": "Depends on",
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -197,13 +216,13 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         kind = cleaned.get("kind")
         weekdays = "".join(sorted(cleaned.get("weekdays") or []))
         if kind == Series.Kind.CHAIN and not weekdays:
-            self.add_error("weekdays", "Pick at least one day.")
+            self.add_error("weekdays", "Select at least one day.")
         if weekdays:
             self.instance.allowed_weekdays = weekdays
         if kind != Series.Kind.CHAIN:
             cleaned["depends_on"] = Series.objects.none()
         elif self.instance.pk and self._would_wait_for_itself(cleaned.get("depends_on")):
-            self.add_error("depends_on", "That would make the projects wait for each other.")
+            self.add_error("depends_on", "These projects would depend on each other. Remove one of the dependencies.")
         if kind in KIND_FIELDS:
             used = KIND_FIELDS[Series.Kind(kind)]
             for name in (EVENT_FIELDS | RECURRING_FIELDS | CHAIN_FIELDS) - used:
@@ -250,6 +269,7 @@ class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Label
         fields = ["name", "color", "all_time", "outside"]
+        labels = {"all_time": "Available at all times"}
         widgets = {
             "all_time": forms.CheckboxInput(attrs={"x-model": "all"}),
             "outside": forms.CheckboxSelectMultiple(),
@@ -270,9 +290,9 @@ class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     def clean_name(self) -> str:
         name = str(self.cleaned_data["name"])
         if name.casefold() == Label.DEFAULT:
-            raise ValidationError(f'"{Label.DEFAULT}" already stands for all time: pick another name.')
+            raise ValidationError(f"“{Label.DEFAULT}” is reserved. Choose another name.")
         if Label.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
-            raise ValidationError(f'There is a label "{name}" already.')
+            raise ValidationError(f"A schedule named “{name}” already exists.")
         return name
 
     def clean(self) -> dict[str, Any]:
@@ -281,16 +301,16 @@ class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
         if not cleaned.get("all_time"):
             cleaned["outside"] = Label.objects.none()
             if None in times and any(times):
-                self.add_error("time_start", "Give both the start and the end, or neither.")
+                self.add_error("time_start", "Enter both a start and an end time.")
             if all(moment is not None for moment in times) and not cleaned.get("weekdays"):
-                self.add_error("weekdays", "Pick at least one day.")
+                self.add_error("weekdays", "Select at least one day.")
         elif any(moment is not None for moment in times):
-            self.add_error("all_time", "A label covers all time or the times you give it, not both.")
+            self.add_error("all_time", "Clear the hours before selecting “Available at all times”.")
         elif self.instance.pk and self.instance.times.exists():
-            self.add_error("all_time", "It has times of its own: delete those first.")
+            self.add_error("all_time", "Remove the existing hours before selecting “Available at all times”.")
         elif self.instance.pk and self.instance.left_out_by.exists():
             names = ", ".join(f'"{label}"' for label in self.instance.left_out_by.all())
-            self.add_error("all_time", f"{names} leaves it out, so it needs times of its own.")
+            self.add_error("all_time", f"Remove this schedule from the exclusions in {names} first.")
         return cleaned
 
     def first_time(self) -> LabelTime | None:
@@ -324,12 +344,18 @@ class LabelTimeForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-a
         initial=[day for day, _ in WEEKDAYS],
         widget=forms.CheckboxSelectMultiple,
         label="Days",
-        help_text="With no days picked, it happens once, on the first day.",
+        help_text="Leave all days unchecked to apply these hours once.",
     )
     time_start = forms.TimeField(widget=TimeInput(), label="From")
     time_end = forms.TimeField(widget=TimeInput(), label="Until", help_text=NEXT_DAY_HINT)
-    first_day = forms.DateField(widget=DateInput(), help_text="It starts on the first picked day from here on.")
-    last_day = forms.DateField(required=False, widget=DateInput(), help_text="Leave it empty to repeat forever.")
+    first_day = forms.DateField(
+        widget=DateInput(),
+        label="Start date",
+        help_text="Repeating hours begin on the first selected weekday on or after this date.",
+    )
+    last_day = forms.DateField(
+        required=False, widget=DateInput(), label="End date", help_text="Leave blank to repeat indefinitely."
+    )
 
     class Meta:
         model = LabelTime
@@ -348,7 +374,7 @@ class LabelTimeForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-a
             return cleaned
         last_day = cleaned["last_day"]
         if last_day is not None and last_day < cleaned["first_day"]:
-            self.add_error("last_day", "The last day can't be before the first.")
+            self.add_error("last_day", "The end date can't be before the start date.")
         if self.changes_hours:
             lay_out(
                 self.instance, cleaned["weekdays"], cleaned["time_start"], cleaned["time_end"], cleaned["first_day"]
@@ -385,7 +411,7 @@ def _hours_now(given: LabelTime) -> dict[str, Any]:
 
 
 STEP_TITLE_LENGTH = 40  # what two lines of a card on the week hold
-STEP_TITLE_HINT = f"At most {STEP_TITLE_LENGTH} characters. Put chapters, pages and sources in the description."
+STEP_TITLE_HINT = f"Up to {STEP_TITLE_LENGTH} characters. Put additional details in the description."
 
 
 class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
@@ -406,9 +432,10 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
         labels = {
             "duration_minutes": LENGTH,
-            "splittable": "Can be split",
-            "min_part_minutes": "Shortest part, minutes",
-            "unit": "Counted in",
+            "splittable": "Allow splitting",
+            "min_part_minutes": "Minimum block duration (min)",
+            "unit": "Unit",
+            "amount": "Total",
             "not_before": EARLIEST,
         }
         help_texts = {"title": STEP_TITLE_HINT}
@@ -425,8 +452,7 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         title = str(self.cleaned_data["title"])
         if len(title) > STEP_TITLE_LENGTH and title != self.initial.get("title"):
             raise ValidationError(
-                f"Keep the title to {STEP_TITLE_LENGTH} characters (this one has {len(title)}). "
-                "Put chapters, pages and sources in the description.",
+                f"Use up to {STEP_TITLE_LENGTH} characters. Put additional details in the description.",
                 code="too_long",
             )
         return title
@@ -460,7 +486,9 @@ class StepForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
         if amount is not None and step.pk and step.done_at is None and "unit" not in self.changed_data:
             done = sum(part.amount or 0 for part in step.parts.filter(done_at__isnull=False))
             if amount <= done:
-                raise ValidationError(f"{done} {step.unit} are already done: the step has to have more.")
+                raise ValidationError(
+                    f"You've already completed {done} {step.unit}. Enter a total greater than {done}."
+                )
         return amount
 
 
@@ -510,7 +538,7 @@ class WorkHoursForm(BootstrapFormMixin, forms.Form):
     label = forms.ModelChoiceField(
         Label.objects.filter(all_time=False),
         required=False,
-        empty_label=f"No label: {work_calendar.USUAL_HOURS}",
+        empty_label=f"Default · {work_calendar.USUAL_HOURS}",
         label="Working hours",
     )
 
@@ -536,13 +564,27 @@ class SettingsForm(BootstrapFormMixin, forms.Form):
                 )
                 self.initial[definition.key] = names[self.initial.get(definition.key, definition.default)]
                 continue
+            if definition.unbounded is not None:
+                switch = f"{definition.key}_unbounded"
+                self.fields[switch] = forms.BooleanField(required=False, label=definition.switch_label)
+                selected = self.initial.get(definition.key, definition.default) == definition.unbounded
+                self.initial[switch] = selected
+                if selected:
+                    self.initial[definition.key] = None
             self.fields[definition.key] = forms.IntegerField(
                 required=False,
                 min_value=definition.minimum,
                 max_value=definition.maximum,
                 label=definition.label,
                 help_text=definition.help,
-                widget=forms.NumberInput(attrs={"placeholder": str(definition.default)})
+                widget=forms.NumberInput(attrs={"placeholder": definition.shown(definition.default)})
                 if definition.maximum is None
                 else forms.NumberInput(attrs={"type": "range"}),
             )
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        for definition in config.definitions():
+            if definition.unbounded is not None and cleaned.get(f"{definition.key}_unbounded"):
+                cleaned[definition.key] = definition.unbounded
+        return cleaned

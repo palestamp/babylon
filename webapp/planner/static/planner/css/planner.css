@@ -2878,15 +2878,15 @@ button.week-event.assumed {
 
   /* the column heads are gone: the cells that don't speak for themselves are named */
   .planner .series-table .plan-done:not(:empty)::after {
-    content: " done";
+    content: " completed";
   }
 
   .planner .series-table .plan-next::before {
-    content: "next ";
+    content: "Next ";
   }
 
   .planner .series-table .plan-waits:not(:empty)::before {
-    content: "waits for ";
+    content: "Depends on ";
   }
 
   .planner .planner-settings td:nth-child(3)::before {

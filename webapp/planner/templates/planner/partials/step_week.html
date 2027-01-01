@@ -1,13 +1,13 @@
 {# what the week's dialog shows of a step: its notes, how far it is, its window, the time of this part and what to do with it; in a `stepPanel` #}
 <div class="step-notes">
   <template x-if="editor !== 'notes'">
-    <p class="step-planned"><template x-if="step.description"><span class="step-description" x-text="step.description"></span></template><button type="button" class="btn btn-link btn-sm p-0" data-edit="notes" @click="edit('notes')" x-text="step.description ? 'Edit notes' : 'Add notes'"></button></p>
+    <p class="step-planned"><template x-if="step.description"><span class="step-description" x-text="step.description"></span></template><button type="button" class="btn btn-link btn-sm p-0" data-edit="notes" @click="edit('notes')" x-text="step.description ? 'Edit description' : 'Add description'"></button></p>
   </template>
   <template x-if="editor === 'notes'">
-    <form method="post" :action="step.notes_url" data-editor="notes" autocomplete="off" aria-label="Step notes" @input="typed()" @keydown.escape.stop="escape()">
+    <form method="post" :action="step.notes_url" data-editor="notes" autocomplete="off" aria-label="Step description" @input="typed()" @keydown.escape.stop="escape()">
       {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-      <label>Notes:<textarea name="description" rows="4" x-model="draft.notes" class="form-control form-control-sm"></textarea></label>
-      {% include './step_editor_end.html' with save='Save notes' %}
+      <label>Description<textarea name="description" rows="4" x-model="draft.notes" class="form-control form-control-sm"></textarea></label>
+      {% include './step_editor_end.html' with save='Save description' %}
     </form>
   </template>
 </div>
@@ -21,22 +21,23 @@
     <template x-if="step.planned.unpin && editor !== 'fix'">
       <form method="post" :action="step.planned.unpin">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-        <button type="submit" class="btn btn-link btn-sm p-0">Schedule automatically</button>
+        <button type="submit" class="btn btn-link btn-sm p-0" title="The planner will choose a new time for this block if necessary.">Schedule automatically</button>
       </form>
     </template>
   </div>
   <template x-if="editor === 'fix'">
-    <form method="post" :action="step.planned.fix.url" data-editor="fix" autocomplete="off" aria-label="Exact time" @input="typed()" @keydown.escape.stop="escape()">
+    <form method="post" :action="step.planned.fix.url" data-editor="fix" autocomplete="off" :aria-label="step.planned.fix.offer" @input="typed()" @keydown.escape.stop="escape()">
       {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
       <div class="step-fields">
-        <label>Date:<input type="date" name="when_0" x-model="draft.date" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
-        <label>Start time:<input type="time" name="when_1" x-model="draft.time" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
-        <template x-if="draft.resize"><label>Length, minutes:<input type="number" :name="exact.resized ? 'minutes' : null" inputmode="numeric" min="5" x-model="draft.minutes" class="form-control form-control-sm" required /></label></template>
+        <label>Date<input type="date" name="when_0" x-model="draft.date" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
+        <label>Start time<input type="time" name="when_1" x-model="draft.time" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
+        <template x-if="draft.resize"><label>Duration (min)<input type="number" :name="exact.resized ? 'minutes' : null" inputmode="numeric" min="5" x-model="draft.minutes" class="form-control form-control-sm" required /></label></template>
       </div>
       <p class="step-wrong" role="alert" x-show="exact.wrong" x-text="exact.wrong"></p>
-      <p class="step-said" role="status"><span x-text="exact.said"></span> <button type="button" class="btn btn-link btn-sm p-0" x-show="!draft.resize" @click="draft.resize = true; $nextTick(() => form().querySelector('input[type=number]').focus())">Change length</button></p>
+      <p class="step-said" role="status"><span x-text="exact.said"></span> <button type="button" class="btn btn-link btn-sm p-0" x-show="!draft.resize" @click="draft.resize = true; $nextTick(() => form().querySelector('input[type=number]').focus())">Change duration</button></p>
+      <small class="text-muted" x-show="!step.planned.fix.done">The planner will keep this block at the selected time, even if your plan changes.</small>
       <p class="step-trouble" role="status"><template x-for="warning in exact.warnings" :key="warning"><span x-text="`${warning} `"></span></template></p>
-      {% include './step_editor_end.html' with saved="step.planned.fix.done ? 'Save time' : 'Fix time'" off='exact.wrong' %}
+      {% include './step_editor_end.html' with saved="step.planned.fix.done ? 'Save time' : 'Set fixed time'" off='exact.wrong' %}
     </form>
   </template>
 </section>

@@ -67,7 +67,7 @@ def label_rows(now: datetime) -> list[LabelRow]:
     rows = []
     for label in Label.objects.prefetch_related("outside", "times__retimes", "chains"):
         outside = ", ".join(other.name for other in label.outside.all())
-        covers = f"all time except {outside}" if outside else "all time"
+        covers = f"Any time except {outside}" if outside else "Any time"
         times = [(given, times_of(given, now)) for given in label.times.all()]
         rows.append(LabelRow(label, covers if label.all_time else "", times, list(label.chains.all())))
     return rows
@@ -78,12 +78,13 @@ def deleting(label: Label) -> str:
     chains = label.chains.count()
     times = label.times.count()
     growing = ", ".join(other.name for other in label.left_out_by.all())
-    said = [
-        f"{chains} project{'s' if chains != 1 else ''} can then be planned at any time." if chains else "",
-        f"Its {f'{times} times are' if times != 1 else 'time is'} deleted with it." if times else "",
-        f"{growing} will cover that time too." if growing else "",
-    ]
-    return " ".join(filter(None, said))
+    said = ["All its hours will be deleted."] if times else []
+    if chains:
+        subject = "The project" if chains == 1 else f"The {chains} projects"
+        said.append(f"{subject} using this schedule will switch to “Any time”.")
+    if growing:
+        said.append(f"{growing} will no longer exclude these hours.")
+    return " ".join(said)
 
 
 def _is_over(series: Series, change: Skip | None, now: datetime) -> bool:
