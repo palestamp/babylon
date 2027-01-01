@@ -1896,15 +1896,33 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   cursor: progress;
 }
 
-/* the bottom edge of a block you can move is a handle for changing how long it lasts */
-.week-event[data-move]:not(.cont-after)::after {
+/* the top and bottom edges of a block you can move are handles for when it begins and ends (as high as in
+   `week-drag.js`): one layer, cut out to the two. An edge that lies on another day has none */
+.week-event[data-move]::after {
+  --edge-top: min(7px, 30%);
+  --edge-bottom: min(7px, 30%);
   content: "";
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 7px;
+  inset: 0;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% var(--edge-top),
+    0 var(--edge-top),
+    0 calc(100% - var(--edge-bottom)),
+    100% calc(100% - var(--edge-bottom)),
+    100% 100%,
+    0 100%
+  );
   cursor: ns-resize;
+}
+
+.week-event.cont-before::after {
+  --edge-top: 0px;
+}
+
+.week-event.cont-after::after {
+  --edge-bottom: 0px;
 }
 
 .week-event.resizing {

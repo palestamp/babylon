@@ -955,8 +955,9 @@ def retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
 @action("changed a time")
 def place(request: HttpRequest) -> HttpResponse:
     """Move one block, resize it, or both: `kind` says whether `id` is a part, a time of a label or a series (these
-    with the `start` of an occurrence and, when it recurs, the `scope`). `minutes` is a new length; otherwise `when_0` is the date, `when_1` the
-    start time and `end`, if posted, the end time (one that is not after the start means the next day)."""
+    with the `start` of an occurrence and, when it recurs, the `scope`). `when_0` is the date and `when_1` the start
+    time; the length is `minutes`, or follows from the time `end` (one that is not after the start means the next day).
+    What isn't posted, the start or the length, stays as it is."""
     part: StepPart | None = None
     timed: Series | LabelTime
     match request.POST.get("kind"):
@@ -979,6 +980,8 @@ def place(request: HttpRequest) -> HttpResponse:
         name = f"“{timed.label.name}” hours" if isinstance(timed, LabelTime) else f"“{timed.title}”"
         if part is not None:
             changing(request, _placed(part, start, minutes))
+        elif start is not None and "minutes" in request.POST:  # stretched at its top
+            changing(request, f"Changed {name} to {hours_said(start, start + timedelta(minutes=minutes or 0))}.")
         elif start is not None:
             changing(request, f"Moved {name} to {times_now().start(start)}.")
         else:
@@ -1001,10 +1004,12 @@ def _follow(request: HttpRequest, home: str, start: datetime, minutes: int) -> H
 
 def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:
     """The new start and length in minutes; None is what stays as it is."""
-    if "minutes" in request.POST:
-        return None, posted_int(request, "minutes", "Enter the duration in minutes.")
     form = MoveStepForm(request.POST)
     start: datetime | None = form.cleaned_data["when"] if form.is_valid() else None
+    if "minutes" in request.POST:
+        if start is None and "when_0" in request.POST:
+            raise PlannerError("Enter a date and a start time.")
+        return start, posted_int(request, "minutes", "Enter the duration in minutes.")
     if "end" not in request.POST:
         if start is None:
             raise PlannerError("Enter a date and a start time.")

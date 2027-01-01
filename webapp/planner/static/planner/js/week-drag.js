@@ -1,10 +1,10 @@
-/* Dragging a block to another day or time, or its edge to another length. The drop saves in the background
-   (`week-save.js`). Held at the edge, the page turns. A mouse or pen drags at once; a finger scrolls the week, and
-   drags only a block it was held still on. */
+/* Dragging a block to another day or time, or its top or bottom edge to begin or end at another time (the other edge
+   stays). The drop saves in the background (`week-save.js`). Held at the edge, the page turns. A mouse or pen drags at
+   once; a finger scrolls the week, and drags only a block it was held still on. */
 (() => {
   const week = window.PlannerWeek;
   const { root, grid, parsed, swap } = week;
-  const WEEK_SPAN = 18 * 60, SNAP = 5, THRESHOLD = 4, EDGE = 7, HOLD = 600;
+  const DAY_START = 6 * 60, WEEK_SPAN = 18 * 60, SNAP = 5, THRESHOLD = 4, EDGE = 7, HOLD = 600;
   const TOUCH_HOLD = 400, TOUCH_SLOP = 10; // how long a finger is held to lift a block, and how far it may tremble
   const pad = (n) => String(n).padStart(2, "0");
   let drag = null;
@@ -117,7 +117,7 @@
   async function putBack(block, from) {
     if (block.parentElement !== root) {
       block.style.transform = "";
-      block.style.height = block.dataset.height;
+      Object.assign(block.style, { top: block.dataset.top, height: block.dataset.height });
       return;
     }
     block.remove();
@@ -152,16 +152,19 @@
     const block = event.target.closest(".week-event[data-move]");
     if (!block || event.button !== 0 || week.saving) return;
     const box = block.getBoundingClientRect();
+    const edge = Math.min(EDGE, box.height * 0.3); // (a short block keeps a middle to move it by; the same in planner.css)
+    const bottom = !block.classList.contains("cont-after") && event.clientY >= box.bottom - edge;
+    const top = !block.classList.contains("cont-before") && event.clientY <= box.top + edge;
     drag = {
       block, x: event.clientX, y: event.clientY, local: block.dataset.startLocal,
       day: block.closest(".week-col").dataset.date, moved: false, pointer: event.pointerId, from: location.href,
-      resize: !block.classList.contains("cont-after") && event.clientY >= box.bottom - EDGE,
+      resize: bottom ? "bottom" : top ? "top" : "", bottom: box.bottom - block.closest(".week-col").getBoundingClientRect().top,
       minutes: Number(block.dataset.minutes), touch: event.pointerType === "touch",
       step: JSON.parse(document.getElementById("week-dialogs").textContent)[block.dataset.block]?.step, // (another week's data may replace it)
     };
     // a block shows only what falls on its day from 06:00: the rest of its length is not to be drawn on it
-    drag.hidden = drag.minutes - (parseFloat(block.style.height) / 100) * WEEK_SPAN;
-    block.dataset.height = block.style.height; // its own size, to put back when nothing changes
+    drag.hidden = Math.round(drag.minutes - (parseFloat(block.style.height) / 100) * WEEK_SPAN);
+    Object.assign(block.dataset, { top: block.style.top, height: block.style.height }); // its own, to put back when nothing changes
     block.setPointerCapture(event.pointerId);
     if (drag.touch) {
       Object.assign(drag, { waiting: true, last: event });
@@ -183,13 +186,23 @@
     root.classList.add("busy");
     if (drag.resize) {
       const column = drag.block.closest(".week-col").getBoundingClientRect().height;
-      drag.to = Math.max(5, Math.round((drag.minutes + (dy / column) * WEEK_SPAN) / SNAP) * SNAP);
+      const by = (dy / column) * WEEK_SPAN;
+      if (drag.resize === "top") {
+        const [hour, minute] = drag.local.split("T")[1].split(":").map(Number), was = hour * 60 + minute;
+        const latest = was + drag.minutes - drag.hidden - SNAP, soonest = Math.max(DAY_START, was + drag.minutes - 24 * 60);
+        drag.begins = Math.max(soonest, Math.min(latest, Math.round((was + by) / SNAP) * SNAP));
+        drag.to = drag.minutes - (drag.begins - was);
+      } else {
+        drag.to = Math.max(5, Math.round((drag.minutes + by) / SNAP) * SNAP);
+      }
       drag.block.classList.add("resizing");
       drag.block.style.height = `${(Math.max(0, drag.to - drag.hidden) / WEEK_SPAN) * column}px`;
+      // (measured, as a block is never drawn lower than a line of text: its end is to stay where it is)
+      if (drag.resize === "top") drag.block.style.top = `${drag.bottom - drag.block.getBoundingClientRect().height}px`;
       showRest(drag.block, drag.to);
       const label = tip();
       label.hidden = false;
-      label.textContent = `Until ${hhmm(drag.local, drag.to)} · ${span(drag.to)}`;
+      label.textContent = `${drag.resize === "top" ? `From ${clock(drag.begins)}` : `Until ${hhmm(drag.local, drag.to)}`} · ${span(drag.to)}`;
       label.style.left = `${event.clientX + 14}px`;
       label.style.top = `${event.clientY + 14}px`;
       return;
@@ -260,11 +273,11 @@
 
   // A part of a step put at `start`: fix it there, or (one of several, put later) let the rest of its step begin there,
   // or the rest would fill the time it leaves. What that runs into is said first. Null: cancelled.
-  async function askPart(block, step, start, minutes, event) {
+  async function askPart(block, step, start, minutes, event, resize) {
     if (!step || step.planned?.fix?.done) return "part"; // (finished work has no window)
     const { startLocal } = block.dataset, { conflicts, lasting, dayOf, preview } = window.PlannerEditors;
     const { early, late } = conflicts(step, start, minutes);
-    const moves = start !== startLocal, rest = Boolean(block.dataset.stepMove) && start > startLocal;
+    const moves = start !== startLocal, rest = !resize && Boolean(block.dataset.stepMove) && start > startLocal;
     const [date, clock] = start.split("T"), there = `${dayOf(start)} at ${clock}`;
     const notes = [];
     if (moves && early) notes.push(`This will also change the step's earliest start to ${date === startLocal.slice(0, 10) ? clock : there}.`);
@@ -287,7 +300,7 @@
     if (!drag) return;
     const { block, moved, resize, from, local, step } = drag;
     clearTimeout(drag.timer);
-    const to = drag.to;
+    const { to, begins } = drag;
     const where = moved && !cancel && !resize ? target(event) : null;
     block.classList.remove("held", "dragging", "resizing");
     hideRest();
@@ -306,12 +319,12 @@
         values.scope = scope;
       }
       const start = change.when_0 ? `${change.when_0}T${change.when_1}` : block.dataset.startLocal;
-      const what = await askPart(block, step, start, change.minutes || Number(block.dataset.minutes), event);
+      const what = await askPart(block, step, start, change.minutes || Number(block.dataset.minutes), event, resize);
       if (!what) { putBack(block, from); return; }
       week.save(block, values, what === "step" ? block.dataset.stepMove : null);
     };
     if (resize && moved && !cancel && to && to !== Number(block.dataset.minutes)) {
-      put({ minutes: to });
+      put(resize === "top" ? { minutes: to, when_0: local.split("T")[0], when_1: clock(begins) } : { minutes: to });
     } else if (where && `${where.date}T${where.time}` !== local) {
       put({ when_0: where.date, when_1: where.time });
     } else {
@@ -324,7 +337,6 @@
 
   // --- empty time: drag over it with a mouse or pen to choose a range, or click or tap it for an hour
 
-  const DAY_START = 6 * 60;
   let choosing = null, touched = false;
 
   const empty = (target) => target.matches?.(".week-col, .week-label-tint, .week-rest, .week-now");
