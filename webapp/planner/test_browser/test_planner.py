@@ -559,6 +559,55 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".week-detail:visible").get_by_title("open series").click()
         self.assertRegex(self.page.url, r"/planner/series/\d+/")
 
+    def test_the_title_of_a_step_in_the_dialog_opens_the_step(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        Step.objects.create(series=chain, position=1, title="Novel", duration_minutes=60)
+        essay = Step.objects.create(series=chain, position=2, title="Essay", duration_minutes=60)
+        replan()
+        essay.refresh_from_db()
+        assert essay.start is not None
+        day = timezone.localtime(essay.start).date()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={day.isoformat()}"))
+
+        self.page.locator(".week-event", has_text="Essay").click()
+        self.page.locator(".week-detail").get_by_role("link", name="2. Essay").click()
+
+        expect(self.page).to_have_url(self.url(reverse("planner:series_detail", args=[chain.pk]) + f"#step-{essay.pk}"))
+        expect(self.page.locator(f"#step-{essay.pk} .step-detail")).to_be_visible()
+
+    def test_the_reason_lies_beside_the_series_name_and_over_it_only_when_long(self) -> None:
+        chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
+        title = "Write the outline of the general project"
+        step = Step.objects.create(series=chain, position=1, title=title, duration_minutes=60)
+        replan()
+        step.refresh_from_db()
+        assert step.start is not None
+        day = timezone.localtime(step.start).date()
+        self.page.goto(self.url(reverse("planner:week") + f"?start={day.isoformat()}"))
+        self.page.locator(".week-event", has_text="Write the outline").click()
+        dialog = self.page.locator(".week-detail")
+        tip = dialog.locator(".modal-reason-text")
+        expect(tip).to_be_hidden()
+        short = tip.text_content() or ""
+
+        for width in (1200, 375, 320):
+            self.page.set_viewport_size({"width": width, "height": 800})
+            for reason, covers in ((short, False), ("a long reason " * 12, True)):
+                with self.subTest(width=width, covers=covers):
+                    tip.evaluate("(el, text) => { el.textContent = text; }", reason)
+                    dialog.locator(".modal-tip").hover()
+                    expect(tip).to_be_visible()
+                    box = tip.bounding_box()
+                    name = dialog.locator(".modal-series a").bounding_box()
+                    heading = dialog.locator("h3").bounding_box()
+                    close = dialog.locator(".modal-close").bounding_box()
+                    assert box is not None and name is not None and heading is not None and close is not None
+                    self.assertEqual(box["x"] < name["x"] + name["width"], covers)
+                    self.assertGreaterEqual(box["x"], name["x"] - 1)
+                    self.assertLessEqual(box["x"] + box["width"], close["x"] + 1)
+                    self.assertGreaterEqual(box["y"], 0)
+                    self.assertLessEqual(box["y"] + box["height"], heading["y"])
+
     def test_a_week_block_can_be_dragged_to_another_day_and_time(self) -> None:
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
