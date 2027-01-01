@@ -30,6 +30,8 @@ class TestAuth(BrowserTestCase):
                 self.assertIn("next=", self.page.url)
 
     def test_login_success_lands_on_home(self) -> None:
+        self.page.context.clear_cookies()
+        self.login_with_form()
         self.assertEqual(self.page.url, self.url("/"))
         expect(self.page.locator("body")).to_contain_text(f"Hi {self.username}")
 
@@ -99,7 +101,7 @@ class TestShell(BrowserTestCase):
             reverse("library:library_cost_graph"),
         ]:
             self.page.goto(self.url(path))
-            self.page.wait_for_load_state("networkidle")
+            self.wait_until_drawn()
         self.assert_no_js_errors()
 
 

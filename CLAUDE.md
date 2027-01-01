@@ -40,7 +40,7 @@ DJANGO_DEVELOPMENT=1 uv run python manage.py runserver
 DJANGO_DEVELOPMENT=1 uv run python manage.py test herodotus lexicon library planner tasks training webapp   # tests live in each app's tests/ package; webapp/tests/ covers the project shell (Home, header, shared assets)
 
 # Browser tests (Playwright/Chromium, skipped by default; one-time: uv run playwright install chromium; Herodotus's need its client built, see below)
-BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test herodotus.test_browser lexicon.test_browser library.test_browser planner.test_browser tasks.test_browser training.test_browser webapp.test_browser   # BROWSER_HEADED=1 to watch
+BROWSER_TESTS=1 DJANGO_DEVELOPMENT=1 uv run python manage.py test --parallel 4 herodotus.test_browser lexicon.test_browser library.test_browser planner.test_browser tasks.test_browser training.test_browser webapp.test_browser   # BROWSER_HEADED=1 to watch (without --parallel)
 
 DJANGO_DEVELOPMENT=1 uv run mypy . ../tools --config-file=../pyproject.toml   # clean (0 errors): keep it that way
 uv run ruff check . && uv run ruff format --check .                    # lint + format (the only formatter; CI enforces both)
@@ -98,7 +98,7 @@ Every app's graphs share one graphic code. The model is the lexicon's stats page
 
 - Run the tests and mypy before calling work done; add tests under the app's `tests/` for behavior changes.
 - Each app keeps its own tests (`<app>/tests/`), browser tests (`<app>/test_browser/`) and query budgets (`<app>/tests/test_query_budgets.py`, based on `QueryBudgetCase` in `webapp/harness.py`); nothing of one app lives in another. Query counts live only in `test_query_budgets`: each asserts a constant count as data grows plus a ceiling; don't add ad-hoc `assertNumQueries` elsewhere, and put new hot paths there.
-- Browser tests: subclass `BrowserTestCase` (`webapp/harness.py`, logged-in `self.page`) with `@browser_test` in the app's `test_browser/` package; run them for UI/HTMX changes.
+- Browser tests: subclass `BrowserTestCase` (`webapp/harness.py`, `self.page` signed in by cookie, no page opened yet) with `@browser_test` in the app's `test_browser/` package; run them for UI/HTMX changes.
 - mypy config is `[tool.mypy]` in `pyproject.toml` only. `check_untyped_defs` is global. Annotate every function outside migrations and tests; `disallow_untyped_defs` enforces it only for the modules listed in `[[tool.mypy.overrides]]`, so add new modules there. Avoid new `# type: ignore`; justify and comment the ones that remain.
 - CI enforces a coverage floor (`fail_under` in `[tool.coverage.report]`; unit tests only): `uv run coverage run --rcfile=../pyproject.toml manage.py test herodotus lexicon library planner tasks training webapp && uv run coverage report --rcfile=../pyproject.toml`.
 - The feedback loop (README; `.github/workflows/claude-*.yaml`, `tools/claude_loop/`): the job that runs Claude holds only a read-only token, only `publish` and the board's steps write, and only the owner's text reaches Claude; keep it so. Cards on the owner's board drive it too (`board.py`; columns and project number in `marks.py`): Actions has no event for a moved card, so `claude-board.yaml` polls. Reports posted with `BOT_TOKEN` carry a hidden mark so that they can't start another run.

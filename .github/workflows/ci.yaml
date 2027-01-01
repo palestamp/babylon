@@ -222,6 +222,6 @@ jobs:
       - if: contains(env.BROWSER_LABELS, 'herodotus.')
         run: npm ci && npm run build
         working-directory: clients/herodotus
-      - run: uv run python manage.py test $BROWSER_LABELS --durations=10
+      - run: uv run python manage.py test $BROWSER_LABELS --parallel 4 --durations=10
         env:
           BROWSER_TESTS: "1"
