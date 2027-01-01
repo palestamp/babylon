@@ -278,8 +278,9 @@ class IncrementalSyncTests(GoogleCase):
         self.assertEqual(GoogleSync.objects.get().calendar_id, "other@example.com")
         self.assertFalse(Series.objects.exists())
 
-    def test_what_ended_before_the_history_kept_is_not_imported(self) -> None:
-        self.google.put(invitation("long ago", NOW - timedelta(days=60)))
+    def test_what_ended_over_a_week_ago_is_not_imported(self) -> None:
+        for days in (60, 8):  # or the nightly clean-up and a sync would take turns
+            self.google.put(invitation(f"{days} days ago", NOW - timedelta(days=days)))
 
         self.assertFalse(self.sync().changed)
 

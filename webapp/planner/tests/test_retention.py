@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from io import StringIO
+from typing import Any
 
 from django.core.management import call_command
 from django.test import TestCase
@@ -105,6 +106,41 @@ class RetentionTests(TestCase):
         purge(NOW)
 
         self.assertTrue(Series.objects.exists())
+
+    def test_a_synced_event_goes_a_week_after_it_ended_whatever_the_setting(self) -> None:
+        def event(title: str, start: datetime, google: bool = True, **fields: Any) -> Series:
+            fields = {"kind": Series.Kind.SINGLE, "duration_minutes": 60, **fields}
+            return Series.objects.create(title=title, start=start, google_event_id=title if google else None, **fields)
+
+        for days in (30, 0, 3):
+            with self.subTest(history_days=days):
+                Series.objects.all().delete()
+                config.save({"history_days": days})
+                event("Ended 8 days ago", at(11, 29, 6))
+                event("Ended 6 days ago", at(12, 1, 9))
+                event("To come", at(12, 20, 9))
+                event("Yours, 8 days ago", at(11, 29, 6), google=False)
+                weekly: dict[str, Any] = {"kind": Series.Kind.RECURRING, "rrule": "FREQ=WEEKLY"}
+                event("Goes on", at(9, 7, 9), **weekly)
+                event("Went on until then", at(9, 7, 9), until=at(11, 23, 9), **weekly)
+
+                purge(NOW)
+
+                left = {"To come", "Goes on"}
+                if days != 3:  # shorter than a week: it holds for all
+                    left |= {"Ended 6 days ago", "Yours, 8 days ago"}
+                self.assertEqual(set(Series.objects.values_list("title", flat=True)), left)
+
+    def test_old_busy_times_of_the_work_calendar_go_too(self) -> None:
+        series = Series.objects.create(title="Work calendar", kind=Series.Kind.BUSY)
+        for day in (1, 29):
+            series.busy_times.create(start=at(11, day, 9), end=at(11, day, 10))
+        kept = series.busy_times.create(start=at(12, 4, 9), end=at(12, 4, 10))
+
+        purge(NOW)
+
+        self.assertEqual(series.busy_times.get(), kept)
+        self.assertTrue(Series.objects.filter(pk=series.pk).exists())
 
     def test_the_command_reports_what_it_deleted(self) -> None:
         Series.objects.create(title="Old", kind=Series.Kind.SINGLE, start=at(1, 5, 9), duration_minutes=60)

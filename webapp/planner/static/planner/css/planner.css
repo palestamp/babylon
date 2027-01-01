@@ -1216,7 +1216,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   display: flex;
   align-items: baseline;
   gap: 1.2rem;
-  padding: 0.35rem 0.3rem;
+  padding: 0.2rem 0.3rem;
 }
 
 .planner-level.over {
@@ -1239,41 +1239,62 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   gap: 0.4rem 1.6rem;
 }
 
+/* a finger drags it after a hold (`priorities.js`), which must not select text or open the phone's menu */
 .planner-chip {
-  position: relative;
-  padding-left: 0.8rem;
+  border-left: 3px solid var(--series);
+  padding-left: 0.6rem;
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.planner-chip::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
+.planner-chip.dragging {
+  opacity: 0.35;
+}
+
+.planner-chip.ghost {
+  position: fixed;
+  z-index: 5;
+  top: 0;
   left: 0;
-  border-left: 1px solid var(--ink);
+  padding-right: 0.6rem;
+  background: var(--paper);
+  pointer-events: none;
 }
 
-.planner-chip .planner-inline {
-  display: inline-flex;
-  margin-left: 0.3rem;
+.planner-levels.open {
+  cursor: grabbing;
 }
 
+/* between two rows: a place for a row of its own. Its height is always the same, so that nothing moves from under what
+   is dragged */
 .planner-gap {
-  height: 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 1rem;
 }
 
-.planner-gap.open {
-  height: 1.4rem;
-  border-top: 1px dashed var(--faint);
-  color: var(--muted);
+.planner-gap span {
+  display: none;
+  color: var(--ink);
   font-size: var(--fs-xs);
   font-style: italic;
-  text-align: center;
+  line-height: 1;
 }
 
-.planner-gap.over {
-  background: var(--paper-alt);
+.planner-levels.open .planner-gap::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--faint);
+}
+
+.planner-levels.open .planner-gap.over span {
+  display: inline;
+}
+
+.planner-levels.open .planner-gap.over::after {
   border-top: 1px solid var(--ink);
 }
 
@@ -1417,11 +1438,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 .planner h5 {
   padding: 0;
   border: 0;
-}
-
-.planner-chip .btn {
-  color: var(--muted);
-  font-size: var(--fs-xs);
 }
 
 .planner-settings td:first-child,

@@ -154,7 +154,8 @@ def definitions() -> list[Definition]:
             "History kept",
             "days",
             "What ended longer ago than this is deleted every night: completed chains, past events, old undo "
-            "snapshots. A chain in progress is never deleted. 0 keeps everything.",
+            "snapshots. A chain in progress is never deleted. 0 keeps everything. Events from Google Calendar go a week "
+            "after they ended.",
             30,
         ),
         *LOOKS,

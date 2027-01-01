@@ -234,19 +234,67 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.get_by_text("moved from").first).to_be_visible()
         self.assert_no_js_errors()
 
-    def test_drag_a_series_to_its_own_priority_row(self) -> None:
-        for title in ("Reading", "French"):
+    def _priorities(self) -> list[list[str]]:
+        rows = self.page.locator(".planner-level")
+        return [rows.nth(n).locator(".planner-chip:not(.ghost) a").all_text_contents() for n in range(rows.count())]
+
+    def test_priorities_are_dragged_and_moved_with_the_keyboard(self) -> None:
+        for title in ("Reading", "French", "Piano"):
             Series.objects.create(title=title, kind=Series.Kind.CHAIN, priority=5)
-        self.page.goto(self.url(reverse("planner:series_list") + "?view=priorities"))
+        page = self.page
+        page.goto(self.url(reverse("planner:series_list") + "?view=priorities"))
+        self.assertEqual(self._priorities(), [["Reading", "French", "Piano"]])
+        french, rows = page.locator(".planner-chip", has_text="French"), page.locator(".planner-level")
 
-        expect(self.page.locator(".planner-level")).to_have_count(1)
-        self.page.locator(".planner-chip", has_text="French").drag_to(self.page.locator(".planner-gap").first)
+        french.drag_to(page.locator(".planner-gap").first)
+        expect(rows).to_have_count(2)
+        self.assertEqual(self._priorities(), [["French"], ["Reading", "Piano"]])
 
-        expect(self.page.locator(".planner-level")).to_have_count(2)
-        expect(self.page.locator(".planner-level").first).to_contain_text("French")
-        self.page.locator(".planner-chip", has_text="French").get_by_role("button", name="down one level").click()
-        expect(self.page.locator(".planner-level")).to_have_count(1)
+        # held and let go with Escape, or dropped where it is: nothing changes, and its link doesn't open
+        box = french.bounding_box()
+        assert box is not None
+        for key in ("Escape", ""):
+            page.mouse.move(box["x"] + 20, box["y"] + 8)
+            page.mouse.down()
+            page.mouse.move(box["x"] + 60, box["y"] + 9, steps=3)
+            expect(page.locator(".planner-chip.ghost")).to_have_count(1)
+            if key:
+                page.keyboard.press(key)
+                expect(page.locator(".planner-chip.ghost")).to_have_count(0)
+            page.mouse.up()
+        expect(page.locator(".planner-chip.ghost")).to_have_count(0)
+        self.assertEqual(self._priorities(), [["French"], ["Reading", "Piano"]])
+        self.assertIn("view=priorities", page.url)
+
+        french.drag_to(rows.nth(1))
+        expect(rows).to_have_count(1)
+
+        french.get_by_role("link").focus()
+        for press, wanted in (
+            ("Alt+ArrowDown", [["Reading", "Piano"], ["French"]]),
+            ("Alt+ArrowUp", [["Reading", "French", "Piano"]]),
+            ("Alt+ArrowUp", [["French"], ["Reading", "Piano"]]),
+        ):
+            with page.expect_navigation():
+                page.keyboard.press(press)
+            expect(french.get_by_role("link")).to_be_focused()  # to go on pressing
+            self.assertEqual(self._priorities(), wanted)
+        page.keyboard.press("Alt+ArrowUp")  # it is at the top
+        french.get_by_role("link").click()
+        expect(page.locator(".series-title h2")).to_have_text("French")
         self.assert_no_js_errors()
+
+    def test_the_head_of_the_labels_has_its_button_on_the_line_of_the_title(self) -> None:
+        self.page.goto(self.url(reverse("planner:series_list") + "?view=availability"))
+        gaps = self.page.get_by_role("link", name="new label").evaluate(
+            """button => {
+                const text = document.createRange(), box = button.getBoundingClientRect();
+                text.selectNodeContents(button);
+                const line = text.getBoundingClientRect();
+                return [line.top - box.top, box.bottom - line.bottom];
+            }"""
+        )
+        self.assertAlmostEqual(gaps[0], gaps[1], delta=1)  # in the middle of its frame
 
     @override_settings(GOOGLE_WORK_CALENDAR_ID="me@work.example.com")
     def test_a_work_calendar_that_can_not_be_read_takes_your_working_hours(self) -> None:
