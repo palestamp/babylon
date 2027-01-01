@@ -1,4 +1,4 @@
-"""The golden rules (`planner/rules/golden.py`): that they say what `planner/how-it-works.md` says, that each one catches
+"""The golden rules (`planner/rules/golden.py`): that they say what `docs/golden-rules.md` says, that each one catches
 a plan that breaks it, and that a right plan can keep them all. (`test_rules_fuzz` tries random calendars.)"""
 
 import re
@@ -399,7 +399,7 @@ class GoldenRuleTests(SimpleTestCase):
 
 class DocumentTests(SimpleTestCase):
     def test_every_point_has_a_rule_and_every_rule_quotes_the_document(self) -> None:
-        text = (Path(planner.__file__).parent / "how-it-works.md").read_text(encoding="utf-8")
+        text = (Path(planner.__file__).parents[2] / "docs/golden-rules.md").read_text(encoding="utf-8")
         points = [" ".join(line[1:].split()) for line in text.splitlines() if re.match(r"\s*\*\s", line)]
         quotes = [(rule.name, quote) for rule in golden.rules for quote in rule.quotes]
         self.assertEqual([(n, q) for n, q in quotes if not any(q in point for point in points)], [])

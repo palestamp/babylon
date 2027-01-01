@@ -8,7 +8,7 @@ from planner.services.scheduler import stored_problem
 
 
 class Command(BaseCommand):
-    help = "Hold the plan for what is stored now against the golden rules (planner/how-it-works.md)."
+    help = "Hold the plan for what is stored now against the golden rules (docs/golden-rules.md)."
 
     def handle(self, *args: Any, **options: Any) -> None:
         problem = stored_problem()

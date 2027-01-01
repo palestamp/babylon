@@ -1,4 +1,4 @@
-"""The golden rules: `planner/how-it-works.md`, said exactly.
+"""The golden rules: `docs/golden-rules.md`, said exactly.
 
 Every rule quotes the document word for word, and `test_rules` fails when a quote is no longer there or a point has no
 rule. So the document comes first: change it, see the test fail, then change the rule. How rules are written is told in
@@ -297,7 +297,7 @@ def time_is_labelled(world: World, i: Interval) -> Checks:
         yield must(i.covers or i.start <= i.taken_until, "begins after a moment without a label")
 
 
-@golden.rule("Events (for example, sleep) take time, and can never overlap.")
+@golden.rule("Events (for example, sleep) take time and should not overlap.")
 def intervals_never_overlap(world: World, i: Interval) -> Checks:
     if i.end > world.now and not i.dropped and not i.covers:
         yield must(i.start >= i.taken_until, "begins before another interval has ended")
@@ -525,6 +525,7 @@ def energy_of_a_day(world: World, p: Part) -> Checks:
 @golden.guard(
     "The planner leaves rest between draining activities.",
     "Apply the configured rest per hour and round the result up to a multiple of five minutes.",
+    "After activities that overlap, the latest end of their rests counts.",
 )
 def rest(_: World, p: Part) -> Checks:
     if p.planned and p.draining:

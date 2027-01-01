@@ -1,6 +1,6 @@
 # Planner copy specification
 
-Target English copy for [issue #471](https://github.com/palestamp/babylon/issues/471). Use the [Babylon UI writing guide](ui-writing-guide.md) for shared conventions and [Planner behaviour](planner-behaviour.md) for rules, calculations and tests.
+Target English copy for [issue #471](https://github.com/palestamp/babylon/issues/471). Use the [Babylon UI writing guide](ui-writing-guide.md) for shared conventions, [Planner behaviour](planner-behaviour.md) for what the pages do and [Golden rules](golden-rules.md) for how work is planned.
 
 **Reading the examples.** Bold text names a control, heading or status. Table entries and quoted lines give interface copy. Names, dates, quantities and times illustrate real values to insert at runtime. Use the correct singular or plural and omit clauses that don't apply.
 

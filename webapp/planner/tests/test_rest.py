@@ -96,6 +96,31 @@ class RestBetweenBlocksTests(TestCase):
         self.assertEqual(starts(result, first), [at(12, 7, 8)])
         self.assertEqual(starts(result, second), [at(12, 7, 9, 15)])
 
+    def test_three_hours_as_one_event_or_as_blocks_of_an_hour(self) -> None:
+        workshop = Series.objects.create(
+            title="Workshop", kind=Series.Kind.SINGLE, start=at(12, 7, 9), duration_minutes=180, draining=True
+        )
+        after = draining_chain(opens=time(9), deadline=TODAY)
+        add_step(after, 60)
+        hours = replace(LIMITS, block=timedelta(hours=1))
+        self.assertEqual(starts(run(hours), workshop), [at(12, 7, 9)])  # in one go: the limit is for blocks
+        self.assertEqual(starts(run(hours), after), [at(12, 7, 12, 30)])
+
+        Series.objects.all().delete()
+        project = draining_chain(opens=time(9), deadline=TODAY)
+        add_step(project, 180, splittable=True)
+        self.assertEqual(starts(run(hours), project), [at(12, 7, 9), at(12, 7, 10, 15), at(12, 7, 11, 30)])
+
+    def test_after_overlapping_events_the_latest_rest_counts(self) -> None:
+        for title, hour, minutes in (("Lecture", 9, 180), ("Call", 11, 65)):  # until 12:00 and 12:05
+            Series.objects.create(
+                title=title, kind=Series.Kind.SINGLE, start=at(12, 7, hour), duration_minutes=minutes, draining=True
+            )
+        chain = draining_chain(opens=time(9), deadline=TODAY)
+        add_step(chain, 60)
+
+        self.assertEqual(starts(run(), chain), [at(12, 7, 12, 30)])  # 30 min after the first, only 20 after the last
+
     def test_pieces_of_a_split_step_rest_between_them(self) -> None:
         chain = draining_chain()
         add_step(chain, 180, splittable=True, min_part_minutes=30)

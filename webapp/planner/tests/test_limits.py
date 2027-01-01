@@ -150,6 +150,17 @@ class DailyLimitTests(TestCase):
 
         self.assertEqual(parts_of(run(), step)[0][0], at(12, 7, 18))  # 3 h + 2 h are just the 5 h of the day
 
+    def test_a_block_placed_by_hand_under_draining_events_counts_for_nothing_more(self) -> None:
+        for title, hour in (("Lecture", 9), ("Lab", 10)):  # 09:00-12:00 together
+            Series.objects.create(
+                title=title, kind=Series.Kind.SINGLE, start=at(12, 7, hour), duration_minutes=120, draining=True
+            )
+        notes = add_step(learning(title="Notes"), 30)
+        StepPart.objects.create(step=notes, index=0, start=at(12, 7, 10, 30), end=at(12, 7, 11), pinned=True)
+        step = add_step(learning(opens=time(18), deadline=at(12, 8)), 120)
+
+        self.assertEqual(parts_of(run(), step)[0][0], at(12, 7, 18))  # still 3 h, so 2 h more fit
+
     def test_finished_work_counts_towards_the_day(self) -> None:
         chain = learning()
         first, second, third = (add_step(chain, 120) for _ in range(3))

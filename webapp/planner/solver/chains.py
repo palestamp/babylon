@@ -1,6 +1,6 @@
 """Chains: their steps, cut into parts, in the time that is left around what you decided.
 
-Written from `planner/how-it-works.md`. Events, finished work and what you placed by hand are on the calendar before
+Written from `docs/golden-rules.md`. Events, finished work and what you placed by hand are on the calendar before
 anything else, and stay. Then (`Server.place`):
 
 1. **Chains go as they compete** (`competition`): the earliest deadline, then priority, then the older one. A chain goes

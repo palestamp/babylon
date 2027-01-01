@@ -11,7 +11,7 @@ How a plan is made (`solve`)
    Chains never take the time of an event. An event that carries a label takes no time: it is where that label lies.
    The events of a *busy* series are given one by one (`SeriesSpec.times`), not by a rule.
 3. **Chains** (`chains.Server`): finished work and what you pinned stay exactly as they are; the rest goes around them
-   as `planner/how-it-works.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`
+   as `docs/golden-rules.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`
    (and `layout.py`, which lays out the work of one chain);
    the time it works with (gaps, rest, the load of a day) is in `grid.py`.
 4. **Write it down** (`write`): the parts of every step in order, what is late or has no place, and why each part is

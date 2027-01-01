@@ -8,7 +8,7 @@ thing in the plan and yields what must be true of it::
         if i.end > world.now:
             yield must(i.start >= i.taken_until, "begins before another interval has ended")
 
-The quotes are the points of `planner/how-it-works.md` the rule stands for. There are three kinds:
+The quotes are the points of `docs/golden-rules.md` the rule stands for. There are three kinds:
 
 * `rule`: what a right plan looks like.
 * `guard`: a rule about where a part may be. `book.place(...)` only finds places that every guard allows.
