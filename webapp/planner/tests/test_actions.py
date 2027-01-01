@@ -123,7 +123,7 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
         shown = dialogs(self.client.get(reverse("planner:week")).content.decode()).values()
 
         [dentist] = [item for item in shown if item.get("series") == "Dentist"]
-        self.assertEqual((dentist.get("overlap"), dentist.get("why")), ("overlaps Work 10:00-11:00", None))
+        self.assertEqual((dentist.get("overlap"), dentist.get("why")), ("Overlaps with “Work”.", None))
 
     def test_the_series_page_leaves_the_reasons_to_the_week(self) -> None:
         self.assertNotContains(self.client.get(reverse("planner:series_detail", args=[self.chain.pk])), "why here")

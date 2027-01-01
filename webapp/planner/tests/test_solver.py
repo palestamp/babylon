@@ -102,11 +102,11 @@ class SolveTests(TestCase):
         self.assertEqual(plan.placements[50].start, at(12, 12, 17))  # not in the hike's morning
 
     def test_a_chain_is_served_again_once_the_others_have_their_places(self) -> None:
-        """Three chains want the same mornings: with one round, step 2 would end only on Thursday evening."""
-        step_2 = solve(student_problem(191)).placements[2]
+        """Three chains want the same mornings: with one round, step 5 would end only on Thursday evening."""
+        step_5 = solve(student_problem(262)).placements[5]
 
-        self.assertEqual([part.start for part in step_2.parts], [at(12, 9, 7), at(12, 10, 7)])
-        self.assertEqual(step_2.end, at(12, 10, 8, 25))
+        self.assertEqual([part.start for part in step_5.parts], [at(12, 9, 7), at(12, 9, 18, 30), at(12, 10, 7)])
+        self.assertEqual(step_5.end, at(12, 10, 8, 35))
 
     def test_pieces_clash_when_they_overlap_or_leave_too_little_rest(self) -> None:
         def piece(start: int, end: int, draining: bool) -> Piece:

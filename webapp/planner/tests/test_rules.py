@@ -452,7 +452,7 @@ class RulebookTests(SimpleTestCase):
     def test_draining_parts_clash_without_rest_between_them_whichever_is_first(self) -> None:
         for minute, clashes in ((10, True), (15, False)):
             places = [pinned(10, at(12, 7, 9)), pinned(20, at(12, 7, 10, minute))]
-            problem = ask(DRAINING, chain(2, draining=True), parts=places)
+            problem = ask(DRAINING, chain(2, draining=True), parts=places, limits=REST)
             a, b = World(problem, solve(problem)).parts
             with self.subTest(minute=minute):
                 self.assertEqual((clash(a, b), clash(b, a)), (clashes, clashes))
