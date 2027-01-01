@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from tools.claude_loop import context, pick, publish
-from tools.claude_loop.marks import OPUS, REPORT_MARKER, SONNET, TRIAGE_MARKER
+from tools.claude_loop import board, context, pick, publish
+from tools.claude_loop.marks import ACTIONS_BOT, OPUS, REPORT_MARKER, SONNET, TRIAGE_MARKER
 
 REPO = "me/babylon"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 8
@@ -76,6 +76,32 @@ class PickTests(unittest.TestCase):
         ):
             with self.subTest(event=event):
                 self.assertIsNone(self.pick("issues", event))
+
+    def dispatch(self, issue: str = "5", sender: str = ACTIONS_BOT) -> dict[str, Any]:
+        return {"sender": user(sender), "inputs": {"issue": issue}}
+
+    def test_a_card_moved_on_the_board_starts_a_run(self) -> None:
+        answers = {
+            f"repos/{REPO}/issues/5": self.issue(),
+            f"repos/{REPO}/issues/5/labels": [{"name": "claude-opus"}, {"name": "claude-working"}],
+        }
+        for sender in (ACTIONS_BOT, "me"):
+            with self.subTest(sender=sender):
+                event = self.dispatch(sender=sender)
+                self.assertEqual(self.pick("workflow_dispatch", event, **answers), pick.Job(5, None, OPUS))
+
+    def test_a_dispatched_run_takes_only_the_owners_open_issues(self) -> None:
+        cases = {
+            "someone else's": (self.dispatch(), self.issue(user=user("stranger"))),
+            "closed": (self.dispatch(), self.issue(state="closed")),
+            "a pull request": (self.dispatch(), self.issue(pull_request={})),
+            "no number": (self.dispatch(issue="5; rm"), self.issue()),
+            "started by someone else": (self.dispatch(sender="stranger"), self.issue()),
+        }
+        for name, (event, issue) in cases.items():
+            with self.subTest(name):
+                self.assertIsNone(self.pick("workflow_dispatch", event, **{f"repos/{REPO}/issues/5": issue}))
+        self.assertIsNone(self.pick("issues", self.label(sender=ACTIONS_BOT)))  # the bot may do no more than that
 
     def test_a_comment_on_the_pull_request_revises_it(self) -> None:
         self.assertEqual(self.pick("issue_comment", self.comment(), **self.pull()), pick.Job(5, 9, SONNET))
@@ -344,7 +370,9 @@ class PublishTests(unittest.TestCase):
     def test_a_failed_run_says_how_to_try_again(self) -> None:
         self.leave(None, commits=False)
 
-        self.assertIn("add the `claude` label", self.publish().comments())
+        said = self.publish().comments()
+        self.assertIn('move its card to "Working on"', said)
+        self.assertIn("add the `claude` label", said)
         self.assertIn("comment `@claude …`", self.publish(pr=9).comments())
 
     def test_reports_carry_the_mark_that_keeps_them_from_starting_a_run(self) -> None:
@@ -356,6 +384,154 @@ class PublishTests(unittest.TestCase):
             self.assertTrue(posted)
             for body in posted:
                 self.assertIn(REPORT_MARKER, body)
+
+
+@dataclass
+class FakeGitHub:
+    """An owner's board and the issues on it, behind `gh`."""
+
+    cards: dict[int, str | None]  # issue -> column
+    labels: dict[int, set[str]] = field(default_factory=dict)
+    authors: dict[int, str] = field(default_factory=dict)
+    closed: set[int] = field(default_factory=set)
+    pulls: set[int] = field(default_factory=set)  # issues with an open pull request of ours
+    columns: tuple[str, ...] = ("To-do", "Considering", "Working on", "Done")
+    refuse_runs: bool = False
+    page: int = 2
+    runs: list[int] = field(default_factory=list)
+    moves: list[tuple[int, str]] = field(default_factory=list)
+
+    def __call__(
+        self, *args: str, bot: bool = False, cwd: Path | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        graphql = args[:3] == ("gh", "api", "graphql")
+        assert bot == graphql, f"the board's token is for the board alone: {args}"
+        if graphql:
+            given = dict(arg[2:].split("=", 1) for arg in args[3:])
+            return subprocess.CompletedProcess(args, 0, json.dumps({"data": self.graphql(**given)}), "")
+        code, out = 0, ""
+        if args[:3] == ("gh", "workflow", "run"):
+            code = int(self.refuse_runs)
+            if not code:
+                self.runs.append(int(args[-1].removeprefix("-fissue=")))
+        elif "DELETE" in args:
+            issue, _, label = args[-1].split("/issues/")[1].split("/")
+            self.labels.get(int(issue), set()).discard(label)
+        elif args[2].endswith("/labels"):
+            issue = args[2].split("/")[-2]
+            self.labels.setdefault(int(issue), set()).update(arg.removeprefix("-flabels[]=") for arg in args[3:])
+        elif "/pulls?" in args[2]:
+            out = str(int(int(args[2].rsplit("-", 1)[1]) in self.pulls))
+        else:
+            out = f"node-{args[2].rsplit('/', 1)[1]}\n"
+        return subprocess.CompletedProcess(args, code, out, "")
+
+    def graphql(self, query: str, **given: str) -> dict[str, Any]:
+        if "projectV2(number" in query:
+            assert given == {"owner": "me", "number": "4"}
+            options = [{"id": f"id of {name}", "name": name} for name in self.columns]
+            return {"user": {"projectV2": {"id": "board", "field": {"id": "status", "options": options}}}}
+        if "addProjectV2ItemById" in query:
+            issue = int(given["issue"].removeprefix("node-"))
+            self.cards.setdefault(issue, None)
+            return {"addProjectV2ItemById": {"item": {"id": f"card-{issue}", **self.status(issue)}}}
+        if "updateProjectV2ItemFieldValue" in query:
+            issue, column = int(given["card"].removeprefix("card-")), given["column"].removeprefix("id of ")
+            self.cards[issue] = column
+            self.moves.append((issue, column))
+            return {"updateProjectV2ItemFieldValue": {}}
+        start = int(given.get("after", 0))
+        nodes = [{"fieldValueByName": None, "content": None}, *(self.card(issue) for issue in self.cards)]  # a draft
+        end = start + self.page
+        info = {"hasNextPage": end < len(nodes), "endCursor": str(end)}
+        return {"node": {"items": {"pageInfo": info, "nodes": nodes[start:end]}}}
+
+    def status(self, issue: int) -> dict[str, Any]:
+        column = self.cards[issue]
+        return {"fieldValueByName": {"name": column} if column else None}
+
+    def card(self, issue: int) -> dict[str, Any]:
+        content = {
+            "number": issue,
+            "state": "CLOSED" if issue in self.closed else "OPEN",
+            "author": user(self.authors.get(issue, "me")),
+            "repository": {"nameWithOwner": REPO},
+            "labels": {"nodes": [{"name": name} for name in sorted(self.labels.get(issue, set()))]},
+        }
+        return {**self.status(issue), "content": content}
+
+
+class BoardTests(unittest.TestCase):
+    def board(self, github: FakeGitHub) -> board.Board:
+        return board.Board(REPO, "me", github)
+
+    def test_a_commented_issue_goes_from_to_do_to_considering_and_no_further_back(self) -> None:
+        github = FakeGitHub({1: "To-do", 2: None, 3: "Considering", 4: "Working on", 5: "Done"})
+
+        for issue in range(1, 7):  # 6 is not on the board yet
+            self.board(github).considered(issue)
+
+        expected = {1: "Considering", 2: "Considering", 3: "Considering", 4: "Working on", 5: "Done", 6: "Considering"}
+        self.assertEqual(github.cards, expected)
+        self.assertEqual([issue for issue, _ in github.moves], [1, 2, 6])
+
+    def test_a_card_moved_to_working_on_starts_one_run_with_the_larger_model(self) -> None:
+        github = FakeGitHub({1: "To-do", 2: "Considering", 3: "Working on", 4: "Done"})
+
+        for _ in range(3):  # however often it looks
+            self.board(github).watch()
+
+        self.assertEqual(github.runs, [3])
+        self.assertEqual(github.labels, {3: {"claude-opus", "claude-working"}})
+
+    def test_only_the_owners_open_issues_without_a_pull_request_are_started(self) -> None:
+        github = FakeGitHub(dict.fromkeys((1, 2, 3), "Working on"), authors={1: "stranger"}, closed={2}, pulls={3})
+
+        self.board(github).watch()
+
+        self.assertEqual(github.runs, [])
+
+    def test_moving_a_card_away_and_back_starts_it_again(self) -> None:
+        github = FakeGitHub({1: "Working on"})
+        for column in ("Working on", "Considering", "Working on"):
+            github.cards[1] = column
+            self.board(github).watch()
+
+        self.assertEqual(github.runs, [1, 1])
+
+    def test_a_run_that_could_not_be_started_is_tried_again(self) -> None:
+        github = FakeGitHub({1: "Working on"}, refuse_runs=True)
+        with self.assertRaises(SystemExit):
+            self.board(github).watch()
+
+        github.refuse_runs = False
+        self.board(github).watch()
+
+        self.assertEqual(github.runs, [1])
+
+    def test_a_run_started_by_a_label_moves_its_card_and_is_not_started_twice(self) -> None:
+        github = FakeGitHub({1: "To-do"})
+
+        self.board(github).started(1)
+        self.board(github).watch()
+
+        self.assertEqual((github.cards[1], github.runs), ("Working on", []))
+
+    def test_a_run_without_a_pull_request_puts_its_card_back(self) -> None:
+        github = FakeGitHub({1: "Working on", 2: "Working on"}, pulls={2})
+        for issue in (1, 2):
+            github.labels[issue] = {"claude-opus", "claude-working"}
+            self.board(github).stopped(issue)
+
+        self.assertEqual(github.cards, {1: "Considering", 2: "Working on"})
+        self.assertEqual(github.labels[1], {"claude-opus"})
+        self.assertIn("claude-working", github.labels[2])
+
+    def test_a_renamed_column_is_said(self) -> None:
+        github = FakeGitHub({1: "To-do"}, columns=("To-do", "Considered", "Working on"))
+
+        with self.assertRaisesRegex(SystemExit, "no column Considering"):
+            self.board(github).considered(1)
 
 
 class TextTests(unittest.TestCase):

@@ -1,7 +1,8 @@
 name: Claude work
 
 # A labelled issue becomes a pull request (README "The feedback loop"): the owner labels their issue `claude` (or
-# `claude-opus`), or comments `@claude` on the pull request.
+# `claude-opus`), moves its card to "Working on" (`claude-board.yaml` starts it then), or comments `@claude` on the pull
+# request.
 #
 # `work` runs Claude, and the project's code, with a read-only token and no secret that can write anywhere. `publish`
 # pushes and opens the pull request on a fresh runner, from main's code, treating what `work` left as data.
@@ -11,6 +12,11 @@ on:
     types: [labeled]
   issue_comment:
     types: [created]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: The number of the issue
+        required: true
 
 permissions:
   contents: read
@@ -21,6 +27,7 @@ env:
 jobs:
   pick:
     if: >-
+      github.event_name == 'workflow_dispatch' ||
       github.event.sender.login == github.repository_owner &&
       ((github.event_name == 'issues' &&
       (github.event.label.name == 'claude' || github.event.label.name == 'claude-opus')) ||
@@ -30,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: read
+      issues: write  # the label of a card in "Working on"
       pull-requests: read
     outputs:
       issue: ${{ steps.pick.outputs.issue }}
@@ -47,6 +54,16 @@ jobs:
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
         run: uv run --no-project python -m tools.claude_loop.pick
+      - name: Move its card to "Working on"
+        if: steps.pick.outputs.issue != ''
+        continue-on-error: true  # the board never holds up a run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE: ${{ steps.pick.outputs.issue }}
+        run: uv run --no-project python -m tools.claude_loop.board started
 
   work:
     needs: pick
@@ -115,6 +132,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          allowed_bots: github-actions  # who a run from the board is started by; `pick` decides what may run
           # commits carry the owner's name: the project allows no AI attribution
           bot_name: ${{ github.repository_owner }}
           bot_id: ${{ github.repository_owner_id }}
@@ -184,3 +202,13 @@ jobs:
           PR: ${{ needs.pick.outputs.pr }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: OUT="$RUNNER_TEMP/out" uv run --no-project python -m tools.claude_loop.publish
+      - name: Without a pull request, move its card back
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE: ${{ needs.pick.outputs.issue }}
+        run: uv run --no-project python -m tools.claude_loop.board stopped

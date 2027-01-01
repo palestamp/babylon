@@ -1,0 +1,38 @@
+name: Claude board
+
+# An issue whose card the owner moved to "Working on" is built by Claude (README "The feedback loop"). GitHub starts no
+# workflow when a card moves, so this looks every few minutes; GitHub may run it late when it is busy.
+
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:  # by hand: look now
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-board
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write  # labels
+      pull-requests: read
+      actions: write  # starts `claude-work.yaml`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Start what was moved to "Working on"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: uv run --no-project python -m tools.claude_loop.board watch

@@ -253,7 +253,7 @@ def publish(run: Run) -> None:
     run.label(BLOCKED_LABEL, add=False)
     if result and result.status == "blocked":
         run.label(BLOCKED_LABEL, add=True)
-    again = "comment `@claude …` here" if run.pr else "add the `claude` label"
+    again = "comment `@claude …` here" if run.pr else 'move its card to "Working on", or add the `claude` label'
     if not (run.out / "commits.bundle").is_file():
         where = run.pr or run.issue
         if result is None:

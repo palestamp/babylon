@@ -2,7 +2,7 @@ name: Claude triage
 
 # Claude comments on a new issue of the owner's, and again on each `@claude` comment the owner adds to it (README "The
 # feedback loop"). It only reads: `think` runs Claude with a read-only token and no tool that changes anything; `post`
-# writes the comment.
+# writes the comment, and moves the issue's card from To-do to Considering.
 
 on:
   issues:
@@ -64,9 +64,11 @@ jobs:
     if: ${{ !cancelled() && needs.think.result != 'skipped' }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
     steps:
       - name: Comment
+        id: comment
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -77,8 +79,25 @@ jobs:
         run: |
           jq -r '.comment // empty' <<<"$ANSWER" | head -c 60000 > comment.md || true
           if [ -s comment.md ]; then
-            printf '\n\n---\n_Add the `claude` label to have this built (`claude-opus` for the larger model)._\n\n<!-- claude-triage -->\n' >> comment.md
+            printf '\n\n---\n_To have this built, move its card to "Working on" or add the `claude-opus` label (`claude` for the smaller model)._\n\n<!-- claude-triage -->\n' >> comment.md
+            echo "written=true" >> "$GITHUB_OUTPUT"
           else
             printf 'I could not write a comment this time ([log](%s)). Comment `@claude` to try again.\n\n<!-- claude-report -->\n' "$RUN_URL" > comment.md
           fi
           gh issue comment "$ISSUE" --repo "$REPO" --body-file comment.md
+
+      - if: steps.comment.outputs.written == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.comment.outputs.written == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Move its card to "Considering"
+        if: steps.comment.outputs.written == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: uv run --no-project python -m tools.claude_loop.board considered
