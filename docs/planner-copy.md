@@ -142,7 +142,9 @@ Group the final three controls under **More options**. Reuse the date hints for 
 - **Start**, **Duration (min)**, **Show in year view**. Omit the redundant explanation of the checkbox. A date without a start time means midnight.
 - **Repeat** — **Never**, **Daily**, **Weekly**, **Weekdays**, **Every two weeks**, **Monthly**, **Custom**. Show only applicable choices.
 - **Repeat until** — “Leave blank to repeat indefinitely.” **Behaviour.** A date without a time includes that entire day. When needed, add “The last event can start on this date.”
-- **Recurrence rule** for Custom — “Use an RFC 5545 rule. For example, `FREQ=WEEKLY;BYDAY=MO,WE` repeats every Monday and Wednesday.”
+- **Custom** opens fields that read as a sentence: **Every** 2 **weeks**, **On** Mon, Thu; for months **On** “the same date” or “the first”, “the second”, “the third”, “the fourth”, “the last” and a weekday. Never ask for a rule in code. Hints, only when they apply: “Leave all days unchecked to repeat on the weekday of the start date.”, “The first event is on the first selected day after the start date.”, “Months without a 31st are skipped.”
+- **Current rule** — offered only for a rule these fields can't show, which stays until another option is chosen: “These fields can't show this event's rule: FREQ=DAILY;COUNT=3. Choose another option to replace it.”
+- Name the repeat on the event page and in Plan as the form does: “Weekdays”, “Mon, Wed, Fri, Sun”, “Every two weeks on Tue, Thu”, “Monthly on the first Monday”. **Custom** is only for a rule that the form can't show.
 - **Synced from Google Calendar** — “Change the title, time or repetition in Google Calendar. Changes you make here only affect the planner.” Offer **Open in Google Calendar** when available. Keep **Draining**, **Colour** and **Show in year view** editable locally.
 - For an empty list of occurrences use “No upcoming dates.” For exceptions use **Changed times**, **Skipped dates** or **Cancelled in Google Calendar**. Offer **Remove change** or **Restore** only for editable entries. Use the [Week actions](#events-and-schedule-hours) for moves and skips.
 

@@ -467,7 +467,12 @@
   margin-left: auto;
 }
 
-.planner-move input {
+.planner-move {
+  flex-wrap: wrap;
+}
+
+.planner-move input,
+.planner-move select {
   width: auto;
 }
 
@@ -554,6 +559,11 @@
 
 .planner-item .note {
   margin: 0;
+}
+
+/* what a line offers is text, or a list of them is a wall of boxes */
+.planner-item .planner-actions {
+  gap: 0.2rem 1.1rem;
 }
 
 /* ---- week ---- */
@@ -1332,6 +1342,37 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   flex: 1 1 10rem;
 }
 
+/* "Every 2 weeks / On Mon, Thu": a line reads as a sentence */
+.repeat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.7rem;
+  margin-bottom: 0.5rem;
+  font-size: var(--fs-small);
+}
+
+.repeat-line > :first-child {
+  flex: 0 0 2.6rem;
+  margin: 0;
+}
+
+.repeat-line > div {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+}
+
+.repeat-line .form-check {
+  margin: 0;
+}
+
+.planner .repeat-line select {
+  flex: 0 1 auto;
+  width: auto;
+}
+
 .planner-form-end {
   display: flex;
   align-items: center;
@@ -1531,6 +1572,12 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 
 .planner-form {
   max-width: 52rem;
+}
+
+/* a list is as tall as the blanks beside it, with its words where theirs begin (site.css makes lists taller) */
+.planner .planner-form select.form-control {
+  height: auto !important;
+  padding: 0.1rem 1.25rem 0.1rem 0.25rem;
 }
 
 .planner-form-row {
@@ -3524,7 +3571,7 @@ button.week-event.assumed {
   }
 }
 
-/* ---- three weights of button: solid for what a form is for, outlined for what else it does, text to go places ---- */
+/* ---- three weights of button: solid for what a form is for, outlined for what else it does, text to go places and for the lines of a list ---- */
 .planner .btn-default,
 .planner .btn-outline-danger,
 .planner .btn-default.btn-sm,
@@ -3596,7 +3643,8 @@ button.week-event.assumed {
 @media (max-width: 767.98px) {
   .planner .btn-primary,
   .planner .btn-default,
-  .planner .btn-outline-danger {
+  .planner .btn-outline-danger,
+  .planner .planner-item .btn-link {
     min-height: 40px;
   }
 

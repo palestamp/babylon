@@ -14,6 +14,7 @@ from . import palette
 from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
 from .services import config, work_calendar
 from .services.local_time import floor_minute, on_wall, wall
+from .services.overview import RULE_DAYS
 from .services.windows import own_start
 from .solver import quoted
 
@@ -63,6 +64,14 @@ class DateTimeField(forms.SplitDateTimeField):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.help_text = f"{self.help_text} {self.hint}".strip()
+
+    def get_bound_field(self, form: forms.BaseForm, field_name: str) -> forms.BoundField:
+        """Its two inputs have one label on the page, which names neither: each says which it is to a screen reader."""
+        bound = super().get_bound_field(form, field_name)
+        assert isinstance(self.widget, SplitDateTimeInput)
+        for part, widget in zip(("date", "time"), self.widget.widgets, strict=True):
+            widget.attrs["aria-label"] = f"{bound.label}, {part}"
+        return bound
 
     def compress(self, data_list: Sequence[Any] | None) -> datetime | None:
         if not data_list or all(value in self.empty_values for value in data_list):
@@ -156,6 +165,7 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         label="Available days",
         help_text="Only these days will be used, even if your schedule allows others.",
     )
+    rule_days = tuple(RULE_DAYS.items())  # what the repeat fields write in a rule
 
     class Meta:
         model = Series
@@ -187,12 +197,11 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
             "kind": forms.Select(attrs={"x-model": "kind"}),
             "description": forms.Textarea(attrs={"rows": 2}),
             "depends_on": forms.CheckboxSelectMultiple(),
-            "rrule": forms.TextInput(attrs={"x-ref": "rule"}),
+            "rrule": forms.HiddenInput(attrs={"x-ref": "rule"}),  # the fields that write it: `repeat.js`
         }
         labels = {
             "label": "Availability",
             "duration_minutes": LENGTH,
-            "rrule": "Recurrence rule",
             "until": "Repeat until",
             "not_before": EARLIEST,
             "spread": "Spread evenly",

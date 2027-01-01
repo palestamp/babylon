@@ -25,7 +25,16 @@ class Standing:
     unplaceable: list[Step] = field(default_factory=list)
 
 
-DAY_NAMES = {"MO": "Mon", "TU": "Tue", "WE": "Wed", "TH": "Thu", "FR": "Fri", "SA": "Sat", "SU": "Sun"}
+RULE_DAYS = {
+    "MO": "Monday",
+    "TU": "Tuesday",
+    "WE": "Wednesday",
+    "TH": "Thursday",
+    "FR": "Friday",
+    "SA": "Saturday",
+    "SU": "Sunday",
+}
+DAY_NAMES = {code: name[:3] for code, name in RULE_DAYS.items()}
 
 
 def _day_range(names: list[str]) -> str:
@@ -66,31 +75,45 @@ def times_of(given: LabelTime, now: datetime) -> str:
     return f"{_days(given)}, {start:%H:%M}–{start + timedelta(minutes=minutes):%H:%M}{ends}"
 
 
-REPEATS = {  # the rules the event form offers by name
-    "FREQ=DAILY": "Daily",
-    "FREQ=WEEKLY": "Weekly",
-    "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR": "Weekdays",
-    "FREQ=WEEKLY;INTERVAL=2": "Every two weeks",
-    "FREQ=MONTHLY": "Monthly",
-}
+UNITS = {"DAILY": "day", "WEEKLY": "week", "MONTHLY": "month", "YEARLY": "year"}
+PLACES = {"1": "first", "2": "second", "3": "third", "4": "fourth", "-1": "last"}
 
 
 def repeats(series: Series) -> str:
-    """How often an event repeats, in the words of its form; the days of a rule that only names those."""
+    """How often an event repeats, in the words of its form: "Weekdays", "Mon, Wed", "Every two months on the last Friday".
+    "Custom" is a rule the form can't say either."""
     if series.kind != Series.Kind.RECURRING:
         return "Never"
     parts = dict(piece.split("=", 1) for piece in series.rrule.upper().split(";") if "=" in piece)
-    days = parts.get("BYDAY", "").split(",") if "BYDAY" in parts else []
     parts.pop("WKST", None)  # where a week begins: says nothing when it repeats every week
-    if parts.get("INTERVAL") == "1":
-        del parts["INTERVAL"]
-    weekly = parts.get("FREQ") == "WEEKLY" and not set(parts) - {"FREQ", "BYDAY", "INTERVAL"}
-    if weekly and series.start is not None and days == [list(DAY_NAMES)[wall(series.start).weekday()]]:
-        del parts["BYDAY"]  # its own day, as Google writes it
-    elif weekly and set(days) == set(list(DAY_NAMES)[:5]):
-        parts["BYDAY"] = ",".join(list(DAY_NAMES)[:5])
-    wanted = ";".join(f"{name}={parts[name]}" for name in ("FREQ", "INTERVAL", "BYDAY") if name in parts)
-    return REPEATS.get(wanted, "Custom") if len(parts) == wanted.count("=") else "Custom"
+    unit, every = parts.pop("FREQ", ""), parts.pop("INTERVAL", "1")
+    days = [day for day in parts.pop("BYDAY", "").split(",") if day]
+    if parts or unit not in UNITS:
+        return "Custom"
+    if unit == "WEEKLY" and series.start is not None and days == [list(DAY_NAMES)[wall(series.start).weekday()]]:
+        days = []  # its own day, as Google writes it
+    on = _repeat_days(unit, days)
+    if on is None:
+        return "Custom"
+    if every != "1":
+        often = f"Every {'two' if every == '2' else every} {UNITS[unit]}s"
+        return f"{often} on {on}" if on else often
+    if unit == "WEEKLY" and on:
+        return {"Mon–Fri": "Weekdays", "Mon–Sun": "Daily"}.get(on, on)
+    often = {"DAILY": "Daily", "WEEKLY": "Weekly", "MONTHLY": "Monthly", "YEARLY": "Yearly"}[unit]
+    return f"{often} on {on}" if on else often
+
+
+def _repeat_days(unit: str, days: list[str]) -> str | None:
+    """The days a rule names, "" for none and None for what the form can't say."""
+    if not days:
+        return ""
+    if unit == "WEEKLY" and all(day in DAY_NAMES for day in days):
+        return _day_range([DAY_NAMES[day] for day in days])
+    if unit == "MONTHLY" and len(days) == 1:
+        place, day = PLACES.get(days[0][:-2]), RULE_DAYS.get(days[0][-2:])
+        return f"the {place} {day}" if place and day else None
+    return None
 
 
 @dataclass

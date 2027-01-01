@@ -21,9 +21,18 @@ class RepeatsTests(TestCase):
             ("FREQ=WEEKLY;BYDAY=FR,MO,TU,WE,TH", "Weekdays"),
             ("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO", "Every two weeks"),
             ("FREQ=MONTHLY;INTERVAL=1", "Monthly"),
-            ("FREQ=WEEKLY;BYDAY=TU", "Custom"),
-            ("FREQ=WEEKLY;BYDAY=MO,WE", "Custom"),
-            ("FREQ=DAILY;COUNT=3", "Custom"),
+            ("FREQ=WEEKLY;BYDAY=TU", "Tue"),
+            ("FREQ=WEEKLY;BYDAY=MO,WE,FR,SU", "Mon, Wed, Fri, Sun"),
+            ("FREQ=WEEKLY;BYDAY=SU,SA,FR,TH,WE,TU,MO", "Daily"),
+            ("FREQ=WEEKLY;INTERVAL=3;BYDAY=TU,TH", "Every 3 weeks on Tue, Thu"),
+            ("FREQ=DAILY;INTERVAL=10", "Every 10 days"),
+            ("FREQ=MONTHLY;BYDAY=1MO", "Monthly on the first Monday"),
+            ("FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR", "Every two months on the last Friday"),
+            ("FREQ=YEARLY", "Yearly"),
+            ("FREQ=DAILY;COUNT=3", "Custom"),  # the form can't say these
+            ("FREQ=MONTHLY;BYDAY=5MO", "Custom"),
+            ("FREQ=MONTHLY;BYDAY=MO", "Custom"),
+            ("FREQ=DAILY;BYDAY=MO", "Custom"),
         ):
             with self.subTest(rule):
                 self.assertEqual(repeats(Series(kind="recurring", start=monday, rrule=rule)), said)

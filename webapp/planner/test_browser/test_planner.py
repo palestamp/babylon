@@ -50,9 +50,9 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_new")))
 
         expect(self.page.locator("#id_start_0")).to_be_visible()
-        expect(self.page.locator("#id_rrule")).to_be_hidden()
+        expect(self.page.locator("#repeat-every")).to_be_hidden()
         self.page.select_option("#repeat", "custom")
-        expect(self.page.locator("#id_rrule")).to_be_visible()
+        expect(self.page.locator("#repeat-every")).to_be_visible()
         self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         expect(self.page.locator("#id_start_0")).to_be_hidden()
         expect(self.page.locator("#id_not_before_0")).to_be_visible()
@@ -71,7 +71,68 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual(event.rrule, "FREQ=WEEKLY")
         self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
         expect(self.page.locator("#repeat")).to_have_value("FREQ=WEEKLY")
-        expect(self.page.locator("#id_rrule")).to_be_hidden()
+        expect(self.page.locator("#repeat-every")).to_be_hidden()
+        self.assert_no_js_errors()
+
+    def test_a_custom_repeat_is_chosen_in_words(self) -> None:
+        wednesday = date(2031, 1, 29)
+        self.page.goto(self.url(reverse("planner:series_new")))
+        self.page.fill("#id_title", "Run")
+        self.page.fill("#id_start_0", wednesday.isoformat())
+        self.page.fill("#id_start_1", "12:00")
+        self.page.fill("#id_duration_minutes", "45")
+        self.page.select_option("#repeat", "custom")
+        fields, rule = self.page.locator(".repeat-custom"), self.page.locator("#id_rrule")
+        expect(rule).to_have_value("FREQ=WEEKLY;BYDAY=WE")  # the day it starts on
+        fields.get_by_label("Mon", exact=True).check()
+        expect(rule).to_have_value("FREQ=WEEKLY;BYDAY=MO,WE")
+        fields.get_by_label("Wed", exact=True).uncheck()
+        expect(fields).to_contain_text("The first event is on the first selected day after the start date.")
+        fields.get_by_label("Every").fill("2")
+        expect(rule).to_have_value("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO")
+
+        fields.get_by_label("Days, weeks, months or years").select_option("MONTHLY")
+        expect(rule).to_have_value("FREQ=MONTHLY;INTERVAL=2")
+        expect(fields).to_contain_text("Months without a 29th are skipped.")
+        fields.get_by_label("On", exact=True).select_option("-1")
+        fields.get_by_label("Weekday").select_option("FR")
+        boxes = [
+            fields.locator(f"{name} >> visible=true").first.bounding_box() for name in ("input[type=number]", "select")
+        ]
+        assert boxes[0] is not None and boxes[1] is not None
+        self.assertAlmostEqual(boxes[0]["y"] + boxes[0]["height"], boxes[1]["y"] + boxes[1]["height"], delta=1)
+        expect(rule).to_have_value("FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR")
+        self.assert_accessible()
+        self.page.get_by_role("button", name="Create event").click()
+        expect(self.page.locator(".chips")).to_contain_text("Every two months on the last Friday")
+
+        event = Series.objects.get(title="Run")
+        self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
+        expect(self.page.locator("#repeat")).to_have_value("custom")
+        expect(fields.get_by_label("Every")).to_have_value("2")
+        expect(fields.get_by_label("On", exact=True)).to_have_value("-1")
+        expect(fields.get_by_label("Weekday")).to_have_value("FR")
+        expect(self.page.locator("#repeat option", has_text="Current rule")).to_have_count(0)
+        self.assert_no_js_errors()
+
+    def test_a_rule_the_form_cant_say_stays_until_another_is_chosen(self) -> None:
+        rule = "FREQ=DAILY;COUNT=3"
+        event = Series.objects.create(
+            title="Course", kind=Series.Kind.RECURRING, start=timezone.now(), duration_minutes=60, rrule=rule
+        )
+        edit = self.url(reverse("planner:series_edit", args=[event.pk]))
+        self.page.goto(edit)
+        expect(self.page.locator("#repeat")).to_have_value("other")
+        expect(self.page.get_by_text(rule)).to_be_visible()
+        self.page.get_by_role("button", name="Save changes").click()
+        expect(self.page.locator(".series-title h2")).to_have_text("Course")
+        event.refresh_from_db()
+        self.assertEqual(event.rrule, rule)
+
+        self.page.goto(edit)
+        self.page.select_option("#repeat", "FREQ=DAILY")
+        self.page.get_by_role("button", name="Save changes").click()
+        expect(self.page.locator(".chips")).to_contain_text("Daily")
         self.assert_no_js_errors()
 
     def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
