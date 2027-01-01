@@ -27,7 +27,7 @@ class CapacityNoteTests(TestCase):
 
         self.assertEqual(
             result.notes[chain.pk],
-            ["needs 3 h of work before Wed 9 Dec 00:00 but only 2 h is free (1 h short)"],
+            ["This project requires 3 h of work before its deadline, but only 2 h is available."],
         )
 
     def test_enough_total_time_but_fragmented_is_said_differently(self) -> None:
@@ -40,8 +40,8 @@ class CapacityNoteTests(TestCase):
         self.assertEqual(
             result.notes[chain.pk],
             [
-                "needs 2 h before Wed 9 Dec 00:00 and 2 h is free, but the steps must follow one another with "
-                "their breaks, rest and limits"
+                "This project requires 2 h of work and has 2 h available before its deadline, but the order of its "
+                "steps, rest and limits prevent it from finishing on time."
             ],
         )
 
@@ -61,7 +61,7 @@ class CapacityNoteTests(TestCase):
 
         result = run(at(12, 7, 8))
 
-        self.assertIn("only 1 h is free (1 h short)", result.notes[chain.pk][0])
+        self.assertIn("but only 1 h is available.", result.notes[chain.pk][0])
 
 
 class CompetitionNoteTests(TestCase):
@@ -74,7 +74,7 @@ class CompetitionNoteTests(TestCase):
         result = run(at(12, 7, 8))
 
         self.assertEqual([s.series_id for s in result.late], [second.pk])
-        self.assertEqual(result.notes[second.pk], ["step 1 is due Mon 7 Dec 19:00"])
+        self.assertEqual(result.notes[second.pk], ["“Step 1” is due on Monday at 19:00."])
 
     def test_a_plan_without_late_work_has_no_notes(self) -> None:
         busy = evenings("Thesis", priority=10)
@@ -98,6 +98,6 @@ class NotePageTests(FrozenClockMixin, TestCase):
         overview = self.client.get(reverse("planner:series_list"))
         detail = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(overview, "only 2 h is free (1 h short)")
-        self.assertNotContains(detail, "is free")
+        self.assertContains(overview, "but only 2 h is available.")
+        self.assertNotContains(detail, "is available")
         self.assertContains(detail, "1 day late")

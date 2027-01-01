@@ -1,38 +1,42 @@
-{# finishing the next work of a step, all of it or some, or what has to be finished before; in a `stepPanel` #}
+{# finishing the next work of a step, all of it or some, or what has to be finished before; in a `stepPanel`. Where the blocks are listed, the next one is completed on its own line (`listed`) #}
 <template x-if="step.blocked && !editor"><p class="step-blocked" x-text="step.blocked"></p></template>
-<template x-if="step.finish && !editor">
+<template x-if="step.finish && (step.finish.log || !listed) && !editor">
   <div class="step-actions">
-    <template x-if="step.finish.log"><button type="button" class="btn btn-primary btn-sm" data-edit="log" @click="edit('log')">Log progress…</button></template>
-    <form method="post" :action="step.finish.url">
-      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-      <button type="submit" name="done" value="1" class="btn btn-sm" :class="step.finish.log ? 'btn-default' : 'btn-primary'" x-text="step.finish.label"></button>
-    </form>
+    <template x-if="step.finish.log"><button type="button" class="btn btn-primary btn-sm" data-edit="log" @click="edit('log')">Log progress</button></template>
+    <template x-if="!listed">
+      <form method="post" :action="step.finish.url">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+        <button type="submit" name="done" value="1" class="btn btn-sm" :class="step.finish.log ? 'btn-default' : 'btn-primary'" x-text="step.finish.label"></button>
+      </form>
+    </template>
   </div>
 </template>
 <template x-if="editor === 'log'">
   <form method="post" :action="step.finish.log.url" class="step-section" data-editor="log" autocomplete="off" aria-label="Log progress" @input="typed()" @keydown.escape.stop="escape()">
     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
     <h4>Log progress</h4>
+    <template x-if="step.finish.log.before"><p class="step-label" x-text="`Previously completed · ${step.finish.log.before} ${step.finish.log.unit}`"></p></template>
     <div class="step-fields">
       <template x-if="step.finish.log.unit">
-        <label><span x-text="`${step.finish.log.unit} completed in total:`" class="step-unit"></span>
-          <input type="number" name="reached" inputmode="numeric" x-model="draft.total" class="form-control form-control-sm" :min="step.finish.log.before + 1" :max="step.finish.log.total" :placeholder="`${step.finish.log.before} of ${step.finish.log.total} so far`" :aria-invalid="Boolean(amount.wrong)" required />
+        <label><span x-text="`Total ${step.finish.log.unit} completed`" class="step-unit"></span>
+          <input type="number" name="reached" inputmode="numeric" x-model="draft.total" class="form-control form-control-sm" :min="step.finish.log.before + 1" :max="step.finish.log.total" :aria-invalid="Boolean(amount.wrong)" required />
         </label>
       </template>
       <template x-if="!step.finish.log.unit">
-        <label><span x-text="`Minutes worked, of ${step.finish.log.minutes}:`"></span>
+        <label><span x-text="`Minutes worked in ${listed ? `block ${listed.part}` : 'this block'}`"></span>
           <input type="number" name="minutes" inputmode="numeric" x-model="draft.minutes" class="form-control form-control-sm" min="5" :max="step.finish.log.minutes - 5" :aria-invalid="Boolean(amount.wrong)" required />
         </label>
       </template>
-      <label x-show="!amount.finishes">Continue the rest:
+      <label x-show="!amount.finishes">Resume
         <select name="resume" x-model="draft.resume" class="form-control form-control-sm">
-          <option value="now">right away</option>
-          <option value="hour">in an hour or later</option>
-          <option value="two_hours">in two hours or later</option>
-          <option value="tomorrow">tomorrow or later</option>
+          <option value="now">As soon as possible</option>
+          <option value="hour">In an hour</option>
+          <option value="two_hours">In two hours</option>
+          <option value="tomorrow">Tomorrow</option>
         </select>
       </label>
     </div>
+    <small class="text-muted" x-show="!amount.finishes">The planner will schedule the remaining work from this point onwards.</small>
     <p class="step-said" role="status" x-text="amount.said"></p>
     <p class="step-wrong" role="alert" x-show="amount.wrong" x-text="amount.wrong"></p>
     {% include './step_editor_end.html' with save='Save progress' off='amount.wrong' %}

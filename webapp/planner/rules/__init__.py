@@ -1,6 +1,6 @@
 """What a right plan is, as rules that any plan can be held against.
 
-* `golden.py`: the rules. They say what `planner/how-it-works.md` says, point by point.
+* `golden.py`: the rules. They say what `docs/golden-rules.md` says, point by point.
 * `rulebook.py`: how a rule is written, and how a plan is checked.
 * `world.py`: what rules can talk about.
 

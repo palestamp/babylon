@@ -1,37 +1,19 @@
-{# when the rest of a step may be worked on, and its editor in the same place; in a `stepPanel` #}
+{# the dates that hold for a step, its own or those set by others, as an interval: a mark at an end that is set, dots when one is open (edited in `step_week.html`, and on the project's page with "Edit step"); in a `stepPanel` #}
 <template x-if="step.window">
-  <section class="step-section" x-id="['step-bound']">
-    <div class="step-line">
-      <h4>Step window</h4>
-      <button type="button" class="btn btn-link btn-sm p-0" data-edit="window" x-show="editor !== 'window'" @click="edit('window')">Edit window</button>
-    </div>
-    <template x-if="editor !== 'window'">
+  <div>
+    <dl class="step-window">
+      <template x-if="step.estimate"><div><dt>Estimated duration</dt><dd x-text="step.estimate"></dd></div></template>
       <div>
-        <dl class="step-window">
-          <div>
-            <dt>Earliest start</dt>
-            <dd :class="{ 'is-empty': !step.window.start }" x-text="step.window.start?.said || 'Any time'"></dd>
-            <template x-if="step.window.project_start"><dd class="step-limit" x-text="step.window.project_start.said"></dd></template>
-          </div>
-          <div>
-            <dt>Deadline</dt>
-            <dd :class="{ 'is-empty': !step.window.deadline }" x-text="step.window.deadline?.said || 'No deadline'"></dd>
-            <template x-if="step.window.inherited?.tighter"><dd class="step-limit" x-text="step.window.inherited.said"></dd></template>
-          </div>
-        </dl>
-        <template x-if="step.window.trouble"><p class="step-trouble" x-text="step.window.trouble"></p></template>
+        <dt>Dates</dt>
+        <dd>
+          <span class="step-span" :class="{ 'has-start': step.window.begins, 'has-end': step.window.due }">
+            <span title="Earliest start"><span class="visually-hidden">Earliest start: </span><span :class="{ 'is-empty': !step.window.begins }" x-text="step.window.begins?.said || 'Any time'"></span> <span class="step-source" x-text="step.window.begins?.source"></span></span>
+            <i aria-hidden="true"></i>
+            <span title="Deadline"><span class="visually-hidden">Deadline: </span><span :class="{ 'is-empty': !step.window.due }" x-text="step.window.due?.said || 'No deadline'"></span> <span class="step-source" x-text="step.window.due?.source"></span></span>
+          </span>
+        </dd>
       </div>
-    </template>
-    <template x-if="editor === 'window'">
-      <form method="post" :action="step.window.url" data-editor="window" autocomplete="off" aria-label="Step window" @input="typed()" @keydown.escape.stop="escape()">
-        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-        <div class="step-bounds">
-          {% include './step_bound.html' with name='start' label='Earliest start' date='from' time='at' hint='A date without a time means 00:00.' %}
-          {% include './step_bound.html' with name='deadline' label='Deadline' date='due' time='by' hint='A date without a time includes the whole day.' %}
-        </div>
-        <p class="step-trouble" role="status" x-text="bounds.warnings.join(' ')"></p>
-        {% include './step_editor_end.html' with save='Save window' off='bounds.blocked' %}
-      </form>
-    </template>
-  </section>
+    </dl>
+    <template x-if="step.window.trouble"><p class="step-trouble" x-text="step.window.trouble"></p></template>
+  </div>
 </template>

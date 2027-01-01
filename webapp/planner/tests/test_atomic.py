@@ -20,7 +20,7 @@ DAY = date(2026, 12, 9)
 BROKEN = ("planner.services.editing.days.settle", "planner.services.history.Revision.objects.create")
 
 
-def budgets() -> list[tuple[date, int]]:
+def budgets() -> list[tuple[date, int | None]]:
     return list(DayBudget.objects.order_by("date").values_list("date", "minutes"))
 
 

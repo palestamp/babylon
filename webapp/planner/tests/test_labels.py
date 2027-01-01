@@ -148,7 +148,9 @@ class PlacingTests(LabelCase):
                 replan(NOW)
                 placement = make_plan(NOW).placements[chain.steps.get().pk]
                 self.assertTrue(placement.unplaceable)
-                self.assertEqual(placement.reason, f'not enough time in "{name}"')
+                self.assertEqual(
+                    placement.reason, "No available time matches this project's schedule and restrictions."
+                )
 
     def test_moving_a_labels_time_moves_its_chain(self) -> None:
         reading = make_label()
@@ -183,8 +185,8 @@ class PlacingTests(LabelCase):
 
         why = {o.series.pk: o.why for o in make_plan(NOW).occurrences if o.step is not None}
 
-        self.assertIn('the next "Reading" starts Mon 7 Dec 21:00', why[book.pk])
-        self.assertIn('"Free" leaves out "Work", until 18:00', why[essay.pk])
+        self.assertIn("Your Reading schedule begins at 21:00.", why[book.pk])
+        self.assertIn("Your Free schedule excludes Work until 18:00.", why[essay.pk])
 
     def test_hours_are_the_clocks_when_it_changes(self) -> None:
         reading = make_label()
@@ -211,7 +213,7 @@ class EditingTests(LabelCase):
         given = label.times.get()
         self.assertEqual((given.start, given.duration_minutes), (at(12, 9, 22), 150))
         self.assertEqual(given.rrule, "FREQ=WEEKLY;BYDAY=WE,SU")
-        self.assertEqual([times for _, times in label_rows(NOW)[0].times], ["Wed, Sun 22:00-00:30"])
+        self.assertEqual([times for _, times in label_rows(NOW)[0].times], ["Wed, Sun, 22:00–00:30"])
 
     def save_time(self, given: LabelTime, **data: Any) -> LabelTime:
         form = LabelTimeForm(data, instance=given)
@@ -263,7 +265,7 @@ class EditingTests(LabelCase):
         form = SeriesForm({**event, "color": PRESET, "label": work.pk})
         self.assertTrue(form.is_valid(), form.errors)
         self.assertIsNone(editing.save_series(form).label)
-        with self.assertRaisesMessage(ValidationError, "An event has no label"):
+        with self.assertRaisesMessage(ValidationError, "Only projects use availability schedules."):
             Series(title="B", kind="single", start=NOW, duration_minutes=5, label=work).clean()
         with self.assertRaises(IntegrityError), transaction.atomic():
             Series.objects.create(title="B", kind="single", start=NOW, duration_minutes=5, label=work)
@@ -277,7 +279,8 @@ class EditingTests(LabelCase):
         project = anywhere(1, label=work, title="Project")
         self.assertEqual(
             deleting(work),
-            "1 project can then be planned at any time. Its time is deleted with it. Free will cover that time too.",
+            "All its hours will be deleted. The project using this schedule will switch to “Any time”. “Free” will no "
+            "longer exclude these hours.",
         )
 
         editing.delete_label(work)
@@ -348,12 +351,14 @@ class PageTests(LabelCase):
         form = {"name": "Work", "color": PRESET, "weekdays": ["0"], "time_start": "09:00", "time_end": "17:00"}
         self.assertRedirects(self.client.post(reverse("planner:label_new"), form), settings)
         work = Label.objects.get()
-        self.assertContains(self.client.get(settings), "Mon 09:00-17:00")
+        self.assertContains(self.client.get(settings), "Mon, 09:00–17:00")
         more = {"weekdays": ["5"], "time_start": "10:00", "time_end": "12:00", "first_day": "2026-12-07"}
         page = reverse("planner:label_edit", args=[work.pk])
         self.assertRedirects(self.client.post(reverse("planner:label_time_new", args=[work.pk]), more), page)
-        self.assertContains(self.client.get(page), "Sat 10:00-12:00")
-        self.assertContains(self.client.get(reverse("planner:label_edit", args=[work.pk])), "deleted with it")
+        self.assertContains(self.client.get(page), "Sat, 10:00–12:00")
+        self.assertContains(
+            self.client.get(reverse("planner:label_edit", args=[work.pk])), "All its hours will be deleted"
+        )
         edit = {"name": "default"}
         self.assertContains(self.client.post(reverse("planner:label_edit", args=[work.pk]), edit), "Edit Work")
 
@@ -382,11 +387,11 @@ class PageTests(LabelCase):
         work = make_label("Work")
         url = reverse("planner:label_time_new", args=[work.pk])
 
-        self.assertContains(self.client.get(url), "New time of Work")
+        self.assertContains(self.client.get(url), "Add hours to Work")
         no_hours = {"weekdays": ["5"], "first_day": "2026-12-07"}
         self.assertContains(self.client.post(url, no_hours), "This field is required.", count=2)
         ends_first = {**no_hours, "time_start": "10:00", "time_end": "12:00", "last_day": "2026-12-01"}
-        self.assertContains(self.client.post(url, ends_first), "The last day can&#x27;t be before the first.")
+        self.assertContains(self.client.post(url, ends_first), "The end date can&#x27;t be before the start date.")
         self.assertFalse(work.times.exists())
 
     def test_the_week_draws_labels_under_the_blocks(self) -> None:
@@ -431,8 +436,8 @@ class ToolTests(PlannerToolCase):
         self.text("planner_update_series", series=f"s{self.chain.pk}", label=f"l{nights.pk}")
 
         table = rows(self.text("planner_labels"))
-        self.assertEqual([row[1:3] for row in table[1:]], [["Days", "all time except Nights"], ["Nights", table[2][2]]])
-        self.assertIn("Mon 22:00-23:30", table[2][2])
+        self.assertEqual([row[1:3] for row in table[1:]], [["Days", "Any time except Nights"], ["Nights", table[2][2]]])
+        self.assertIn("Mon, 22:00–23:30", table[2][2])
         self.assertEqual(table[2][3], f"s{self.chain.pk} Reading")
         listed = {row[2]: row for row in rows(self.text("planner_series"))}
         self.assertEqual(listed["Reading"][-1], f"l{nights.pk} Nights")
@@ -457,7 +462,7 @@ class ToolTests(PlannerToolCase):
     def test_times_of_a_label_by_the_assistant(self) -> None:
         label = make_label("Nights")
         hours = {"time_start": "22:00", "time_end": "23:00"}
-        self.assertIn("every day 22:00-23:00", self.text("planner_add_label_time", label=f"l{label.pk}", **hours))
+        self.assertIn("Every day, 22:00–23:00", self.text("planner_add_label_time", label=f"l{label.pk}", **hours))
         given = label.times.get()
         once = {"first_day": "2026-12-09", "last_day": "2026-12-09"}
         self.text("planner_add_label_time", label=f"l{label.pk}", **hours, **once)

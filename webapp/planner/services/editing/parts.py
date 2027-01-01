@@ -8,14 +8,25 @@ from django.utils import timezone
 
 from ...models import Step, StepPart
 from ...solver import in_minutes
-from ..local_time import floor_minute, local_clock
+from ..local_time import floor_minute
 from ..scheduler import replan, settle
+from ..windows import lasting, on_day
 from .common import MIN_LENGTH, PlannerError, check_length, overlapping
 
 
 def fresh(part: StepPart) -> StepPart:
     """The part as it is stored now: a re-plan may have moved it, and stale times are never saved."""
     return StepPart.objects.select_related("step__series").get(pk=part.pk)
+
+
+def number_of(part: StepPart) -> int:
+    """Which block of its step it is, as the pages count them."""
+    return part.step.parts.filter(index__lt=part.index).count() + 1
+
+
+def _said(other: StepPart, step: Step) -> str:
+    """Other work of the same chain, as a refusal names it."""
+    return f"Block {number_of(other)} of this step" if other.step_id == step.pk else f"“{other.step.title}”"
 
 
 def pinned_in_order_check(part: StepPart, start: datetime, end: datetime) -> None:
@@ -26,16 +37,15 @@ def pinned_in_order_check(part: StepPart, start: datetime, end: datetime) -> Non
     fixed = Q(pinned=True) | Q(done_at__isnull=False) | Q(step__done_at__isnull=False)
     others = StepPart.objects.filter(fixed, step__series=step.series_id).exclude(pk=part.pk).select_related("step")
     for other in others.order_by("step__position", "index"):
-        what = f"step {other.step.position}" if other.step_id != step.pk else f"part {other.index + 1} of this step"
         finished = other.done_at is not None or other.step.done_at is not None
         if (other.step.position, other.index) < (step.position, part.index):
             if start < other.end:
-                how = "was finished" if finished else "has a fixed time until"
-                raise PlannerError(f"{what.capitalize()} {how} {local_clock(other.end)}. Choose that time or later.")
+                how = "has recorded work" if finished else "is fixed"
+                raise PlannerError(f"{_said(other, step)} {how} until {on_day(other.end)}. Choose that time or later.")
         elif end > other.start:
             raise PlannerError(
-                f"{what.capitalize()} comes after it and is fixed at {local_clock(other.start)}. "
-                "End before that, or let that one be scheduled automatically."
+                f"{_said(other, step)} comes later and is fixed on {on_day(other.start)}. "
+                "End before then, or schedule that block automatically first."
             )
 
 
@@ -44,15 +54,15 @@ def _finished_in_order_check(part: StepPart, end: datetime) -> None:
     step = part.step
     others = StepPart.objects.filter(step__series=step.series_id, done_at__isnull=False).exclude(pk=part.pk)
     for other in others.select_related("step"):
-        what = f"step {other.step.position}" if other.step_id != step.pk else f"part {other.index + 1} of this step"
         earlier = (other.step.position, other.index) < (step.position, part.index)
         if earlier and end < other.end:
             raise PlannerError(
-                f"{what.capitalize()} was done before it and ended {local_clock(other.end)}. Move that one first."
+                f"{_said(other, step)} comes before this block and ended on {on_day(other.end)}. "
+                "Correct its time first."
             )
         if not earlier and end > other.end:
             raise PlannerError(
-                f"{what.capitalize()} was done after it and ended {local_clock(other.end)}. End by then."
+                f"{_said(other, step)} comes after this block and ended on {on_day(other.end)}. End by then."
             )
 
 
@@ -65,13 +75,13 @@ def _correct_finished(part: StepPart, start: datetime | None, minutes: int | Non
         raise PlannerError("Nothing changed.")
     end = start + timedelta(minutes=length)
     if end > timezone.now():
-        raise PlannerError("Finished work can't end in the future.")
+        raise PlannerError("Completed work can't end in the future.")
     _finished_in_order_check(part, end)
     step = part.step
     others = step.parts.filter(done_at__isnull=False).exclude(pk=part.pk)
     done = length + sum(in_minutes(p.length) for p in others)
     if step.done_at is None and step.duration_minutes - done < MIN_LENGTH:
-        raise PlannerError("That leaves nothing of the step to do: mark the rest as finished instead.")
+        raise PlannerError("This leaves no work remaining in the step. Complete the step instead.")
     part.start, part.end, part.done_at = start, end, end
     part.save(update_fields=["start", "end", "done_at"])
     if step.done_at is not None:
@@ -109,9 +119,9 @@ def _set_length(part: StepPart, minutes: int) -> None:
     finished = sum(in_minutes(p.length) for p in step.parts.filter(done_at__isnull=False))
     total = step.duration_minutes + minutes - in_minutes(part.length)
     if total <= finished:
-        raise PlannerError("The step can't be shorter than the work you already finished.")
+        raise PlannerError(f"You've already completed {lasting(finished)} of work. The step must be longer than that.")
     if step.splittable and minutes < min(step.min_part_minutes, total):
-        raise PlannerError(f"Parts of this step can't be shorter than {step.min_part_minutes} minutes.")
+        raise PlannerError(f"Blocks of this step must be at least {step.min_part_minutes} minutes.")
     end = part.start + timedelta(minutes=minutes)
     if part.pinned and end > part.end:
         pinned_in_order_check(part, part.start, end)

@@ -82,7 +82,7 @@ class PriorityPageTests(TestCase):
         self.assertContains(page, 'id="priorities"')
         self.assertNotContains(page, 'id="settings"')
         self.assertNotContains(page, "level 1")
-        self.assertContains(page, "highest")
+        self.assertContains(page, "Highest priority")
         for item in (self.a, self.b):  # each with a bar of its colour, and moved only by dragging (or the keyboard)
             bar = f'data-series="{item.pk}" style="--series: {series_edge(item.color)}"'
             self.assertContains(page, bar)
@@ -104,7 +104,7 @@ class PriorityPageTests(TestCase):
     def test_nonsense_is_refused_politely(self) -> None:
         response = self.client.post(self.url, {"series": self.a.pk, "join": "x", "gap": ""}, follow=True)
 
-        self.assertContains(response, "not a place on the list")
+        self.assertContains(response, "Choose a row in the list.")
         self.assertEqual(self.client.post(self.url, {"series": 9999, "join": "0"}).status_code, 404)
 
     def test_the_old_page_leads_to_the_settings_block(self) -> None:

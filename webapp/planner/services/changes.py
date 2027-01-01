@@ -3,12 +3,13 @@ stored after. (The tools say it their own way, see `scheduler.describe_moves`.)"
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 from django.utils import timezone
 from django.utils.formats import date_format
 
 from ..models import Step
+from ..solver import counted, day_name
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,8 @@ class Row:
     before: str
     after: str
     moved: bool
-    trouble: str  # "newly late", "newly without a place", or ""
+    trouble: str  # "now late", "now unscheduled", or ""
+    to_day: date | None = None  # a step that moved to another day: which
 
 
 def states() -> dict[int, State]:
@@ -48,11 +50,14 @@ def _when(moment: datetime) -> str:
 
 
 def _where(state: State) -> str:
-    if state.start is not None:
-        return _when(state.start)
-    if state.unplaceable:
-        return "no free time"
-    return "no room before a fixed time" if state.late else "no time"
+    return _when(state.start) if state.start is not None else "Unscheduled"
+
+
+def _other_day(old: State | None, new: State) -> date | None:
+    if old is None or old.start is None or new.start is None:
+        return None
+    day = timezone.localdate(new.start)
+    return day if day != timezone.localdate(old.start) else None
 
 
 def compare(before: Mapping[int, State], after: Mapping[int, State]) -> list[Row]:
@@ -65,25 +70,29 @@ def compare(before: Mapping[int, State], after: Mapping[int, State]) -> list[Row
         moved = old is not None and old.start != new.start
         trouble = ""
         if new.unplaceable and not (old and old.unplaceable):
-            trouble = "newly without a place"
+            trouble = "now unscheduled"
         elif new.late and not new.unplaceable and not (old and old.late):
-            trouble = "newly late"
+            trouble = "now late"
         if not moved and not trouble:
             continue
         where = _where(new)
         if trouble and not moved and new.end is not None:
             where += f", ends {_when(new.end)}"  # the start says nothing: it is the end that got late
-        row = Row(new.project, new.step, _where(old) if old else "new", where, moved, trouble)
+        row = Row(new.project, new.step, _where(old) if old else "New", where, moved, trouble, _other_day(old, new))
         found.append((new.start, row))
     return [row for _, row in sorted(found, key=lambda item: (item[0] is None, item[0] or datetime.min, item[1].step))]
 
 
 def headline(rows: list[Row]) -> list[str]:
-    """ "2 steps moved", "1 newly late", "1 newly without a place": what there is of these."""
-    moved = sum(row.moved for row in rows)
-    said = [f"{moved} step{'s' if moved != 1 else ''} moved"] if moved else []
-    for trouble in ("newly late", "newly without a place"):
+    """ "3 steps rescheduled" ("2 steps moved to Tuesday" when all went to one other day), "1 step now late": what there
+    is of these."""
+    moved = [row for row in rows if row.moved]
+    days = {row.to_day for row in moved}
+    day = days.pop() if len(days) == 1 else None
+    how = f"moved to {day_name(day, timezone.localdate())}" if day is not None else "rescheduled"
+    said = [f"{counted(len(moved), 'step')} {how}"] if moved else []
+    for trouble in ("now late", "now unscheduled"):
         count = sum(row.trouble == trouble for row in rows)
         if count:
-            said.append(f"{count} {trouble}")
+            said.append(f"{counted(count, 'step')} {trouble}")
     return said

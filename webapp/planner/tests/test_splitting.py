@@ -165,7 +165,7 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
         self.assertEqual(parts(self.after), [(at(12, 17, 19), at(12, 17, 20))])
 
     def test_parts_are_finished_in_order(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "earlier parts"):
+        with self.assertRaisesMessage(PlannerError, "Complete block 1 first."):
             editing.set_part_done(self.second, True, at(12, 8, 20))
 
     def test_the_last_part_finishes_the_step(self) -> None:
@@ -192,7 +192,7 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
         editing.set_part_done(self.first, True, at(12, 8, 20))
         editing.set_part_done(self.second, True, at(12, 10, 20))
 
-        with self.assertRaisesMessage(PlannerError, "latest finished part"):
+        with self.assertRaisesMessage(PlannerError, "Only the most recently completed block can be reopened."):
             editing.set_part_done(self.first, False)
         editing.set_part_done(self.second, False)
 
@@ -205,7 +205,7 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
         editing.set_part_done(self.second, True, at(12, 10, 20))
         editing.set_done(self.after, True, at(12, 15, 20))
 
-        with self.assertRaisesMessage(PlannerError, "latest finished"):
+        with self.assertRaisesMessage(PlannerError, "Only the most recently completed step can be reopened."):
             editing.set_part_done(self.second, False)
 
     def test_parts_of_a_later_step_wait_for_the_earlier_steps(self) -> None:
@@ -214,7 +214,7 @@ class SplitProgressTests(FrozenClockMixin, TestCase):
         part = StepPart.objects.filter(step=other).first()
         assert part is not None
 
-        with self.assertRaisesMessage(PlannerError, "earlier steps"):
+        with self.assertRaisesMessage(PlannerError, "Complete “Step 1” first."):
             editing.set_part_done(part, True, NOW)
 
     def test_finishing_the_whole_step_keeps_parts_that_are_over_and_collapses_the_rest(self) -> None:
@@ -280,7 +280,7 @@ class PartlyDoneTests(FrozenClockMixin, TestCase):
 
         rest = make_plan(at(12, 7, 8)).placements[self.step.pk].parts[1]
 
-        self.assertEqual(rest.why, "you asked for Mon 7 Dec 09:00 or later")
+        self.assertEqual(rest.why, "You chose to resume at 09:00.")
 
     def test_putting_the_rest_before_its_wait_lifts_the_wait(self) -> None:
         for name, start, kept in [("earlier", at(12, 7, 8, 30), False), ("later", at(12, 7, 12), True)]:
@@ -370,7 +370,7 @@ class PartlyDoneTests(FrozenClockMixin, TestCase):
         self.assertEqual(
             [end - start for start, end, _ in self.progress()], [timedelta(minutes=90), timedelta(minutes=30)]
         )
-        with self.assertRaisesMessage(PlannerError, "nothing of the step"):
+        with self.assertRaisesMessage(PlannerError, "This leaves no work remaining in the step."):
             editing.place_part(self.part, minutes=120)
 
     def test_a_finished_step_moved_back_was_done_then(self) -> None:
@@ -387,8 +387,8 @@ class PartlyDoneTests(FrozenClockMixin, TestCase):
         earlier, later = StepPart.objects.get(step=self.step), StepPart.objects.get(step=self.after)
         cases = [
             (earlier, at(12, 7, 6), "in the future"),
-            (earlier, at(12, 7, 5), "done after it"),  # would end 07:00, the later one 06:45
-            (later, at(12, 6, 10), "Move that one first"),
+            (earlier, at(12, 7, 5), "comes after this block"),  # would end 07:00, the later one 06:45
+            (later, at(12, 6, 10), "Correct its time first"),
         ]
         for part, start, message in cases:
             with self.subTest(message), self.assertRaisesMessage(PlannerError, message):
@@ -400,14 +400,14 @@ class PartlyDoneTests(FrozenClockMixin, TestCase):
     def test_what_is_refused(self) -> None:
         later = StepPart.objects.get(step=self.after)
         cases = [
-            (self.part, 0, "hour", "at least 5"),
-            (self.part, 116, "hour", "leave at least 5"),
-            (self.part, 120, "hour", "mark it as finished"),
+            (self.part, 0, "hour", "Enter a number from 5 to 115 minutes."),
+            (self.part, 116, "hour", "Enter a number from 5 to 115 minutes."),
+            (self.part, 120, "hour", "Enter a number from 5 to 115 minutes."),
             (self.part, 60, "", "Choose when"),
-            (later, 30, "hour", "earlier steps"),
+            (later, 30, "hour", "Complete “Step 1” first."),
         ]
         for part, minutes, resume, message in cases:
-            with self.subTest(message), self.assertRaisesMessage(PlannerError, message):
+            with self.subTest(minutes), self.assertRaisesMessage(PlannerError, message):
                 editing.set_part_partly_done(part, minutes, resume, at(12, 7, 8))
         self.assertEqual(self.progress(), [(at(12, 7, 7), at(12, 7, 9), False)])
 

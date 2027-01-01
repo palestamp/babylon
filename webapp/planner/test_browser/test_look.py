@@ -26,7 +26,7 @@ class TestLook(BrowserTestCase):
                 color=color,
             )
         self.page.goto(self.url(reverse("planner:settings")))
-        self.page.get_by_text("Look of events in the week").click()
+        self.page.get_by_text("Week appearance").click()
         sample = self.page.locator(".look-preview .week-event", has_text="Call")
         expect(sample).to_have_css("background-color", "rgb(255, 234, 129)")
         expect(sample).to_have_css("border-left-color", "rgb(177, 131, 5)")
@@ -48,9 +48,9 @@ class TestLook(BrowserTestCase):
         preview = self.page.locator(".look-preview")
         expect(preview).to_have_attribute("data-pattern", "grain")
 
-        size = self.page.get_by_label("Size of the clouds")
+        size = self.page.get_by_label("Cloud size")
         expect(size).to_be_hidden()  # folded away until you want it
-        self.page.get_by_text("Look of events in the week").click()
+        self.page.get_by_text("Week appearance").click()
         with self.page.expect_response(lambda response: response.url.endswith("/5/4.webp")) as drawn:
             size.press("ArrowRight")
         self.assertTrue(drawn.value.ok)
@@ -65,7 +65,7 @@ class TestLook(BrowserTestCase):
         expect(preview).to_have_attribute("data-pattern", "none")
 
         self.page.get_by_label("Thin lines").check()
-        self.page.get_by_label("From the bottom").check()
+        self.page.get_by_label("Bottom", exact=True).check()
 
         expect(preview).to_have_attribute("data-pattern", "lines")
         expect(preview).to_have_attribute("data-shape", "bottom")
@@ -73,7 +73,7 @@ class TestLook(BrowserTestCase):
         self.assertEqual(config.look()["pattern"], "grain")  # nothing is saved yet
         self.assert_accessible()
 
-        self.page.locator("#settings").get_by_role("button", name="save").click()
+        self.page.locator("#settings").get_by_role("button", name="Save changes").click()
         expect(self.page.locator("#messages")).to_contain_text("Pattern changed from grain to thin lines")
         self.page.goto(self.url(reverse("planner:week")) + f"?start={start:%Y-%m-%d}")
         mask = "e => getComputedStyle(e, '::before').maskImage"

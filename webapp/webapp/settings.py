@@ -318,7 +318,7 @@ FEEDBACK_GITHUB_REPO = os.environ.get("GITHUB_FEEDBACK_REPO", "palestamp/babylon
 
 # Planner: the energy economy of activities marked draining. A chain block is at most PLANNER_MAX_BLOCK_MINUTES
 # long and a day holds at most PLANNER_MAX_DAILY_MINUTES of chain work (0 turns a limit off); after any
-# draining block (a fixed event counts as at most a full block) rest is PLANNER_REST_MINUTES_PER_HOUR per hour.
+# draining block rest is PLANNER_REST_MINUTES_PER_HOUR per hour, up to the maximum on the settings page.
 PLANNER_MAX_BLOCK_MINUTES = int(os.environ.get("PLANNER_MAX_BLOCK_MINUTES", "120"))
 PLANNER_MAX_DAILY_MINUTES = int(os.environ.get("PLANNER_MAX_DAILY_MINUTES", "300"))
 PLANNER_REST_MINUTES_PER_HOUR = int(os.environ.get("PLANNER_REST_MINUTES_PER_HOUR", "15"))

@@ -85,9 +85,9 @@ class PageActionTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:week"))
 
         self.assertContains(page, "week-detail")
-        self.assertContains(page, "Move to…")
+        self.assertContains(page, "Change hours")
         self.assertContains(page, 'name="end"')  # start and end time
-        self.assertContains(page, "open project")
+        self.assertContains(page, "Open project")
         self.assertNotContains(page, "start now")  # parts are pinned only by moving them
         self.assertContains(page, 'name="next" value="/planner/"')
 
@@ -113,8 +113,8 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
         week = self.client.get(reverse("planner:week"))
 
         reasons = " | ".join(d.get("why", "") for d in dialogs(week.content.decode()).values())
-        self.assertIn('the next "18:00-22:00" starts', reasons)
-        self.assertIn("right after step 1", reasons)
+        self.assertIn("Your 18:00-22:00 schedule begins at 18:00.", reasons)
+        self.assertIn("“Step 1” must be completed first.", reasons)
 
     def test_an_event_under_another_says_what_it_overlaps_and_no_reason(self) -> None:
         make_work(priority=90)
@@ -123,7 +123,7 @@ class WhyOnThePagesTests(FrozenClockMixin, TestCase):
         shown = dialogs(self.client.get(reverse("planner:week")).content.decode()).values()
 
         [dentist] = [item for item in shown if item.get("series") == "Dentist"]
-        self.assertEqual((dentist.get("overlap"), dentist.get("why")), ("overlaps Work 10:00-11:00", None))
+        self.assertEqual((dentist.get("overlap"), dentist.get("why")), ("Overlaps with “Work”.", None))
 
     def test_the_series_page_leaves_the_reasons_to_the_week(self) -> None:
         self.assertNotContains(self.client.get(reverse("planner:series_detail", args=[self.chain.pk])), "why here")

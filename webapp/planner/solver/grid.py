@@ -65,6 +65,16 @@ class Clock:
         """The index of the local day a minute is in (the first or last day for anything outside)."""
         return min(max(bisect_right(self.midnights, minute) - 1, 0), len(self.days) - 2)
 
+    def energy(self, spans: Iterable[Span]) -> dict[int, int]:
+        """Draining minutes per local day. Merge overlaps before splitting at local midnight."""
+        used: dict[int, int] = defaultdict(int)
+        for start, end in merged(spans):
+            for day in range(self.day(start), self.day(end - 1) + 1):
+                minutes = min(end, self.midnights[day + 1]) - max(start, self.midnights[day])
+                if minutes > 0:
+                    used[day] += minutes
+        return used
+
 
 @dataclass(eq=False)
 class Piece:
@@ -121,13 +131,24 @@ class Calendar:
         self.most_rest = self.rest(NEVER)
         self.events = sorted(events, key=lambda event: (event.start, event.end))
         self.pieces: dict[int, list[Piece]] = defaultdict(list)  # day -> the parts that matter on it
-        self.load: dict[int, int] = defaultdict(int)  # day -> minutes of draining work
+        self.load: dict[int, int] = {}  # filled by reserve() before placing any flexible work
         self.label_times = {label: merged(times) for label, times in (label_times or {}).items()}
         self._gaps: dict[tuple[str, Label | None], list[Gap]] = {}
 
+    def reserve(self, held: Iterable[Piece]) -> None:
+        """Events, completed work and fixed blocks can overlap. Reserve their combined time once.
+        All later additions and removals are flexible work, which must fit outside these times."""
+        spans = [(e.start, e.end) for e in self.events if e.draining]
+        for piece in held:
+            for day in self._days(piece, self.most_rest):
+                self.pieces[day].append(piece)
+            if piece.draining:
+                spans.append((piece.start, piece.end))
+        self.load = self.clock.energy(spans)
+
     def rest(self, length: int) -> int:
         """What a draining block of this length earns before the next one."""
-        return minutes_up(self.limits.rest_for(timedelta(minutes=min(length, 24 * 60))))
+        return minutes_up(self.limits.rest_for(timedelta(minutes=length)))
 
     def _days(self, piece: Piece, margin: int) -> range:
         return range(self.clock.day(piece.start - margin), self.clock.day(piece.end + margin) + 1)

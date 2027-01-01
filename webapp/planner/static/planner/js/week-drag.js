@@ -13,8 +13,8 @@
   // the rest a draining block of this length earns (the same rule as the planner's), shown as a strip under it
   function showRest(block, minutes) {
     let ghost = root.querySelector(".week-rest.ghost");
-    const perHour = Number(grid().dataset.restPerHour), cap = Number(grid().dataset.restCap);
-    const rest = block.dataset.draining && perHour ? Math.ceil((Math.min(minutes, cap) * perHour) / 60 / SNAP) * SNAP : 0;
+    const perHour = Number(grid().dataset.restPerHour), longest = Number(grid().dataset.maxRest);
+    const rest = block.dataset.draining && perHour ? Math.min(Math.ceil((minutes * perHour) / 60 / SNAP) * SNAP, longest) : 0;
     if (!rest) { if (ghost) ghost.remove(); return; }
     if (!ghost) {
       ghost = document.createElement("div");
@@ -25,7 +25,7 @@
     const box = block.getBoundingClientRect();
     const column = grid().querySelector(".week-col").getBoundingClientRect().height;
     ghost.style.setProperty("--series", getComputedStyle(block).getPropertyValue("--edge"));
-    ghost.title = `rest ${rest} min: no other draining block can start here`;
+    ghost.title = `${rest} min of rest before the next draining activity.`;
     Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.bottom}px`, width: `${box.width}px`, height: `${(rest / WEEK_SPAN) * column}px` });
   }
   const hideRest = () => { root.classList.remove("busy"); root.querySelector(".week-rest.ghost")?.remove(); };
@@ -189,7 +189,7 @@
       showRest(drag.block, drag.to);
       const label = tip();
       label.hidden = false;
-      label.textContent = `until ${hhmm(drag.local, drag.to)} – ${span(drag.to)}`;
+      label.textContent = `Until ${hhmm(drag.local, drag.to)} · ${span(drag.to)}`;
       label.style.left = `${event.clientX + 14}px`;
       label.style.top = `${event.clientY + 14}px`;
       return;
@@ -202,7 +202,7 @@
     const label = tip();
     label.hidden = !where && !turn;
     if (label.hidden) return;
-    label.textContent = turn ? `hold for the ${turn.way} week` : `${where.date} ${where.time}`;
+    label.textContent = turn ? `Hold for the ${turn.way} week` : `${window.PlannerEditors.dayOf(where.date)}, ${where.time}`;
     label.style.left = `${Math.min(event.clientX + 14, window.innerWidth - label.offsetWidth - 4)}px`;
     label.style.top = `${event.clientY + 14}px`;
   }
@@ -216,12 +216,16 @@
 
   // what a drop is about, when that isn't clear; `null` is to cancel
   const EVENTS = [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]];
+  const HOURS = [["one", "These hours only"], ["following", "These and following hours"], ["all", "All repeating hours"], [null, "Cancel"]];
   function ask(question, choices, x, y, notes = []) {
     return new Promise((resolve) => {
       const box = document.createElement("div");
       box.className = "week-scope";
       box.setAttribute("role", "dialog");
       box.setAttribute("aria-label", question);
+      const head = document.createElement("strong");
+      head.textContent = question;
+      box.appendChild(head);
       for (const text of notes) {
         const note = document.createElement("p");
         note.textContent = text;
@@ -229,39 +233,54 @@
       }
       const done = (value) => { box.remove(); document.removeEventListener("keydown", onKey, true); resolve(value); };
       const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
-      for (const [value, text] of choices) {
+      for (const [value, text, consequence] of choices) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = value ? "btn btn-default btn-sm" : "btn btn-link btn-sm";
         button.textContent = text;
         button.addEventListener("click", () => done(value));
         box.appendChild(button);
+        if (consequence) {
+          const said = document.createElement("small");
+          said.id = `week-scope-${value}`;
+          said.textContent = consequence;
+          button.setAttribute("aria-describedby", said.id);
+          box.appendChild(said);
+        }
       }
-      box.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
-      box.style.top = `${Math.min(y, window.innerHeight - 160)}px`;
       document.addEventListener("keydown", onKey, true);
       root.appendChild(box);
+      // beside the pointer, but whole on the screen: how tall it is depends on what it says
+      const inside = (at, size, room) => `${Math.max(8, Math.min(at, room - size - 8))}px`;
+      box.style.left = inside(x, box.offsetWidth, window.innerWidth);
+      box.style.top = inside(y, box.offsetHeight, window.innerHeight);
       box.querySelector("button").focus();
     });
   }
 
   // A part of a step put at `start`: fix it there, or (one of several, put later) let the rest of its step begin there,
-  // or the rest would fill the time it leaves. What that does to the step's window is said first. Null: cancelled.
+  // or the rest would fill the time it leaves. What that runs into is said first. Null: cancelled.
   async function askPart(block, step, start, minutes, event) {
     if (!step || step.planned?.fix?.done) return "part"; // (finished work has no window)
-    const { startLocal } = block.dataset, { conflicts } = window.PlannerEditors;
+    const { startLocal } = block.dataset, { conflicts, lasting, dayOf, preview } = window.PlannerEditors;
     const { early, late } = conflicts(step, start, minutes);
     const moves = start !== startLocal, rest = Boolean(block.dataset.stepMove) && start > startLocal;
+    const [date, clock] = start.split("T"), there = `${dayOf(start)} at ${clock}`;
     const notes = [];
-    if (moves && early) notes.push(`This is before the earliest start, ${early.said}. That would move here too.`);
+    if (moves && early) notes.push(`This will also change the step's earliest start to ${date === startLocal.slice(0, 10) ? clock : there}.`);
     if (late && !conflicts(step, startLocal, Number(block.dataset.minutes)).late) {
-      notes.push(late.whose === "the deadline" ? `It would end after the deadline, ${late.said}.` : `It would end too late: ${late.said}.`);
+      const end = Date.parse(`${start}Z`) + minutes * 60000;
+      notes.push(`This block will finish ${lasting((end - Date.parse(`${late.at}Z`)) / 60000)} after ${late.whose}.`);
     }
+    if (step.planned?.fix?.preview) notes.push(...await preview(step.planned.fix.preview, start, minutes));
     if (!rest && !notes.length) return "part";
-    const choices = [["part", rest ? "Fix this part here" : moves ? "Fix it here anyway" : "Change it anyway"]];
+    const choices = [["part", rest ? "Fix this block here" : moves ? "Fix it here anyway" : "Change it anyway", rest ? "Other blocks may still be scheduled earlier." : ""]];
     const closes = step.window?.deadline?.at;
-    if (rest && !(closes && closes <= start)) choices.push(["step", "Set the step\u2019s earliest start here"]);
-    return ask("fix this part, or start the rest of the step here", [...choices, [null, "Cancel"]], event.clientX, event.clientY, notes);
+    if (rest && !(closes && closes <= start)) {
+      choices.push(["step", "Start remaining work here", `No remaining work on this step will be scheduled before ${there}.`]);
+    }
+    const question = rest ? "What would you like to move?" : moves ? "Fix this block here?" : "Change this block?";
+    return ask(question, [...choices, [null, "Cancel"]], event.clientX, event.clientY, notes);
   }
 
   function finish(event, cancel) {
@@ -282,7 +301,7 @@
     const put = async (change) => {
       const values = { kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", ...change };
       if (block.dataset.recurring) {
-        const scope = await ask("change which events", EVENTS, event.clientX, event.clientY);
+        const scope = await ask("Apply changes to", block.dataset.kind === "label" ? HOURS : EVENTS, event.clientX, event.clientY);
         if (!scope) { putBack(block, from); return; }
         values.scope = scope;
       }
@@ -346,7 +365,7 @@
     Object.assign(choosing.mark.style, { top: `${((from - DAY_START) / WEEK_SPAN) * 100}%`, height: `${((until - from) / WEEK_SPAN) * 100}%` });
     const label = tip();
     label.hidden = false;
-    label.textContent = `${clock(from)}–${clock(until % (24 * 60))} – ${span(until - from)}`;
+    label.textContent = `${clock(from)}–${clock(until % (24 * 60))} · ${span(until - from)}`;
     label.style.left = `${Math.min(event.clientX + 14, window.innerWidth - label.offsetWidth - 4)}px`;
     label.style.top = `${event.clientY + 14}px`;
   });

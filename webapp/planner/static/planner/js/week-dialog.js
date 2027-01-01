@@ -1,5 +1,25 @@
 /* The week's one dialog: which block is open, its data (`planner/dialogs.py`), and where the focus goes. */
 document.addEventListener("alpine:init", () => {
+  // the budget of a day in its head: what the one you type would mean. `fixed`: minutes that stay whatever it is
+  Alpine.data("dayBudget", (fixed) => ({
+    minutes: "",
+    unlimited: false,
+
+    init() {
+      this.minutes = this.$el.dataset.minutes;
+      this.unlimited = this.minutes === "";
+    },
+
+    get said() {
+      const typed = String(this.minutes ?? "").trim();
+      if (this.unlimited || !/^\d+$/.test(typed)) return "";
+      const budget = Number(typed), { lasting } = window.PlannerEditors, said = [];
+      if (!budget) said.push("The planner won't schedule draining work automatically on this day. Fixed activities will remain.");
+      if (fixed > budget) said.push(`Fixed activities already account for ${lasting(fixed)}. Your budget will be exceeded by ${lasting(fixed - budget)}.`);
+      return said.join(" ");
+    },
+  }));
+
   Alpine.data("plannerWeek", () => ({
     selected: null,
     opener: null,

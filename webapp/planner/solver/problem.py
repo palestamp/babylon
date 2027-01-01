@@ -11,7 +11,7 @@ DEFAULT_HORIZON = timedelta(days=365)  # nothing is placed further ahead than th
 LOOKBACK = timedelta(days=30)  # past occurrences kept for display
 SLOT_SECONDS = 300  # step starts are rounded up to 5 minutes
 SLOT = timedelta(seconds=SLOT_SECONDS)
-FULL_BLOCK = timedelta(hours=2)  # the most effort one block earns rest for, however long it may be
+MAX_REST = timedelta(minutes=30)  # the longest rest, however long the block before it was
 LONG_AGO = datetime.min.replace(tzinfo=UTC)
 
 
@@ -24,33 +24,29 @@ class Kind(StrEnum):
 
 @dataclass(frozen=True)
 class Limits:
-    """How long one part may be (of any chain), how much draining chain work a day holds (`daily`, or a day's own
+    """How long one part may be (of any chain), how much draining activity a day holds (`daily`, or a day's own
     budget in `days`), and the rest a draining block earns before the next one."""
 
     block: timedelta | None = None  # the longest single part
     daily: timedelta | None = None  # the most in one local day
     rest_per_hour: int = 0  # minutes of rest earned per hour of effort
-    full_block: timedelta = FULL_BLOCK  # the most effort that earns rest (less when `block` is shorter)
+    max_rest: timedelta = MAX_REST  # the longest rest, a multiple of 5 minutes
     freeze: timedelta = timedelta()  # parts starting within this of now keep their time (0: off)
-    days: Mapping[date, timedelta] = field(default_factory=dict, hash=False)  # local days with a budget of their own
+    days: Mapping[date, timedelta | None] = field(
+        default_factory=dict, hash=False
+    )  # local days with a budget of their own
 
     def daily_on(self, day: date) -> timedelta | None:
-        """The most draining chain work on one local day (None: no limit)."""
+        """The most draining activity on one local day (None: no limit)."""
         return self.days.get(day, self.daily)
 
-    @property
-    def tiring(self) -> timedelta:
-        """The most effort that counts for rest: a full block, or the longest block when that is shorter."""
-        return min(self.full_block, self.block or self.full_block)
-
     def rest_for(self, length: timedelta) -> timedelta:
-        """Rest after a draining block of `length`. Nothing drains more than a full block, so a long fixed event
-        (Work) or a longer block counts as at most `tiring`. Rounded up to the 5-minute grid."""
+        """Rest after a draining block of `length`: earned by the hour, rounded up to the 5-minute grid, and never
+        longer than `max_rest`, also after a long fixed event (Work)."""
         if self.rest_per_hour <= 0:
             return timedelta()
-        effort = min(length, self.tiring)
-        slots = math.ceil(effort.total_seconds() / 60 * self.rest_per_hour / 60 / (SLOT_SECONDS / 60))
-        return timedelta(seconds=slots * SLOT_SECONDS)
+        slots = math.ceil(length.total_seconds() / 60 * self.rest_per_hour / 60 / (SLOT_SECONDS / 60))
+        return min(timedelta(seconds=slots * SLOT_SECONDS), self.max_rest)
 
 
 NO_LIMITS = Limits()

@@ -135,7 +135,7 @@ class RetimeTests(FrozenClockMixin, TestCase):
             editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 9), 60, "all")
 
     def test_a_scope_that_does_not_exist_is_refused(self) -> None:
-        with self.assertRaisesMessage(PlannerError, "this and the following"):
+        with self.assertRaisesMessage(PlannerError, "this and following events"):
             editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 10), 60, "everything")
 
     def test_a_shift_of_a_week_or_more_is_refused(self) -> None:
@@ -146,7 +146,7 @@ class RetimeTests(FrozenClockMixin, TestCase):
         monthly = make_work(title="Rent", rrule="FREQ=MONTHLY;BYMONTHDAY=15", start=at(12, 15, 9))
         replan(NOW)
 
-        with self.assertRaisesMessage(PlannerError, "names its days"):
+        with self.assertRaisesMessage(PlannerError, "sets specific days"):
             editing.place_occurrence(monthly, at(12, 15, 9), at(12, 16, 9), 60, "all")
 
     def test_the_time_of_day_keeps_across_daylight_saving(self) -> None:

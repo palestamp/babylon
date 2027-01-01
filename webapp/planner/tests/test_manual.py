@@ -36,9 +36,9 @@ class ManualPartTests(FrozenClockMixin, TestCase):
     def test_pins_of_a_chain_stay_in_order(self) -> None:
         editing.place_part(self.second.parts.get(), at(12, 8, 19))
 
-        with self.assertRaisesMessage(PlannerError, "Step 2 has a fixed time until Tue 8 Dec 20:00"):
+        with self.assertRaisesMessage(PlannerError, "“Step 2” is fixed until Tuesday at 20:00."):
             editing.place_part(self.third.parts.get(), at(12, 8, 19, 30))
-        with self.assertRaisesMessage(PlannerError, "Step 2 comes after it and is fixed at Tue 8 Dec 19:00"):
+        with self.assertRaisesMessage(PlannerError, "“Step 2” comes later and is fixed on Tuesday at 19:00."):
             editing.place_part(self.first.parts.get(), at(12, 8, 18, 30))
 
     def test_unpinning_gives_it_back_to_the_planner(self) -> None:
@@ -145,7 +145,7 @@ class ManualOccurrenceTests(FrozenClockMixin, TestCase):
     def test_chains_are_not_moved_as_occurrences(self) -> None:
         chain = make_chain(1)
 
-        with self.assertRaisesMessage(PlannerError, "moved one by one"):
+        with self.assertRaisesMessage(PlannerError, "Blocks of a step are moved individually."):
             editing.place_occurrence(chain, at(12, 7, 18), at(12, 8, 18))
 
 
@@ -209,7 +209,7 @@ class ManualPageTests(FrozenClockMixin, TestCase):
             follow=True,
         )
 
-        self.assertContains(response, "Step 1 has a fixed time until")
+        self.assertContains(response, "“Step 1” is fixed until Monday at")
         self.assertEqual(second.parts.get().start, at(12, 7, 19))
 
 
@@ -289,10 +289,14 @@ class ResizeTests(FrozenClockMixin, TestCase):
     def test_resizing_is_checked(self) -> None:
         work = make_work()
 
-        for minutes, message in ((3, "shorter than"), (2000, "longer than a day"), (540, "Nothing changed")):
+        for minutes, message in (
+            (3, "The duration must be at least 5 minutes."),
+            (2000, "The duration can't be longer than 24 hours."),
+            (540, "Nothing changed"),
+        ):
             with self.subTest(minutes), self.assertRaisesMessage(PlannerError, message):
                 editing.place_occurrence(work, at(12, 8, 9), minutes=minutes)
-        with self.assertRaisesMessage(PlannerError, "one by one"):
+        with self.assertRaisesMessage(PlannerError, "Blocks of a step are moved individually."):
             editing.place_occurrence(make_chain(1), at(12, 7, 18), minutes=30)
 
     def test_resizing_a_part_changes_the_steps_work_without_holding_it(self) -> None:
@@ -318,7 +322,7 @@ class ResizeTests(FrozenClockMixin, TestCase):
         StepPart.objects.create(step=step, index=0, start=at(12, 8, 9), end=at(12, 8, 10), done_at=at(12, 8, 10))
         two = StepPart.objects.create(step=step, index=1, start=at(12, 8, 14), end=at(12, 8, 15))
 
-        with self.assertRaisesMessage(PlannerError, "shorter than 30"):
+        with self.assertRaisesMessage(PlannerError, "Blocks of this step must be at least 30 minutes."):
             editing.place_part(two, minutes=20)
         editing.place_part(two, minutes=90)
 
@@ -347,8 +351,8 @@ class ResizeTests(FrozenClockMixin, TestCase):
         )
 
         self.assertEqual(chain.steps.get().duration_minutes, 90)
-        self.assertContains(refused, "shorter than")
-        self.assertContains(garbage, "not a length")
+        self.assertContains(refused, "must be at least")
+        self.assertContains(garbage, "Enter the duration in minutes.")
 
     def test_only_blocks_you_can_move_get_a_resize_handle(self) -> None:
         make_chain(1)
@@ -389,7 +393,7 @@ class DialogTests(FrozenClockMixin, TestCase):
         page = self.week()
 
         offered = [(step.get("finish", {}).get("label"), step.get("blocked")) for step in week_steps(page)]
-        self.assertEqual(offered, [("Finish step", None), (None, "Finish step 1, Step 1, first.")])
+        self.assertEqual(offered, [("Complete step", None), (None, "Complete “Step 1” first.")])
         self.assertNotIn("start now", page)
 
     def test_a_pinned_part_whose_time_is_over_can_still_be_finished(self) -> None:
@@ -464,9 +468,9 @@ class RescheduleTests(FrozenClockMixin, TestCase):
         assert second is not None
         part = second.parts.get()
 
-        with self.assertRaisesMessage(PlannerError, "Step 1 has a fixed time until"):
+        with self.assertRaisesMessage(PlannerError, "“Step 1” is fixed until Monday at"):
             editing.place_part(part, at(12, 7, 17), 180)
-        with self.assertRaisesMessage(PlannerError, "shorter than"):
+        with self.assertRaisesMessage(PlannerError, "must be at least"):
             editing.place_part(part, at(12, 9, 19), 2)
 
         self.assertEqual(Step.objects.get(pk=second.pk).duration_minutes, 60)
@@ -509,7 +513,7 @@ class RescheduleTests(FrozenClockMixin, TestCase):
 
         shown = next(o for o in make_plan(NOW).occurrences if o.series == sleep)
         self.assertEqual((shown.start, shown.end), (at(12, 8, 23), at(12, 9, 7, 30)))
-        self.assertContains(bad, "Pick a date, a start time and an end time")
+        self.assertContains(bad, "Enter a date, a start time and an end time.")
 
 
 class StepOrderTests(FrozenClockMixin, TestCase):
@@ -549,11 +553,13 @@ class StepOrderTests(FrozenClockMixin, TestCase):
     def test_work_you_started_stays_and_nothing_goes_in_front_of_it(self) -> None:
         editing.set_done(self.steps[0], True, at(12, 7, 18, 30))
 
-        with self.assertRaisesMessage(PlannerError, "under way"):
+        with self.assertRaisesMessage(PlannerError, "already in progress"):
             editing.move_step_to(self.steps[0], 3)
-        with self.assertRaisesMessage(PlannerError, "in front of work you already started"):
+        with self.assertRaisesMessage(
+            PlannerError, "Earlier steps are already in progress. Choose position 2 or later."
+        ):
             editing.move_step_to(self.steps[2], 1)
-        with self.assertRaisesMessage(PlannerError, "already there"):
+        with self.assertRaisesMessage(PlannerError, "This step is already in that position."):
             editing.move_step_to(self.steps[1], 2)
         editing.move_step_to(self.steps[3], 2)
 
@@ -566,7 +572,7 @@ class StepOrderTests(FrozenClockMixin, TestCase):
         StepPart.objects.create(step=first, index=0, start=at(12, 7, 9), end=at(12, 7, 10), done_at=at(12, 7, 10))
         StepPart.objects.create(step=first, index=1, start=at(12, 7, 11), end=at(12, 7, 12))
 
-        with self.assertRaisesMessage(PlannerError, "under way"):
+        with self.assertRaisesMessage(PlannerError, "already in progress"):
             editing.move_step_to(first, 2)
 
     def test_a_new_step_goes_after_a_chosen_step_but_not_in_front_of_started_work(self) -> None:
@@ -585,7 +591,7 @@ class StepOrderTests(FrozenClockMixin, TestCase):
 
         editing.set_done(self.steps[0], True, at(12, 7, 18, 30))
         editing.set_done(Step.objects.get(title="Inserted"), True, at(12, 7, 19))
-        with self.assertRaisesMessage(PlannerError, "before work you already started"):
+        with self.assertRaisesMessage(PlannerError, "already started later steps"):
             editing.add_step(self.chain, form("Too early"), after=self.steps[0].pk)
 
     def test_the_view_reorders_by_place_and_by_direction_and_undo_restores_it(self) -> None:
@@ -600,7 +606,7 @@ class StepOrderTests(FrozenClockMixin, TestCase):
         bad = self.client.post(url, {"to": "soon", "next": "/planner/"}, follow=True)
         self.client.post(reverse("planner:undo"), {"next": "/planner/"})
 
-        self.assertContains(bad, "not a place in the list")
+        self.assertContains(bad, "Choose a position in the list.")
         self.assertEqual(self.order()[0], "Step 3")  # the last move is undone, the first remains
 
     def test_the_series_page_offers_the_grip_and_places_only_where_allowed(self) -> None:

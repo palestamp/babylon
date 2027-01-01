@@ -5,7 +5,7 @@ from datetime import datetime
 from ...models import LabelTime, Series
 from ..scheduler import Plan
 
-IMPORTED = "This event comes from Google Calendar: change it there."
+IMPORTED = "This event is synced from Google Calendar. Change it there."
 LOCAL_FIELDS = {"priority", "draining", "color", "show_on_year"}  # what you may change on an imported series
 
 MIN_LENGTH = 5  # minutes
@@ -24,9 +24,9 @@ def local_only(series: Series | LabelTime) -> None:
 
 def check_length(minutes: int) -> None:
     if minutes < MIN_LENGTH:
-        raise PlannerError(f"An event can't be shorter than {MIN_LENGTH} minutes.")
+        raise PlannerError(f"The duration must be at least {MIN_LENGTH} minutes.")
     if minutes > MAX_LENGTH:
-        raise PlannerError("An event can't be longer than a day.")
+        raise PlannerError("The duration can't be longer than 24 hours.")
 
 
 def overlapping(plan: Plan, start: datetime, end: datetime, exclude: int) -> list[str]:

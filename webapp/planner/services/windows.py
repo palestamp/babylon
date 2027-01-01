@@ -8,19 +8,31 @@ from datetime import date, datetime, time, timedelta
 from django.utils import timezone
 
 from ..models import Series, Step
+from ..solver import Times, counted, day_name, quoted
 
 
 @dataclass(frozen=True)
 class Limit:
-    """A deadline, and whose it is: "" for the step's own, else "the project" or "step 5"."""
+    """A deadline, and whose it is: the step's own, a `later` step's, or the project's."""
 
     moment: datetime
-    source: str = ""
+    source: str = ""  # "" for the step's own, else "the project" or "“Review vocabulary”"
+    later: bool = False  # it is a later step's
 
     @property
     def whose(self) -> str:
-        """ "the deadline", "the project's deadline", "step 5's deadline"."""
+        """ "the deadline", "the project's deadline", "the deadline of “Review vocabulary”"."""
+        if self.later:
+            return f"the deadline of {self.source}"
         return f"{self.source}'s deadline" if self.source else "the deadline"
+
+    @property
+    def said(self) -> str:
+        """What it asks of an earlier step, or of any step of the project."""
+        due = due_on(self.moment)
+        if self.later:
+            return f"This step must be completed before {self.source}, which is due on {due}."
+        return f"The project is due on {due}, so this step must be completed by then."
 
 
 def own_start(step: Step, now: datetime) -> datetime | None:
@@ -43,7 +55,7 @@ def inherited_deadlines(series: Series, ordered: Sequence[Step]) -> dict[int, Li
         if limit is not None:
             found[step.pk] = limit
         if step.deadline is not None and (limit is None or step.deadline <= limit.moment):
-            limit = Limit(step.deadline, f"step {step.position}")
+            limit = Limit(step.deadline, quoted([step.title]), later=True)
     return found
 
 
@@ -84,6 +96,67 @@ def deadline_said(moment: datetime) -> str:
     day = last_day(moment)
     assert day is not None
     return f"{day_said(day)} · {timezone.localtime(moment):%H:%M}" if timed(moment) else day_said(day)
+
+
+def date_said(moment: datetime, ends: bool = False) -> str:
+    """One end of a step's dates, as short as it can be: "Fri 8 Jan", "Fri 8 Jan · 18:00". The year only when it is more
+    than half a year away; a deadline (`ends`) at 23:59 is its whole day."""
+    clock = timezone.localtime(moment).time()
+    day = (last_day(moment) if ends else None) or timezone.localdate(moment)
+    year = f" {day.year}" if abs(day - timezone.localdate()) > timedelta(days=182) else ""
+    whole = not timed(moment) or (ends and (clock.hour, clock.minute) == (23, 59))
+    return f"{day:%a} {day.day} {day:%b}{year}" + ("" if whole else f" · {clock:%H:%M}")
+
+
+def full_day(day: date) -> str:
+    """ "15 January", with the year when it is another one than now."""
+    return f"{day.day} {day:%B}" + (f" {day.year}" if day.year != timezone.localdate().year else "")
+
+
+def days_said(first: datetime, last: datetime) -> str:
+    """ "4 January – 26 March 2027", or one day; both years when they differ."""
+    begins, ends = timezone.localdate(first), timezone.localdate(last)
+    until = f"{ends.day} {ends:%B %Y}"
+    if begins == ends:
+        return until
+    return f"{begins.day} {begins:%B}{f' {begins.year}' if begins.year != ends.year else ''} – {until}"
+
+
+def starts_on(moment: datetime) -> str:
+    """ "15 January", or "15 January at 14:00"."""
+    local = timezone.localtime(moment)
+    return full_day(local.date()) + (f" at {local:%H:%M}" if timed(moment) else "")
+
+
+def due_on(moment: datetime) -> str:
+    """The same for a deadline: one that includes a whole day is called by that day."""
+    day = last_day(moment)
+    assert day is not None
+    return starts_on(moment) if timed(moment) else full_day(day)
+
+
+def times_now() -> Times:
+    """Moments in words, as seen from now."""
+    now = timezone.now()
+    return Times(now, now, timezone.get_current_timezone())
+
+
+def at_said(moment: datetime) -> str:
+    """ "at 14:00" today, "on Tuesday at 14:00", or "on Tuesday 15 December at 14:00"."""
+    return times_now().at(moment)
+
+
+def on_day(moment: datetime) -> str:
+    """ "Monday at 17:00", or "Monday 15 December at 17:00"."""
+    local = timezone.localtime(moment)
+    return f"{day_name(local.date(), timezone.localdate())} at {local:%H:%M}"
+
+
+def lasting(minutes: int) -> str:
+    """A length in a sentence: "45 minutes", "4 hours", "1 hour 30 minutes"."""
+    hours, rest = divmod(minutes, 60)
+    said = [counted(hours, "hour") if hours else "", counted(rest, "minute") if rest or not hours else ""]
+    return " ".join(filter(None, said))
 
 
 def span_said(start: datetime, end: datetime) -> str:

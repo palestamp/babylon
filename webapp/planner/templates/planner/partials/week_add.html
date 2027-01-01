@@ -1,12 +1,12 @@
 {# The week's short form of a new event, project or step (`adding`, see `week-dialog.js`), built anew each time. What is wrong with it is shown in `.add-errors` and what was typed stays (`week-save.js`). #}
 <template x-for="kind in (adding ? [adding.kind] : [])" :key="kind">
-  <div class="week-modal week-new" role="dialog" aria-modal="true" :aria-label="`new ${kind}`" x-init="$nextTick(() => $el.querySelector('[name=title], .new-project')?.focus())" @keydown.tab="keepFocus($event, $el)">
+  <div class="week-modal week-new" role="dialog" aria-modal="true" :aria-label="`New ${kind}`" x-init="$nextTick(() => $el.querySelector('[name=title], .new-project')?.focus())" @keydown.tab="keepFocus($event, $el)">
     <div class="week-modal-backdrop" @click="close()"></div>
     <div class="week-detail">
-      <button type="button" class="modal-close" @click="close()" aria-label="close">&times;</button>
+      <button type="button" class="modal-close" @click="close()" aria-label="Close">&times;</button>
       <header class="modal-head"><h3 x-text="`New ${kind}`"></h3></header>
       <template x-if="kind === 'step' && !adding.projects.length">
-        <p>A step belongs to a project, and there are none yet. <button type="button" class="btn btn-link btn-sm p-0 new-project" @click="add({ kind: 'project' })">Create a project</button></p>
+        <p><button type="button" class="btn btn-link btn-sm p-0 new-project" @click="add({ kind: 'project' })">Create a project</button> before adding a step.</p>
       </template>
       <template x-if="kind !== 'step' || adding.projects.length">
         <form method="post" :action="kind === 'step' ? '{% url 'planner:quick_step' %}' : '{% url 'planner:quick_series' %}'" autocomplete="off">
@@ -24,21 +24,21 @@
           <div class="modal-fields">
             <template x-if="kind === 'event'">
               <span class="add-when">
-                <input type="date" name="date" class="form-control form-control-sm" x-model="adding.date" aria-label="date" required />
-                <input type="time" name="time" class="form-control form-control-sm" x-model="adding.time" aria-label="start time" required />
+                <input type="date" name="date" class="form-control form-control-sm" x-model="adding.date" aria-label="Date" required />
+                <input type="time" name="time" class="form-control form-control-sm" x-model="adding.time" aria-label="Start time" required />
               </span>
             </template>
             <template x-if="kind !== 'project'">
-              <label class="add-length"><input type="number" name="minutes" class="form-control form-control-sm planner-minutes" x-model="adding.minutes" min="5" max="1440" required aria-label="duration in minutes" /> min</label>
+              <label class="add-length"><input type="number" name="minutes" class="form-control form-control-sm planner-minutes" x-model="adding.minutes" min="5" max="1440" required aria-label="Duration (min)" /> min</label>
             </template>
           </div>
           <footer class="modal-foot">
             <div class="modal-primary">
-              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+              <button type="submit" class="btn btn-primary btn-sm" x-text="kind === 'step' ? 'Add step' : `Create ${kind}`"></button>
               <button type="button" class="btn btn-link btn-sm p-0" @click="close()">Cancel</button>
             </div>
             <div class="modal-quiet">
-              <template x-if="kind !== 'step'"><a :href="moreOptions">more options</a></template>
+              <template x-if="kind !== 'step'"><a :href="moreOptions">More options</a></template>
             </div>
           </footer>
         </form>

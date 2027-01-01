@@ -112,11 +112,12 @@ def plan_with(problem: Problem, hours: dict[int, list[datetime]]) -> Plan:
 
 
 def student_week(*chains: SeriesSpec, steps: list[StepSpec], **fields: object) -> Problem:
-    """Sleep from 23:00 to 07:00, Work (draining) on weekdays from 9 to 18, and the limits people start with."""
+    """Sleep from 23:00 to 07:00, Work on weekdays from 9 to 18 (not draining, or it would use up the energy of those
+    days by itself), and the limits people start with."""
     sleep = event(8, at(12, 6, 23), 480, priority=9, kind=Kind.RECURRING, rrule="FREQ=DAILY", title="Sleep")
     work = event(
         9, at(12, 7, 9), 540, priority=9, kind=Kind.RECURRING, rrule="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-        title="Work", draining=True,
+        title="Work",
     )  # fmt: skip
     problem = asked(NOW, AMS, [sleep, work, *chains], steps, limits=Limits(2 * HOUR, 5 * HOUR, 15))
     return replace(problem, horizon=timedelta(days=21), **fields)  # type: ignore[arg-type]

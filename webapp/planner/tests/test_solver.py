@@ -61,7 +61,7 @@ class SolveTests(TestCase):
         event = next(e for e in plan.events if e.series_id == dentist.id)
         self.assertEqual((event.start, event.end), (at(12, 7, 10), at(12, 7, 11)))
         self.assertEqual(event.overlaps, ((at(12, 7, 10), at(12, 7, 11), "Work"),))
-        self.assertEqual(event.why, "overlaps Work 10:00-11:00")
+        self.assertEqual(event.why, "Overlaps with “Work”, 10:00–11:00.")
 
     def test_an_occurrence_partly_under_a_higher_priority_keeps_the_rest_and_says_so(self) -> None:
         sleep = SeriesSpec(
@@ -77,7 +77,7 @@ class SolveTests(TestCase):
         night = next(e for e in plan.events if e.series_id == sleep.id and e.start == at(12, 8, 23, 30))
         self.assertEqual((night.start, night.end), (at(12, 8, 23, 30), at(12, 9, 8, 40)))  # you decide what to do
         self.assertEqual(night.overlaps, ((at(12, 9, 8, 10), at(12, 9, 8, 40), "Driving"),))
-        self.assertEqual(night.why, "overlaps Driving 08:10-08:40")
+        self.assertEqual(night.why, "Overlaps with “Driving”, 08:10–08:40.")
         parts = [p for p in plan.events if p.step_id is not None]
         self.assertEqual(len(parts), 3)
         for part in parts:  # never in the night, even the one Wednesday's budget opens at midnight
@@ -96,15 +96,17 @@ class SolveTests(TestCase):
 
         hike = next(e for e in plan.events if e.series_id == day.id)
         self.assertEqual(hike.overlaps, ((at(12, 12, 12), at(12, 12, 13), "Call"),))
-        self.assertEqual(next(e for e in plan.events if e.series_id == picnic.id).why, "overlaps Hike 14:00-15:00")
+        self.assertEqual(
+            next(e for e in plan.events if e.series_id == picnic.id).why, "Overlaps with “Hike”, 14:00–15:00."
+        )
         self.assertEqual(plan.placements[50].start, at(12, 12, 17))  # not in the hike's morning
 
     def test_a_chain_is_served_again_once_the_others_have_their_places(self) -> None:
-        """Three chains want the same mornings: with one round, step 2 would end only on Thursday evening."""
-        step_2 = solve(student_problem(191)).placements[2]
+        """Three chains want the same mornings: with one round, step 5 would end only on Thursday evening."""
+        step_5 = solve(student_problem(262)).placements[5]
 
-        self.assertEqual([part.start for part in step_2.parts], [at(12, 9, 7), at(12, 10, 7)])
-        self.assertEqual(step_2.end, at(12, 10, 8, 25))
+        self.assertEqual([part.start for part in step_5.parts], [at(12, 9, 7), at(12, 9, 18, 30), at(12, 10, 7)])
+        self.assertEqual(step_5.end, at(12, 10, 8, 35))
 
     def test_pieces_clash_when_they_overlap_or_leave_too_little_rest(self) -> None:
         def piece(start: int, end: int, draining: bool) -> Piece:
@@ -132,9 +134,9 @@ class SolveTests(TestCase):
             [(plan.placements[s.id].start, plan.placements[s.id].end) for s in steps],
             [(at(12, 7, 18), at(12, 7, 20, 30)), (at(12, 8, 18), at(12, 8, 20, 30))],
         )
-        self.assertEqual(plan.placements[11].parts[0].why, 'the next "18:00-22:00" starts Mon 7 Dec 18:00')
+        self.assertEqual(plan.placements[11].parts[0].why, "Your 18:00-22:00 schedule begins at 18:00.")
         self.assertEqual(
-            plan.placements[12].parts[0].why, "the first free stretch of 150 min"
+            plan.placements[12].parts[0].why, "This is the first available 150-minute block."
         )  # 20:30-22:00 is too short
 
     def test_a_splittable_step_fills_gaps_when_that_is_sooner(self) -> None:
@@ -281,15 +283,16 @@ class PinnedTests(TestCase):
         self.assertEqual((work.end, work.overlaps), (at(12, 7, 18), ()))
         self.assertEqual(self.spans(plan, step.id), [(at(12, 7, 10), at(12, 7, 11), True)])
 
-    def test_a_moved_occurrence_does_not_use_the_daily_budget(self) -> None:
+    def test_a_moved_occurrence_uses_the_budget_of_the_day_it_is_on(self) -> None:
         gym = SeriesSpec(3, "Gym", Kind.SINGLE, priority=90, start=at(12, 7, 8), duration_minutes=60, draining=True)
-        moved = OccurrenceChange(1, gym.id, at(12, 7, 8), moved_to=at(12, 7, 12))
         chain = evening_chain(2, "Study", 10, draining=True)
         step = StepSpec(10, chain.id, 1)
 
-        plan = solve(asked(NOW, AMS, [gym, chain], [step], changes=[moved], limits=Limits(daily=timedelta(hours=1))))
-
-        self.assertEqual(plan.placements[step.id].start, at(12, 7, 18))  # not pushed to Tuesday
+        for day, starts in ((7, at(12, 8, 18)), (8, at(12, 7, 18))):
+            moved = OccurrenceChange(1, gym.id, at(12, 7, 8), moved_to=at(12, day, 12))
+            with self.subTest(day=day):
+                asks = asked(NOW, AMS, [gym, chain], [step], changes=[moved], limits=Limits(daily=timedelta(hours=1)))
+                self.assertEqual(solve(asks).placements[step.id].start, starts)
 
     def test_a_pinned_part_keeps_its_length_when_its_step_gets_shorter(self) -> None:
         step = StepSpec(10, self.CHAIN.id, 1, duration_minutes=30)  # shortened after it was pinned

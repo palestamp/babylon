@@ -20,18 +20,18 @@ from datetime import date, datetime, time, timedelta
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
+from django.utils import timezone
 
 from .. import palette
 from ..models import BusyTime, GoogleSync, Series
-from ..solver import Kind, Problem, SeriesSpec, Stretch, events_of
+from ..solver import Kind, Problem, SeriesSpec, Stretch, Times, events_of
 from . import config
-from .local_time import local_clock
 
 TITLE = "Work calendar"
 COLOR = palette.PRESS["Graphite"].color
 TRUSTED = timedelta(hours=1)  # how long the plan goes by a read before it blocks your working hours
-USUAL_HOURS = "Monday to Friday, 08:00-18:00"  # when no label says when you work
-UNREAD = "taken to be safe: the work calendar can't be read"
+USUAL_HOURS = "Monday to Friday, 08:00–18:00"  # when no label says when you work
+UNREAD = "Working hours are treated as busy until the work calendar syncs."
 
 type Span = tuple[datetime, datetime]
 
@@ -130,20 +130,25 @@ class WorkCalendar:
 
     def warning(self, now: datetime) -> str:
         """What to tell you when it can't be read ("" when all is well)."""
-        why = f" ({self.error.rstrip('.')})" if self.error else ""
+        times = Times(now, now, timezone.get_current_timezone())
         if self.read_at is None:
-            said = f"The work calendar has not been read yet{why}."
-        elif self.error or self.is_overdue(now):
-            said = f"The work calendar can't be read{why}. The last time it could was {local_clock(self.read_at)}."
+            said = "The work calendar hasn't synced yet. All working hours are treated as busy."
+        elif self.is_overdue(now):
+            said = (
+                "The work calendar hasn't synced for over an hour. All working hours are treated as busy until "
+                f"syncing resumes. The last successful sync was {times.at(self.read_at)}."
+            )
+        elif self.error:
+            said = (
+                f"The last successful sync was {times.at(self.read_at)}. "
+                f"The planner will use that information until {times.until(self.read_at + TRUSTED)}."
+            )
         else:
             return ""
-        if not self.is_overdue(now):
-            assert self.read_at is not None
-            until = local_clock(self.read_at + TRUSTED)
-            return f"{said} The plan uses what it said then. From {until} on, all your working hours count as busy."
-        said += " Until it can be read, all your working hours count as busy, and so do the meetings known before."
         if self.hours is None:
-            said += f' No label says when you work, so these are {USUAL_HOURS}: pick one under "Working hours".'
+            said += f" Using default working hours, {USUAL_HOURS}."
+        if self.error:
+            said += f" {self.error}"
         return said
 
     def taken(self, problem: Problem, invited: Collection[int]) -> tuple[Stretch, ...]:

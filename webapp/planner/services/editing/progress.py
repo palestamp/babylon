@@ -13,10 +13,10 @@ from ..amounts import work_left
 from ..local_time import floor_minute, on_wall, wall
 from ..scheduler import replan, settle
 from .common import MIN_LENGTH, PlannerError
-from .parts import fresh
+from .parts import fresh, number_of
 
 # how soon the rest of a partly done part may continue
-RESUME = {"now": "right away", "hour": "in an hour", "two_hours": "in two hours", "tomorrow": "tomorrow"}
+RESUME = {"now": "as soon as possible", "hour": "in an hour", "two_hours": "in two hours", "tomorrow": "tomorrow"}
 
 
 def resume_time(resume: str, now: datetime) -> datetime | None:
@@ -27,14 +27,17 @@ def resume_time(resume: str, now: datetime) -> datetime | None:
         return on_wall(datetime.combine(wall(now).date() + timedelta(days=1), time()))
     hours = {"hour": 1, "two_hours": 2}.get(resume)
     if hours is None:
-        raise PlannerError("Choose when the rest may continue.")
+        raise PlannerError("Choose when to resume.")
     return floor_minute(now) + timedelta(hours=hours)
 
 
 def _open_step_check(step: Step) -> None:
     """Steps are never skipped: only the first step that isn't finished can progress."""
-    if Step.objects.filter(series=step.series_id, done_at__isnull=True).order_by("position").first() != step:
-        raise PlannerError("Finish the earlier steps first.")
+    first = Step.objects.filter(series=step.series_id, done_at__isnull=True).order_by("position").first()
+    if first is None:
+        raise PlannerError("This step is already completed.")
+    if first != step:
+        raise PlannerError(f"Complete “{first.title}” first.")
 
 
 def _latest_finished_check(step: Step) -> None:
@@ -44,7 +47,7 @@ def _latest_finished_check(step: Step) -> None:
         later.filter(done_at__isnull=False).exists()
         or StepPart.objects.filter(step__in=later, done_at__isnull=False).exists()
     ):
-        raise PlannerError("Only the latest finished step can be reopened.")
+        raise PlannerError("Only the most recently completed step can be reopened.")
 
 
 def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
@@ -56,7 +59,7 @@ def set_done(step: Step, done: bool, now: datetime | None = None) -> None:
             _finish(step, now)
         else:
             if not Step.objects.filter(pk=step.pk, done_at__isnull=False).exists():
-                raise PlannerError("Only the latest finished step can be reopened.")
+                raise PlannerError("Only the most recently completed step can be reopened.")
             _latest_finished_check(step)
             latest = step.parts.filter(done_at__isnull=False).order_by("-index").first()
             if latest is not None:
@@ -97,8 +100,9 @@ def _finish(step: Step, now: datetime) -> None:
 def _next_part_check(part: StepPart) -> None:
     """Only the first unfinished part of the first open step can progress."""
     _open_step_check(part.step)
-    if part.step.parts.filter(done_at__isnull=True).order_by("index").first() != part:
-        raise PlannerError("Finish the earlier parts first.")
+    first = part.step.parts.filter(done_at__isnull=True).order_by("index").first()
+    if first is not None and first != part:
+        raise PlannerError(f"Complete block {number_of(first)} first.")
 
 
 def _tick(part: StepPart, length: timedelta, now: datetime, amount: int | None = None) -> None:
@@ -132,7 +136,7 @@ def set_part_done(part: StepPart, done: bool, now: datetime | None = None) -> No
                 _mark_done(step, now)
         else:
             if step.parts.filter(done_at__isnull=False).order_by("-index").first() != part:
-                raise PlannerError("Only the latest finished part can be reopened.")
+                raise PlannerError("Only the most recently completed block can be reopened.")
             _latest_finished_check(step)
             part.done_at = part.amount = None
             part.save(update_fields=["done_at", "amount"])
@@ -145,7 +149,7 @@ def _open_part(part: StepPart) -> StepPart:
     """The part as stored, if some of it can be finished now."""
     part = fresh(part)
     if part.done_at is not None:
-        raise PlannerError("That part is already finished.")
+        raise PlannerError("This block is already completed.")
     _next_part_check(part)
     return part
 
@@ -178,10 +182,11 @@ def set_part_partly_done(part: StepPart, minutes: int, resume: str, now: datetim
     earliest = resume_time(resume, now)
     with transaction.atomic():
         part = _open_part(part)
-        if minutes < MIN_LENGTH or in_minutes(part.length) - minutes < MIN_LENGTH:
-            raise PlannerError(
-                f"Finish at least {MIN_LENGTH} minutes and leave at least {MIN_LENGTH}, or mark it as finished."
-            )
+        most = in_minutes(part.length) - MIN_LENGTH
+        if most < MIN_LENGTH:
+            raise PlannerError("This block is too short to log part of it. Complete the block instead.")
+        if not MIN_LENGTH <= minutes <= most:
+            raise PlannerError(f"Enter a number from {MIN_LENGTH} to {most} minutes.")
         return _finish_some(part, minutes, earliest, now)
 
 
@@ -206,20 +211,22 @@ def set_part_amount_done(
         step = part.step
         left = work_left(step, step.parts.all())
         if left is None or step.amount is None:
-            raise PlannerError("This step is counted in minutes only.")
+            raise PlannerError("This step tracks progress in minutes only.")
         if reached:
             before = step.amount - left.amount
             if not before < amount <= step.amount:
-                raise PlannerError(f"You were at {before} of {step.amount} {left.unit}: give a number after that.")
+                raise PlannerError(f"Enter a total from {before + 1} to {step.amount}.")
             amount -= before
         if not 1 <= amount <= left.amount:
-            raise PlannerError(f"Give a number from 1 to {left.amount}: that many {left.unit} are left.")
+            raise PlannerError(f"Enter a number from 1 to {left.amount}. That is how many {left.unit} remain.")
         if amount == left.amount:
             _finish(step, now)
             settle(now)
             return AmountDone(amount, left.minutes, True, None)
         if left.minutes < 2 * MIN_LENGTH:
-            raise PlannerError("There is too little time left to divide: mark it as finished, or make the step longer.")
+            raise PlannerError(
+                "Too little time remains to log partial progress. Complete the step, or increase its duration."
+            )
         minutes, length = left.minutes_for(amount), in_minutes(part.length)
         if 0 < length - minutes < MIN_LENGTH:
             minutes = length  # no crumbs

@@ -7,7 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
-from planner.models import GoogleSync, Label, Revision, Series, Skip, Step, StepPart
+from planner.forms import deadline_at
+from planner.models import DayBudget, GoogleSync, Label, Revision, Series, Skip, Step, StepPart
 from planner.palette import PRESETS
 from planner.services import config, editing, work_calendar
 from planner.services.scheduler import replan
@@ -50,9 +51,9 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_new")))
 
         expect(self.page.locator("#id_start_0")).to_be_visible()
-        expect(self.page.locator("#id_rrule")).to_be_hidden()
+        expect(self.page.locator("#repeat-every")).to_be_hidden()
         self.page.select_option("#repeat", "custom")
-        expect(self.page.locator("#id_rrule")).to_be_visible()
+        expect(self.page.locator("#repeat-every")).to_be_visible()
         self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         expect(self.page.locator("#id_start_0")).to_be_hidden()
         expect(self.page.locator("#id_not_before_0")).to_be_visible()
@@ -65,13 +66,74 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("#id_start_1", "12:00")
         self.page.fill("#id_duration_minutes", "45")
         self.page.select_option("#repeat", "FREQ=WEEKLY")
-        self.page.get_by_role("button", name="create").click()
+        self.page.get_by_role("button", name="Create event").click()
         expect(self.page.locator(".series-title h2")).to_have_text("Swim")
         event = Series.objects.get(title="Swim")
         self.assertEqual(event.rrule, "FREQ=WEEKLY")
         self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
         expect(self.page.locator("#repeat")).to_have_value("FREQ=WEEKLY")
-        expect(self.page.locator("#id_rrule")).to_be_hidden()
+        expect(self.page.locator("#repeat-every")).to_be_hidden()
+        self.assert_no_js_errors()
+
+    def test_a_custom_repeat_is_chosen_in_words(self) -> None:
+        wednesday = date(2031, 1, 29)
+        self.page.goto(self.url(reverse("planner:series_new")))
+        self.page.fill("#id_title", "Run")
+        self.page.fill("#id_start_0", wednesday.isoformat())
+        self.page.fill("#id_start_1", "12:00")
+        self.page.fill("#id_duration_minutes", "45")
+        self.page.select_option("#repeat", "custom")
+        fields, rule = self.page.locator(".repeat-custom"), self.page.locator("#id_rrule")
+        expect(rule).to_have_value("FREQ=WEEKLY;BYDAY=WE")  # the day it starts on
+        fields.get_by_label("Mon", exact=True).check()
+        expect(rule).to_have_value("FREQ=WEEKLY;BYDAY=MO,WE")
+        fields.get_by_label("Wed", exact=True).uncheck()
+        expect(fields).to_contain_text("The first event is on the first selected day after the start date.")
+        fields.get_by_label("Every").fill("2")
+        expect(rule).to_have_value("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO")
+
+        fields.get_by_label("Days, weeks, months or years").select_option("MONTHLY")
+        expect(rule).to_have_value("FREQ=MONTHLY;INTERVAL=2")
+        expect(fields).to_contain_text("Months without a 29th are skipped.")
+        fields.get_by_label("On", exact=True).select_option("-1")
+        fields.get_by_label("Weekday").select_option("FR")
+        boxes = [
+            fields.locator(f"{name} >> visible=true").first.bounding_box() for name in ("input[type=number]", "select")
+        ]
+        assert boxes[0] is not None and boxes[1] is not None
+        self.assertAlmostEqual(boxes[0]["y"] + boxes[0]["height"], boxes[1]["y"] + boxes[1]["height"], delta=1)
+        expect(rule).to_have_value("FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR")
+        self.assert_accessible()
+        self.page.get_by_role("button", name="Create event").click()
+        expect(self.page.locator(".chips")).to_contain_text("Every two months on the last Friday")
+
+        event = Series.objects.get(title="Run")
+        self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
+        expect(self.page.locator("#repeat")).to_have_value("custom")
+        expect(fields.get_by_label("Every")).to_have_value("2")
+        expect(fields.get_by_label("On", exact=True)).to_have_value("-1")
+        expect(fields.get_by_label("Weekday")).to_have_value("FR")
+        expect(self.page.locator("#repeat option", has_text="Current rule")).to_have_count(0)
+        self.assert_no_js_errors()
+
+    def test_a_rule_the_form_cant_say_stays_until_another_is_chosen(self) -> None:
+        rule = "FREQ=DAILY;COUNT=3"
+        event = Series.objects.create(
+            title="Course", kind=Series.Kind.RECURRING, start=timezone.now(), duration_minutes=60, rrule=rule
+        )
+        edit = self.url(reverse("planner:series_edit", args=[event.pk]))
+        self.page.goto(edit)
+        expect(self.page.locator("#repeat")).to_have_value("other")
+        expect(self.page.get_by_text(rule)).to_be_visible()
+        self.page.get_by_role("button", name="Save changes").click()
+        expect(self.page.locator(".series-title h2")).to_have_text("Course")
+        event.refresh_from_db()
+        self.assertEqual(event.rrule, rule)
+
+        self.page.goto(edit)
+        self.page.select_option("#repeat", "FREQ=DAILY")
+        self.page.get_by_role("button", name="Save changes").click()
+        expect(self.page.locator(".chips")).to_contain_text("Daily")
         self.assert_no_js_errors()
 
     def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
@@ -94,21 +156,21 @@ class TestPlanner(BrowserTestCase):
 
     def test_build_a_chain_and_work_through_it(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list")))
-        self.page.click("text=new project")
+        self.page.click("text=New project")
         self.page.fill("#id_title", "Driving theory")
-        self.page.click("button:has-text('create')")
+        self.page.click("button:has-text('Create')")
 
         expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
         for title in ("Signs", "Priority rules"):
             if not self.page.locator("details.add-step[open]").count():
                 self.page.locator("details.add-step summary").click()  # tucked away once there are steps
             self.page.fill("input[name=title]", title)
-            self.page.click("button:has-text('add step')")
+            self.page.click("button:has-text('Add step')")
         expect(self.page.locator(".step")).to_have_count(2)
         self.assertEqual(Step.objects.filter(series__title="Driving theory", start__isnull=False).count(), 2)
 
         self.page.locator(".step summary").first.click()  # the steps are closed at first
-        self.page.locator(".step").first.get_by_role("button", name="Finish step").click()
+        self.page.locator(".step").first.get_by_role("button", name="Complete step").click()
         expect(self.page.locator(".step.is-done")).to_have_count(1)
         finished = self.page.locator(".steps-finished .step")  # below the steps still to do
         expect(finished.get_by_role("button", name="Reopen step")).to_be_hidden()
@@ -118,7 +180,7 @@ class TestPlanner(BrowserTestCase):
         self.page.locator("#steps .step summary").click()
         self.page.locator("#steps .step").get_by_role("link", name="Edit step").click()
         self.accept_dialogs()
-        self.page.get_by_role("button", name="Delete step…").click()
+        self.page.get_by_role("button", name="Delete step").click()
         expect(self.page.locator(".step")).to_have_count(1)
         self.assert_no_js_errors()
 
@@ -127,11 +189,11 @@ class TestPlanner(BrowserTestCase):
             title="Gym", kind=Series.Kind.SINGLE, start="2099-01-01T10:00Z", duration_minutes=60
         )
         self.page.goto(self.url(reverse("planner:series_detail", args=[series.pk])))
-        expect(self.page.get_by_role("button", name="delete")).to_have_count(0)  # it is on the edit page
-        self.page.get_by_role("link", name="edit").click()
+        expect(self.page.get_by_role("button", name="Delete event")).to_have_count(0)  # it is on the edit page
+        self.page.get_by_role("link", name="Edit event").click()
 
         self.accept_dialogs()
-        self.page.get_by_role("button", name="delete").click()
+        self.page.get_by_role("button", name="Delete event").click()
 
         self.page.wait_for_url(self.url(reverse("planner:series_list")))
         self.assertFalse(Series.objects.exists())
@@ -151,18 +213,18 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("input[name=duration_minutes]", "120")
         self.page.check("input[name=splittable]")
         expect(self.page.locator("input[name=min_part_minutes]")).to_be_visible()
-        self.page.click("button:has-text('add step')")
+        self.page.click("button:has-text('Add step')")
 
         step, parts = self.page.locator(".step"), self.page.locator(".step-upcoming")
         expect(step).to_have_count(1)
         expect(parts).to_have_count(0)  # the steps are closed at first
         step.locator(".step-row").click()
         expect(parts).to_have_count(2)
-        expect(parts.first).to_contain_text("Part 1 of 2")
-        parts.first.get_by_role("button", name="Finish part").click()
+        expect(parts.first).to_contain_text("1 of 2")
+        step.get_by_role("button", name="Complete block").click()
         expect(parts).to_have_count(1)  # what was open stays open
         step.get_by_text("Completed work (1)").click()
-        expect(step.get_by_role("button", name="Reopen part 1")).to_be_visible()
+        expect(step.get_by_role("button", name="Reopen block 1")).to_be_visible()
         step.locator(".step-row").click()
         expect(parts.first).to_be_hidden()
         self.assert_no_js_errors()
@@ -202,12 +264,12 @@ class TestPlanner(BrowserTestCase):
         dialog = self.page.locator(".week-modal:visible")
         expect(dialog).to_contain_text("Ch1")
         self.assertNotIn("#", self.page.url)  # a reload shows the week alone
-        dialog.get_by_role("button", name="Set exact time").click()
+        dialog.get_by_role("button", name="Set fixed time").click()
         target = timezone.localtime(later).replace(hour=17, minute=30)
-        dialog.get_by_label("Date:").fill(f"{target:%Y-%m-%d}")
-        dialog.get_by_label("Start time:").fill("17:30")
-        expect(dialog).to_contain_text("Fixed for 1 h, ending at 18:30.")
-        dialog.get_by_role("button", name="Fix time").click()
+        dialog.get_by_label("Date", exact=True).fill(f"{target:%Y-%m-%d}")
+        dialog.get_by_label("Start time", exact=True).fill("17:30")
+        expect(dialog).to_contain_text("Ends at 18:30.")
+        dialog.locator("form button[type=submit]", has_text="Set fixed time").click()  # (the link has the same name)
 
         expect(self.page.locator(".week-event.pinned")).to_contain_text("17:30")
         expect(self.page.locator(".week-modal:visible")).to_have_count(0)
@@ -224,14 +286,14 @@ class TestPlanner(BrowserTestCase):
         )
         self.page.goto(self.url(reverse("planner:series_detail", args=[series.pk])))
 
-        self.page.get_by_role("button", name="move to").first.click()
+        self.page.get_by_role("button", name="Move", exact=True).first.click()
         self.page.fill(
-            "input[aria-label='move this event to date'] >> nth=0",
+            "input[aria-label='Date'] >> nth=0",
             (timezone.localdate() + timedelta(days=4)).isoformat(),
         )
-        self.page.get_by_role("button", name="move", exact=True).first.click()
+        self.page.get_by_role("button", name="Save changes").first.click()
 
-        expect(self.page.get_by_text("moved from").first).to_be_visible()
+        expect(self.page.get_by_text("Originally scheduled for").first).to_be_visible()
         self.assert_no_js_errors()
 
     def _priorities(self) -> list[list[str]]:
@@ -286,7 +348,7 @@ class TestPlanner(BrowserTestCase):
 
     def test_the_head_of_the_labels_has_its_button_on_the_line_of_the_title(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list") + "?view=availability"))
-        gaps = self.page.get_by_role("link", name="new label").evaluate(
+        gaps = self.page.get_by_role("link", name="New schedule").evaluate(
             """button => {
                 const text = document.createRange(), box = button.getBoundingClientRect();
                 text.selectNodeContents(button);
@@ -329,7 +391,7 @@ class TestPlanner(BrowserTestCase):
         column.locator(".week-event.assumed").first.click()
         dialog = self.page.locator(".week-detail:visible")
         expect(dialog).to_contain_text("Work calendar")
-        expect(dialog.get_by_text("Move to…")).to_have_count(0)
+        expect(dialog.get_by_role("button", name="Move", exact=True)).to_have_count(0)
         self.page.keyboard.press("Escape")
 
         self.page.locator(".planner-unread a").click()
@@ -338,7 +400,9 @@ class TestPlanner(BrowserTestCase):
         hours.select_option("")
         self.page.locator(".planner-hours button").click()
         expect(self.page.get_by_label("Working hours")).to_have_value("")
-        expect(self.page.locator("#google .planner-unread")).to_contain_text("No label says when you work")
+        expect(self.page.locator("#google .planner-unread")).to_contain_text(
+            "Using default working hours, Monday to Friday, 08:00–18:00."
+        )
         self.assert_no_js_errors()
 
     @override_settings(
@@ -352,13 +416,16 @@ class TestPlanner(BrowserTestCase):
             self.page.goto(self.url(reverse("planner:settings")))
         expect(self.page.locator("#google")).to_contain_text(address)
 
+        for details in self.page.locator("#google summary", has_text="Connection details").all():
+            details.click()  # the long address is in there
         for viewport in ("desktop", "mobile"):
             self.set_viewport(viewport)
             overflows = self.page.evaluate(
-                "[...document.querySelectorAll('#google table')].map(table => table.getBoundingClientRect().right"
+                "[...document.querySelectorAll('#google table, #google .connection code')]"
+                ".map(one => one.getBoundingClientRect().right"
                 " - document.querySelector('#google').getBoundingClientRect().right)"
             )
-            self.assertEqual(len(overflows), 2)
+            self.assertEqual(len(overflows), 4)
             self.assertLessEqual(max(overflows), 0.5, viewport)
 
     def test_finish_a_step_from_the_week_panel(self) -> None:
@@ -373,7 +440,7 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").first.click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Finish step").click()
+        dialog.get_by_role("button", name="Complete step").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.goto(self.url(reverse("planner:series_list")))
@@ -391,10 +458,14 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        dialog.get_by_role("button", name="Log progress…").click()
-        amount, said = dialog.get_by_label("pages completed in total:"), dialog.locator("form .step-said")
+        dialog.get_by_role("button", name="Log progress").click()
+        amount, said = dialog.get_by_label("Total pages completed"), dialog.locator("form .step-said")
         expect(amount).to_be_focused()
-        for typed, preview in [("50", "50 more · 50 left"), ("100", "100 more · finishes this step"), ("101", "")]:
+        for typed, preview in [
+            ("50", "50 more pages · 50 remaining"),
+            ("100", "100 more pages · Step completed"),
+            ("101", ""),
+        ]:
             amount.fill(typed)
             expect(said).to_have_text(preview)
         expect(dialog.get_by_text("Enter a total from 1 to 100.")).to_be_visible()
@@ -402,16 +473,16 @@ class TestPlanner(BrowserTestCase):
         amount.fill("50")
         dialog.get_by_role("button", name="Save progress").click()
 
-        expect(self.page.get_by_text("50 pages (30 min) done; the rest")).to_be_visible()
+        expect(self.page.locator("#messages")).to_contain_text("50 of 100 pages completed · Work resumes")
         self.assertEqual(step.parts.get(done_at__isnull=False).amount, 50)
 
         self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
         self.page.locator(".week-event:not(.is-done)", has_text="Ch1").last.click()
-        expect(dialog.locator(".step-progress")).to_have_text("50 of 100 pages done · 30 min left")
-        dialog.get_by_role("button", name="Log progress…").click()
-        expect(amount).to_have_attribute("placeholder", "50 of 100 so far")
+        expect(dialog.locator(".step-progress")).to_have_text("50 of 100 pages completed · 30 min remaining")
+        dialog.get_by_role("button", name="Log progress").click()
+        expect(dialog.get_by_text("Previously completed · 50 pages")).to_be_visible()
         amount.fill("75")
-        expect(said).to_have_text("25 more · 25 left")
+        expect(said).to_have_text("25 more pages · 25 remaining")
         self.assert_no_js_errors()
 
     def test_finish_half_of_a_part_from_the_week_panel(self) -> None:
@@ -425,20 +496,20 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        whole = dialog.get_by_role("button", name="Finish step").bounding_box()
-        some = dialog.get_by_role("button", name="Log progress…").bounding_box()
+        whole = dialog.get_by_role("button", name="Complete step").bounding_box()
+        some = dialog.get_by_role("button", name="Log progress").bounding_box()
         assert whole is not None and some is not None
         self.assertAlmostEqual(whole["y"], some["y"], delta=0.1)  # on one line
         self.assertAlmostEqual(whole["height"], some["height"], delta=0.1)
-        dialog.get_by_role("button", name="Log progress…").click()
+        dialog.get_by_role("button", name="Log progress").click()
         expect(dialog.locator("input[name=minutes]")).to_have_value("60")
-        expect(dialog.locator("form .step-said")).to_have_text("1 h more · 1 h left")
+        expect(dialog.locator("form .step-said")).to_have_text("1 h worked · 1 h remaining")
         self.page.keyboard.press("Escape")  # nothing typed: only the editor closes
-        expect(dialog.get_by_role("button", name="Log progress…")).to_be_focused()
-        dialog.get_by_role("button", name="Log progress…").click()
+        expect(dialog.get_by_role("button", name="Log progress")).to_be_focused()
+        dialog.get_by_role("button", name="Log progress").click()
         dialog.get_by_role("button", name="Save progress").click()
 
-        expect(self.page.get_by_text("60 min done; the rest")).to_be_visible()
+        expect(self.page.locator("#messages")).to_contain_text("1 hour completed · Work resumes")
         self.assertEqual(step.parts.filter(done_at__isnull=False).count(), 1)
         self.assertEqual(step.parts.filter(done_at__isnull=True).count(), 1)
 
@@ -473,15 +544,15 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        expect(dialog.get_by_role("button", name="Finish step")).to_be_enabled()
+        expect(dialog.get_by_role("button", name="Complete step")).to_be_enabled()
         target = monday + timedelta(days=8)
-        dialog.get_by_role("button", name="Set exact time").click()
-        expect(dialog.get_by_role("button", name="Finish step")).to_have_count(0)  # one thing at a time
-        dialog.get_by_label("Date:").fill(target.isoformat())
+        dialog.get_by_role("button", name="Set fixed time").click()
+        expect(dialog.get_by_role("button", name="Complete step")).to_have_count(0)  # one thing at a time
+        dialog.get_by_label("Date", exact=True).fill(target.isoformat())
         self.page.keyboard.press("Escape")
         dialog.locator(".modal-close").click()
         expect(dialog.get_by_text("Save or cancel this edit first.")).to_be_visible()
-        dialog.get_by_role("button", name="Fix time").click()
+        dialog.locator("form button[type=submit]", has_text="Set fixed time").click()
 
         shown = monday + timedelta(days=7)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Ch1")).to_have_count(1)
@@ -519,10 +590,53 @@ class TestPlanner(BrowserTestCase):
         self.page.get_by_title("Klein", exact=True).click()
         self.page.keyboard.press("ArrowRight")  # one group, like any radio buttons
         expect(self.page.get_by_role("radio", name="Vermilion", exact=True)).to_be_checked()
-        self.page.click("button:has-text('create')")
+        self.page.click("button:has-text('Create')")
 
         expect(self.page.get_by_text("Reading")).to_be_visible()
         self.assertEqual(Label.objects.get().color, next(color for color, name in PRESETS if name == "Vermilion"))
+        self.assert_no_js_errors()
+
+    def test_the_small_week_of_a_schedule_follows_its_form(self) -> None:
+        columns = self.page.locator(".label-map-column")
+
+        def drawn() -> list[list[list[int]]]:
+            """What lies on each day, from and to which percent of it."""
+            found: list[list[list[int]]] = columns.evaluate_all(
+                """columns => columns.map(column => [...column.children].map(block =>
+                    [parseFloat(block.style.top), parseFloat(block.style.top) + parseFloat(block.style.height)].map(Math.round)))"""
+            )
+            return found
+
+        self.page.goto(self.url(reverse("planner:label_new")))
+        title = self.page.locator(".label-map-title")
+        expect(title).to_have_text("This week")
+        self.assertEqual(drawn(), [[]] * 7)
+        self.page.fill("#id_name", "Nights")
+        self.page.fill("#id_time_start", "18:00")
+        self.page.fill("#id_time_end", "06:00")
+        expect(title).to_have_text("Every week")
+        self.assertEqual([sorted(day) for day in drawn()], [[[0, 25], [75, 100]]] * 7)
+        for day in range(6):
+            self.page.locator(f"[name=weekdays][value='{day}']").uncheck()
+        self.assertEqual(drawn(), [[[0, 25]], *[[]] * 5, [[75, 100]]])  # Sunday evening, and Monday morning
+        self.page.get_by_title("Klein", exact=True).click()
+        klein = columns.last.locator("i").evaluate("block => getComputedStyle(block).backgroundColor")
+        self.page.get_by_title("Vermilion", exact=True).click()
+        self.assertNotEqual(
+            columns.last.locator("i").evaluate("block => getComputedStyle(block).backgroundColor"), klein
+        )
+        self.page.click("button:has-text('Create')")
+        nights = Label.objects.get()
+
+        self.page.goto(self.url(reverse("planner:label_new")))
+        self.page.locator("#id_all_time").check()
+        expect(self.page.locator(".label-map")).to_have_class("label-map all")
+        self.assertEqual(drawn(), [[]] * 7)  # nothing is left out
+        self.page.locator(f"[name=outside][value='{nights.pk}']").check()
+        self.assertEqual(drawn()[6], [[75, 100]])
+        self.page.goto(self.url(reverse("planner:label_edit", args=[nights.pk])))
+        self.assertEqual(drawn()[6], [[75, 100]])
+        self.assert_accessible()
         self.assert_no_js_errors()
 
     def test_a_missed_deadline_is_flagged(self) -> None:
@@ -552,9 +666,9 @@ class TestPlanner(BrowserTestCase):
         self.page.locator("#depends-on").get_by_label("Theory").check()
         self.page.locator("#depends-on").get_by_label("Reading").check()
         expect(self.page.locator("#depends-on input:checked")).to_have_count(2)
-        self.page.click("button:has-text('create')")
+        self.page.click("button:has-text('Create')")
 
-        expect(self.page.locator(".chips")).to_contain_text("waits for ")
+        expect(self.page.locator(".chips")).to_contain_text("Depends on ")
         expect(self.page.locator(".chips")).to_contain_text("Theory")
         expect(self.page.locator(".chips")).to_contain_text("Reading")
         self.assertEqual(Series.objects.get(title="Practice").depends_on.count(), 2)
@@ -568,10 +682,10 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("#id_start_0", (timezone.localdate() + timedelta(days=1)).isoformat())
         self.page.fill("#id_start_1", "10:00")
         self.page.fill("#id_duration_minutes", "60")
-        self.page.click("button:has-text('create')")
+        self.page.click("button:has-text('Create')")
 
         expect(self.page.locator(".series-title h2 .draining-name")).to_have_text("Lecture")
-        expect(self.page.locator(".chips")).to_contain_text("draining")
+        expect(self.page.locator(".chips")).to_contain_text("Draining")
 
         Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
         self.set_viewport("mobile")
@@ -580,7 +694,7 @@ class TestPlanner(BrowserTestCase):
                 self.page.goto(self.url(reverse("planner:series_list") + query))
                 legend = self.page.locator(".draining-legend .draining-name")
                 expect(legend).to_be_visible()
-                expect(legend).to_have_text("draining")
+                expect(legend).to_have_text("Draining")
                 lecture = self.page.get_by_role("link", name="Lecture (draining)", exact=True)
                 expect(lecture).to_have_class("draining-name")
                 stripes = lecture.evaluate("link => getComputedStyle(link).backgroundImage")
@@ -614,7 +728,7 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
         self.page.locator(".week-event", has_text="Short").click()
         expect(self.page.locator(".week-detail:visible")).to_have_count(1)  # a panel opens instead of leaving the page
-        self.page.locator(".week-detail:visible").get_by_title("open event").click()
+        self.page.locator(".week-detail:visible").get_by_title("Open event").click()
         self.assertRegex(self.page.url, r"/planner/series/\d+/")
 
     def test_the_title_of_a_step_in_the_dialog_opens_the_step(self) -> None:
@@ -628,45 +742,56 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:week") + f"?start={day.isoformat()}"))
 
         self.page.locator(".week-event", has_text="Essay").click()
-        self.page.locator(".week-detail").get_by_role("link", name="2. Essay").click()
+        self.page.locator(".week-detail").get_by_role("link", name="Essay", exact=True).click()
 
         expect(self.page).to_have_url(self.url(reverse("planner:series_detail", args=[chain.pk]) + f"#step-{essay.pk}"))
         expect(self.page.locator(f"#step-{essay.pk} .step-detail")).to_be_visible()
 
-    def test_the_reason_lies_beside_the_series_name_and_over_it_only_when_long(self) -> None:
+    def test_the_reason_opens_by_click_and_by_tap_and_fits_in_the_dialog(self) -> None:
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
         title = "Write the outline of the general project"
         step = Step.objects.create(series=chain, position=1, title=title, duration_minutes=60)
         replan()
         step.refresh_from_db()
         assert step.start is not None
-        day = timezone.localtime(step.start).date()
-        self.page.goto(self.url(reverse("planner:week") + f"?start={day.isoformat()}"))
-        self.page.locator(".week-event", has_text="Write the outline").click()
-        dialog = self.page.locator(".week-detail")
-        tip = dialog.locator(".modal-reason-text")
-        expect(tip).to_be_hidden()
-        self.assertTrue(tip.text_content())
+        browser = self.page.context.browser
+        assert browser is not None
+        context = browser.new_context(has_touch=True)
+        self.addCleanup(context.close)
+        context.add_cookies(self.page.context.cookies())  # type: ignore[arg-type]  # what one gives, the other takes
+        touch = context.new_page()
+        touch.on("pageerror", lambda error: self.js_errors.append(str(error)))
+        week = self.url(f"{reverse('planner:week')}?start={timezone.localdate(step.start)}#part-{step.parts.get().pk}")
 
-        for width in (1200, 375, 320):
-            self.page.set_viewport_size({"width": width, "height": 800})
-            for reason, covers in (("a short reason", False), ("a long reason " * 12, True)):
-                with self.subTest(width=width, covers=covers):
-                    tip.evaluate("(el, text) => { el.textContent = text; }", reason)
-                    dialog.locator(".modal-tip").hover()
-                    expect(tip).to_be_visible()
-                    box = tip.bounding_box()
-                    name = dialog.locator(".modal-series a").bounding_box()
+        for page, width in ((self.page, 1200), (touch, 375), (touch, 320)):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.goto("about:blank")  # another size alone would leave the last dialog open
+            page.goto(week)
+            dialog = page.locator(".week-detail")
+            asked = dialog.get_by_text("Why this time?")
+            reason = dialog.locator(".modal-why p")
+            expect(reason).to_be_hidden()  # closed at first
+            if page is touch:
+                asked.tap()
+            else:
+                asked.click()
+            expect(reason).to_be_visible()
+            expect(reason).to_have_text(re.compile(r"\w+.*\.$"))  # a sentence
+            for text in (reason.inner_text(), "“Work” is scheduled until 18:00. " * 12):
+                with self.subTest(width=width, length=len(text)):
+                    reason.evaluate("(element, text) => { element.textContent = text; }", text)
+                    box, around = reason.bounding_box(), dialog.bounding_box()
                     heading = dialog.locator("h3").bounding_box()
-                    close = dialog.locator(".modal-close").bounding_box()
-                    assert box is not None and name is not None and heading is not None and close is not None
-                    self.assertEqual(box["x"] < name["x"] + name["width"], covers)
-                    self.assertGreaterEqual(box["x"], name["x"] - 1)
-                    self.assertLessEqual(box["x"] + box["width"], close["x"] + 1)
-                    self.assertGreaterEqual(box["y"], 0)
-                    self.assertLessEqual(box["y"] + box["height"], heading["y"])
-                    # its bottom edge is in line with the rule under the name
-                    self.assertAlmostEqual(box["y"] + box["height"], name["y"] + name["height"], delta=0.1)
+                    assert box is not None and around is not None and heading is not None
+                    self.assertGreaterEqual(box["x"], around["x"])
+                    self.assertLessEqual(box["x"] + box["width"], around["x"] + around["width"])
+                    self.assertGreaterEqual(box["y"], heading["y"] + heading["height"])  # under the title, not over it
+                    self.assertLessEqual(reason.evaluate("element => element.scrollWidth - element.clientWidth"), 0)
+                    self.assertLessEqual(dialog.evaluate("element => element.scrollWidth - element.clientWidth"), 0)
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+            asked.click()
+            expect(reason).to_be_hidden()
+        self.assert_no_js_errors()
 
     def test_a_week_block_can_be_dragged_to_another_day_and_time(self) -> None:
         tz = timezone.get_current_timezone()
@@ -697,19 +822,19 @@ class TestPlanner(BrowserTestCase):
 
     def test_a_label_holds_its_chain_and_takes_it_along(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list") + "?view=availability"))
-        self.page.click("#labels >> text=new label")
+        self.page.click("#labels >> text=New schedule")
         self.page.fill("#id_name", "Reading")
         self.page.fill("#id_time_start", "20:00")
         self.page.fill("#id_time_end", "22:00")
-        self.page.click("button:has-text('create')")
-        expect(self.page.locator("#labels")).to_contain_text("every day 20:00-22:00")
+        self.page.click("button:has-text('Create')")
+        expect(self.page.locator("#labels")).to_contain_text("Every day, 20:00–22:00")
 
         self.page.goto(self.url(reverse("planner:series_new")))
         expect(self.page.locator("#id_label")).to_be_hidden()  # only a chain has one
         self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         self.page.fill("#id_title", "Ulysses")
         self.page.select_option("#id_label", label="Reading")
-        self.page.click("button:has-text('create')")
+        self.page.click("button:has-text('Create')")
         chain = Series.objects.get(title="Ulysses")
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
@@ -732,13 +857,13 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.down()
         self.page.mouse.move(grab_x, grab_y - 4 * day["height"] / 18, steps=8)
         self.page.mouse.up()
-        self.page.get_by_role("button", name="This event", exact=True).click()
+        self.page.get_by_role("button", name="These hours only", exact=True).click()
 
         expect(block).to_contain_text("16:00")  # the chain follows
         strip.click()
         dialog = self.page.locator(".week-modal:visible")
         expect(dialog).to_contain_text("Reading")
-        dialog.get_by_role("button", name="skip this one").click()
+        dialog.get_by_role("button", name="Skip these hours").click()
         expect(column.locator(".week-label")).to_have_count(0)
         expect(self.page.locator(".week-col").nth(1).locator(".week-event", has_text="Telemachus")).to_have_count(1)
 
@@ -746,9 +871,9 @@ class TestPlanner(BrowserTestCase):
         expect(dialog).to_contain_text("Reading")
 
         self.page.goto(self.url(reverse("planner:series_list") + "?view=availability"))
-        self.page.click("[aria-label='edit Reading']")
+        self.page.click("[aria-label='Edit schedule Reading']")
         self.accept_dialogs()
-        self.page.get_by_role("button", name="delete").click()
+        self.page.get_by_role("button", name="Delete schedule").click()
         expect(self.page.locator("#labels")).not_to_contain_text("Reading")
         self.assert_no_js_errors()
 
@@ -765,7 +890,7 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 8)
         self.page.mouse.down()
         self.page.mouse.move(sunday["x"] + sunday["width"] + 6, box["y"] + 8, steps=8)
-        expect(self.page.locator(".week-drag-time")).to_have_text("hold for the next week")
+        expect(self.page.locator(".week-drag-time")).to_have_text("Hold for the next week")
         following = monday + timedelta(days=7)
         expect(self.page.locator(f".week-col[data-date='{following.isoformat()}']")).to_have_count(1)
         return dentist, following, box["y"] + 8
@@ -826,7 +951,7 @@ class TestPlanner(BrowserTestCase):
         return step
 
     def test_a_whole_step_is_dragged_later_and_undone(self) -> None:
-        step = self._drag_a_part_to_the_next_day("Set the step’s earliest start here")
+        step = self._drag_a_part_to_the_next_day("Start remaining work here")
 
         columns = self.page.locator(".week-col")
         expect(columns.nth(0).locator(".week-event", has_text="Essay")).to_have_count(0)
@@ -846,7 +971,7 @@ class TestPlanner(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_only_one_part_of_a_step_is_dragged_and_pinned(self) -> None:
-        step = self._drag_a_part_to_the_next_day("Fix this part here")
+        step = self._drag_a_part_to_the_next_day("Fix this block here")
 
         expect(self.page.locator(".week-col").nth(1).locator(".week-event.pinned", has_text="Essay")).to_have_count(1)
         step.refresh_from_db()
@@ -872,13 +997,13 @@ class TestPlanner(BrowserTestCase):
         self.page.locator(".week-event", has_text="Essay").first.click()
         dialog = self.page.get_by_role("dialog")
 
-        dialog.get_by_role("button", name="Edit window").click()
+        dialog.get_by_role("button", name="Edit description and dates").click()
         later = timezone.localdate() + timedelta(days=9)
         dialog.get_by_label("Earliest start, date").fill(later.isoformat())
-        dialog.get_by_role("button", name="Save window").click()
+        dialog.get_by_role("button", name="Save changes").click()
 
         expect(dialog).to_have_count(0)
-        expect(self.page.locator("#messages")).to_contain_text("Window of Essay saved")
+        expect(self.page.locator("#messages")).to_contain_text("Dates saved for “Essay”.")
         expect(self.page).to_have_url(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))  # it stays
         step.refresh_from_db()
         assert step.not_before is not None and step.start is not None
@@ -965,16 +1090,16 @@ class TestPlanner(BrowserTestCase):
         dialog = self.page.locator(".week-detail:visible")
         expect(dialog).to_have_count(1)
         expect(dialog.locator("input[name=end]")).to_be_hidden()  # dragging is the usual way
-        dialog.get_by_role("button", name="Move to…").click()
+        dialog.get_by_role("button", name="Move", exact=True).click()
         expect(dialog.locator("input[name=end]")).to_be_visible()
         self.page.keyboard.press("Escape")
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)
 
         self.page.locator(".week-event", has_text="Dentist").click()
         expect(dialog.locator("input[name=end]")).to_be_hidden()  # built anew: nothing is left open
-        dialog.get_by_role("button", name="Move to…").click()
+        dialog.get_by_role("button", name="Move", exact=True).click()
         self.page.locator(".week-detail:visible").locator("input[name=end]").fill("11:30")
-        self.page.locator(".week-detail:visible").get_by_role("button", name="Save").click()
+        self.page.locator(".week-detail:visible").get_by_role("button", name="Save changes").click()
 
         expect(self.page.locator(".week-detail:visible")).to_have_count(0)  # saved and closed
         self.assertEqual(Skip.objects.get(series=dentist).duration_minutes, 90)
@@ -1013,21 +1138,21 @@ class TestPlanner(BrowserTestCase):
             expect(block).to_be_focused()
 
         self.page.locator(".week-event", has_text="Novel").click()
-        expect(dialog).to_contain_text("0 of 80 pages done")
-        dialog.get_by_role("button", name="Log progress…").click()
-        dialog.get_by_label("pages completed in total:").fill("20")
-        expect(dialog.locator("form .step-said")).to_have_text("20 more · 60 left")
+        expect(dialog).to_contain_text("0 of 80 pages completed")
+        dialog.get_by_role("button", name="Log progress").click()
+        dialog.get_by_label("Total pages completed").fill("20")
+        expect(dialog.locator("form .step-said")).to_have_text("20 more pages · 60 remaining")
         dialog.get_by_role("button", name="Cancel").click()
         dialog.locator(".modal-close").click()
 
         wrap = self.page.locator(".week-wrap")
         for end in ("11:30", "11:45"):  # saved twice over: each save is sent once, and the day stays in view
             self.page.locator(".week-event", has_text="Dentist").click()
-            dialog.get_by_role("button", name="Move to…").click()
-            dialog.get_by_label("end time").fill(end)
+            dialog.get_by_role("button", name="Move", exact=True).click()
+            dialog.get_by_label("End time").fill(end)
             wrap.evaluate("(element) => { element.scrollLeft = 40 }")
             with self.page.expect_response(lambda response: response.url.endswith("/planner/place/")):
-                dialog.get_by_role("button", name="Save").click()
+                dialog.get_by_role("button", name="Save changes").click()
             expect(dialog).to_have_count(0)
             expect(self.page.locator(".week-event", has_text="Dentist")).to_contain_text("10:00")
             self.assertEqual(wrap.evaluate("(element) => element.scrollLeft"), 40)
@@ -1112,11 +1237,12 @@ class TestPlanner(BrowserTestCase):
         expect(steps).to_have_text(["Three", "One", "Two"])
         self.assert_no_js_errors()
 
-    def test_a_deadline_is_set_and_removed_from_the_chains_page_without_a_reload(self) -> None:
+    def test_the_chains_page_shows_a_steps_dates_and_saves_without_a_reload(self) -> None:
+        day = timezone.localdate() + timedelta(days=9)
         chain = Series.objects.create(title="Reading", kind=Series.Kind.CHAIN)
         for position, title in enumerate(("One, with a longer name", "Two"), start=1):
             Step.objects.create(series=chain, position=position, title=title, duration_minutes=30 * position * position)
-        replan()
+        editing.set_window(Step.objects.get(title="Two"), None, deadline_at(day, None))
         page = self.page
         page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
         page.evaluate("window.sameDocument = true")
@@ -1125,34 +1251,22 @@ class TestPlanner(BrowserTestCase):
             "cells => cells.map((cell) => Math.round(cell.getBoundingClientRect().right))"
         )
         self.assertEqual(len(set(edges)), 1, edges)
-        second = page.locator("#steps .step").nth(1)
+        first, second = page.locator("#steps .step").nth(0), page.locator("#steps .step").nth(1)
+        said = f"{day:%a} {day.day} {day:%b}"
+        expect(second.locator(".step-due")).to_have_text(f"Deadline {said}")
         second.locator("summary").click()
-        edit = second.get_by_role("button", name="Edit window")
-        deadline = second.get_by_label("Deadline, date")
+        expect(second.locator(".step-window")).to_contain_text(said)
+        expect(second.get_by_role("button", name="Edit description and dates")).to_have_count(0)  # "Edit step" has them
+        first.locator("summary").click()
+        expect(first.locator(".step-window")).to_contain_text("from “Two”")
+        first.get_by_role("button", name="Log progress").click()
+        first.get_by_label("Minutes worked").fill("10")
+        first.get_by_role("button", name="Save progress").click()
 
-        day = timezone.localdate() + timedelta(days=9)
-        edit.click()
-        expect(second.get_by_label("Earliest start, date")).to_be_focused()
-        page.keyboard.press("Escape")
-        expect(deadline).to_have_count(0)
-        expect(edit).to_be_focused()
-        edit.click()
-        deadline.fill(day.isoformat())
-        second.get_by_role("button", name="Save window").click()
-
-        expect(second.locator(".step-window")).to_contain_text(f"{day:%a} {day.day} {day:%b}")
-        expect(edit).to_be_focused()  # what was open stays open
         expect(page.locator("#messages")).to_contain_text("Undo")
-        second.locator("summary").first.click()
-        expect(second.locator(".step-due")).to_have_text(f"by {day:%a} {day.day} {day:%b}")
-        second.locator("summary").first.click()
-
-        edit.click()
-        second.get_by_role("button", name="Clear deadline").click()
-        expect(deadline).to_be_focused()
-        second.get_by_role("button", name="Save window").click()
-        expect(second.locator(".step-window")).to_contain_text("No deadline")
-        self.assertIsNone(Step.objects.get(title="Two").deadline)
+        expect(second.locator(".step-window")).to_contain_text(said)  # what was open stays open
+        page.locator("#messages").get_by_role("button", name="Undo").click()
+        expect(page.locator("#messages")).to_contain_text("Undid")
         self.assertTrue(page.evaluate("window.sameDocument"))
         page.locator(".step-handle").nth(1).press("ArrowUp")  # the swapped list still re-orders
         expect(page.locator("#steps .step-title")).to_have_text(["Two", "One, with a longer name"])
@@ -1285,8 +1399,11 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.down()
         self.page.mouse.move(early["x"] + early["width"] / 2, early["y"] + 4, steps=8)
         self.page.mouse.up()
+        asked = self.page.locator(".week-scope")  # it is told of the overlap first
+        expect(asked).to_contain_text("This block will overlap “Ch1” by")
+        asked.get_by_role("button", name="Fix it here anyway").click()
 
-        expect(self.page.locator("#messages")).to_contain_text("Step 1 has a fixed time until")
+        expect(self.page.locator("#messages")).to_contain_text("“Ch1” is fixed until")
         expect(self.page.locator("#messages .alert")).to_be_in_viewport()
         self.assertTrue(self.page.evaluate("window.__loaded === true"))
         second.refresh_from_db()
@@ -1307,7 +1424,7 @@ class TestPlanner(BrowserTestCase):
 
         squeezed = self.page.locator(".week-event.no-room")
         expect(squeezed).to_have_count(1)
-        expect(squeezed).to_contain_text("no room")
+        expect(squeezed).to_contain_text("Unscheduled")
         expect(squeezed).to_contain_text("Ch1")
         squeezed.scroll_into_view_if_needed()
         box = squeezed.bounding_box()
@@ -1329,18 +1446,66 @@ class TestPlanner(BrowserTestCase):
     def test_a_day_gets_a_budget_of_its_own_from_the_week(self) -> None:
         self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
         monday = self.page.locator(".week-head").first.locator(".week-budget")
-        expect(monday.locator("summary")).to_contain_text("0 min / 5 h")
+        expect(monday.locator("summary")).to_contain_text("0 h / 5 h")
 
         monday.locator("summary").click()
         monday.locator("input[name=minutes]").fill("120")
-        monday.locator("button:has-text('Save')").click()
+        monday.locator("button:has-text('Save changes')").click()
 
         monday = self.page.locator(".week-head").first.locator(".week-budget")  # the week was swapped in place
         expect(monday).to_have_class("week-budget own")
-        expect(monday.locator("summary")).to_contain_text("0 min / 2 h")
+        expect(monday.locator("summary")).to_contain_text("0 h / 2 h")
         monday.locator("summary").click()
-        monday.locator("button:has-text('Usual budget')").click()
-        expect(self.page.locator(".week-head").first.locator("summary")).to_contain_text("0 min / 5 h")
+        monday.locator("button:has-text('Restore default')").click()
+        expect(self.page.locator(".week-head").first.locator("summary")).to_contain_text("0 h / 5 h")
+        self.assert_no_js_errors()
+
+    def test_opening_the_budget_of_a_day_closes_the_other(self) -> None:
+        self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
+        monday, tuesday = (self.page.locator(".week-budget").nth(day) for day in (0, 1))
+
+        monday.locator("summary").click()
+        expect(monday.locator("form")).to_be_visible()
+        tuesday.locator("summary").click()
+
+        expect(tuesday.locator("form")).to_be_visible()
+        expect(monday.locator("form")).to_be_hidden()
+        self.assert_no_js_errors()
+
+    @override_settings(PLANNER_MAX_DAILY_MINUTES=300)
+    def test_a_day_is_given_an_unlimited_budget_and_the_default_again(self) -> None:
+        self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
+        monday = self.page.locator(".week-head").first.locator(".week-budget")
+        minutes, unlimited = monday.get_by_label("Budget (min)"), monday.get_by_label("Unlimited")
+        said = monday.locator(".week-budget-said")
+
+        monday.locator("summary").click()
+        expect(minutes).to_have_value("300")
+        expect(unlimited).not_to_be_checked()
+        expect(monday.get_by_role("button", name="Restore default")).to_have_count(0)
+        minutes.fill("0")
+        expect(said).to_have_text(
+            "The planner won't schedule draining work automatically on this day. Fixed activities will remain."
+        )
+        unlimited.check()
+        expect(minutes).to_be_disabled()
+        expect(said).to_be_empty()
+        self.assert_accessible()
+        monday.get_by_role("button", name="Save changes").click()
+
+        expect(self.page.locator("#messages")).to_contain_text("energy budget changed to Unlimited.")
+        expect(monday.locator("summary")).to_contain_text("0 h · Unlimited")
+        expect(monday.locator("summary")).to_contain_text("· Custom")
+        self.assertIsNone(DayBudget.objects.get().minutes)
+
+        monday.locator("summary").click()  # it opens as it was saved
+        expect(unlimited).to_be_checked()
+        expect(minutes).to_be_disabled()
+        monday.get_by_role("button", name="Restore default").click()
+        expect(self.page.locator("#messages")).to_contain_text("energy budget restored to the default.")
+        expect(monday.locator("summary")).to_contain_text("0 h / 5 h")
+        expect(monday.locator("summary")).not_to_contain_text("Custom")
+        self.assertFalse(DayBudget.objects.exists())
         self.assert_no_js_errors()
 
     def test_the_week_can_be_paged(self) -> None:
@@ -1397,6 +1562,36 @@ class TestPlanner(BrowserTestCase):
                     cards,
                     [[True, True, True]] * 6,
                 )
+
+    def test_a_fixed_block_shows_its_name_and_its_star_at_any_size(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        for weekday, lanes in enumerate((1, 2, 3)):  # how many blocks share the width of the day
+            day = datetime.combine(monday + timedelta(days=weekday), time(), tzinfo=timezone.get_current_timezone())
+            for _ in range(lanes):
+                chain = Series.objects.create(title="UoL Ethics", kind=Series.Kind.CHAIN)
+                step = Step.objects.create(
+                    series=chain, position=1, title="Ulysses 12 — Cyclops", duration_minutes=165, splittable=True
+                )
+                for index, (hour, minutes) in enumerate(((8, 15), (10, 30), (12, 45), (14, 75))):
+                    start = day + timedelta(hours=hour)
+                    end = start + timedelta(minutes=minutes)
+                    StepPart.objects.create(step=step, index=index, start=start, end=end, pinned=True)
+        replan()
+        for viewport in ("laptop", "desktop", "mobile"):
+            with self.subTest(viewport=viewport):
+                self.set_viewport(viewport)
+                self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+                expect(self.page.locator(".week-event.pinned")).to_have_count(24)
+                hidden = self.page.locator(".week-event.pinned").evaluate_all(
+                    """blocks => blocks.filter(block => {
+                        const text = block.querySelector('.week-text').getBoundingClientRect();
+                        const star = block.querySelector('.week-mark').getBoundingClientRect();
+                        const name = block.querySelector('.week-title').getBoundingClientRect();
+                        return name.width < 5 || !star.width || star.right > text.right + 0.5 || star.bottom > text.bottom + 1;
+                    }).map(block => `${block.clientWidth} by ${block.clientHeight}, its name ${
+                        block.querySelector('.week-title').clientWidth}`)"""
+                )
+                self.assertEqual(hidden, [])
 
     def test_synced_events_have_the_same_triangle_clear_of_their_text(self) -> None:
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday() + 7)  # over: paler, in step
@@ -1498,8 +1693,9 @@ class TestPlanner(BrowserTestCase):
         assert title is not None
         for box in boxes:
             assert box is not None and boxes[0] is not None
-            self.assertAlmostEqual(box["y"], boxes[0]["y"], delta=1)
             self.assertGreaterEqual(box["y"], title["y"] + title["height"] - 1)
+            self.assertLessEqual(box["y"], boxes[0]["y"] + boxes[0]["height"] + 1)  # two lines at most
+            self.assertLessEqual(box["x"] + box["width"], 375)
         step.locator("summary").click()
         description = step.locator(".step-description").bounding_box()
         assert description is not None

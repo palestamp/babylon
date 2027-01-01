@@ -201,7 +201,7 @@ class ChangedOccurrenceTests(FrozenClockMixin, TestCase):
         scheduler.replan(NOW)
         start = StepPart.objects.get().start
 
-        with self.assertRaisesMessage(PlannerError, "No such occurrence"):
+        with self.assertRaisesMessage(PlannerError, "This event is no longer scheduled at that time."):
             editing.skip_occurrence(chain, start)
         self.assertFalse(Skip.objects.exists())
         self.assertEqual(Series.objects.get().kind, Series.Kind.CHAIN)

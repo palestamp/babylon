@@ -117,7 +117,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         placement = make_plan(NOW).placements[self.steps[1].pk]
         self.assertEqual(shown(self.steps[0]), [(at(12, 7, 18), at(12, 7, 19), "")])
         self.assertTrue(squeezed.no_room and placement.late and not placement.unplaceable)
-        self.assertEqual(placement.reason, "60 min: no room before the work you fixed at Mon 7 Dec 19:00")
+        self.assertEqual(placement.reason, "There isn't enough time before the fixed block at 19:00.")
         self.assertEqual(replan(NOW), [])
 
     def test_unpinning_resolves_it(self) -> None:
@@ -170,7 +170,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         editing.place_part(self.steps[1].parts.get(), at(12, 8, 18))
         editing.place_part(self.steps[2].parts.get(), at(12, 9, 18))
 
-        with self.assertRaisesMessage(PlannerError, "It is fixed at Wed 9 Dec 18:00, which is out of order there"):
+        with self.assertRaisesMessage(PlannerError, "fixed on Wednesday at 18:00, which would be out of order"):
             editing.move_step_to(self.steps[2], 2)
 
         self.assertEqual(Step.objects.get(pk=self.steps[2].pk).position, 3)  # nothing changed
@@ -179,7 +179,7 @@ class StepsBeforeAPinTests(FrozenClockMixin, TestCase):
         editing.place_part(self.steps[1].parts.get(), at(12, 8, 18))
         editing.place_part(self.steps[2].parts.get(), at(12, 8, 19))
 
-        with self.assertRaisesMessage(PlannerError, "Step 3 comes after it"):
+        with self.assertRaisesMessage(PlannerError, "“Step 3” comes later and is fixed on Tuesday at 19:00."):
             editing.place_part(self.steps[1].parts.get(), minutes=90)
 
     def test_a_chain_that_cannot_start_keeps_its_pins_and_their_order(self) -> None:
@@ -207,7 +207,7 @@ class PagesTests(FrozenClockMixin, TestCase):
         editing.place_part(self.second.parts.get(), at(12, 7, 18))  # where the first one was
 
     def test_every_page_says_so(self) -> None:
-        reason = escape("no room before the work you fixed at Mon 7 Dec 18:00")
+        reason = escape("There isn't enough time before the fixed block at 18:00.")
         week = reverse("planner:week") + "?start=2026-12-07"
         for url in (week, reverse("planner:series_detail", args=[self.chain.pk]), reverse("planner:series_list")):
             self.assertContains(self.client.get(url), reason)
@@ -335,7 +335,7 @@ class OrderTests(SimpleTestCase):
 
         self.assertEqual(
             plan.placements[1].reason,
-            "180 min: longer than the 120-minute limit for one block: allow splitting or shorten it",
+            "This step is longer than the maximum block duration of 120 minutes. Allow splitting or shorten the step.",
         )
         self.assertEqual(plan.placements[2].start, at(12, 8, 12))
 

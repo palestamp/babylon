@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from planner.models import Series, Step
 from planner.services.scheduler import Occurrence, replan
+from planner.services.windows import days_said
 from planner.services.yearview import Month, Year, add_months, build_year, month_of
 
 from .helpers import AMS, NOW, PRESET, FrozenClockMixin, at, make_chain, make_work
@@ -96,7 +97,7 @@ class LayoutTests(TestCase):
         self.assertEqual([m.occurrence for m in bar.marks], [first])
         self.assertAlmostEqual(bar.marks[0].left, (1 + 18 / 24) / 21 * 100)  # Tuesday 18:00 of three weeks
         self.assertAlmostEqual(bar.marks[0].width, 1 / 24 / 21 * 100)
-        self.assertEqual(bar.marks[0].label, "1. Step 1")
+        self.assertEqual(bar.marks[0].label, "Step 1")
         self.assertEqual([(b.left, b.width) for b in below.bars], [(0, 40)])  # 4 Jan and 11 Jan
         self.assertIs(below.entry, top.entry)
         self.assertEqual((top.entry.first, top.entry.times, top.entry.late), (first.start, 2, True))
@@ -226,7 +227,7 @@ class YearPageTests(FrozenClockMixin, TestCase):
     def test_an_empty_year_says_so(self) -> None:
         page = self.get()
 
-        self.assertContains(page, "Nothing in these months")
+        self.assertContains(page, "No scheduled work or events to display for this period.")
         self.assertContains(page, "<h2>Dec 2026 – Nov 2027</h2>")  # what was searched
         self.assertNotContains(page, "track-sheet")
 
@@ -234,3 +235,14 @@ class YearPageTests(FrozenClockMixin, TestCase):
         response = self.client.get("/planner/week/?start=2026-12-07")
 
         self.assertRedirects(response, f"{reverse('planner:week')}?start=2026-12-07")
+
+
+class DaysTests(TestCase):
+    def test_days_are_said_on_one_line(self) -> None:
+        for last, said in (
+            (at(12, 7, 17), "7 December 2026"),
+            (at(12, 9), "7 December – 9 December 2026"),
+            (at(1, 3, year=2027), "7 December 2026 – 3 January 2027"),
+        ):
+            with self.subTest(said):
+                self.assertEqual(days_said(at(12, 7, 9), last), said)

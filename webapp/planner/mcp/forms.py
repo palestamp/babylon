@@ -149,7 +149,7 @@ class SeriesFields(forms.Form):
     )
     draining = forms.BooleanField(
         required=False,
-        help_text="Mentally draining: the energy limits apply (block length, daily budget, rest).",
+        help_text="Mentally draining, for an event or a chain: its time counts towards the daily energy budget, and rest follows it.",
     )
     label = _label(
         required=False,

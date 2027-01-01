@@ -13,6 +13,7 @@ from planner.services.scheduler import replan
 from .helpers import FrozenClockMixin, make_chain, make_work
 
 CODE_NAMES = re.compile(r"\b(chains?|series|occurrences?|(un)?pin(ned|s)?|rrule)\b", re.IGNORECASE)
+ASKED_FOR = {"Next occurrence"}  # a column head of docs/planner-copy.md
 READ_ALOUD = {"title", "aria-label", "placeholder", "hx-confirm"}
 
 
@@ -66,4 +67,5 @@ class WordingTests(FrozenClockMixin, TestCase):
         for page in pages:
             with self.subTest(page):
                 said = Words(self.client.get(page).content.decode()).said
-                self.assertEqual([words for words in said if CODE_NAMES.search(words)], [])
+                named = [words for words in said if CODE_NAMES.search(words) and words not in ASKED_FOR]
+                self.assertEqual(named, [])

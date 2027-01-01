@@ -74,7 +74,7 @@ class PlannerViewTests(TestCase):
             {row["series"].title for row in response.context["overview"]},
             {"Going on", "Still going, made longer", "Moved to tomorrow", "Beyond the plan"},
         )
-        self.assertContains(response, "2 past events not listed")
+        self.assertContains(response, "2 past events are available in")
         self.assertEqual(Series.objects.count(), 6)  # only hidden: the week still shows them
 
     def test_a_recurring_series_shows_its_next_occurrence(self) -> None:
@@ -91,8 +91,10 @@ class PlannerViewTests(TestCase):
 
         response = self.get("planner:series_list")
 
-        self.assertContains(response, "no free time")
-        self.assertContains(response, 'class="chip chip-late" title="Step 1')
+        self.assertContains(response, "Unscheduled")
+        self.assertContains(
+            response, '<summary class="chip-late">Unscheduled</summary>Step 1: This step is longer than'
+        )
 
     def test_a_series_without_trouble_has_no_status(self) -> None:
         make_chain(1)
@@ -111,7 +113,7 @@ class PlannerViewTests(TestCase):
         response = self.get("planner:series_detail", chain.pk)
 
         self.assertEqual([row["step"].position for row in response.context["rows"]], [1, 2, 3])
-        self.assertContains(response, "finished ")
+        self.assertContains(response, "Completed ")
 
     def taken_back(self, panel: dict[str, Any]) -> bool:
         return bool(panel["reopen"]) or any("reopen" in entry for entry in panel["completed"])
@@ -132,7 +134,7 @@ class PlannerViewTests(TestCase):
             self.assertNotIn("<button", line)
         for line in lines[:2]:  # a finished step only says when
             self.assertEqual(line.count('class="step-fact"'), 1)
-            self.assertIn("finished ", line)
+            self.assertIn("Completed ", line)
             self.assertNotIn("chip-late", line)
         # one thing to finish (the current step), one to take back (the latest finished one)
         panels = step_panels(page)
@@ -153,7 +155,7 @@ class PlannerViewTests(TestCase):
     def test_chain_page_without_steps(self) -> None:
         chain = make_chain(0)
 
-        self.assertContains(self.get("planner:series_detail", chain.pk), "No steps yet")
+        self.assertContains(self.get("planner:series_detail", chain.pk), "Add a step to start planning this project.")
 
     def test_recurring_page_lists_upcoming_occurrences(self) -> None:
         work = make_work(start=timezone.now() - timedelta(days=3), rrule="FREQ=DAILY")
@@ -219,14 +221,14 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         response = self.post("planner:series_new", title="", kind="single", priority="1", color=PRESET)
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "This field is required")
+        self.assertContains(response, "Enter a title.")
         self.assertFalse(Series.objects.exists())
 
     def test_edit_series(self) -> None:
         series = make_work()
 
         page = self.client.get(reverse("planner:series_edit", args=[series.pk]))
-        self.assertContains(page, "Edit Work")
+        self.assertContains(page, "Edit event “Work”")
         response = self.post(
             "planner:series_edit",
             series.pk,
@@ -261,18 +263,18 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         step = chain.steps.get()
         self.assertEqual((step.position, step.description, step.duration_minutes), (1, "read ch. 1", 45))
         self.assertIsNotNone(step.start)
-        self.assertContains(response, "A step needs a title")
+        self.assertContains(response, "Enter a title and duration for this step.")
 
     def test_a_long_step_title_is_refused_with_the_reason(self) -> None:
         chain = make_chain(steps=1)
         response = self.post("planner:step_add", chain.pk, title="x" * 41, duration_minutes="45", follow=True)
-        self.assertContains(response, "Keep the title to 40 characters (this one has 41)")
+        self.assertContains(response, "Use up to 40 characters.")
         self.assertFalse(chain.steps.filter(title="x" * 41).exists())
 
     def test_steps_cannot_be_added_to_an_event(self) -> None:
         response = self.post("planner:step_add", make_work().pk, title="x", duration_minutes="5", follow=True)
 
-        self.assertContains(response, "An event has no steps")
+        self.assertContains(response, "Steps can only be added to projects.")
 
     def test_done_in_order_and_reopen(self) -> None:
         chain = make_chain(2)
@@ -283,7 +285,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         first.refresh_from_db()
         self.post("planner:step_done", first.pk, done="0")
 
-        self.assertContains(refused, "Finish the earlier steps first")
+        self.assertContains(refused, "Complete “Step 1” first.")
         self.assertIsNotNone(first.done_at)
         first.refresh_from_db()
         self.assertIsNone(first.done_at)
@@ -299,7 +301,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         moved = step.start
         assert step.start is not None
         week = self.client.get(reverse("planner:week"), {"start": timezone.localdate(step.start).isoformat()})
-        self.post("planner:step_window", step.pk, start_0="", start_1="", deadline_0="", deadline_1="")
+        self.post("planner:step_about", step.pk, start_0="", start_1="", deadline_0="", deadline_1="")
         step.refresh_from_db()
 
         assert moved is not None and step.start is not None
@@ -317,8 +319,8 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         empty = self.post("planner:step_move", step.pk, when_0="", when_1="", follow=True)
         bad = self.post("planner:step_move", step.pk, when_0="tomorrow-ish", when_1="", follow=True)
 
-        self.assertContains(empty, "Pick a date and time")
-        self.assertContains(bad, "Pick a date and time")
+        self.assertContains(empty, "Enter a date and a start time.")
+        self.assertContains(bad, "Enter a date and a start time.")
 
     def test_a_finished_step_cannot_be_moved(self) -> None:
         step = make_chain(1).steps.get()
@@ -327,7 +329,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
 
         response = self.post("planner:step_move", step.pk, when_0="2099-01-05", when_1="12:00", follow=True)
 
-        self.assertContains(response, "can&#x27;t be moved")
+        self.assertContains(response, "The dates of a completed step can&#x27;t be changed.")
 
     def test_edit_and_delete_a_step(self) -> None:
         chain = make_chain(2)
@@ -345,7 +347,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
     def test_skip_and_restore_an_occurrence(self) -> None:
         work = make_work(start=timezone.now() + timedelta(days=1), rrule="FREQ=DAILY")
         page = self.client.get(reverse("planner:series_detail", args=[work.pk]))
-        start = page.context["occurrences"][0].start.isoformat()
+        start = page.context["occurrences"][0][0].start.isoformat()
 
         self.post("planner:occurrence_skip", work.pk, start=start)
         skipped = self.client.get(reverse("planner:series_detail", args=[work.pk]))
@@ -363,9 +365,9 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.post("planner:place", id=work.pk, start=start, when_0="2026-12-11", when_1="10:00")
         page = self.client.get(reverse("planner:series_detail", args=[work.pk]))
 
-        self.assertContains(bad, "Pick a date and a time")
+        self.assertContains(bad, "Enter a date and a start time.")
         self.assertEqual(Skip.objects.get().moved_to, at(12, 11, 10))
-        self.assertContains(page, "moved from")
+        self.assertContains(page, "Originally scheduled for Tuesday at 09:00.")
         self.assertContains(page, ">Restore original time<")
         self.post("planner:occurrence_restore", Skip.objects.get().pk)
         self.assertFalse(Skip.objects.exists())
@@ -378,7 +380,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         missing = self.post("planner:occurrence_skip", work.pk, start="2026-12-08T10:00:00+01:00", follow=True)
 
         for response in (garbage, naive, missing):
-            self.assertContains(response, "No such occurrence")
+            self.assertContains(response, "This event is no longer scheduled at that time.")
         self.assertFalse(Skip.objects.exists())
 
     def test_an_id_that_is_no_number_is_not_found(self) -> None:
@@ -439,7 +441,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         self.post("planner:place", kind="part", id=part.pk, when_0="2030-01-07", when_1="17:30")
 
         self.assertTrue(any("move" in panel for panel in dialogs(page.content.decode()).values()))
-        self.assertContains(bad, "Pick a date and a time")
+        self.assertContains(bad, "Enter a date and a start time.")
         part.refresh_from_db()
         self.assertTrue(part.pinned)
         self.assertEqual(timezone.localtime(part.start).strftime("%Y-%m-%d %H:%M"), "2030-01-07 17:30")
@@ -487,8 +489,8 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
     def test_the_week_numbers_the_parts(self) -> None:
         response = self.client.get(reverse("planner:week"))
 
-        self.assertContains(response, "Practice (1/2)")
-        self.assertContains(response, "Practice (2/2)")
+        self.assertContains(response, "Practice · Block 1 of 2")
+        self.assertContains(response, "Practice · Block 2 of 2")
         steps = [panel["step"] for panel in dialogs(response.content.decode()).values() if "step" in panel]
         self.assertEqual(sorted((step["part"], step["parts"]) for step in steps), [(1, 2), (2, 2)])
 
@@ -501,11 +503,11 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         after = self.client.get(series).content.decode()
 
         (panel,) = step_panels(before.content.decode())
-        self.assertEqual((panel["finish"]["url"], panel["finish"]["label"]), (first, "Finish part"))
+        self.assertEqual((panel["finish"]["url"], panel["finish"]["label"]), (first, "Complete block"))
         self.assertEqual(panel["completed"], [])
         (panel,) = step_panels(after)
-        self.assertEqual((panel["finish"]["url"], panel["finish"]["label"]), (second, "Finish step"))
-        self.assertEqual([e["reopen"] for e in panel["completed"]], [{"url": first, "label": "Reopen part 1"}])
+        self.assertEqual((panel["finish"]["url"], panel["finish"]["label"]), (second, "Complete step"))
+        self.assertEqual([e["reopen"] for e in panel["completed"]], [{"url": first, "label": "Reopen block 1"}])
 
     def test_finishing_parts_through_the_page(self) -> None:
         first, second = self.step.parts.order_by("index")
@@ -514,7 +516,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.client.post(reverse("planner:part_done", args=[first.pk]), {"done": "1"})
         self.client.post(reverse("planner:part_done", args=[first.pk]), {"done": "0"})
 
-        self.assertContains(refused, "Finish the earlier parts first")
+        self.assertContains(refused, "Complete block 1 first.")
         first.refresh_from_db()
         self.assertIsNone(first.done_at)
 
@@ -527,10 +529,10 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertNotContains(page, reverse("planner:part_partly_done", args=[second.pk]))
 
         wrong = self.client.post(url, {"minutes": "half", "resume": "hour"}, follow=True)
-        self.assertContains(wrong, "Give the finished minutes as a number")
+        self.assertContains(wrong, "Enter the number of minutes worked.")
 
         done = self.client.post(url, {"minutes": "20", "resume": "tomorrow"}, follow=True)
-        self.assertContains(done, "20 min done; the rest continues")
+        self.assertContains(done, "20 minutes completed · Work resumes")
         first.refresh_from_db()
         self.assertEqual((first.done_at is not None, first.length), (True, timedelta(minutes=20)))
         self.assertEqual(self.client.get(url).status_code, 405)
@@ -538,7 +540,6 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
     def test_finishing_some_pages_through_the_page(self) -> None:
         Step.objects.filter(pk=self.step.pk).update(amount=100, unit="pages")
         first = self.step.parts.order_by("index")[0]
-        minutes = self.step.duration_minutes
         url = reverse("planner:part_partly_done", args=[first.pk])
 
         page = self.client.get(reverse("planner:week"), {"start": timezone.localdate(first.start).isoformat()})
@@ -546,12 +547,12 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertEqual([(log["unit"], log["before"], log["total"]) for log in offered], [("pages", 0, 100)])
 
         wrong = self.client.post(url, {"reached": "some", "resume": "hour"}, follow=True)
-        self.assertContains(wrong, "as a whole number")
+        self.assertContains(wrong, "Enter the total as a whole number.")
         done = self.client.post(url, {"reached": "25", "resume": "tomorrow"}, follow=True)
-        self.assertContains(done, f"25 pages ({minutes // 4} min) done; the rest continues")
+        self.assertContains(done, "Progress saved. · 25 of 100 pages completed · Work resumes")
         chain = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
         (panel,) = step_panels(chain.content.decode())
-        self.assertEqual(panel["progress"]["done"], "25 of 100 pages done")
+        self.assertEqual(panel["progress"]["done"], "25 of 100 pages completed")
 
         rest = self.step.parts.filter(done_at__isnull=True).order_by("index")[0]
         page = self.client.get(reverse("planner:week"), {"start": timezone.localdate(rest.start).isoformat()})
@@ -559,10 +560,9 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         self.assertEqual([(log["unit"], log["before"], log["total"]) for log in offered], [("pages", 25, 100)])
         url = reverse("planner:part_partly_done", args=[rest.pk])
         behind = self.client.post(url, {"reached": "25", "resume": "tomorrow"}, follow=True)
-        self.assertContains(behind, "You were at 25 of 100 pages")
+        self.assertContains(behind, "Enter a total from 26 to 100.")
         done = self.client.post(url, {"reached": "100", "resume": "tomorrow"}, follow=True)
-        self.assertContains(done, "75 pages (")
-        self.assertContains(done, "the step is finished")
+        self.assertContains(done, "100 of 100 pages completed · Step completed")
         self.step.refresh_from_db()
         self.assertIsNotNone(self.step.done_at)
 
@@ -570,7 +570,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
         url = reverse("planner:step_add", args=[self.chain.pk])
         data = {"title": "Kant", "duration_minutes": "60", "amount": "100"}
 
-        self.assertContains(self.client.post(url, data, follow=True), "Say what the amount counts")
+        self.assertContains(self.client.post(url, data, follow=True), "Enter a unit, such as pages or exercises.")
         self.client.post(url, {**data, "unit": "pages"})
 
         step = Step.objects.get(title="Kant")
@@ -589,7 +589,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
                 self.assertEqual(["start" in step["window"] for step in steps], [shown] * len(steps))
 
         Step.objects.filter(pk=self.step.pk).update(pinned_not_before=wait)
-        back = self.client.post(reverse("planner:step_window", args=[self.step.pk]), {"next": series})
+        back = self.client.post(reverse("planner:step_about", args=[self.step.pk]), {"start_0": "", "next": series})
 
         self.assertRedirects(back, series)
         self.step.refresh_from_db()
@@ -657,7 +657,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
             {"title": "Practice", "duration_minutes": "20", "splittable": "on", "min_part_minutes": "30"},
         )
 
-        self.assertContains(response, "shortest part can&#x27;t be longer than the step")
+        self.assertContains(response, "The minimum block duration can&#x27;t exceed the step duration.")
 
     def test_a_step_cannot_become_shorter_than_the_time_already_done(self) -> None:
         first = self.step.parts.order_by("index").first()
@@ -669,7 +669,7 @@ class SplitStepPageTests(FrozenClockMixin, TestCase):
             reverse("planner:step_edit", args=[self.step.pk]), {"title": "Practice", "duration_minutes": "30"}
         )
 
-        self.assertContains(response, "shorter than the work you already finished")
+        self.assertContains(response, "completed 60 minutes of work. The duration must be at least 60 minutes.")
 
     def test_editing_shows_the_split_fields(self) -> None:
         page = self.client.get(reverse("planner:step_edit", args=[self.step.pk]))

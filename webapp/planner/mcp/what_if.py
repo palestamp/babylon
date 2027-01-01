@@ -12,6 +12,7 @@ from webapp.mcp_server.registry import Args, ToolError
 from ..models import Series, Step
 from ..services import scheduler
 from ..services.scheduler import Occurrence, Plan, Snapshot
+from ..step_panel import NO_TIME
 from .forms import Data, new_series
 from .text import span, step_label, when, zone
 
@@ -62,7 +63,7 @@ def _tried(stored: Snapshot, drafts: list[Draft], removed: set[int]) -> Snapshot
 def _placed(step: Step, plan: Plan) -> str:
     placement = plan.placements[step.pk]
     if placement.unplaceable or placement.start is None:
-        return f"cannot place ({placement.reason or 'no free time'})"
+        return f"cannot place ({placement.reason or NO_TIME})"
     return f"{span(placement.start, placement.end)}{' late' if placement.late else ''}"
 
 
@@ -78,7 +79,7 @@ def _new(draft: Draft, plan: Plan) -> list[str]:
         titles = {series.pk: series.title}
         return lines + [f"  {_named(step, titles)}: {_placed(step, plan)}" for step in draft.steps]
     events = [o for o in plan.occurrences if o.series.pk == series.pk][:SHOWN_EVENTS]
-    return lines + [f"  {span(o.start, o.end)}{f' overlaps: {o.why}' if o.overlaps else ''}" for o in events]
+    return lines + [f"  {span(o.start, o.end)}{f' ({o.why})' if o.overlaps else ''}" for o in events]
 
 
 def _moved(steps: list[Step], titles: dict[int, str], before: Plan, after: Plan) -> list[str]:
@@ -101,7 +102,7 @@ def _newly_overlapping(before: Plan, after: Plan) -> list[str]:
 
     clear = {key for key, o in events(before).items() if not o.overlaps}
     return [
-        f"  {o.series.title} {when(o.start)}: now overlaps ({o.why})"
+        f"  {o.series.title} {when(o.start)}: {o.why}"
         for key, o in events(after).items()
         if o.overlaps and key in clear
     ]

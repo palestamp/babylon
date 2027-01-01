@@ -86,7 +86,7 @@ class RightPlanTests(SimpleTestCase):
     def test_work_that_makes_way_doesnt_make_another_day_heavier(self) -> None:
         """Found by this fuzzing: one chain needs the whole weekend. A more urgent one could push its work from Saturday
         to Sunday, but then Sunday is heavier, and light days would send the urgent one back."""
-        morning, evening = (7, 0), (18, 30)
+        morning, evening = (7, 0), (18, 0)
         days = {
             1: [(7, *evening), (7, 21, 0), (8, *evening), (9, *evening)],
             2: [(10, *evening), (11, *evening), (14, *morning)],

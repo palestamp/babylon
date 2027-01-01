@@ -11,7 +11,7 @@ How a plan is made (`solve`)
    Chains never take the time of an event. An event that carries a label takes no time: it is where that label lies.
    The events of a *busy* series are given one by one (`SeriesSpec.times`), not by a rule.
 3. **Chains** (`chains.Server`): finished work and what you pinned stay exactly as they are; the rest goes around them
-   as `planner/how-it-works.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`
+   as `docs/golden-rules.md` says: deadlines, then light days, then as soon as possible. How is told in `chains.py`
    (and `layout.py`, which lays out the work of one chain);
    the time it works with (gaps, rest, the load of a day) is in `grid.py`.
 4. **Write it down** (`write`): the parts of every step in order, what is late or has no place, and why each part is
@@ -28,13 +28,13 @@ label
 part
     A piece of a step, done in one go. No part is longer than `Limits.block`, in any chain.
 draining
-    Tiring work (`Limits`): chain parts take at most `daily` per local day (or that day's own budget,
-    `Limits.days`), and every draining block, events included, earns rest before the next one.
+    Draining events and parts share a daily budget (`Limits.daily` or `Limits.days`). Overlaps count once.
+    Fixed commitments may exceed the budget. Every draining activity earns rest before the next one.
 light days
     Draining work is put on the least tiring days that still meet the deadlines. A day with one smallest part is light.
     A step that is late all the same, and the steps before it, go as soon as possible instead.
 rest
-    `Limits.rest_for(length)` after a draining block (a long event counts as one full block). Other work may use it.
+    `Limits.rest_for(length)` after a draining block (never more than `Limits.max_rest`). Other work may use it.
 pinned
     Put somewhere by you: a part (drag or "move to") or an occurrence you moved. It keeps its time and its length until
     you unpin it, and may overlap anything. The steps before it in the chain never go after it.
@@ -53,7 +53,7 @@ late / unplaceable
     (and so are the steps after it, and the chains that wait for it).
 """
 
-from .explain import clock, hm, in_minutes
+from .explain import NO_TIME_MATCHES, Times, clock, counted, day_name, hm, in_minutes, quoted
 from .pipeline import events_of, solve
 from .problem import (
     DEFAULT_HORIZON,
@@ -76,6 +76,7 @@ __all__ = [
     "DEFAULT_HORIZON",
     "LOOKBACK",
     "NO_LIMITS",
+    "NO_TIME_MATCHES",
     "Event",
     "Kind",
     "Label",
@@ -90,9 +91,13 @@ __all__ = [
     "SeriesSpec",
     "StepSpec",
     "Stretch",
+    "Times",
     "clock",
+    "counted",
+    "day_name",
     "events_of",
     "hm",
     "in_minutes",
+    "quoted",
     "solve",
 ]

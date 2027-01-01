@@ -12,6 +12,7 @@ from datetime import date, datetime, time, timedelta, tzinfo
 from ..models import Series
 from .scheduler import Occurrence
 from .weekview import monday_of
+from .windows import days_said
 
 MONTHS = 12  # at most this many are shown, and previous / next move by as many
 COLUMNS = 5  # slots for the weeks of a month
@@ -64,13 +65,21 @@ class Mark:
         return self.until or self.occurrence.end
 
     @property
+    def last_moment(self) -> datetime:
+        """In its last day: one that ends at midnight takes nothing of the next."""
+        return max(self.end - timedelta(microseconds=1), self.occurrence.start)
+
+    @property
+    def days(self) -> str:
+        return days_said(self.occurrence.start, self.last_moment)
+
+    @property
     def label(self) -> str:
         occurrence = self.occurrence
         step = occurrence.step
         if step is None:
             return occurrence.series.title
-        title = f"{step.position}. {step.title}"
-        return f"{title} ({occurrence.part}/{occurrence.parts})" if occurrence.parts > 1 else title
+        return f"{step.title} · Block {occurrence.part} of {occurrence.parts}" if occurrence.parts > 1 else step.title
 
 
 @dataclass
@@ -83,6 +92,15 @@ class Entry:
     times: int  # how many parts or occurrences
     late: bool = False
     finished: bool = False
+
+    @property
+    def last_moment(self) -> datetime:
+        """In its last day: one that ends at midnight takes nothing of the next."""
+        return max(self.last - timedelta(microseconds=1), self.first)
+
+    @property
+    def days(self) -> str:
+        return days_said(self.first, self.last_moment)
 
     @property
     def chain(self) -> bool:

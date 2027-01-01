@@ -14,6 +14,8 @@ from .services.amounts import Left, minutes_left, work_left
 from .services.editing.common import MIN_LENGTH
 from .services.windows import (
     Limit,
+    at_said,
+    date_said,
     deadline_said,
     effective_deadline,
     inherited_deadlines,
@@ -21,11 +23,13 @@ from .services.windows import (
     own_start,
     span_said,
     start_said,
+    starts_on,
     timed,
 )
 from .solver import PartPlan, Placement, in_minutes
 
 Data = dict[str, object]
+NO_TIME = "No time is available for this step."
 
 
 def present(data: Data) -> Data:
@@ -103,7 +107,7 @@ class Panels:
                 "position": step.position,
                 "title": step.title,
                 "description": step.description,
-                "notes_url": url("step_notes", step.pk),
+                "edit_url": url("step_about", step.pk),
                 "url": f"{url('series_detail', step.series_id)}#step-{step.pk}",  # opens it there
                 "progress": self._progress(step),
                 "window": self._window(step) if step.done_at is None else None,
@@ -111,24 +115,34 @@ class Panels:
         )
 
     def _progress(self, step: Step) -> Data:
-        """ "3 of 7 questions done", "1 h 30 min left"."""
+        """ "3 of 7 questions completed", "1 h 30 min remaining"."""
         left = self.amount_left(step)
         done = ""
         if step.amount is not None:
-            done = f"{step.amount - (left.amount if left is not None else 0)} of {step.amount} {step.unit} done"
+            done = f"{step.amount - (left.amount if left is not None else 0)} of {step.amount} {step.unit} completed"
         elif step.done_at is not None:
-            done = "Finished"
-        return present({"done": done, "left": f"{_hm(self.minutes_left(step))} left" if step.done_at is None else ""})
+            done = "Completed"
+        return present(
+            {"done": done, "left": f"{_hm(self.minutes_left(step))} remaining" if step.done_at is None else ""}
+        )
 
     def _window(self, step: Step) -> Data:
-        """The step's own limits, as fields and in words, and beside them what its project or a later step asks for."""
+        """The step's own limits, for their editor, what its project or a later step asks for, and the two that hold: the
+        start it `begins` from and when it is `due`, each with who set it if that isn't the step."""
         series = self.series[step.series_id]
         start, inherited, due = own_start(step, self.now), self.inherited(step), self.deadline(step)
         starts_later = series.not_before is not None and (start is None or series.not_before > start)
         placement = self.plan.placements[step.pk]
         pinned = [part for part in self.open_parts(step) if part.pinned]
+        begins = start
+        if starts_later and series.not_before is not None and series.not_before > self.now:
+            begins = series.not_before
+        whose = ["from the project" if begins != start else "", f"from {due.source}" if due and due.source else ""]
+        if whose[0] == whose[1]:
+            whose[0] = ""  # both are the project's: said once, after the two
         data: Data = {
-            "url": url("step_window", step.pk),
+            "begins": begins and present({"said": date_said(begins), "source": whose[0]}),
+            "due": due and present({"said": date_said(due.moment, ends=True), "source": whose[1]}),
             "start": start
             and {
                 "at": local_iso(start),
@@ -145,19 +159,18 @@ class Panels:
             },
             "project_start": series.not_before
             and starts_later
-            and {"at": local_iso(series.not_before), "said": f"The project starts {start_said(series.not_before)}"},
+            and {"at": local_iso(series.not_before), "said": f"This project starts on {starts_on(series.not_before)}."},
             "inherited": inherited
             and {
                 "at": local_iso(inherited.moment),
-                "said": f"{inherited.source[:1].upper()}{inherited.source[1:]} is due {deadline_said(inherited.moment)}",
+                "said": inherited.said,
                 "whose": inherited.whose,
                 "tighter": due == inherited,
             },
             "now": local_iso(self.now),
             "left": self.minutes_left(step),
-            "left_said": _hm(self.minutes_left(step)),
             "finish": local_iso(placement.end) if placement.end is not None else "",
-            "pins": [{"at": local_iso(part.start), "said": start_said(part.start)} for part in pinned],
+            "pins": [{"at": local_iso(part.start), "said": at_said(part.start)} for part in pinned],
             "trouble": self.trouble(step),
         }
         return present(data)
@@ -168,10 +181,8 @@ class Panels:
         start = own_start(step, self.now)
         if start is not None and due is not None and start >= due.moment:
             return f"The earliest start is after {due.whose}."
-        if placement.unplaceable:
-            return f"There is no free time for it{f': {placement.reason}' if placement.reason else ''}."
-        if any(part.no_room for part in placement.parts):
-            return f"It doesn't all fit.{f' {placement.reason}.' if placement.reason else ''}"
+        if placement.unplaceable or any(part.no_room for part in placement.parts):
+            return placement.reason or NO_TIME
         if due is not None and placement.end is not None and placement.end > due.moment:
             return f"The planned finish is after {due.whose}."
         return ""
@@ -182,11 +193,11 @@ class Panels:
         """What has to be finished before a part that isn't the next one."""
         first = self.first_open(self.series[step.series_id])
         if first is not None and first != step:
-            return f"Finish step {first.position}, {first.title}, first."
+            return f"Complete “{first.title}” first."
         before = [p for p in self.open_parts(step) if p.index < part.index]
         if not before:
             return ""
-        return f"Finish part {self.parts[step.pk].index(before[0]) + 1} first."
+        return f"Complete block {self.parts[step.pk].index(before[0]) + 1} first."
 
     def finish(self, step: Step) -> Data | None:
         """Finishing the next work of the chain, all of it or only some; None when that isn't in this step."""
@@ -195,8 +206,8 @@ class Panels:
         pk = self.next_parts.get(step.series_id)
         remaining = self.open_parts(step)
         if pk is None or not remaining:  # it has no place in the plan, but may be finished all the same
-            return {"url": url("step_done", step.pk), "label": "Finish step"}
-        label = "Finish part" if len(remaining) > 1 else "Finish step"
+            return {"url": url("step_done", step.pk), "label": "Complete step"}
+        label = "Complete block" if len(remaining) > 1 else "Complete step"
         return present({"url": url("part_done", pk), "label": label, "log": self._log(step, remaining[0])})
 
     def _log(self, step: Step, part: StepPart) -> Data | None:
@@ -218,13 +229,14 @@ class Panels:
         label = "Recorded time" if part.done else "Fixed time" if pinned else "Planned time"
         data: Data = {
             "label": label,
-            "said": "No time yet" if part.no_room else span_said(part.start, part.end),
+            "said": "Unscheduled" if part.no_room else span_said(part.start, part.end),
             "no_room": part.no_room,
         }
         if editable and pk is not None:
             data["fix"] = {
                 "url": url("part_fix", pk),
-                "offer": "Correct time" if part.done else "Change time" if pinned else "Set exact time",
+                "preview": url("part_preview", pk) if not part.done else "",
+                "offer": "Correct time" if part.done else "Change time" if pinned else "Set fixed time",
                 "date": f"{timezone.localdate(part.start)}",
                 "time": f"{timezone.localtime(part.start):%H:%M}",
                 "minutes": in_minutes(part.end - part.start),
@@ -239,8 +251,11 @@ class Panels:
     # --- only on the project's page
 
     def upcoming(self, step: Step) -> list[Data]:
-        """The parts still to do, with a link that opens each in its week."""
+        """The parts still to do, with a link that opens each in its week, and finishing the next one of several (of an
+        only one it is finishing the step: `finish`)."""
         parts, due = self.plan.placements[step.pk].parts, self.deadline(step)
+        first = self.first_open(self.series[step.series_id]) == step and len(self.open_parts(step)) > 1
+        next_pk = self.next_parts.get(step.series_id) if first else None
         found = []
         for number, part in enumerate(parts, start=1):
             if part.done:
@@ -254,6 +269,7 @@ class Panels:
                         "parts": len(parts) if len(parts) > 1 else None,
                         "late": len(parts) > 1 and due is not None and not part.no_room and part.end > due.moment,
                         "week": week if part.pk is not None else "",
+                        "complete": url("part_done", part.pk) if part.pk is not None and part.pk == next_pk else "",
                     }
                 )
             )
@@ -267,13 +283,13 @@ class Panels:
         for number, part in enumerate(done, start=1):
             said = [span_said(part.start, part.end)]
             if several:
-                said.append(f"Part {number}")
+                said.append(f"Block {number}")
             said.append(f"{part.amount} {step.unit}" if part.amount is not None else scheduler.hm(part.length))
             found.append({"said": " · ".join(said)})
         if reopens and found:
             whole = step.done_at is not None
             found[-1]["reopen"] = {
                 "url": url("step_done", step.pk) if whole else url("part_done", done[-1].pk),
-                "label": f"Reopen part {len(done)}" if several else "Reopen step",
+                "label": f"Reopen block {len(done)}" if several else "Reopen step",
             }
         return found

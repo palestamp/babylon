@@ -1,6 +1,6 @@
 """Another time or length for an event or a label's time: one occurrence, this and the following ones, or all of them."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from dateutil.rrule import rrulestr
 from django.db import transaction
@@ -23,7 +23,7 @@ def _shifted_rule(rule: str, days: int, clock_changes: bool) -> str:
     """The rule with its weekdays moved `days` later; refuses a rule that names days or times another way."""
     parts = dict(piece.split("=", 1) for piece in rule.split(";") if "=" in piece)
     if clock_changes and NAMES_TIMES & parts.keys():
-        raise PlannerError("The rule names the time of day: change the rule, or move the events one by one.")
+        raise PlannerError("The recurrence rule sets the time of day. Edit the rule, or move events individually.")
     if not days:
         return rule
     weekdays = parts["BYDAY"].split(",") if "BYDAY" in parts else []
@@ -35,7 +35,7 @@ def _shifted_rule(rule: str, days: int, clock_changes: bool) -> str:
         case _:
             fixed = False
     if fixed or any(day not in DAYS for day in weekdays):  # (such as 2MO: the second Monday)
-        raise PlannerError("The rule names its days: change the rule, or move the events one by one.")
+        raise PlannerError("The recurrence rule sets specific days. Edit the rule, or move events individually.")
     if weekdays:
         parts["BYDAY"] = ",".join(DAYS[(DAYS.index(day) + days) % 7] for day in weekdays)
     return ";".join(f"{name}={value}" for name, value in parts.items())
@@ -56,9 +56,9 @@ def place_occurrence(
     overlaps (time of a label overlaps nothing: it takes none)."""
     local_only(timed)
     if scope not in SCOPES:
-        raise PlannerError("Change this event, this and the following ones, or all of them.")
+        raise PlannerError("Apply the change to this event, this and following events, or all events.")
     if isinstance(timed, Series) and timed.kind == Series.Kind.CHAIN:
-        raise PlannerError("The parts of a step are moved one by one.")
+        raise PlannerError("Blocks of a step are moved individually.")
     if minutes is not None:
         check_length(minutes)
     shown = find_occurrence(timed, key)
@@ -85,7 +85,7 @@ def _retime(
         raise PlannerError("Nothing changed.")
     delta = wall(start) - wall(key)
     if abs(delta) >= MAX_SHIFT:
-        raise PlannerError("Move it by less than a week, or change the rule.")
+        raise PlannerError("Move by less than a week, or edit the recurrence rule.")
     timed.skips.filter(original_start=key).delete()  # what you set by hand is replaced
     if following and not _is_first_occurrence(timed, key):
         _retime_from(timed, key, in_minutes(delta), minutes)
@@ -111,7 +111,9 @@ def _retime_all(timed: Timed, key: datetime, start: datetime, minutes: int) -> N
     timed.rrule = _shifted_rule(timed.rrule, days, clock_changes=bool(delta % timedelta(days=1)))
     timed.start = on_wall(wall(timed.start) + delta)
     if timed.until is not None:
-        timed.until = on_wall(wall(timed.until) + delta)
+        last = wall(timed.until)
+        # (a date alone includes its whole day, whatever the time of the event)
+        timed.until = on_wall(last + (timedelta(days=days) if last.time() == time.max else delta))
     timed.duration_minutes = minutes
     changed = ["rrule", "start", "until", "duration_minutes"]
     timed.save(update_fields=[*changed, "updated_at"] if isinstance(timed, Series) else changed)

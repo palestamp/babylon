@@ -51,10 +51,12 @@ NO_RATE = Limits(block=timedelta(hours=2))
 # what it shows, the limits, {minutes of work: minutes of rest}
 RESTS: list[tuple[str, Limits, dict[int, int]]] = [
     ("a quarter, rounded up to five minutes", LIMITS, {30: 10, 45: 15, 60: 15, 120: 30}),
-    ("a long event counts as at most a full block", LIMITS, {9 * 60: 30}),
-    ("without a block limit, as two hours", NO_BLOCK, {9 * 60: 30}),
+    ("never more than the maximum", LIMITS, {3 * 60: 30, 9 * 60: 30}),
+    ("whatever was done", replace(LIMITS, max_rest=timedelta(minutes=20)), {60: 15, 90: 20, 9 * 60: 20}),
+    ("a higher maximum leaves a long event its rest", replace(LIMITS, max_rest=timedelta(hours=1)), {180: 45, 540: 60}),
+    ("without a block limit too", NO_BLOCK, {9 * 60: 30}),
     ("a longer block limit earns no more", replace(LIMITS, block=timedelta(minutes=140)), {140: 30, 9 * 60: 30}),
-    ("a shorter one earns less", replace(LIMITS, block=timedelta(hours=1)), {9 * 60: 15}),
+    ("nor does a shorter one earn less", replace(LIMITS, block=timedelta(hours=1)), {90: 25, 9 * 60: 30}),
     ("no rate, no rest", NO_RATE, {120: 0}),
 ]
 
@@ -93,6 +95,31 @@ class RestBetweenBlocksTests(TestCase):
         result = run()
         self.assertEqual(starts(result, first), [at(12, 7, 8)])
         self.assertEqual(starts(result, second), [at(12, 7, 9, 15)])
+
+    def test_three_hours_as_one_event_or_as_blocks_of_an_hour(self) -> None:
+        workshop = Series.objects.create(
+            title="Workshop", kind=Series.Kind.SINGLE, start=at(12, 7, 9), duration_minutes=180, draining=True
+        )
+        after = draining_chain(opens=time(9), deadline=TODAY)
+        add_step(after, 60)
+        hours = replace(LIMITS, block=timedelta(hours=1))
+        self.assertEqual(starts(run(hours), workshop), [at(12, 7, 9)])  # in one go: the limit is for blocks
+        self.assertEqual(starts(run(hours), after), [at(12, 7, 12, 30)])
+
+        Series.objects.all().delete()
+        project = draining_chain(opens=time(9), deadline=TODAY)
+        add_step(project, 180, splittable=True)
+        self.assertEqual(starts(run(hours), project), [at(12, 7, 9), at(12, 7, 10, 15), at(12, 7, 11, 30)])
+
+    def test_after_overlapping_events_the_latest_rest_counts(self) -> None:
+        for title, hour, minutes in (("Lecture", 9, 180), ("Call", 11, 65)):  # until 12:00 and 12:05
+            Series.objects.create(
+                title=title, kind=Series.Kind.SINGLE, start=at(12, 7, hour), duration_minutes=minutes, draining=True
+            )
+        chain = draining_chain(opens=time(9), deadline=TODAY)
+        add_step(chain, 60)
+
+        self.assertEqual(starts(run(), chain), [at(12, 7, 12, 30)])  # 30 min after the first, only 20 after the last
 
     def test_pieces_of_a_split_step_rest_between_them(self) -> None:
         chain = draining_chain()
@@ -136,9 +163,9 @@ class RestAroundFixedEventsTests(TestCase):
 
     def test_a_step_must_leave_its_rest_before_work_starts(self) -> None:
         make_work(draining=True)
-        fits = draining_chain(title="Short", priority=2)
+        fits = draining_chain(title="Short", priority=2, deadline=TODAY)
         add_step(fits, 45)  # 08:00-08:45, rest 15 minutes: exactly until 09:00
-        long = draining_chain(title="Long", priority=1)
+        long = draining_chain(title="Long", priority=1, deadline=TODAY)
         add_step(long, 60)  # would need until 09:15: it waits for the evening
         result = run()
         self.assertEqual(starts(result, fits), [at(12, 7, 8)])
@@ -154,7 +181,7 @@ class RestAroundFixedEventsTests(TestCase):
                 duration_minutes=minutes,
                 draining=draining,
             )
-        chain = draining_chain()
+        chain = draining_chain(deadline=TODAY)
         add_step(chain, 60)  # 08:00-09:00 would leave only 10 minutes of rest before the lecture at 09:10
 
         self.assertEqual(starts(run(), chain), [at(12, 7, 12, 30)])  # after the lecture and its rest
@@ -169,7 +196,7 @@ class RestAroundFixedEventsTests(TestCase):
                 duration_minutes=minutes,
                 draining=draining,
             )
-        chain = draining_chain()
+        chain = draining_chain(deadline=TODAY)
         add_step(chain, 60)  # the lecture's rest lasts until 09:15, past the start of the call
 
         self.assertEqual(starts(run(), chain), [at(12, 7, 9, 15)])
@@ -179,7 +206,7 @@ class RestAroundFixedEventsTests(TestCase):
         Series.objects.create(
             title="Gym", kind=Series.Kind.SINGLE, priority=90, start=at(12, 7, 7), duration_minutes=60
         )
-        chain = make_chain(0, draining=True, opens=time(6), closes=time(9))
+        chain = make_chain(0, draining=True, opens=time(6), closes=time(9), deadline=at(12, 9))
         add_step(chain, 60)  # 08:00-09:00 would run straight into Work
 
         self.assertEqual(starts(run(), chain), [at(12, 8, 6)])

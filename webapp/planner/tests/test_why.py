@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import time, timedelta
 from typing import Any
 
@@ -19,19 +20,19 @@ def why(result: Plan, step: Step, part: int = 0) -> str:
 EVENING = {"opens": time(18), "closes": time(22)}
 # what is busy on Monday from 8:00 on, the chain's fields, why its one-hour step is where it is
 REASONS: list[tuple[str, dict[str, Any], str]] = [
-    ("", {}, "the first free time from now"),
-    ("", {"not_before": at(12, 8, 9)}, "it can't start before Tue 8 Dec 09:00"),
-    ("", EVENING, 'the next "18:00-22:00" starts Mon 7 Dec 18:00'),
-    ("", {"allowed_weekdays": "1"}, "it isn't planned on Mondays"),
-    ("7 8:00-9:00", {}, "Busy until 09:00"),
-    ("7 8:30-9:00", {}, "the first free stretch of 60 min"),  # 08:00-08:30 is only half an hour
+    ("", {}, "This is the first available 60-minute block."),
+    ("", {"not_before": at(12, 8, 9)}, "This project can't start before Tuesday at 09:00."),
+    ("", EVENING, "Your 18:00-22:00 schedule begins at 18:00."),
+    ("", {"allowed_weekdays": "1"}, "This project isn't scheduled on Mondays."),
+    ("7 8:00-9:00", {}, "“Busy” is scheduled until 09:00."),
+    ("7 8:30-9:00", {}, "This is the first available 60-minute block."),  # 08:00-08:30 is only half an hour
 ]
 
 
 class BindingBoundTests(TestCase):
     def test_what_held_the_first_step_back_is_named(self) -> None:
         for busy, fields, reason in REASONS:
-            with fresh(self, reason):
+            with fresh(self, f"{busy or 'free'}: {reason}"):
                 for start, end in intervals(busy):
                     minutes = (end - start) // timedelta(minutes=1)
                     Series.objects.create(
@@ -46,7 +47,7 @@ class BindingBoundTests(TestCase):
         add_step(chain)
         second = add_step(chain)
 
-        self.assertEqual(why(run(at(12, 7, 8)), second), "right after step 1")
+        self.assertEqual(why(run(at(12, 7, 8)), second), "“Step 1” must be completed first.")
 
     def test_a_move_a_start_date_and_a_dependency_name_themselves(self) -> None:
         theory = open_day_chain(title="Theory", priority=20)
@@ -62,18 +63,28 @@ class BindingBoundTests(TestCase):
 
         result = run(at(12, 7, 8))
 
-        self.assertEqual(why(result, moved), "you asked for Wed 9 Dec 09:00 or later")
-        self.assertEqual(why(result, dated), "this step can't start before Thu 10 Dec 09:00")
-        self.assertEqual(why(result, after), "it waits for Theory")
+        self.assertEqual(why(result, moved), "You chose to resume on Wednesday at 09:00.")
+        self.assertEqual(why(result, dated), "This step can't start before Thursday at 09:00.")
+        self.assertEqual(why(result, after), "“Theory” must be completed first.")
 
 
 class PushedLaterTests(TestCase):
     def test_work_and_its_rest_are_named(self) -> None:
         make_work(draining=True)  # 09:00-18:00
-        chain = open_day_chain(draining=True)
+        chain = open_day_chain(draining=True, deadline=at(12, 8))  # today, however tiring it is
         step = add_step(chain)
 
-        self.assertEqual(why(run(at(12, 7, 10), LIMITS), step), "Work until 18:00, then 30 min rest")
+        plan = run(at(12, 7, 10), replace(LIMITS, daily=None))
+
+        self.assertEqual(why(plan, step), "Rest after “Work” ends at 18:30.")
+
+    def test_a_draining_event_that_takes_the_days_energy_is_named_by_its_day(self) -> None:
+        make_work(draining=True)  # nine hours of a budget of five
+        step = add_step(open_day_chain(draining=True))
+
+        said = why(run(at(12, 7, 10), LIMITS), step)
+
+        self.assertEqual(said, "Monday's remaining energy budget is too small for this block.")
 
     def test_rest_after_a_block_is_named(self) -> None:
         chain = open_day_chain(draining=True, deadline=at(12, 7, 9))
@@ -85,7 +96,7 @@ class PushedLaterTests(TestCase):
 
         result = run(at(12, 7, 8), LIMITS)
 
-        self.assertEqual(why(result, later), "resting after Driving theory until 09:15")
+        self.assertEqual(why(result, later), "Rest after “Driving theory” ends at 09:15.")
 
     def test_a_full_daily_budget_is_named(self) -> None:
         chain = open_day_chain(draining=True, deadline=at(12, 8))  # all due today: only the budget stops it
@@ -93,7 +104,8 @@ class PushedLaterTests(TestCase):
 
         result = run(at(12, 7, 8), LIMITS)
 
-        self.assertEqual(why(result, steps[2]), "Mon has no room left in the 300 min daily budget")
+        said = "Monday has 60 minutes of energy remaining. This block requires 120 minutes."
+        self.assertEqual(why(result, steps[2]), said)
 
     def test_the_spread_share_is_named(self) -> None:
         chain = open_day_chain(spread=True, deadline=at(12, 17))
@@ -101,7 +113,7 @@ class PushedLaterTests(TestCase):
 
         result = run(at(12, 7, 8))
 
-        self.assertEqual(why(result, steps[1]), "spread evenly: Mon already has its share")
+        self.assertEqual(why(result, steps[1]), "Work is spread evenly until the deadline.")
 
     def test_the_later_parts_of_a_split_step_say_nothing_more(self) -> None:
         Series.objects.create(
@@ -128,7 +140,9 @@ class HeldTests(TestCase):
         during = run(at(12, 7, 9, 30))
         frozen = run(at(12, 7, 9, 30), Limits(freeze=timedelta(hours=12)))
 
-        self.assertIn("this time was chosen by hand", why(before, first))
-        self.assertIn("this time was chosen by hand", why(during, first))
-        self.assertIn("frozen: it starts within 12 h", why(frozen, second))
-        self.assertNotIn("frozen", why(during, third))
+        self.assertIn("You fixed this block at 09:00.", why(before, first))
+        self.assertIn("You fixed this block at 09:00.", why(during, first))
+        self.assertIn(
+            "This block starts within the next 12 hours, so the planner has kept its time.", why(frozen, second)
+        )
+        self.assertNotIn("has kept its time", why(during, third))

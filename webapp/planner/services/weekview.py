@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta, tzinfo
 from ..models import Series
 from ..solver import in_minutes
 from ..solver.explain import hm
+from ..solver.grid import Clock
 from .scheduler import NO_LIMITS, LabelOccurrence, Limits, Occurrence
 
 DAY_START = 6 * 60  # the grid starts at 06:00 ...
@@ -90,7 +91,7 @@ class Block(Span):
         """What its card leads with: the step for a chain (its cards would all start the same), else the event."""
         occurrence = self.occurrence
         if occurrence.assumed:
-            return "Calendar not read"  # no meeting, so not to be taken for one
+            return "Working hours"  # no known meeting, so not to be taken for one
         return occurrence.series.title if occurrence.step is None else occurrence.step.title
 
     @property
@@ -107,11 +108,26 @@ class Block(Span):
 
     @property
     def label(self) -> str:
+        """All of its name: "Learn Dutch · Read chapter 4 · Block 2 of 3"."""
         occurrence = self.occurrence
         if occurrence.step is None:
             return occurrence.series.title
-        label = f"{occurrence.series.title} – {occurrence.step.position}. {occurrence.step.title}"
-        return f"{label} ({occurrence.part}/{occurrence.parts})" if occurrence.parts > 1 else label
+        label = f"{occurrence.series.title} · {occurrence.step.title}"
+        return f"{label} · Block {occurrence.part} of {occurrence.parts}" if occurrence.parts > 1 else label
+
+    @property
+    def states(self) -> list[str]:
+        """What its marks and colours say, in words."""
+        occurrence = self.occurrence
+        moved = "Fixed" if occurrence.step is not None else "Moved"
+        said = {
+            "Completed": occurrence.done,
+            "Unscheduled": occurrence.no_room,
+            "Late": occurrence.late and not occurrence.done and not occurrence.no_room,
+            moved: occurrence.pinned and not occurrence.done,
+            "Synced from Google Calendar": occurrence.series.imported,
+        }
+        return [state for state, holds in said.items() if holds]
 
 
 @dataclass
@@ -122,9 +138,10 @@ class Day:
     label_times: list[LabelBlock] = field(default_factory=list)  # where your labels lie: under the blocks, in own lanes
     today: bool = False
     now_top: float | None = None  # where the "now" line goes, in percent, on today's column
-    budget: int | None = None  # the most draining chain work this day, in minutes (None: no limit)
+    budget: int | None = None  # the most draining activity this day, in minutes (None: no limit)
     own_budget: bool = False  # the day has a budget of its own, not the usual one
-    drained: int = 0  # minutes of draining chain work planned this day (by start, like the planner counts it)
+    drained: int = 0  # scheduled and recorded draining minutes, with overlapping time counted once
+    fixed_drained: int = 0  # what stays put even if this budget changes
 
     @property
     def label_lanes(self) -> int:
@@ -134,12 +151,11 @@ class Day:
     @property
     def energy(self) -> str:
         """The day's draining work, and what it may be: "4 h 30 min / 5 h"."""
-        used = hm(timedelta(minutes=self.drained))
+        used = hm(timedelta(minutes=self.drained)) if self.drained else "0 h"
         if self.budget is None:
-            return f"{used} · no limit"
-        if self.budget == 0:
-            return f"{used} · none allowed"
-        return f"{used} / {hm(timedelta(minutes=self.budget))}"
+            return f"{used} · Unlimited"
+        budget = hm(timedelta(minutes=self.budget)) if self.budget else "0 h"
+        return f"{used} / {budget}"
 
     @property
     def energy_fill(self) -> int | None:
@@ -280,8 +296,17 @@ def build_week(
     placed = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in occurrences]
     labelled = [(o, o.start.astimezone(tz), o.end.astimezone(tz)) for o in label_times]
     open_parts = Counter(o.step.pk for o, _, _ in placed if o.step is not None and not o.done)
+    clock = Clock(datetime.combine(monday, time.min, tz), timedelta(days=7), tz)
+    draining = [
+        ((clock.minute(o.start), clock.minute_after(o.end)), o.step is None or o.pinned or o.done)
+        for o, _, _ in placed
+        if o.takes_time and o.series.draining
+    ]
+    used = clock.energy(span for span, _ in draining)
+    fixed = clock.energy(span for span, held in draining if held)
     for offset in range(7):
         day = monday + timedelta(days=offset)
+        index = (day - clock.days[0]).days
         daily = limits.daily_on(day)
         column = Day(
             date=day,
@@ -289,14 +314,8 @@ def build_week(
             now_top=_height(now_minutes - DAY_START) if day == today and DAY_START <= now_minutes < DAY_END else None,
             budget=in_minutes(daily) if daily is not None else None,
             own_budget=day in limits.days,
-            drained=sum(
-                occurrence.minutes
-                for occurrence, start, _ in placed
-                if start.date() == day
-                and occurrence.step is not None
-                and occurrence.series.draining
-                and not occurrence.no_room
-            ),
+            drained=used.get(index, 0),
+            fixed_drained=fixed.get(index, 0),
         )
         for occurrence, start, end in placed:
             shown = _on(day, start, end)

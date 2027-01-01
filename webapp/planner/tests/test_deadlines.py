@@ -178,12 +178,12 @@ class DependencyTests(TestCase):
 
         theory.filter(position=1).update(done_at=now, start=now, end=now)
         replan()
-        self.assertContains(self.client.get(pages[0]), "waits for Theory")  # a step is still open
+        self.assertContains(self.client.get(pages[0]), "Depends on Theory")  # a step is still open
         self.assertContains(self.client.get(pages[1]), '<td class="plan-waits">Theory</td>')
 
         theory.update(done_at=now, start=now, end=now)
         replan()
-        self.assertNotContains(self.client.get(pages[0]), "waits for Theory")
+        self.assertNotContains(self.client.get(pages[0]), "Depends on Theory")
         self.assertNotContains(self.client.get(pages[1]), '<td class="plan-waits">Theory</td>')
         self.assertEqual(list(self.second.depends_on.all()), [self.first])  # reopen it, and it is waited for again
 
@@ -236,7 +236,7 @@ class DependencyFormTests(TestCase):
         form = SeriesForm(self.data(depends_on=[b.pk]), instance=a)
 
         self.assertFalse(form.is_valid())
-        self.assertIn("wait for each other", str(form.errors["depends_on"]))
+        self.assertIn("These projects would depend on each other.", str(form.errors["depends_on"]))
 
     def test_the_dependencies_are_checkboxes_so_several_can_be_picked(self) -> None:
         make_chain(1, title="A")
@@ -299,7 +299,7 @@ class DeadlinePageTests(TestCase):
 
         response = self.client.get(reverse("planner:series_list"))
 
-        self.assertContains(response, ">step late</span>")  # the project itself has no deadline
+        self.assertContains(response, ">Step late<")  # the project itself has no deadline
         self.assertContains(response, '<td class="plan-waits">Theory</td>')  # waits for
 
     def test_the_series_page_shows_the_constraints(self) -> None:
@@ -311,9 +311,11 @@ class DeadlinePageTests(TestCase):
         with patch("django.utils.timezone.now", return_value=NOW):  # the deadline still lies ahead
             response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
-        self.assertContains(response, "waits for Theory")
+        self.assertContains(response, "Depends on Theory")
         self.assertContains(response, "Theory")
-        self.assertContains(response, ">by Tue 8 Dec<")  # midnight: Tuesday is the last day there is time on
+        self.assertContains(
+            response, '<span class="step-name">Deadline</span> Tue 8 Dec<'
+        )  # midnight: Tuesday is the last day there is time on
         window = step_panels(response.content.decode())[0]["window"]
         self.assertEqual((window["start"]["said"], window["deadline"]["said"]), ("Tue 8 Dec", "Tue 8 Dec"))
 
@@ -326,7 +328,7 @@ class DeadlinePageTests(TestCase):
             response = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
 
         self.assertEqual([row["due"] for row in response.context["rows"]], ["Wed 9 Dec", ""])
-        self.assertContains(response, ">by ", count=1)
+        self.assertContains(response, '<span class="step-name">Deadline</span>', count=1)
 
     def test_a_step_shows_the_deadline_that_counts(self) -> None:
         chain = make_chain(0, deadline=at(12, 31))
@@ -352,10 +354,11 @@ class DeadlinePageTests(TestCase):
             ],
             [
                 ("Tue 8 Dec", ""),
-                (None, "Step 5 is due Thu 24 Dec"),
-                ("Sat 26 Dec", "Step 5 is due Thu 24 Dec"),  # your own date is kept beside the one that counts
+                (None, "This step must be completed before “Step 5”, which is due on 24 December."),
+                # your own date is kept beside the one that counts
+                ("Sat 26 Dec", "This step must be completed before “Step 5”, which is due on 24 December."),
                 ("Thu 24 Dec", ""),
-                (None, "The project is due Wed 30 Dec"),
+                (None, "The project is due on 30 December, so this step must be completed by then."),
             ],
         )
 
@@ -407,10 +410,10 @@ class DefaultTimeTests(TestCase):
         series = SeriesForm()
         step = StepForm()
 
-        for field in (series["start"], series["until"], series["not_before"], step["not_before"]):
-            self.assertIn("A date without a time means 00:00.", field.help_text)
-        for field in (series["deadline"], step["deadline"]):
-            self.assertIn("includes the whole day", field.help_text)
+        for field in (series["start"], series["not_before"], step["not_before"]):
+            self.assertIn("Leave the time blank to start from midnight.", field.help_text)
+        for field in (series["until"], series["deadline"], step["deadline"]):
+            self.assertIn("Leave the time blank to include the whole day.", field.help_text)
 
     def test_deadlines_include_the_day_and_midnight_round_trips(self) -> None:
         for form in (SeriesForm(), StepForm()):
@@ -423,7 +426,7 @@ class DefaultTimeTests(TestCase):
         form = StepForm(self.step_data(deadline_1="18:30"))
 
         self.assertFalse(form.is_valid())
-        self.assertIn("Pick a date", str(form.errors["deadline"]))
+        self.assertIn("Enter a date as well.", str(form.errors["deadline"]))
 
     def test_nothing_entered_stays_empty(self) -> None:
         form = StepForm(self.step_data())
@@ -522,20 +525,20 @@ class LatePartTests(TestCase):
                     self.assertNotIn("steps done", above)
                     self.assertIn(">Mon 7 Dec<" if missed else ">Wed 30 Dec<", head)
                     self.assertIn(">Tue 8 Dec ", head)
-                    self.assertIn(">1 day late<" if missed else ">22 days to spare<", head)
+                    self.assertIn(">1 day late<" if missed else ">22 days early<", head)
 
     def test_the_gap_between_the_deadline_and_the_planned_finish(self) -> None:
         for deadline, finish, complete, expected in (
             (at(12, 25), at(12, 26, 16, 30), True, "2 days late"),  # midnight: due by the end of the 24th
             (at(12, 25), at(12, 25, 1), True, "1 day late"),
             (at(12, 24, 17), at(12, 24, 19), True, "2 h late"),
-            (at(12, 25), at(12, 25), True, "just in time"),  # until midnight, for a deadline at midnight
-            (at(12, 24, 17), at(12, 24, 17), True, "just in time"),
-            (at(12, 25), at(12, 23, 20), True, "1 day to spare"),
+            (at(12, 25), at(12, 25), True, "on time"),  # until midnight, for a deadline at midnight
+            (at(12, 24, 17), at(12, 24, 17), True, "on time"),
+            (at(12, 25), at(12, 23, 20), True, "1 day early"),
             (at(12, 25), at(12, 23, 20), False, ""),  # some work has no place yet
             (at(12, 25), at(12, 26, 20), False, "2 days late"),
             (at(12, 24, 23), at(12, 25, 0, 30), True, "1 h 30 min late"),  # a time of its own: hours, past midnight too
-            (at(12, 24, 19), at(12, 24, 18, 30), True, "30 min to spare"),
+            (at(12, 24, 19), at(12, 24, 18, 30), True, "30 min early"),
         ):
             with self.subTest(deadline=deadline, finish=finish, complete=complete):
                 self.assertEqual(_gap(deadline, finish, complete), expected)
@@ -550,10 +553,12 @@ class LatePartTests(TestCase):
 
             page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk]))
 
-        self.assertContains(page, '>by Mon 7 Dec<span aria-hidden="true">*</span>')  # the date it misses
+        self.assertContains(page, '<span class="step-name">Deadline</span> Mon 7 Dec')  # the date it misses
         window = step_panels(page.content.decode())[0]["window"]
         self.assertEqual(window["deadline"]["said"], "Sat 19 Dec")  # its own, kept
-        self.assertEqual(window["inherited"]["said"], "The project is due Mon 7 Dec")
+        self.assertEqual(
+            window["inherited"]["said"], "The project is due on 7 December, so this step must be completed by then."
+        )
         self.assertEqual(window["trouble"], "The planned finish is after the project's deadline.")
 
     def test_a_step_late_for_its_chains_deadline_shows_that_one_in_red(self) -> None:
@@ -566,6 +571,6 @@ class LatePartTests(TestCase):
 
             page = self.client.get(reverse("planner:series_detail", args=[self.chain.pk])).content.decode()
 
-        shown = page.split("step-due")[1].split("</summary>")[0]
+        shown = page.split("step-due")[2].split("</summary>")[0]
         self.assertIn("is-missed", shown)
-        self.assertIn("because of the project", shown)
+        self.assertIn("(due to the project&#x27;s", shown)

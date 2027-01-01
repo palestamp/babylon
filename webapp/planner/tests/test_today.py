@@ -62,14 +62,14 @@ class TodayPageTests(FrozenClockMixin, TestCase):
         self.assertNotIn('class="week-today"', self.page(start="2026-12-14"))  # another week has no today
 
     def test_an_empty_day_says_so(self) -> None:
-        self.assertIn("Nothing left today.", self.page())
+        self.assertIn("Nothing else scheduled today.", self.page())
 
     def test_a_pinned_part_that_was_not_ticked_off_stays(self) -> None:
         chain = make_chain(1, title="Reading")
         replan(NOW)
         editing.place_part(chain.steps.get().parts.get(), at(12, 7, 6))  # 06:00-07:00, over by NOW
 
-        self.assertIn('<span class="today-flag">not done</span>', self.page())
+        self.assertIn('<span class="today-flag">Incomplete</span>', self.page())
 
     def test_a_part_before_six_has_its_dialog(self) -> None:
         chain = make_chain(1, title="Reading")
@@ -79,5 +79,5 @@ class TodayPageTests(FrozenClockMixin, TestCase):
 
         page = self.page(start="2026-12-08")
 
-        self.assertIn(f'class="week-early" title="before 06:00" data-part="{part.pk}"', page)
+        self.assertIn(f'class="week-early" title="Before 06:00" data-part="{part.pk}"', page)
         self.assertEqual([step["planned"]["fix"]["time"] for step in week_steps(page)], ["04:00"])

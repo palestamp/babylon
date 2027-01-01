@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from .chains import Server
-from .explain import PINNED, in_minutes
+from .explain import MOVED, in_minutes
 from .problem import Inputs, OccurrenceChange, Problem, SeriesSpec, prepare
 from .recurrence import Slot, is_moved, occurrence_length, slots
 from .result import Event, Plan
@@ -50,14 +50,14 @@ def place_occurrence(series: SeriesSpec, slot: Slot, change: OccurrenceChange | 
     start = moved_to or slot.start
     end = start + occurrence_length(slot, change)
     overlaps: tuple[tuple[datetime, datetime, str], ...] = ()
-    why = PINNED
-    if series.is_label_time:  # it takes no time, so nothing is in its way
-        why = PINNED if moved_to is not None else ""
+    why = MOVED if moved_to is not None else ""
+    if series.is_label_time:
+        pass  # it takes no time, so nothing is in its way
     elif moved_to is None:  # what you moved claims nothing and overlaps what it likes
         taken = claimed.within(start, end)
-        overlaps = tuple((begin, stop, label or "something of higher priority") for begin, stop, label in taken)
-        overlapping = "; ".join(
-            f"overlaps {label} {begin.astimezone(claimed.tz):%H:%M}-{stop.astimezone(claimed.tz):%H:%M}"
+        overlaps = tuple((begin, stop, label or "another event") for begin, stop, label in taken)
+        overlapping = " ".join(
+            f"Overlaps with “{label}”, {begin.astimezone(claimed.tz):%H:%M}–{stop.astimezone(claimed.tz):%H:%M}."
             for begin, stop, label in overlaps
         )
         why = overlapping or slot.why

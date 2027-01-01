@@ -6,7 +6,7 @@ allocation of time considering CONSTRAINTS.
 
 * Placement `Time Interval` is always labelled. You can think about time from labelled as "sleep" or time labelled as "work", or time labelled as "free time". We can write it as `TI(free time)`. All time has the Label `default`. Labels made by the user lie over it, so one hour can be covered by several Labels.
 * A Label takes no time, it only says where the Chains assigned to it can go. The user gives it Time Intervals, once or repeating, or makes it all time except that of other Labels: `TI(free time)` can be all time except `TI(work)`.
-* Events (for example, sleep) take time, and can never overlap.
+* Events (for example, sleep) take time and should not overlap. When they do, each keeps its time: the planner never moves, shortens or skips an event. It marks the one of lower priority, unless the human operator moved it there, and leaves the choice to them.
 * `Chain` is an ordered sequence of `Step`s on one topic, where each `Step` depicts a complete part of topic's activity. Think that `Chain` is a University course and `Step` is a specific Topics being tackled. You can write it as `Ci = Seq[Si1, ..., SiN]`.
 * Because of how long `Step` can be, they can be further split into `Part`s. Each `Part` represents no further dividable allocation of time. It can be written as `Si = Seq[Pi1, ..., PiN]`. Here also `duration(Si) = Sum([duration(Pi1), ..., duration(PiN))`. Main driving principle for `Part` size is `max_part_size` attribute (which usually represents amount of productive time without breaks that can be put into work). `Part` is done in one go; the planner may cut the step differently each time it plans (as a part of deadline optimization for example). There is a minimum part size, or a step can crumble into 5-minute pieces. A step shorter than that is one part.
 * Chains are always assigned to a single Label (for Time Interval). `C(a).assignedTo(TI(free time))` this is not strict constraint. A Chain the user gives no Label is assigned to `default`.
@@ -32,9 +32,9 @@ allocation of time considering CONSTRAINTS.
 ## Energy
 
 * Chains and Events can be marked as draining. A Label can't: it takes no time.
-* Each day has a finite energy: the most minutes of Chain work marked as draining in one day. Events don't use it, they only cause rest. A day can be given an energy of its own, more or less than usual. This is a non-strict constraint.
-* After a draining block, the next draining block can only start once the rest is over. Rest is 15 minutes per hour of the block, rounded up to 5 minutes.
-* A block never earns more than 30 minutes of rest, however long it is.
+* A day's energy budget covers draining project blocks and events. Count overlapping time once and split it at local midnight. Time counts as it is scheduled or recorded, so a skipped event, rest and work without a place count for nothing. A day can have its own budget. Zero allows no further draining work. An unlimited budget has no cap. Fixed commitments can exceed the budget.
+* The planner leaves rest between draining activities. Apply the configured rest per hour and round the result up to a multiple of five minutes. After activities that overlap, the latest end of their rests counts.
+* Rest is never longer than the maximum rest duration, however long the activity was. Maximum block duration applies to automatically scheduled project work and has no effect on events.
 * Anything that isn't draining may happen during rest.
 
 ## Human operator and planner

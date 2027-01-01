@@ -1,5 +1,5 @@
 {# What a change did: `said` (the change, then how many steps it touched), Undo when there is a `revision`, and every step that moved or got into trouble (`rows`). #}
-<span class="change-said">{{ said|join:" · " }}.</span>{% if revision %} <form method="post" action="{% url 'planner:undo' %}" class="undo-form">{% csrf_token %}<input type="hidden" name="revision" value="{{ revision.pk }}" /><input type="hidden" name="next" value="{{ next }}" /><button type="submit" class="btn btn-link btn-sm p-0">Undo</button></form>{% endif %}{% if rows %}
+<span class="change-said">{{ said|join:" · " }}</span>{% if revision %} <form method="post" action="{% url 'planner:undo' %}" class="undo-form">{% csrf_token %}<input type="hidden" name="revision" value="{{ revision.pk }}" /><input type="hidden" name="next" value="{{ next }}" /><button type="submit" class="btn btn-link btn-sm p-0">Undo</button></form>{% endif %}{% if rows %}
 <details class="plan-changes">
   <summary>View changes</summary>
   <div class="plan-changes-list">

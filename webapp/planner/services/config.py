@@ -1,8 +1,5 @@
-"""The planner's global settings: a table you can edit on the settings page.
-
-Each setting has a default (the environment variable where there is one) and an optional stored value that
-wins over it. Everything here is a whole number; 0 turns the energy limits off, and a choice is the place of
-what you picked among its options."""
+"""Global settings with optional overrides. Stored zero still means no block or retention
+limit. A daily energy budget can now be literally zero, so that limit has its own sentinel."""
 
 from dataclasses import dataclass
 
@@ -10,8 +7,10 @@ from django.conf import settings
 from django.db import transaction
 
 from ..models import Label, Setting
+from ..solver import counted
 from .clouds import DEPTHS, SIZES
 
+UNLIMITED = -1  # only for the global daily budget, including a legacy environment default of 0
 WORK_HOURS = "work_hours_label"  # the label that covers your working hours, by its pk: picked, not typed as a number
 
 LOOK = "event_"  # the settings of how events look in the week: a choice or a slider each, see `look`
@@ -22,14 +21,39 @@ class Definition:
     key: str
     label: str
     unit: str
-    help: str  # "" when the page is clear without it
+    help: str  # "" when the page is clear without it; {value} is the value in words
     default: int
     minimum: int = 0
+    step: int | None = None  # only multiples of this, counted from the minimum
     options: tuple[tuple[str, str], ...] = ()  # of a choice: its name in the page's CSS, and what you read
     maximum: int | None = None  # of a slider
     ends: tuple[str, str] = ("", "")  # of a slider: what its least and its most mean
+    unbounded: int | None = None
+    help_zero: str | None = None  # instead of `help`: when it is 0...
+    help_unbounded: str | None = None  # ...or has no bound
+
+    @property
+    def unit_name(self) -> str:
+        """One of what it is counted in."""
+        return {"min": "minute", "hours": "hour", "days": "day"}.get(self.unit, "")
+
+    def hint(self, value: int) -> str:
+        """What a value does (the page follows what you type with the same texts, `settings.js`)."""
+        if value == self.unbounded and self.help_unbounded is not None:
+            return self.help_unbounded
+        if value == 0 and self.help_zero is not None:
+            return self.help_zero
+        return self.help.replace("{value}", counted(value, self.unit_name))
+
+    @property
+    def switch_label(self) -> str:
+        return "Keep indefinitely" if self.key == "history_days" else "Unlimited"
 
     def shown(self, value: int) -> str:
+        if value == self.unbounded:
+            return self.switch_label
+        if value == 1 and self.unit in ("hours", "days"):
+            return f"1 {self.unit[:-1]}"
         return self.options[value][1].lower() if self.options else f"{value} {self.unit}"
 
     def allows(self, value: int) -> bool:
@@ -50,36 +74,36 @@ LOOKS = (
     ),
     Definition(
         "event_shape",
-        "Where",
+        "Pattern placement",
         "",
-        "Clouds continue from one event into the next, and change every week.",
+        "Clouds extend across neighbouring blocks and change each week.",
         0,
         options=(
             ("clouds", "Clouds"),
-            ("bottom", "From the bottom"),
-            ("corner", "From the corner"),
-            ("even", "All over"),
+            ("bottom", "Bottom"),
+            ("corner", "Corner"),
+            ("even", "Uniform"),
         ),
     ),
     Definition(
         "event_size",
-        "Size of the clouds",
+        "Cloud size",
         f"of {SIZES}",
-        "From many small clouds to a few that span days.",
+        "",
         4,
         minimum=1,
         maximum=SIZES,
-        ends=("small", "large"),
+        ends=("Small", "Large"),
     ),
     Definition(
         "event_depth",
-        "Depth of the clouds",
+        "Cloud depth",
         f"of {len(DEPTHS)}",
-        "From a soft haze to clouds with dark peaks.",
+        "",
         4,
         minimum=1,
         maximum=len(DEPTHS),
-        ends=("shallow", "deep"),
+        ends=("Subtle", "Deep"),
     ),
     Definition(
         "event_hues",
@@ -87,11 +111,11 @@ LOOKS = (
         "",
         "",
         0,
-        options=(("three", "Three hues"), ("one", "One colour")),
+        options=(("three", "Three colours"), ("one", "Single colour")),
     ),
     Definition(
         "event_strength",
-        "Strength",
+        "Intensity",
         "",
         "",
         0,
@@ -114,48 +138,60 @@ def definitions() -> list[Definition]:
     return [
         Definition(
             "max_block_minutes",
-            "Longest block",
-            "minutes",
-            "The longest that one part of a step can be. 0 means no limit.",
+            "Maximum block duration",
+            "min",
+            "The longest continuous block of project work the planner can schedule.",
             settings.PLANNER_MAX_BLOCK_MINUTES,
+            minimum=1,
+            unbounded=0,
+        ),
+        Definition(
+            "freeze_hours",
+            "Avoid rescheduling within",
+            "hours",
+            "The planner tries to keep blocks starting within the next {value} in place. "
+            "Missed blocks and higher-priority work can still change the plan.",
+            0,
+            help_zero="The planner can reschedule upcoming work at any time.",
         ),
         Definition(
             "max_daily_minutes",
-            "Daily budget",
-            "minutes",
-            "The most draining project work in one day, shown as Energy in the week. Events don't count. 0 means no limit.",
-            settings.PLANNER_MAX_DAILY_MINUTES,
+            "Daily energy budget",
+            "min",
+            "The maximum time you want to spend on draining activities each day. Overlapping time counts only once. "
+            "Fixed activities can exceed the budget. You can set a different budget for a single day in Week.",
+            settings.PLANNER_MAX_DAILY_MINUTES or UNLIMITED,
+            unbounded=UNLIMITED,
+            help_zero="The planner won't schedule draining work automatically. Fixed activities will remain. "
+            "You can set a different budget for a single day in Week.",
         ),
         Definition(
             "rest_minutes_per_hour",
             "Rest per hour",
-            "minutes",
-            "The rest between two draining blocks, for each hour of the first. 0 means no rest.",
+            "min",
+            "Allow {value} of rest after each hour of draining activity. Rest is rounded up to the nearest 5 minutes.",
             settings.PLANNER_REST_MINUTES_PER_HOUR,
+            help_zero="Draining activities can be scheduled directly after one another.",
         ),
         Definition(
-            "full_block_minutes",
-            "Rest cap",
-            "minutes",
-            "Only this much of a block counts for its rest, or the longest block if that is shorter.",
-            120,
+            "max_rest_minutes",
+            "Maximum rest duration",
+            "min",
+            "Rest never lasts longer than {value}, even after a long activity.",
+            30,
             minimum=5,
-        ),
-        Definition(
-            "freeze_hours",
-            "Freeze horizon",
-            "hours",
-            "Work that starts within this many hours keeps its time, unless you missed it or something of higher "
-            "priority takes it. 0 means nothing is kept.",
-            0,
+            step=5,  # the solver's grid
         ),
         Definition(
             "history_days",
-            "History kept",
+            "Keep history for",
             "days",
-            "Finished projects, past events and old changes to undo are deleted after this. 0 keeps them forever. "
-            "Events from Google Calendar stay a week at most.",
+            "Completed projects, past events and undo history are deleted automatically after this period. "
+            "Projects in progress are always preserved.",
             30,
+            minimum=1,
+            unbounded=0,
+            help_unbounded="",
         ),
         *LOOKS,
     ]
@@ -168,9 +204,10 @@ def values() -> dict[str, int]:
     return found | {d.key: d.default for d in LOOKS if not d.allows(found[d.key])}
 
 
-def look() -> dict[str, str]:
-    """How events look (one query): the name of what is picked, or the step of a slider, by `pattern`, `shape`, ..."""
-    stored = values()
+def look(stored: dict[str, int] | None = None) -> dict[str, str]:
+    """How events look (one query, unless the values are at hand): the name of what is picked, or the step of a slider,
+    by `pattern`, `shape`, ..."""
+    stored = stored or values()
     return {d.key.removeprefix(LOOK): d.options[stored[d.key]][0] if d.options else str(stored[d.key]) for d in LOOKS}
 
 

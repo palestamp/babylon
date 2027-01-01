@@ -30,14 +30,23 @@ class ConfigTests(TestCase):
 
     def test_the_planner_uses_the_stored_limits(self) -> None:
         config.save(
-            {"max_block_minutes": 0, "max_daily_minutes": 0, "rest_minutes_per_hour": 30, "full_block_minutes": 60}
+            {
+                "max_block_minutes": 0,
+                "max_daily_minutes": config.UNLIMITED,
+                "rest_minutes_per_hour": 30,
+                "max_rest_minutes": 40,
+            }
         )
 
         limits = stored_limits()
 
         self.assertIsNone(limits.block)
         self.assertIsNone(limits.daily)
-        self.assertEqual(limits.rest_for(timedelta(hours=9)), timedelta(minutes=30))  # capped at the 60 minutes set
+        self.assertEqual(limits.rest_for(timedelta(hours=9)), timedelta(minutes=40))  # the maximum, not 4 h 30 min
+
+        config.save({"max_daily_minutes": 0})
+
+        self.assertEqual(stored_limits().daily, timedelta())  # none at all, not unlimited
 
     def test_a_changed_rest_rate_moves_the_plan(self) -> None:
         chain = make_chain(0, draining=True, deadline=at(12, 7, 22))  # both today
@@ -68,8 +77,9 @@ class SettingsPageTests(TestCase):
 
         for definition in config.definitions():
             self.assertContains(page, definition.label)
-            self.assertContains(page, definition.help.split(".")[0])
-        self.assertContains(page, "settings</a>")
+            hint = definition.hint(definition.default)
+            self.assertContains(page, hint.split(".")[0], html=False)
+            self.assertNotContains(page, ">{value}")
 
     def test_saving_stores_the_values_and_replans(self) -> None:
         response = self.client.post(self.url, self.data(max_block_minutes="60"), follow=True)
@@ -117,7 +127,7 @@ class SettingsPageTests(TestCase):
     def test_the_clouds_have_sliders(self) -> None:
         response = self.client.post(self.url, self.data(event_size="6", event_depth="2"), follow=True)
 
-        self.assertContains(response, "Size of the clouds changed from 4 of 6 to 6 of 6")
+        self.assertContains(response, "Cloud size changed from 4 of 6 to 6 of 6")
         self.assertContains(response, "/6/2.webp")  # the preview
         self.assertContains(response, 'type="range"', count=2)
 
@@ -141,8 +151,9 @@ class SettingsPageTests(TestCase):
         self.assertEqual(config.look()["size"], "4")
 
     def test_nonsense_is_refused(self) -> None:
-        response = self.client.post(self.url, self.data(max_block_minutes="-5", full_block_minutes="1"))
+        response = self.client.post(self.url, self.data(max_block_minutes="-5", max_rest_minutes="12"))
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Setting.objects.exists())
         self.assertContains(response, "greater than or equal to")
+        self.assertContains(response, "multiple of step size 5")

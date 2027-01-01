@@ -13,7 +13,7 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from django_htmx.http import HttpResponseClientRedirect
 
 from . import palette
@@ -40,14 +40,12 @@ from .forms import (
     MoveStepForm,
     SeriesForm,
     SettingsForm,
+    StepAboutForm,
     StepForm,
-    StepNotesForm,
-    StepWindowForm,
     WorkHoursForm,
     with_defaults,
 )
 from .models import (
-    DayBudget,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -61,15 +59,40 @@ from .models import (
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.clouds import DEPTHS, SIZES, clouds
 from .services.editing import PlannerError
-from .services.local_time import local_clock
-from .services.overview import LabelRow, Standing, deleting, label_rows, movable_from, standings, times_of
-from .services.weekview import agenda, build_week, monday_of
-from .services.windows import day_said, deadline_said, last_day, own_start, start_said, timed
+from .services.label_week import label_week
+from .services.overview import (
+    LabelRow,
+    Standing,
+    deleting,
+    deleting_series,
+    label_rows,
+    movable_from,
+    repeats,
+    retime_said,
+    standings,
+    times_of,
+)
+from .services.previews import consequences
+from .services.weekview import Day, agenda, build_week, monday_of
+from .services.windows import (
+    at_said,
+    day_said,
+    deadline_said,
+    last_day,
+    lasting,
+    on_day,
+    own_start,
+    span_said,
+    start_said,
+    timed,
+    times_now,
+)
 from .services.yearview import build_year, month_of
-from .solver import in_minutes
-from .step_panel import Panels, misses
+from .solver import NO_TIME_MATCHES, Placement, day_name, in_minutes
+from .step_panel import NO_TIME, Panels, local_iso, misses
 
 UPCOMING_OCCURRENCES = 10
+COUNTED = {"pages", "chapters", "exercises", "questions", "lessons", "words", "videos"}
 PARTS = StepPart.objects.select_related("step__series")
 PAPER = "#fdfdfb"  # --paper in planner.css, theme-color in base.html
 
@@ -113,37 +136,51 @@ def series_list(request: HttpRequest) -> HttpResponse:
     now = timezone.now()
     snapshot, result = scheduler.current_synced(now)
 
-    def reason(step: Step) -> str:
-        return result.placements[step.pk].reason
+    def details(s: Standing) -> list[str]:
+        """Why work has no time, and then what is known of what is late."""
+        mine = steps[s.series.pk]
+        cannot = [step for step in mine if _is_unscheduled(result.placements[step.pk])]
+        said = [f"{step.title}: {result.placements[step.pk].reason or NO_TIME}" for step in cannot]
+        progress = _progress(s.series, mine, result)
+        if cannot and progress["missed"]:  # the status leads with what has no time
+            said.append(f"The scheduled work finishes {progress['gap']}.")
+        return said + result.notes.get(s.series.pk, [])
 
     steps: defaultdict[int, list[Step]] = defaultdict(list)
     for step in snapshot.steps:
         steps[step.series_id].append(step)
 
-    def gap(series: Series) -> str:
-        """How late the project as a whole is planned to finish, or ""."""
-        if series.kind != Series.Kind.CHAIN:
-            return ""
-        progress = _progress(series, steps[series.pk], result)
-        return str(progress["gap"]) if progress["missed"] else ""
+    overlaps: dict[int, str] = {}  # the next one of each event
+    for o in result.occurrences:
+        if o.end > now and o.overlaps:
+            overlaps.setdefault(o.series.pk, f"{span_said(o.start, o.end)}. {o.why}")
 
     def row(s: Standing) -> dict[str, object]:
+        status = "Overlap" if s.series.pk in overlaps else ""
+        if s.series.kind == Series.Kind.CHAIN:
+            progress = _progress(s.series, steps[s.series.pk], result)
+            if not s.steps:
+                status = "No steps"
+            elif s.done == s.steps:
+                status = "Completed"
+            elif not progress["complete"]:
+                status = "Partially scheduled" if progress["finish"] else "Unscheduled"
+            elif progress["missed"]:
+                status = str(progress["gap"])
+            elif s.late:
+                status = "Step late"
+            else:
+                status = "On track"
         return {
+            "status": status,
+            "attention": status not in {"", "On track", "Completed", "No steps"},
             "series": s.series,
             "steps": s.steps,
             "done": s.done,
             "next": s.next,
             "waiting_for": s.waiting_for,
-            "late": bool(s.late),
-            "gap": gap(s.series),
-            "late_notes": " ".join(
-                [*(f"{step.title}: {reason(step)}." for step in s.late if reason(step))]
-                + result.notes.get(s.series.pk, [])
-            ),
-            "cannot": "; ".join(
-                f"{step.title}: {reason(step)}" if reason(step) else step.title for step in s.unplaceable
-            )
-            or None,
+            "repeat": repeats(s.series),
+            "details": " ".join(details(s)) or overlaps.get(s.series.pk, ""),
         }
 
     stand = standings(snapshot, result, now)
@@ -167,6 +204,11 @@ def series_list(request: HttpRequest) -> HttpResponse:
             "past": len(stand) - len(shown),
         },
     )
+
+
+def _is_unscheduled(placement: Placement) -> bool:
+    """Some of its work has no time."""
+    return placement.unplaceable or any(part.no_room for part in placement.parts)
 
 
 def _shown_monday(query: QueryDict, now: datetime) -> date:
@@ -209,7 +251,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "this_week": monday_of(timezone.localdate(now)),
             "dialogs": week_dialogs(grid, Panels(snapshot, result, now), work_label),
             "rest_per_hour": result.limits.rest_per_hour,
-            "rest_cap": in_minutes(result.limits.tiring),
+            "max_rest": in_minutes(result.limits.max_rest),
             "warning": result.warning,
             "work_days": _working_intervals(snapshot, result).keys(),
         },
@@ -262,6 +304,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "now": now,
         "step_form": StepForm(),
         "step_title_length": STEP_TITLE_LENGTH,
+        "draining_hint": Series._meta.get_field("draining").help_text,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
     }
     if series.kind == Series.Kind.CHAIN:
@@ -281,6 +324,7 @@ def _chain_context(
     floor = movable_from(ordered, {step.pk for step in ordered if panels.worked_on(step)})
     # only the latest finished work can be taken back: a whole step, or a part of the one under way
     latest = next((s for s in reversed(ordered) if s.done_at is not None or panels.worked_on(s)), None)
+    placements = [result.placements[step.pk] for step in ordered]
     rows = []
     for i, step in enumerate(ordered):
         placement, due = result.placements[step.pk], panels.deadline(step)
@@ -294,9 +338,9 @@ def _chain_context(
                 "started": panels.worked_on(step),
                 "next": day_said(timezone.localdate(upcoming.start)) if upcoming is not None else "",
                 "no_room": any(part.no_room for part in placement.parts),
-                # its own deadline, or the one it misses; the star says that it is another's
+                # its own deadline, or the one it misses; `due_for` says whose, if another's
                 "due": day_said(shown) if (shown := last_day(due.moment if due and missed else step.deadline)) else "",
-                "due_for": due.source if due is not None and missed else "",
+                "due_for": due.whose if due is not None and missed else "",
                 "missed": missed,
                 "movable": i >= floor,
             }
@@ -320,6 +364,8 @@ def _chain_context(
             for step in ordered
         },
         "progress": _progress(series, ordered, result),
+        "no_time": NO_TIME_MATCHES if any(p.reason == NO_TIME_MATCHES for p in placements) else "",
+        "starts": start_said(series.not_before) if series.not_before is not None else "",
         "this_year": str(timezone.localdate().year),
     }
 
@@ -339,8 +385,8 @@ def _gap(deadline: datetime, finish: datetime, complete: bool) -> str:
     if not complete:
         return ""
     if not hours:
-        return f"{count} to spare"
-    return f"{scheduler.hm(apart)} to spare" if timed(deadline) and apart else "just in time"
+        return f"{count} early"
+    return f"{scheduler.hm(apart)} early" if timed(deadline) and apart else "on time"
 
 
 def _event_context(
@@ -349,31 +395,31 @@ def _event_context(
     """The next occurrences of an event, and how you changed them."""
     upcoming = [o for o in result.occurrences if o.series.pk == series.pk and o.end >= now]
     return {
-        "occurrences": upcoming[:UPCOMING_OCCURRENCES],
+        "occurrences": [
+            (o, span_said(o.start, o.end), on_day(o.moved_from) if o.moved_from not in (None, o.start) else "")
+            for o in upcoming[:UPCOMING_OCCURRENCES]
+        ],
+        "repeat": repeats(series),
         "skips": [
             s for s in snapshot.skips if s.series_id == series.pk and s.moved_to is None and s.original_start >= now
         ],
-        "retimes": [r for r in snapshot.retimes if r.series_id == series.pk],
+        "retimes": [(r, retime_said(r)) for r in snapshot.retimes if r.series_id == series.pk],
     }
 
 
 def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> dict[str, object]:
     """The work left of a chain, and where the plan says it finishes against its deadline."""
     left = timedelta()
-    ends = []
+    ends: list[datetime] = []
     for step in ordered:
         placement = result.placements[step.pk]
-        if placement.end is not None:
-            ends.append(placement.end)
+        ends.extend(p.end for p in placement.parts if not p.done and not p.no_room)
         if step.done_at is None:
             done = sum((p.end - p.start for p in placement.parts if p.done), timedelta())
             left += step.length - done
     finish = max(ends) if ends and any(step.done_at is None for step in ordered) else None
     # work without a place isn't in the finish: there may be less time to spare than it seems
-    complete = not any(
-        result.placements[step.pk].unplaceable or any(part.no_room for part in result.placements[step.pk].parts)
-        for step in ordered
-    )
+    complete = not any(_is_unscheduled(result.placements[step.pk]) for step in ordered)
     return {
         "left": scheduler.hm(left) if left else "",
         "finish": finish,
@@ -396,7 +442,8 @@ def series_new(request: HttpRequest) -> HttpResponse:
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    return TemplateResponse(request, "planner/series_form.html", {"form": form, "series": None})
+    context = {"form": form, "series": None, "home": reverse("planner:series_list")}
+    return TemplateResponse(request, "planner/series_form.html", context)
 
 
 def _asked_for(query: QueryDict) -> dict[str, object]:
@@ -419,14 +466,14 @@ def _asked_for(query: QueryDict) -> dict[str, object]:
 
 def _not_saved(form: SeriesForm | StepForm) -> HttpResponse:
     """What is wrong with a short form, shown in its dialog, which keeps what was typed."""
-    wrong = (
-        (
-            form.fields[name].label or name.replace("_", " ").capitalize() if name in form.fields else "",
-            " ".join(map(str, errors)),
-        )
-        for name, errors in form.errors.items()
-    )
-    return HttpResponse(format_html_join("", "<p>{} {}</p>", wrong), status=422)
+    wrong = []
+    for name, errors in form.errors.as_data().items():
+        label = form.fields[name].label or name.replace("_", " ").capitalize() if name in form.fields else ""
+        for error in errors:
+            said = " ".join(map(str, error.messages))
+            ours = not label or error.code not in {"invalid", "min_value", "max_value", "max_length"}
+            wrong.append((said if ours else f"{label}: {said}",))
+    return HttpResponse(format_html_join("", "<p>{}</p>", wrong), status=422)
 
 
 def _added(request: HttpRequest, series: Series, what: str) -> None:
@@ -474,11 +521,13 @@ def quick_step(request: HttpRequest) -> HttpResponse:
 @action("edited a project or event", form=True)
 def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
+    name = series.title  # (the form changes the series, also when it isn't valid)
     form = (ImportedSeriesForm if series.imported else SeriesForm)(request.POST or None, instance=series)
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
         return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    return TemplateResponse(request, "planner/series_form.html", {"form": form, "series": series})
+    context = {"form": form, "series": series, "name": name, "home": detail_url(pk)}
+    return TemplateResponse(request, "planner/series_form.html", context | {"deleting": deleting_series(series, name)})
 
 
 @action("deleted a project or event")
@@ -488,7 +537,7 @@ def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
         series = get_object_or_404(Series, pk=pk)
         title = series.title
         editing.delete_series(series)
-        changing(request, f"Deleted {title}")
+        changing(request, f"Deleted “{title}”.")
         where = reverse("planner:series_list")
     return HttpResponseClientRedirect(where)
 
@@ -500,16 +549,16 @@ def _labels_url() -> str:
     return reverse("planner:series_list") + "?view=availability"
 
 
-@action("added a label", form=True)
+@action("added a schedule", form=True)
 def label_new(request: HttpRequest) -> HttpResponse:
     form = LabelForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         editing.save_label(form)
         return HttpResponseRedirect(_labels_url())
-    return TemplateResponse(request, "planner/label_form.html", {"form": form, "label": None})
+    return TemplateResponse(request, "planner/label_form.html", {"form": form, "label": None, "map": _label_map()})
 
 
-@action("edited a label", form=True)
+@action("edited a schedule", form=True)
 def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
     label = get_object_or_404(Label, pk=pk)
     name = label.name  # (the form changes the label, also when it isn't valid)
@@ -519,10 +568,19 @@ def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return HttpResponseRedirect(_labels_url())
     times = [(given, times_of(given, timezone.now())) for given in label.times.prefetch_related("retimes")]
     context = {"form": form, "label": label, "name": name, "deleting": deleting(label), "times": times}
+    context["map"] = _label_map(pk)
     return TemplateResponse(request, "planner/label_form.html", context)
 
 
-@action("deleted a label")
+def _label_map(pk: int | None = None) -> dict[str, object]:
+    """The week beside a schedule's form: its own hours, and those it could exclude."""
+    now = timezone.now()
+    week = label_week(scheduler.current(now)[1].label_times, now, pk)
+    own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
+    return {"title": week.title, "own": own, "others": week.hours}
+
+
+@action("deleted a schedule")
 def label_delete(request: HttpRequest, pk: int) -> HttpResponse:
     editing.delete_label(get_object_or_404(Label, pk=pk))
     return HttpResponseClientRedirect(_labels_url())
@@ -540,28 +598,31 @@ def _time_form(request: HttpRequest, given: LabelTime) -> HttpResponse:
     context: dict[str, object] = {"form": form, "label": given.label, "given": given}
     if given.pk is not None:  # (a new time can't be asked for its changes)
         ahead = given.skips.filter(moved_to=None, original_start__gte=timezone.now())
-        context |= {"skips": ahead.order_by("original_start"), "retimes": given.retimes.all()}
+        context |= {
+            "skips": ahead.order_by("original_start"),
+            "retimes": [(each, retime_said(each)) for each in given.retimes.all()],
+        }
     return TemplateResponse(request, "planner/label_time_form.html", context)
 
 
-@action("added time to a label", form=True)
+@action("added schedule hours", form=True)
 def label_time_new(request: HttpRequest, pk: int) -> HttpResponse:
     return _time_form(request, LabelTime(label=get_object_or_404(Label, pk=pk, all_time=False)))
 
 
-@action("changed a label's time", form=True)
+@action("changed schedule hours", form=True)
 def label_time_edit(request: HttpRequest, pk: int) -> HttpResponse:
     return _time_form(request, get_object_or_404(LabelTime.objects.select_related("label"), pk=pk))
 
 
-@action("deleted a label's time")
+@action("deleted schedule hours")
 def label_time_delete(request: HttpRequest, pk: int) -> HttpResponse:
     given = get_object_or_404(LabelTime, pk=pk)
     editing.delete_label_time(given)
     return HttpResponseClientRedirect(_label_url(given.label_id))
 
 
-@action("skipped a label's time")
+@action("skipped schedule hours")
 def label_time_skip(request: HttpRequest, pk: int) -> HttpResponse:
     given = get_object_or_404(LabelTime, pk=pk)
     with refusals(request):
@@ -569,14 +630,14 @@ def label_time_skip(request: HttpRequest, pk: int) -> HttpResponse:
     return HttpResponseRedirect(next_url(request) or _label_url(given.label_id))
 
 
-@action("put a label's time back")
+@action("put schedule hours back")
 def label_skip_restore(request: HttpRequest, pk: int) -> HttpResponse:
     skip = get_object_or_404(LabelTimeSkip.objects.select_related("time"), pk=pk)
     editing.restore_occurrence(skip)
     return HttpResponseRedirect(next_url(request) or _label_url(skip.time.label_id))
 
 
-@action("put a label's later times back")
+@action("put the repeating hours back")
 def label_retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
     retime = get_object_or_404(LabelTimeRetime.objects.select_related("time"), pk=pk)
     editing.remove_retime(retime)
@@ -595,7 +656,7 @@ def priorities_page(request: HttpRequest) -> HttpResponse:
         try:
             priorities.place(series, **{kind: int(request.POST.get(kind, ""))})
         except ValueError:
-            messages.warning(request, "That is not a place on the list.")
+            messages.warning(request, "Choose a row in the list.")
     return HttpResponseRedirect(reverse("planner:series_list") + "?view=priorities")
 
 
@@ -613,7 +674,7 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
             for name in ("amount", "unit"):
                 if name in form.errors:
                     raise PlannerError(" ".join(map(str, form.errors[name])))
-            raise PlannerError("A step needs a title and a length.")
+            raise PlannerError("Enter a title and duration for this step.")
         after = request.POST.get("after", "")
         editing.add_step(series, form, after=int(after) if after.isdecimal() else None)
     return back(request, pk)
@@ -622,42 +683,53 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
 @action("edited a step", form=True)
 def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
+    title = step.title  # (the form changes the step, also when it isn't valid)
+    recorded_unit = step.unit if step.unit and step.parts.filter(amount__isnull=False).exists() else ""
     form = StepForm(request.POST or None, instance=step)
     if request.method == "POST" and form.is_valid():
         editing.save_step(form)
         return HttpResponseRedirect(next_url(request) or f"{detail_url(step.series_id)}#step-{step.pk}")
-    return TemplateResponse(request, "planner/step_form.html", {"form": form, "step": step})
+    context = {
+        "form": form,
+        "step": step,
+        "title": title,
+        "recorded_unit": recorded_unit,
+        # "pages" -> "page counts"; a unit of another kind isn't bent into a word
+        "recorded": f"{recorded_unit[:-1]} counts" if recorded_unit in COUNTED else "quantities",
+        # what a later earliest start would let go of
+        "fixed": [
+            (local_iso(part.start), at_said(part.start))
+            for part in step.parts.filter(pinned=True, done_at__isnull=True)
+        ],
+    }
+    return TemplateResponse(request, "planner/step_form.html", context)
 
 
-@action("edited the notes of a step")
-def step_notes(request: HttpRequest, pk: int) -> HttpResponse:
+@action("edited a step")
+def step_about(request: HttpRequest, pk: int) -> HttpResponse:
+    """A step's description and both its limits, together as one change; what isn't posted stays as it is."""
     step = get_object_or_404(Step, pk=pk)
-    form = StepNotesForm(request.POST, instance=step)
-    with refusals(request):
-        if not form.is_valid():
-            raise PlannerError(" ".join(str(error) for errors in form.errors.values() for error in errors))
-        editing.save_notes(step, form.cleaned_data["description"])
-        changing(request, f"Notes of {step.title} saved")
-    return back(request, step.series_id)
-
-
-@action("changed a step's window")
-def step_window(request: HttpRequest, pk: int) -> HttpResponse:
-    """Both limits of a step together, as one change."""
-    step = get_object_or_404(Step, pk=pk)
-    form = StepWindowForm(request.POST)
+    form = StepAboutForm(request.POST)
     with refusals(request):
         if not form.is_valid():
             refuse(request, {name: " ".join(map(str, errors)) for name, errors in form.errors.items()})
             return back(request, step.series_id)
-        start, deadline = form.cleaned_data["start"], form.cleaned_data["deadline"]
-        saved = editing.set_window(step, start, deadline)
-        if saved.changed:
-            window = f"{start_said(start) if start else 'any time'} → {deadline_said(deadline) if deadline else 'no deadline'}"
-            released = (
-                f"; released the fixed time {', '.join(map(start_said, saved.released))}" if saved.released else ""
-            )
-            changing(request, f"Window of {step.title} saved: {window}{released}")
+        given, saved = form.given(), []
+        details: list[str] = []
+        if "description" in given and editing.save_notes(step, given["description"]):
+            saved.append("description")
+        if "start" in given or "deadline" in given:
+            start = given.get("start", own_start(step, timezone.now()))
+            deadline = given.get("deadline", step.deadline)
+            window = editing.set_window(step, start, deadline)
+            if window.changed:
+                saved.append("dates")
+                details.append(f"Earliest start: {start_said(start) if start else 'any time'}")
+                details.append(f"Deadline: {deadline_said(deadline) if deadline else 'none'}")
+            if window.released:
+                details.append(f"Removed the fixed time {' and '.join(map(at_said, window.released))}")
+        if saved:
+            changing(request, f"{' and '.join(saved).capitalize()} saved for “{step.title}”.", *details)
     return back(request, step.series_id)
 
 
@@ -665,7 +737,7 @@ def step_window(request: HttpRequest, pk: int) -> HttpResponse:
 def step_delete(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step, pk=pk)
     editing.delete_step(step)
-    changing(request, f"Deleted the step {step.title}")
+    changing(request, f"Deleted “{step.title}”.")
     return HttpResponseClientRedirect(detail_url(step.series_id))
 
 
@@ -676,7 +748,7 @@ def step_reorder(request: HttpRequest, pk: int) -> HttpResponse:
     with refusals(request):
         by = {"up": -1, "down": 1}.get(request.POST.get("direction", ""))
         if by is None:
-            place = posted_int(request, "to", "That is not a place in the list.")
+            place = posted_int(request, "to", "Choose a position in the list.")
         else:
             place = Step.objects.filter(series=step.series_id, position__lte=step.position).count() + by
         editing.move_step_to(step, place)
@@ -691,60 +763,68 @@ def step_move(request: HttpRequest, pk: int) -> HttpResponse:
     with refusals(request):
         when: datetime | None = form.cleaned_data["when"] if form.is_valid() else None
         if when is None:
-            raise PlannerError("Pick a date and time to move the step to.")
+            raise PlannerError("Enter a date and a start time.")
         editing.move_step(step, when)
-        changing(request, f"The rest of {step.title} starts {start_said(when)} or later")
+        changing(request, f"No remaining work on “{step.title}” will be scheduled before {times_now().start(when)}.")
         first = step.parts.filter(done_at__isnull=True).order_by("index").first()
         if first is not None:
             return _follow(request, detail_url(step.series_id), first.start, in_minutes(first.length))
     return back(request, step.series_id)
 
 
-@action("finished a step")
+@action("completed a step")
 def step_done(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
     with refusals(request):
         done = request.POST.get("done") == "1"
         editing.set_done(step, done=done)
-        changing(request, f"{'Finished' if done else 'Reopened'} {step.title}")
+        changing(request, f"{'Completed' if done else 'Reopened'} “{step.title}”.")
     return back(request, step.series_id)
 
 
 def _part_said(part: StepPart) -> str:
     """A step of one part is called by its name alone."""
     parts = list(part.step.parts.order_by("index").values_list("pk", flat=True))
-    return f"part {parts.index(part.pk) + 1} of {part.step.title}" if len(parts) > 1 else part.step.title
+    return f"block {parts.index(part.pk) + 1} of “{part.step.title}”" if len(parts) > 1 else f"“{part.step.title}”"
 
 
-@action("finished a part")
+@action("completed a block")
 def part_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
     with refusals(request):
         done = request.POST.get("done") == "1"
         editing.set_part_done(part, done=done)
-        changing(request, f"{'Finished' if done else 'Reopened'} {_part_said(part)}")
+        changing(request, f"{'Completed' if done else 'Reopened'} {_part_said(part)}.")
     return back(request, part.step.series_id)
 
 
-@action("finished some of a part")
+@action("saved progress")
 def part_partly_done(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
     resume = request.POST.get("resume", "")
     with refusals(request):
         if "reached" in request.POST:
-            reached = posted_int(request, "reached", "Give where you are now as a whole number.")
+            reached = posted_int(request, "reached", "Enter the total as a whole number.")
             done = editing.set_part_amount_done(part, reached, resume, reached=True)
-            said, start = f"{done.amount} {part.step.unit} ({done.minutes} min) done", done.start
+            said, start = f"{reached} of {part.step.amount} {part.step.unit} completed", done.start
             if done.finished:
-                messages.info(request, f"{said}: the step is finished.")
+                changing(request, "Progress saved.", said, "Step completed")
                 return back(request, part.step.series_id)
         else:
-            minutes = posted_int(request, "minutes", "Give the finished minutes as a number.")
+            minutes = posted_int(request, "minutes", "Enter the number of minutes worked.")
             start = editing.set_part_partly_done(part, minutes, resume)
-            said = f"{minutes} min done"
-        when = "has no time now" if start is None else f"continues {local_clock(start)}"
-        messages.info(request, f"{said}; the rest {when}.")
+            said = f"{lasting(minutes)} completed"
+        when = "Remaining work is unscheduled" if start is None else f"Work resumes {at_said(start)}"
+        changing(request, "Progress saved.", said, when)
     return back(request, part.step.series_id)
+
+
+def _placed(part: StepPart, start: datetime | None, minutes: int | None) -> str:
+    """What was done to a block: completed work is corrected, other work is fixed where you put it."""
+    title = f"“{part.step.title}”"
+    if part.done_at is not None:
+        return f"Recorded time of {title} corrected."
+    return f"Fixed {title} {at_said(start)}." if start is not None else f"{title} changed to {lasting(minutes or 0)}."
 
 
 @action("fixed a time")
@@ -755,24 +835,41 @@ def part_fix(request: HttpRequest, pk: int) -> HttpResponse:
     with refusals(request):
         start: datetime | None = form.cleaned_data["when"] if form.is_valid() else None
         if start is None or not request.POST.get("when_1"):
-            raise PlannerError("Pick a date and a time.")
+            raise PlannerError("Enter a date and a start time.")
         minutes = (
-            posted_int(request, "minutes", "Give the length in whole minutes.") if "minutes" in request.POST else None
+            posted_int(request, "minutes", "Enter the duration in whole minutes.")
+            if "minutes" in request.POST
+            else None
         )
         opens = own_start(step, timezone.now())
         if part.done_at is None and opens is not None and start < opens:
-            raise PlannerError("This is before the earliest start. Edit the step window first.")
+            raise PlannerError("This is before the earliest start. Edit the step's dates first.")
         warn_overlaps(request, editing.place_part(part, start, minutes, fix=True))
-        what = "recorded" if part.done_at is not None else "fixed"
-        changing(request, f"{step.title} {what} at {local_clock(start)}")
+        changing(request, _placed(part, start, minutes))
         return _follow(request, detail_url(step.series_id), start, minutes or in_minutes(part.length))
     return back(request, step.series_id)
+
+
+@require_GET
+def part_preview(request: HttpRequest, pk: int) -> HttpResponse:
+    """What fixing a part at a time (`start`, by the clock on the wall, for `minutes`) would run into. Saves nothing."""
+    part = get_object_or_404(PARTS, pk=pk)
+    try:
+        start = datetime.fromisoformat(request.GET.get("start", ""))
+        minutes = int(request.GET.get("minutes", ""))
+    except ValueError:
+        return JsonResponse({"warnings": []})
+    if not 0 < minutes <= 24 * 60 or timezone.is_aware(start):
+        return JsonResponse({"warnings": []})
+    _snapshot, plan = scheduler.current_synced()
+    return JsonResponse({"warnings": consequences(plan, part, timezone.make_aware(start), minutes)})
 
 
 @action("released a fixed time")
 def part_unpin(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(PARTS, pk=pk)
     editing.unpin_part(part)
+    changing(request, f"“{part.step.title}” will be scheduled automatically.")
     return back(request, part.step.series_id)
 
 
@@ -785,7 +882,7 @@ def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     with refusals(request):
         original = posted_occurrence(request)
         editing.skip_occurrence(series, original)
-        changing(request, f"Skipped {series.title} on {local_clock(original)}")
+        changing(request, f"Skipped “{series.title}” {at_said(original)}.")
     return back(request, pk)
 
 
@@ -794,6 +891,7 @@ def occurrence_restore(request: HttpRequest, pk: int) -> HttpResponse:
     skip = get_object_or_404(Skip.objects.select_related("series"), pk=pk)
     with refusals(request):
         editing.restore_occurrence(skip)
+        changing(request, f"Restored “{skip.series.title}”.")
     return back(request, skip.series_id)
 
 
@@ -832,12 +930,13 @@ def place(request: HttpRequest) -> HttpResponse:
             original, scope = posted_occurrence(request), request.POST.get("scope", "one")
             overlaps = editing.place_occurrence(timed, original, start, minutes, scope)
         warn_overlaps(request, overlaps)
-        name = timed.label.name if isinstance(timed, LabelTime) else timed.title
+        name = f"“{timed.label.name}” hours" if isinstance(timed, LabelTime) else f"“{timed.title}”"
         if part is not None:
-            name = part.step.title
-        changing(
-            request, f"{name} moved to {local_clock(start)}" if start is not None else f"{name} set to {minutes} min"
-        )
+            changing(request, _placed(part, start, minutes))
+        elif start is not None:
+            changing(request, f"Moved {name} to {times_now().start(start)}.")
+        else:
+            changing(request, f"Changed {name} to {lasting(minutes or 0)}.")
         if start is not None:
             return _follow(request, page, start, minutes or 0)
     return HttpResponseRedirect(next_url(request) or page)
@@ -857,19 +956,19 @@ def _follow(request: HttpRequest, home: str, start: datetime, minutes: int) -> H
 def _posted_place(request: HttpRequest) -> tuple[datetime | None, int | None]:
     """The new start and length in minutes; None is what stays as it is."""
     if "minutes" in request.POST:
-        return None, posted_int(request, "minutes", "That is not a length.")
+        return None, posted_int(request, "minutes", "Enter the duration in minutes.")
     form = MoveStepForm(request.POST)
     start: datetime | None = form.cleaned_data["when"] if form.is_valid() else None
     if "end" not in request.POST:
         if start is None:
-            raise PlannerError("Pick a date and a time.")
+            raise PlannerError("Enter a date and a start time.")
         return start, None
     try:
         end_time = time.fromisoformat(request.POST["end"])
     except ValueError:
         end_time = None
     if start is None or end_time is None:
-        raise PlannerError("Pick a date, a start time and an end time.")
+        raise PlannerError("Enter a date, a start time and an end time.")
     end = datetime.combine(timezone.localtime(start).date(), end_time, tzinfo=timezone.get_current_timezone())
     return start, in_minutes((end if end > start else end + timedelta(days=1)) - start)
 
@@ -881,15 +980,18 @@ def day_budget(request: HttpRequest) -> HttpResponse:
         try:
             day = date.fromisoformat(request.POST.get("date", ""))
         except ValueError:
-            raise PlannerError("That is not a day.") from None
-        minutes = (
-            None if "usual" in request.POST else posted_int(request, "minutes", "That is not a number of minutes.")
-        )
-        usual = config.values()["max_daily_minutes"]
-        own = DayBudget.objects.filter(date=day).values_list("minutes", flat=True).first()
-        editing.set_day_budget(day, minutes)
-        was, now = own if own is not None else usual, minutes if minutes is not None else usual
-        changing(request, f"{day:%A}’s budget changed from {was} to {now} min")
+            raise PlannerError("Enter a valid date.") from None
+        whose = f"{day_name(day, timezone.localdate())}'s"
+        if "usual" in request.POST:
+            editing.set_day_budget(day, None)
+            changing(request, f"{whose} energy budget restored to the default.")
+        elif "unlimited" in request.POST:
+            editing.set_day_budget(day, None, unlimited=True)
+            changing(request, f"{whose} energy budget changed to Unlimited.")
+        else:
+            minutes = posted_int(request, "minutes", "Enter a budget in minutes.")
+            editing.set_day_budget(day, minutes)
+            changing(request, f"{whose} energy budget changed to {lasting(minutes)}.")
     return back(request)
 
 
@@ -915,7 +1017,7 @@ def day_off(request: HttpRequest) -> HttpResponse:
         hours = _working_intervals(*scheduler.current()).get(day, [])
         if not hours or any(timezone.localdate(item.moved_from or item.start) != day for item in hours):
             messages.warning(
-                request, "This day can't be taken off: its working hours were moved or are skipped already."
+                request, "This day can't be taken off because its working hours were moved or already skipped."
             )
         else:
             for item in hours:
@@ -923,6 +1025,7 @@ def day_off(request: HttpRequest) -> HttpResponse:
                     time=item.time, original_start=item.key, defaults={"moved_to": None}
                 )
             scheduler.replan()
+            changing(request, f"{day_name(day, timezone.localdate())} taken off.")
     return back(request)
 
 
@@ -933,7 +1036,7 @@ def day_off(request: HttpRequest) -> HttpResponse:
 def settings_page(request: HttpRequest) -> HttpResponse:
     stored = config.values()
     form = SettingsForm(request.POST or None, initial=stored)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and ("reset" in request.POST or form.is_valid()):
         if "reset" in request.POST:
             config.save({d.key: None for d in config.definitions()})
         else:
@@ -946,11 +1049,19 @@ def settings_page(request: HttpRequest) -> HttpResponse:
             if now[d.key] != stored[d.key]
         ]
         if altered:
-            changing(request, "; ".join(altered))
+            changing(request, ". ".join(altered))
         messages.success(request, "Settings saved and the plan updated.")
         return HttpResponseRedirect(reverse("planner:settings"))
     rows = [
-        {"definition": d, "field": form[d.key], "value": stored[d.key], "changed": stored[d.key] != d.default}
+        {
+            "definition": d,
+            "field": form[d.key],
+            "default": d.shown(d.default),
+            "hint": d.hint(stored[d.key]),
+            "switch": form[f"{d.key}_unbounded"] if d.unbounded is not None else None,
+            "value": stored[d.key],
+            "changed": stored[d.key] != d.default,
+        }
         for d in config.definitions()
         if d not in config.LOOKS
     ]
@@ -967,10 +1078,11 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         "planner/settings.html",
         {
             "rows": rows,
+            "examples": _rest_examples(stored),
             "looks": [
                 {"name": d.key.removeprefix(config.LOOK), "field": form[d.key], "definition": d} for d in config.LOOKS
             ],
-            "look": config.look(),
+            "look": config.look(stored),
             "presets": config.PRESETS,
             "samples": _samples(),
             "clouds_week": _clouds_week(timezone.localdate()),
@@ -979,6 +1091,27 @@ def settings_page(request: HttpRequest) -> HttpResponse:
             "work": _work_context(labels),
         },
     )
+
+
+def _rest_examples(stored: dict[str, int]) -> list[dict[str, object]]:
+    """What draining activities of a few lengths cost with the stored settings (`settings.js` follows what you type)."""
+    limits = scheduler.usual_limits(stored)
+    lengths = [timedelta(minutes=minutes) for minutes in (30, 60, 90, 120, 180)]
+    budget = stored["max_daily_minutes"]
+    return [
+        {
+            "minutes": in_minutes(length),
+            "duration": scheduler.hm(length),
+            # a day with nothing else in it, said as the week says it
+            "day": Day(
+                timezone.localdate(),
+                budget=None if budget == config.UNLIMITED else budget,
+                drained=in_minutes(length),
+            ),
+            "rest": scheduler.hm(limits.rest_for(length)),
+        }
+        for length in lengths
+    ]
 
 
 def _clouds_week(day: date) -> str:
@@ -1017,6 +1150,7 @@ def _work_context(labels: list[LabelRow]) -> dict[str, object]:
         "read_at": work.read_at,
         "ahead": sum(end > now for _, end in work.busy),
         "warning": work.warning(now),
+        "state": work_calendar.state(),
         "hours": WorkHoursForm(initial={"label": work.hours}),
     }
 
@@ -1029,7 +1163,7 @@ def work_hours(request: HttpRequest) -> HttpResponse:
         config.set_work_hours(form.cleaned_data["label"])
         scheduler.replan()
     else:
-        messages.warning(request, "That is not one of your labels.")
+        messages.warning(request, "Select a schedule with working hours.")
     return HttpResponseRedirect(reverse("planner:settings") + "#google")
 
 
@@ -1040,8 +1174,11 @@ def google_sync_now(request: HttpRequest) -> HttpResponse:
     results = google_sync.sync_all()
     if not results:
         messages.warning(request, "Google Calendar is not configured.")
-    for result in results:
-        (messages.warning if result.error else messages.success)(request, str(result))
+    elif all(not result.error for result in results):
+        messages.success(request, f"Calendars synced at {timezone.localtime():%H:%M}.")
+    else:
+        for result in results:
+            (messages.warning if result.error else messages.success)(request, str(result))
     return HttpResponseRedirect(reverse("planner:settings") + "#google")
 
 
@@ -1050,6 +1187,10 @@ def google_sync_now(request: HttpRequest) -> HttpResponse:
 def undo(request: HttpRequest) -> HttpResponse:
     """Undo the latest change (`revision`, when it comes from a button, must still be the latest)."""
     with refusals(request):
-        revision = posted_int(request, "revision", "That is not a change.") if request.POST.get("revision") else None
+        revision = (
+            posted_int(request, "revision", "This change can no longer be undone.")
+            if request.POST.get("revision")
+            else None
+        )
         changing(request, f"Undid: {history.undo(revision)}")
     return back(request)

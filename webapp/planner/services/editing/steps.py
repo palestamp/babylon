@@ -9,10 +9,10 @@ from django.utils import timezone
 
 from ...forms import StepForm
 from ...models import DEADLINE_TOO_EARLY, Series, Step, StepPart
-from ..local_time import floor_minute, local_clock
+from ..local_time import floor_minute
 from ..overview import movable_from
 from ..scheduler import replan
-from ..windows import own_start
+from ..windows import on_day, own_start
 from .common import PlannerError
 from .parts import pinned_in_order_check
 
@@ -36,17 +36,17 @@ def _renumber(steps: list[Step]) -> None:
 def add_step(series: Series, form: StepForm, after: int | None = None) -> Step:
     """Add a step at the end, or right after the step `after` (never in front of work already started)."""
     if series.kind != Series.Kind.CHAIN:
-        raise PlannerError("An event has no steps.")
+        raise PlannerError("Steps can only be added to projects.")
     with transaction.atomic():
         steps = list(series.steps.order_by("position"))
         index = len(steps)
         if after is not None:
             earlier = next((i for i, step in enumerate(steps) if step.pk == after), None)
             if earlier is None:
-                raise PlannerError("That step belongs to other work.")
+                raise PlannerError("That step belongs to another project.")
             index = earlier + 1
             if index < _movable_from(steps):
-                raise PlannerError("That is before work you already started: choose a later place.")
+                raise PlannerError("You've already started later steps. Choose a later position.")
         step: Step = form.save(commit=False)
         step.series = series
         step.position = steps[-1].position + 1 if steps else 1
@@ -65,16 +65,16 @@ def move_step_to(step: Step, place: int) -> None:
     with transaction.atomic():
         steps = list(Step.objects.filter(series=step.series_id).order_by("position"))
         if step not in steps:
-            raise PlannerError("No such step.")
+            raise PlannerError("This step no longer exists.")
         current = steps.index(step)
         floor = _movable_from(steps)
         if current < floor:
-            raise PlannerError(f"Step {step.position} is already under way and stays where it is.")
+            raise PlannerError(f"“{step.title}” is already in progress and can't be reordered.")
         target = max(0, min(place - 1, len(steps) - 1))
         if target < floor:
-            raise PlannerError(f"It can't go in front of work you already started: choose place {floor + 1} or later.")
+            raise PlannerError(f"Earlier steps are already in progress. Choose position {floor + 1} or later.")
         if target == current:
-            raise PlannerError("It is already there.")
+            raise PlannerError("This step is already in that position.")
         steps.insert(target, steps.pop(current))
         _renumber(steps)
         for part in StepPart.objects.filter(step=step, pinned=True, done_at__isnull=True).select_related("step"):
@@ -82,8 +82,8 @@ def move_step_to(step: Step, place: int) -> None:
                 pinned_in_order_check(part, part.start, part.end)
             except PlannerError as error:
                 raise PlannerError(
-                    f"It is fixed at {local_clock(part.start)}, which is out of order there. "
-                    "Let it be scheduled automatically first."
+                    f"This step has a block fixed on {on_day(part.start)}, which would be out of order. "
+                    "Schedule it automatically first."
                 ) from error
         replan()
 
@@ -101,10 +101,14 @@ def save_step(form: StepForm) -> Step:
     return step
 
 
-def save_notes(step: Step, text: str) -> None:
-    """The description of a step. It says nothing about time, so the plan stays as it is."""
+def save_notes(step: Step, text: str) -> bool:
+    """The description of a step. It says nothing about time, so the plan stays as it is. Whether it is another one."""
+    text = text.replace("\r\n", "\n")  # as a form posts it
+    if text == step.description.replace("\r\n", "\n"):
+        return False
     step.description = text
     step.save(update_fields=["description"])
+    return True
 
 
 def _release_before(step: Step, start: datetime | None) -> list[datetime]:
@@ -140,7 +144,7 @@ def set_window(
     with transaction.atomic():
         step = Step.objects.get(pk=step.pk)
         if step.done_at is not None:
-            raise PlannerError("A finished step can't be moved, and needs no deadline.")
+            raise PlannerError("The dates of a completed step can't be changed.")
         if start is not None and deadline is not None and deadline <= start:
             raise PlannerError(DEADLINE_TOO_EARLY)
         # (a wait that ran out while its form was open is still the start that form showed)

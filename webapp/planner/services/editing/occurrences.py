@@ -19,7 +19,7 @@ def find_occurrence(timed: Timed, original: datetime) -> Occurrence | LabelOccur
     known = label_occurrences_of(timed) if isinstance(timed, LabelTime) else occurrences_of(timed)
     found = next((o for o in known if o.key == original), None)
     if found is None:
-        raise PlannerError("No such occurrence.")
+        raise PlannerError("This event is no longer scheduled at that time.")
     return found
 
 
@@ -36,7 +36,9 @@ def change_once(timed: Timed, shown: Occurrence | LabelOccurrence, start: dateti
     if start == shown.start and minutes == shown.minutes:
         raise PlannerError("Nothing changed.")
     if start == original != natural:
-        raise PlannerError("The planner can't hold it at the time it was first planned: pick another minute.")
+        raise PlannerError(
+            "This exact time isn't available because all events in the series have moved since. Choose a minute earlier or later."
+        )
     moved_to = original if start == natural else start
     length = None if minutes == shown.natural_minutes else minutes
     if moved_to == original and length is None:  # back to its own time and length: nothing left to remember

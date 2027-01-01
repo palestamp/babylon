@@ -235,6 +235,11 @@
   padding-bottom: 0;
 }
 
+.planner .planner-form-end a.btn-link {
+  margin-top: 0;
+  font-size: var(--fs); /* as the button beside it (site.css makes links larger) */
+}
+
 .planner .btn-primary.btn-sm {
   padding: 0.1rem 0.8rem;
 }
@@ -287,6 +292,48 @@
 .planner input[type="checkbox"]:checked {
   border-color: var(--ink);
   background-color: var(--ink);
+}
+
+/* the days of the week (`partials/days.html`): one block, each name over its box. The chosen ones are
+   tinted, so that days in a row read as one stretch */
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  max-width: 16rem;
+}
+
+.planner .days label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.3rem 0 0.4rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: normal;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.planner .days label:hover {
+  color: var(--ink);
+}
+
+.planner .days label:has(:checked) {
+  background: color-mix(in srgb, var(--hair) 55%, var(--paper));
+  color: var(--ink);
+  font-weight: 590;
+}
+
+.planner .days label:has(:focus-visible) {
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.planner .days input {
+  position: static;
+  margin: 0;
 }
 
 /* the preset colours (palette.py), ten to a row; the name of the chosen one stands under them */
@@ -462,7 +509,12 @@
   margin-left: auto;
 }
 
-.planner-move input {
+.planner-move {
+  flex-wrap: wrap;
+}
+
+.planner-move input,
+.planner-move select {
   width: auto;
 }
 
@@ -527,7 +579,7 @@
 }
 
 .planner-item .when {
-  flex: 0 0 7.2rem;
+  flex: 0 0 15rem; /* "Sat 16 Jan · 20:00–02:40 next day" on one line */
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -549,6 +601,11 @@
 
 .planner-item .note {
   margin: 0;
+}
+
+/* what a line offers is text, or a list of them is a wall of boxes */
+.planner-item .planner-actions {
+  gap: 0.2rem 1.1rem;
 }
 
 /* ---- week ---- */
@@ -656,10 +713,6 @@
   white-space: nowrap;
 }
 
-.energy-own {
-  text-decoration: underline dotted;
-}
-
 .energy-over {
   color: var(--accent);
   font-weight: 650;
@@ -691,22 +744,64 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  width: 11rem;
-  padding: 0.5rem;
+  width: 15rem;
+  padding: 0.6rem;
   color: var(--ui-ink);
   background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
-.week-budget-row {
+/* under the first days it opens to the right, or the edge of the week would cut it off (the corner is the first child) */
+.week > :nth-child(-n + 4) .week-budget-form {
+  right: auto;
+  left: 0;
+}
+
+.week-budget-form p {
+  margin: 0;
+}
+
+.week-budget-form small {
+  color: var(--muted);
+}
+
+.week-budget-form label {
+  margin: 0;
+}
+
+.week-budget-form .week-budget-said {
+  color: var(--accent);
+}
+
+.week-budget-form .week-budget-said:empty {
+  display: none;
+}
+
+.week-budget-form input:disabled {
+  opacity: 0.45;
+}
+
+.week-budget-field {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.week-budget-field input[type="number"] {
+  width: 5rem;
+}
+
+.week-budget-switch {
   display: flex;
   align-items: center;
   gap: 0.35rem;
 }
 
-.week-budget-row input {
-  width: 5.5rem;
+.week-budget-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .week-hours,
@@ -1030,8 +1125,59 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-weight: 400;
 }
 
+/* which block of its step it is gives way to the marks: without room it wraps out of sight (the dialog says it) */
+.week-time {
+  min-width: 0;
+  height: var(--line);
+  overflow: hidden;
+  white-space: normal;
+}
+
+:is(.week-clock, .week-part) {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* something for the clock to wrap after: where it doesn't fit it goes as a whole, not half a number */
+.week-time::before {
+  content: "";
+  display: inline-block;
+}
+
+/* on a card of one line its name needs the width more than these do */
+@container (max-height: 1.99rem) {
+  :is(.week-context, .week-part) {
+    display: none;
+  }
+}
+
 .week-end {
   display: none;
+}
+
+/* one short line: a mark matters more than the time, and stays beside the name */
+@container (max-height: 1.99rem) and (max-width: 5.99rem) {
+  .week-text:has(.week-mark) {
+    flex-wrap: nowrap;
+  }
+
+  .week-text:has(.week-mark) .week-title {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .week-text:has(.week-mark) .week-when {
+    flex: none;
+  }
+
+  .week-text:has(.week-mark) .week-time {
+    display: none;
+  }
+
+  .week-text:has(.week-mark) .week-marks {
+    margin-right: 0;
+    padding-left: 0;
+  }
 }
 
 /* one line with some width: the name is cut short rather than the start time dropped */
@@ -1204,6 +1350,79 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   flex: 3 1 16rem;
 }
 
+.add-step-fields label {
+  margin: 0;
+}
+
+.add-step-fields fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.add-step-fields legend {
+  margin: 0;
+  font-size: inherit;
+}
+
+.planner .series-changes {
+  margin: 1.5rem 0 0.5rem;
+  font-family: var(--ui);
+  font-size: var(--fs);
+  font-weight: 650;
+}
+
+.planner .form-hint {
+  display: block;
+}
+
+.planner-form-more {
+  flex: 1 1 10rem;
+}
+
+/* "Every 2 weeks / On Mon, Thu": a line reads as a sentence */
+.repeat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.7rem;
+  margin-bottom: 0.5rem;
+  font-size: var(--fs-small);
+}
+
+.repeat-line > :first-child {
+  flex: 0 0 2.6rem;
+  margin: 0;
+}
+
+.repeat-line > .days {
+  flex: 1 1 0;
+}
+
+.planner .repeat-line select {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+.planner-form-end {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* a project's status that says more when it is opened */
+.plan-why[open] > summary {
+  margin-bottom: 0.2rem;
+}
+
+.plan-why {
+  font-size: var(--fs-small);
+}
+
 /* ---- priorities, settings and forms ---- */
 .planner-levels {
   margin: 1rem 0;
@@ -1321,7 +1540,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 }
 
 /* only clouds have a size and a depth */
-.look:not(:has([name="event_shape"][value="clouds"]:checked)) .look-slider {
+.look:not(:has([name="event_shape"][value="clouds"]:checked)) :is(.look-slider, .look-hint) {
   display: none;
 }
 
@@ -1386,13 +1605,14 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   border-left: 6px solid var(--edge);
 }
 
-.planner-settings input[type="number"] {
-  display: inline-block;
-  width: 6rem;
-}
-
 .planner-form {
   max-width: 52rem;
+}
+
+/* a list is as tall as the blanks beside it, with its words where theirs begin (site.css makes lists taller) */
+.planner .planner-form select.form-control {
+  height: auto !important;
+  padding: 0.1rem 1.25rem 0.1rem 0.25rem;
 }
 
 .planner-form-row {
@@ -1419,6 +1639,82 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   margin-bottom: 1.25rem;
 }
 
+/* a schedule's form, and beside it a small week with its hours (`label-map.js`): a whole day high, unlike the week,
+   so that the night is there too */
+.label-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  gap: 0 3rem;
+  margin-bottom: 0.9rem;
+}
+
+.label-map {
+  --shown: var(--fill, color-mix(in oklab, var(--series, var(--faint)) 35%, var(--paper)));
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.label-map-title {
+  margin-bottom: 0.5rem;
+  font-size: var(--fs-small);
+}
+
+.label-map-week {
+  display: grid;
+  grid-template-columns: 1.4rem repeat(7, minmax(0, 1fr));
+  column-gap: 3px;
+}
+
+.label-map-day > span {
+  display: block;
+  height: 1.25rem;
+  text-align: center;
+}
+
+.label-map-hours {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: calc(14rem + 1rem);
+  margin-top: 0.75rem; /* each number in the middle of its line */
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+}
+
+.label-map-column {
+  position: relative;
+  height: 14rem;
+  border-bottom: 1px solid var(--hair);
+  background: linear-gradient(var(--hair) 0 1px, transparent 1px) 0 0 / 100% 25%;
+}
+
+.label-map-column i {
+  position: absolute;
+  right: 0;
+  left: 0;
+  min-height: 2px;
+  border-left: 3px solid var(--bar, var(--series));
+  background: var(--shown);
+}
+
+/* any time: the whole day, and what is excluded is paper */
+.label-map.all .label-map-column {
+  border-left: 3px solid var(--bar, var(--series));
+  background: var(--shown);
+}
+
+.label-map.all .label-map-column i {
+  left: -3px;
+  border: 0;
+  background: var(--paper);
+}
+
+@media (max-width: 767.98px) {
+  .label-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* a phone: the whole page is the paper, with the site's one gutter, so that nothing goes to a frame */
 @media (max-width: 767.98px) {
   body {
@@ -1438,15 +1734,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 .planner h5 {
   padding: 0;
   border: 0;
-}
-
-.planner-settings td:first-child,
-.planner-settings td:nth-child(2) {
-  white-space: nowrap;
-}
-
-.planner-settings td small {
-  margin-left: 0.3rem;
 }
 
 /* a name and its value, which may be long (the service account's address) */
@@ -1545,7 +1832,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 
 .week-detail {
   position: relative;
-  width: min(34rem, 100%);
+  width: min(36rem, 100%);
   max-height: calc(100vh - 2rem);
   padding: 1.4rem 1.6rem 1.1rem;
   overflow-y: auto;
@@ -1585,9 +1872,23 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-size: 1.25rem;
 }
 
-.modal-series {
-  color: var(--muted);
+/* project / step / block: a path in plain text, all of it alike */
+.modal-path {
+  font-family: var(--ui);
   font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.modal-step::before,
+.modal-part::before {
+  content: "/" / "";
+  display: inline-block; /* or the link's line would run under it */
+  margin: 0 0.35rem 0 0.1rem;
+  color: var(--faint);
+}
+
+.modal-path .modal-part {
+  color: var(--muted);
 }
 
 .modal-head p {
@@ -1595,11 +1896,8 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 }
 
 .modal-part {
-  color: var(--muted);
-  font-family: var(--ui);
-  font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
-  font-weight: 400;
+  white-space: nowrap;
 }
 
 .modal-status {
@@ -1677,14 +1975,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
     right: 0.25rem;
   }
 
-  .modal-series {
-    margin-right: 2rem;
-  }
-
-  .modal-head .modal-reason {
-    --aside: 3.9rem;
-  }
-
   .modal-quiet {
     flex-wrap: wrap;
   }
@@ -1730,6 +2020,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
    There they take no width from the name */
 .week-marks {
   display: flex;
+  flex: none; /* never pushed out by the time */
   gap: 0.2rem;
   margin: 0 0.1rem 0 auto;
   padding-left: 0.3rem;
@@ -1742,64 +2033,23 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   line-height: inherit;
 }
 
-/* the reason a block is where it is: a small ? beside the name, with the text in a tip */
-.modal-tip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-left: 0.2rem;
-  border: 1.5px solid var(--muted);
-  border-radius: 50%;
-  color: var(--muted);
-  cursor: help;
-  font-family: var(--ui);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1;
-  vertical-align: 0.15em; /* its middle at the middle of the title's capitals */
-}
-
-/* over the title, in the free space between the series' name and the ×; a longer one pushes the unseen copy of the name
-   together, and so covers the name. Its bottom edge is in line with the rule under the name.
-   Fixed, or the dialog (it scrolls) would cut off what sticks out of it; without offsets it starts where the title
-   does */
-.modal-reason {
-  --aside: 4.8rem; /* the dialog's padding, and the room of the × */
-  position: fixed;
-  z-index: 3;
-  display: none;
-  width: calc(min(34rem, 100vw - 2rem) - var(--aside));
+/* why a block is where it is, a line that opens */
+.modal-why {
+  margin-top: 0.35rem;
   font-size: var(--fs-small);
-  pointer-events: none;
-  transform: translateY(calc(-100% - 1.4px));
 }
 
-.modal-head:has(.modal-tip:is(:hover, :focus)) .modal-reason {
-  display: flex;
+.modal-why > summary {
+  width: fit-content;
+  color: var(--muted);
+  text-decoration: underline dotted;
+  cursor: pointer;
 }
 
-.modal-reason-clear {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  visibility: hidden;
-  white-space: nowrap;
-}
-
-.modal-reason-clear::after {
-  content: "";
-  padding-left: 0.8rem;
-}
-
-.modal-reason-text {
-  flex: none;
-  max-width: 100%;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  line-height: 1.25;
+.modal-head .modal-note {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
 }
 
 .modal-dash {
@@ -1904,6 +2154,85 @@ button.week-event.assumed {
   margin-top: 2.5rem;
 }
 
+/* a setting: its name, its field, and what its value does */
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 11.5rem) minmax(0, 17.5rem) minmax(0, 1fr);
+  gap: 0.3rem 1.5rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.setting-name label {
+  display: block;
+  margin: 0;
+  font-weight: 590;
+}
+
+/* the number, and beside it what stands in for a number */
+.setting-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 0.3rem 1.25rem;
+}
+
+.setting-value .errorlist {
+  flex-basis: 100%;
+}
+
+.setting-field,
+.setting-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.setting-value input[type="number"] {
+  width: 5rem;
+}
+
+.setting-value input:disabled {
+  opacity: 0.45;
+}
+
+.setting-hint {
+  font-size: var(--fs-small);
+}
+
+.planner .setting-warning,
+.planner .series-trouble {
+  margin: 0.35rem 0 0;
+  color: var(--accent);
+  font-size: var(--fs-small);
+}
+
+.settings-more {
+  margin: 0.6rem 0;
+  font-size: var(--fs-small);
+}
+
+.settings-more > summary,
+.plan-why > summary {
+  cursor: pointer;
+  white-space: nowrap; /* the mark stays beside its word */
+}
+
+.energy-example .energy-over {
+  white-space: nowrap;
+}
+
+.connection {
+  margin: 0.4rem 0 0;
+}
+
+.connection dd {
+  margin: 0 0 0.3rem;
+  overflow-wrap: anywhere;
+}
+
 /* the second calendar within the Google block */
 .planner .planner-subtitle {
   margin: 1.75rem 0 0.5rem;
@@ -1940,6 +2269,32 @@ button.week-event.assumed {
   margin-top: 2rem;
 }
 
+/* the heads of the columns at the right of every step's line */
+.steps-head {
+  display: flex;
+  gap: 0 1.1rem;
+  margin-top: 1.5rem;
+  padding: 0 0.5rem 0 4rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.steps-head-title {
+  flex: 1;
+}
+
+.steps-head + .steps {
+  margin-top: 0.2rem;
+}
+
+.step-name {
+  position: absolute; /* the columns have heads: only for a screen reader */
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .planner .steps-finished h3 {
   margin: 0;
   color: var(--muted);
@@ -1974,7 +2329,7 @@ button.week-event.assumed {
 }
 
 .step-marker {
-  padding: 0.3rem 0;
+  padding: 0.4rem 0;
   color: var(--muted);
   font-size: var(--fs);
   font-variant-numeric: tabular-nums;
@@ -2031,7 +2386,7 @@ button.week-event.assumed {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.1rem 1.1rem;
-  padding: 0.3rem 0.5rem 0.3rem 0.9rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
   font-size: var(--fs-small);
   list-style: none;
   cursor: pointer;
@@ -2086,7 +2441,7 @@ button.week-event.assumed {
 
 .step-next,
 .step-due {
-  min-width: 5.2rem;
+  min-width: 6.5rem;
 }
 
 .step-more[open] .step-facts,
@@ -2097,7 +2452,7 @@ button.week-event.assumed {
 /* beside the title of an open step; not inside its line, which is itself a button */
 .step-edit {
   position: absolute;
-  top: 0.35rem;
+  top: 0.45rem;
   right: 0.5rem;
   display: none;
   font-size: var(--fs-small);
@@ -2110,6 +2465,16 @@ button.week-event.assumed {
 
 .step-more[open] > .step-row {
   padding-right: 5rem;
+}
+
+/* an open step is one sheet, its number included, with air around it: what it holds ends where the sheet does */
+.step:has(> .step-more[open]) {
+  margin-block: 1.1rem;
+  background: color-mix(in srgb, var(--hair) 32%, var(--paper));
+}
+
+.step .step-more[open] > .step-row {
+  background: none; /* also under the pointer, or when a link led to it */
 }
 
 .step-reason {
@@ -2175,36 +2540,149 @@ button.week-event.assumed {
 
 .step-label,
 .step-window dt,
-.step-limit,
 .step-blocked,
 .step-said {
   color: var(--muted);
   font-size: var(--fs-small);
 }
 
+/* what holds, a line each, as at the top of the project's page */
 .step-window {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 2rem;
-  padding-top: 0.3rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.1rem 0.9rem;
+  padding-top: 0.2rem;
 }
 
-/* the arrow belongs to the value's own line, raised to the middle of its capitals and figures (the font draws it lower) */
-.step-window > div + div > dd:first-of-type {
-  position: relative;
+.step-window > div {
+  display: contents;
 }
 
-.step-window > div + div > dd:first-of-type::before {
-  content: "→" / "";
-  position: absolute;
-  top: 0;
-  left: -1.5rem;
+/* the week's dialog: the block's time leads, then the step's facts in two columns, what edits each at the right */
+.step-time {
+  padding-top: 0.5rem;
+}
+
+.step-time .step-planned > strong {
+  font-size: var(--fs-lead);
+}
+
+.step-about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+
+.step-about > div {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.step-about dl {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  gap: 0 0.9rem;
+  padding: 0;
+}
+
+.step-about dl,
+.step-about dd p {
+  font-size: var(--fs-small);
+}
+
+.step-about dt {
   color: var(--muted);
-  font-style: normal;
-  transform: translateY(-0.045em); /* (`top` would be rounded to a whole pixel) */
+  font-weight: 400;
+}
+
+.step-about .step-description {
+  color: inherit;
+}
+
+.step-about .step-progress {
+  padding: 0;
+}
+
+.step-about ~ .step-actions {
+  padding-top: 1.1rem;
+}
+
+.step-about .step-progress strong {
+  font-weight: inherit;
+}
+
+.step-source {
+  color: var(--muted);
+}
+
+.step-source:empty {
+  display: none;
+}
+
+/* the dates as an interval, Wed 30 Dec ├──┤ Fri 8 Jan: a mark at an end that is set, dots when one is open */
+.step-span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.55rem;
+}
+
+/* each date and whose it is wrap on their own, so a narrow line keeps the two dates together */
+.step-span > span {
+  display: contents;
+}
+
+.step-span .step-source:empty {
+  display: none;
+}
+
+.step-span > i {
+  flex: none;
+  align-self: center;
+  width: 2.75rem;
+  height: 7px;
+  border: 0 solid var(--ink);
+  background: repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 4px) center / 100% 1px no-repeat;
+}
+
+.step-span.has-start.has-end > i {
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 1px no-repeat;
+}
+
+.step-span.has-start > i {
+  border-left-width: 1px;
+}
+
+.step-span.has-end > i {
+  border-right-width: 1px;
+}
+
+@media (max-width: 767.98px) {
+  .step-more .step-window {
+    grid-template-columns: 3.8rem minmax(0, 1fr); /* "Estimated duration" in two lines leaves room for both dates */
+    column-gap: 0.6rem;
+  }
+
+  .step-span {
+    gap: 0 0.4rem;
+  }
+
+  .step-span > i {
+    width: 1.2rem;
+  }
+}
+
+/* (the button goes under the dates when there is no room beside them) */
+.step-window dd:has(> .step-span) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
 }
 
 .step-window dt {
+  font-size: inherit;
   font-weight: 400;
 }
 
@@ -2225,8 +2703,96 @@ button.week-event.assumed {
   gap: 0.1rem 1rem;
 }
 
-.step-upcoming + .step-upcoming {
-  margin-top: 0.7rem;
+/* the blocks still to do, as a table like the others of the page */
+.planner .step-blocks {
+  width: 100%;
+  margin: 0.3rem 0 0;
+}
+
+.step-blocks .step-when {
+  font-weight: 590;
+}
+
+.step-blocks .chip {
+  margin-left: 0.6rem;
+}
+
+.planner .step-blocks .step-open {
+  padding-right: 0;
+  text-align: right;
+}
+
+.step-open form {
+  display: inline-block;
+}
+
+.step-open form ~ a {
+  margin-left: 1.1rem;
+}
+
+.planner .step-open .btn {
+  vertical-align: baseline;
+}
+
+@media (max-width: 767.98px) {
+  /* when and the link, and under them which block it is */
+  .planner table.step-blocks,
+  .planner .step-blocks tbody {
+    display: block;
+  }
+
+  .planner .step-blocks thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .planner .step-blocks tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0 0.5rem;
+    padding: 0.35rem 0;
+  }
+
+  .planner .step-blocks td {
+    grid-area: 2 / 2 / 3 / 4;
+    padding: 0;
+    color: var(--muted);
+  }
+
+  .planner .step-blocks td:first-child {
+    grid-area: 2 / 1;
+  }
+
+  .planner .step-blocks td:first-child::before {
+    content: "Block ";
+  }
+
+  .planner .step-blocks .step-when {
+    grid-area: 1 / 1 / 2 / 3;
+    color: var(--ink);
+  }
+
+  .planner .step-blocks .step-open {
+    display: contents;
+  }
+
+  .step-open > a {
+    grid-area: 1 / 3;
+    white-space: nowrap;
+  }
+
+  .step-open > form ~ a {
+    margin-left: 0;
+  }
+
+  .step-open > form {
+    grid-area: 3 / 1 / 4 / 4;
+    justify-self: start;
+    margin-top: 0.3rem !important;
+  }
 }
 
 .planner .step-trouble,
@@ -2299,10 +2865,6 @@ button.week-event.assumed {
   display: inline-block; /* or it has no first letter */
 }
 
-.step-notes {
-  padding-top: 0.3rem;
-}
-
 .step-panel textarea {
   resize: vertical;
 }
@@ -2362,10 +2924,18 @@ button.week-event.assumed {
   }
 }
 
+/* as high as a finger needs (below), but level with the time beside it */
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .step-open > a {
+    margin-block: -11px;
+  }
+}
+
 /* fingers: room to hit, and fields large enough that a phone doesn't zoom in on them */
 @media (pointer: coarse) {
   .step-panel .btn,
   .step-panel .step-planned > a,
+  .step-blocks a,
   .step-completed > summary,
   .step-edit {
     display: inline-flex;
@@ -2416,8 +2986,16 @@ button.week-event.assumed {
   }
 
   .step-next:empty,
-  .step-due:empty {
+  .step-due:empty,
+  .steps-head {
     display: none;
+  }
+
+  .step-name {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
   }
 }
 
@@ -2444,8 +3022,8 @@ button.week-event.assumed {
     white-space: nowrap;
   }
 
-  .planner .series-table tr > :first-child { width: 33%; }
-  .planner .series-table tr > :last-child { width: 12%; }
+  .planner .series-table tr > :first-child { width: 28%; }
+  .planner .series-table tr > :last-child { width: 18%; }
 }
 
 .google-fold {
@@ -2469,7 +3047,7 @@ button.week-event.assumed {
 }
 
 /* the choice after a drop: which events of a recurring series, or a part or its whole step */
-.week-scope p {
+.week-scope :is(p, small, strong) {
   max-width: 15rem;
   margin: 0 0.25rem 0.25rem;
   font-size: var(--fs-small);
@@ -2478,6 +3056,8 @@ button.week-event.assumed {
 .week-scope {
   position: fixed;
   z-index: 40;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -2825,15 +3405,11 @@ button.week-event.assumed {
 
   .planner .series-table,
   .planner .series-table tbody,
-  .planner .series-table td,
-  .planner .planner-settings,
-  .planner .planner-settings tbody,
-  .planner .planner-settings td {
+  .planner .series-table td {
     display: block;
   }
 
-  .planner .series-table thead,
-  .planner .planner-settings thead {
+  .planner .series-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2841,8 +3417,7 @@ button.week-event.assumed {
     clip: rect(0 0 0 0);
   }
 
-  .planner .series-table tr,
-  .planner .planner-settings tr {
+  .planner .series-table tr {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -2851,13 +3426,11 @@ button.week-event.assumed {
     border-top: 1px solid var(--hair);
   }
 
-  .planner .series-table tr:first-child,
-  .planner .planner-settings tr:first-child {
+  .planner .series-table tr:first-child {
     border-top: 0;
   }
 
-  .planner .series-table td,
-  .planner .planner-settings td {
+  .planner .series-table td {
     padding: 0;
     border: 0;
   }
@@ -2866,9 +3439,7 @@ button.week-event.assumed {
     display: none;
   }
 
-  .planner .series-table td:first-child,
-  .planner .planner-settings td:first-child,
-  .planner .planner-settings td:last-child {
+  .planner .series-table td:first-child {
     flex-basis: 100%;
   }
 
@@ -2878,28 +3449,27 @@ button.week-event.assumed {
 
   /* the column heads are gone: the cells that don't speak for themselves are named */
   .planner .series-table .plan-done:not(:empty)::after {
-    content: " done";
+    content: " completed";
   }
 
   .planner .series-table .plan-next::before {
-    content: "next ";
+    content: "Next ";
   }
 
   .planner .series-table .plan-waits:not(:empty)::before {
-    content: "waits for ";
-  }
-
-  .planner .planner-settings td:nth-child(3)::before {
-    content: "default ";
+    content: "Depends on ";
   }
 
   .planner .series-table td::before,
-  .planner .series-table td::after,
-  .planner .planner-settings td::before {
+  .planner .series-table td::after {
     color: var(--muted);
   }
 
-  .planner-settings input[type="number"] {
+  .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setting-value input[type="number"] {
     font-size: 16px; /* smaller makes iOS zoom in on focus */
   }
 
@@ -3195,7 +3765,7 @@ button.week-event.assumed {
   }
 }
 
-/* ---- three weights of button: solid for what a form is for, outlined for what else it does, text to go places ---- */
+/* ---- three weights of button: solid for what a form is for, outlined for what else it does, text to go places and for the lines of a list ---- */
 .planner .btn-default,
 .planner .btn-outline-danger,
 .planner .btn-default.btn-sm,
@@ -3267,7 +3837,8 @@ button.week-event.assumed {
 @media (max-width: 767.98px) {
   .planner .btn-primary,
   .planner .btn-default,
-  .planner .btn-outline-danger {
+  .planner .btn-outline-danger,
+  .planner .planner-item .btn-link {
     min-height: 40px;
   }
 
@@ -3293,6 +3864,15 @@ button.week-event.assumed {
   .planner .series-table td.plan-status {
     order: 0;
     flex: none;
+  }
+
+  .planner .series-table td.plan-status:has([open]) {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .planner .series-table .plan-repeat::before {
+    content: "Repeat ";
   }
 }
 

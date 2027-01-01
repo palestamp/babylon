@@ -13,7 +13,7 @@ from planner.forms import StepForm
 from planner.models import Revision, Series, Step, StepPart
 from planner.services import editing, scheduler
 from planner.services.editing import PlannerError
-from planner.services.windows import deadline_said, inherited_deadlines, own_start, span_said, start_said
+from planner.services.windows import date_said, deadline_said, inherited_deadlines, own_start, span_said, start_said
 
 from .dialogs import step_panels, week_steps
 from .helpers import NOW, FrozenClockMixin, at, fresh, make_chain
@@ -43,6 +43,23 @@ class WordsTests(TestCase):
         ):
             with self.subTest(expected):
                 self.assertEqual(said.replace(f" {2026} ", " ").removesuffix(" 2026"), expected)
+
+
+class DateWordsTests(FrozenClockMixin, TestCase):
+    def test_a_date_is_as_short_as_it_can_be(self) -> None:
+        year = NOW.year
+        for said, expected in (
+            (date_said(at(12, 8)), "Tue 8 Dec"),
+            (date_said(at(12, 8, 15)), "Tue 8 Dec · 15:00"),
+            (date_said(at(12, 9), ends=True), "Tue 8 Dec"),  # the whole of Tuesday
+            (date_said(at(12, 8, 23, 59), ends=True), "Tue 8 Dec"),  # as good as the whole of it
+            (date_said(at(12, 8, 23, 59)), "Tue 8 Dec · 23:59"),  # a start at that time is no whole day
+            (date_said(at(12, 8, 17), ends=True), "Tue 8 Dec · 17:00"),
+            (date_said(at(1, 2, year=year + 1)), "Sat 2 Jan"),  # the next year, but near
+            (date_said(at(12, 8, year=year + 1)), f"Wed 8 Dec {year + 1}"),
+        ):
+            with self.subTest(expected):
+                self.assertEqual(said, expected)
 
 
 class WindowCase(FrozenClockMixin, TestCase):
@@ -126,7 +143,7 @@ class SetWindowTests(WindowCase):
             with self.assertRaisesMessage(PlannerError, "must be after the earliest start"):
                 editing.set_window(self.step, start, deadline)
         editing.set_done(self.step, True)
-        with self.assertRaisesMessage(PlannerError, "finished step"):
+        with self.assertRaisesMessage(PlannerError, "The dates of a completed step can't be changed."):
             editing.set_window(self.step, None, at(12, 20))
 
     def test_a_part_fixed_before_the_earliest_start_takes_it_along(self) -> None:
@@ -149,7 +166,7 @@ class InheritedTests(WindowCase):
         add_step(self.chain, deadline=at(12, 15))
         add_step(self.chain)
         steps = list(self.chain.steps.order_by("position"))
-        for deadline, expected in ((None, ["step 2", None, None]), (at(12, 12), ["the project"] * 3)):
+        for deadline, expected in ((None, ["“Step 2”", None, None]), (at(12, 12), ["the project"] * 3)):
             with self.subTest(deadline=deadline):
                 self.chain.deadline = deadline
                 found = inherited_deadlines(self.chain, steps)
@@ -160,14 +177,19 @@ class InheritedTests(WindowCase):
         editing.set_window(self.step, None, at(12, 15))
         url = reverse("planner:series_detail", args=[self.chain.pk])
         before = step_panels(self.client.get(url).content.decode())[0]["window"]
-        self.post("step_window", self.step.pk)
+        self.post("step_about", self.step.pk, deadline_0="", deadline_1="")
         after = step_panels(self.client.get(url).content.decode())[0]["window"]
 
         self.assertEqual(before["deadline"]["said"], "Mon 14 Dec")
         self.assertNotIn("tighter", {k for k, v in before["inherited"].items() if v})
         self.assertNotIn("deadline", after)
-        self.assertEqual(after["inherited"]["said"], "The project is due Sat 19 Dec")
+        self.assertEqual(
+            after["inherited"]["said"], "The project is due on 19 December, so this step must be completed by then."
+        )
         self.assertTrue(after["inherited"]["tighter"])
+        # what the pages show: the date that holds, and whose it is when it isn't the step's own
+        self.assertEqual(before["due"], {"said": "Mon 14 Dec"})
+        self.assertEqual(after["due"], {"said": "Sat 19 Dec", "source": "from the project"})
 
 
 class WindowPageTests(WindowCase):
@@ -175,7 +197,7 @@ class WindowPageTests(WindowCase):
         for page in ("/planner/?start=2026-12-07", f"/planner/series/{self.chain.pk}/"):
             with fresh(self, page):
                 response = self.post(
-                    "step_window",
+                    "step_about",
                     self.step.pk,
                     start_0="2026-12-09",
                     start_1="15:00",
@@ -186,9 +208,7 @@ class WindowPageTests(WindowCase):
                 self.assertRedirects(response, page, fetch_redirect_response=False)
                 step = self.stored()
                 self.assertEqual((step.not_before, step.deadline), (at(12, 9, 15), at(12, 21)))
-                self.assertContains(
-                    self.client.get(page), "Window of Kant saved: Wed 9 Dec · 15:00 → Sun 20 Dec", count=1
-                )
+                self.assertContains(self.client.get(page), "Dates saved for “Kant”.", count=1)
                 self.assertEqual(Revision.objects.count(), 1)
                 self.client.post(reverse("planner:undo"))
                 step = self.stored()
@@ -196,30 +216,30 @@ class WindowPageTests(WindowCase):
 
     def test_errors_go_beside_their_fields_and_nothing_is_saved(self) -> None:
         for data, errors in (
-            ({"start_1": "15:00"}, {"start": "Pick a date as well."}),
-            ({"deadline_1": "15:00"}, {"deadline": "Pick a date as well."}),
+            ({"start_1": "15:00"}, {"start": "Enter a date as well."}),
+            ({"deadline_1": "15:00"}, {"deadline": "Enter a date as well."}),
             (
                 {"start_0": "2026-12-09", "deadline_0": "2026-12-08"},
                 {"deadline": "The deadline must be after the earliest start."},
             ),
         ):
             with self.subTest(data=data):
-                response = self.post("step_window", self.step.pk, **data)
+                response = self.post("step_about", self.step.pk, **data)
                 self.assertEqual((response.status_code, response.json()), (422, errors))
         self.assertFalse(Revision.objects.exists())
         self.assertIsNone(self.stored().not_before)
-        plain = self.client.post(reverse("planner:step_window", args=[self.step.pk]), {"start_1": "15:00"})
-        self.assertContains(self.client.get(plain["Location"]), "Pick a date as well.")
+        plain = self.client.post(reverse("planner:step_about", args=[self.step.pk]), {"start_1": "15:00"})
+        self.assertContains(self.client.get(plain["Location"]), "Enter a date as well.")
 
     def test_it_says_what_it_released(self) -> None:
         editing.place_part(self.parts()[0], at(12, 8, 10))
         page = f"/planner/series/{self.chain.pk}/"
         window = step_panels(self.client.get(page).content.decode())[0]["window"]
-        self.assertEqual(window["pins"], [{"at": "2026-12-08T10:00", "said": "Tue 8 Dec · 10:00"}])
+        self.assertEqual(window["pins"], [{"at": "2026-12-08T10:00", "said": "on Tuesday at 10:00"}])
 
-        self.post("step_window", self.step.pk, start_0="2026-12-09", next=page)
+        self.post("step_about", self.step.pk, start_0="2026-12-09", next=page)
 
-        self.assertContains(self.client.get(page), "released the fixed time Tue 8 Dec · 10:00")
+        self.assertContains(self.client.get(page), "on Tuesday at 10:00")
 
     def test_a_window_in_trouble_says_so(self) -> None:
         for values, trouble in (
@@ -284,7 +304,7 @@ class NotesTests(WindowCase):
         before = [(part.pk, part.start) for part in self.parts()]
         scheduler.forget_plan()
 
-        self.post("step_notes", self.step.pk, description="Read\nsection I", next="/planner/")
+        self.post("step_about", self.step.pk, description="Read\nsection I", next="/planner/")
 
         week = week_steps(self.client.get("/planner/").content.decode())
         series = step_panels(self.client.get(f"/planner/series/{self.chain.pk}/").content.decode())
@@ -293,14 +313,45 @@ class NotesTests(WindowCase):
         self.client.post(reverse("planner:undo"))
         self.assertEqual(self.stored().description, "")
 
+    def test_notes_and_dates_are_one_change(self) -> None:
+        data = {"description": "Section I", "start_0": "2026-12-09", "deadline_0": "2026-12-20"}
+        for sent, said in (
+            (data, "Description and dates saved for “Kant”."),
+            ({"description": "Section I"}, "Description saved for “Kant”."),
+            ({"start_0": "2026-12-09"}, "Dates saved for “Kant”."),
+        ):
+            with fresh(self, said):
+                self.post("step_about", self.step.pk, **sent, next="/planner/")
+                self.assertContains(self.client.get("/planner/"), said, count=1)
+                self.assertEqual(Revision.objects.count(), 1)
+                self.client.post(reverse("planner:undo"))
+                step = self.stored()
+                self.assertEqual((step.description, step.not_before, step.deadline), ("", None, None))
+
+    def test_what_is_not_sent_or_not_changed_stays(self) -> None:
+        Step.objects.filter(pk=self.step.pk).update(description="Two\nlines", deadline=at(12, 21))
+        self.post("step_about", self.step.pk, description="Two\r\nlines", deadline_0="2026-12-20", next="/planner/")
+        self.assertFalse(Revision.objects.exists())
+        self.post("step_about", self.step.pk, start_0="2026-12-09")
+        step = self.stored()
+        self.assertEqual((step.description, step.not_before, step.deadline), ("Two\nlines", at(12, 9), at(12, 21)))
+
+    def test_a_completed_step_keeps_its_dates_and_nothing_is_half_saved(self) -> None:
+        editing.set_done(self.step, True)
+        response = self.post("step_about", self.step.pk, description="Section I", start_0="", deadline_0="2026-12-20")
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.stored().description, "")
+        self.post("step_about", self.step.pk, description="Section I")
+        self.assertEqual(self.stored().description, "Section I")
+
 
 class PanelTests(WindowCase):
     """Both pages say the same, and offer what isn't refused."""
 
     def test_minutes_and_amounts(self) -> None:
         for values, progress in (
-            ({}, {"left": "4 h left"}),
-            ({"amount": 7, "unit": "questions"}, {"done": "0 of 7 questions done", "left": "4 h left"}),
+            ({}, {"left": "4 h remaining"}),
+            ({"amount": 7, "unit": "questions"}, {"done": "0 of 7 questions completed", "left": "4 h remaining"}),
         ):
             with fresh(self, str(values)):
                 Step.objects.filter(pk=self.step.pk).update(**values)
@@ -317,9 +368,9 @@ class PanelTests(WindowCase):
 
         self.assertEqual([part.amount for part in self.parts() if part.done_at], [3, 2])
         (panel,) = step_panels(self.client.get(f"/planner/series/{self.chain.pk}/").content.decode())
-        self.assertEqual(panel["progress"]["done"], "5 of 7 questions done")
+        self.assertEqual(panel["progress"]["done"], "5 of 7 questions completed")
         self.assertEqual(["reopen" in entry for entry in panel["completed"]], [False, True])
-        self.assertTrue(panel["completed"][1]["said"].endswith("Part 2 · 2 questions"))
+        self.assertTrue(panel["completed"][1]["said"].endswith("Block 2 · 2 questions"))
         refused = self.post("part_partly_done", self.parts()[2].pk, reached="9", resume="now")
         self.assertEqual(refused.status_code, 422)
 
@@ -331,9 +382,9 @@ class PanelTests(WindowCase):
         steps += week_steps(self.client.get("/planner/?start=2026-12-14").content.decode())
 
         self.assertEqual(len(self.parts()), 2)
-        self.assertEqual(steps[0]["finish"]["label"], "Finish part")
+        self.assertEqual(steps[0]["finish"]["label"], "Complete block")
         self.assertEqual(
-            [step.get("blocked") for step in steps[1:]], ["Finish part 1 first.", "Finish step 1, Kant, first."]
+            [step.get("blocked") for step in steps[1:]], ["Complete block 1 first.", "Complete “Kant” first."]
         )
 
     def test_a_short_part_is_only_finished(self) -> None:

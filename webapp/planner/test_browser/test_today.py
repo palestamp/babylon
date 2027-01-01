@@ -48,7 +48,7 @@ class TestToday(BrowserTestCase):
 
         items = self.page.locator(".today-item")
         expect(items.locator(".today-name")).to_have_text(["Choir", "Film"])
-        expect(items.first).to_contain_text("now")
+        expect(items.first).to_contain_text("Now")
         expect(self.page.locator(".week-wrap")).to_be_hidden()
         items.nth(1).click()
         expect(self.page.locator(".week-detail")).to_contain_text("Film")
@@ -75,8 +75,8 @@ class TestToday(BrowserTestCase):
 
         sunday.locator(".week-budget summary").click()
         sunday.locator("input[name=minutes]").fill("60")
-        sunday.get_by_role("button", name="Save").click()
-        expect(self.page.locator("#messages")).to_contain_text("budget")
+        sunday.get_by_role("button", name="Save changes").click()
+        expect(self.page.locator("#messages")).to_contain_text("Sunday's energy budget changed to 1 hour.")
         self.assertEqual(wrap.evaluate("(element) => element.scrollLeft"), left)
         self.assertEqual(DayBudget.objects.get().minutes, 60)
 
@@ -121,10 +121,10 @@ class TestToday(BrowserTestCase):
 
         wednesday.locator(".week-budget summary").click()
         wednesday.locator("input[name=minutes]").fill("0")
-        wednesday.get_by_role("button", name="Save").click()
+        wednesday.get_by_role("button", name="Save changes").click()
 
         messages = self.page.locator("#messages")
-        expect(messages).to_contain_text("Wednesday’s budget changed from 300 to 0 min")
+        expect(messages).to_contain_text("Wednesday's energy budget changed to 0 minutes.")
         expect(messages.locator("table")).to_be_hidden()
         messages.locator("summary").press("Enter")
         expect(messages.locator("tbody tr").first).to_contain_text("Chapter 1")
