@@ -28,7 +28,6 @@
       </div>
       {% if series.kind == 'chain' %}
         {% if series.deadline or progress.finish or progress.left %}
-          {% now "Y" as this_year %}
           <dl class="series-schedule">
             {% if series.deadline %}
               <dt>Deadline</dt>
