@@ -1561,6 +1561,16 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   color: var(--ink);
 }
 
+/* it has the focus when the dialog opens: a ring only for who uses the keyboard */
+.modal-close:focus {
+  outline: 0;
+  box-shadow: none;
+}
+
+.modal-close:focus-visible {
+  outline: 1px solid var(--ink);
+}
+
 .modal-head h3 {
   margin: 0 1.6rem 0 0;
   font-size: 1.25rem;
@@ -1714,6 +1724,10 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
     margin-right: 2rem;
   }
 
+  .modal-head .modal-reason {
+    --aside: 3.9rem;
+  }
+
   .modal-quiet {
     flex-wrap: wrap;
   }
@@ -1773,39 +1787,61 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 
 /* the reason a block is where it is: a small ? beside the name, with the text in a tip */
 .modal-tip {
-  position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 1.15rem;
   height: 1.15rem;
-  border: 1px solid var(--faint);
+  margin-left: 0.2rem;
+  border: 1.5px solid var(--muted);
   border-radius: 50%;
   color: var(--muted);
   cursor: help;
   font-family: var(--ui);
-  font-size: 0.8rem;
-  font-weight: 400;
-  font-style: italic;
-  line-height: 1.05rem;
-  text-align: center;
-  vertical-align: 0.1em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.15em; /* its middle at the middle of the title's capitals */
 }
 
-.modal-tip:hover::after,
-.modal-tip:focus::after {
-  content: attr(data-tip);
-  position: absolute;
+/* over the title, in the free space between the series' name and the ×; a longer one pushes the unseen copy of the name
+   together, and so covers the name. Fixed, or the dialog (it scrolls) would cut off what sticks out of it; without
+   offsets it starts where the title does */
+.modal-reason {
+  --aside: 4.8rem; /* the dialog's padding, and the room of the × */
+  position: fixed;
   z-index: 3;
-  bottom: calc(100% + 0.4rem);
-  left: 0;
-  width: max-content;
-  max-width: 18rem;
-  padding: 0.3rem 0.6rem;
+  display: none;
+  width: calc(min(34rem, 100vw - 2rem) - var(--aside));
+  font-size: var(--fs-small);
+  pointer-events: none;
+  transform: translateY(calc(-100% - 0.2rem));
+}
+
+.modal-head:has(.modal-tip:is(:hover, :focus)) .modal-reason {
+  display: flex;
+}
+
+.modal-reason-clear {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.modal-reason-clear::after {
+  content: "";
+  padding-left: 0.8rem;
+}
+
+.modal-reason-text {
+  flex: none;
+  max-width: 100%;
+  padding: 0.2rem 0.6rem;
   border: 1px solid var(--ink);
   background: var(--paper);
-  color: var(--ink);
-  font-size: var(--fs-small);
   line-height: 1.25;
-  text-align: left;
 }
 
 .modal-dash {

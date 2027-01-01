@@ -106,7 +106,12 @@ def _item(block: Block, actionable: set[int], tomorrow: date) -> Data:
     }
     if step is not None:
         data["step"] = _present(
-            {"position": step.position, "title": step.title, "description": step.description}
+            {
+                "position": step.position,
+                "title": step.title,
+                "description": step.description,
+                "url": f"{_url('series_detail', series.pk)}#step-{step.pk}",  # opens it there
+            }
             | ({"part": occurrence.part, "parts": occurrence.parts} if occurrence.parts > 1 else {})
         )
         if pinned_step and occurrence.part_pk is not None:
