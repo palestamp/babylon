@@ -1,4 +1,5 @@
 {% extends './base.html' %}
+{% load static %}
 
 {% block title %}
   {% if label %}{{ name }}{% else %}New schedule{% endif %} - Planner
@@ -23,51 +24,66 @@
     <form method="post">
       {% csrf_token %}
       {{ form.non_field_errors }}
-      <div class="planner-form-row">
-        {% include './partials/field.html' with field=form.name %}
-        {% include './partials/field.html' with field=form.color %}
-      </div>
-      {% include './partials/field.html' with field=form.all_time %}
-
-      <div class="form-group" x-show="all" x-cloak>
-        {{ form.outside.errors }}
-        <label>Exclude schedules</label>
-        <div>
-          {% for checkbox in form.outside %}
-            <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
-          {% empty %}
-            <span class="text-muted small">No other schedules with hours yet.</span>
-          {% endfor %}
-        </div>
-        {% if form.outside.field.queryset.exists %}<small class="text-muted form-hint">Projects can be scheduled at any time outside the selected hours.</small>{% endif %}
-      </div>
-
-      <div x-show="!all" x-cloak>
-        {% if label %}
-          <div class="form-group" id="times">
-            <label>Hours</label>
-            {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">Projects using this schedule can't be planned until you add hours.</div>{% endfor %}
-            <a class="planner-label-add" href="{% url 'planner:label_time_new' label.pk %}">Add hours</a>
+      <div class="label-page">
+        <div class="label-fields">
+          <div class="planner-form-row">
+            {% include './partials/field.html' with field=form.name %}
+            {% include './partials/field.html' with field=form.color %}
           </div>
-        {% else %}
-          <p class="text-muted small">Leave both times blank to add hours later.</p>
-          <div class="form-group">
-            {{ form.weekdays.errors }}
-            <label>Days</label>
+          {% include './partials/field.html' with field=form.all_time %}
+
+          <div class="form-group" x-show="all" x-cloak>
+            {{ form.outside.errors }}
+            <label>Exclude schedules</label>
             <div>
-              {% for checkbox in form.weekdays %}
+              {% for checkbox in form.outside %}
                 <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+              {% empty %}
+                <span class="text-muted small">No other schedules with hours yet.</span>
               {% endfor %}
             </div>
+            {% if form.outside.field.queryset.exists %}<small class="text-muted form-hint">Projects can be scheduled at any time outside the selected hours.</small>{% endif %}
           </div>
-          <div class="planner-form-row">
-            {% include './partials/field.html' with field=form.time_start %}
-            {% include './partials/field.html' with field=form.time_end %}
+
+          <div x-show="!all" x-cloak>
+            {% if label %}
+              <div class="form-group" id="times">
+                <label>Hours</label>
+                {% for given, when in times %}<div><a href="{% url 'planner:label_time_edit' given.pk %}">{{ when }}</a></div>{% empty %}<div class="text-muted small">Projects using this schedule can't be planned until you add hours.</div>{% endfor %}
+                <a class="planner-label-add" href="{% url 'planner:label_time_new' label.pk %}">Add hours</a>
+              </div>
+            {% else %}
+              <p class="text-muted small">Leave both times blank to add hours later.</p>
+              <div class="form-group">
+                {{ form.weekdays.errors }}
+                <label>Days</label>
+                <div>
+                  {% for checkbox in form.weekdays %}
+                    <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="planner-form-row">
+                {% include './partials/field.html' with field=form.time_start %}
+                {% include './partials/field.html' with field=form.time_end %}
+              </div>
+            {% endif %}
           </div>
-        {% endif %}
+
+        </div>
+        {# the hours in words are in the form: this only shows them #}
+        <div class="label-map" id="label-map" aria-hidden="true">
+          <div class="label-map-title">{{ map.title }}</div>
+          <div class="label-map-week">
+            <div class="label-map-hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+            {% for name in "MTWTFSS" %}<div class="label-map-day"><span>{{ name }}</span><div class="label-map-column"></div></div>{% endfor %}
+          </div>
+        </div>
       </div>
 
       <button type="submit" class="btn btn-primary btn-sm">{% if label %}Save changes{% else %}Create schedule{% endif %}</button>
     </form>
   </div>
+  {{ map|json_script:"label-map-data" }}
+  <script src="{% static 'planner/js/label-map.js' %}"></script>
 {% endblock %}

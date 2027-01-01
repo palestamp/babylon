@@ -208,7 +208,8 @@ def rounded_rest(world: World, length: timedelta) -> timedelta:
 
 
 def most_rest(world: World) -> timedelta:
-    return rounded_rest(world, world.problem.limits.full_block)
+    limits = world.problem.limits
+    return limits.max_rest if limits.rest_per_hour else timedelta()
 
 
 def rest_after(b: Block) -> timedelta:
@@ -533,7 +534,7 @@ def rest(_: World, p: Part) -> Checks:
                 yield must(rested, "leaves too little rest", b)
 
 
-@golden.rule("Only the rest calculation limit caps the duration used to calculate rest.")
+@golden.rule("Rest is never longer than the maximum rest duration, however long the activity was.")
 def rest_is_capped(world: World, p: Part) -> Checks:
     if p.planned and p.draining:
         for b in p.around:
@@ -542,7 +543,7 @@ def rest_is_capped(world: World, p: Part) -> Checks:
                     world, p, max(earliest(p), b.end + most_rest(world)), min(p.start, b.end + uncapped_rest(b)), p.length,
                     where=lambda x: as_light(x, p),
                 )  # fmt: skip
-                yield must(x is None, "rests beyond the rest calculation limit", b, *found(x))
+                yield must(x is None, "rests longer than the maximum", b, *found(x))
 
 
 @golden.rule("Anything that isn't draining may happen during rest.")

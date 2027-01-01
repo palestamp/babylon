@@ -32,7 +32,7 @@
              data-help="{{ d.help }}"{% if d.help_zero is not None %} data-help-zero="{{ d.help_zero }}"{% endif %}{% if d.help_unbounded is not None %} data-help-unbounded="{{ d.help_unbounded }}"{% endif %}>
           <div class="setting-name">
             <label for="{{ row.field.id_for_label }}">{{ d.label }}</label>
-            <small class="text-muted">Default · {{ row.default }}{% if row.changed %} · <strong>Custom</strong>{% endif %}</small>
+            <small class="text-muted" data-usual{% if not row.changed %} hidden{% endif %}>Default is {{ row.default }}</small>
           </div>
           <div class="setting-value">
             {{ row.field.errors }}
@@ -48,20 +48,14 @@
           </div>
         </div>
         {% endwith %}
-        {% if row.definition.key == "history_days" %}
-          <details class="settings-more">
-            <summary>What gets deleted?</summary>
-            <p class="text-muted">Completed projects, past events and undo history, and with them expired schedule hours, past daily budgets and old calendar changes.</p>
-          </details>
-        {% endif %}
-        {% if row.definition.key == "full_block_minutes" %}
+        {% if row.definition.key == "max_rest_minutes" %}
           <details class="settings-more energy-example">
             <summary>Example</summary>
             <table class="table">
               <thead><tr><th>Draining activity</th><th>Energy used</th><th>Rest required</th></tr></thead>
               <tbody>
-                {% for minutes, duration, rest in examples %}
-                  <tr data-minutes="{{ minutes }}"><td>{{ duration }}</td><td>{{ duration }}</td><td data-rest>{{ rest }}</td></tr>
+                {% for example in examples %}
+                  <tr data-minutes="{{ example.minutes }}"><td>{{ example.duration }}</td><td><span data-energy>{{ example.day.energy }}</span> <span class="energy-over" data-over>{% if example.day.energy_over %}· {{ example.day.energy_over }}{% endif %}</span></td><td data-rest>{{ example.rest }}</td></tr>
                 {% endfor %}
               </tbody>
             </table>

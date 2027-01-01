@@ -82,7 +82,7 @@ Empty state — “No schedules yet. Create one to restrict projects to specific
 | Creating without hours | Leave both times blank to add hours later. |
 | Editing an empty schedule | Projects using this schedule can't be planned until you add hours. |
 
-Show exclusions when **Available at all times** is selected. Otherwise show weekly hours on creation and the **Hours** list with **Add hours** on edit. Actions are **Create schedule**, **Save changes** and **Delete schedule**.
+Show exclusions when **Available at all times** is selected. Otherwise show weekly hours on creation and the **Hours** list with **Add hours** on edit. Beside the form, a small week shows when projects can be scheduled, as the form stands. Its title is **This week**, **Week of 11 January** when the hours only begin later, or **Every week** for the hours typed for a new schedule. Actions are **Create schedule**, **Save changes** and **Delete schedule**.
 
 ### Add hours to Evenings and Edit hours for Evenings
 
@@ -341,7 +341,7 @@ Confirm the action first. Summarise the effects of replanning only when known. O
 
 > Changes apply to the entire planner. Saving recalculates your plan.
 
-Show the **Default** value beside editable settings. Where an empty number restores the default, say “Leave a field blank to use its default.” Label overrides **Custom**. Use literal numbers, including zero, and separate controls for unbounded values as specified in [Planner behaviour](planner-behaviour.md).
+Show the default beside an editable setting (“Default is 120 min”) only while its value is another one; that alone marks an override. Where an empty number restores the default, say “Leave a field blank to use its default.” Use literal numbers, including zero, and separate controls for unbounded values as specified in [Planner behaviour](planner-behaviour.md).
 
 ### Scheduling
 
@@ -353,19 +353,19 @@ Show the **Default** value beside editable settings. Where an empty number resto
 
 ### Energy and rest
 
-**Behaviour.** These hints assume the agreed energy rules and independent rest calculation limit. Use live values in the copy.
+**Behaviour.** These hints assume the agreed energy rules. Use live values in the copy.
 
 > Draining projects and events use energy and require rest. Other activities can be scheduled during rest.
 
 | Setting | Copy |
 | --- | --- |
-| Daily energy budget · Duration (min) · Unlimited | The maximum time you want to spend on draining activities each day. Overlapping time counts only once. Fixed activities can exceed the budget. |
-| Daily energy budget · 0 min | The planner won't schedule draining work automatically. Fixed activities will remain. |
+| Daily energy budget · Duration (min) · Unlimited | The maximum time you want to spend on draining activities each day. Overlapping time counts only once. Fixed activities can exceed the budget. You can set a different budget for a single day in Week. |
+| Daily energy budget · 0 min | The planner won't schedule draining work automatically. Fixed activities will remain. You can set a different budget for a single day in Week. |
 | Rest per hour · Duration (min) | Allow 15 minutes of rest after each hour of draining activity. Rest is rounded up to the nearest 5 minutes. |
 | Rest per hour · 0 min | Draining activities can be scheduled directly after one another. |
-| Rest calculation limit · Duration (min) | Rest accumulates for up to 120 minutes of draining activity. Longer activities still count in full towards your energy budget. |
+| Maximum rest duration · Duration (min) | Rest never lasts longer than 30 minutes, even after a long activity. |
 
-Use **Example** for a collapsible live calculation. Headings are **Draining activity**, **Energy used**, **Rest required**. With 15 minutes per hour and a 120-minute rest limit, a three-hour workshop uses **3 h** of energy and requires **30 min** of rest. Do not flag or shorten the event.
+Use **Example** for a collapsible live calculation. Headings are **Draining activity**, **Energy used**, **Rest required**. Energy used is set against the daily budget as in Week. With a 5-hour budget, 15 minutes per hour and a 30-minute maximum rest, a three-hour workshop uses **3 h / 5 h** of energy and requires **30 min** of rest. Every value follows the three settings above it while they are being edited. Do not flag or shorten the event.
 
 ### History
 
@@ -378,8 +378,6 @@ For indefinite retention, omit the deletion sentence. Keep the exception visible
 > Events imported from Google Calendar are kept for up to 7 days after they end.
 
 When reducing the retention period — “Older history will be deleted during the next daily cleanup. Deleted history cannot be restored through Undo.”
-
-**Proposal.** Under **What gets deleted?**, include expired schedule hours, past daily budgets and old calendar changes.
 
 ### Week appearance
 

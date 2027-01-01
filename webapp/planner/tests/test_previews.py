@@ -16,7 +16,7 @@ class PreviewTests(FrozenClockMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client.force_login(get_user_model().objects.create_superuser("u", password="p"))
-        config.save({"max_daily_minutes": 120, "rest_minutes_per_hour": 15, "full_block_minutes": 120})
+        config.save({"max_daily_minutes": 120, "rest_minutes_per_hour": 15, "max_rest_minutes": 30})
         self.chain = make_chain(2, draining=True, title="Reading")
         replan(NOW)
         self.first, self.second = (step.parts.get() for step in self.chain.steps.order_by("position"))

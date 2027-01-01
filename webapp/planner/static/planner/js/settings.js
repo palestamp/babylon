@@ -15,6 +15,13 @@
     return number === Number(row.dataset.unbounded) || !Number.isInteger(number) ? null : number;
   }
 
+  // whether it stands for the default, which then needs no mention
+  function usual(row) {
+    const typed = input(row).value.trim();
+    if (!unbounded(row) && !typed) return !input(row).validity.badInput;
+    return Number(unbounded(row) ? row.dataset.unbounded : typed) === Number(row.dataset.default);
+  }
+
   const counted = (number, one) => `${number} ${one}${number === 1 ? "" : "s"}`;
   function hm(minutes) {
     const hours = Math.floor(minutes / 60), rest = minutes % 60;
@@ -32,14 +39,24 @@
   function follow() {
     for (const row of Object.values(rows)) {
       input(row).disabled = unbounded(row);
+      row.querySelector("[data-usual]").hidden = usual(row);
       const said = hint(row);
       if (said !== null) row.querySelector("[data-hint]").textContent = said;
     }
-    const perHour = value(rows.rest_minutes_per_hour), limit = value(rows.full_block_minutes);
-    if (perHour !== null && limit !== null) {
+    const perHour = value(rows.rest_minutes_per_hour), longest = value(rows.max_rest_minutes);
+    if (perHour !== null && longest !== null) {
       for (const line of form.querySelectorAll("tr[data-minutes]")) {
-        const counts = Math.min(Number(line.dataset.minutes), limit);
-        line.querySelector("[data-rest]").textContent = hm(5 * Math.ceil((counts * perHour) / 60 / 5));
+        const earned = 5 * Math.ceil((Number(line.dataset.minutes) * perHour) / 60 / 5);
+        line.querySelector("[data-rest]").textContent = hm(Math.min(earned, longest));
+      }
+    }
+    const daily = rows.max_daily_minutes, budget = value(daily);
+    if (budget !== null || unbounded(daily)) {
+      for (const line of form.querySelectorAll("tr[data-minutes]")) {
+        const used = Number(line.dataset.minutes), over = budget !== null && used > budget;
+        line.querySelector("[data-energy]").textContent =
+          budget === null ? `${hm(used)} · Unlimited` : `${hm(used)} / ${budget ? hm(budget) : "0 h"}`;
+        line.querySelector("[data-over]").textContent = over ? `· ${hm(used - budget)} over` : "";
       }
     }
     const history = rows.history_days, kept = Number(history.dataset.saved), keep = value(history);

@@ -534,6 +534,49 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual(Label.objects.get().color, next(color for color, name in PRESETS if name == "Vermilion"))
         self.assert_no_js_errors()
 
+    def test_the_small_week_of_a_schedule_follows_its_form(self) -> None:
+        columns = self.page.locator(".label-map-column")
+
+        def drawn() -> list[list[list[int]]]:
+            """What lies on each day, from and to which percent of it."""
+            found: list[list[list[int]]] = columns.evaluate_all(
+                """columns => columns.map(column => [...column.children].map(block =>
+                    [parseFloat(block.style.top), parseFloat(block.style.top) + parseFloat(block.style.height)].map(Math.round)))"""
+            )
+            return found
+
+        self.page.goto(self.url(reverse("planner:label_new")))
+        title = self.page.locator(".label-map-title")
+        expect(title).to_have_text("This week")
+        self.assertEqual(drawn(), [[]] * 7)
+        self.page.fill("#id_name", "Nights")
+        self.page.fill("#id_time_start", "18:00")
+        self.page.fill("#id_time_end", "06:00")
+        expect(title).to_have_text("Every week")
+        self.assertEqual([sorted(day) for day in drawn()], [[[0, 25], [75, 100]]] * 7)
+        for day in range(6):
+            self.page.locator(f"[name=weekdays][value='{day}']").uncheck()
+        self.assertEqual(drawn(), [[[0, 25]], *[[]] * 5, [[75, 100]]])  # Sunday evening, and Monday morning
+        self.page.get_by_title("Klein", exact=True).click()
+        klein = columns.last.locator("i").evaluate("block => getComputedStyle(block).backgroundColor")
+        self.page.get_by_title("Vermilion", exact=True).click()
+        self.assertNotEqual(
+            columns.last.locator("i").evaluate("block => getComputedStyle(block).backgroundColor"), klein
+        )
+        self.page.click("button:has-text('Create')")
+        nights = Label.objects.get()
+
+        self.page.goto(self.url(reverse("planner:label_new")))
+        self.page.locator("#id_all_time").check()
+        expect(self.page.locator(".label-map")).to_have_class("label-map all")
+        self.assertEqual(drawn(), [[]] * 7)  # nothing is left out
+        self.page.locator(f"[name=outside][value='{nights.pk}']").check()
+        self.assertEqual(drawn()[6], [[75, 100]])
+        self.page.goto(self.url(reverse("planner:label_edit", args=[nights.pk])))
+        self.assertEqual(drawn()[6], [[75, 100]])
+        self.assert_accessible()
+        self.assert_no_js_errors()
+
     def test_a_missed_deadline_is_flagged(self) -> None:
         chain = Series.objects.create(
             title="Thesis", kind=Series.Kind.CHAIN, deadline=timezone.now() + timedelta(hours=1)
@@ -1366,6 +1409,18 @@ class TestPlanner(BrowserTestCase):
         expect(self.page.locator(".week-head").first.locator("summary")).to_contain_text("0 h / 5 h")
         self.assert_no_js_errors()
 
+    def test_opening_the_budget_of_a_day_closes_the_other(self) -> None:
+        self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
+        monday, tuesday = (self.page.locator(".week-budget").nth(day) for day in (0, 1))
+
+        monday.locator("summary").click()
+        expect(monday.locator("form")).to_be_visible()
+        tuesday.locator("summary").click()
+
+        expect(tuesday.locator("form")).to_be_visible()
+        expect(monday.locator("form")).to_be_hidden()
+        self.assert_no_js_errors()
+
     @override_settings(PLANNER_MAX_DAILY_MINUTES=300)
     def test_a_day_is_given_an_unlimited_budget_and_the_default_again(self) -> None:
         self.page.goto(self.url(reverse("planner:week") + "?start=2030-01-07"))
@@ -1456,6 +1511,36 @@ class TestPlanner(BrowserTestCase):
                     cards,
                     [[True, True, True]] * 6,
                 )
+
+    def test_a_fixed_block_shows_its_name_and_its_star_at_any_size(self) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        for weekday, lanes in enumerate((1, 2, 3)):  # how many blocks share the width of the day
+            day = datetime.combine(monday + timedelta(days=weekday), time(), tzinfo=timezone.get_current_timezone())
+            for _ in range(lanes):
+                chain = Series.objects.create(title="UoL Ethics", kind=Series.Kind.CHAIN)
+                step = Step.objects.create(
+                    series=chain, position=1, title="Ulysses 12 — Cyclops", duration_minutes=165, splittable=True
+                )
+                for index, (hour, minutes) in enumerate(((8, 15), (10, 30), (12, 45), (14, 75))):
+                    start = day + timedelta(hours=hour)
+                    end = start + timedelta(minutes=minutes)
+                    StepPart.objects.create(step=step, index=index, start=start, end=end, pinned=True)
+        replan()
+        for viewport in ("laptop", "desktop", "mobile"):
+            with self.subTest(viewport=viewport):
+                self.set_viewport(viewport)
+                self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+                expect(self.page.locator(".week-event.pinned")).to_have_count(24)
+                hidden = self.page.locator(".week-event.pinned").evaluate_all(
+                    """blocks => blocks.filter(block => {
+                        const text = block.querySelector('.week-text').getBoundingClientRect();
+                        const star = block.querySelector('.week-mark').getBoundingClientRect();
+                        const name = block.querySelector('.week-title').getBoundingClientRect();
+                        return name.width < 5 || !star.width || star.right > text.right + 0.5 || star.bottom > text.bottom + 1;
+                    }).map(block => `${block.clientWidth} by ${block.clientHeight}, its name ${
+                        block.querySelector('.week-title').clientWidth}`)"""
+                )
+                self.assertEqual(hidden, [])
 
     def test_synced_events_have_the_same_triangle_clear_of_their_text(self) -> None:
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday() + 7)  # over: paler, in step

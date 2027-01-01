@@ -60,6 +60,7 @@ from .models import (
 from .services import config, editing, google_sync, history, priorities, scheduler, work_calendar
 from .services.clouds import DEPTHS, SIZES, clouds
 from .services.editing import PlannerError
+from .services.label_week import label_week
 from .services.overview import (
     LabelRow,
     Standing,
@@ -73,7 +74,7 @@ from .services.overview import (
     times_of,
 )
 from .services.previews import consequences
-from .services.weekview import agenda, build_week, monday_of
+from .services.weekview import Day, agenda, build_week, monday_of
 from .services.windows import (
     at_said,
     day_said,
@@ -251,7 +252,7 @@ def week(request: HttpRequest) -> HttpResponse:
             "this_week": monday_of(timezone.localdate(now)),
             "dialogs": week_dialogs(grid, Panels(snapshot, result, now), work_label),
             "rest_per_hour": result.limits.rest_per_hour,
-            "rest_cap": in_minutes(result.limits.tiring),
+            "max_rest": in_minutes(result.limits.max_rest),
             "warning": result.warning,
             "work_days": _working_intervals(snapshot, result).keys(),
         },
@@ -555,7 +556,7 @@ def label_new(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         editing.save_label(form)
         return HttpResponseRedirect(_labels_url())
-    return TemplateResponse(request, "planner/label_form.html", {"form": form, "label": None})
+    return TemplateResponse(request, "planner/label_form.html", {"form": form, "label": None, "map": _label_map()})
 
 
 @action("edited a schedule", form=True)
@@ -568,7 +569,16 @@ def label_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return HttpResponseRedirect(_labels_url())
     times = [(given, times_of(given, timezone.now())) for given in label.times.prefetch_related("retimes")]
     context = {"form": form, "label": label, "name": name, "deleting": deleting(label), "times": times}
+    context["map"] = _label_map(pk)
     return TemplateResponse(request, "planner/label_form.html", context)
+
+
+def _label_map(pk: int | None = None) -> dict[str, object]:
+    """The week beside a schedule's form: its own hours, and those it could exclude."""
+    now = timezone.now()
+    week = label_week(scheduler.current(now)[1].label_times, now, pk)
+    own = week.hours.pop(pk, []) if pk is not None else None  # (None: a new one has the days and times you type)
+    return {"title": week.title, "own": own, "others": week.hours}
 
 
 @action("deleted a schedule")
@@ -1083,11 +1093,25 @@ def settings_page(request: HttpRequest) -> HttpResponse:
     )
 
 
-def _rest_examples(stored: dict[str, int]) -> list[tuple[int, str, str]]:
+def _rest_examples(stored: dict[str, int]) -> list[dict[str, object]]:
     """What draining activities of a few lengths cost with the stored settings (`settings.js` follows what you type)."""
     limits = scheduler.usual_limits(stored)
     lengths = [timedelta(minutes=minutes) for minutes in (30, 60, 90, 120, 180)]
-    return [(in_minutes(length), scheduler.hm(length), scheduler.hm(limits.rest_for(length))) for length in lengths]
+    budget = stored["max_daily_minutes"]
+    return [
+        {
+            "minutes": in_minutes(length),
+            "duration": scheduler.hm(length),
+            # a day with nothing else in it, said as the week says it
+            "day": Day(
+                timezone.localdate(),
+                budget=None if budget == config.UNLIMITED else budget,
+                drained=in_minutes(length),
+            ),
+            "rest": scheduler.hm(limits.rest_for(length)),
+        }
+        for length in lengths
+    ]
 
 
 def _clouds_week(day: date) -> str:

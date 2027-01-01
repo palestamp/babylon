@@ -43,7 +43,7 @@ The scheduler, Week indicator and explanations must agree on usage. Reserve time
 | Maximum block duration | Positive minutes or **Unlimited**. Governs automatic project blocks only. |
 | Daily energy budget | Minutes including zero, or **Unlimited**. Applies to draining events and project blocks. |
 | Rest per hour | Minutes per hour. Zero means no required rest. |
-| Rest calculation limit | Minutes of an activity that count towards rest. Keep the existing minimum of 5 min. |
+| Maximum rest duration | The longest rest after a draining activity, in steps of 5 min, at least 5 min. |
 | Avoid rescheduling within | Hours. Zero disables the preference for keeping upcoming work in place. |
 | Keep history for | Positive days or **Keep indefinitely**. The Google Calendar exception still applies. |
 
@@ -51,16 +51,16 @@ A blank numerical setting uses its default. Treat the absence of an override, a 
 
 ### Rest calculation
 
-**Change.** Apply the rest calculation limit independently of maximum block duration. For each draining activity, use its actual duration, cap the duration used for rest, then round the calculated rest **up** to a multiple of five minutes.
+**Change.** For each draining activity, calculate rest from its actual duration, round it **up** to a multiple of five minutes, then cap it at the maximum rest duration. Maximum block duration has no effect on rest. The maximum rest duration replaces the earlier limit on the activity minutes that count towards rest. Convert stored values and undo snapshots so that no plan changes.
 
 ```text
-eligible minutes = min(activity minutes, rest calculation limit)
-rest minutes = 5 × ceil(eligible minutes × rest per hour / 60 / 5)
+earned minutes = 5 × ceil(activity minutes × rest per hour / 60 / 5)
+rest minutes = min(earned minutes, maximum rest duration)
 ```
 
 **Preserve.** Allow non-draining activities during rest. When scheduling a draining block, allow for rest after earlier draining work and before the next draining commitment. Fixed events remain at their given times even when they leave too little rest.
 
-**Acceptance example.** With a 60 min maximum block, 15 min of rest per hour and a 120 min rest calculation limit, the live example in Settings and the planner should give these results.
+**Acceptance example.** With a 60 min maximum block, 15 min of rest per hour and a 30 min maximum rest duration, the live example in Settings and the planner should give these results.
 
 | Draining duration | Energy used in isolation | Rest |
 | --- | --- | --- |

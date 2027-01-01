@@ -309,7 +309,7 @@ class GoldenRuleTests(SimpleTestCase):
             chain(4, label=free),
             chain(5, label=reading),
         )
-        problem = ask(*times, project, essay, book, limits=Limits(rest_per_hour=30))
+        problem = ask(*times, project, essay, book, limits=Limits(rest_per_hour=30, max_rest=HOUR))
         right = plan_with(problem, {10: [at(12, 7, 7)], 40: [at(12, 7, 10)], 50: [at(12, 7, 9)]})
         self.assertEqual(golden.check(problem, right).broken, set())
         self.assertEqual(golden.check(problem, solve(problem)).broken, set())

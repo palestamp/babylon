@@ -24,6 +24,7 @@ class Definition:
     help: str  # "" when the page is clear without it; {value} is the value in words
     default: int
     minimum: int = 0
+    step: int | None = None  # only multiples of this, counted from the minimum
     options: tuple[tuple[str, str], ...] = ()  # of a choice: its name in the page's CSS, and what you read
     maximum: int | None = None  # of a slider
     ends: tuple[str, str] = ("", "")  # of a slider: what its least and its most mean
@@ -158,10 +159,11 @@ def definitions() -> list[Definition]:
             "Daily energy budget",
             "min",
             "The maximum time you want to spend on draining activities each day. Overlapping time counts only once. "
-            "Fixed activities can exceed the budget.",
+            "Fixed activities can exceed the budget. You can set a different budget for a single day in Week.",
             settings.PLANNER_MAX_DAILY_MINUTES or UNLIMITED,
             unbounded=UNLIMITED,
-            help_zero="The planner won't schedule draining work automatically. Fixed activities will remain.",
+            help_zero="The planner won't schedule draining work automatically. Fixed activities will remain. "
+            "You can set a different budget for a single day in Week.",
         ),
         Definition(
             "rest_minutes_per_hour",
@@ -172,13 +174,13 @@ def definitions() -> list[Definition]:
             help_zero="Draining activities can be scheduled directly after one another.",
         ),
         Definition(
-            "full_block_minutes",
-            "Rest calculation limit",
+            "max_rest_minutes",
+            "Maximum rest duration",
             "min",
-            "Rest accumulates for up to {value} of draining activity. "
-            "Longer activities still count in full towards your energy budget.",
-            120,
+            "Rest never lasts longer than {value}, even after a long activity.",
+            30,
             minimum=5,
+            step=5,  # the solver's grid
         ),
         Definition(
             "history_days",

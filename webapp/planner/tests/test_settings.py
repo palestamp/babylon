@@ -34,7 +34,7 @@ class ConfigTests(TestCase):
                 "max_block_minutes": 0,
                 "max_daily_minutes": config.UNLIMITED,
                 "rest_minutes_per_hour": 30,
-                "full_block_minutes": 60,
+                "max_rest_minutes": 40,
             }
         )
 
@@ -42,7 +42,7 @@ class ConfigTests(TestCase):
 
         self.assertIsNone(limits.block)
         self.assertIsNone(limits.daily)
-        self.assertEqual(limits.rest_for(timedelta(hours=9)), timedelta(minutes=30))  # capped at the 60 minutes set
+        self.assertEqual(limits.rest_for(timedelta(hours=9)), timedelta(minutes=40))  # the maximum, not 4 h 30 min
 
         config.save({"max_daily_minutes": 0})
 
@@ -151,8 +151,9 @@ class SettingsPageTests(TestCase):
         self.assertEqual(config.look()["size"], "4")
 
     def test_nonsense_is_refused(self) -> None:
-        response = self.client.post(self.url, self.data(max_block_minutes="-5", full_block_minutes="1"))
+        response = self.client.post(self.url, self.data(max_block_minutes="-5", max_rest_minutes="12"))
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Setting.objects.exists())
         self.assertContains(response, "greater than or equal to")
+        self.assertContains(response, "multiple of step size 5")

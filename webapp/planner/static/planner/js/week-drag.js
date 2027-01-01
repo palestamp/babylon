@@ -13,8 +13,8 @@
   // the rest a draining block of this length earns (the same rule as the planner's), shown as a strip under it
   function showRest(block, minutes) {
     let ghost = root.querySelector(".week-rest.ghost");
-    const perHour = Number(grid().dataset.restPerHour), cap = Number(grid().dataset.restCap);
-    const rest = block.dataset.draining && perHour ? Math.ceil((Math.min(minutes, cap) * perHour) / 60 / SNAP) * SNAP : 0;
+    const perHour = Number(grid().dataset.restPerHour), longest = Number(grid().dataset.maxRest);
+    const rest = block.dataset.draining && perHour ? Math.min(Math.ceil((minutes * perHour) / 60 / SNAP) * SNAP, longest) : 0;
     if (!rest) { if (ghost) ghost.remove(); return; }
     if (!ghost) {
       ghost = document.createElement("div");

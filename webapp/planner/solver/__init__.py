@@ -34,7 +34,7 @@ light days
     Draining work is put on the least tiring days that still meet the deadlines. A day with one smallest part is light.
     A step that is late all the same, and the steps before it, go as soon as possible instead.
 rest
-    `Limits.rest_for(length)` after a draining block (a long event counts as one full block). Other work may use it.
+    `Limits.rest_for(length)` after a draining block (never more than `Limits.max_rest`). Other work may use it.
 pinned
     Put somewhere by you: a part (drag or "move to") or an occurrence you moved. It keeps its time and its length until
     you unpin it, and may overlap anything. The steps before it in the chain never go after it.

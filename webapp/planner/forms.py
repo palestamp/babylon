@@ -587,6 +587,7 @@ class SettingsForm(BootstrapFormMixin, forms.Form):
                 required=False,
                 min_value=definition.minimum,
                 max_value=definition.maximum,
+                step_size=definition.step,
                 label=definition.label,
                 help_text=definition.help,
                 widget=forms.NumberInput(attrs={"placeholder": definition.shown(definition.default)})

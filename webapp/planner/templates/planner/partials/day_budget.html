@@ -1,6 +1,6 @@
-{# A day's draining activities against its energy budget, in the week's day head; opens to give the day a budget of its own. #}
+{# A day's draining activities against its energy budget, in the week's day head; opens to give the day a budget of its own (one day at a time: they share a `name`). #}
 {% with id=day.date|date:'Ymd' %}
-<details class="week-budget{% if day.own_budget %} own{% endif %}{% if day.energy_over %} over{% endif %}">
+<details name="week-budget" class="week-budget{% if day.own_budget %} own{% endif %}{% if day.energy_over %} over{% endif %}">
   <summary>
     <span class="energy-text">Energy · <span class="energy-value">{{ day.energy }}</span></span>
     {% if day.energy_over %}<span class="energy-over">· {{ day.energy_over }}</span>{% endif %}
@@ -15,8 +15,10 @@
     <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}" />
     <p id="budget-head-{{ id }}"><strong>Energy budget</strong> · {{ day.date|date:"l j F" }}</p>
     <label for="budget-{{ id }}">Budget (min)</label>
-    <input id="budget-{{ id }}" class="form-control form-control-sm" type="number" name="minutes" min="0" max="1440" required x-model="minutes" :disabled="unlimited" aria-describedby="budget-hint-{{ id }}" />
-    <label class="week-budget-switch"><input type="checkbox" name="unlimited" value="1" x-model="unlimited" /> Unlimited</label>
+    <div class="week-budget-field">
+      <input id="budget-{{ id }}" class="form-control form-control-sm" type="number" name="minutes" min="0" max="1440" required x-model="minutes" :disabled="unlimited" aria-describedby="budget-hint-{{ id }}" />
+      <label class="week-budget-switch"><input type="checkbox" name="unlimited" value="1" x-model="unlimited" /> Unlimited</label>
+    </div>
     <small id="budget-hint-{{ id }}">Draining activities count towards this budget. Overlapping time counts only once.</small>
     <p class="week-budget-said" role="status" x-text="said"></p>
     <div class="week-budget-row">

@@ -51,8 +51,10 @@ NO_RATE = Limits(block=timedelta(hours=2))
 # what it shows, the limits, {minutes of work: minutes of rest}
 RESTS: list[tuple[str, Limits, dict[int, int]]] = [
     ("a quarter, rounded up to five minutes", LIMITS, {30: 10, 45: 15, 60: 15, 120: 30}),
-    ("a long event counts as at most a full block", LIMITS, {9 * 60: 30}),
-    ("without a block limit, as two hours", NO_BLOCK, {9 * 60: 30}),
+    ("never more than the maximum", LIMITS, {3 * 60: 30, 9 * 60: 30}),
+    ("whatever was done", replace(LIMITS, max_rest=timedelta(minutes=20)), {60: 15, 90: 20, 9 * 60: 20}),
+    ("a higher maximum leaves a long event its rest", replace(LIMITS, max_rest=timedelta(hours=1)), {180: 45, 540: 60}),
+    ("without a block limit too", NO_BLOCK, {9 * 60: 30}),
     ("a longer block limit earns no more", replace(LIMITS, block=timedelta(minutes=140)), {140: 30, 9 * 60: 30}),
     ("nor does a shorter one earn less", replace(LIMITS, block=timedelta(hours=1)), {90: 25, 9 * 60: 30}),
     ("no rate, no rest", NO_RATE, {120: 0}),

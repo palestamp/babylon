@@ -22,8 +22,14 @@ MONDAY = at(12, 7)
 LIMITS = [
     Limits(),
     Limits(block=timedelta(hours=2), daily=timedelta(hours=4), rest_per_hour=15),
-    Limits(block=timedelta(hours=1), daily=timedelta(hours=3), rest_per_hour=30, freeze=timedelta(hours=48)),
-    Limits(rest_per_hour=20, freeze=timedelta(hours=24)),
+    Limits(
+        block=timedelta(hours=1),
+        daily=timedelta(hours=3),
+        rest_per_hour=30,
+        max_rest=timedelta(hours=1),
+        freeze=timedelta(hours=48),
+    ),
+    Limits(rest_per_hour=20, max_rest=timedelta(minutes=40), freeze=timedelta(hours=24)),
     Limits(daily=timedelta(minutes=150)),
 ]
 

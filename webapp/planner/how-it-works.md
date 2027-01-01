@@ -34,7 +34,7 @@ allocation of time considering CONSTRAINTS.
 * Chains and Events can be marked as draining. A Label can't: it takes no time.
 * A day's energy budget covers draining project blocks and events. Count overlapping time once and split it at local midnight. A day can have its own budget. Zero allows no further draining work. An unlimited budget has no cap. Fixed commitments can exceed the budget.
 * The planner leaves rest between draining activities. Apply the configured rest per hour and round the result up to a multiple of five minutes.
-* Only the rest calculation limit caps the duration used to calculate rest. Maximum block duration applies to automatically scheduled project work and has no effect on events.
+* Rest is never longer than the maximum rest duration, however long the activity was. Maximum block duration applies to automatically scheduled project work and has no effect on events.
 * Anything that isn't draining may happen during rest.
 
 ## Human operator and planner

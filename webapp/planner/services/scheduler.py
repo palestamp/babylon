@@ -434,7 +434,7 @@ def usual_limits(stored: dict[str, int]) -> Limits:
         timedelta(minutes=block) if block > 0 else None,
         None if daily == config.UNLIMITED else timedelta(minutes=daily),
         stored["rest_minutes_per_hour"],
-        timedelta(minutes=stored["full_block_minutes"]),
+        timedelta(minutes=stored["max_rest_minutes"]),
         timedelta(hours=stored["freeze_hours"]),
     )
 
