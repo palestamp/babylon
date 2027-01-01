@@ -1,12 +1,14 @@
-{# finishing the next work of a step, all of it or some, or what has to be finished before; in a `stepPanel` #}
+{# finishing the next work of a step, all of it or some, or what has to be finished before; in a `stepPanel`. Where the blocks are listed, the next one is completed on its own line (`listed`) #}
 <template x-if="step.blocked && !editor"><p class="step-blocked" x-text="step.blocked"></p></template>
-<template x-if="step.finish && !editor">
+<template x-if="step.finish && (step.finish.log || !listed) && !editor">
   <div class="step-actions">
     <template x-if="step.finish.log"><button type="button" class="btn btn-primary btn-sm" data-edit="log" @click="edit('log')">Log progress</button></template>
-    <form method="post" :action="step.finish.url">
-      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-      <button type="submit" name="done" value="1" class="btn btn-sm" :class="step.finish.log ? 'btn-default' : 'btn-primary'" x-text="step.finish.label"></button>
-    </form>
+    <template x-if="!listed">
+      <form method="post" :action="step.finish.url">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+        <button type="submit" name="done" value="1" class="btn btn-sm" :class="step.finish.log ? 'btn-default' : 'btn-primary'" x-text="step.finish.label"></button>
+      </form>
+    </template>
   </div>
 </template>
 <template x-if="editor === 'log'">
@@ -21,7 +23,7 @@
         </label>
       </template>
       <template x-if="!step.finish.log.unit">
-        <label><span>Minutes worked in this block</span>
+        <label><span x-text="`Minutes worked in ${listed ? `block ${listed.part}` : 'this block'}`"></span>
           <input type="number" name="minutes" inputmode="numeric" x-model="draft.minutes" class="form-control form-control-sm" min="5" :max="step.finish.log.minutes - 5" :aria-invalid="Boolean(amount.wrong)" required />
         </label>
       </template>

@@ -113,6 +113,11 @@
         log: () => ({ total: "", minutes: worked(step.finish.log), resume: "hour" }),
       },
 
+      // the block that is completed on its own line, in a list of several
+      get listed() {
+        return step.upcoming?.find((part) => part.complete);
+      },
+
       get dirty() {
         return Boolean(this.editor) && JSON.stringify(this.draft) !== this.untouched;
       },

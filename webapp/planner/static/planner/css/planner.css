@@ -2602,6 +2602,18 @@ button.week-event.assumed {
   text-align: right;
 }
 
+.step-open form {
+  display: inline-block;
+}
+
+.step-open form ~ a {
+  margin-left: 1.1rem;
+}
+
+.planner .step-open .btn {
+  vertical-align: baseline;
+}
+
 @media (max-width: 767.98px) {
   /* when and the link, and under them which block it is */
   .planner table.step-blocks,
@@ -2644,8 +2656,22 @@ button.week-event.assumed {
   }
 
   .planner .step-blocks .step-open {
+    display: contents;
+  }
+
+  .step-open > a {
     grid-area: 1 / 3;
     white-space: nowrap;
+  }
+
+  .step-open > form ~ a {
+    margin-left: 0;
+  }
+
+  .step-open > form {
+    grid-area: 3 / 1 / 4 / 4;
+    justify-self: start;
+    margin-top: 0.3rem !important;
   }
 }
 
@@ -2779,6 +2805,13 @@ button.week-event.assumed {
     min-width: 0;
     min-height: 40px;
     margin-block: -10px;
+  }
+}
+
+/* as high as a finger needs (below), but level with the time beside it */
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .step-open > a {
+    margin-block: -11px;
   }
 }
 

@@ -242,8 +242,11 @@ class Panels:
     # --- only on the project's page
 
     def upcoming(self, step: Step) -> list[Data]:
-        """The parts still to do, with a link that opens each in its week."""
+        """The parts still to do, with a link that opens each in its week, and finishing the next one of several (of an
+        only one it is finishing the step: `finish`)."""
         parts, due = self.plan.placements[step.pk].parts, self.deadline(step)
+        first = self.first_open(self.series[step.series_id]) == step and len(self.open_parts(step)) > 1
+        next_pk = self.next_parts.get(step.series_id) if first else None
         found = []
         for number, part in enumerate(parts, start=1):
             if part.done:
@@ -257,6 +260,7 @@ class Panels:
                         "parts": len(parts) if len(parts) > 1 else None,
                         "late": len(parts) > 1 and due is not None and not part.no_room and part.end > due.moment,
                         "week": week if part.pk is not None else "",
+                        "complete": url("part_done", part.pk) if part.pk is not None and part.pk == next_pk else "",
                     }
                 )
             )

@@ -33,14 +33,22 @@
               <h4>Scheduled work</h4>
               <template x-if="step.upcoming.length">
                 <table class="table step-blocks">
-                  <thead><tr><th scope="col">Block</th><th scope="col">Time</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Week</span></th></tr></thead>
+                  <thead><tr><th scope="col">Block</th><th scope="col">Time</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
                   <tbody>
                     <template x-for="(part, index) in step.upcoming" :key="index">
                       <tr class="step-upcoming">
                         <td x-text="part.parts ? `${part.part} of ${part.parts}` : '1 of 1'"></td>
                         <td class="step-when" x-text="part.said"></td>
                         <td><span x-text="part.label"></span><template x-if="part.late"><span class="chip chip-late">Late</span></template></td>
-                        <td class="step-open"><template x-if="part.week"><a :href="part.week">Open in week</a></template></td>
+                        <td class="step-open">
+                          <template x-if="part.complete">
+                            <form method="post" :action="part.complete">
+                              {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                              <button type="submit" name="done" value="1" class="btn btn-link btn-sm p-0" :aria-label="`Complete block ${part.part}`">Complete block</button>
+                            </form>
+                          </template>
+                          <template x-if="part.week"><a :href="part.week">Open in week</a></template>
+                        </td>
                       </tr>
                     </template>
                   </tbody>

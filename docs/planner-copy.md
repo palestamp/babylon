@@ -213,7 +213,7 @@ Use **Dates**, **Edit dates**, **Earliest start**, **Deadline**, **Clear**, **Sa
 | Changing the start releases a fixed time | Saving will remove the fixed time of the block on Monday at 14:00. The planner will reschedule it. |
 | Another edit is open | Save or cancel this edit first. |
 
-Under **Scheduled work**, show **Block 2 of 3**, **Mon 11 Jan · 19:00–19:42** and **Open in week**. Use **Completed work (1)** for the history. Use **Unscheduled** when no time is assigned. Only show a warning about fixed times actually released by a change.
+Under **Scheduled work**, show **Block 2 of 3**, **Mon 11 Jan · 19:00–19:42** and **Open in week**. When several blocks remain, offer **Complete block** on the line of the next one, the block it completes. Use **Completed work (1)** for the history. Use **Unscheduled** when no time is assigned. Only show a warning about fixed times actually released by a change.
 
 ### Log progress
 
@@ -222,7 +222,7 @@ Use the same labels in Week and project details. Keep both input methods.
 | Method | Input | Feedback |
 | --- | --- | --- |
 | Units, cumulative | Total pages completed | Previously completed · 40 pages. Entering 65 shows **25 more pages · 35 remaining**. |
-| Time, this block only | Minutes worked in this block | **25 min worked · 35 min remaining** for a step with 60 minutes left. |
+| Time, this block only | Minutes worked in this block. In project details, which list several — Minutes worked in block 2. | **25 min worked · 35 min remaining** for a step with 60 minutes left. |
 
 - **Resume** — **As soon as possible**, **In an hour**, **In two hours**, **Tomorrow**. “The planner will schedule the remaining work from this point onwards.” Hide when the step will be completed.
 - **Save progress**, **Complete block**, **Complete step**, **Reopen block**, **Reopen step**. Only offer actions valid for the selected work. When blocked, say “Complete ‘Read chapter 4’ first.” or “Complete block 1 first.”
