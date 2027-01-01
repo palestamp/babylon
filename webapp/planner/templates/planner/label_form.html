@@ -57,11 +57,7 @@
               <div class="form-group">
                 {{ form.weekdays.errors }}
                 <label>Days</label>
-                <div>
-                  {% for checkbox in form.weekdays %}
-                    <label class="form-check form-check-inline">{{ checkbox.tag }} {{ checkbox.choice_label }}</label>
-                  {% endfor %}
-                </div>
+                {{ form.weekdays }}
               </div>
               <div class="planner-form-row">
                 {% include './partials/field.html' with field=form.time_start %}

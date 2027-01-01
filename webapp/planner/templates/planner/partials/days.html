@@ -1,0 +1,8 @@
+{# the days of the week: each name over its checkbox, all of it to click on #}
+<div class="days" role="group" aria-label="Days of the week"{% if widget.attrs.id %} id="{{ widget.attrs.id }}"{% endif %}>
+  {% for group, options, index in widget.optgroups %}
+    {% for option in options %}
+      <label{% if option.attrs.id %} for="{{ option.attrs.id }}"{% endif %}><span>{{ option.label }}</span>{% include "django/forms/widgets/input.html" with widget=option %}</label>
+    {% endfor %}
+  {% endfor %}
+</div>

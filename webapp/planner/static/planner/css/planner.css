@@ -294,6 +294,48 @@
   background-color: var(--ink);
 }
 
+/* the days of the week (`partials/days.html`): one block, each name over its box. The chosen ones are
+   tinted, so that days in a row read as one stretch */
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  max-width: 16rem;
+}
+
+.planner .days label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.3rem 0 0.4rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-style: normal;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.planner .days label:hover {
+  color: var(--ink);
+}
+
+.planner .days label:has(:checked) {
+  background: color-mix(in srgb, var(--hair) 55%, var(--paper));
+  color: var(--ink);
+  font-weight: 590;
+}
+
+.planner .days label:has(:focus-visible) {
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.planner .days input {
+  position: static;
+  margin: 0;
+}
+
 /* the preset colours (palette.py), ten to a row; the name of the chosen one stands under them */
 .planner .swatches {
   position: relative;
@@ -1357,15 +1399,8 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   margin: 0;
 }
 
-.repeat-line > div {
-  display: flex;
+.repeat-line > .days {
   flex: 1 1 0;
-  flex-wrap: wrap;
-  gap: 0.3rem 0.9rem;
-}
-
-.repeat-line .form-check {
-  margin: 0;
 }
 
 .planner .repeat-line select {

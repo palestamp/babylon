@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.forms.utils import from_current_timezone, to_current_timezone
 from django.utils import timezone
+from django.utils.safestring import SafeString
 
 from webapp.forms import BootstrapFormMixin, DateInput
 
@@ -14,7 +15,7 @@ from . import palette
 from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
 from .services import config, work_calendar
 from .services.local_time import floor_minute, on_wall, wall
-from .services.overview import RULE_DAYS
+from .services.overview import DAY_NAMES, RULE_DAYS
 from .services.windows import own_start
 from .solver import quoted
 
@@ -135,6 +136,12 @@ class Swatches(forms.RadioSelect):
     template_name = "planner/partials/swatches.html"
 
 
+class Days(forms.CheckboxSelectMultiple):
+    """The one way to choose days of the week, on every form."""
+
+    template_name = "planner/partials/days.html"
+
+
 class ColorForm(BootstrapFormMixin):
     """A form with a colour picked from the presets (`palette.py`)."""
 
@@ -161,11 +168,15 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
     weekdays = forms.MultipleChoiceField(
         choices=WEEKDAYS,
         required=False,
-        widget=forms.CheckboxSelectMultiple,
+        widget=Days,
         label="Available days",
         help_text="Only these days will be used, even if your schedule allows others.",
     )
     rule_days = tuple(RULE_DAYS.items())  # what the repeat fields write in a rule
+
+    def rule_day_boxes(self) -> SafeString:
+        """The days of a custom repeat: `repeat.js` writes them in the rule, so they have no name to be posted by."""
+        return Days(choices=DAY_NAMES.items()).render("", [], {"class": "form-check-input", "x-model": "days"})
 
     class Meta:
         model = Series
@@ -279,7 +290,7 @@ class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
         choices=WEEKDAYS,
         required=False,
         initial=[day for day, _ in WEEKDAYS],
-        widget=forms.CheckboxSelectMultiple,
+        widget=Days,
         label="Days",
     )
     time_start = forms.TimeField(required=False, widget=TimeInput(), label="From")
@@ -362,7 +373,7 @@ class LabelTimeForm(BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-a
         choices=WEEKDAYS,
         required=False,
         initial=[day for day, _ in WEEKDAYS],
-        widget=forms.CheckboxSelectMultiple,
+        widget=Days,
         label="Repeat on",
         help_text="Leave all days unchecked to apply these hours once.",
     )
