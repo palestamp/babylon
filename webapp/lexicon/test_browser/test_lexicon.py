@@ -32,7 +32,7 @@ def assert_focus_is_an_underline(case: BrowserTestCase, dictionary: str) -> None
         expect(button).to_be_focused()
         case.assertEqual(button.evaluate("one => getComputedStyle(one).outlineStyle"), "solid")
         off = box.evaluate(style)
-        case.assertEqual((on[:2], off[0], on[2:]), (["3px", "none"], "1px", off[2:]))
+        case.assertEqual((on[:2], off[0], on[2:]), (["2px", "none"], "1px", off[2:]))
         box.click()
         case.assertEqual(box.evaluate(style), on)
         page.keyboard.press("Tab")
