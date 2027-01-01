@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from planner.models import Series, Skip, Step, StepPart
-from planner.services import editing, scheduler
+from planner.services import config, editing, scheduler
 from planner.services.scheduler import replan
 
 from .dialogs import dialogs, step_panels, week_steps
@@ -270,6 +270,24 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         response = self.post("planner:step_add", chain.pk, title="x" * 41, duration_minutes="45", follow=True)
         self.assertContains(response, "Use up to 40 characters.")
         self.assertFalse(chain.steps.filter(title="x" * 41).exists())
+
+    def test_the_step_form_knows_how_long_blocks_may_be(self) -> None:
+        chain = make_chain(2)
+        first, second = chain.steps.order_by("position")
+        part = first.parts.get()
+        part.done_at, first.done_at = timezone.now(), timezone.now()
+        part.save()
+        first.save()
+        config.save({"max_block_minutes": 45})
+
+        sizes = [
+            self.client.get(reverse("planner:step_edit", args=[step.pk])).context["sizes"] for step in (first, second)
+        ]
+        worked = int((part.end - part.start).total_seconds() // 60)
+        self.assertEqual(sizes[0], {"max": 45, "min": 30, "held": worked, "done": True})
+        self.assertEqual(sizes[1], {"max": 45, "min": 30, "held": 0, "done": False})
+        page = self.client.get(reverse("planner:series_detail", args=[chain.pk]))
+        self.assertEqual(page.context["sizes"], sizes[1])
 
     def test_what_is_wrong_with_a_new_steps_dates_is_said_in_its_dialog(self) -> None:
         chain = make_chain(0)

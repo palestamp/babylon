@@ -222,6 +222,35 @@ class TestPlanner(BrowserTestCase):
         expect(title).to_have_value("")
         self.assertFalse(chain.steps.exists())
 
+    def test_a_duration_that_cannot_be_planned_is_said_while_it_is_typed(self) -> None:
+        config.save({"max_block_minutes": 60})
+        chain = Series.objects.create(title="Ethics", kind=Series.Kind.CHAIN)
+        self.page.goto(self.url(reverse("planner:series_detail", args=[chain.pk])))
+        self.page.click("#step-add")
+        dialog = self.page.locator("#step-new")
+        trouble = dialog.locator(".step-trouble")
+        expect(trouble).to_be_hidden()
+        for minutes, minimum, said in (
+            ("90", None, "longer than the maximum block duration of 60 minutes"),
+            ("90", "60", "Set the minimum to 45 or less."),
+            ("90", "45", None),
+            ("40", "45", "can't exceed the step duration"),
+        ):
+            with self.subTest(minutes=minutes, minimum=minimum):
+                dialog.locator("[name=duration_minutes]").fill(minutes)
+                dialog.locator("[name=splittable]").set_checked(minimum is not None)
+                if minimum is not None:
+                    dialog.locator("[name=min_part_minutes]").fill(minimum)
+                if said is None:
+                    expect(trouble).to_be_hidden()
+                else:
+                    expect(trouble).to_contain_text(said)
+        dialog.locator("[name=duration_minutes]").fill("50")
+        dialog.locator("[name=min_part_minutes]").fill("30")
+        expect(dialog).to_contain_text("This step stays one block of 50 minutes")
+        expect(trouble).to_be_hidden()
+        self.assert_no_js_errors()
+
     def test_a_split_step_shows_its_parts(self) -> None:
         # an hour free each evening: a two-hour step that may be split needs two evenings
         chain = Series.objects.create(

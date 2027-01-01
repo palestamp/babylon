@@ -45,6 +45,7 @@ from .forms import (
     with_defaults,
 )
 from .models import (
+    DEFAULT_MIN_PART_MINUTES,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -87,7 +88,7 @@ from .services.windows import (
     times_now,
 )
 from .services.yearview import build_year, month_of
-from .solver import NO_TIME_MATCHES, Placement, day_name, in_minutes
+from .solver import NO_TIME_MATCHES, Limits, Placement, day_name, in_minutes
 from .step_panel import NO_TIME, Panels, local_iso, misses
 from .templatetags.planner_colors import series_style
 
@@ -303,6 +304,7 @@ def series_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "series": series,
         "now": now,
         "step_form": StepForm(),
+        "sizes": _block_sizes(result.limits),
         "draining_hint": Series._meta.get_field("draining").help_text,
         "waiting_for": [by_pk[need] for need in result.waiting_for.get(pk, [])],
     }
@@ -708,6 +710,18 @@ def step_add(request: HttpRequest, pk: int) -> HttpResponse:
     return back(request, pk)
 
 
+def _block_sizes(limits: Limits, step: Step | None = None) -> dict[str, object]:
+    """What the blocks of a step have to keep to, for the words beside its duration: the longest one (None: any), the
+    shortest when none is given, and the minutes that have a place already."""
+    held = [] if step is None else [part for part in step.parts.all() if part.pinned or part.done_at is not None]
+    return {
+        "max": in_minutes(limits.block) if limits.block is not None else None,
+        "min": DEFAULT_MIN_PART_MINUTES,
+        "held": in_minutes(sum((part.end - part.start for part in held), timedelta())),
+        "done": step is not None and step.done_at is not None,
+    }
+
+
 @action("edited a step", form=True)
 def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
     step = get_object_or_404(Step.objects.select_related("series"), pk=pk)
@@ -722,6 +736,7 @@ def step_edit(request: HttpRequest, pk: int) -> HttpResponse:
         "step": step,
         "title": title,
         "recorded_unit": recorded_unit,
+        "sizes": _block_sizes(scheduler.usual_limits(config.values()), step),
         # "pages" -> "page counts"; a unit of another kind isn't bent into a word
         "recorded": f"{recorded_unit[:-1]} counts" if recorded_unit in COUNTED else "quantities",
         # what a later earliest start would let go of
