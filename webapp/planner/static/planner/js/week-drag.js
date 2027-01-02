@@ -309,9 +309,12 @@
     hideRest();
     tip().hidden = true;
     if (moved) {
+      // letting go is a click on the block, which would open it; after Escape that comes only later
       const swallow = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+      const released = () => setTimeout(() => block.removeEventListener("click", swallow, true), 0);
       block.addEventListener("click", swallow, true);
-      setTimeout(() => block.removeEventListener("click", swallow, true), 0);
+      if (event.type === "keydown") window.addEventListener("pointerup", released, { once: true });
+      else released();
     }
     drag = null;
     const put = async (change) => {
