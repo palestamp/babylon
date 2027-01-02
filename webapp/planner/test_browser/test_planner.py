@@ -1499,6 +1499,59 @@ class TestPlanner(BrowserTestCase):
         self.page.mouse.up()
         self.assert_no_js_errors()
 
+    def test_the_rest_of_a_dragged_block_is_not_left_at_its_old_time(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        for title, day in (("Lecture", 1), ("Seminar", 3)):
+            Series.objects.create(
+                title=title,
+                kind=Series.Kind.RECURRING,
+                rrule="FREQ=WEEKLY",
+                draining=True,
+                start=datetime.combine(monday + timedelta(days=day), time(10), tzinfo=tz),
+                duration_minutes=120,
+            )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        column = self.page.locator(".week-col")
+        own, other = (column.nth(day).locator(".week-rest") for day in (1, 3))
+        ghost = self.page.locator(".week-rest.ghost")
+        block = self.page.locator(".week-event", has_text="Lecture")
+
+        def drag(edge: bool) -> None:
+            expect(own).to_be_visible()
+            box = block.bounding_box()
+            assert box is not None
+            x, y = box["x"] + box["width"] / 2, box["y"] + (box["height"] - 2 if edge else box["height"] / 2)
+            self.page.mouse.move(x, y)
+            self.page.mouse.down()
+            self.page.mouse.move(x, y + 60, steps=6)
+            expect(ghost).to_be_visible()
+            expect(own).to_be_hidden()
+            expect(other).to_be_visible()
+
+        for edge in (False, True):  # moved, and resized
+            drag(edge)
+            self.page.keyboard.press("Escape")
+            self.page.mouse.up()
+            expect(ghost).to_have_count(0)
+            expect(own).to_be_visible()
+
+        drag(edge=False)
+        self.page.mouse.up()
+        question = self.page.get_by_role("dialog", name="Apply changes to")
+        expect(question).to_be_visible()
+        expect(own).to_be_hidden()  # not before it is known what becomes of it
+        question.get_by_role("button", name="Cancel").click()
+        expect(own).to_be_visible()
+
+        drag(edge=False)
+        self.page.mouse.up()
+        question.get_by_role("button", name="This event").first.click()
+        expect(self.page.locator(".week-event.away")).to_have_count(0)  # saved: the week is drawn anew
+        expect(own).to_be_visible()
+        self.assertTrue(Skip.objects.filter(series__title="Lecture", moved_to__isnull=False).exists())
+        self.assert_no_js_errors()
+
     def test_a_block_can_be_resized_from_its_bottom_edge(self) -> None:
         tz = timezone.get_current_timezone()
         monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)

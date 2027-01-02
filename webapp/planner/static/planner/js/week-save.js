@@ -46,7 +46,7 @@
     try {
       await send(address || form.action, body);
     } catch (error) {
-      block.classList.remove("saving");
+      block.classList.remove("saving", "away");
       if (block.parentElement === week.root) block.remove();
       block.style.transform = "";
       Object.assign(block.style, { top: block.dataset.top, height: block.dataset.height });

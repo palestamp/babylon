@@ -2409,6 +2409,11 @@ button.week-event.assumed {
   --stripe: 39%; /* stands out while a block is dragged */
 }
 
+/* the rest of a block that is dragged, until it is saved or put back: the ghost shows where it goes */
+.week-event:is(.away, .lifted) + .week-rest:not(.ghost) {
+  visibility: hidden;
+}
+
 .week-rest.ghost {
   position: fixed;
   z-index: 7;

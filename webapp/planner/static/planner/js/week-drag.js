@@ -116,6 +116,7 @@
   // nothing was changed: the block goes back to where it was, and so does the page
   async function putBack(block, from) {
     if (block.parentElement !== root) {
+      block.classList.remove("away");
       block.style.transform = "";
       Object.assign(block.style, { top: block.dataset.top, height: block.dataset.height });
       return;
@@ -184,6 +185,7 @@
     if (!drag.moved && still) return;
     drag.moved = true;
     root.classList.add("busy");
+    drag.block.classList.add("away");
     if (drag.resize) {
       const column = drag.block.closest(".week-col").getBoundingClientRect().height;
       const by = (dy / column) * WEEK_SPAN;
