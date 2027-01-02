@@ -8,11 +8,7 @@
          data-max="{{ sizes.max|default_if_none:"" }}" data-min="{{ sizes.min }}" data-held="{{ sizes.held }}"{% if sizes.done %} data-done="1"{% endif %}>
   <h4>Duration</h4>
   {% include './field.html' with field=form.duration_minutes %}
-  <div class="form-group">
-    {{ form.splittable.errors }}
-    <div class="check-line"><label>{{ form.splittable }} {{ form.splittable.label }}</label></div>
-    <small class="text-muted" id="{{ form.splittable.auto_id }}_helptext">{{ form.splittable.help_text }}</small>
-  </div>
+  {% include './field_check.html' with field=form.splittable %}
   <div class="form-group" x-show="split" x-cloak>
     {{ form.min_part_minutes.errors }}
     {{ form.min_part_minutes.label_tag }}

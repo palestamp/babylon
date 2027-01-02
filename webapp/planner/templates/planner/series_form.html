@@ -17,11 +17,9 @@
       {% if series.imported %}
         <h4>Synced from Google Calendar</h4>
         <p class="text-muted small">{% if series.kind == 'busy' %}Changes you make here only affect the planner.{% else %}Change the title, time or repetition in Google Calendar. Changes you make here only affect the planner.{% endif %}{% if series.google_url %} <a href="{{ series.google_url }}" target="_blank" rel="noopener">Open in Google Calendar</a>{% endif %}</p>
-        <div class="planner-form-row">
-          {% include './partials/field.html' with field=form.draining %}
-          {% include './partials/field.html' with field=form.color %}
-        </div>
-        {% include './partials/field.html' with field=form.show_on_year %}
+        {% include './partials/field.html' with field=form.color %}
+        {% include './partials/field_check.html' with field=form.draining %}
+        {% include './partials/field_check.html' with field=form.show_on_year %}
       {% else %}
       {% include './partials/field.html' with field=form.title %}
       {% if not series %}
@@ -30,8 +28,8 @@
       {% endif %}
       {% include './partials/field.html' with field=form.description %}
       {% include './partials/field.html' with field=form.color %}
-      {% include './partials/field.html' with field=form.draining %}
-      <div x-show="kind !== 'chain'" x-cloak>{% include './partials/field.html' with field=form.show_on_year %}</div>
+      {% include './partials/field_check.html' with field=form.draining %}
+      <div x-show="kind !== 'chain'" x-cloak>{% include './partials/field_check.html' with field=form.show_on_year %}</div>
 
       <section class="planner-form-section" x-show="kind !== 'chain'" x-cloak>
         <h4>Schedule</h4>

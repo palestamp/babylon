@@ -44,7 +44,7 @@ What they do is in `docs/planner-behaviour.md`, what they say in `docs/planner-c
 
 ### Edit forms
 
-Make it easy to scan the field names before reading the values. Across Planner edit forms, the editors of a step and the week's short forms included, put each main label directly above its field in upright semibold Inter (12px, `--fs-small`, weight 600, `--ink`). Keep values in regular Inter (12px, weight 400) with the usual hairline underline. Put hints immediately below the field in regular, muted text. Keep Computer Modern for section headings. On touch screens, fields are 44px high with 16px text, so that a finger hits them and a phone doesn't zoom in. A date and its time stand side by side, 290px wide together. A checkbox has its words beside it in regular upright type and its hint below; a field that only matters when it is checked follows under that, with a label of its own.
+Make it easy to scan the field names before reading the values. Across Planner edit forms, the editors of a step and the week's short forms included, put each main label directly above its field in upright semibold Inter (12px, `--fs-small`, weight 600, `--ink`). Keep values in regular Inter (12px, weight 400) with the usual hairline underline. Put hints immediately below the field in regular, muted text. Keep Computer Modern for section headings. On touch screens, fields are 44px high with 16px text, so that a finger hits them and a phone doesn't zoom in. A date and its time stand side by side, 290px wide together. A checkbox (`partials/field_check.html`) has no label above it: its words stand beside it in regular upright type, its hint below; a field that only matters when it is checked follows under that, with a label of its own.
 
 #### Event schedule
 

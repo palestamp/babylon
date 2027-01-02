@@ -44,6 +44,7 @@ class TestScheduleForm(BrowserTestCase):
     def _open(self, page: Page, url: str) -> None:
         page.goto(url)
         expect(page.locator("#repeat")).to_have_value("custom")
+        expect(page.locator(".repeat-days")).to_be_visible()
 
     def _assert_fits(self, page: Page) -> None:
         self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
@@ -96,6 +97,30 @@ class TestScheduleForm(BrowserTestCase):
         words = self.page.locator(".check-line label")
         style = "found => [getComputedStyle(found).fontWeight, getComputedStyle(found).fontStyle]"
         self.assertEqual(words.evaluate(style), ["400", "normal"])
+        self.assert_no_js_errors()
+
+    def test_every_checkbox_has_its_words_beside_it(self) -> None:
+        synced = Series.objects.create(
+            title="Standup",
+            kind=Series.Kind.SINGLE,
+            start=self.gym.start,
+            duration_minutes=15,
+            google_event_id="standup",
+        )
+        chain = Series.objects.create(title="Ethics", kind=Series.Kind.CHAIN)
+        for series, names in (
+            (self.gym, ("Draining", "Show in year view")),
+            (synced, ("Draining", "Show in year view")),
+            (chain, ("Draining",)),
+        ):
+            self.page.goto(self.url(reverse("planner:series_edit", args=[series.pk])))
+            for name in names:
+                with self.subTest(series.title, name=name):
+                    words = self.page.locator(".check-line label", has_text=name)
+                    there, mark = box(words), box(words.locator("input"))
+                    self.assertLess(there["height"], 24)  # on one line with its box
+                    self.assertAlmostEqual(there["y"] + there["height"] / 2, mark["y"] + mark["height"] / 2, delta=1)
+                    self.assertAlmostEqual(there["x"], box(self.page.locator(".list-section-title"))["x"], delta=1)
         self.assert_no_js_errors()
 
     def test_it_fits_a_narrow_screen(self) -> None:
