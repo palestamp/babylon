@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from urllib.parse import urlsplit
 
@@ -31,8 +32,9 @@ from .actions import (
     reports_changes,
     warn_overlaps,
 )
-from .dialogs import week_dialogs
+from .dialogs import owner, restore_url, skip_url, week_dialogs
 from .forms import (
+    EventTimeForm,
     ImportedSeriesForm,
     LabelForm,
     LabelTimeForm,
@@ -46,6 +48,10 @@ from .forms import (
 )
 from .models import (
     DEFAULT_MIN_PART_MINUTES,
+    IMPORTED,
+    EventTime,
+    EventTimeRetime,
+    EventTimeSkip,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -65,9 +71,11 @@ from .services.overview import (
     Standing,
     deleting,
     deleting_series,
+    event_time_said,
     label_rows,
     movable_from,
     repeats,
+    repeats_at,
     retime_rows,
     standings,
     times_of,
@@ -90,12 +98,13 @@ from .services.windows import (
 )
 from .services.yearview import build_year, month_of
 from .solver import NO_TIME_MATCHES, Limits, Placement, day_name, in_minutes
-from .step_panel import NO_TIME, Panels, local_iso, misses
+from .step_panel import NO_TIME, Panels, local_iso, misses, url
 from .templatetags.planner_colors import series_style
 
 UPCOMING_OCCURRENCES = 10
 COUNTED = {"pages", "chapters", "exercises", "questions", "lessons", "words", "videos"}
 PARTS = StepPart.objects.select_related("step__series")
+EVENT_TIMES = EventTime.objects.select_related("series")
 PAPER = "#fdfdfb"  # --paper in planner.css, theme-color in base.html
 
 
@@ -181,10 +190,13 @@ def series_list(request: HttpRequest) -> HttpResponse:
             "done": s.done,
             "next": s.next,
             "waiting_for": s.waiting_for,
-            "repeat": repeats(s.series),
+            "repeat": repeats_at(s.series, times[s.series.pk]),
             "details": " ".join(details(s)) or overlaps.get(s.series.pk, ""),
         }
 
+    times: defaultdict[int, list[EventTime]] = defaultdict(list)
+    for given in snapshot.event_times:
+        times[given.series_id].append(given)
     stand = standings(snapshot, result, now)
     shown = [s for s in stand if not s.over]
     projects, events, google = [], [], []
@@ -394,21 +406,55 @@ def _gap(deadline: datetime, finish: datetime, complete: bool) -> str:
 def _event_context(
     series: Series, snapshot: scheduler.Snapshot, result: scheduler.Plan, now: datetime
 ) -> dict[str, object]:
-    """The next occurrences of an event, and how you changed them."""
+    """The times of an event, its next occurrences, and how you changed them."""
+    further = {given.pk: given for given in snapshot.event_times if given.series_id == series.pk}
+    today = timezone.localdate(now)
+    retimes: list[tuple[SeriesRetime | EventTimeRetime, str, bool, str]] = [
+        (retime, said, current, url("retime_remove", retime.pk))
+        for retime, said, current in retime_rows(
+            (r for r in snapshot.retimes if r.series_id == series.pk), series.until, today
+        )
+    ]
+    for given in further.values():
+        mine = [r for r in snapshot.event_retimes if r.time_id == given.pk]
+        retimes += [
+            (retime, said, current, url("event_time_retime_remove", retime.pk))
+            for retime, said, current in retime_rows(mine, given.until, today)
+        ]
+    skips: list[tuple[Skip | EventTimeSkip, str]] = [
+        (skip, url("occurrence_restore", skip.pk)) for skip in snapshot.skips if skip.series_id == series.pk
+    ]
+    skips += [(skip, url("event_time_restore", skip.pk)) for skip in snapshot.event_skips if skip.time_id in further]
     upcoming = [o for o in result.occurrences if o.series.pk == series.pk and o.end >= now]
     return {
         "occurrences": [
-            (o, hours_said(o.start, o.end), on_day(o.moved_from) if o.moved_from not in (None, o.start) else "")
+            (
+                o,
+                hours_said(o.start, o.end),
+                on_day(o.moved_from) if o.moved_from not in (None, o.start) else "",
+                dict(zip(("kind", "id"), owner(o), strict=True)) | {"skip": skip_url(o), "restore": restore_url(o)},
+            )
             for o in upcoming[:UPCOMING_OCCURRENCES]
         ],
         "repeat": repeats(series),
-        "skips": [
-            s for s in snapshot.skips if s.series_id == series.pk and s.moved_to is None and s.original_start >= now
-        ],
-        "retimes": retime_rows(
-            (r for r in snapshot.retimes if r.series_id == series.pk), series.until, timezone.localdate(now)
+        "times": _times(series, further.values()),
+        "skips": sorted(
+            (row for row in skips if row[0].moved_to is None and row[0].original_start >= now),
+            key=lambda row: row[0].original_start,
         ),
+        "retimes": sorted(retimes, key=lambda row: row[0].effective_from),
     }
+
+
+def _times(series: Series, further: Iterable[EventTime]) -> list[tuple[str, str, str]]:
+    """The times of a repeating event of yours in words, with where each is edited and deleted."""
+    if series.kind != Series.Kind.RECURRING or series.imported:
+        return []
+    first = (event_time_said(series), url("series_edit", series.pk), url("first_time_delete", series.pk))
+    return [first] + [
+        (event_time_said(given), url("event_time_edit", given.pk), url("event_time_delete", given.pk))
+        for given in further
+    ]
 
 
 def _progress(series: Series, ordered: list[Step], result: scheduler.Plan) -> dict[str, object]:
@@ -534,9 +580,22 @@ def series_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form = (ImportedSeriesForm if series.imported else SeriesForm)(request.POST or None, instance=series)
     form.fields["priority"].disabled = True
     if request.method == "POST" and form.is_valid():
-        return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
-    context = {"form": form, "series": series, "name": name, "home": detail_url(pk), "map": _schedule_map(form)}
-    return TemplateResponse(request, "planner/series_form.html", context | {"deleting": deleting_series(series, name)})
+        try:
+            return HttpResponseRedirect(detail_url(editing.save_series(form).pk))
+        except PlannerError as error:  # its time runs into another of its times
+            form.add_error(None, str(error))
+    context = {
+        "form": form,
+        "series": series,
+        "name": name,
+        "home": detail_url(pk),
+        "map": _schedule_map(form),
+        "other_times": [(given, event_time_said(given)) for given in series.times.all()]
+        if series.kind == Series.Kind.RECURRING
+        else [],
+        "deleting": deleting_series(series, name),
+    }
+    return TemplateResponse(request, "planner/series_form.html", context)
 
 
 @action("deleted a project or event")
@@ -549,6 +608,54 @@ def series_delete(request: HttpRequest, pk: int) -> HttpResponse:
         changing(request, f"Deleted “{title}”.")
         where = reverse("planner:series_list")
     return HttpResponseClientRedirect(where)
+
+
+# --- the further times of an event
+
+
+def _event_time_form(request: HttpRequest, given: EventTime) -> HttpResponse:
+    form = EventTimeForm(request.POST or None, instance=given)
+    pk, series = given.pk, given.series
+    if request.method == "POST" and form.is_valid():
+        try:
+            editing.save_event_time(form)
+            return HttpResponseRedirect(detail_url(series.pk))
+        except PlannerError as error:
+            given.pk = pk  # (a new one wasn't saved after all)
+            form.add_error(None, str(error))
+    replaces = pk is not None and given.retimes.exists()
+    context = {"form": form, "series": series, "given": given, "replaces": replaces}
+    return TemplateResponse(request, "planner/event_time_form.html", context)
+
+
+@action("added a time to an event", form=True)
+def event_time_new(request: HttpRequest, pk: int) -> HttpResponse:
+    series = get_object_or_404(Series.objects.exclude(IMPORTED), pk=pk, kind=Series.Kind.RECURRING)
+    return _event_time_form(
+        request, EventTime(series=series, duration_minutes=series.duration_minutes or 0, rrule="FREQ=WEEKLY")
+    )
+
+
+@action("changed a time of an event", form=True)
+def event_time_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    return _event_time_form(request, get_object_or_404(EVENT_TIMES, pk=pk))
+
+
+@action("deleted a time of an event")
+def event_time_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    given = get_object_or_404(EVENT_TIMES, pk=pk)
+    editing.delete_event_time(given)
+    changing(request, f"Deleted a time of “{given.series.title}”.")
+    return HttpResponseClientRedirect(detail_url(given.series_id))
+
+
+@action("deleted a time of an event")
+def first_time_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    series = get_object_or_404(Series, pk=pk)
+    with refusals(request):
+        editing.delete_first_time(series)
+        changing(request, f"Deleted a time of “{series.title}”.")
+    return HttpResponseClientRedirect(detail_url(pk))
 
 
 # --- labels
@@ -925,20 +1032,40 @@ def part_unpin(request: HttpRequest, pk: int) -> HttpResponse:
 @action("skipped an event")
 def occurrence_skip(request: HttpRequest, pk: int) -> HttpResponse:
     series = get_object_or_404(Series, pk=pk)
+    return _skip(request, series, series)
+
+
+def _skip(request: HttpRequest, timed: Series | EventTime, series: Series) -> HttpResponse:
     with refusals(request):
         original = posted_occurrence(request)
-        editing.skip_occurrence(series, original)
+        editing.skip_occurrence(timed, original)
         changing(request, f"Skipped “{series.title}” {at_said(original)}.")
-    return back(request, pk)
+    return back(request, series.pk)
+
+
+@action("skipped an event")
+def event_time_skip(request: HttpRequest, pk: int) -> HttpResponse:
+    given = get_object_or_404(EVENT_TIMES, pk=pk)
+    return _skip(request, given, given.series)
 
 
 @action("put an event back")
 def occurrence_restore(request: HttpRequest, pk: int) -> HttpResponse:
     skip = get_object_or_404(Skip.objects.select_related("series"), pk=pk)
+    return _restore(request, skip, skip.series)
+
+
+@action("put an event back")
+def event_time_restore(request: HttpRequest, pk: int) -> HttpResponse:
+    skip = get_object_or_404(EventTimeSkip.objects.select_related("time__series"), pk=pk)
+    return _restore(request, skip, skip.time.series)
+
+
+def _restore(request: HttpRequest, skip: Skip | EventTimeSkip, series: Series) -> HttpResponse:
     with refusals(request):
         editing.restore_occurrence(skip)
-        changing(request, f"Restored “{skip.series.title}”.")
-    return back(request, skip.series_id)
+        changing(request, f"Restored “{series.title}”.")
+    return back(request, series.pk)
 
 
 @action("put the later events back")
@@ -949,26 +1076,40 @@ def retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
     return back(request, retime.series_id)
 
 
+@action("put the later events back")
+def event_time_retime_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    retime = get_object_or_404(EventTimeRetime.objects.select_related("time__series"), pk=pk)
+    with refusals(request):
+        editing.remove_retime(retime)
+    return back(request, retime.time.series_id)
+
+
 # --- when and how long
 
 
 @action("changed a time")
 def place(request: HttpRequest) -> HttpResponse:
-    """Move one block, resize it, or both: `kind` says whether `id` is a part, a time of a label or a series (these
-    with the `start` of an occurrence and, when it recurs, the `scope`). `when_0` is the date and `when_1` the start
-    time; the length is `minutes`, or follows from the time `end` (one that is not after the start means the next day).
+    """Move one block, resize it, or both: `kind` says whether `id` is a part, a time of a label, a further time of
+    an event or a series (these with the `start` of an occurrence and, when it recurs, the `scope`). `when_0` is the
+    date and `when_1` the start time; the length is `minutes`, or follows from the time `end` (one that is not after the start means the next day).
     What isn't posted, the start or the length, stays as it is."""
     part: StepPart | None = None
-    timed: Series | LabelTime
+    timed: Series | EventTime | LabelTime
     match request.POST.get("kind"):
         case "part":
             part = posted_object(request, PARTS)
             timed = part.step.series
         case "label":
             timed = posted_object(request, LabelTime)
+        case "time":
+            timed = posted_object(request, EVENT_TIMES)
         case _:
             timed = posted_object(request, Series)
-    page = _label_url(timed.label_id) if isinstance(timed, LabelTime) else detail_url(timed.pk)
+    if isinstance(timed, LabelTime):
+        name, page = f"“{timed.label.name}” hours", _label_url(timed.label_id)
+    else:
+        event = timed.series if isinstance(timed, EventTime) else timed
+        name, page = f"“{event.title}”", detail_url(event.pk)
     with refusals(request):
         start, minutes = _posted_place(request)
         if part is not None:
@@ -977,7 +1118,6 @@ def place(request: HttpRequest) -> HttpResponse:
             original, scope = posted_occurrence(request), request.POST.get("scope", "one")
             overlaps = editing.place_occurrence(timed, original, start, minutes, scope)
         warn_overlaps(request, overlaps)
-        name = f"“{timed.label.name}” hours" if isinstance(timed, LabelTime) else f"“{timed.title}”"
         if part is not None:
             changing(request, _placed(part, start, minutes))
         elif start is not None and "minutes" in request.POST:  # stretched at its top

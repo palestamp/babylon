@@ -20,6 +20,7 @@ from webapp.mcp_server.registry import Args, ToolError
 from ..forms import (
     KINDS,
     STEP_TITLE_HINT,
+    EventTimeForm,
     ImportedSeriesForm,
     LabelForm,
     LabelTimeForm,
@@ -27,7 +28,7 @@ from ..forms import (
     StepForm,
     with_defaults,
 )
-from ..models import Label, LabelTime, Series, Step, StepPart
+from ..models import EventTime, Label, LabelTime, Series, Step, StepPart
 from ..services.editing import RESUME, SCOPES
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -66,6 +67,10 @@ def _label(**kwargs: t.Any) -> IdField:
 
 def _label_times(_user: t.Any) -> QuerySet[LabelTime]:
     return LabelTime.objects.select_related("label")
+
+
+def _event_times(_user: t.Any) -> QuerySet[EventTime]:
+    return EventTime.objects.select_related("series")
 
 
 def _steps(_user: t.Any) -> QuerySet[Step]:
@@ -139,6 +144,10 @@ class StepFields(forms.Form):
     deadline = MomentField(required=False)
 
 
+def _clean_rule(rule: str) -> str:
+    return rule.upper().removeprefix("RRULE:")
+
+
 class SeriesFields(forms.Form):
     title = forms.CharField()
     priority = forms.IntegerField(
@@ -171,8 +180,17 @@ class SeriesFields(forms.Form):
     depends_on = IdListField("s", required=False, help_text="chain: chains (s<n>) to finish first.")
 
     def clean_rrule(self) -> str:
-        rule: str = self.cleaned_data["rrule"]
-        return rule.upper().removeprefix("RRULE:")
+        return _clean_rule(self.cleaned_data["rrule"])
+
+
+class EventTimeFields(forms.Form):
+    start = MomentField(help_text="Its first start, local 'YYYY-MM-DD HH:MM'.")
+    minutes = _minutes("How long each lasts.", required=True)
+    rrule = forms.CharField(help_text="RFC 5545 rule, e.g. 'FREQ=WEEKLY;BYDAY=SA'.")
+    until = MomentField(required=False, help_text="The last start (default: no end).")
+
+    def clean_rrule(self) -> str:
+        return _clean_rule(self.cleaned_data["rrule"])
 
 
 class NewSeries(SeriesFields):
@@ -234,6 +252,15 @@ class AddSeriesArguments(ToolArguments, NewSeries):
 class UpdateSeriesArguments(ToolArguments, SeriesFields):
     partial = ("title",)
     series = _series()
+
+
+class AddEventTimeArguments(ToolArguments, EventTimeFields):
+    series = _series(help_text="The recurring event, s<n>.")
+
+
+class UpdateEventTimeArguments(ToolArguments, EventTimeFields):
+    partial = ("start", "minutes", "rrule")
+    event_time = IdField("e", "event time", _event_times)
 
 
 class AddLabelArguments(ToolArguments, LabelFields):
@@ -313,8 +340,8 @@ FORM_FIELD = {"minutes": "duration_minutes"}  # what a page's form calls an argu
 ARGUMENT = {field: argument for argument, field in FORM_FIELD.items()}
 
 
-def _filled[F: SeriesForm | ImportedSeriesForm | StepForm | LabelForm | LabelTimeForm](
-    form: type[F], row: Series | Step | Label | LabelTime | None, given: Data, what: str
+def _filled[F: SeriesForm | ImportedSeriesForm | StepForm | LabelForm | LabelTimeForm | EventTimeForm](
+    form: type[F], row: Series | Step | Label | LabelTime | EventTime | None, given: Data, what: str
 ) -> F:
     """The form with the row as it is (or a new one) and these arguments; refused when it isn't valid."""
     values = {FORM_FIELD.get(name, name): value for name, value in given.items()}
@@ -360,6 +387,14 @@ def changed_series(series: Series, changes: Data) -> SeriesForm | ImportedSeries
 
 def changed_step(step: Step, changes: Data) -> StepForm:
     return _filled(StepForm, step, changes, "step")
+
+
+def new_event_time(series: Series, data: Data) -> EventTimeForm:
+    return _filled(EventTimeForm, EventTime(series=series), _new(data, EventTimeFields), "event time")
+
+
+def changed_event_time(given: EventTime, changes: Data) -> EventTimeForm:
+    return _filled(EventTimeForm, given, changes, "event time")
 
 
 def new_label(data: Data) -> LabelForm:

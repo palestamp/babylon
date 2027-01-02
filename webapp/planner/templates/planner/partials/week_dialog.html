@@ -75,8 +75,8 @@
             <template x-if="item.move.scope">
               <select name="scope" class="form-control form-control-sm" aria-label="Apply changes to">
                 <option value="one" x-text="item.of === 'label' ? 'These hours only' : 'This event'"></option>
-                <option value="following" x-text="item.of === 'label' ? 'These and following hours' : 'This and following events'"></option>
-                <option value="all" x-text="item.of === 'label' ? 'All repeating hours' : 'All events'"></option>
+                <option value="following" x-text="item.of === 'label' ? 'These and following hours' : item.move.several ? 'This and following events at this time' : 'This and following events'"></option>
+                <option value="all" x-text="item.of === 'label' ? 'All repeating hours' : item.move.several ? 'All events at this time' : 'All events'"></option>
               </select>
             </template>
             <input type="date" name="when_0" :value="item.move.date" class="form-control form-control-sm" aria-label="Date" required />

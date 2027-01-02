@@ -12,7 +12,7 @@ from django.utils.safestring import SafeString
 from webapp.forms import BootstrapFormMixin, DateInput
 
 from . import palette
-from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
+from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, EventTime, Label, LabelTime, Series, Step
 from .services import config, work_calendar
 from .services.local_time import floor_minute, on_wall, wall
 from .services.overview import DAY_NAMES, RULE_DAYS
@@ -164,18 +164,23 @@ def _offered_color() -> str:
     return palette.least_used(color for (color,) in used)
 
 
-class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
+class RepeatFields:
+    """The days that the fields of a repeat offer (`partials/repeat.html`)."""
+
+    rule_days = tuple(RULE_DAYS.items())  # what the repeat fields write in a rule
+
+    def rule_day_boxes(self) -> SafeString:
+        """The days of a custom repeat: `repeat.js` writes them in the rule, so they have no name to be posted by."""
+        return Days(choices=DAY_NAMES.items()).render("", [], {"class": "form-check-input", "x-model": "days"})
+
+
+class SeriesForm(RepeatFields, ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
     weekdays = forms.MultipleChoiceField(
         choices=WEEKDAYS,
         required=False,
         widget=Days,
         label="Days",
     )
-    rule_days = tuple(RULE_DAYS.items())  # what the repeat fields write in a rule
-
-    def rule_day_boxes(self) -> SafeString:
-        """The days of a custom repeat: `repeat.js` writes them in the rule, so they have no name to be posted by."""
-        return Days(choices=DAY_NAMES.items()).render("", [], {"class": "form-check-input", "x-model": "days"})
 
     class Meta:
         model = Series
@@ -283,6 +288,26 @@ class ImportedSeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Series
         fields = ["priority", "draining", "color", "show_on_year"]
+
+
+class EventTimeForm(RepeatFields, BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    """A further time of an event: the same fields as its first one has in `SeriesForm`."""
+
+    TIME = frozenset({"start", "duration_minutes", "rrule"})
+
+    class Meta:
+        model = EventTime
+        fields = ["start", "duration_minutes", "rrule", "until"]
+        field_classes = {"start": DateTimeField, "until": RepeatUntilField}
+        widgets = {"rrule": forms.HiddenInput(attrs={"x-ref": "rule"})}
+        labels = {"duration_minutes": LENGTH, "until": "Repeat until"}
+        help_texts = {"until": "Leave blank to repeat indefinitely."}
+        error_messages = {"rrule": {"required": "Enter a recurrence rule or select another repeat option."}}
+
+    @property
+    def changes_time(self) -> bool:
+        """More than its end."""
+        return bool(self.TIME & set(self.changed_data))
 
 
 class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]

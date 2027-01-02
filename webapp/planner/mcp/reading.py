@@ -8,7 +8,7 @@ from django.utils import timezone
 from webapp.mcp_server.registry import Args, ToolError
 from webapp.mcp_server.text import tsv
 
-from ..models import Series, Step, StepPart
+from ..models import EventTime, Series, Step, StepPart
 from ..services import scheduler
 from ..services.amounts import work_left
 from ..services.overview import Standing, label_rows, standings
@@ -130,12 +130,16 @@ def planner_plan(data: Data, _args: Args) -> str:
     )
 
 
-def _rule(series: Series) -> str:
+def _repeats(timed: Series | EventTime) -> str:
+    until = f" until {when(timed.until)}" if timed.until else ""
+    return f"{timed.rrule} from {when(timed.start)} for {timed.duration_minutes} min{until}"
+
+
+def _rule(series: Series, times: t.Iterable[EventTime] = ()) -> str:
     if series.kind == Series.Kind.SINGLE:
         return f"{when(series.start)} for {series.duration_minutes} min"
     if series.kind == Series.Kind.RECURRING:
-        until = f" until {when(series.until)}" if series.until else ""
-        return f"{series.rrule} from {when(series.start)} for {series.duration_minutes} min{until}"
+        return "; ".join([_repeats(series), *(f"e{given.pk} {_repeats(given)}" for given in times)])
     if series.kind == Series.Kind.BUSY:
         return "when the work calendar is busy"
     days = ",".join(WEEKDAYS[int(d)] for d in series.allowed_weekdays)
@@ -181,7 +185,7 @@ def planner_series(_data: Data, _args: Args) -> str:
             s.series.title,
             s.series.priority,
             "yes" if s.series.draining else "",
-            _rule(s.series),
+            _rule(s.series, [given for given in snapshot.event_times if given.series_id == s.series.pk]),
             f"{s.done}/{s.steps}" if s.series.kind == Series.Kind.CHAIN else "",
             when(s.next),
             when(s.series.deadline),

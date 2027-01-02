@@ -1,14 +1,11 @@
 """Labels: names for time that say where the chains assigned to them may go, and the times they cover."""
 
-from datetime import timedelta
-
 from django.db import transaction
 
 from ...forms import LabelForm, LabelTimeForm
 from ...models import Label, LabelTime
-from ..local_time import wall
 from ..scheduler import replan
-from .occurrences import shift_changes
+from .occurrences import keep_changes
 
 
 def save_label(form: LabelForm) -> Label:
@@ -37,12 +34,7 @@ def save_label_time(form: LabelTimeForm) -> LabelTime:
         before = LabelTime.objects.get(pk=given.pk) if given.pk is not None else None
         given = form.save()
         if before is not None and form.changes_hours:
-            given.retimes.all().delete()
-            old, new = wall(before.start), wall(given.start)
-            if given.repeats:
-                shift_changes(given, timedelta(hours=new.hour - old.hour, minutes=new.minute - old.minute))
-            else:
-                given.skips.all().delete()  # a move was from the old start
+            keep_changes(given, before)
         replan()
     return given
 

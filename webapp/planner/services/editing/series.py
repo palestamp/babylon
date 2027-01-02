@@ -8,6 +8,7 @@ from ...forms import ImportedSeriesForm, SeriesForm
 from ...models import Series
 from ..scheduler import replan, settle
 from .common import IMPORTED, LOCAL_FIELDS, PlannerError, local_only, overlapping
+from .occurrences import check_apart
 
 
 def save_series(form: SeriesForm | ImportedSeriesForm) -> Series:
@@ -17,6 +18,7 @@ def save_series(form: SeriesForm | ImportedSeriesForm) -> Series:
         series: Series = form.save()
         if series.kind == Series.Kind.SINGLE and "start" in form.changed_data:
             series.skips.all().delete()  # a move was from the old start
+        check_apart(series)
         replan()
     return series
 

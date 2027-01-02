@@ -2,30 +2,64 @@
 
 `original` names an occurrence by the start its rule gives it (what the pages post, `Occurrence.key`)."""
 
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import transaction
 
-from ...models import LabelTime, LabelTimeSkip, Series, Skip
+from ...models import EventTime, EventTimeSkip, LabelTime, LabelTimeSkip, Series, Skip
 from ..local_time import on_wall, wall
 from ..scheduler import LabelOccurrence, Occurrence, Plan, label_occurrences_of, occurrences_of, replan, settle
+from ..windows import on_day
 from .common import PlannerError, local_only
 
-type Timed = Series | LabelTime  # what has occurrences you can change
+type Timed = Series | EventTime | LabelTime  # what has occurrences you can change
+
+GONE = "This event is no longer scheduled at that time."
 
 
 def find_occurrence(timed: Timed, original: datetime) -> Occurrence | LabelOccurrence:
-    known = label_occurrences_of(timed) if isinstance(timed, LabelTime) else occurrences_of(timed)
+    known: Iterable[Occurrence | LabelOccurrence]
+    if isinstance(timed, LabelTime):
+        known = label_occurrences_of(timed)
+    else:
+        known = (o for o in occurrences_of(timed.series if isinstance(timed, EventTime) else timed) if o.timed == timed)
     found = next((o for o in known if o.key == original), None)
     if found is None:
-        raise PlannerError("This event is no longer scheduled at that time.")
+        raise PlannerError(GONE)
     return found
+
+
+def time_at(series: Series, original: datetime) -> Series | EventTime:
+    """Which time of an event has the occurrence, for who only knows the event: the series for its own."""
+    found = [o.timed for o in occurrences_of(series) if o.key == original]
+    if not found:
+        raise PlannerError(GONE)
+    if len(found) > 1:  # (one of them was changed from there on)
+        raise PlannerError("Two times of this event have an occurrence known by this start. Change it in the week.")
+    return found[0]
 
 
 def natural_start(shown: Occurrence | LabelOccurrence) -> datetime:
     """Where the series puts an occurrence (its rule start, or its changed time), wherever you moved it."""
     return shown.moved_from or shown.start
+
+
+def check_apart(timed: Timed) -> None:
+    """Two times of one event never overlap: it can't happen twice at once. Only where they lie by their rules counts,
+    so you may still move one occurrence onto another."""
+    if isinstance(timed, LabelTime):
+        return  # (hours may)
+    series = timed.series if isinstance(timed, EventTime) else timed
+    if not EventTime.objects.filter(series=series).exists():
+        return
+    ends: dict[int | None, datetime] = {}  # of each time (None: the event's own), its latest end so far
+    for o in sorted(occurrences_of(series), key=natural_start):
+        start, mine = natural_start(o), o.time.pk if o.time is not None else None
+        if any(end > start for pk, end in ends.items() if pk != mine):
+            raise PlannerError(f"This overlaps another time of this event on {on_day(start)}.")
+        ends[mine] = max(ends.get(mine, start), start + timedelta(minutes=o.natural_minutes))
 
 
 def change_once(timed: Timed, shown: Occurrence | LabelOccurrence, start: datetime, minutes: int) -> Plan:
@@ -58,12 +92,25 @@ def skip_occurrence(timed: Timed, start: datetime) -> None:
         replan()
 
 
-def restore_occurrence(skip: Skip | LabelTimeSkip) -> None:
+def restore_occurrence(skip: Skip | EventTimeSkip | LabelTimeSkip) -> None:
     if isinstance(skip, Skip):
         local_only(skip.series)
     with transaction.atomic():
         skip.delete()
+        if skip.moved_to is None:
+            check_apart(skip.series if isinstance(skip, Skip) else skip.time)
         replan()
+
+
+def keep_changes(given: EventTime | LabelTime, before: EventTime | LabelTime) -> None:
+    """Another start, length or rule holds for all of a time, so its earlier "this and following" changes go. The
+    occurrences you left out or moved stay as they are."""
+    given.retimes.all().delete()
+    old, new = wall(before.start), wall(given.start)
+    if given.repeats:
+        shift_changes(given, timedelta(hours=new.hour - old.hour, minutes=new.minute - old.minute))
+    else:
+        given.skips.all().delete()  # a move was from the old start
 
 
 def shift_changes(timed: Timed, delta: timedelta) -> None:

@@ -105,7 +105,7 @@ class TestPlanner(BrowserTestCase):
         expect(rule).to_have_value("FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR")
         self.assert_accessible()
         self.page.get_by_role("button", name="Create event").click()
-        expect(self.page.locator(".chips")).to_contain_text("Every two months on the last Friday")
+        expect(self.page.locator(".event-times .what")).to_contain_text("Every two months on the last Friday")
 
         event = Series.objects.get(title="Run")
         self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
@@ -133,7 +133,7 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(edit)
         self.page.select_option("#repeat", "FREQ=DAILY")
         self.page.get_by_role("button", name="Save changes").click()
-        expect(self.page.locator(".chips")).to_contain_text("Daily")
+        expect(self.page.locator(".event-times .what")).to_contain_text("Daily")
         self.assert_no_js_errors()
 
     def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
@@ -1183,6 +1183,58 @@ class TestPlanner(BrowserTestCase):
             "Yoga 12:00–13:00"
         )
         self.assertEqual(series.retimes.count(), 1)
+        self.assert_no_js_errors()
+
+    def test_an_event_gets_a_second_time_that_is_dragged_by_itself(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        gym = Series.objects.create(
+            title="Gym",
+            kind=Series.Kind.RECURRING,
+            rrule="FREQ=WEEKLY;BYDAY=TU,TH",
+            start=datetime.combine(monday + timedelta(days=1), time(20), tzinfo=tz),
+            duration_minutes=120,
+        )
+        replan()
+        self.page.goto(self.url(reverse("planner:series_detail", args=[gym.pk])))
+        self.page.get_by_role("link", name="Add time").click()
+        self.page.fill("#id_start_0", (monday + timedelta(days=5)).isoformat())
+        self.page.fill("#id_start_1", "17:00")
+        self.page.select_option("#repeat", "custom")
+        expect(self.page.get_by_label("Sat")).to_be_checked()
+        self.page.get_by_role("button", name="Add time").click()
+        expect(self.page.locator(".event-times .what")).to_have_text(["Tue, Thu, 20:00–22:00", "Sat, 17:00–19:00"])
+        saturday = gym.times.get()
+        self.assertEqual(saturday.rrule, "FREQ=WEEKLY;BYDAY=SA")
+
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        column = self.page.locator(".week-col").nth(5)
+        block = column.locator(".week-event", has_text="Gym")
+        block.scroll_into_view_if_needed()
+        box, col = block.bounding_box(), column.bounding_box()
+        assert box is not None and col is not None
+        grab_x, grab_y = box["x"] + box["width"] / 2, box["y"] + 8
+        self.page.mouse.move(grab_x, grab_y)
+        self.page.mouse.down()
+        self.page.mouse.move(grab_x, grab_y - 2 * col["height"] / 18, steps=8)
+        self.page.mouse.up()
+        self.page.get_by_role("button", name="All events at this time", exact=True).click(timeout=5000)
+        expect(block).to_have_text("Gym 15:00–17:00")
+        saturday.refresh_from_db()
+        gym.refresh_from_db()
+        self.assertEqual((timezone.localtime(saturday.start).hour, gym.skips.count(), gym.retimes.count()), (15, 0, 0))
+        assert gym.start is not None
+        self.assertEqual(timezone.localtime(gym.start).hour, 20)
+
+        block.click()
+        self.page.get_by_role("button", name="Skip this event").click()
+        expect(block).to_have_count(0)
+        self.assertEqual(saturday.skips.count(), 1)
+
+        self.page.goto(self.url(reverse("planner:series_detail", args=[gym.pk])))
+        self.page.on("dialog", lambda dialog: dialog.accept())
+        self.page.get_by_role("button", name="Delete Sat, 15:00–17:00").click()
+        expect(self.page.locator(".event-times .what")).to_have_text(["Tue, Thu, 20:00–22:00"])
         self.assert_no_js_errors()
 
     def test_cancelling_the_choice_leaves_a_recurring_block_alone(self) -> None:

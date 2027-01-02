@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from .models import Series
-from .services.scheduler import LabelHours, LabelOccurrence
+from .services.scheduler import LabelHours, LabelOccurrence, Occurrence
 from .services.weekview import Block, Week
 from .services.windows import hours_said, on_day, span_said
 from .solver import quoted
@@ -35,6 +35,25 @@ def _move(kind: str, pk: int, start: datetime, end: datetime, key: datetime | No
             "to": _clock(end),
         }
     )
+
+
+def owner(occurrence: Occurrence) -> tuple[str, int]:
+    """What `planner:place` is told an occurrence of an event is of: a `kind` and an `id`."""
+    if occurrence.time is not None:
+        return "time", occurrence.time.pk
+    return "occurrence", occurrence.series.pk
+
+
+def skip_url(occurrence: Occurrence) -> str:
+    kind, pk = owner(occurrence)
+    return url("event_time_skip" if kind == "time" else "occurrence_skip", pk)
+
+
+def restore_url(occurrence: Occurrence) -> str:
+    """Takes back what you changed of it ("" when that is nothing)."""
+    if occurrence.skip_pk is None:
+        return ""
+    return url("occurrence_restore" if occurrence.time is None else "event_time_restore", occurrence.skip_pk)
 
 
 def _part(block: Block, panels: Panels) -> Data:
@@ -92,15 +111,15 @@ def _item(block: Block, panels: Panels) -> Data:
             pinned += f" · Originally scheduled for {on_day(occurrence.moved_from)}."
         data |= {"pinned": pinned, "why": ""}  # (it only says that again)
         if editable and occurrence.skip_pk is not None:
-            data["restore"] = url("occurrence_restore", occurrence.skip_pk)
+            data["restore"] = restore_url(occurrence)
     if not series.imported:
         data["edit"] = url("series_edit", series.pk)
     if editable:
-        move = _move("occurrence", series.pk, occurrence.start, occurrence.end, occurrence.key)
+        move = _move(*owner(occurrence), occurrence.start, occurrence.end, occurrence.key)
         data["move"] = move
         if series.kind == "recurring":
-            move["scope"] = True
-            data["skip"] = {"url": url("occurrence_skip", series.pk), "start": move.get("start", "")}
+            move |= {"scope": True, "several": occurrence.several}
+            data["skip"] = {"url": skip_url(occurrence), "start": move.get("start", "")}
     return present(data)
 
 

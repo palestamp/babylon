@@ -1,21 +1,24 @@
 """The tools that change the planner. Each goes through `services/editing` like a page action, and can be undone."""
 
 from collections.abc import Callable
+from datetime import datetime
 
 from django.utils import timezone
 
 from webapp.mcp_server.registry import Args, ToolError
 
-from ..models import Label, LabelTime, Series, Step, StepPart
+from ..models import EventTime, Label, LabelTime, Series, Step, StepPart
 from ..services import editing, history, scheduler
 from ..services.editing import PlannerError
-from ..services.overview import times_of
+from ..services.overview import event_time_said, times_of
 from .forms import (
     Data,
+    changed_event_time,
     changed_label,
     changed_label_time,
     changed_series,
     changed_step,
+    new_event_time,
     new_label,
     new_label_time,
     new_series,
@@ -129,6 +132,28 @@ def planner_update_series(data: Data, args: Args) -> str:
     return _change(f"edited {title}", work)
 
 
+def planner_add_event_time(data: Data, _args: Args) -> str:
+    series: Series = data["series"]
+    form = new_event_time(series, data)
+
+    def work() -> str:
+        given = editing.save_event_time(form)
+        return f"Added e{given.pk} to s{series.pk} {series.title}: {event_time_said(given)}."
+
+    return _change(f"added a time to {series.title}", work)
+
+
+def planner_update_event_time(data: Data, args: Args) -> str:
+    given: EventTime = data["event_time"]
+    form = changed_event_time(given, _changes(data, args, "event_time"))
+
+    def work() -> str:
+        saved = editing.save_event_time(form)
+        return f"Changed e{saved.pk} of s{saved.series_id} {saved.series.title}: {event_time_said(saved)}."
+
+    return _change(f"changed a time of {given.series.title}", work)
+
+
 def planner_add_label(data: Data, _args: Args) -> str:
     form = new_label(data)
 
@@ -180,6 +205,11 @@ def _event(data: Data) -> tuple[Series | LabelTime, str]:
     if isinstance(timed, LabelTime):
         return timed, f"h{timed.pk} {timed.label.name}"
     return timed, f"s{timed.pk} {timed.title}"
+
+
+def _time_of(timed: Series | LabelTime, key: datetime) -> Series | EventTime | LabelTime:
+    """An event is named by its series alone: which of its times an occurrence is of follows from its start."""
+    return timed if isinstance(timed, LabelTime) else editing.time_at(timed, key)
 
 
 def planner_set_done(data: Data, _args: Args) -> str:
@@ -251,7 +281,7 @@ def planner_move_occurrence(data: Data, _args: Args) -> str:
     key, start, scope = data["occurrence"], data["start"], data["scope"]
 
     def work() -> str:
-        overlaps = editing.place_occurrence(timed, key, start, data["minutes"], scope)
+        overlaps = editing.place_occurrence(_time_of(timed, key), key, start, data["minutes"], scope)
         return f"Moved {WHICH[scope]} of {name} to {when(start)}.{_overlaps(overlaps)}"
 
     return _change(f"moved {timed}", work)
@@ -264,7 +294,7 @@ def planner_skip_occurrence(data: Data, _args: Args) -> str:
     key = data["occurrence"]
 
     def work() -> str:
-        editing.skip_occurrence(timed, key)
+        editing.skip_occurrence(_time_of(timed, key), key)
         return f"Skipped {name} on {when(key)}."
 
     return _change(f"skipped {timed}", work)

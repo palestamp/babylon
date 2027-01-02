@@ -25,6 +25,9 @@ from django.utils import timezone
 from .. import solver
 from ..models import (
     DayBudget,
+    EventTime,
+    EventTimeRetime,
+    EventTimeSkip,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -67,7 +70,9 @@ __all__ = [
 ]
 
 
-LABEL_TIMES = -1_000_000_000  # the solver knows a label's time by an id from here down: no series has it
+# the solver knows a label's time, and a further time of an event, by an id from here down: no series has it
+LABEL_TIMES = -1_000_000_000
+EVENT_TIMES = -2_000_000_000
 RENUMBERING = 10_000  # added to the index of parts while they are renumbered: above any real one
 
 
@@ -84,6 +89,9 @@ class Snapshot:
     label_times: list[LabelTime] = field(default_factory=list)
     label_skips: list[LabelTimeSkip] = field(default_factory=list)
     label_retimes: list[LabelTimeRetime] = field(default_factory=list)
+    event_times: list[EventTime] = field(default_factory=list)  # of the series in `series`
+    event_skips: list[EventTimeSkip] = field(default_factory=list)
+    event_retimes: list[EventTimeRetime] = field(default_factory=list)
     work: WorkCalendar | None = None  # when your work calendar is busy, if it is read
 
 
@@ -108,6 +116,13 @@ class Occurrence:
     pinned: bool = False  # you put it here (a part, or an occurrence you moved): it stays where it is
     why: str = ""  # why this part is where it is
     overlaps: tuple[tuple[datetime, datetime, str], ...] = ()  # partly under something of higher priority
+    time: EventTime | None = None  # of an event with several: the one this belongs to, unless it is the series' own
+    several: bool = False  # the event has several times
+
+    @property
+    def timed(self) -> Series | EventTime:
+        """What holds its rule, and how you changed it."""
+        return self.time or self.series
 
     @property
     def length_text(self) -> str:
@@ -252,6 +267,18 @@ def _label_time_spec(given: LabelTime) -> solver.SeriesSpec:
     )
 
 
+def _event_time_spec(given: EventTime, series: Series) -> solver.SeriesSpec:
+    """To the solver a further time of an event is an event like it."""
+    return replace(
+        _series_spec(series),
+        id=EVENT_TIMES - given.pk,
+        start=given.start,
+        duration_minutes=given.duration_minutes,
+        rrule=given.rrule,
+        until=given.until,
+    )
+
+
 def _step_spec(step: Step) -> solver.StepSpec:
     return solver.StepSpec(
         id=step.pk,
@@ -276,14 +303,23 @@ def _part_spec(part: StepPart) -> solver.PartSpec:
     )
 
 
-def _change(skip: Skip | LabelTimeSkip) -> solver.OccurrenceChange:
-    owner = skip.series_id if isinstance(skip, Skip) else LABEL_TIMES - skip.time_id
-    return solver.OccurrenceChange(skip.pk, owner, skip.original_start, skip.moved_to, skip.duration_minutes)
+def _owner(change: Skip | SeriesRetime | EventTimeSkip | EventTimeRetime | LabelTimeSkip | LabelTimeRetime) -> int:
+    """The solver's id of what was changed."""
+    match change:
+        case Skip() | SeriesRetime():
+            return change.series_id
+        case EventTimeSkip() | EventTimeRetime():
+            return EVENT_TIMES - change.time_id
+        case _:
+            return LABEL_TIMES - change.time_id
 
 
-def _retime(retime: SeriesRetime | LabelTimeRetime) -> solver.Retime:
-    owner = retime.series_id if isinstance(retime, SeriesRetime) else LABEL_TIMES - retime.time_id
-    return solver.Retime(owner, retime.effective_from, retime.shift_minutes, retime.duration_minutes)
+def _change(skip: Skip | EventTimeSkip | LabelTimeSkip) -> solver.OccurrenceChange:
+    return solver.OccurrenceChange(skip.pk, _owner(skip), skip.original_start, skip.moved_to, skip.duration_minutes)
+
+
+def _retime(retime: SeriesRetime | EventTimeRetime | LabelTimeRetime) -> solver.Retime:
+    return solver.Retime(_owner(retime), retime.effective_from, retime.shift_minutes, retime.duration_minutes)
 
 
 def _whole_minute(moment: datetime) -> datetime:
@@ -296,17 +332,27 @@ def problem_from(
 ) -> solver.Problem:
     """The solver's view of the stored rows, in the current time zone. `now` counts from the next whole minute, so
     that reads within a minute of unchanged rows ask the same question (see `_solve_again`)."""
+    events = {series.pk: series for series in snapshot.series}
     problem = solver.Problem(
         now=_whole_minute(now),
         tz=timezone.get_current_timezone(),
         series=[
             *(_series_spec(series) for series in snapshot.series if series.kind != Series.Kind.BUSY),
+            *(_event_time_spec(given, events[given.series_id]) for given in snapshot.event_times),
             *(_label_time_spec(given) for given in snapshot.label_times),
         ],
         steps=[_step_spec(step) for step in snapshot.steps],
         parts=[_part_spec(part) for part in snapshot.parts],
-        changes=[*map(_change, snapshot.skips), *map(_change, snapshot.label_skips)],
-        retimes=[*map(_retime, snapshot.retimes), *map(_retime, snapshot.label_retimes)],
+        changes=[
+            *map(_change, snapshot.skips),
+            *map(_change, snapshot.event_skips),
+            *map(_change, snapshot.label_skips),
+        ],
+        retimes=[
+            *map(_retime, snapshot.retimes),
+            *map(_retime, snapshot.event_retimes),
+            *map(_retime, snapshot.label_retimes),
+        ],
         dependencies=snapshot.dependencies,
         limits=limits,
         horizon=horizon,
@@ -324,7 +370,9 @@ def problem_from(
 # --- plan -> models
 
 
-def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occurrence:
+def _occurrence(
+    event: solver.Event, series: Series, step: Step | None, time: EventTime | None, several: bool
+) -> Occurrence:
     return Occurrence(
         series,
         event.start,
@@ -343,6 +391,8 @@ def _occurrence(event: solver.Event, series: Series, step: Step | None) -> Occur
         pinned=event.pinned,
         why=event.why,
         overlaps=event.overlaps,
+        time=time,
+        several=several,
     )
 
 
@@ -357,12 +407,18 @@ def _for_pages(solved: solver.Plan, snapshot: Snapshot) -> Plan:
     series = {s.pk: s for s in snapshot.series}
     steps = {s.pk: s for s in snapshot.steps}
     given = {LABEL_TIMES - each.pk: each for each in snapshot.label_times}
+    times = {EVENT_TIMES - each.pk: each for each in snapshot.event_times}
+    several = {each.series_id for each in snapshot.event_times}
+    occurrences = []
+    for e in solved.events:
+        if e.series_id in given:
+            continue
+        time = times.get(e.series_id)
+        pk = time.series_id if time is not None else e.series_id
+        step = steps[e.step_id] if e.step_id is not None else None
+        occurrences.append(_occurrence(e, series[pk], step, time, pk in several))
     return Plan(
-        occurrences=[
-            _occurrence(e, series[e.series_id], steps[e.step_id] if e.step_id is not None else None)
-            for e in solved.events
-            if e.series_id not in given
-        ],
+        occurrences=occurrences,
         label_times=[_label_occurrence(e, given[e.series_id]) for e in solved.events if e.series_id in given],
         placements=solved.placements,
         unplaceable=[steps[pk] for pk in solved.unplaceable],
@@ -450,6 +506,9 @@ def load() -> Snapshot:
         list(LabelTime.objects.select_related("label")),
         list(LabelTimeSkip.objects.all()),
         list(LabelTimeRetime.objects.all()),
+        list(EventTime.objects.all()),
+        list(EventTimeSkip.objects.all()),
+        list(EventTimeRetime.objects.all()),
     )
     if work_calendar.configured():
         row = next((series for series in snapshot.series if series.kind == Series.Kind.BUSY), None)
@@ -493,9 +552,19 @@ def current(now: datetime | None = None, limits: Limits | None = None) -> tuple[
 
 
 def occurrences_of(series: Series) -> list[Occurrence]:
-    """The occurrences of one event where they are now. Events never move for anything, so this is quick: nothing else
-    is planned (what they overlap isn't known)."""
-    snapshot = Snapshot([series], [], list(series.skips.all()), [], [], list(series.retimes.all()))
+    """The occurrences of one event, at all its times, where they are now. Events never move for anything, so this is
+    quick: nothing else is planned (what they overlap isn't known)."""
+    snapshot = Snapshot(
+        [series],
+        [],
+        list(series.skips.all()),
+        [],
+        [],
+        list(series.retimes.all()),
+        event_times=list(EventTime.objects.filter(series=series)),
+        event_skips=list(EventTimeSkip.objects.filter(time__series=series)),
+        event_retimes=list(EventTimeRetime.objects.filter(time__series=series)),
+    )
     return plan_for(snapshot, timezone.now(), NO_LIMITS).occurrences
 
 

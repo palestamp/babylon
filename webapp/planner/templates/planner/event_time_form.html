@@ -1,0 +1,31 @@
+{% extends './base.html' %}
+{% load static %}
+
+{% block title %}
+  {% if given.pk %}Edit time of{% else %}Add time to{% endif %} {{ series.title }} - Planner
+{% endblock %}
+
+{% block planner_main %}
+  <div class="list-page planner-form" x-data="{ kind: 'recurring' }">
+    <a class="list-page-back" href="{% url 'planner:series_detail' series.pk %}">&larr; {{ series.title }}</a>
+    <h3 class="list-section-title">{% if given.pk %}Edit time{% else %}Add time{% endif %}</h3>
+
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% include './partials/event_schedule.html' %}
+      {% if replaces %}<p class="text-muted small">Changing the start, duration or repeat replaces previous changes to this and following events.</p>{% endif %}
+
+      <div class="planner-form-end">
+        <button type="submit" class="btn btn-primary btn-sm">{% if given.pk %}Save changes{% else %}Add time{% endif %}</button>
+        <a class="btn btn-link btn-sm p-0" href="{% url 'planner:series_detail' series.pk %}">Cancel</a>
+        {% if given.pk %}
+          <button type="button" class="btn btn-link btn-sm p-0 planner-form-delete"
+                  hx-post="{% url 'planner:event_time_delete' given.pk %}"
+                  hx-confirm="Delete this time of “{{ series.title }}”? This includes past and future dates.">Delete time</button>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+  <script src="{% static 'planner/js/repeat.js' %}"></script>
+{% endblock %}

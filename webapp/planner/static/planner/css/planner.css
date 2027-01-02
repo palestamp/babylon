@@ -629,6 +629,13 @@
   gap: 0.2rem 1.1rem;
 }
 
+.planner .planner-actions a.btn-link {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0;
+  font-size: var(--fs-small); /* as the button beside it (site.css makes links larger) */
+}
+
 /* ---- week ---- */
 .week-wrap {
   overflow-x: auto;

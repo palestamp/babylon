@@ -26,6 +26,7 @@ What the planner should do is in `docs/` (repository root), and **the document c
 ## The model in short
 
 - One generic `Series`: a single event, a recurring one (rrule), a chain of ordered `Step`s, or `busy` (the work calendar). A step is placed as `StepPart`s.
+- A recurring event's first time is in its `Series` row, further ones are `EventTime`s with skips and retimes of their own. Their occurrences have the event as `series`, so ask `Occurrence.timed` whose rule, skip or retime it is, never `series`. To the solver each is a series (ids from `EVENT_TIMES` down).
 - A `Label` is no series: it says where chains may go and takes no time. Its times are in `Plan.label_times`, **apart from `Plan.occurrences`**, so what reads occurrences never meets one; what shows them reads `Plan.label_hours`. Only the solver lays them out as series (`is_label_time`, ids from `LABEL_TIMES` down). They are moved, skipped and retimed by the functions for events (`occurrences.Timed`).
 - An occurrence is known by the start its rule gives it (`Skip.original_start`, `Occurrence.key`), never by where it was moved. A `Skip` with `moved_to == original_start` only has another length and is planned normally.
 - **Pinned** is what was placed by hand: `StepPart.pinned`, or `Skip.moved_to` (singles too). The solver leaves it alone until it is unpinned, and it may overlap anything.

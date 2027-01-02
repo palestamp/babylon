@@ -17,6 +17,7 @@ from . import forms as arguments
 from .reading import planner_free_time, planner_labels, planner_plan, planner_series, planner_steps
 from .what_if import planner_what_if
 from .writing import (
+    planner_add_event_time,
     planner_add_label,
     planner_add_label_time,
     planner_add_series,
@@ -27,6 +28,7 @@ from .writing import (
     planner_skip_occurrence,
     planner_undo,
     planner_unpin,
+    planner_update_event_time,
     planner_update_label,
     planner_update_label_time,
     planner_update_series,
@@ -46,6 +48,7 @@ INSTRUCTIONS = (
     "earn rest before the next draining one; events keep their time even over the budget.\n"
     "Ids: s<n> is a series, t<n> a step of a chain, p<n> a part of a step (a step may be split into parts). "
     "An occurrence of an event is named by its series and its 'occurrence' time from planner_plan.\n"
+    "A recurring event may have several times (e<n>), each with its own rule; the occurrence says which one it is of.\n"
     "Times are local wall-clock 'YYYY-MM-DD HH:MM' in the planner's time zone (given in each answer); a date alone "
     "means 00:00. Lengths are minutes.\n"
     "Pinned: what the user placed by hand (a moved part or occurrence). It stays until unpinned and may overlap "
@@ -121,7 +124,7 @@ TOOLS: list[Tool] = [
         "planner_series",
         "Every series, highest priority first. Columns: id (s<n>), kind, title, priority (higher gets its time "
         "first), draining (energy limits apply), when (single: start and minutes; recurring: rule, first start, "
-        "minutes, until; chain: weekdays, spread), steps_done (chains: finished/all), next (next start "
+        "minutes, until, then its further times e<n>; chain: weekdays, spread), steps_done (chains: finished/all), next (next start "
         "that takes time), deadline, status (from Google Calendar, read-only; cannot place, late, waits for "
         "<chain>), label (of a chain).",
         arguments.NoArguments,
@@ -192,6 +195,20 @@ TOOLS: list[Tool] = [
         planner_update_series,
     ),
     _write(
+        "planner_add_event_time",
+        "Give a recurring event (s<n>) a further time, with its own start, length, rule and end: gym on Tue and Thu at "
+        "20:00 and also on Sat at 17:00 is one event with two times, not two events. Times of one event can't overlap.",
+        arguments.AddEventTimeArguments,
+        planner_add_event_time,
+    ),
+    _write(
+        "planner_update_event_time",
+        "Change a further time of an event (e<n>, listed by planner_series), for all of it; only the fields given "
+        "change. The event's first time changes with planner_update_series. Times are deleted in the app.",
+        arguments.UpdateEventTimeArguments,
+        planner_update_event_time,
+    ),
+    _write(
         "planner_add_label",
         "Add a label: all time except that of other labels (all_time, outside), or with a weekly time (weekdays, "
         "time_start, time_end), or neither: it then covers nothing until planner_add_label_time.",
@@ -248,7 +265,7 @@ TOOLS: list[Tool] = [
         "planner_move_occurrence",
         "Move an occurrence of a single or recurring event, or of a time of a label (series s<n> or h<n> and its 'occurrence' time from "
         "planner_plan) to another start, optionally with a new length. scope (recurring only): one (default, "
-        "pinned there), following (this and every later one), all.",
+        "pinned there), following (this and every later one), all; of an event with several times only those of the same time.",
         arguments.MoveOccurrenceArguments,
         planner_move_occurrence,
     ),
