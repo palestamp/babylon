@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-PostToolUse hook (matcher: Bash) that nudges Claude to review CLAUDE.md after a
-`git commit` touching areas CLAUDE.md documents. Silent otherwise; fails open.
+PostToolUse hook (matcher: Bash) that nudges Claude to review CLAUDE.md (or a rule in
+.claude/rules/) after a `git commit` touching areas it documents. Silent otherwise; fails open.
 """
 
 import contextlib
@@ -11,12 +11,22 @@ import re
 import subprocess
 import sys
 
-# (pattern, the CLAUDE.md that documents it); the first match wins.
+SOFT_LIMIT = 10_000  # bytes: a longer file is trimmed before anything is added
+
+# (pattern, the CLAUDE.md or rule that documents it); the first match wins.
 DOCUMENTED_AREAS = [
     (r"^webapp/library/(models|ownership|urls)\.py$", "webapp/library/CLAUDE.md"),
     (r"^webapp/library/(services|migrations|management/commands|graphql|mcp)/", "webapp/library/CLAUDE.md"),
+    (
+        r"^webapp/planner/(google/|services/(google_sync|work_sync|work_calendar)\.py$)",
+        ".claude/rules/planner-google.md",
+    ),
+    (
+        r"^webapp/planner/((dialogs|step_panel|palette)\.py$|services/(weekview|yearview|previews|clouds)\.py$)",
+        ".claude/rules/planner-pages.md",
+    ),
     (r"^webapp/planner/(models|actions)\.py$", "webapp/planner/CLAUDE.md"),
-    (r"^webapp/planner/(services|solver|rules|google|mcp|migrations)/", "webapp/planner/CLAUDE.md"),
+    (r"^webapp/planner/(services|solver|rules|mcp|migrations)/", "webapp/planner/CLAUDE.md"),
     (r"^webapp/training/models\.py$", "webapp/training/CLAUDE.md"),
     (r"^webapp/training/(services|mcp|migrations)/", "webapp/training/CLAUDE.md"),
     (r"^webapp/herodotus/(models|access|views|urls|query_parser|datetime_ext)\.py$", "webapp/herodotus/CLAUDE.md"),
@@ -41,6 +51,13 @@ def committed_files(project_dir: str) -> list[str]:
     return [line for line in out.splitlines() if line]
 
 
+def listed(doc: str, files: list[str], project_dir: str) -> str:
+    path = os.path.join(project_dir, doc)
+    size = os.path.getsize(path) if os.path.exists(path) else 0
+    long = f" [{size / 1000:.0f} KB, over the limit: remove at least as much as you add]" if size > SOFT_LIMIT else ""
+    return f"- {doc}{long}: {', '.join(files)}"
+
+
 def main() -> None:
     data = json.load(sys.stdin)
     command = data.get("tool_input", {}).get("command", "")
@@ -61,12 +78,14 @@ def main() -> None:
     if not stale:
         return
 
-    listed = "\n".join(f"- {doc}: {', '.join(fs)}" for doc, fs in stale.items())
+    areas = "\n".join(listed(doc, fs, project_dir) for doc, fs in stale.items())
     message = (
-        "The commit you just made touched areas documented in these CLAUDE.md files:\n"
-        f"{listed}\n"
+        "The commit you just made touched areas documented in these files:\n"
+        f"{areas}\n"
         "Check whether each is now stale or missing something durable "
-        "(commands, architecture, domain rules, gotchas). If so, make a minimal edit "
+        "(commands, architecture, domain rules, gotchas), and whether something in it can go "
+        "because the code, a docstring or docs/ now says it. A fact about one module belongs in "
+        "its docstring, not here. If so, make a minimal edit "
         "in that file and commit it as `docs: update CLAUDE.md`. If nothing durable "
         "changed, do nothing and do not mention this reminder."
     )
