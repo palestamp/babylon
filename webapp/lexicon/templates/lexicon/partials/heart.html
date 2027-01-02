@@ -1,0 +1,16 @@
+{# save a result without opening it, or forget it: `dictionary`, `lemma`, `pos`, `kept` (the SavedWord, if saved), `row` (where this one is) and `rows` (every row of the word, parted by spaces: the answer, hearts.html, brings a heart for each, so nothing is swapped here); `oob` in that answer. The button isn't disabled meanwhile: it would lose the focus, and the form says what is wanted, so a repeat is harmless #}
+{% if kept %}{% url 'lexicon:forget' dictionary.slug lemma pos as heart_url %}{% else %}{% url 'lexicon:save' dictionary.slug lemma pos as heart_url %}{% endif %}
+<form id="lexicon-heart-{{ row }}" class="lexicon-heart" {% if oob %}hx-swap-oob="true"{% endif %} method="post" action="{{ heart_url }}" hx-post="{{ heart_url }}" hx-swap="none" {% if kept.forget_warning %}hx-confirm="{{ kept.forget_warning }}"{% endif %}>
+  {% csrf_token %}
+  {% if kept %}
+    <input type="hidden" name="saved" value="{{ kept.pk }}" />
+    <input type="hidden" name="version" value="{{ kept.version }}" />
+  {% else %}
+    <input type="hidden" name="intent" value="save" />
+  {% endif %}
+  <input type="hidden" name="rows" value="{{ rows }}" />
+  {% if query %}<input type="hidden" name="next" value="{% url 'lexicon:home' dictionary.slug %}?q={{ query|urlencode:'' }}" />{% endif %}
+  <button type="submit" id="lexicon-heart-button-{{ row }}" class="btn" aria-pressed="{% if kept %}true{% else %}false{% endif %}" aria-label="save {{ lemma }} ({{ pos }})" title="{% if kept %}saved: press to forget it{% else %}save{% endif %}">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="{% if kept %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5 4.2 12.7a5 5 0 0 1 0-7.1 5 5 0 0 1 7.1 0l.7.7.7-.7a5 5 0 0 1 7.1 0 5 5 0 0 1 0 7.1z" /></svg>
+  </button>
+</form>

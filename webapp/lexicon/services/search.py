@@ -14,7 +14,7 @@ from django.db.models import BooleanField, ExpressionWrapper, F, Prefetch, Q
 from django.db.models.expressions import OrderBy
 
 from ..dictionaries import DUTCH, Dictionary
-from ..models import UNSURE, Entry, Form, Gloss, Language, Term
+from ..models import UNSURE, Entry, Form, Gloss, Language, SavedWord, Term
 from ..normalize import is_cyrillic, key
 
 LIMIT = 12
@@ -82,6 +82,10 @@ class Found:
     unsure_english: list[str]  # reverse or inferred ones, only where there is no trusted one
     unsure_russian: list[str]
     via: str = ""  # why it matched: "liep · past singular of lopen", or a spelling: "an’: contraction"
+    # what the person looking keeps of it, filled in by `words.mark_saved`
+    kept: SavedWord | None = None
+    needs_cue: bool = False  # saved, but it waits for a note to be reviewed
+    rows: list[str] = field(default_factory=list)  # where it is listed: "w-12", a section and its entry
 
 
 @dataclass
@@ -106,6 +110,17 @@ class Results:
     @property
     def found(self) -> bool:
         return bool(self.words or self.from_english or self.from_russian)
+
+    @property
+    def sections(self) -> dict[str, list[Found]]:
+        """Every list, by the letter that keeps its rows' ids apart (`partials/results.html`)."""
+        return {
+            "w": self.words,
+            "e": self.from_english,
+            "r": self.from_russian,
+            "g": self.guess.words if self.guess else [],
+            "n": self.near,
+        }
 
     @property
     def looked_up(self) -> str:

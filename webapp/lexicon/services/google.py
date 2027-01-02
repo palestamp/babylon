@@ -35,6 +35,12 @@ def stored(dictionary: Dictionary, lemma: str, pos: str) -> dict[str, str]:
     return dict(translations.exclude(text="").values_list("lang", "text"))
 
 
+def translated(dictionary: Dictionary, lemmas: Iterable[str]) -> set[tuple[str, str]]:
+    """Of the words spelt so, those (lemma, part of speech) Google gave something for before."""
+    translations = MachineTranslation.objects.filter(dictionary=dictionary.slug, lemma__in=set(lemmas))
+    return set(translations.exclude(text="").values_list("lemma", "pos"))
+
+
 def missing(dictionary: Dictionary, covered: Iterable[str]) -> list[str]:
     """The languages a word may be asked of Google in: those the dictionary translates into (never its own) that
     neither a trusted meaning nor a stored translation covers. The page offers these and the server answers no other."""

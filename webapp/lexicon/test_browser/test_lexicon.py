@@ -9,7 +9,7 @@ from playwright.sync_api import Dialog, expect
 
 from lexicon.importer import english
 from lexicon.importer.dutch import build
-from lexicon.models import Entry, Example, Gloss, Lookup, Review, SavedWord
+from lexicon.models import Entry, Example, Gloss, Lookup, Review, SavedWord, Term
 from lexicon.services import memory
 from lexicon.tests.english_sources import DATABASE as ENGLISH_DATABASE
 from lexicon.tests.english_sources import write_sources as write_english_sources
@@ -89,6 +89,64 @@ class TestLexicon(BrowserTestCase):
         expect(self.page.locator(".lexicon-row-note")).to_have_text("the first word I learnt")
         expect(self.page.locator(".lexicon-volumes [aria-current=page]")).to_contain_text("Dutch 1")
         self.assert_fits_the_screen()
+        self.assert_no_js_errors()
+
+    def test_a_result_is_saved_and_forgotten_by_its_heart(self) -> None:
+        self.set_viewport("mobile")
+        entry = Entry.objects.using(DATABASE).get(lemma="huis", pos="noun")
+        Term.objects.using(DATABASE).create(entry=entry, lang="en", key="huis", weight=1)  # listed twice
+        self.page.goto(self.url(reverse("lexicon:home", args=["dutch"])))
+        self.page.locator("input[name=q]").press_sequentially("huis")
+        hearts = self.page.get_by_role("button", name="save huis (noun)")
+        expect(hearts).to_have_count(2)
+        for heart in hearts.all():
+            box = heart.bounding_box()
+            assert box is not None
+            self.assertGreaterEqual(min(box["width"], box["height"]), 44)
+        self.assert_accessible()
+        self.assert_fits_the_screen()
+        found = self.page.url
+
+        hearts.last.click()
+        for heart in hearts.all():
+            expect(heart).to_have_attribute("aria-pressed", "true")
+        expect(hearts.last).to_be_focused()
+        expect(self.page).to_have_url(found)
+        self.assertTrue(SavedWord.objects.filter(user=self.user, lemma="huis", pos="noun").exists())
+        self.assert_accessible()
+
+        self.page.keyboard.press("Enter")  # nothing to lose yet: not asked
+        expect(hearts.first).to_have_attribute("aria-pressed", "false")
+        expect(hearts.last).to_have_attribute("aria-pressed", "false")
+        self.assertFalse(SavedWord.objects.exists())
+
+        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="noun", note="keep me")
+        self.page.reload()
+        asked: list[str] = []
+
+        def refuse(dialog: Dialog) -> None:
+            asked.append(dialog.message)
+            dialog.dismiss()
+
+        self.page.on("dialog", refuse)
+        self.wait_for_scripts()
+        hearts.first.click()
+        expect(hearts.first).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(asked, ["Forget this word and its note?"])
+        self.assertEqual(SavedWord.objects.count(), 1)
+        self.assert_no_js_errors()
+
+    def test_a_word_saved_in_the_results_says_it_needs_a_note(self) -> None:
+        self.set_viewport("mobile")
+        Entry.objects.using(DATABASE).create(lemma="huisvesten", key="huisvesten", pos="verb")
+        self.page.goto(self.url(reverse("lexicon:home", args=["dutch"])) + "?q=huisvesten")
+        self.page.get_by_role("button", name="save huisvesten (verb)").click()
+        said = self.page.get_by_text("needs a note to be reviewed")
+        expect(said).to_be_visible()
+        self.assert_accessible()
+        self.assert_fits_the_screen()
+        said.click(force=True)  # the row's link lies over it
+        expect(self.page.get_by_label("Your note")).to_be_visible()
         self.assert_no_js_errors()
 
     def test_focus_in_the_lookup_box(self) -> None:

@@ -5,7 +5,7 @@ from typing import Any
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from lexicon.models import Entry, Review, SavedWord
+from lexicon.models import Entry, Language, MachineTranslation, Review, SavedWord, Term
 from lexicon.services import review
 from lexicon.services.words import save_word
 
@@ -110,3 +110,102 @@ class SaveAndForgetTests(DutchCase):
         Entry.objects.using(DATABASE).filter(lemma="huis").delete()
 
         self.assertEqual(save_word(DUTCH, self.user, "huis", "noun").note, "mine")
+
+
+class HeartTests(DutchCase):
+    """A result is saved and forgotten from the list, by the heart beside it."""
+
+    def setUp(self) -> None:
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1"
+        self.user = User.objects.create_superuser("reader", password="p")
+        self.client.force_login(self.user)
+        self.pk = Entry.objects.using(DATABASE).get(lemma="huis", pos="noun").pk
+
+    def find(self, query: str) -> Any:
+        return self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": query})
+
+    def press(self, route: str, data: dict[str, Any], lemma: str = "huis", pos: str = "noun", **kwargs: Any) -> Any:
+        return self.client.post(reverse(f"lexicon:{route}", args=["dutch", lemma, pos]), data, **kwargs)
+
+    def test_a_result_shows_whether_it_is_saved(self) -> None:
+        save_word(DUTCH, User.objects.create_superuser("other", password="p"), "huis", "noun")
+        SavedWord.objects.create(user=self.user, dictionary="dutch", lemma="huis", pos="verb")  # spelt alike
+        self.assertContains(self.find("huis"), 'aria-pressed="false" aria-label="save huis (noun)"')
+
+        save_word(DUTCH, self.user, "huis", "noun")
+        self.assertContains(self.find("huis"), 'aria-pressed="true" aria-label="save huis (noun)"')
+
+    def test_every_list_has_hearts(self) -> None:
+        for query, section in (("huis", "w"), ("house", "e"), ("дом", "r"), ("hui", "n")):
+            with self.subTest(query=query):
+                self.assertContains(self.find(query), f'id="lexicon-heart-{section}-{self.pk}"', count=1)
+
+    def test_a_word_listed_twice_names_both_its_rows(self) -> None:
+        Term.objects.using(DATABASE).create(entry_id=self.pk, lang=Language.ENGLISH, key="huis", weight=1)
+        rows = f"w-{self.pk} e-{self.pk}"
+        self.assertContains(self.find("huis"), f'name="rows" value="{rows}"', count=2)
+
+        response = self.press("save", {"intent": "save", "rows": rows}, headers=HTMX)
+
+        for row in rows.split():
+            self.assertContains(response, f'id="lexicon-heart-{row}" class="lexicon-heart" hx-swap-oob="true"')
+        self.assertContains(response, 'aria-pressed="true"', count=2)
+        self.assertNotContains(response, 'id="lexicon-save"')  # that is the word page's
+
+    def test_forgetting_empties_the_heart_and_asks_only_where_something_is_lost(self) -> None:
+        word = save_word(DUTCH, self.user, "huis", "noun")
+        self.assertNotContains(self.find("huis"), "hx-confirm")
+        word.note = "mine"
+        word.save()
+        self.assertContains(self.find("huis"), 'hx-confirm="Forget this word and its note?"')
+
+        data = {"saved": word.pk, "version": word.version, "rows": f"w-{self.pk}"}
+        response = self.press("forget", data, headers=HTMX)
+
+        self.assertContains(response, 'aria-pressed="false"')
+        self.assertFalse(SavedWord.objects.exists())
+
+    def test_a_stale_heart_forgets_nothing_and_says_why(self) -> None:
+        word = save_word(DUTCH, self.user, "huis", "noun")
+        stale = {"saved": word.pk, "version": word.version, "rows": f"w-{self.pk}"}
+        SavedWord.objects.update(note="written since")
+
+        response = self.press("forget", stale, headers=HTMX)
+
+        self.assertContains(response, "it is still saved")
+        self.assertContains(response, 'aria-pressed="true"')
+        self.assertContains(response, "Forget this word and its note?")
+        self.assertEqual(SavedWord.objects.count(), 1)
+
+    def test_a_word_without_an_answer_says_it_needs_a_note(self) -> None:
+        said = "needs a note to be reviewed"
+        entry = Entry.objects.using(DATABASE).create(lemma="huisvesten", key="huisvesten", pos="verb")
+        self.assertNotContains(self.find("huisvesten"), said)
+
+        data = {"intent": "save", "rows": f"w-{entry.pk}"}
+        self.assertContains(self.press("save", data, "huisvesten", "verb", headers=HTMX), said)
+        self.assertContains(self.find("huisvesten"), said)
+
+        google = MachineTranslation.objects.create(
+            dictionary="dutch", lemma="huisvesten", pos="verb", lang="en", text="to house"
+        )
+        self.assertNotContains(self.find("huisvesten"), said)
+        google.delete()
+        SavedWord.objects.update(note="mine")
+        self.assertNotContains(self.find("huisvesten"), said)
+
+    def test_a_word_paused_by_the_person_needs_no_note(self) -> None:
+        save_word(DUTCH, self.user, "huis", "noun")
+        SavedWord.objects.update(paused=True)
+        self.assertNotContains(self.find("huis"), "needs a note")
+
+    def test_only_what_names_a_row_is_answered(self) -> None:
+        response = self.press("save", {"intent": "save", "rows": 'w-1 "><script> main'}, headers=HTMX)
+        self.assertContains(response, '<form id="lexicon-heart-', count=1)
+        self.assertNotContains(response, "<script>")
+
+    def test_without_scripts_it_leads_back_to_the_search(self) -> None:
+        back = f"{reverse('lexicon:home', args=['dutch'])}?q=het%20huis"
+        self.assertContains(self.find("het huis"), f'name="next" value="{back}"')
+        response = self.press("save", {"intent": "save", "rows": f"w-{self.pk}", "next": back})
+        self.assertRedirects(response, back)
