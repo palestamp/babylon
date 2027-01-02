@@ -36,12 +36,6 @@
       <section class="planner-form-section" x-show="kind !== 'chain'" x-cloak>
         <h4>Schedule</h4>
         {% include './partials/event_schedule.html' %}
-        {% if other_times %}
-          <div class="form-group" id="other-times">
-            <label>Other times:</label>
-            {% for given, said in other_times %}<div><a href="{% url 'planner:event_time_edit' given.pk %}">{{ said }}</a></div>{% endfor %}
-          </div>
-        {% endif %}
       </section>
 
       {# which hours and which days of them: the map shows both at once #}
@@ -79,7 +73,7 @@
         {{ form.spread.errors }}
         {# only with a deadline; while it is hidden it isn't posted either, but remembers what was chosen #}
         <fieldset class="form-group" x-show="due" x-cloak :disabled="!due">
-          <div class="split-line"><label>{{ form.spread }} {{ form.spread.label }}</label></div>
+          <div class="check-line"><label>{{ form.spread }} {{ form.spread.label }}</label></div>
           <small class="text-muted" id="{{ form.spread.auto_id }}_helptext">{{ form.spread.help_text }}</small>
         </fieldset>
         <details class="form-group" id="depends-on"{% if form.depends_on.errors or form.depends_on.value %} open{% endif %}>

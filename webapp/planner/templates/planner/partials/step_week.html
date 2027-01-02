@@ -16,8 +16,10 @@
     <form method="post" :action="step.planned.fix.url" data-editor="fix" autocomplete="off" :aria-label="step.planned.fix.offer" @input="typed()" @keydown.escape.stop="escape()">
       {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
       <div class="step-fields">
-        <label>Date<input type="date" name="when_0" x-model="draft.date" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
-        <label>Start time<input type="time" name="when_1" x-model="draft.time" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
+        <div class="field-when">
+          <label>Date<input type="date" name="when_0" x-model="draft.date" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
+          <label>Start time<input type="time" name="when_1" x-model="draft.time" class="form-control form-control-sm" :aria-invalid="Boolean(exact.wrong)" required /></label>
+        </div>
         <template x-if="draft.resize"><label>Duration (min)<input type="number" :name="exact.resized ? 'minutes' : null" inputmode="numeric" min="5" x-model="draft.minutes" class="form-control form-control-sm" required /></label></template>
       </div>
       <p class="step-wrong" role="alert" x-show="exact.wrong" x-text="exact.wrong"></p>

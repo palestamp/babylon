@@ -622,6 +622,35 @@ class TestStepPanel(BrowserTestCase):
         self.assertGreaterEqual(boxes[1]["y"], boxes[0]["y"] + boxes[0]["height"])  # one group under the other
         self.assert_no_js_errors()
 
+    def test_its_editors_read_as_the_edit_forms_do(self) -> None:
+        """Labels in upright semibold, values in regular, and a date with its time beside it."""
+        styles = (
+            "all => all.map((each) => [getComputedStyle(each).fontWeight, getComputedStyle(each).fontStyle].join())"
+        )
+        for size in (NARROW, {"width": 1280, "height": 900}):
+            self.page.set_viewport_size(size)  # type: ignore[arg-type]  # a plain dict of the two
+            panel = self.show("week")
+            for name in (EDIT, "Set fixed time", "Log progress"):
+                with self.subTest(size=size["width"], editor=name):
+                    self.press(panel, name)
+                    editor = panel.locator("form[data-editor]")
+                    labels = editor.locator("label, legend .step-line > span").evaluate_all(styles)
+                    self.assertEqual(set(labels), {"600,normal"})
+                    self.assertEqual(set(editor.locator(".form-control").evaluate_all(styles)), {"400,normal"})
+                    for pair in editor.locator(".field-when").all():
+                        day, clock = (pair.locator(f"input[type={kind}]").bounding_box() for kind in ("date", "time"))
+                        assert day is not None and clock is not None
+                        self.assertAlmostEqual(day["y"], clock["y"], delta=1)
+                        self.assertLessEqual(clock["x"] + clock["width"] - day["x"], 291)
+                    if name == "Log progress" and size != NARROW:
+                        amount, resume = (
+                            editor.locator(each).bounding_box() for each in ("input[name=reached]", "select")
+                        )
+                        assert amount is not None and resume is not None
+                        self.assertAlmostEqual(amount["y"] + amount["height"], resume["y"] + resume["height"], delta=1)
+                    self.press(panel, "Cancel")
+        self.assert_no_js_errors()
+
     def test_it_is_worked_by_touch(self) -> None:
         browser = self.page.context.browser
         assert browser is not None

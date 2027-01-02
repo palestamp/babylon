@@ -10,14 +10,17 @@
   {% include './field.html' with field=form.duration_minutes %}
   <div class="form-group">
     {{ form.splittable.errors }}
+    <div class="check-line"><label>{{ form.splittable }} {{ form.splittable.label }}</label></div>
+    <small class="text-muted" id="{{ form.splittable.auto_id }}_helptext">{{ form.splittable.help_text }}</small>
+  </div>
+  <div class="form-group" x-show="split" x-cloak>
     {{ form.min_part_minutes.errors }}
-    <div class="split-line">
-      <label>{{ form.splittable }} {{ form.splittable.label }}</label>
-      <span x-show="split" x-cloak><label for="{{ form.min_part_minutes.id_for_label }}">into blocks of at least</label> {{ form.min_part_minutes }} min</span>
-    </div>
+    {{ form.min_part_minutes.label_tag }}
+    {{ form.min_part_minutes }}
+  </div>
+  <div class="step-sizes">
     <p class="step-trouble" role="status" x-cloak x-show="trouble" x-text="trouble"></p>
     <small class="text-muted" role="status" x-cloak x-show="note" x-text="note"></small>
-    <small class="text-muted" id="{{ form.splittable.auto_id }}_helptext" x-show="!trouble && !note">{{ form.splittable.help_text }}</small>
   </div>
 </section>
 

@@ -41,3 +41,18 @@ What they do is in `docs/planner-behaviour.md`, what they say in `docs/planner-c
 - Use the shared parts: `forms.Days` for weekdays, `partials/field_when.html` for a date with its time, `partials/period_nav.html` for previous / next, `forms.ColorForm` for a colour.
 - Forms have one order: what it is, a section per question, what is optional, then Save, Cancel and a quiet Delete at the far right.
 - Patterns of the week's events are settings (`config.LOOKS`): data attributes on the page and one CSS rule per option. The options' numbers are stored, so add new ones at the end.
+
+### Edit forms
+
+Make it easy to scan the field names before reading the values. Across Planner edit forms, the editors of a step and the week's short forms included, put each main label directly above its field in upright semibold Inter (12px, `--fs-small`, weight 600, `--ink`). Keep values in regular Inter (12px, weight 400) with the usual hairline underline. Put hints immediately below the field in regular, muted text. Keep Computer Modern for section headings. On touch screens, fields are 44px high with 16px text, so that a finger hits them and a phone doesn't zoom in. A date and its time stand side by side, 290px wide together. A checkbox has its words beside it in regular upright type and its hint below; a field that only matters when it is checked follows under that, with a label of its own.
+
+#### Event schedule
+
+Keep the **Schedule** section in one compact, left-aligned stack. Leave 20px between the following groups and 8px between rows of related controls within a group.
+
+1. **Start** and **Duration (min)** share a row. Keep the date and time together, with the short duration field close beside them. On narrow screens, move duration below the pair.
+2. **Repeat** uses a dropdown about as wide as the date field. For **Custom**, show the interval directly below it. Keep “Every” and “On” in regular type so the rule reads as a sentence. For weekly rules, place the shared weekday checkboxes on the next row with the first weekday aligned under the interval number. On narrow touch screens, put them below “On” at full width.
+3. **Repeat until** lines up with **Start**. Give both date and time fields the same widths as their counterparts above.
+4. **Other times**, when the event has them, come last: a link for each.
+
+Size controls to fit their contents. At 320px, keep all seven weekdays visible without horizontal scrolling.
