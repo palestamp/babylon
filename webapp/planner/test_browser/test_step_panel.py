@@ -617,8 +617,7 @@ class TestStepPanel(BrowserTestCase):
         self.page.set_viewport_size(NARROW)  # type: ignore[arg-type]
         panel = self.show("week")
         self.press(panel, EDIT)
-        boxes = [panel.locator("fieldset").nth(n).bounding_box() for n in (0, 1)]
-        assert boxes[0] is not None and boxes[1] is not None
+        boxes = self.boxes(*(panel.locator("fieldset").nth(n) for n in (0, 1)))
         self.assertGreaterEqual(boxes[1]["y"], boxes[0]["y"] + boxes[0]["height"])  # one group under the other
         self.assert_no_js_errors()
 
@@ -638,15 +637,11 @@ class TestStepPanel(BrowserTestCase):
                     self.assertEqual(set(labels), {"600,normal"})
                     self.assertEqual(set(editor.locator(".form-control").evaluate_all(styles)), {"400,normal"})
                     for pair in editor.locator(".field-when").all():
-                        day, clock = (pair.locator(f"input[type={kind}]").bounding_box() for kind in ("date", "time"))
-                        assert day is not None and clock is not None
+                        day, clock = self.boxes(*(pair.locator(f"input[type={kind}]") for kind in ("date", "time")))
                         self.assertAlmostEqual(day["y"], clock["y"], delta=1)
                         self.assertLessEqual(clock["x"] + clock["width"] - day["x"], 291)
                     if name == "Log progress" and size != NARROW:
-                        amount, resume = (
-                            editor.locator(each).bounding_box() for each in ("input[name=reached]", "select")
-                        )
-                        assert amount is not None and resume is not None
+                        amount, resume = self.boxes(editor.locator("input[name=reached]"), editor.locator("select"))
                         self.assertAlmostEqual(amount["y"] + amount["height"], resume["y"] + resume["height"], delta=1)
                     self.press(panel, "Cancel")
         self.assert_no_js_errors()

@@ -34,6 +34,8 @@
             domain: true,
             domainColor: RULE
         },
+        // a month at the very end of the axis would stick out by half its name: what is this close to the end ends there
+        axisXTemporal: { labelFlush: 30 },
         title: { anchor: 'start', color: MUTED, fontSize: 11, fontWeight: 'normal', offset: 14 },
         line: { strokeWidth: 1.5, color: INK },
         point: { filled: true, size: 40, color: INK },

@@ -30,7 +30,17 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django_tasks_db.management.commands.db_worker import Worker
 from oauth2_provider.models import AccessToken, get_application_model
-from playwright.sync_api import Browser, ConsoleMessage, Page, Playwright, ViewportSize, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    ConsoleMessage,
+    FloatRect,
+    Locator,
+    Page,
+    Playwright,
+    ViewportSize,
+    expect,
+    sync_playwright,
+)
 
 from library.models import ApiToken
 
@@ -42,6 +52,10 @@ VIEWPORTS: dict[str, ViewportSize] = {
     "laptop": {"width": 1050, "height": 900},
     "desktop": {"width": 1440, "height": 900},
 }
+
+# How long an `expect` waits for what it expects (5 s by default): CI runs several browsers on a small machine, and a test
+# that passes doesn't wait any longer for it.
+expect.set_options(timeout=15_000)
 
 # Playwright's sync API runs an event loop that Django treats as an async context.
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
@@ -108,6 +122,25 @@ class BrowserTestCase(StaticLiveServerTestCase):
 
     def tearDown(self) -> None:
         self.page.close()
+
+    def __getstate__(self) -> dict[str, Any]:
+        """What `--parallel` sends of a test between its processes: all of it before it runs, and then, when a `subTest`
+        failed, which one it is. An open page can't be sent, and the results of every other test would be lost with it."""
+        if "page" not in self.__dict__:
+            return self.__dict__.copy()
+        return {name: self.__dict__[name] for name in ("_testMethodName", "_testMethodDoc")}
+
+    def boxes(self, *parts: Locator) -> list[FloatRect]:
+        """Where these parts of the page are, all at one moment: between two calls of `bounding_box` the page may move,
+        as a dialog does that is still loading something."""
+        boxes: list[FloatRect] = self.page.evaluate(
+            """parts => parts.map((part) => {
+                const { x, y, width, height } = part.getBoundingClientRect();
+                return { x, y, width, height };
+            })""",
+            [part.element_handle() for part in parts],
+        )
+        return boxes
 
     def wait_for_scripts(self) -> None:
         """Wait until the page's scripts have started. A click that leads to another page returns before then: see

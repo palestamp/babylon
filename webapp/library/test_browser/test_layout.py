@@ -31,13 +31,14 @@ class TestGraphs(BrowserTestCase):
 
     def open_graphs(self) -> None:
         self.page.goto(self.url(reverse("library:library_cost_graph")))
+        self.wait_until_drawn()
 
     def value(self, label: str) -> str:
         stat = self.page.locator(".stat", has=self.page.locator("dt", has_text=re.compile(f"^{re.escape(label)}$")))
         return stat.locator(".stat-value").inner_text()
 
-    def seed(self) -> None:
-        today = date.today()
+    def seed(self, today: date | None = None) -> None:
+        today = today or date.today()
         read = self.make_book(
             title="Read",
             purchase_date=today - timedelta(days=300),
@@ -116,7 +117,17 @@ class TestGraphs(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_charts_stay_on_the_narrowest_phone(self) -> None:
-        self.seed()
+        class Today(date):
+            """The first days of a month, whose name then stands at the very end of a chart."""
+
+            @classmethod
+            def today(cls) -> Today:
+                return cls(2027, 1, 2)
+
+        clock = patch("library.services.library_stats.date", Today)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.seed(Today.today())
         self.page.set_viewport_size({"width": 320, "height": 800})
         self.open_graphs()
         for chart in self.CHARTS:
@@ -235,8 +246,7 @@ class TestLayout(BrowserTestCase):
             self.page.goto(self.url(reverse("library:library_cost_graph")))
             for pair in pairs:
                 with self.subTest(width=width, pair=pair):
-                    first, second = (self.page.locator(f"#{chart}").bounding_box() for chart in pair)
-                    assert first is not None and second is not None
+                    first, second = self.boxes(*(self.page.locator(f"#{chart}") for chart in pair))
                     self.assertEqual(abs(first["y"] - second["y"]) < 60, side_by_side)
 
     def test_selection_bar_is_fixed_at_bottom(self) -> None:
