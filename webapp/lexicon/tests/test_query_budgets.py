@@ -98,15 +98,35 @@ class DutchBudgets(DutchCase, BothDatabases):
         self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"])), 9)
 
     def test_a_dutch_search(self) -> None:
-        # session, user; exact, forms, English terms, entries, glosses; recent; empty
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}), 14)
+        # session, user; exact, forms, English terms, entries, glosses; which of them are saved; recent; empty
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}), 15)
 
     def test_a_search_read_another_way(self) -> None:
         # as a search, and the three queries of the first reading that found nothing
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "het huis"}), 17)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "het huis"}), 18)
 
     def test_a_russian_search(self) -> None:
-        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "дом"}), 12)
+        self.assert_budget(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "дом"}), 13)
+
+    def test_a_search_finding_saved_words_that_need_a_note(self) -> None:
+        # as a search, and which of those words Google translated
+        def queries() -> int:
+            Gloss.objects.using(DATABASE).all().delete()
+            Entry.objects.using(DATABASE).update(article="")
+            SavedWord.objects.update(paused=True)
+            return self.count(lambda: self.client.get(reverse("lexicon:home", args=["dutch"]), {"q": "huis"}))
+
+        before = queries()
+        self.grow(6)
+        self.assertEqual(before, queries())
+        self.assertLessEqual(before, 16)
+
+    def test_a_heart_pressed_in_the_results(self) -> None:
+        # session, user and their permissions; the word, there already (in a transaction); the words to review and
+        # their entries
+        url = reverse("lexicon:save", args=["dutch", "huis", "noun"])
+        data = {"intent": "save", "rows": "w-1 e-1"}
+        self.assert_budget(lambda: self.client.post(url, data, headers={"HX-Request": "true"}), 9)
 
     def test_a_word(self) -> None:
         # session, user; the entry and its glosses, examples, forms; Google's translations; other parts; saved?

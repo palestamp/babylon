@@ -1,15 +1,19 @@
-{# one result: `found` (search.Found) of `dictionary`; `section` keeps the ids apart when a word is listed twice #}
+{# one result: `found` (search.Found) of `dictionary`; `section` (`Results.sections`) keeps the ids apart when a word is listed twice #}
+{% with pk=found.entry.pk|stringformat:'d' %}{% with row=section|add:'-'|add:pk %}
 <li class="lexicon-row">
   <span class="lexicon-row-main">
     <span class="lexicon-row-word">
-      <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}?from=search" aria-describedby="lexicon-{{ section }}-{{ found.entry.pk }}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
+      <a href="{% url 'lexicon:word' dictionary.slug found.entry.lemma found.entry.pos %}?from=search" aria-describedby="lexicon-{{ row }}">{% include 'lexicon/partials/headword.html' with entry=found.entry %}</a>
       <span class="lexicon-pos">{{ found.entry.pos }}</span>
     </span>
-    <span class="lexicon-row-about" id="lexicon-{{ section }}-{{ found.entry.pk }}">
+    <span class="lexicon-row-about" id="lexicon-{{ row }}">
       {% if found.via %}<span class="lexicon-pos">{{ found.via }}</span>{% endif %}
       {% if found.english %}<span class="lexicon-meaning" lang="en">{{ found.english|join:'; '|truncatechars:200 }}</span>{% endif %}
       {% if found.russian %}<span class="lexicon-meaning" lang="ru">{{ found.russian|join:'; '|truncatechars:200 }}</span>{% endif %}
       {% include 'lexicon/partials/unsure.html' %}
+      {% include 'lexicon/partials/heart_said.html' with needs_cue=found.needs_cue %}
     </span>
   </span>
+  {% include 'lexicon/partials/heart.html' with lemma=found.entry.lemma pos=found.entry.pos kept=found.kept rows=found.rows|join:' ' %}
 </li>
+{% endwith %}{% endwith %}

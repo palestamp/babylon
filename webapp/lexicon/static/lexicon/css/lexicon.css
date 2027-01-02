@@ -605,6 +605,35 @@
   text-decoration: none;
 }
 
+/* a result's heart, level with the headword: a fingertip wide, its drawing at the end of the row's rule */
+.lexicon .lexicon-heart {
+  flex: none;
+  align-self: flex-start;
+  margin-top: calc(23px - var(--tap) / 2);
+  margin-right: calc((24px - var(--tap)) / 2);
+}
+
+.lexicon .lexicon-heart .btn {
+  justify-content: center;
+  width: var(--tap);
+  padding: 0;
+}
+
+/* a tap leaves no frame around it (the site's `.btn:focus`); the keyboard's stays */
+.lexicon .lexicon-heart .btn:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.lexicon-row-said {
+  color: var(--ink);
+  font-size: 14px;
+  font-style: italic;
+}
+
+.lexicon-row-said:empty {
+  display: none;
+}
+
 .lexicon-pos {
   color: var(--muted);
   font-family: var(--ui);

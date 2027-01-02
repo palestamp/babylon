@@ -1,0 +1,2 @@
+{# in a result's `row`, what its heart can't show: that the saved word waits for a note (`needs_cue`), or why it wasn't forgotten (`said`); empty otherwise, and hidden then #}
+<span id="lexicon-said-{{ row }}" class="lexicon-row-said" {% if oob %}hx-swap-oob="true"{% endif %}>{% if said %}<span class="lexicon-conflict" role="alert">{{ said }}</span>{% elif needs_cue %}needs a note to be reviewed{% endif %}</span>

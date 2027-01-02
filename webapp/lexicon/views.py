@@ -1,6 +1,7 @@
 """The dictionaries' pages: one search box per dictionary (its results swapped in by HTMX while typing), a word's page,
 and for each dictionary a person's volume of saved words, their review and its statistics."""
 
+import re
 from collections import Counter
 
 from django.contrib import messages
@@ -21,6 +22,7 @@ from .services import google, memory, review, senses, stats, words
 from .services.search import search
 
 SHOWS = (("", "all"), (words.DUE, "due today"), (words.NOTED, "with notes"))  # the saved page, narrowed
+ROW = re.compile(r"[a-z]-[0-9]+")  # where a result is listed (`search.Found.rows`)
 LAST_USED = "lexicon_dictionary"  # the session's, so `/lexicon/` opens the dictionary used last
 
 
@@ -62,6 +64,8 @@ def home(request: HttpRequest, dictionary: str) -> HttpResponse:
     user = reader(request)
     query = request.GET.get("q", "").strip()[:200]
     results = search(current, query) if query else None
+    if results:
+        words.mark_saved(current, user, results)
     context: dict[str, object] = {"dictionary": current, "query": query, "results": results}
     if request.headers.get("HX-Target") == "lexicon-results":
         response = render(request, "lexicon/partials/results.html", context)
@@ -140,6 +144,23 @@ def _keep(
     return render(request, "lexicon/partials/keep.html", context | (extra or {}))
 
 
+def _hearts(
+    request: HttpRequest, current: Dictionary, kept: SavedWord | None, lemma: str, pos: str, said: str = ""
+) -> HttpResponse:
+    """The word's hearts in the results, in each of the rows the one pressed named, and the header's count."""
+    context = {
+        "dictionary": current,
+        "lemma": lemma,
+        "pos": pos,
+        "kept": kept,
+        "needs_cue": words.needs_cue(current, kept),
+        "said": said,
+        "rows": [row for row in request.POST["rows"].split() if ROW.fullmatch(row)],
+        "due": len(review.due(current, reader(request))),
+    }
+    return render(request, "lexicon/partials/hearts.html", context)
+
+
 def _htmx(request: HttpRequest) -> bool:
     return request.headers.get("HX-Request") == "true"
 
@@ -158,6 +179,8 @@ def save(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpRes
         return HttpResponse("This page is out of date. Reload it.", status=409, content_type="text/plain")
     kept = words.save_word(current, reader(request), lemma, pos)
     if _htmx(request):
+        if "rows" in request.POST:  # from the results
+            return _hearts(request, current, kept, lemma, pos)
         return _keep(request, current, kept, lemma, pos)
     return _back(request, current, lemma, pos)
 
@@ -176,6 +199,8 @@ def forget(request: HttpRequest, dictionary: str, lemma: str, pos: str) -> HttpR
         said = "This word changed since this page was shown, so it is still saved. Check it, then forget it again."
     if _htmx(request):
         kept = words.saved_row(current, user, lemma, pos).first()
+        if "rows" in request.POST:
+            return _hearts(request, current, kept, lemma, pos, said)
         return _keep(request, current, kept, lemma, pos, {"said": said, "marks": [before] if before else []})
     if said:
         messages.warning(request, f"{lemma}: {said}")

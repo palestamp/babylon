@@ -27,7 +27,7 @@ from ..models import (
 from ..normalize import key
 from . import conjugation, google, senses
 from .quotations import Seen, seen_in
-from .search import Found, entry_ids, sure_or_unsure, with_glosses
+from .search import Found, Results, entry_ids, sure_or_unsure, with_glosses
 
 LOOKUPS_KEPT = 100  # per person and dictionary
 RECENT_SHOWN = 15
@@ -241,6 +241,31 @@ def trusted(dictionary: Dictionary) -> QuerySet[Gloss]:
 def needs_cue(dictionary: Dictionary, kept: SavedWord | None) -> bool:
     """Whether a saved word waits, paused, for a note: there is nothing else to review it by."""
     return kept is not None and kept.paused and not kept.note and not answerable(dictionary, kept.lemma, kept.pos)
+
+
+def mark_saved(dictionary: Dictionary, user: User, results: Results) -> None:
+    """Say on each result where it is listed, whether the person saved it, and if so whether it waits for a note
+    (`needs_cue`, for all of them at once)."""
+    shown: dict[int, Found] = {}
+    for section, listed in results.sections.items():
+        for found in listed:
+            shown[found.entry.pk] = found
+            found.rows.append(f"{section}-{found.entry.pk}")
+    if not shown:
+        return
+    lemmas = {found.entry.lemma for found in shown.values()}
+    rows = SavedWord.objects.filter(user=user, dictionary=dictionary.slug, lemma__in=lemmas)
+    saved = {(word.lemma, word.pos): word for word in rows}
+    waiting = []
+    for found in shown.values():
+        found.kept = saved.get((found.entry.lemma, found.entry.pos))
+        answered = found.entry.article or found.english or found.russian
+        if found.kept and found.kept.paused and not found.kept.note and not answered:
+            waiting.append(found)
+    if waiting:
+        translated = google.translated(dictionary, (found.entry.lemma for found in waiting))
+        for found in waiting:
+            found.needs_cue = (found.entry.lemma, found.entry.pos) not in translated
 
 
 def save_word(dictionary: Dictionary, user: User, lemma: str, pos: str) -> SavedWord:
