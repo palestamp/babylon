@@ -5,12 +5,12 @@ from datetime import datetime, time, timedelta
 from dateutil.rrule import rrulestr
 from django.db import transaction
 
-from ...models import LabelTime, LabelTimeRetime, Series, SeriesRetime
+from ...models import EventTime, EventTimeRetime, LabelTime, LabelTimeRetime, Series, SeriesRetime
 from ...solver import in_minutes
 from ..local_time import floor_minute, on_wall, wall
 from ..scheduler import LabelOccurrence, Occurrence, Plan, replan, settle
 from .common import PlannerError, check_length, local_only, overlapping
-from .occurrences import Timed, change_once, find_occurrence, natural_start, shift_changes
+from .occurrences import Timed, change_once, check_apart, find_occurrence, natural_start, shift_changes
 
 SCOPES = ("one", "following", "all")
 MAX_SHIFT = timedelta(days=7)
@@ -71,7 +71,8 @@ def place_occurrence(
             plan = _retime(timed, shown, start, minutes, following=scope == "following")
     if isinstance(timed, LabelTime):
         return []
-    return overlapping(plan, start, start + timedelta(minutes=minutes), exclude=timed.pk)
+    event = timed.series_id if isinstance(timed, EventTime) else timed.pk
+    return overlapping(plan, start, start + timedelta(minutes=minutes), exclude=event)
 
 
 def _retime(
@@ -91,6 +92,7 @@ def _retime(
         _retime_from(timed, key, in_minutes(delta), minutes)
     else:
         _retime_all(timed, key, start, minutes)
+    check_apart(timed)
     return settle().plan
 
 
@@ -121,10 +123,11 @@ def _retime_all(timed: Timed, key: datetime, start: datetime, minutes: int) -> N
     shift_changes(timed, delta)
 
 
-def remove_retime(retime: SeriesRetime | LabelTimeRetime) -> None:
+def remove_retime(retime: SeriesRetime | EventTimeRetime | LabelTimeRetime) -> None:
     """Put the later occurrences back at the time the series gave them before this change."""
     if isinstance(retime, SeriesRetime):
         local_only(retime.series)
     with transaction.atomic():
         retime.delete()
+        check_apart(retime.series if isinstance(retime, SeriesRetime) else retime.time)
         replan()

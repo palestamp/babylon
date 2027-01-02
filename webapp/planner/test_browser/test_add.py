@@ -110,6 +110,7 @@ class TestAdd(BrowserTestCase):
 
         add.click()
         self.page.get_by_role("button", name="Step", exact=True).click()
+        expect(dialog.get_by_label("Title")).to_be_focused()  # or what is typed next may land there
         dialog.get_by_label("Title").fill("Chapter 1")
         dialog.get_by_label("Duration (min)").fill("30")
         dialog.get_by_role("button", name="Add step").click()

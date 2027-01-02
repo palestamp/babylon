@@ -51,9 +51,9 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_new")))
 
         expect(self.page.locator("#id_start_0")).to_be_visible()
-        expect(self.page.locator("#repeat-every")).to_be_hidden()
-        self.page.select_option("#repeat", "custom")
-        expect(self.page.locator("#repeat-every")).to_be_visible()
+        expect(self.page.locator(".repeat-every")).to_be_hidden()
+        self.page.select_option(".repeat-choice", "custom")
+        expect(self.page.locator(".repeat-every")).to_be_visible()
         self.page.goto(self.url(reverse("planner:series_new") + "?kind=chain"))
         expect(self.page.locator("#id_start_0")).to_be_hidden()
         expect(self.page.locator("#id_not_before_0")).to_be_visible()
@@ -65,14 +65,14 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("#id_start_0", (timezone.localdate() + timedelta(days=1)).isoformat())
         self.page.fill("#id_start_1", "12:00")
         self.page.fill("#id_duration_minutes", "45")
-        self.page.select_option("#repeat", "FREQ=WEEKLY")
+        self.page.select_option(".repeat-choice", "FREQ=WEEKLY")
         self.page.get_by_role("button", name="Create event").click()
         expect(self.page.locator(".series-title h2")).to_have_text("Swim")
-        event = Series.objects.get(title="Swim")
-        self.assertEqual(event.rrule, "FREQ=WEEKLY")
-        self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
-        expect(self.page.locator("#repeat")).to_have_value("FREQ=WEEKLY")
-        expect(self.page.locator("#repeat-every")).to_be_hidden()
+        self.assertEqual(Series.objects.get(title="Swim").rrule, "FREQ=WEEKLY")
+        self.page.get_by_role("link", name="Edit event").click()
+        self.page.locator(".event-times summary").click()
+        expect(self.page.locator(".repeat-choice")).to_have_value("FREQ=WEEKLY")
+        expect(self.page.locator(".repeat-every")).to_be_hidden()
         self.assert_no_js_errors()
 
     def test_a_custom_repeat_is_chosen_in_words(self) -> None:
@@ -82,7 +82,7 @@ class TestPlanner(BrowserTestCase):
         self.page.fill("#id_start_0", wednesday.isoformat())
         self.page.fill("#id_start_1", "12:00")
         self.page.fill("#id_duration_minutes", "45")
-        self.page.select_option("#repeat", "custom")
+        self.page.select_option(".repeat-choice", "custom")
         fields, rule = self.page.locator(".repeat-custom"), self.page.locator("#id_rrule")
         expect(rule).to_have_value("FREQ=WEEKLY;BYDAY=WE")  # the day it starts on
         fields.get_by_label("Mon", exact=True).check()
@@ -105,15 +105,16 @@ class TestPlanner(BrowserTestCase):
         expect(rule).to_have_value("FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR")
         self.assert_accessible()
         self.page.get_by_role("button", name="Create event").click()
-        expect(self.page.locator(".chips")).to_contain_text("Every two months on the last Friday")
+        expect(self.page.get_by_title("Edit time")).to_contain_text("Every two months on the last Friday")
 
-        event = Series.objects.get(title="Run")
-        self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
-        expect(self.page.locator("#repeat")).to_have_value("custom")
+        self.page.get_by_role("link", name="Edit event").click()
+        self.page.locator(".event-times summary").click()
+        fields = self.page.locator(".event-times .repeat-custom")
+        expect(self.page.locator(".repeat-choice")).to_have_value("custom")
         expect(fields.get_by_label("Every")).to_have_value("2")
         expect(fields.get_by_label("On", exact=True)).to_have_value("-1")
         expect(fields.get_by_label("Weekday")).to_have_value("FR")
-        expect(self.page.locator("#repeat option", has_text="Current rule")).to_have_count(0)
+        expect(self.page.locator(".event-times .repeat-choice option", has_text="Current rule")).to_have_count(0)
         self.assert_no_js_errors()
 
     def test_a_rule_the_form_cant_say_stays_until_another_is_chosen(self) -> None:
@@ -121,19 +122,20 @@ class TestPlanner(BrowserTestCase):
         event = Series.objects.create(
             title="Course", kind=Series.Kind.RECURRING, start=timezone.now(), duration_minutes=60, rrule=rule
         )
-        edit = self.url(reverse("planner:series_edit", args=[event.pk]))
-        self.page.goto(edit)
-        expect(self.page.locator("#repeat")).to_have_value("other")
-        expect(self.page.get_by_text(rule)).to_be_visible()
+        self.page.goto(self.url(reverse("planner:series_edit", args=[event.pk])))
+        line = self.page.locator("#time-first")
+        line.locator("summary").click()
+        expect(line.locator(".repeat-choice")).to_have_value("other")
+        expect(line.get_by_text(rule)).to_be_visible()
         self.page.get_by_role("button", name="Save changes").click()
         expect(self.page.locator(".series-title h2")).to_have_text("Course")
         event.refresh_from_db()
         self.assertEqual(event.rrule, rule)
 
-        self.page.goto(edit)
-        self.page.select_option("#repeat", "FREQ=DAILY")
+        self.page.get_by_title("Edit time").click()
+        line.locator(".repeat-choice").select_option("FREQ=DAILY")
         self.page.get_by_role("button", name="Save changes").click()
-        expect(self.page.locator(".chips")).to_contain_text("Daily")
+        expect(self.page.get_by_title("Edit time")).to_contain_text("Daily")
         self.assert_no_js_errors()
 
     def test_the_planner_opens_on_the_week_and_the_year_shows_each_chain(self) -> None:
@@ -1185,6 +1187,59 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual(series.retimes.count(), 1)
         self.assert_no_js_errors()
 
+    def test_an_event_gets_a_second_time_that_is_dragged_by_itself(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        gym = Series.objects.create(
+            title="Gym",
+            kind=Series.Kind.RECURRING,
+            rrule="FREQ=WEEKLY;BYDAY=TU,TH",
+            start=datetime.combine(monday + timedelta(days=1), time(20), tzinfo=tz),
+            duration_minutes=120,
+        )
+        replan()
+        self.page.goto(self.url(reverse("planner:series_edit", args=[gym.pk])))
+        self.page.get_by_role("button", name="Add time").click()
+        line = self.page.locator("#time-new-1")
+        line.locator("[name$=start_0]").fill((monday + timedelta(days=5)).isoformat())
+        line.locator("[name$=start_1]").fill("17:00")
+        line.locator(".repeat-choice").select_option("custom")
+        expect(line.get_by_label("Sat")).to_be_checked()
+        self.page.get_by_role("button", name="Save changes").click()
+        expect(self.page.get_by_title("Edit time")).to_have_text(["Tue, Thu, 20:00–22:00", "Sat, 17:00–19:00"])
+        saturday = gym.times.get()
+        self.assertEqual(saturday.rrule, "FREQ=WEEKLY;BYDAY=SA")
+
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        column = self.page.locator(".week-col").nth(5)
+        block = column.locator(".week-event", has_text="Gym")
+        block.scroll_into_view_if_needed()
+        box, col = block.bounding_box(), column.bounding_box()
+        assert box is not None and col is not None
+        grab_x, grab_y = box["x"] + box["width"] / 2, box["y"] + 8
+        self.page.mouse.move(grab_x, grab_y)
+        self.page.mouse.down()
+        self.page.mouse.move(grab_x, grab_y - 2 * col["height"] / 18, steps=8)
+        self.page.mouse.up()
+        self.page.get_by_role("button", name="All events at this time", exact=True).click(timeout=5000)
+        expect(block).to_have_text("Gym 15:00–17:00")
+        saturday.refresh_from_db()
+        gym.refresh_from_db()
+        self.assertEqual((timezone.localtime(saturday.start).hour, gym.skips.count(), gym.retimes.count()), (15, 0, 0))
+        assert gym.start is not None
+        self.assertEqual(timezone.localtime(gym.start).hour, 20)
+
+        block.click()
+        self.page.get_by_role("button", name="Skip this event").click()
+        expect(block).to_have_count(0)
+        self.assertEqual(saturday.skips.count(), 1)
+
+        self.page.goto(self.url(f"{reverse('planner:series_edit', args=[gym.pk])}#time-{saturday.pk}"))
+        self.page.locator(f"#time-{saturday.pk}").get_by_label("Delete this time").check()
+        self.page.get_by_role("button", name="Save changes").click()
+        expect(self.page.get_by_title("Edit time")).to_have_text(["Tue, Thu, 20:00–22:00"])
+        self.assert_no_js_errors()
+
     def test_cancelling_the_choice_leaves_a_recurring_block_alone(self) -> None:
         series = self._drag_recurring_block("Cancel")
 
@@ -1442,6 +1497,59 @@ class TestPlanner(BrowserTestCase):
         self.assertAlmostEqual(shown["y"], moved["y"] + moved["height"], delta=1.5)
         self.page.keyboard.press("Escape")
         self.page.mouse.up()
+        self.assert_no_js_errors()
+
+    def test_the_rest_of_a_dragged_block_is_not_left_at_its_old_time(self) -> None:
+        tz = timezone.get_current_timezone()
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday()) + timedelta(days=7)
+        for title, day in (("Lecture", 1), ("Seminar", 3)):
+            Series.objects.create(
+                title=title,
+                kind=Series.Kind.RECURRING,
+                rrule="FREQ=WEEKLY",
+                draining=True,
+                start=datetime.combine(monday + timedelta(days=day), time(10), tzinfo=tz),
+                duration_minutes=120,
+            )
+        self.page.goto(self.url(reverse("planner:week") + f"?start={monday.isoformat()}"))
+        column = self.page.locator(".week-col")
+        own, other = (column.nth(day).locator(".week-rest") for day in (1, 3))
+        ghost = self.page.locator(".week-rest.ghost")
+        block = self.page.locator(".week-event", has_text="Lecture")
+
+        def drag(edge: bool) -> None:
+            expect(own).to_be_visible()
+            box = block.bounding_box()
+            assert box is not None
+            x, y = box["x"] + box["width"] / 2, box["y"] + (box["height"] - 2 if edge else box["height"] / 2)
+            self.page.mouse.move(x, y)
+            self.page.mouse.down()
+            self.page.mouse.move(x, y + 60, steps=6)
+            expect(ghost).to_be_visible()
+            expect(own).to_be_hidden()
+            expect(other).to_be_visible()
+
+        for edge in (False, True):  # moved, and resized
+            drag(edge)
+            self.page.keyboard.press("Escape")
+            self.page.mouse.up()
+            expect(ghost).to_have_count(0)
+            expect(own).to_be_visible()
+
+        drag(edge=False)
+        self.page.mouse.up()
+        question = self.page.get_by_role("dialog", name="Apply changes to")
+        expect(question).to_be_visible()
+        expect(own).to_be_hidden()  # not before it is known what becomes of it
+        question.get_by_role("button", name="Cancel").click()
+        expect(own).to_be_visible()
+
+        drag(edge=False)
+        self.page.mouse.up()
+        question.get_by_role("button", name="This event").first.click()
+        expect(self.page.locator(".week-event.away")).to_have_count(0)  # saved: the week is drawn anew
+        expect(own).to_be_visible()
+        self.assertTrue(Skip.objects.filter(series__title="Lecture", moved_to__isnull=False).exists())
         self.assert_no_js_errors()
 
     def test_a_block_can_be_resized_from_its_bottom_edge(self) -> None:

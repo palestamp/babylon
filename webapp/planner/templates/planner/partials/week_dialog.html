@@ -75,8 +75,8 @@
             <template x-if="item.move.scope">
               <select name="scope" class="form-control form-control-sm" aria-label="Apply changes to">
                 <option value="one" x-text="item.of === 'label' ? 'These hours only' : 'This event'"></option>
-                <option value="following" x-text="item.of === 'label' ? 'These and following hours' : 'This and following events'"></option>
-                <option value="all" x-text="item.of === 'label' ? 'All repeating hours' : 'All events'"></option>
+                <option value="following" x-text="item.of === 'label' ? 'These and following hours' : item.move.several ? 'This and following events at this time' : 'This and following events'"></option>
+                <option value="all" x-text="item.of === 'label' ? 'All repeating hours' : item.move.several ? 'All events at this time' : 'All events'"></option>
               </select>
             </template>
             <input type="date" name="when_0" :value="item.move.date" class="form-control form-control-sm" aria-label="Date" required />
@@ -95,6 +95,7 @@
           </div>
           <div class="modal-quiet">
             <template x-if="item.move"><button type="button" class="btn btn-default btn-sm" x-show="!timing" @click="timing = true" x-text="item.of === 'label' ? 'Change hours' : 'Move'"></button></template>
+            <template x-if="item.edit_time"><a :href="item.edit_time">Edit time</a></template>
             <template x-if="item.edit"><a :href="item.edit" x-text="item.of === 'label' ? 'Edit schedule' : 'Edit event'"></a></template>
             <template x-if="item.google_url"><a :href="item.google_url" target="_blank" rel="noopener">Open in Google Calendar</a></template>
             <template x-if="item.skip">

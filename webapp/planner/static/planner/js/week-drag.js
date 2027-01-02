@@ -116,6 +116,7 @@
   // nothing was changed: the block goes back to where it was, and so does the page
   async function putBack(block, from) {
     if (block.parentElement !== root) {
+      block.classList.remove("away");
       block.style.transform = "";
       Object.assign(block.style, { top: block.dataset.top, height: block.dataset.height });
       return;
@@ -184,6 +185,7 @@
     if (!drag.moved && still) return;
     drag.moved = true;
     root.classList.add("busy");
+    drag.block.classList.add("away");
     if (drag.resize) {
       const column = drag.block.closest(".week-col").getBoundingClientRect().height;
       const by = (dy / column) * WEEK_SPAN;
@@ -229,6 +231,7 @@
 
   // what a drop is about, when that isn't clear; `null` is to cancel
   const EVENTS = [["one", "This event"], ["following", "This and following events"], ["all", "All events"], [null, "Cancel"]];
+  const TIMES = [["one", "This event"], ["following", "This and following events at this time"], ["all", "All events at this time"], [null, "Cancel"]];
   const HOURS = [["one", "These hours only"], ["following", "These and following hours"], ["all", "All repeating hours"], [null, "Cancel"]];
   function ask(question, choices, x, y, notes = []) {
     return new Promise((resolve) => {
@@ -314,7 +317,8 @@
     const put = async (change) => {
       const values = { kind: block.dataset.kind, id: block.dataset.id, start: block.dataset.original || "", ...change };
       if (block.dataset.recurring) {
-        const scope = await ask("Apply changes to", block.dataset.kind === "label" ? HOURS : EVENTS, event.clientX, event.clientY);
+        const choices = block.dataset.kind === "label" ? HOURS : block.dataset.several ? TIMES : EVENTS;
+        const scope = await ask("Apply changes to", choices, event.clientX, event.clientY);
         if (!scope) { putBack(block, from); return; }
         values.scope = scope;
       }

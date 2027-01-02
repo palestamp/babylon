@@ -45,6 +45,8 @@ def _tried(stored: Snapshot, drafts: list[Draft], removed: set[int]) -> Snapshot
     """The stored rows without the series removed, and with the drafts."""
     steps = [step for step in stored.steps if step.series_id not in removed]
     kept = {step.pk for step in steps}
+    times = [given for given in stored.event_times if given.series_id not in removed]
+    left = {given.pk for given in times}
     return Snapshot(
         series=[s for s in stored.series if s.pk not in removed] + [draft.series for draft in drafts],
         steps=steps + [*draft.steps for draft in drafts],
@@ -56,6 +58,9 @@ def _tried(stored: Snapshot, drafts: list[Draft], removed: set[int]) -> Snapshot
         label_times=stored.label_times,
         label_skips=stored.label_skips,
         label_retimes=stored.label_retimes,
+        event_times=times,
+        event_skips=[skip for skip in stored.event_skips if skip.time_id in left],
+        event_retimes=[retime for retime in stored.event_retimes if retime.time_id in left],
         work=stored.work,
     )
 
@@ -97,8 +102,8 @@ def _moved(steps: list[Step], titles: dict[int, str], before: Plan, after: Plan)
 def _newly_overlapping(before: Plan, after: Plan) -> list[str]:
     """The events that are clear now, and would be under something of higher priority."""
 
-    def events(plan: Plan) -> dict[tuple[int, datetime | None], Occurrence]:
-        return {(o.series.pk, o.key): o for o in plan.occurrences if o.step is None}
+    def events(plan: Plan) -> dict[tuple[int, int | None, datetime | None], Occurrence]:
+        return {(o.series.pk, o.time.pk if o.time else None, o.key): o for o in plan.occurrences if o.step is None}
 
     clear = {key for key, o in events(before).items() if not o.overlaps}
     return [

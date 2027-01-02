@@ -26,11 +26,10 @@ document.addEventListener("alpine:init", () => {
     start: "",
 
     init() {
-      const date = this.$root.closest("form").elements.start_0;
+      const date = this.$root.closest(".schedule-stack").querySelector("[name$=start_0]");
       this.start = date.value;
       date.addEventListener("change", () => { this.start = date.value; });
       this.$nextTick(() => {
-        if (!this.$refs.repeat) return; // a project, or an event that was made to happen once
         const rule = this.kind === "recurring" ? this.$refs.rule.value : "";
         const named = [...this.$refs.repeat.options].some((option) => option.value === rule);
         const said = named ? null : read(rule);

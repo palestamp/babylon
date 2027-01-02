@@ -12,7 +12,7 @@ from django.utils.safestring import SafeString
 from webapp.forms import BootstrapFormMixin, DateInput
 
 from . import palette
-from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, Label, LabelTime, Series, Step
+from .models import DEADLINE_TOO_EARLY, DEFAULT_MIN_PART_MINUTES, EventTime, Label, LabelTime, Series, Step
 from .services import config, work_calendar
 from .services.local_time import floor_minute, on_wall, wall
 from .services.overview import DAY_NAMES, RULE_DAYS
@@ -164,18 +164,23 @@ def _offered_color() -> str:
     return palette.least_used(color for (color,) in used)
 
 
-class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
+class RepeatFields:
+    """The days that the fields of a repeat offer (`partials/repeat.html`)."""
+
+    rule_days = tuple(RULE_DAYS.items())  # what the repeat fields write in a rule
+
+    def rule_day_boxes(self) -> SafeString:
+        """The days of a custom repeat: `repeat.js` writes them in the rule, so they have no name to be posted by."""
+        return Days(choices=DAY_NAMES.items()).render("", [], {"class": "form-check-input", "x-model": "days"})
+
+
+class SeriesForm(RepeatFields, ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # ModelForm isn't subscriptable at runtime
     weekdays = forms.MultipleChoiceField(
         choices=WEEKDAYS,
         required=False,
         widget=Days,
         label="Days",
     )
-    rule_days = tuple(RULE_DAYS.items())  # what the repeat fields write in a rule
-
-    def rule_day_boxes(self) -> SafeString:
-        """The days of a custom repeat: `repeat.js` writes them in the rule, so they have no name to be posted by."""
-        return Days(choices=DAY_NAMES.items()).render("", [], {"class": "form-check-input", "x-model": "days"})
 
     class Meta:
         model = Series
@@ -277,12 +282,59 @@ class SeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]  # Model
         return False
 
 
+class EventForm(SeriesForm):
+    """What all times of an event share. When it is, is edited on its page, each time by itself (`EventTimeForm`)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for name in ("start", "duration_minutes", "rrule", "until"):
+            del self.fields[name]
+
+
 class ImportedSeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     """A series imported from Google Calendar: Google owns the rest (`services/google_sync.py`)."""
 
     class Meta:
         model = Series
         fields = ["priority", "draining", "color", "show_on_year"]
+
+
+class EventTimeForm(RepeatFields, BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
+    """One time of an event, here a further one of a repeating event."""
+
+    TIME = frozenset({"start", "duration_minutes", "rrule"})
+
+    class Meta:
+        model = EventTime
+        fields = ["start", "duration_minutes", "rrule", "until"]
+        field_classes = {"start": DateTimeField, "until": RepeatUntilField}
+        widgets = {"rrule": forms.HiddenInput(attrs={"x-ref": "rule"})}
+        labels = {"duration_minutes": LENGTH, "until": "Repeat until"}
+        help_texts = {"until": "Leave blank to repeat indefinitely."}
+        error_messages = {
+            "start": {"required": "Enter the event start date."},
+            "duration_minutes": {"required": "Enter the event duration."},
+            "rrule": {"required": "Enter a recurrence rule or select another repeat option."},
+        }
+
+    @property
+    def changes_time(self) -> bool:
+        """More than its end."""
+        return bool(self.TIME & set(self.changed_data))
+
+
+class FirstTimeForm(EventTimeForm):
+    """The first time of an event, which is in its own row; the only one of a single event, which doesn't repeat."""
+
+    class Meta(EventTimeForm.Meta):
+        model = Series  # type: ignore[assignment]  # the same fields, of another row
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if self.instance.kind == Series.Kind.SINGLE:
+            del self.fields["rrule"], self.fields["until"]
+        for name in self.TIME & self.fields.keys():
+            self.fields[name].required = True  # (the row also holds projects, which have none)
 
 
 class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]

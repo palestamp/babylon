@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from planner.models import GoogleSync, Series, SeriesRetime, Skip
+from planner.models import GoogleSync, Series, Skip
 from planner.services.google_sync import SyncResult
 from planner.services.scheduler import replan
 from webapp.harness import McpCase
@@ -83,20 +83,15 @@ class SeriesPageTests(PageCase):
     def test_deleting_it_or_restoring_what_google_changed_is_refused_politely(self) -> None:
         """The pages don't offer these, but a page opened before the import still can."""
         skip = Skip.objects.create(series=self.series, original_start=at(12, 14, 10))
-        retime = SeriesRetime.objects.create(series=self.series, effective_from=at(12, 21, 10), duration_minutes=30)
         detail = reverse("planner:series_detail", args=(self.series.pk,))
 
         deleted = self.client.post(reverse("planner:series_delete", args=(self.series.pk,)))
         self.assertEqual((deleted.status_code, deleted["HX-Redirect"]), (200, detail))
         self.assertContains(self.client.get(detail), "is synced from Google Calendar")
-        for url in (
-            reverse("planner:occurrence_restore", args=(skip.pk,)),
-            reverse("planner:retime_remove", args=(retime.pk,)),
-        ):
-            with self.subTest(url):
-                self.assertContains(self.client.post(url, follow=True), "is synced from Google Calendar")
+        url = reverse("planner:occurrence_restore", args=(skip.pk,))
+        self.assertContains(self.client.post(url, follow=True), "is synced from Google Calendar")
         self.assertTrue(Series.objects.filter(pk=self.series.pk).exists())
-        self.assertEqual((self.series.skips.count(), self.series.retimes.count()), (1, 1))
+        self.assertEqual(self.series.skips.count(), 1)
 
     def test_the_week_dialog_links_to_google_and_cannot_reschedule_it(self) -> None:
         page = self.client.get(reverse("planner:week")).content.decode()

@@ -1,0 +1,6 @@
+{# a checkbox of a form: its words beside it, its hint below #}
+<div class="form-group">
+  {{ field.errors }}
+  <div class="check-line"><label>{{ field }} {{ field.label }}</label></div>
+  {% if field.help_text %}<small class="text-muted" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
+</div>

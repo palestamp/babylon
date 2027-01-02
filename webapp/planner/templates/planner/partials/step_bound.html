@@ -1,8 +1,10 @@
 {# one end of a step's window in its editor: `name` (start, deadline), `label`, `date` and `time` (its keys in the draft), `hint` #}
 <fieldset class="step-bound">
   <legend><span class="step-line"><span>{{ label }}</span><button type="button" class="btn btn-link btn-sm p-0" aria-label="Clear {{ label|lower }}" :hidden="!draft.{{ date }} && !draft.{{ time }}" @click="clear('{{ date }}', '{{ time }}', '{{ name }}')">Clear</button></span></legend>
-  <input type="date" name="{{ name }}_0" x-ref="{{ name }}" x-model="draft.{{ date }}" class="form-control form-control-sm" aria-label="{{ label }}, date" :aria-invalid="Boolean(bounds.{{ name }})" :aria-describedby="$id('step-bound', '{{ name }}')" />
-  <input type="time" name="{{ name }}_1" x-model="draft.{{ time }}" class="form-control form-control-sm" aria-label="{{ label }}, time (optional)" :aria-describedby="$id('step-bound', '{{ name }}')" />
+  <div class="field-when">
+    <input type="date" name="{{ name }}_0" x-ref="{{ name }}" x-model="draft.{{ date }}" class="form-control form-control-sm" aria-label="{{ label }}, date" :aria-invalid="Boolean(bounds.{{ name }})" :aria-describedby="$id('step-bound', '{{ name }}')" />
+    <input type="time" name="{{ name }}_1" x-model="draft.{{ time }}" class="form-control form-control-sm" aria-label="{{ label }}, time (optional)" :aria-describedby="$id('step-bound', '{{ name }}')" />
+  </div>
   <div :id="$id('step-bound', '{{ name }}')">
     <small class="text-muted">{{ hint }}</small>
     <p class="step-wrong" role="alert" x-show="bounds.{{ name }}" x-text="bounds.{{ name }}"></p>

@@ -5,8 +5,9 @@ Nothing past changes, so keeping it only makes every undo snapshot (`history.cap
 * completed chains: every step finished, the last one before the cutoff. A chain in progress is never
   touched, not even its old finished steps;
 * single events, and recurring ones whose last start (`until`) has passed, with everything of theirs;
-* times of labels that ended the same way (the labels stay);
-* the changed occurrences (`Skip`, `LabelTimeSkip`) of what goes on repeating;
+* times of labels, and further times of events, that ended the same way (the label stays, and so does an event while one
+  of its times goes on);
+* the changed occurrences (`Skip`, `EventTimeSkip`, `LabelTimeSkip`) of what goes on repeating;
 * the past days' own budgets (`DayBudget`), and when the work calendar was busy (`BusyTime`);
 * undo snapshots older than that (undoing them would bring the old rows back).
 
@@ -23,7 +24,19 @@ from itertools import groupby
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import BusyTime, DayBudget, LabelTime, LabelTimeSkip, Revision, Series, Skip, Step, StepPart
+from ..models import (
+    BusyTime,
+    DayBudget,
+    EventTime,
+    EventTimeSkip,
+    LabelTime,
+    LabelTimeSkip,
+    Revision,
+    Series,
+    Skip,
+    Step,
+    StepPart,
+)
 from . import config
 from .scheduler import replan
 
@@ -37,17 +50,18 @@ class Purged:
     label_times: int = 0
     revisions: int = 0
     days: int = 0
+    event_times: int = 0
 
     def __add__(self, other: Purged) -> Purged:
         return Purged(*(mine + theirs for mine, theirs in zip(astuple(self), astuple(other), strict=True)))
 
     @property
     def changes_plan(self) -> bool:
-        return bool(self.series or self.occurrences or self.label_times)
+        return bool(self.series or self.occurrences or self.label_times or self.event_times)
 
     def __str__(self) -> str:
         return (
-            f"Deleted {self.series} series, {self.label_times} time(s) of labels, "
+            f"Deleted {self.series} series, {self.event_times} time(s) of events, {self.label_times} time(s) of labels, "
             f"{self.occurrences} changed occurrence(s), "
             f"{self.days} day budget(s) and {self.revisions} undo snapshot(s)."
         )
@@ -86,8 +100,8 @@ def _old_chains(before: datetime) -> list[int]:
     return old
 
 
-type Timed = Series | LabelTime
-type Change = Skip | LabelTimeSkip
+type Timed = Series | EventTime | LabelTime
+type Change = Skip | EventTimeSkip | LabelTimeSkip
 
 
 def _length(timed: Timed, change: Change | None = None) -> timedelta:
@@ -139,16 +153,23 @@ def _purge_synced(before: datetime) -> Purged:
 
 def _purge_own(before: datetime) -> Purged:
     """What is older than the history kept; of the events from Google that go on, their old changed occurrences."""
-    events = Series.objects.exclude(kind=Series.Kind.CHAIN).prefetch_related("skips")
+    events = Series.objects.exclude(kind=Series.Kind.CHAIN).prefetch_related("skips", "times__skips")
     times = list(LabelTime.objects.prefetch_related("skips"))
-    series = _old_chains(before) + [event.pk for event in events if _is_over(event, before)]
+    over = [e.pk for e in events if _is_over(e, before) and all(_is_over(given, before) for given in e.times.all())]
+    series = _old_chains(before) + over
+    further = [given for event in events if event.pk not in over for given in event.times.all()]
+    old_further = [given.pk for given in further if _is_over(given, before)]
     old_times = [given.pk for given in times if _is_over(given, before)]
     changes = [pk for event in events if event.pk not in series for pk in _old_changes(event, before)]
+    further_changes = [pk for given in further if given.pk not in old_further for pk in _old_changes(given, before)]
     label_changes = [pk for given in times if given.pk not in old_times for pk in _old_changes(given, before)]
     Series.objects.filter(pk__in=series).delete()  # their steps, parts and changes go with them
     LabelTime.objects.filter(pk__in=old_times).delete()
+    EventTime.objects.filter(pk__in=old_further).delete()
     Skip.objects.filter(pk__in=changes).delete()
+    EventTimeSkip.objects.filter(pk__in=further_changes).delete()
     LabelTimeSkip.objects.filter(pk__in=label_changes).delete()
     days, _ = DayBudget.objects.filter(date__lt=timezone.localdate(before)).delete()
     revisions, _ = Revision.objects.filter(created__lt=before).delete()
-    return Purged(len(series), len(changes) + len(label_changes), len(old_times), revisions, days)
+    occurrences = len(changes) + len(further_changes) + len(label_changes)
+    return Purged(len(series), occurrences, len(old_times), revisions, days, len(old_further))

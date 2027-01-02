@@ -363,23 +363,16 @@ class SeriesRetime(models.Model):
         return f"{self.series.title} from {self.effective_from:%Y-%m-%d %H:%M}: {self.shift_minutes:+d} min"
 
 
-class LabelTime(models.Model):
-    """Time a label covers: once, or repeating (with an `rrule`). It is moved, skipped and resized like an event, but takes
-    no time: it only says where the label's chains may go."""
+class GivenTime(models.Model):
+    """A time that something has besides its own row: of an event (`EventTime`) or of a label (`LabelTime`)."""
 
-    label = models.ForeignKey(
-        Label, on_delete=models.CASCADE, related_name="times", limit_choices_to={"all_time": False}
-    )
     start = models.DateTimeField()
     duration_minutes = models.PositiveIntegerField()
     rrule = models.CharField(max_length=500, blank=True, help_text="An RFC 5545 rule. Without one it happens once.")
     until = models.DateTimeField(null=True, blank=True, help_text="The last start. Without one it repeats forever.")
 
     class Meta:
-        ordering = ["label_id", "start", "pk"]
-
-    def __str__(self) -> str:
-        return self.label.name
+        abstract = True
 
     @property
     def repeats(self) -> bool:
@@ -388,17 +381,98 @@ class LabelTime(models.Model):
     def clean(self) -> None:
         if self.rrule:
             check_rule(self.rrule)
+
+
+class ChangedOccurrence(models.Model):
+    """One occurrence of a `GivenTime` that you changed: left out, or moved or resized this once (like `Skip`)."""
+
+    original_start = models.DateTimeField()
+    moved_to = models.DateTimeField(null=True, blank=True, help_text="Empty: left out.")
+    duration_minutes = models.PositiveIntegerField(null=True, blank=True, help_text="Empty: its usual length.")
+
+    class Meta:
+        abstract = True
+
+
+class ChangedTime(models.Model):
+    """Another time for "this and following" occurrences of a `GivenTime` (like `SeriesRetime`)."""
+
+    effective_from = models.DateTimeField()
+    shift_minutes = models.IntegerField(default=0)
+    duration_minutes = models.PositiveIntegerField()
+
+    class Meta:
+        abstract = True
+
+
+class EventTime(GivenTime):
+    """Another time of a recurring event, besides the one in its `Series` row: gym on Tue and Thu at 20:00 (the series),
+    and on Sat at 17:00 (this). It always repeats. What you change of it is its own, the rest is the event's."""
+
+    series = models.ForeignKey(
+        Series, on_delete=models.CASCADE, related_name="times", limit_choices_to={"kind": "recurring"}
+    )
+    rrule = models.CharField(max_length=500, help_text="An RFC 5545 rule.")
+
+    class Meta:
+        ordering = ["series_id", "start", "pk"]
+
+    def __str__(self) -> str:
+        return self.series.title
+
+    def clean(self) -> None:
+        super().clean()
+        if self.series_id and (self.series.kind != Series.Kind.RECURRING or self.series.imported):
+            raise ValidationError("Only repeating events that aren't synced can have more than one time.")
+
+
+class EventTimeSkip(ChangedOccurrence):
+    time = models.ForeignKey(EventTime, on_delete=models.CASCADE, related_name="skips")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["time", "original_start"], name="planner_event_time_skip_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.time} {self.original_start:%Y-%m-%d %H:%M}"
+
+
+class EventTimeRetime(ChangedTime):
+    time = models.ForeignKey(EventTime, on_delete=models.CASCADE, related_name="retimes")
+
+    class Meta:
+        ordering = ["time_id", "effective_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["time", "effective_from"], name="planner_event_time_retime_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.time} from {self.effective_from:%Y-%m-%d %H:%M}: {self.shift_minutes:+d} min"
+
+
+class LabelTime(GivenTime):
+    """Time a label covers: once, or repeating (with an `rrule`). It is moved, skipped and resized like an event, but takes
+    no time: it only says where the label's chains may go."""
+
+    label = models.ForeignKey(
+        Label, on_delete=models.CASCADE, related_name="times", limit_choices_to={"all_time": False}
+    )
+
+    class Meta:
+        ordering = ["label_id", "start", "pk"]
+
+    def __str__(self) -> str:
+        return self.label.name
+
+    def clean(self) -> None:
+        super().clean()
         if self.label_id and self.label.all_time:
             raise ValidationError(f'"{self.label}" covers all time, so it has no times of its own.')
 
 
-class LabelTimeSkip(models.Model):
-    """One occurrence of a label's time that you changed: left out, or moved or resized this once (like `Skip`)."""
-
+class LabelTimeSkip(ChangedOccurrence):
     time = models.ForeignKey(LabelTime, on_delete=models.CASCADE, related_name="skips")
-    original_start = models.DateTimeField()
-    moved_to = models.DateTimeField(null=True, blank=True, help_text="Empty: left out.")
-    duration_minutes = models.PositiveIntegerField(null=True, blank=True, help_text="Empty: its usual length.")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["time", "original_start"], name="planner_label_skip_unique")]
@@ -407,13 +481,8 @@ class LabelTimeSkip(models.Model):
         return f"{self.time} {self.original_start:%Y-%m-%d %H:%M}"
 
 
-class LabelTimeRetime(models.Model):
-    """Another time for "this and following" occurrences of a label's time (like `SeriesRetime`)."""
-
+class LabelTimeRetime(ChangedTime):
     time = models.ForeignKey(LabelTime, on_delete=models.CASCADE, related_name="retimes")
-    effective_from = models.DateTimeField()
-    shift_minutes = models.IntegerField(default=0)
-    duration_minutes = models.PositiveIntegerField()
 
     class Meta:
         ordering = ["time_id", "effective_from"]

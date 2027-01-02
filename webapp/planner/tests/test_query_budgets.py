@@ -46,6 +46,11 @@ class PlannerData(QueryBudgetCase):
                 rrule="FREQ=DAILY",
                 color="#0666c0",
             )
+            further = Series.objects.get(title=f"Stream {self.n}").times.create(
+                start=timezone.now() + timedelta(hours=2), duration_minutes=30, rrule="FREQ=DAILY"
+            )
+            further.skips.create(original_start=timezone.now() + timedelta(days=1, hours=2))
+            further.retimes.create(effective_from=timezone.now() + timedelta(days=9), duration_minutes=45)
             label = Label.objects.create(name=f"Evenings {self.n}")
             evenings = label.times.create(start=timezone.now(), duration_minutes=600, rrule="FREQ=DAILY")
             evenings.skips.create(original_start=timezone.now())
@@ -87,9 +92,9 @@ class PlannerQueryBudgets(PlannerData):
     def test_agenda(self) -> None:
         self.grow(1)
         # the session and the user, the settings and the days' own budgets, then the series, steps, skips, step parts,
-        # chain dependencies and retimes, which labels a label leaves out, and the labels' times with their skips and
-        # retimes
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_list")), 14)
+        # chain dependencies and retimes, which labels a label leaves out, and the labels' and the events' further times,
+        # each with their skips and retimes
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_list")), 17)
 
     def test_a_stale_plan_is_brought_up_to_date_in_a_constant_number_of_queries(self) -> None:
         self.settled = False  # steps added without a re-plan: the page has to sync the stored plan
@@ -99,12 +104,12 @@ class PlannerQueryBudgets(PlannerData):
         self.count(lambda: self.client.get(reverse("planner:series_list")))
         self.grow(6)
         queries = self.count(lambda: self.client.get(reverse("planner:series_list")))
-        self.assertLessEqual(queries, 28)
+        self.assertLessEqual(queries, 34)
 
     def test_week(self) -> None:
         self.grow(1)
         # the same loads as the agenda, and the settings of the look: the grid is laid out in memory
-        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 15)
+        self.assert_budget(lambda: self.client.get(reverse("planner:week")), 18)
 
     @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_WORK_CALENDAR_ID="me@example.com")
     def test_week_with_a_work_calendar(self) -> None:
@@ -118,30 +123,39 @@ class PlannerQueryBudgets(PlannerData):
             )
             replan()
             with self.subTest(name):
-                self.assert_budget(lambda: self.client.get(reverse("planner:week")), 18)
+                self.assert_budget(lambda: self.client.get(reverse("planner:week")), 21)
 
     def test_year(self) -> None:
         self.grow(1)
         # the same loads as the week: the timeline is laid out in memory
-        self.assert_budget(lambda: self.client.get(reverse("planner:year")), 14)
+        self.assert_budget(lambda: self.client.get(reverse("planner:year")), 17)
 
     def test_series_detail(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         # the same loads: the page picks its series from them
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 14)
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 17)
+
+    def test_an_events_page(self) -> None:
+        self.grow(1)
+        event = Series.objects.filter(kind=Series.Kind.RECURRING).first()
+        assert event is not None
+        # the same loads as a project's
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(event.pk,))), 17)
+        # and in a transaction (2), with the event and what it is asked before it is deleted: nothing for each of its times
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_edit", args=(event.pk,))), 20)
 
     def test_a_schedule(self) -> None:
         self.grow(1)
         label = Label.objects.get(name="Evenings 1")
         # the week beside the form takes the same loads as the week itself
-        self.assert_budget(lambda: self.client.get(reverse("planner:label_edit", args=(label.pk,))), 23)
+        self.assert_budget(lambda: self.client.get(reverse("planner:label_edit", args=(label.pk,))), 26)
 
     def test_a_projects_form(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         # the week beside it, with the hours of every schedule it can choose, takes the same loads as the week itself
-        self.assert_budget(lambda: self.client.get(reverse("planner:series_edit", args=(chain.pk,))), 23)
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_edit", args=(chain.pk,))), 26)
 
     @override_settings(GOOGLE_SERVICE_ACCOUNT_FILE="/keys/google.json", GOOGLE_CALENDAR_ID="planner@example.com")
     def test_settings(self) -> None:
@@ -171,7 +185,7 @@ class PlannerQueryBudgets(PlannerData):
         self.assertEqual(small, big)
         # the savepoint, the loads, the new parts, the steps' summary and the release; moved or removed
         # parts add one update and one delete, never one per row
-        self.assertLessEqual(big, 14)
+        self.assertLessEqual(big, 17)
 
 
 class PlannerWriteQueryBudgets(PlannerData):
@@ -198,7 +212,7 @@ class PlannerWriteQueryBudgets(PlannerData):
         # the session and the user, two snapshots (each model once, and once what series wait for and labels leave
         # out), the steps before and after for the message, the budget as it was, the budget's write, the re-plan, the
         # revision and the old ones, and the savepoints
-        self.assertLessEqual(small, 57)
+        self.assertLessEqual(small, 66)
 
     def test_a_snapshot_without_links(self) -> None:
         # one query for each model, and one for each of the two links however empty
@@ -233,27 +247,27 @@ class PlannerMcpQueryBudgets(PlannerData):
     def test_plan(self) -> None:
         self.grow(1)
         self.assert_budget(
-            self.tool("planner_plan"), 13
+            self.tool("planner_plan"), 16
         )  # the token and its user, the settings, the days' own budgets, the loads
 
     def test_series(self) -> None:
         self.grow(1)
-        self.assert_budget(self.tool("planner_series"), 13)  # the same
+        self.assert_budget(self.tool("planner_series"), 16)  # the same
 
     def test_steps(self) -> None:
         self.grow(1)
         chain = Series.objects.get(title="Chain 1")
         self.assert_budget(
-            self.tool("planner_steps", series=f"s{chain.pk}"), 14
+            self.tool("planner_steps", series=f"s{chain.pk}"), 17
         )  # the same, and the chain looked up by its id
 
     def test_free_time(self) -> None:
         self.grow(1)
-        self.assert_budget(self.tool("planner_free_time"), 13)  # the same: the gaps are found in memory
+        self.assert_budget(self.tool("planner_free_time"), 16)  # the same: the gaps are found in memory
 
     def test_what_if(self) -> None:
         self.grow(1)
         concert = {"title": "Concert", "kind": "single", "priority": 90, "start": "2030-01-07 18:00", "minutes": 60}
         self.assert_budget(
-            self.tool("planner_what_if", add=[concert]), 14
+            self.tool("planner_what_if", add=[concert]), 17
         )  # the same: both plans are solved in memory, nothing is written; and the colours in use, for the new one's

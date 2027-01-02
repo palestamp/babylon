@@ -1,0 +1,68 @@
+{# when a new event, or a time of one (`series`), is (`form`) and how it repeats (`repeat.js`); a new event may happen once, a single one has no repeat. Within an `x-data` with `kind` #}
+<div class="schedule-stack">
+  <div class="schedule-when">
+    {% include './field_when.html' with field=form.start needed=True %}
+    {% include './field.html' with field=form.duration_minutes %}
+  </div>
+
+  {% if not series or series.kind == 'recurring' %}
+  <div class="schedule-repeat" x-data="repeatPicker">
+    <div>
+      {{ form.rrule.errors }}
+      {{ form.rrule }}
+      <div class="form-group">
+        <label for="{{ form.rrule.auto_id }}_choice">Repeat:</label>
+        <select id="{{ form.rrule.auto_id }}_choice" class="form-control repeat-choice" x-ref="repeat" x-model="repeat" @change="repeat = $event.target.value; choose()">
+          {% if not series %}<option value="">Never</option>{% endif %}
+          <option value="FREQ=DAILY">Daily</option>
+          <option value="FREQ=WEEKLY">Weekly</option>
+          <option value="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR">Weekdays</option>
+          <option value="FREQ=WEEKLY;INTERVAL=2">Every two weeks</option>
+          <option value="FREQ=MONTHLY">Monthly</option>
+          <option value="custom">Custom</option>
+          <option value="other" x-ref="other">Current rule</option>
+        </select>
+      </div>
+      <div class="form-group repeat-custom" x-show="repeat === 'custom'" @input="write()" @change="write()">
+        <div class="repeat-line">
+          <label for="{{ form.rrule.auto_id }}_every">Every</label>
+          <div class="repeat-fields">
+            <input type="number" id="{{ form.rrule.auto_id }}_every" class="form-control repeat-every" min="1" max="99" required :disabled="repeat !== 'custom'" x-model.number="every" />
+            <select class="form-control" aria-label="Days, weeks, months or years" x-model="unit">
+              <option value="DAILY" x-text="every === 1 ? 'day' : 'days'">days</option>
+              <option value="WEEKLY" x-text="every === 1 ? 'week' : 'weeks'">weeks</option>
+              <option value="MONTHLY" x-text="every === 1 ? 'month' : 'months'">months</option>
+              <option value="YEARLY" x-text="every === 1 ? 'year' : 'years'">years</option>
+            </select>
+          </div>
+        </div>
+        <div class="repeat-line repeat-days" x-show="unit === 'WEEKLY'">
+          <span>On</span>
+          {{ form.rule_day_boxes }}
+        </div>
+        <div class="repeat-line" x-show="unit === 'MONTHLY'">
+          <label for="{{ form.rrule.auto_id }}_place">On</label>
+          <div class="repeat-fields">
+            <select id="{{ form.rrule.auto_id }}_place" class="form-control" x-model="place">
+              <option value="">the same date</option>
+              <option value="1">the first</option>
+              <option value="2">the second</option>
+              <option value="3">the third</option>
+              <option value="4">the fourth</option>
+              <option value="-1">the last</option>
+            </select>
+            <select class="form-control" aria-label="Weekday" x-show="place" x-model="day">
+              {% for value, name in form.rule_days %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <small class="text-muted" x-show="hint" x-text="hint"></small>
+      </div>
+      <p class="text-muted small" x-show="repeat === 'other'">These fields can't show this event's rule: <span x-text="other"></span>. Choose another option to replace it.</p>
+    </div>
+    <div x-show="repeat">
+      {% include './field_when.html' with field=form.until %}
+    </div>
+  </div>
+  {% endif %}
+</div>

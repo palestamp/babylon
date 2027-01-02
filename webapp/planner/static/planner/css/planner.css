@@ -28,7 +28,7 @@
   font-size: var(--fs);
   line-height: 1.45;
   font-feature-settings: "cv11", "ss03";
-  font-synthesis: style; /* the sans has no italic of its own: labels and notes lean */
+  font-synthesis: style; /* the sans has no italic of its own: notes lean */
   font-variant-numeric: lining-nums;
   letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
@@ -396,13 +396,24 @@
   margin-bottom: 0.9rem;
 }
 
+/* a label leads, in semibold above its field, and its hint (muted) follows */
 .planner .form-group > label,
-.planner .form-group > .step-line > label {
+.planner .form-group > .step-line > label,
+.planner .add-field,
+.planner .step-panel label,
+.step-bound legend {
   display: block;
   margin-bottom: 0.1rem;
-  color: var(--muted);
+  color: var(--ink);
   font-size: var(--fs-small);
-  font-style: italic;
+  font-weight: 600;
+}
+
+.planner .add-field > .form-control,
+.planner .step-panel label > .form-control {
+  display: block;
+  margin-top: 0.1rem;
+  font-weight: 400;
 }
 
 .planner .errorlist {
@@ -413,7 +424,7 @@
   list-style: none;
 }
 
-/* ---- labels instead of chips: italic words joined by dashes ---- */
+/* ---- labels instead of chips: italic words with slashes between them ---- */
 .planner .chip {
   display: inline;
   padding: 0;
@@ -441,10 +452,11 @@
   font-size: var(--fs-small);
 }
 
-.planner .chips > :not(template) ~ :not(template)::before {
-  content: "–";
-  display: inline-block;
-  margin-right: 0.45rem;
+/* a slash: the labels themselves have dashes ("20:00–22:00"), commas ("Tue, Thu") and dots ("Earliest start · 4 Jan") */
+.planner .chips > :not(template):has(~ :not(template))::after {
+  content: "/";
+  display: inline-block; /* (not underlined with a link) */
+  margin-left: 0.45rem;
   color: var(--faint);
   font-style: normal;
   font-weight: 400;
@@ -627,6 +639,13 @@
 /* what a line offers is text, or a list of them is a wall of boxes */
 .planner-item .planner-actions {
   gap: 0.2rem 1.1rem;
+}
+
+.planner .planner-actions a.btn-link {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0;
+  font-size: var(--fs-small); /* as the button beside it (site.css makes links larger) */
 }
 
 /* ---- week ---- */
@@ -1362,28 +1381,91 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-weight: 650;
 }
 
-/* "Every 2 weeks / On Mon, Thu": a line reads as a sentence */
-.repeat-line {
+/* when an event is (`partials/event_schedule.html`): one stack of groups, 20px apart, each field as wide as what goes in it */
+.schedule-stack,
+.schedule-repeat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.schedule-stack {
+  margin-bottom: 0.9rem;
+}
+
+.planner .schedule-stack .form-group {
+  margin-bottom: 0;
+}
+
+.schedule-stack small {
+  display: block;
+  margin-top: 3px;
+  max-width: 390px;
+  text-wrap: pretty;
+}
+
+/* the duration beside the start, and below it where there is no room */
+.schedule-when {
   display: flex;
   flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.schedule-when > .form-group:first-child {
+  width: min(100%, 290px);
+}
+
+.planner-form .schedule-stack .step-line:has(+ .field-when) {
+  max-width: 290px;
+}
+
+.schedule-stack .field-when,
+.step-panel .field-when {
+  display: grid;
+  max-width: 290px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.planner .schedule-stack .repeat-choice {
+  width: 165px; /* as the date above it */
+}
+
+/* "Every 2 weeks / On Mon, Thu": a line reads as a sentence */
+.repeat-line {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
   align-items: baseline;
-  gap: 0.3rem 0.7rem;
-  margin-bottom: 0.5rem;
+  margin-top: 8px;
   font-size: var(--fs-small);
 }
 
 .repeat-line > :first-child {
-  flex: 0 0 2.6rem;
   margin: 0;
 }
 
-.repeat-line > .days {
-  flex: 1 1 0;
+.repeat-custom > small {
+  display: block;
+  margin-top: 7px;
 }
 
-.planner .repeat-line select {
-  flex: 0 1 auto;
+.repeat-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+}
+
+.planner .repeat-fields select {
   width: auto;
+}
+
+.planner .repeat-fields .repeat-every {
+  width: 54px;
+}
+
+.planner .repeat-fields .repeat-every + select {
+  width: 84px;
 }
 
 .planner-form-end {
@@ -1610,13 +1692,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   font-size: 1.1rem;
 }
 
-/* a label leads, its hint (muted) follows */
-.planner .planner-form .form-group > label,
-.planner .planner-form .form-group > .step-line > label,
-.planner .planner-form .split-line label {
-  color: var(--ink);
-}
-
 /* a field is about as wide as what goes in it */
 .planner-form input[type="number"] {
   max-width: 6rem;
@@ -1649,29 +1724,49 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   flex-grow: 1.6;
 }
 
-/* "[x] Allow splitting into blocks of at least 45 min": what a choice brings stands on its line */
-.split-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.3rem;
+/* fingers: fields high enough to hit, and large enough that a phone doesn't zoom in on them */
+@media (pointer: coarse) {
+  .planner .planner-form .form-control.form-control {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .planner .repeat-fields .repeat-every + select {
+    width: 95px;
+  }
+
+  .schedule-stack .days {
+    max-width: 308px;
+  }
+}
+
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .repeat-days {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* what comes of a step's duration: right under the last of its fields */
+.step-sizes > * {
+  display: block;
+  margin: -0.7rem 0 0.9rem;
+}
+
+/* "[x] Allow splitting": a choice reads beside its box, its hint below */
+.check-line {
   font-size: var(--fs-small);
 }
 
-.split-line label {
+.check-line label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
-  font-style: italic;
 }
 
-.split-line input[type="checkbox"] {
+.check-line input[type="checkbox"] {
   position: static;
-  margin: 0 0.2rem 0 0;
-  vertical-align: middle;
-}
-
-.split-line input[type="number"] {
-  display: inline-block;
-  width: 4.5rem;
+  margin: 0;
 }
 
 .planner-form fieldset.form-group {
@@ -1684,13 +1779,14 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
 .planner-form details > summary {
   cursor: pointer;
   font-size: var(--fs-small);
-  font-style: italic;
+  font-weight: 600;
 }
 
 /* a list is as tall as the blanks beside it, with its words where theirs begin (site.css makes lists taller) */
 .planner .planner-form select.form-control {
   height: auto !important;
   padding: 0.1rem 1.25rem 0.1rem 0.25rem;
+  color: var(--ink);
 }
 
 .planner-form-row {
@@ -2313,6 +2409,11 @@ button.week-event.assumed {
   --stripe: 39%; /* stands out while a block is dragged */
 }
 
+/* the rest of a block that is dragged, until it is saved or put back: the ghost shows where it goes */
+.week-event:is(.away, .lifted) + .week-rest:not(.ghost) {
+  visibility: hidden;
+}
+
 .week-rest.ghost {
   position: fixed;
   z-index: 7;
@@ -2454,6 +2555,82 @@ button.week-event.assumed {
 
 .steps-head + .steps {
   margin-top: 0.2rem;
+}
+
+/* the times of an event: lines that open as the steps do, without a number */
+.event-times {
+  margin: 0.5rem 0;
+}
+
+.times-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.planner .times-head h4 {
+  margin: 0;
+  font-size: 1.1rem; /* as the other sections of the form */
+}
+
+.event-times > .step {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.event-times .step-more[open] > .step-row {
+  padding-right: 0.5rem;
+}
+
+.event-times .step-title {
+  flex: 1 1 0;
+}
+
+.event-times .step-detail {
+  padding-top: 0.4rem;
+}
+
+.planner .event-times .step-row {
+  font-weight: 400; /* (its title is bold by itself) */
+}
+
+.time-edit {
+  text-decoration: underline;
+}
+
+.step-more[open] .time-edit {
+  display: none;
+}
+
+/* not saved yet: said in words, and by the line at its side */
+.time-unsaved {
+  color: var(--accent);
+}
+
+.event-times .is-unsaved .step-more {
+  --edge: var(--accent);
+  border-left-width: 3px;
+}
+
+.event-times .is-unsaved .step-row,
+.event-times .is-unsaved .step-detail {
+  padding-left: calc(0.9rem - 2px); /* so that the words don't move */
+}
+
+.event-times .is-deleted .step-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.event-times fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.event-times .is-deleted fieldset {
+  opacity: 0.5;
 }
 
 .step-name {
@@ -2676,7 +2853,8 @@ button.week-event.assumed {
 }
 
 /* ---- what you do to a step: in the week's dialog and under its line on the project's page ---- */
-.planner .step-panel h4 {
+.planner .step-panel h4,
+.planner .event-times h5 {
   margin: 0;
   font-family: var(--ui);
   font-size: var(--fs);
@@ -2690,7 +2868,8 @@ button.week-event.assumed {
   margin: 0;
 }
 
-.step-panel .step-section {
+.step-panel .step-section,
+.event-times .step-section {
   margin-top: 0.8rem;
   padding-top: 0.7rem;
   border-top: 1px solid var(--hair);
@@ -2984,27 +3163,15 @@ button.week-event.assumed {
 }
 
 /* the editors: the fields of the "Edit step" form */
-.step-panel label,
-.step-bound legend {
-  display: block;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-small);
-  font-style: italic;
-}
-
-.step-panel label > .form-control {
-  display: block;
-  font-style: normal;
-}
-
 .step-panel .form-control {
   width: 100%;
   min-width: 0;
 }
 
-.step-panel select.form-control {
+.planner .step-panel select.form-control {
+  height: auto !important; /* as the blank beside it (site.css makes lists taller) */
   min-height: 0;
+  color: var(--ink);
   padding-block: 0.1rem;
   padding-left: 0.25rem;
 }
@@ -3029,18 +3196,28 @@ button.week-event.assumed {
 .step-bounds {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.8rem 1.4rem;
-  padding-top: 0.4rem;
+  gap: 12px 20px;
+  padding-top: 0.8rem;
 }
 
-.step-fields > label {
-  flex: 1 1 8rem;
-  align-self: flex-end;
+/* each as wide as what goes in it */
+.step-fields > .field-when {
+  flex: 0 0 min(100%, 290px);
 }
 
+.step-fields input[type="number"] {
+  width: 96px;
+}
+
+.step-fields select.form-control {
+  width: auto;
+}
+
+/* side by side only where a date and its time fit in each */
 .step-bound {
-  flex: 1 1 10rem;
+  flex: 1 1 230px;
   min-width: 0;
+  max-width: 290px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -3052,7 +3229,7 @@ button.week-event.assumed {
 }
 
 .step-bound legend .btn {
-  font-style: normal;
+  font-weight: 400;
 }
 
 .step-bound small {
@@ -3109,8 +3286,9 @@ button.week-event.assumed {
     top: 0;
   }
 
-  .planner .step-panel .form-control.form-control {
-    min-height: 40px;
+  .planner .step-panel .form-control.form-control,
+  .planner .week-new .form-control.form-control {
+    min-height: 44px;
     font-size: 16px;
   }
 }
@@ -3124,6 +3302,17 @@ button.week-event.assumed {
   .step-title {
     flex-basis: 100%;
     overflow-wrap: anywhere;
+  }
+
+  /* "Edit" stays beside the time, the rest goes under it */
+  .event-times .step-facts,
+  .time-unsaved {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .event-times .step-facts:empty {
+    display: none;
   }
 
   /* under the title, one after the other */
@@ -3804,10 +3993,6 @@ button.week-event.assumed {
   pointer-events: none;
 }
 
-.add-field {
-  display: block;
-}
-
 .add-when {
   display: contents;
 }
@@ -3842,8 +4027,12 @@ button.week-event.assumed {
   margin: 0;
 }
 
-.add-field {
+.planner .add-field {
   margin-bottom: 0.8rem;
+}
+
+.week-new .modal-head {
+  margin-bottom: 0.6rem;
 }
 
 /* ---- what a change did, folded into its message ---- */

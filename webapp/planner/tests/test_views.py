@@ -201,7 +201,7 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
     def test_new_series_form_and_create(self) -> None:
         page = self.client.get(reverse("planner:series_new"))
         self.assertContains(page, ':value="kind"')
-        self.assertContains(page, 'id="repeat"')
+        self.assertContains(page, "repeat-choice")
 
         response = self.post(
             "planner:series_new",
@@ -229,17 +229,18 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         page = self.client.get(reverse("planner:series_edit", args=[series.pk]))
         self.assertContains(page, "Edit event</h3>")
         self.assertContains(page, "&larr; Work</a>")
-        response = self.post(
-            "planner:series_edit",
-            series.pk,
-            title="Job",
-            kind="recurring",
-            priority="60",
-            color=PRESET,
-            start_0="2026-12-07",
-            start_1="09:00",
-            duration_minutes="540",
-            rrule="FREQ=DAILY",
+        response = self.client.post(
+            reverse("planner:series_edit", args=[series.pk]),
+            {
+                "title": "Job",
+                "kind": "recurring",
+                "priority": "60",
+                "color": PRESET,
+                "time-first-start_0": "2026-12-07",
+                "time-first-start_1": "09:00",
+                "time-first-duration_minutes": "540",
+                "time-first-rrule": "FREQ=DAILY",
+            },
         )
 
         self.assertRedirects(response, reverse("planner:series_detail", args=[series.pk]))
@@ -382,10 +383,10 @@ class PlannerPageActionTests(FrozenClockMixin, TestCase):
         start = page.context["occurrences"][0][0].start.isoformat()
 
         self.post("planner:occurrence_skip", work.pk, start=start)
-        skipped = self.client.get(reverse("planner:series_detail", args=[work.pk]))
+        skipped = self.client.get(reverse("planner:series_edit", args=[work.pk]))
         self.post("planner:occurrence_restore", Skip.objects.get().pk)
 
-        self.assertEqual(len(skipped.context["skips"]), 1)
+        self.assertEqual(len(skipped.context["times"][0].skips), 1)
         self.assertContains(skipped, "restore")
         self.assertFalse(Skip.objects.exists())
 

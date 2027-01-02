@@ -6,11 +6,11 @@ from datetime import date, datetime, timedelta
 
 from django.utils import timezone
 
-from ..models import Label, LabelTime, LabelTimeRetime, Series, SeriesRetime, Skip, Step
+from ..models import EventTime, EventTimeRetime, Label, LabelTime, LabelTimeRetime, Series, SeriesRetime, Skip, Step
 from ..solver import quoted
 from .local_time import wall
 from .scheduler import Plan, Snapshot
-from .windows import lasting
+from .windows import day_said, lasting
 
 
 @dataclass
@@ -81,10 +81,10 @@ UNITS = {"DAILY": "day", "WEEKLY": "week", "MONTHLY": "month", "YEARLY": "year"}
 PLACES = {"1": "first", "2": "second", "3": "third", "4": "fourth", "-1": "last"}
 
 
-def repeats(series: Series) -> str:
-    """How often an event repeats, in the words of its form: "Weekdays", "Mon, Wed", "Every two months on the last Friday".
+def repeats(series: Series | EventTime) -> str:
+    """How often an event, or one of its times, repeats, in the words of its form: "Weekdays", "Mon, Wed", "Every two months on the last Friday".
     "Custom" is a rule the form can't say either."""
-    if series.kind != Series.Kind.RECURRING:
+    if isinstance(series, Series) and series.kind != Series.Kind.RECURRING:
         return "Never"
     parts = dict(piece.split("=", 1) for piece in series.rrule.upper().split(";") if "=" in piece)
     parts.pop("WKST", None)  # where a week begins: says nothing when it repeats every week
@@ -104,6 +104,30 @@ def repeats(series: Series) -> str:
         return {"Mon–Fri": "Weekdays", "Mon–Sun": "Daily"}.get(on, on)
     often = {"DAILY": "Daily", "WEEKLY": "Weekly", "MONTHLY": "Monthly", "YEARLY": "Yearly"}[unit]
     return f"{often} on {on}" if on else often
+
+
+def _among_times(timed: Series | EventTime) -> str:
+    """How often a time repeats, where the day is what tells it from the others: "Sat" rather than "Weekly"."""
+    often = repeats(timed)
+    return f"{wall(timed.start):%a}" if often == "Weekly" and timed.start is not None else often
+
+
+def repeats_at(series: Series, further: list[EventTime]) -> str:
+    """How often an event repeats, with its `further` times: "Tue, Thu; Sat"."""
+    if not further:
+        return repeats(series)
+    return "; ".join(dict.fromkeys([_among_times(series), *map(_among_times, further)]))
+
+
+def event_time_said(timed: Series | EventTime) -> str:
+    """When a time of an event is, as you gave it: "Tue, Thu, 20:00–22:00, until 5 Jan 2027", or of a single event
+    "Fri 8 Jan, 20:00–22:00"."""
+    assert timed.start is not None and timed.duration_minutes is not None
+    start = wall(timed.start)
+    until = wall(timed.until) if timed.until is not None else None
+    ends = f", until {until.day} {until:%b %Y}" if until is not None else ""
+    often = day_said(start.date()) if isinstance(timed, Series) and not timed.rrule else _among_times(timed)
+    return f"{often}, {start:%H:%M}–{start + timedelta(minutes=timed.duration_minutes):%H:%M}{ends}"
 
 
 def _repeat_days(unit: str, days: list[str]) -> str | None:
@@ -138,14 +162,14 @@ def label_rows(now: datetime) -> list[LabelRow]:
     return rows
 
 
-def retime_said(retime: SeriesRetime | LabelTimeRetime) -> str:
+def retime_said(retime: SeriesRetime | EventTimeRetime | LabelTimeRetime) -> str:
     """A change of this and the following ones: "starts 30 minutes later, lasts 1 hour"."""
     shift = retime.shift_minutes
     starts = f"starts {lasting(abs(shift))} {'later' if shift > 0 else 'earlier'}, " if shift else ""
     return f"{starts}lasts {lasting(retime.duration_minutes)}"
 
 
-def retime_rows[R: (SeriesRetime, LabelTimeRetime)](
+def retime_rows[R: (SeriesRetime, EventTimeRetime, LabelTimeRetime)](
     retimes: Iterable[R], until: datetime | None, today: date
 ) -> list[tuple[R, str, bool]]:
     """The changes of a repeating time in words, and whether it is the one that holds today: the latest that has begun,

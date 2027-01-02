@@ -16,6 +16,9 @@ from django.db.models import Model, Prefetch, QuerySet
 from ..models import (
     IMPORTED,
     DayBudget,
+    EventTime,
+    EventTimeRetime,
+    EventTimeSkip,
     Label,
     LabelTime,
     LabelTimeRetime,
@@ -44,6 +47,9 @@ MODELS = (
     Skip,
     Setting,
     SeriesRetime,
+    EventTime,
+    EventTimeSkip,
+    EventTimeRetime,
     DayBudget,
 )
 UNNAMED = ("Series", "Step", "StepPart", "Skip", "Setting", "SeriesRetime", "DayBudget")  # the lists of old revisions
