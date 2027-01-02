@@ -296,9 +296,9 @@ class TestTimelineWithFakeApi(TimelineCase):
         self.override = override
         self.open_page()
         self.canvases.get_by_text("Canvas One").click()
-        self.page.wait_for_timeout(300)
+        expect(self.page.locator("#timeline")).to_contain_text("Event of canvas 1")  # (the page loads some by itself)
         loads = self.calls.count(("GET", "/events/"))
-        with self.page.expect_response(re.compile(r"/events/\?")):
+        with self.page.expect_response(re.compile(r"/events/\?.*canvas_id=1")):
             self.page.locator(".saved-search-item input[type=checkbox]").click()
         self.assertTrue(connected)
         self.page.wait_for_timeout(300)

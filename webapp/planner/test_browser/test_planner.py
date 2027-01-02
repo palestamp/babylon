@@ -97,10 +97,9 @@ class TestPlanner(BrowserTestCase):
         expect(fields).to_contain_text("Months without a 29th are skipped.")
         fields.get_by_label("On", exact=True).select_option("-1")
         fields.get_by_label("Weekday").select_option("FR")
-        boxes = [
-            fields.locator(f"{name} >> visible=true").first.bounding_box() for name in ("input[type=number]", "select")
-        ]
-        assert boxes[0] is not None and boxes[1] is not None
+        boxes = self.boxes(
+            *(fields.locator(f"{name} >> visible=true").first for name in ("input[type=number]", "select"))
+        )
         self.assertAlmostEqual(boxes[0]["y"] + boxes[0]["height"], boxes[1]["y"] + boxes[1]["height"], delta=1)
         expect(rule).to_have_value("FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR")
         self.assert_accessible()
@@ -159,10 +158,13 @@ class TestPlanner(BrowserTestCase):
     def test_build_a_chain_and_work_through_it(self) -> None:
         self.page.goto(self.url(reverse("planner:series_list")))
         self.page.click("text=New project")
+        expect(self.page.locator("#id_title")).to_be_visible()
+        self.wait_for_scripts()
         self.page.fill("#id_title", "Driving theory")
         self.page.click("button:has-text('Create')")
 
         expect(self.page.locator(".series-title h2")).to_have_text("Driving theory")
+        self.wait_for_scripts()
         for title in ("Signs", "Priority rules"):
             add = self.page.locator("#step-add")
             add.click()
@@ -198,6 +200,8 @@ class TestPlanner(BrowserTestCase):
         self.page.goto(self.url(reverse("planner:series_detail", args=[series.pk])))
         expect(self.page.get_by_role("button", name="Delete event")).to_have_count(0)  # it is on the edit page
         self.page.get_by_role("link", name="Edit event").click()
+        expect(self.page.get_by_role("button", name="Delete event")).to_be_visible()
+        self.wait_for_scripts()
 
         self.accept_dialogs()
         self.page.get_by_role("button", name="Delete event").click()
@@ -552,9 +556,9 @@ class TestPlanner(BrowserTestCase):
 
         self.page.locator(".week-event", has_text="Ch1").click()
         dialog = self.page.locator(".week-detail:visible")
-        whole = dialog.get_by_role("button", name="Complete step").bounding_box()
-        some = dialog.get_by_role("button", name="Log progress").bounding_box()
-        assert whole is not None and some is not None
+        whole, some = self.boxes(
+            *(dialog.get_by_role("button", name=name) for name in ("Complete step", "Log progress"))
+        )
         self.assertAlmostEqual(whole["y"], some["y"], delta=0.1)  # on one line
         self.assertAlmostEqual(whole["height"], some["height"], delta=0.1)
         dialog.get_by_role("button", name="Log progress").click()
@@ -1449,7 +1453,8 @@ class TestPlanner(BrowserTestCase):
         self.assertEqual(len(set(edges)), 1, edges)
         first, second = page.locator("#steps .step").nth(0), page.locator("#steps .step").nth(1)
         said = f"{day:%a} {day.day} {day:%b}"
-        expect(second.locator(".step-due")).to_have_text(f"Deadline {said}")
+        year = f" {day.year}" if day.year != timezone.localdate().year else ""  # only the line says another year
+        expect(second.locator(".step-due")).to_have_text(f"Deadline {said}{year}")
         second.locator("summary").click()
         expect(second.locator(".step-window")).to_contain_text(said)
         expect(second.get_by_role("button", name="Edit description and dates")).to_have_count(0)  # "Edit step" has them
@@ -1610,9 +1615,11 @@ class TestPlanner(BrowserTestCase):
                 if not drop:
                     self.page.keyboard.press("Escape")
                     self.assertEqual(block.bounding_box(), before)
+                    self.page.wait_for_timeout(100)  # a hand lets go later: that is no click, which would open it
                 else:
                     expect(self.page.locator(".week-drag-time")).to_have_text("From 09:00 · 2 h")
                 self.page.mouse.up()
+                expect(self.page.locator(".week-modal")).to_have_count(0)
 
         expect(block).to_have_attribute("data-minutes", "120")  # saved
         expect(block).to_contain_text("09:00–11:00")

@@ -184,8 +184,8 @@ class TestLists(BrowserTestCase):
         self.page.goto(self.url(reverse("library:list_detail", args=[lst.id])))
         rows = self.page.locator("#list-books [data-book-id]")
         expect(rows).to_have_count(3)
-        rows.nth(2).locator(".drag-handle").drag_to(rows.nth(0))
-        self.page.wait_for_timeout(500)
+        with self.page.expect_response(re.compile(r"/move$")):
+            rows.nth(2).locator(".drag-handle").drag_to(rows.nth(0))
         self.page.reload()
         order = [
             int(i)

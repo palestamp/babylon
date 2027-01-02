@@ -1,6 +1,7 @@
 """The year page: a section per month, its weeks in five slots."""
 
 from datetime import datetime, time, timedelta
+from unittest.mock import patch
 
 from django.urls import reverse
 from django.utils import timezone
@@ -22,7 +23,14 @@ class TestYear(BrowserTestCase):
             duration_minutes=minutes,
         )
 
+    def in_december(self) -> None:
+        """It is December 2026: what is over by now would not be on the page."""
+        clock = patch("django.utils.timezone.now", return_value=timezone.make_aware(datetime(2026, 12, 15, 12)))
+        clock.start()
+        self.addCleanup(clock.stop)
+
     def test_weeks_and_guides_line_up_in_every_month_and_fit_a_phone(self) -> None:
+        self.in_december()
         self.event(timezone.make_aware(datetime(2027, 3, 10, 12)), 120)
         self.page.goto(self.url(reverse("planner:year") + "?month=2026-12"))
         expect(self.page.locator("#year-head h2")).to_have_text("Dec 2026 – Mar 2027")
@@ -55,6 +63,7 @@ class TestYear(BrowserTestCase):
         self.assert_no_js_errors()
 
     def test_pointing_at_a_week_or_a_series_lights_it_up(self) -> None:
+        self.in_december()
         self.event(timezone.make_aware(datetime(2027, 1, 28, 12)), 10 * 24 * 60)  # into February
         self.page.goto(self.url(reverse("planner:year") + "?month=2027-01"))
         lines = self.page.locator(".year-track")
