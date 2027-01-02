@@ -102,12 +102,13 @@ def restore_occurrence(skip: Skip | EventTimeSkip | LabelTimeSkip) -> None:
         replan()
 
 
-def keep_changes(given: EventTime | LabelTime, before: EventTime | LabelTime) -> None:
+def keep_changes(given: Timed, before: Timed) -> None:
     """Another start, length or rule holds for all of a time, so its earlier "this and following" changes go. The
     occurrences you left out or moved stay as they are."""
+    assert before.start is not None and given.start is not None
     given.retimes.all().delete()
     old, new = wall(before.start), wall(given.start)
-    if given.repeats:
+    if given.rrule:
         shift_changes(given, timedelta(hours=new.hour - old.hour, minutes=new.minute - old.minute))
     else:
         given.skips.all().delete()  # a move was from the old start

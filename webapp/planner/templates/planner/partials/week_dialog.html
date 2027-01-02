@@ -95,6 +95,7 @@
           </div>
           <div class="modal-quiet">
             <template x-if="item.move"><button type="button" class="btn btn-default btn-sm" x-show="!timing" @click="timing = true" x-text="item.of === 'label' ? 'Change hours' : 'Move'"></button></template>
+            <template x-if="item.edit_time"><a :href="item.edit_time">Edit time</a></template>
             <template x-if="item.edit"><a :href="item.edit" x-text="item.of === 'label' ? 'Edit schedule' : 'Edit event'"></a></template>
             <template x-if="item.google_url"><a :href="item.google_url" target="_blank" rel="noopener">Open in Google Calendar</a></template>
             <template x-if="item.skip">

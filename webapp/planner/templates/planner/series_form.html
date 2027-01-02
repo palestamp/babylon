@@ -31,10 +31,13 @@
       {% include './partials/field_check.html' with field=form.draining %}
       <div x-show="kind !== 'chain'" x-cloak>{% include './partials/field_check.html' with field=form.show_on_year %}</div>
 
-      <section class="planner-form-section" x-show="kind !== 'chain'" x-cloak>
-        <h4>Schedule</h4>
-        {% include './partials/event_schedule.html' %}
-      </section>
+      {% if times %}{% include './partials/event_times.html' %}{% endif %}
+      {% if not series %}
+        <section class="planner-form-section" x-show="kind !== 'chain'" x-cloak>
+          <h4>Schedule</h4>
+          {% include './partials/event_schedule.html' %}
+        </section>
+      {% endif %}
 
       {# which hours and which days of them: the map shows both at once #}
       <section class="planner-form-section" x-show="kind === 'chain'" x-cloak>
@@ -98,6 +101,7 @@
       </div>
     </form>
   </div>
-  <script src="{% static 'planner/js/repeat.js' %}"></script>
+  {% if not series or times %}<script src="{% static 'planner/js/repeat.js' %}"></script>{% endif %}
+  {% if times %}<script src="{% static 'planner/js/event-times.js' %}"></script>{% endif %}
   {% if map %}<script src="{% static 'planner/js/label-map.js' %}"></script>{% endif %}
 {% endblock %}

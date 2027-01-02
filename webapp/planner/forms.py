@@ -282,6 +282,15 @@ class SeriesForm(RepeatFields, ColorForm, forms.ModelForm):  # type: ignore[type
         return False
 
 
+class EventForm(SeriesForm):
+    """What all times of an event share. When it is, is edited on its page, each time by itself (`EventTimeForm`)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for name in ("start", "duration_minutes", "rrule", "until"):
+            del self.fields[name]
+
+
 class ImportedSeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
     """A series imported from Google Calendar: Google owns the rest (`services/google_sync.py`)."""
 
@@ -291,7 +300,7 @@ class ImportedSeriesForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]
 
 
 class EventTimeForm(RepeatFields, BootstrapFormMixin, forms.ModelForm):  # type: ignore[type-arg]
-    """A further time of an event: the same fields as its first one has in `SeriesForm`."""
+    """One time of an event, here a further one of a repeating event."""
 
     TIME = frozenset({"start", "duration_minutes", "rrule"})
 
@@ -302,12 +311,30 @@ class EventTimeForm(RepeatFields, BootstrapFormMixin, forms.ModelForm):  # type:
         widgets = {"rrule": forms.HiddenInput(attrs={"x-ref": "rule"})}
         labels = {"duration_minutes": LENGTH, "until": "Repeat until"}
         help_texts = {"until": "Leave blank to repeat indefinitely."}
-        error_messages = {"rrule": {"required": "Enter a recurrence rule or select another repeat option."}}
+        error_messages = {
+            "start": {"required": "Enter the event start date."},
+            "duration_minutes": {"required": "Enter the event duration."},
+            "rrule": {"required": "Enter a recurrence rule or select another repeat option."},
+        }
 
     @property
     def changes_time(self) -> bool:
         """More than its end."""
         return bool(self.TIME & set(self.changed_data))
+
+
+class FirstTimeForm(EventTimeForm):
+    """The first time of an event, which is in its own row; the only one of a single event, which doesn't repeat."""
+
+    class Meta(EventTimeForm.Meta):
+        model = Series  # type: ignore[assignment]  # the same fields, of another row
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if self.instance.kind == Series.Kind.SINGLE:
+            del self.fields["rrule"], self.fields["until"]
+        for name in self.TIME & self.fields.keys():
+            self.fields[name].required = True  # (the row also holds projects, which have none)
 
 
 class LabelForm(ColorForm, forms.ModelForm):  # type: ignore[type-arg]

@@ -1,0 +1,52 @@
+{# one time of an event (`event_page.TimeLine`) in Edit event: a line that opens its fields and what you changed of it. All of it is saved with the event; what isn't saved yet is said on the line (`event-times.js`) #}
+<li id="{{ time.id }}" class="step" x-data="eventTime('{{ series.kind }}', {{ time.unsaved|yesno:'true,false' }}, {{ time.deleted|yesno:'true,false' }})"
+    :class="{ 'is-unsaved': unsaved, 'is-deleted': deleted }" @input="look()" @change="look()">
+  {% if time.new %}<input type="hidden" name="time-added" value="{{ time.id }}" />{% endif %}
+  <details class="step-more"{% if time.new or time.wrong %} open{% endif %}>
+    <summary class="step-row">
+      <strong class="step-title">{{ time.said }}</strong>
+      <span class="step-facts">{% for fact in time.facts %}<span class="step-fact">{{ fact }}</span>{% endfor %}</span>
+      <span class="time-unsaved" x-show="unsaved" x-cloak x-text="deleted ? 'Will be deleted' : 'Unsaved changes'"></span>
+      <span class="time-edit" aria-hidden="true">Edit</span>
+    </summary>
+    <div class="step-detail">
+      {{ time.form.non_field_errors }}
+      <fieldset :disabled="deleted">
+        {% include './event_schedule.html' with form=time.form %}
+        {% if time.retimes %}
+          <section class="step-section">
+            <h5>Changed times</h5>
+            {% for pk, from, said, current in time.retimes %}
+              <div class="planner-item{% if current %} current{% endif %}">
+                {% include './item_day.html' with day=from %}
+                <span class="note">{% if current %}In effect now{% else %}From this date{% endif %}: {{ said }}</span>
+                <div class="check-line planner-actions"><label><input type="checkbox" class="form-check-input" name="{{ time.id }}-remove" value="{{ pk }}"{% if pk in time.removed %} checked{% endif %} /> Remove change</label></div>
+              </div>
+            {% endfor %}
+            <small class="text-muted">Changing the start, duration or repeat replaces previous changes to this and following events.</small>
+          </section>
+        {% endif %}
+        {% if time.skips %}
+          <section class="step-section">
+            <h5>Skipped dates</h5>
+            {% for pk, original in time.skips %}
+              <div class="planner-item skipped">
+                {% include './item_day.html' with day=original %}
+                <span class="when">{{ original|date:"H:i" }}</span>
+                <div class="check-line planner-actions"><label><input type="checkbox" class="form-check-input" name="{{ time.id }}-restore" value="{{ pk }}"{% if pk in time.restored %} checked{% endif %} /> Restore</label></div>
+              </div>
+            {% endfor %}
+          </section>
+        {% endif %}
+      </fieldset>
+      {% if time.new %}
+        <div class="step-section"><button type="button" class="btn btn-link btn-sm p-0" data-remove-time>Remove</button></div>
+      {% elif times|length > 1 %}
+        <div class="step-section">
+          <div class="check-line"><label><input type="checkbox" class="form-check-input" name="{{ time.id }}-delete" value="1" x-model="deleted"{% if time.deleted %} checked{% endif %} /> Delete this time</label></div>
+          <small class="text-muted" x-show="deleted" x-cloak>This includes past and future dates.</small>
+        </div>
+      {% endif %}
+    </div>
+  </details>
+</li>

@@ -10,7 +10,7 @@ from ..models import EventTime, EventTimeRetime, Label, LabelTime, LabelTimeReti
 from ..solver import quoted
 from .local_time import wall
 from .scheduler import Plan, Snapshot
-from .windows import lasting
+from .windows import day_said, lasting
 
 
 @dataclass
@@ -120,12 +120,14 @@ def repeats_at(series: Series, further: list[EventTime]) -> str:
 
 
 def event_time_said(timed: Series | EventTime) -> str:
-    """When a time of a repeating event is, as you gave it: "Tue, Thu, 20:00–22:00, until 5 Jan 2027"."""
+    """When a time of an event is, as you gave it: "Tue, Thu, 20:00–22:00, until 5 Jan 2027", or of a single event
+    "Fri 8 Jan, 20:00–22:00"."""
     assert timed.start is not None and timed.duration_minutes is not None
     start = wall(timed.start)
     until = wall(timed.until) if timed.until is not None else None
     ends = f", until {until.day} {until:%b %Y}" if until is not None else ""
-    return f"{_among_times(timed)}, {start:%H:%M}–{start + timedelta(minutes=timed.duration_minutes):%H:%M}{ends}"
+    often = day_said(start.date()) if isinstance(timed, Series) and not timed.rrule else _among_times(timed)
+    return f"{often}, {start:%H:%M}–{start + timedelta(minutes=timed.duration_minutes):%H:%M}{ends}"
 
 
 def _repeat_days(unit: str, days: list[str]) -> str | None:

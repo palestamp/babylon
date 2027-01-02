@@ -145,8 +145,8 @@ Group the final three controls under **More options**. Reuse the date hints for 
 - **Custom** opens fields that read as a sentence: **Every** 2 **weeks**, **On** Mon, Thu; for months **On** “the same date” or “the first”, “the second”, “the third”, “the fourth”, “the last” and a weekday. Never ask for a rule in code. Hints, only when they apply: “Leave all days unchecked to repeat on the weekday of the start date.”, “The first event is on the first selected day after the start date.”, “Months without a 31st are skipped.”
 - **Current rule** — offered only for a rule these fields can't show, which stays until another option is chosen: “These fields can't show this event's rule: FREQ=DAILY;COUNT=3. Choose another option to replace it.”
 - Name the repeat on the event page and in Plan as the form does: “Weekdays”, “Mon, Wed, Fri, Sun”, “Every two weeks on Tue, Thu”, “Monthly on the first Monday”. **Custom** is only for a rule that the form can't show.
-- **Times** — on the page of a repeating event, each of its times on a line: “Tue, Thu, 20:00–22:00”, “Monthly on the first Monday, 19:00–20:00, until 5 Jan 2027”. Each has **Edit** and, when there are several, **Delete**. **Add time** opens a form with the heading **Add time** (**Edit time** for an existing one), the fields **Start**, **Duration (min)**, **Repeat** and **Repeat until**, and the actions **Add time**, **Save changes** and **Delete time**. In Plan the repeats are joined: “Tue, Thu; Sat”.
-- **Edit event** shows the first time under **Schedule**, and the others below it as **Other times**, each a link.
+- **Times** — in **Edit event**, under the form of the event, each time of a repeating event on a line: “Tue, Thu, 20:00–22:00”, “Monthly on the first Monday, 19:00–20:00, until 5 Jan 2027”. For a one-off event the heading is **Time**, with a single line: “Fri 8 Jan 2027, 20:00–22:00”. At the end of a line, only when there are any: “1 changed time”, “2 skipped dates”, or **Moved** for a one-off event. The line opens the fields **Start**, **Duration (min)**, **Repeat** and **Repeat until**, then **Changed times** and **Skipped dates** of that time, each date with the checkbox **Remove change** or **Restore**, and, when there are several times, the checkbox **Delete this time** — “This includes past and future dates.” **Add time** adds an open line called **New time**, with **Remove**. A line with edits that aren't saved says **Unsaved changes**, and one to be deleted **Will be deleted**. The page has one **Save changes**, for the event and its times. The event's page names its times in the same words, each a link with the tooltip “Edit time”, and lists the dates of all of them under **Upcoming dates**. In Plan the repeats are joined: “Tue, Thu; Sat”.
+- **New event** has a **Schedule** section. **Edit event** has **Times** instead.
 - **Synced from Google Calendar** — “Change the title, time or repetition in Google Calendar. Changes you make here only affect the planner.” Offer **Open in Google Calendar** when available. Keep **Draining**, **Colour** and **Show in year view** editable locally.
 - For an empty list of occurrences use “No upcoming dates.” For exceptions use **Changed times**, **Skipped dates** or **Cancelled in Google Calendar**. Offer **Remove change** or **Restore** only for editable entries. Use the [Week actions](#events-and-schedule-hours) for moves and skips.
 
@@ -164,9 +164,9 @@ Group the final three controls under **More options**. Reuse the date hints for 
 | Delete project | Delete “Learn Dutch”? All its steps and recorded progress will be deleted. Projects that depend on it will no longer have to wait. |
 | Delete one-off event | Delete “Dentist”? |
 | Delete repeating event | Delete all “Dutch lesson” events? This includes past and future dates. |
-| Delete one time of an event | Delete this time of “Gym”? This includes past and future dates. |
+| Delete every time of an event | An event needs at least one time. To remove it, delete the event. |
 | Times that overlap | This overlaps another time of this event on Tuesday at 20:00. |
-| Changing an added time with earlier changes | Changing the start, duration or repeat replaces previous changes to this and following events. |
+| Changing a time with earlier changes | Changing the start, duration or repeat replaces previous changes to this and following events. |
 
 ## Project details and steps
 
@@ -325,7 +325,7 @@ Show only relevant consequences before committing a change. Some previews requir
 
 ### Events and schedule hours
 
-**Move**, **Skip this event**, **Edit event** for editable events. **Change hours**, **Skip these hours**, **Edit schedule** for availability. Only show skip and scope choices for repeating entries. Keep the scope wording identical in the form and after dragging.
+**Move**, **Edit time**, **Edit event**, **Skip this event** for editable events. **Edit time** opens the time of this block in **Edit event**. **Change hours**, **Skip these hours**, **Edit schedule** for availability. Only show skip and scope choices for repeating entries. Keep the scope wording identical in the form and after dragging.
 
 | Apply changes to | One | From here | All |
 | --- | --- | --- | --- |

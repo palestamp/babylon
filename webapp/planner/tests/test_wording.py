@@ -43,7 +43,7 @@ class WordingTests(FrozenClockMixin, TestCase):
     def test_the_pages_never_use_the_names_of_the_code(self) -> None:
         self.client.force_login(get_user_model().objects.create_superuser("reader"))
         project, event = make_chain(2, draining=True), make_work()
-        further = event.times.create(start=at(12, 12, 10), duration_minutes=60, rrule="FREQ=WEEKLY")
+        event.times.create(start=at(12, 12, 10), duration_minutes=60, rrule="FREQ=WEEKLY")
         trips = Label.objects.create(name="Trips")
         make_chain(1, label=trips, title="Garden")  # a label without times: nothing fits
         replan()
@@ -61,8 +61,6 @@ class WordingTests(FrozenClockMixin, TestCase):
             reverse("planner:label_edit", args=[trips.pk]),
             reverse("planner:label_edit", args=[project.label.pk]),
             reverse("planner:label_time_edit", args=[project.label.times.get().pk]),
-            reverse("planner:event_time_new", args=[event.pk]),
-            reverse("planner:event_time_edit", args=[further.pk]),
             reverse("planner:step_edit", args=[project.steps.get(position=1).pk]),
             *(reverse("planner:series_detail", args=[series.pk]) for series in Series.objects.all()),
             *(reverse("planner:series_edit", args=[series.pk]) for series in (project, event)),

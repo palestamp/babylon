@@ -7,14 +7,14 @@
 * `progress.py`: finishing steps and parts;
 * `occurrences.py`: single occurrences of an event, skipped or put back;
 * `retiming.py`: another time for one occurrence, "this and the following ones", or all of them;
-* `event_times.py`: the further times of an event;
+* `event_times.py`: an event with all its times, or one further time;
 * `days.py`: a day's own daily budget;
 * `labels.py`: labels and the times they cover (moved and skipped like an event's).
 """
 
 from .common import IMPORTED, LOCAL_FIELDS, PlannerError
 from .days import set_day_budget
-from .event_times import delete_event_time, delete_first_time, save_event_time
+from .event_times import TimeChange, save_event, save_event_time
 from .labels import delete_label, delete_label_time, save_label, save_label_time
 from .occurrences import restore_occurrence, skip_occurrence, time_at
 from .parts import place_part, unpin_part
@@ -29,10 +29,9 @@ __all__ = [
     "PlannerError",
     "RESUME",
     "SCOPES",
+    "TimeChange",
     "add_event",
     "add_step",
-    "delete_event_time",
-    "delete_first_time",
     "delete_label",
     "delete_label_time",
     "delete_series",
@@ -43,6 +42,7 @@ __all__ = [
     "place_part",
     "remove_retime",
     "restore_occurrence",
+    "save_event",
     "save_event_time",
     "save_label",
     "save_label_time",

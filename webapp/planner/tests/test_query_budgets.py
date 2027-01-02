@@ -136,6 +136,15 @@ class PlannerQueryBudgets(PlannerData):
         # the same loads: the page picks its series from them
         self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(chain.pk,))), 17)
 
+    def test_an_events_page(self) -> None:
+        self.grow(1)
+        event = Series.objects.filter(kind=Series.Kind.RECURRING).first()
+        assert event is not None
+        # the same loads as a project's
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_detail", args=(event.pk,))), 17)
+        # and in a transaction (2), with the event and what it is asked before it is deleted: nothing for each of its times
+        self.assert_budget(lambda: self.client.get(reverse("planner:series_edit", args=(event.pk,))), 20)
+
     def test_a_schedule(self) -> None:
         self.grow(1)
         label = Label.objects.get(name="Evenings 1")

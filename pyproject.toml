@@ -77,6 +77,7 @@ module = [
     "library.templatetags.*",
     "planner.actions",
     "planner.dialogs",
+    "planner.event_page",
     "planner.models",
     "planner.step_panel",
     "planner.forms",

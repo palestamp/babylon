@@ -44,6 +44,11 @@ def owner(occurrence: Occurrence) -> tuple[str, int]:
     return "occurrence", occurrence.series.pk
 
 
+def time_url(occurrence: Occurrence) -> str:
+    """Opens the time an occurrence of an event is of, in Edit event (`partials/event_time.html`)."""
+    return f"{url('series_edit', occurrence.series.pk)}#time-{occurrence.time.pk if occurrence.time else 'first'}"
+
+
 def skip_url(occurrence: Occurrence) -> str:
     kind, pk = owner(occurrence)
     return url("event_time_skip" if kind == "time" else "occurrence_skip", pk)
@@ -113,7 +118,7 @@ def _item(block: Block, panels: Panels) -> Data:
         if editable and occurrence.skip_pk is not None:
             data["restore"] = restore_url(occurrence)
     if not series.imported:
-        data["edit"] = url("series_edit", series.pk)
+        data |= {"edit_time": time_url(occurrence), "edit": url("series_edit", series.pk)}
     if editable:
         move = _move(*owner(occurrence), occurrence.start, occurrence.end, occurrence.key)
         data["move"] = move

@@ -1,0 +1,11 @@
+{# the times of an event in Edit event, part of its form: a line each, and the `blank` one that Add time copies (`event-times.js`) #}
+<section class="planner-form-section" id="event-times">
+  <div class="times-head">
+    <h4 id="times-title">{% if series.kind == 'recurring' %}Times{% else %}Time{% endif %}</h4>
+    {% if blank %}<button type="button" class="btn btn-default btn-sm" id="time-add">Add time</button>{% endif %}
+  </div>
+  <ol class="steps event-times" aria-labelledby="times-title">
+    {% for time in times %}{% include './event_time.html' %}{% endfor %}
+  </ol>
+  {% if blank %}<template id="time-blank-line">{% include './event_time.html' with time=blank %}</template>{% endif %}
+</section>

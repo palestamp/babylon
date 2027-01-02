@@ -424,7 +424,7 @@
   list-style: none;
 }
 
-/* ---- labels instead of chips: italic words joined by dashes ---- */
+/* ---- labels instead of chips: italic words with slashes between them ---- */
 .planner .chip {
   display: inline;
   padding: 0;
@@ -452,10 +452,11 @@
   font-size: var(--fs-small);
 }
 
-.planner .chips > :not(template) ~ :not(template)::before {
-  content: "–";
-  display: inline-block;
-  margin-right: 0.45rem;
+/* a slash: the labels themselves have dashes ("20:00–22:00"), commas ("Tue, Thu") and dots ("Earliest start · 4 Jan") */
+.planner .chips > :not(template):has(~ :not(template))::after {
+  content: "/";
+  display: inline-block; /* (not underlined with a link) */
+  margin-left: 0.45rem;
   color: var(--faint);
   font-style: normal;
   font-weight: 400;
@@ -1426,7 +1427,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   gap: 12px;
 }
 
-.planner .schedule-stack #repeat {
+.planner .schedule-stack .repeat-choice {
   width: 165px; /* as the date above it */
 }
 
@@ -1459,11 +1460,11 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   width: auto;
 }
 
-.planner .repeat-fields #repeat-every {
+.planner .repeat-fields .repeat-every {
   width: 54px;
 }
 
-.planner .repeat-fields #repeat-every + select {
+.planner .repeat-fields .repeat-every + select {
   width: 84px;
 }
 
@@ -1730,7 +1731,7 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
     font-size: 16px;
   }
 
-  .planner .repeat-fields #repeat-every + select {
+  .planner .repeat-fields .repeat-every + select {
     width: 95px;
   }
 
@@ -2551,6 +2552,82 @@ button.week-event.assumed {
   margin-top: 0.2rem;
 }
 
+/* the times of an event: lines that open as the steps do, without a number */
+.event-times {
+  margin: 0.5rem 0;
+}
+
+.times-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.planner .times-head h4 {
+  margin: 0;
+  font-size: 1.1rem; /* as the other sections of the form */
+}
+
+.event-times > .step {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.event-times .step-more[open] > .step-row {
+  padding-right: 0.5rem;
+}
+
+.event-times .step-title {
+  flex: 1 1 0;
+}
+
+.event-times .step-detail {
+  padding-top: 0.4rem;
+}
+
+.planner .event-times .step-row {
+  font-weight: 400; /* (its title is bold by itself) */
+}
+
+.time-edit {
+  text-decoration: underline;
+}
+
+.step-more[open] .time-edit {
+  display: none;
+}
+
+/* not saved yet: said in words, and by the line at its side */
+.time-unsaved {
+  color: var(--accent);
+}
+
+.event-times .is-unsaved .step-more {
+  --edge: var(--accent);
+  border-left-width: 3px;
+}
+
+.event-times .is-unsaved .step-row,
+.event-times .is-unsaved .step-detail {
+  padding-left: calc(0.9rem - 2px); /* so that the words don't move */
+}
+
+.event-times .is-deleted .step-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.event-times fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.event-times .is-deleted fieldset {
+  opacity: 0.5;
+}
+
 .step-name {
   position: absolute; /* the columns have heads: only for a screen reader */
   width: 1px;
@@ -2771,7 +2848,8 @@ button.week-event.assumed {
 }
 
 /* ---- what you do to a step: in the week's dialog and under its line on the project's page ---- */
-.planner .step-panel h4 {
+.planner .step-panel h4,
+.planner .event-times h5 {
   margin: 0;
   font-family: var(--ui);
   font-size: var(--fs);
@@ -2785,7 +2863,8 @@ button.week-event.assumed {
   margin: 0;
 }
 
-.step-panel .step-section {
+.step-panel .step-section,
+.event-times .step-section {
   margin-top: 0.8rem;
   padding-top: 0.7rem;
   border-top: 1px solid var(--hair);
@@ -3218,6 +3297,17 @@ button.week-event.assumed {
   .step-title {
     flex-basis: 100%;
     overflow-wrap: anywhere;
+  }
+
+  /* "Edit" stays beside the time, the rest goes under it */
+  .event-times .step-facts,
+  .time-unsaved {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .event-times .step-facts:empty {
+    display: none;
   }
 
   /* under the title, one after the other */

@@ -20,6 +20,7 @@
       <div class="chips">
         {% if series.draining %}<span class="chip" title="{{ draining_hint }}">Draining</span>{% endif %}
         {% if series.kind == 'recurring' and series.imported %}<span class="chip">{{ repeat }}</span>{% endif %}
+        {% for said, edit in times %}<a class="chip" href="{{ edit }}" title="Edit time">{{ said }}</a>{% endfor %}
         {% if series.imported %}<span class="chip">Synced from Google Calendar</span>{% if series.google_url %}<a class="chip" href="{{ series.google_url }}" target="_blank" rel="noopener">Open in Google Calendar</a>{% endif %}{% endif %}
         {% if series.label %}<a class="chip" href="{% url 'planner:label_edit' series.label.pk %}" title="Open schedule">{{ series.label.name }}</a>{% endif %}
         {% if series.kind == 'chain' %}
@@ -102,20 +103,7 @@
       </dialog>
     {% else %}
       {% if times %}
-        <section class="event-times">
-          <h3 class="series-changes">Times</h3>
-          {% for said, edit, delete in times %}
-            <div class="planner-item">
-              <span class="what">{{ said }}</span>
-              <div class="planner-actions">
-                <a class="btn btn-link btn-sm p-0" href="{{ edit }}">Edit<span class="visually-hidden"> {{ said }}</span></a>
-                {% if times|length > 1 %}<button type="button" class="btn btn-link btn-sm p-0" hx-post="{{ delete }}" hx-confirm="Delete this time of “{{ series.title }}”? This includes past and future dates.">Delete<span class="visually-hidden"> {{ said }}</span></button>{% endif %}
-              </div>
-            </div>
-          {% endfor %}
-          <a class="planner-label-add" href="{% url 'planner:event_time_new' series.pk %}">Add time</a>
-          <h3 class="series-changes">Upcoming dates</h3>
-        </section>
+        <h3 class="series-changes">Upcoming dates</h3>
       {% endif %}
       {% for occurrence, hours, moved_from, urls in occurrences %}
         <div class="planner-item">
@@ -161,34 +149,12 @@
         <p class="text-muted">No upcoming dates.</p>
       {% endfor %}
 
-      {% if retimes %}
-        <h3 class="series-changes">Changed times</h3>
-        {% for retime, said, current, remove in retimes %}
-          <div class="planner-item{% if current %} current{% endif %}">
-            {% include './partials/item_day.html' with day=retime.effective_from %}
-            <span class="note">{% if current %}In effect now{% else %}From this date{% endif %}: {{ said }}</span>
-            {% if not series.imported %}
-              <form method="post" action="{{ remove }}" class="planner-actions">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-link btn-sm p-0">Remove change</button>
-              </form>
-            {% endif %}
-          </div>
-        {% endfor %}
-      {% endif %}
-
-      {% if skips %}
-        <h3 class="series-changes">{% if series.imported %}Cancelled in Google Calendar{% else %}Skipped dates{% endif %}</h3>
-        {% for skip, restore in skips %}
+      {% if cancelled %}
+        <h3 class="series-changes">Cancelled in Google Calendar</h3>
+        {% for skip in cancelled %}
           <div class="planner-item skipped">
             {% include './partials/item_day.html' with day=skip.original_start %}
             <span class="when">{{ skip.original_start|date:"H:i" }}</span>
-            {% if not series.imported %}
-              <form method="post" action="{{ restore }}" class="planner-actions">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-link btn-sm p-0">Restore</button>
-              </form>
-            {% endif %}
           </div>
         {% endfor %}
       {% endif %}

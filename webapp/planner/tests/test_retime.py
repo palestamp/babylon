@@ -286,11 +286,7 @@ class RetimeViewTests(FrozenClockMixin, TestCase):
                 rows = retime_rows(changes, until, at(12, today).date())
                 self.assertEqual([current for _, _, current in rows], holds)
 
-    def test_a_change_can_be_removed_from_the_series_page(self) -> None:
+    def test_a_change_is_shown_in_edit_event(self) -> None:
         editing.place_occurrence(self.series, at(12, 9, 9), at(12, 9, 10), 60, "following")
-        page = self.client.get(reverse("planner:series_detail", args=(self.series.pk,)))
+        page = self.client.get(reverse("planner:series_edit", args=(self.series.pk,)))
         self.assertContains(page, "Changed times")
-
-        self.client.post(reverse("planner:retime_remove", args=(SeriesRetime.objects.get().pk,)))
-
-        self.assertFalse(SeriesRetime.objects.exists())
