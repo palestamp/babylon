@@ -2137,10 +2137,6 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   color: var(--muted);
 }
 
-.modal-head p {
-  margin: 0.15rem 0 0;
-}
-
 .modal-part {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2306,8 +2302,8 @@ button.week-event.week-label:is(:hover, :focus-visible, .selected, .held, .dragg
   cursor: pointer;
 }
 
-.modal-head .modal-note {
-  margin-top: 0.35rem;
+.modal-note {
+  margin: 0.35rem 0 0;
   color: var(--muted);
   font-size: var(--fs-small);
 }
@@ -2915,6 +2911,21 @@ button.week-event.assumed {
   font-size: var(--fs-lead);
 }
 
+.step-time > .step-planned + .step-planned {
+  margin-top: 0.35rem;
+}
+
+.step-time > .modal-fields {
+  padding-top: 0.8rem;
+}
+
+/* of an event or hours: what you can do, under a line as light as the one over a step's facts */
+.step-time ~ .modal-foot {
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top-color: var(--hair);
+}
+
 .step-about {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -3248,7 +3259,8 @@ button.week-event.assumed {
 
 @media (max-width: 767.98px) {
   /* as high as a finger needs, without moving the lines apart */
-  .planner .step-panel .btn-link {
+  .planner .step-panel .btn-link,
+  .planner .step-time .btn-link {
     min-width: 0;
     min-height: 40px;
     margin-block: -10px;

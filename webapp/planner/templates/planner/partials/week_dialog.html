@@ -1,4 +1,4 @@
-{# The one dialog of the week, for the block that is `selected` (its data: `planner/dialogs.py`). It is built anew for every block that is opened, so nothing typed or chosen for one is there for the next. Its forms are saved in the background (`static/planner/js/week-save.js`). A step has its own part of it (`step_week.html`); the time fields of events and labels open with "Move" / "Change hours" (dragging is the usual way). #}
+{# The one dialog of the week, for the block that is `selected` (its data: `planner/dialogs.py`). It is built anew for every block that is opened, so nothing typed or chosen for one is there for the next. Its forms are saved in the background (`static/planner/js/week-save.js`). A step has its own part of it (`step_week.html`), and events and hours look like it: a path, the time and what changes it, then the rest. Their time fields open with "Move" / "Change hours" (dragging is the usual way). #}
 <template x-for="item in (selected ? [selected] : [])" :key="item.id">
   <div class="week-modal" role="dialog" aria-modal="true" :aria-label="item.label" x-init="$nextTick(() => $el.querySelector('.modal-close').focus())" @keydown.tab="keepFocus($event, $el)">
     <div class="week-modal-backdrop" @click="close()"></div>
@@ -7,18 +7,7 @@
 
       <header class="modal-head">
         <template x-if="item.of === 'label'">
-          <div>
-            <h3><a :href="item.url" title="Open schedule" x-text="item.name"></a></h3>
-            <div class="chips modal-status">
-              <template x-if="item.moved"><span class="chip" x-text="item.moved"></span></template>
-              <template x-if="item.restore">
-                <form method="post" :action="item.restore" class="planner-inline">
-                  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                  <button type="submit" class="btn btn-link btn-sm p-0">Restore original time</button>
-                </form>
-              </template>
-            </div>
-          </div>
+          <h3><span class="modal-path"><a :href="item.url" title="Open schedule" x-text="item.name"></a></span></h3>
         </template>
         <template x-if="item.of === 'item'">
           <div>
@@ -30,29 +19,56 @@
                   <template x-if="item.step.parts"><span class="modal-part" x-text="`Block ${item.step.part} of ${item.step.parts}`"></span></template>
                 </span>
               </template>
-              <template x-if="!item.step"><a :href="item.series_url" title="Open event" x-text="item.series"></a></template>
+              <template x-if="!item.step"><span class="modal-path"><a :href="item.series_url" title="Open event" x-text="item.series"></a></span></template>
               <template x-if="item.imported">{% include './google.html' %}</template>
             </h3>
-            <template x-if="item.pinned || item.overlap">
-              <div class="chips modal-status">
-                <template x-if="item.pinned"><span class="chip" x-text="item.pinned"></span></template>
-                <template x-if="item.restore">
-                  <form method="post" :action="item.restore" class="planner-inline">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-                    <button type="submit" class="btn btn-link btn-sm p-0">Restore original time</button>
-                  </form>
-                </template>
-                <template x-if="item.overlap"><span class="chip chip-late" x-text="item.overlap"></span></template>
-              </div>
-            </template>
+            <template x-if="item.overlap"><div class="chips modal-status"><span class="chip chip-late" x-text="item.overlap"></span></div></template>
           </div>
         </template>
-        <template x-if="item.when"><p class="step-label" x-text="item.when"></p></template>
-        <template x-if="item.why && !item.step"><details class="modal-why"><summary>Why this time?</summary><p x-text="item.why"></p></details></template>
-        <template x-if="item.both"><p class="modal-note" x-text="item.both"></p></template>
-        <template x-if="item.restore"><p class="modal-note">Restore original time: this will restore the original start time and duration.</p></template>
-        <template x-if="item.of === 'label'"><p class="modal-note">Projects using this schedule can be planned during these hours.</p></template>
       </header>
+
+      <template x-if="item.when">
+        <section class="step-time">
+          <div class="step-planned">
+            <strong x-text="item.when"></strong>
+            <template x-if="item.move"><button type="button" class="btn btn-link btn-sm p-0" x-show="!timing" @click="timing = true" x-text="item.of === 'label' ? 'Change hours' : 'Move'"></button></template>
+          </div>
+          <template x-if="item.pinned || item.moved || item.restore">
+            <div class="step-planned">
+              <span class="step-label" x-text="item.pinned || item.moved"></span>
+              <template x-if="item.restore">
+                <form method="post" :action="item.restore" class="planner-inline">
+                  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                  <button type="submit" class="btn btn-link btn-sm p-0">Restore original time</button>
+                </form>
+              </template>
+            </div>
+          </template>
+          <template x-if="item.restore"><small class="text-muted">Restore original time: this will restore the original start time and duration.</small></template>
+          <template x-if="item.move">
+            <form method="post" action="{% url 'planner:place' %}" class="modal-fields" x-show="timing" x-cloak autocomplete="off">
+              {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
+              <input type="hidden" name="kind" :value="item.move.kind" /><input type="hidden" name="id" :value="item.move.id" />
+              <template x-if="item.move.start"><input type="hidden" name="start" :value="item.move.start" /></template>
+              <template x-if="item.move.scope">
+                <select name="scope" class="form-control form-control-sm" aria-label="Apply changes to">
+                  <option value="one" x-text="item.of === 'label' ? 'These hours only' : 'This event'"></option>
+                  <option value="following" x-text="item.of === 'label' ? 'These and following hours' : item.move.several ? 'This and following events at this time' : 'This and following events'"></option>
+                  <option value="all" x-text="item.of === 'label' ? 'All repeating hours' : item.move.several ? 'All events at this time' : 'All events'"></option>
+                </select>
+              </template>
+              <input type="date" name="when_0" :value="item.move.date" class="form-control form-control-sm" aria-label="Date" required />
+              <input type="time" name="when_1" :value="item.move.from" class="form-control form-control-sm" aria-label="Start time" required />
+              <span class="modal-dash" aria-hidden="true">–</span>
+              <input type="time" name="end" :value="item.move.to" class="form-control form-control-sm" aria-label="End time" required />
+              <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
+            </form>
+          </template>
+          <template x-if="item.why"><details class="modal-why"><summary>Why this time?</summary><p x-text="item.why"></p></details></template>
+          <template x-if="item.both"><p class="modal-note" x-text="item.both"></p></template>
+          <template x-if="item.of === 'label'"><p class="modal-note">Projects using this schedule can be planned during these hours.</p></template>
+        </section>
+      </template>
 
       {# a label's times that overlap are one block; each opens as if it lay alone #}
       <template x-if="item.times">
@@ -66,35 +82,12 @@
 
       <template x-if="item.step"><div class="step-panel" x-data="stepPanel(item.step)">{% include './step_week.html' %}</div></template>
 
-      <template x-if="item.move">
-        <section class="modal-group" x-show="timing" x-cloak>
-          <form method="post" action="{% url 'planner:place' %}" class="modal-fields" autocomplete="off">
-            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}" />
-            <input type="hidden" name="kind" :value="item.move.kind" /><input type="hidden" name="id" :value="item.move.id" />
-            <template x-if="item.move.start"><input type="hidden" name="start" :value="item.move.start" /></template>
-            <template x-if="item.move.scope">
-              <select name="scope" class="form-control form-control-sm" aria-label="Apply changes to">
-                <option value="one" x-text="item.of === 'label' ? 'These hours only' : 'This event'"></option>
-                <option value="following" x-text="item.of === 'label' ? 'These and following hours' : item.move.several ? 'This and following events at this time' : 'This and following events'"></option>
-                <option value="all" x-text="item.of === 'label' ? 'All repeating hours' : item.move.several ? 'All events at this time' : 'All events'"></option>
-              </select>
-            </template>
-            <input type="date" name="when_0" :value="item.move.date" class="form-control form-control-sm" aria-label="Date" required />
-            <input type="time" name="when_1" :value="item.move.from" class="form-control form-control-sm" aria-label="Start time" required />
-            <span class="modal-dash" aria-hidden="true">–</span>
-            <input type="time" name="end" :value="item.move.to" class="form-control form-control-sm" aria-label="End time" required />
-            <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
-          </form>
-        </section>
-      </template>
-
-      <template x-if="!item.step && (item.skip || item.move || item.edit || item.google_url)">
+      <template x-if="!item.step && (item.skip || item.edit || item.google_url)">
         <footer class="modal-foot">
           <div class="modal-primary">
             <template x-if="item.work"><small class="text-muted">Skipping these hours will also remove work calendar restrictions for this day. Invitations will remain.</small></template>
           </div>
           <div class="modal-quiet">
-            <template x-if="item.move"><button type="button" class="btn btn-default btn-sm" x-show="!timing" @click="timing = true" x-text="item.of === 'label' ? 'Change hours' : 'Move'"></button></template>
             <template x-if="item.edit_time"><a :href="item.edit_time">Edit time</a></template>
             <template x-if="item.edit"><a :href="item.edit" x-text="item.of === 'label' ? 'Edit schedule' : 'Edit event'"></a></template>
             <template x-if="item.google_url"><a :href="item.google_url" target="_blank" rel="noopener">Open in Google Calendar</a></template>
